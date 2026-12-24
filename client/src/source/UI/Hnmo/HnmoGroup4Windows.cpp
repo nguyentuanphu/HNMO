@@ -9,6 +9,7 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace mu::ui::hnmo
@@ -454,6 +455,29 @@ bool CHnmoJewelBankWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     return true;
 }
 
+namespace
+{
+// The market's currencies by their number on the server (MarketCurrency).
+constexpr const char* kMarketCurrencies[] = {"Zen", "WCoinC", "WCoinP", "GoblinPoints"};
+
+std::string MarketAmount(std::int64_t amount, int currency)
+{
+    return Grouped(amount) + " " + (currency == 0 ? std::string("Zen") : CoinName(kMarketCurrencies[currency]));
+}
+
+std::string MarketCurrencyName(int currency)
+{
+    return currency < 0 ? Tx("All", "Tất cả") : currency == 0 ? "Zen" : CoinName(kMarketCurrencies[currency]);
+}
+
+// The next allowed currency after this one; back to the first at the end.
+int NextCurrency(const std::vector<int>& allowed, int current, int first)
+{
+    const auto next = std::upper_bound(allowed.begin(), allowed.end(), current);
+    return next == allowed.end() ? first : *next;
+}
+} // namespace
+
 CHnmoMarketWindow& CHnmoMarketWindow::Instance()
 {
     static CHnmoMarketWindow s_instance;
@@ -466,14 +490,122 @@ void CHnmoMarketWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoMarketCommand(HnmoMarketActionType::Request, 0, 0, 0, u"");
+    Refresh();
 }
 
 void CHnmoMarketWindow::Close()
 {
     m_Open = false;
+    m_BuyingId.clear();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
+}
+
+void CHnmoMarketWindow::Send(const MarketCommand& command)
+{
+    // One command at a time: the listings and slots on the screen are old until its answer comes.
+    SyncField(m_View.Binder(), &MarketRmlModel::ready, "ready", false);
+    m_BuyingId.clear();
+    ShowRows();
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(command);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoMarketCommand(command.action, command.slot, command.currency, command.price,
+                                                            Utf8ToU16(command.listingId).c_str());
+}
+
+const CHnmoMarketWindow::Listing* CHnmoMarketWindow::FindListing(const std::string& id) const
+{
+    const auto listing = std::find_if(m_Listings.begin(), m_Listings.end(), [&id](const Listing& entry) { return entry.id == id; });
+    return listing == m_Listings.end() ? nullptr : &*listing;
+}
+
+void CHnmoMarketWindow::Refresh()
+{
+    Send({HnmoMarketActionType::Request});
+}
+
+void CHnmoMarketWindow::ShowTab(Tab tab)
+{
+    m_Tab = tab;
+    m_BuyingId.clear();
+    ShowRows();
+}
+
+void CHnmoMarketWindow::NextFilter()
+{
+    m_Filter = NextCurrency(m_Currencies, m_Filter, -1);
+    ShowRows();
+}
+
+void CHnmoMarketWindow::NextSellCurrency()
+{
+    if (!m_Currencies.empty())
+        m_SellCurrency = NextCurrency(m_Currencies, m_SellCurrency, m_Currencies.front());
+    ShowRows();
+}
+
+void CHnmoMarketWindow::TextChanged()
+{
+    ShowRows();
+}
+
+void CHnmoMarketWindow::Press(const std::string& listingId)
+{
+    const Listing* listing = FindListing(listingId);
+    if (!IsReady() || listing == nullptr)
+        return;
+    if (listing->mine)
+    {
+        Send({HnmoMarketActionType::Cancel, 0, 0, 0, listing->id});
+    }
+    else if (m_CanBuy)
+    {
+        m_BuyingId = listing->id;
+        ShowRows();
+    }
+}
+
+void CHnmoMarketWindow::Confirm()
+{
+    const Listing* listing = FindListing(m_BuyingId);
+    if (IsReady() && m_CanBuy && listing != nullptr && !listing->mine)
+        Send({HnmoMarketActionType::Buy, 0, 0, 0, listing->id});
+}
+
+void CHnmoMarketWindow::Back()
+{
+    m_BuyingId.clear();
+    ShowRows();
+}
+
+void CHnmoMarketWindow::Claim()
+{
+    if (IsReady() && m_View.GetModel().hasClaim)
+        Send({HnmoMarketActionType::Claim});
+}
+
+void CHnmoMarketWindow::PayAccess(bool selling)
+{
+    const auto& model = m_View.GetModel();
+    if (IsReady() && (selling ? model.offersSelling : model.offersBuying))
+        Send({selling ? HnmoMarketActionType::PayAccess : HnmoMarketActionType::PayBuyerAccess});
+}
+
+void CHnmoMarketWindow::ChooseItem(int slot)
+{
+    m_ChosenSlot = slot;
+    ShowRows();
+}
+
+void CHnmoMarketWindow::List()
+{
+    const auto price = TypedNumber(m_View.GetModel().priceInput, 1, kHighestPrice);
+    if (!IsReady() || !m_View.GetModel().canList || !price)
+        return;
+    const MarketCommand command{HnmoMarketActionType::List, static_cast<std::uint8_t>(m_ChosenSlot),
+                                static_cast<std::uint8_t>(m_SellCurrency), static_cast<std::uint32_t>(*price)};
+    m_ChosenSlot = -1;
+    Send(command);
 }
 
 void CHnmoMarketWindow::BindModel(Rml::DataModelConstructor& c, MarketRmlModel& model)
@@ -482,35 +614,79 @@ void CHnmoMarketWindow::BindModel(Rml::DataModelConstructor& c, MarketRmlModel& 
     rowStruct.RegisterMember("id", &MarketRowItem::id);
     rowStruct.RegisterMember("name", &MarketRowItem::name);
     rowStruct.RegisterMember("price", &MarketRowItem::price);
-    rowStruct.RegisterMember("seller", &MarketRowItem::seller);
+    rowStruct.RegisterMember("details", &MarketRowItem::details);
+    rowStruct.RegisterMember("button", &MarketRowItem::button);
+    rowStruct.RegisterMember("enabled", &MarketRowItem::enabled);
     c.RegisterArray<std::vector<MarketRowItem>>();
+    auto bagStruct = c.RegisterStruct<MarketBagRowItem>();
+    bagStruct.RegisterMember("slot", &MarketBagRowItem::slot);
+    bagStruct.RegisterMember("name", &MarketBagRowItem::name);
+    bagStruct.RegisterMember("selected", &MarketBagRowItem::selected);
+    c.RegisterArray<std::vector<MarketBagRowItem>>();
 
     c.Bind("loading", &model.loading);
+    c.Bind("ready", &model.ready);
+    c.Bind("is_off", &model.isOff);
+    c.Bind("is_browse", &model.isBrowse);
+    c.Bind("is_sell", &model.isSell);
+    c.Bind("is_mine", &model.isMine);
     c.Bind("is_empty", &model.isEmpty);
+    c.Bind("has_access_bar", &model.hasAccessBar);
+    c.Bind("offers_selling", &model.offersSelling);
+    c.Bind("offers_buying", &model.offersBuying);
+    c.Bind("has_claim", &model.hasClaim);
+    c.Bind("confirming", &model.confirming);
+    c.Bind("can_list", &model.canList);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("off_label", &model.offLabel);
+    c.Bind("status_text", &model.statusText);
+    c.Bind("browse_tab", &model.browseTab);
+    c.Bind("sell_tab", &model.sellTab);
+    c.Bind("mine_tab", &model.mineTab);
     c.Bind("empty_label", &model.emptyLabel);
-    c.Bind("buy_label", &model.buyLabel);
+    c.Bind("search_label", &model.searchLabel);
+    c.Bind("search_input", &model.searchInput);
+    c.Bind("currency_label", &model.currencyLabel);
+    c.Bind("access_text", &model.accessText);
+    c.Bind("pay_selling_label", &model.paySellingLabel);
+    c.Bind("pay_buying_label", &model.payBuyingLabel);
+    c.Bind("claim_text", &model.claimText);
     c.Bind("claim_label", &model.claimLabel);
+    c.Bind("confirm_text", &model.confirmText);
+    c.Bind("confirm_label", &model.confirmLabel);
+    c.Bind("back_label", &model.backLabel);
+    c.Bind("price_label", &model.priceLabel);
+    c.Bind("price_input", &model.priceInput);
+    c.Bind("sell_currency_label", &model.sellCurrencyLabel);
+    c.Bind("preview_text", &model.previewText);
+    c.Bind("list_label", &model.listLabel);
     c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
+    c.Bind("bag", &model.bag);
 
-    c.BindEventCallback("mk_buy", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (SocketClient != nullptr && !args.empty())
-        {
-            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
-            SocketClient->ToGameServer()->SendHnmoMarketCommand(HnmoMarketActionType::Buy, 0, 0, 0, id.c_str());
-        }
+    c.BindEventCallback("mk_press", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            Press(args[0].Get<Rml::String>());
     });
-    c.BindEventCallback("mk_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMarketCommand(HnmoMarketActionType::Claim, 0, 0, 0, u"");
+    c.BindEventCallback("mk_choose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            ChooseItem(args[0].Get<int>(-1));
     });
-    c.BindEventCallback("mk_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMarketCommand(HnmoMarketActionType::Request, 0, 0, 0, u"");
-    });
+    c.BindEventCallback("mk_browse", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Browse); });
+    c.BindEventCallback("mk_sell", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Sell); });
+    c.BindEventCallback("mk_mine", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Mine); });
+    c.BindEventCallback("mk_filter", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { NextFilter(); });
+    c.BindEventCallback("mk_typed", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { TextChanged(); });
+    c.BindEventCallback("mk_confirm", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Confirm(); });
+    c.BindEventCallback("mk_back", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Back(); });
+    c.BindEventCallback("mk_claim", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Claim(); });
+    c.BindEventCallback("mk_pay_selling", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { PayAccess(true); });
+    c.BindEventCallback("mk_pay_buying", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { PayAccess(false); });
+    c.BindEventCallback("mk_currency", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { NextSellCurrency(); });
+    c.BindEventCallback("mk_list", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { List(); });
+    c.BindEventCallback("mk_refresh", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Refresh(); });
     c.BindEventCallback("mk_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
@@ -519,11 +695,82 @@ void CHnmoMarketWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &MarketRmlModel::title, "title", Tx("Player Market", "Chợ người chơi"));
     SyncField(b, &MarketRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &MarketRmlModel::emptyLabel, "empty_label", Tx("No listings.", "Chưa có vật phẩm."));
-    SyncField(b, &MarketRmlModel::buyLabel, "buy_label", Tx("Buy", "Mua"));
+    SyncField(b, &MarketRmlModel::offLabel, "off_label", Tx("The player market is off on this server.", "Chợ người chơi đang tắt trên máy chủ này."));
+    SyncField(b, &MarketRmlModel::browseTab, "browse_tab", Tx("Buy", "Mua"));
+    SyncField(b, &MarketRmlModel::sellTab, "sell_tab", Tx("Sell", "Bán"));
+    SyncField(b, &MarketRmlModel::mineTab, "mine_tab", Tx("Mine", "Của tôi"));
+    SyncField(b, &MarketRmlModel::searchLabel, "search_label", Tx("Search:", "Tìm:"));
     SyncField(b, &MarketRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MarketRmlModel::confirmLabel, "confirm_label", Tx("Buy now", "Mua ngay"));
+    SyncField(b, &MarketRmlModel::backLabel, "back_label", Tx("Back", "Quay lại"));
+    SyncField(b, &MarketRmlModel::priceLabel, "price_label", Tx("Price:", "Giá:"));
+    SyncField(b, &MarketRmlModel::listLabel, "list_label", Tx("List item", "Đăng bán"));
     SyncField(b, &MarketRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &MarketRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+// The rows of the chosen tab from the last answer; without a readable one there are none.
+void CHnmoMarketWindow::ShowRows()
+{
+    auto& b = m_View.Binder();
+    const auto& model = m_View.GetModel();
+    std::vector<MarketRowItem> rows;
+    const std::string search = Rml::StringUtilities::ToLower(model.searchInput);
+    for (const Listing& listing : m_Listings)
+    {
+        const bool shown = m_Tab == Tab::Mine ? listing.mine
+                                              : m_Tab == Tab::Browse && (m_Filter < 0 || listing.currency == m_Filter)
+                                                    && (Rml::StringUtilities::ToLower(listing.name).find(search) != std::string::npos
+                                                        || Rml::StringUtilities::ToLower(listing.seller).find(search) != std::string::npos);
+        if (!shown)
+            continue;
+        rows.push_back({listing.id, listing.name, MarketAmount(listing.price, listing.currency),
+                        Fill(Tx("Seller: %s. Until %s.", "Người bán: %s. Đến %s."), {listing.seller, LocalTimeOf(listing.expiresAt)}),
+                        listing.mine ? Tx("Take back", "Hủy bán") : Tx("Buy", "Mua"), model.ready && (listing.mine || m_CanBuy)});
+    }
+    std::vector<MarketBagRowItem> bag;
+    std::string chosen;
+    for (const BagItem& item : m_Bag)
+    {
+        bag.push_back({item.slot, item.name, item.slot == m_ChosenSlot});
+        if (item.slot == m_ChosenSlot)
+            chosen = item.name;
+    }
+
+    const Listing* buying = FindListing(m_BuyingId);
+    const std::string confirm = buying == nullptr ? std::string()
+                                                  : Fill(Tx("Buy %s for %s from %s?", "Mua %s với giá %s của %s?"),
+                                                         {buying->name, MarketAmount(buying->price, buying->currency), buying->seller});
+    const auto price = TypedNumber(model.priceInput, 1, kHighestPrice);
+    std::string preview;
+    if (chosen.empty())
+        preview = Tx("Choose an item of your bag.", "Hãy chọn một vật phẩm trong túi.");
+    else if (!price)
+        preview = Fill(Tx("Enter a price from 1 to %s.", "Hãy nhập giá từ 1 đến %s."), {Grouped(kHighestPrice)});
+    else
+    {
+        // As the server counts it (MarketEngine.CalculateFee).
+        const auto fee = static_cast<std::int64_t>(std::floor(static_cast<double>(*price) * (std::min(m_FeePercent, 50.0) / 100.0)));
+        preview = Fill(Tx("%s: you get %s when it is sold (fee %s). Listing costs %s Zen.",
+                          "%s: bạn nhận %s khi bán được (phí %s). Phí đăng bán %s Zen."),
+                       {chosen, MarketAmount(*price - fee, m_SellCurrency), Grouped(fee), Grouped(m_ListingFee)});
+    }
+
+    SyncField(b, &MarketRmlModel::isBrowse, "is_browse", m_Tab == Tab::Browse);
+    SyncField(b, &MarketRmlModel::isSell, "is_sell", m_Tab == Tab::Sell);
+    SyncField(b, &MarketRmlModel::isMine, "is_mine", m_Tab == Tab::Mine);
+    SyncField(b, &MarketRmlModel::isEmpty, "is_empty", m_Tab == Tab::Sell ? bag.empty() : rows.empty());
+    SyncField(b, &MarketRmlModel::emptyLabel, "empty_label", m_Tab == Tab::Sell ? Tx("No item of your bag can be sold here.", "Không có vật phẩm nào trong túi bán được ở đây.")
+                             : m_Tab == Tab::Mine ? Tx("You sell nothing now.", "Bạn chưa đăng bán vật phẩm nào.")
+                                                  : Tx("No listings.", "Chưa có vật phẩm."));
+    SyncField(b, &MarketRmlModel::confirming, "confirming", buying != nullptr);
+    SyncField(b, &MarketRmlModel::confirmText, "confirm_text", Rml::String(confirm));
+    SyncField(b, &MarketRmlModel::currencyLabel, "currency_label", Rml::String(MarketCurrencyName(m_Filter)));
+    SyncField(b, &MarketRmlModel::sellCurrencyLabel, "sell_currency_label", Rml::String(MarketCurrencyName(m_SellCurrency)));
+    SyncField(b, &MarketRmlModel::previewText, "preview_text", Rml::String(preview));
+    SyncField(b, &MarketRmlModel::canList, "can_list", m_CanSell && !m_Currencies.empty() && !chosen.empty() && price.has_value());
+    SyncField(b, &MarketRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &MarketRmlModel::bag, "bag", std::move(bag));
 }
 
 bool CHnmoMarketWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -534,15 +781,110 @@ bool CHnmoMarketWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    std::vector<MarketRowItem> rows;
-    if (j.contains("listings") && j["listings"].is_array())
+
+    MoneyAnswer read;
+    const bool enabled = read.Flag(j, "enabled");
+    // Skill, luck and options are part of what is bought, so they have to be readable too.
+    const auto itemName = [&read](const nlohmann::json& item) {
+        std::string name = read.Both(item, "Name");
+        if (const auto level = read.Number(item, "Level"); level > 0)
+            name += " +" + std::to_string(level);
+        if (read.Flag(item, "Skill"))
+            name += Tx(" +Skill", " +Kỹ năng");
+        if (read.Flag(item, "Luck"))
+            name += Tx(" +Luck", " +May mắn");
+        if (const auto option = read.Number(item, "OptionLevel"); option > 0)
+            name += " +" + std::to_string(option * 4);
+        if (read.Number(item, "ExcellentOptions") > 0)
+            name += Tx(" (Excellent)", " (Hoàn hảo)");
+        return name;
+    };
+    m_Listings.clear();
+    m_Bag.clear();
+    m_Currencies.clear();
+    m_BuyingId.clear();
+    m_CanBuy = m_CanSell = false;
+    bool offersSelling = false, offersBuying = false;
+    std::int64_t waitingItems = 0, waitingZen = 0, sellingFee = 0, buyingFee = 0;
+    std::string coin;
+    if (enabled)
     {
-        for (const auto& item : j["listings"])
-            rows.push_back({JsonStr(item, "id"), JsonStr(item, "itemName"), JsonStr(item, "priceText"), JsonStr(item, "seller")});
+        const auto& rules = read.Object(j, "rules");
+        const char* const allowed[] = {"allowZen", "allowWCoinC", "allowWCoinP", "allowGoblinPoints"};
+        for (int currency = 0; currency < 4; ++currency)
+        {
+            if (read.Flag(rules, allowed[currency]))
+                m_Currencies.push_back(currency);
+        }
+        m_FeePercent = read.Percent(rules, "feePercent");
+        m_ListingFee = read.Number(rules, "listingZenFee");
+        sellingFee = read.Number(rules, "accessFee");
+        buyingFee = read.Number(rules, "buyerAccessFee");
+        coin = CoinName(read.Text(rules, "accessCoin"));
+        // Who paid for selling may buy too.
+        m_CanSell = read.Flag(j, "accessPaid") || sellingFee == 0;
+        m_CanBuy = read.Flag(j, "buyerAccessPaid") || buyingFee == 0 || m_CanSell;
+        offersSelling = !m_CanSell;
+        offersBuying = !m_CanBuy;
+        for (const auto& entry : read.List(j, "listings"))
+        {
+            Listing listing;
+            listing.id = read.Text(entry, "id");
+            listing.name = itemName(read.Object(entry, "item"));
+            listing.seller = read.Text(entry, "sellerName");
+            listing.currency = static_cast<int>(read.Number(entry, "currencyCode"));
+            listing.price = read.Number(entry, "price", 1);
+            listing.expiresAt = read.Number(entry, "expiresAt", 1);
+            listing.mine = read.Flag(entry, "isMine");
+            // The number and the name have to mean the same currency.
+            if (listing.currency > 3 || read.Text(entry, "currency") != kMarketCurrencies[listing.currency])
+            {
+                read.Refuse();
+                break;
+            }
+            m_Listings.push_back(std::move(listing));
+        }
+        for (const auto& entry : read.List(j, "bagItems"))
+        {
+            BagItem item{static_cast<int>(read.Number(entry, "slot")), read.Both(entry, "name")};
+            if (const auto level = read.Number(entry, "level"); level > 0)
+                item.name += " +" + std::to_string(level);
+            if (!read.Flag(entry, "banned"))
+                m_Bag.push_back(std::move(item));
+        }
+        waitingItems = static_cast<std::int64_t>(read.List(j, "deliveries").size());
+        waitingZen = read.Number(j, "pendingZen");
     }
+
+    const bool readable = read.Readable();
+    if (!readable)
+    {
+        m_Listings.clear();
+        m_Bag.clear();
+    }
+    if (std::none_of(m_Bag.begin(), m_Bag.end(), [this](const BagItem& item) { return item.slot == m_ChosenSlot; }))
+        m_ChosenSlot = -1;
+    if (std::find(m_Currencies.begin(), m_Currencies.end(), m_SellCurrency) == m_Currencies.end())
+        m_SellCurrency = m_Currencies.empty() ? 0 : m_Currencies.front();
+    if (m_Filter >= 0 && std::find(m_Currencies.begin(), m_Currencies.end(), m_Filter) == m_Currencies.end())
+        m_Filter = -1;
+
+    const bool works = readable && enabled;
     SyncField(b, &MarketRmlModel::loading, "loading", false);
-    SyncField(b, &MarketRmlModel::isEmpty, "is_empty", rows.empty());
-    SyncField(b, &MarketRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &MarketRmlModel::ready, "ready", works);
+    SyncField(b, &MarketRmlModel::isOff, "is_off", readable && !enabled);
+    SyncField(b, &MarketRmlModel::offersSelling, "offers_selling", works && offersSelling);
+    SyncField(b, &MarketRmlModel::offersBuying, "offers_buying", works && offersBuying);
+    SyncField(b, &MarketRmlModel::hasAccessBar, "has_access_bar", works && (offersSelling || offersBuying));
+    SyncField(b, &MarketRmlModel::accessText, "access_text", offersBuying ? Tx("Pay once to use this market.", "Trả phí một lần để dùng chợ này.")
+                               : Tx("Pay once to sell here.", "Trả phí một lần để bán ở đây."));
+    SyncField(b, &MarketRmlModel::paySellingLabel, "pay_selling_label", Rml::String(Fill(Tx("Sell and buy: %s", "Bán và mua: %s"), {Grouped(sellingFee) + " " + coin})));
+    SyncField(b, &MarketRmlModel::payBuyingLabel, "pay_buying_label", Rml::String(Fill(Tx("Buy only: %s", "Chỉ mua: %s"), {Grouped(buyingFee) + " " + coin})));
+    SyncField(b, &MarketRmlModel::hasClaim, "has_claim", works && (waitingItems > 0 || waitingZen > 0));
+    SyncField(b, &MarketRmlModel::claimText, "claim_text", Rml::String(Fill(Tx("Waiting for you: %s items, %s Zen.", "Đang chờ bạn nhận: %s vật phẩm, %s Zen."),
+                               {Grouped(waitingItems), Grouped(waitingZen)})));
+    SyncField(b, &MarketRmlModel::statusText, "status_text", readable ? EventText(j) : UnreadableAnswer());
+    ShowRows();
     return true;
 }
 

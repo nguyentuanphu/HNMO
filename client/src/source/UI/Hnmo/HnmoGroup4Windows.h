@@ -156,44 +156,161 @@ private:
         {{"Data/Interface/RmlUi/jewel_bank_window.rml"}}};
 };
 
+// A command to the market as the server reads it (HnmoMarketCommandHandlerPlugIn).
+struct MarketCommand
+{
+    HnmoMarketActionType action = HnmoMarketActionType::Request;
+    std::uint8_t slot = 0;
+    std::uint8_t currency = 0;
+    std::uint32_t price = 0;
+    std::string listingId;
+    bool operator==(const MarketCommand&) const = default;
+};
+
 struct MarketRowItem
 {
     Rml::String id;
     Rml::String name;
     Rml::String price;
-    Rml::String seller;
+    Rml::String details;
+    Rml::String button;
+    bool enabled = false;
     bool operator==(const MarketRowItem&) const = default;
+};
+
+struct MarketBagRowItem
+{
+    int slot = -1;
+    Rml::String name;
+    bool selected = false;
+    bool operator==(const MarketBagRowItem&) const = default;
 };
 
 struct MarketRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isBrowse = true;
+    bool isSell = false;
+    bool isMine = false;
     bool isEmpty = true;
+    bool hasAccessBar = false;
+    bool offersSelling = false;
+    bool offersBuying = false;
+    bool hasClaim = false;
+    bool confirming = false;
+    bool canList = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String browseTab;
+    Rml::String sellTab;
+    Rml::String mineTab;
     Rml::String emptyLabel;
-    Rml::String buyLabel;
+    Rml::String searchLabel;
+    Rml::String searchInput;
+    Rml::String currencyLabel;
+    Rml::String accessText;
+    Rml::String paySellingLabel;
+    Rml::String payBuyingLabel;
+    Rml::String claimText;
     Rml::String claimLabel;
+    Rml::String confirmText;
+    Rml::String confirmLabel;
+    Rml::String backLabel;
+    Rml::String priceLabel;
+    Rml::String priceInput;
+    Rml::String sellCurrencyLabel;
+    Rml::String previewText;
+    Rml::String listLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<MarketRowItem> rows;
+    std::vector<MarketBagRowItem> bag;
 };
 
 class CHnmoMarketWindow
 {
 public:
+    using CommandSender = std::function<void(const MarketCommand&)>;
+    static constexpr std::int64_t kHighestPrice = 2'000'000'000;
+    enum class Tab
+    {
+        Browse,
+        Sell,
+        Mine,
+    };
+
     static CHnmoMarketWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(Tab tab);
+    void NextFilter();
+    // Buys only after Confirm; an own listing is taken back at once.
+    void Press(const std::string& listingId);
+    void Confirm();
+    void Back();
+    void Claim();
+    void PayAccess(bool selling);
+    void ChooseItem(int slot);
+    void NextSellCurrency();
+    void List();
+    void TextChanged();
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeForTesting(const Rml::String& search, const Rml::String& price)
+    {
+        m_View.Binder().GetModel().searchInput = search;
+        m_View.Binder().GetModel().priceInput = price;
+        TextChanged();
+    }
+    const MarketRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
+    struct Listing
+    {
+        std::string id;
+        std::string name;
+        std::string seller;
+        int currency = 0;
+        std::int64_t price = 0;
+        std::int64_t expiresAt = 0;
+        bool mine = false;
+    };
+    struct BagItem
+    {
+        int slot = -1;
+        std::string name;
+    };
+
     CHnmoMarketWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, MarketRmlModel& model);
     void RefreshLabels();
+    void ShowRows();
+    void Send(const MarketCommand& command);
+    const Listing* FindListing(const std::string& id) const;
+    bool IsReady() const { return m_View.GetModel().ready; }
 
     bool m_Open = false;
+    bool m_CanBuy = false;
+    bool m_CanSell = false;
+    Tab m_Tab = Tab::Browse;
+    int m_Filter = -1; // the currency shown; -1: all
+    int m_SellCurrency = 0;
+    int m_ChosenSlot = -1;
+    double m_FeePercent = 0.0;
+    std::int64_t m_ListingFee = 0;
+    std::string m_BuyingId;
+    std::vector<int> m_Currencies; // those the host allows
+    std::vector<Listing> m_Listings;
+    std::vector<BagItem> m_Bag;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<MarketRmlModel> m_View{
         "market_window",
         [this](Rml::DataModelConstructor& c, MarketRmlModel& m) { BindModel(c, m); },

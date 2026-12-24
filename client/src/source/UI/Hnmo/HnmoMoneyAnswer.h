@@ -13,6 +13,7 @@ class MoneyAnswer
 {
 public:
     bool Readable() const { return m_Readable; }
+    void Refuse() { m_Readable = false; }
 
     std::string Text(const nlohmann::json& obj, const char* key)
     {
@@ -33,6 +34,15 @@ public:
         const bool there = obj.is_object() && obj.contains(key) && obj[key].is_number_integer();
         const std::int64_t value = there ? obj[key].get<std::int64_t>() : lowest;
         m_Readable = m_Readable && there && value >= lowest;
+        return value;
+    }
+
+    // A share such as 2.5 percent.
+    double Percent(const nlohmann::json& obj, const char* key)
+    {
+        const bool there = obj.is_object() && obj.contains(key) && obj[key].is_number();
+        const double value = there ? obj[key].get<double>() : 0.0;
+        m_Readable = m_Readable && there && value >= 0.0;
         return value;
     }
 

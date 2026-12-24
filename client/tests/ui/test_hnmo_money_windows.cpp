@@ -173,3 +173,165 @@ TEST_CASE("the jewel bank sends nothing for what it can't do or doesn't know [ui
     pressAll();
     CHECK(sent.commands.empty());
 }
+
+TEST_CASE("the market shows each listing whole and sends the server's commands [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoMarketWindow;
+    using mu::ui::hnmo::MarketCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoMarketWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoMarketWindow, MarketCommand> sent(window);
+    window.TypeForTesting("", "");
+    const auto show = [&window](bool paid) {
+        auto json = nlohmann::json::parse(Answer("market"));
+        json["accessPaid"] = paid;
+        REQUIRE(ShowText(window, 0x39, json.dump()));
+    };
+
+    window.ShowTab(CHnmoMarketWindow::Tab::Browse);
+    show(false);
+    CHECK(model.ready);
+    CHECK(model.statusText == "Listed.");
+    REQUIRE(model.rows.size() == 2);
+    CHECK(model.rows[0].id == "generated-2");
+    CHECK(model.rows[0].button == "Take back");
+    CHECK(model.rows[0].price == "75 Goblin Points");
+    CHECK(model.rows[1].name == "Katana +7 +Skill +Luck +12 (Excellent)");
+    CHECK(model.rows[1].price == "1,500,000 Zen");
+    CHECK(model.rows[1].details.find("Seller: Knight. Until ") == 0);
+    CHECK_FALSE(model.rows[1].enabled); // the access isn't paid
+    CHECK(model.offersSelling);
+    CHECK(model.offersBuying);
+    CHECK(model.paySellingLabel == "Sell and buy: 1,000 W Coin (C)");
+    CHECK(model.payBuyingLabel == "Buy only: 200 W Coin (C)");
+    CHECK(model.claimText == "Waiting for you: 0 items, 9,750 Zen.");
+
+    window.Press("generated-1"); // not paid: no question, nothing sent
+    CHECK_FALSE(model.confirming);
+    window.PayAccess(true);
+    show(false);
+    window.PayAccess(false);
+    show(false);
+    window.Press("generated-2");
+    show(true);
+    window.Claim();
+    show(true);
+    CHECK_FALSE(model.hasAccessBar);
+    sent.commands.push_back({}); // marks where buying begins
+    window.Press("generated-1");
+    CHECK(model.confirming);
+    CHECK(model.confirmText == "Buy Katana +7 +Skill +Luck +12 (Excellent) for 1,500,000 Zen from Knight?");
+    window.Back();
+    window.Confirm(); // the question was left
+    window.Press("generated-1");
+    CHECK(sent.commands.size() == 5);
+    window.Confirm();
+    window.Confirm();
+    show(true);
+
+    window.ShowTab(CHnmoMarketWindow::Tab::Sell);
+    REQUIRE(model.bag.size() == 1); // the banned one is left out
+    CHECK(model.bag[0].name == "Bronze Helm +3");
+    window.TypeForTesting("", "1000");
+    window.List(); // no item is chosen
+    window.ChooseItem(12);
+    CHECK(model.previewText == "Bronze Helm +3: you get 975 Zen when it is sold (fee 25). Listing costs 10,000 Zen.");
+    window.NextSellCurrency();
+    window.NextSellCurrency();
+    CHECK(model.sellCurrencyLabel == "Goblin Points"); // the one switched off is passed over
+    for (const char* wrong : {"", "0", "-5", "12a", "2000000001"})
+    {
+        CAPTURE(wrong);
+        window.TypeForTesting("", wrong);
+        CHECK_FALSE(model.canList);
+        window.List();
+    }
+    window.TypeForTesting("", "2000000000");
+    window.List();
+    window.List();
+    window.Refresh();
+
+    using Type = HnmoMarketActionType;
+    CHECK(static_cast<int>(Type::Request) == 1);
+    CHECK(static_cast<int>(Type::List) == 2);
+    CHECK(static_cast<int>(Type::Buy) == 3);
+    CHECK(static_cast<int>(Type::Cancel) == 4);
+    CHECK(static_cast<int>(Type::Claim) == 5);
+    CHECK(static_cast<int>(Type::PayAccess) == 6);
+    CHECK(static_cast<int>(Type::PayBuyerAccess) == 7);
+    CHECK(sent.commands == std::vector<MarketCommand>{{Type::PayAccess}, {Type::PayBuyerAccess}, {Type::Cancel, 0, 0, 0, "generated-2"},
+                                                     {Type::Claim}, {}, {Type::Buy, 0, 0, 0, "generated-1"},
+                                                     {Type::List, 12, 3, 2000000000u, ""}, {Type::Request}});
+
+    show(true);
+    window.ShowTab(CHnmoMarketWindow::Tab::Mine);
+    CHECK(model.rows.size() == 1);
+    window.ShowTab(CHnmoMarketWindow::Tab::Browse);
+    window.TypeForTesting("katana", "");
+    CHECK(model.rows.size() == 1);
+    window.TypeForTesting("", "");
+    window.NextFilter();
+    CHECK(model.currencyLabel == "Zen");
+    CHECK(model.rows.size() == 1);
+    window.NextFilter();
+    window.NextFilter();
+    window.NextFilter();
+    CHECK(model.currencyLabel == "All");
+}
+
+TEST_CASE("the market sends nothing while a listing isn't completely read [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoMarketWindow;
+    using mu::ui::hnmo::MarketCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoMarketWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoMarketWindow, MarketCommand> sent(window);
+    auto paid = nlohmann::json::parse(Answer("market"));
+    paid["accessPaid"] = true;
+    const std::string answer = paid.dump();
+
+    const auto refused = [&](const std::string& json) {
+        // The question was open and an item chosen when the bad answer came.
+        REQUIRE(ShowText(window, 0x39, answer));
+        window.TypeForTesting("", "1000");
+        window.ChooseItem(12);
+        window.Press("generated-1");
+        CHECK(model.confirming);
+        REQUIRE(ShowText(window, 0x39, json));
+        CHECK_FALSE(model.ready);
+        CHECK_FALSE(model.confirming);
+        CHECK(model.rows.empty());
+        CHECK(model.bag.empty());
+        window.Confirm();
+        window.Press("generated-1");
+        window.Press("generated-2");
+        window.Claim();
+        window.PayAccess(true);
+        window.PayAccess(false);
+        window.ChooseItem(12);
+        window.List();
+        CHECK(sent.commands.empty());
+    };
+    const auto unreadable = [&](const std::string& json) {
+        refused(json);
+        CHECK(model.statusText.find("could not be read completely") != std::string::npos);
+    };
+    WithoutEachField(answer, "/listings/1"_json_pointer, {"id", "sellerName", "isMine", "currency", "currencyCode", "price", "expiresAt", "item"}, unreadable);
+    WithoutEachField(answer, "/listings/1/item"_json_pointer, {"NameEn", "Level", "Skill", "Luck", "OptionLevel", "ExcellentOptions"}, unreadable);
+    WithoutEachField(answer, "/bagItems/0"_json_pointer, {"slot", "level", "nameEn", "banned"}, unreadable);
+    WithoutEachField(answer, "/rules"_json_pointer, {"allowZen", "allowGoblinPoints", "feePercent", "listingZenFee", "accessFee", "buyerAccessFee", "accessCoin"}, unreadable);
+    WithoutEachField(answer, ""_json_pointer, {"enabled", "accessPaid", "buyerAccessPaid", "listings", "bagItems", "deliveries", "pendingZen", "rules"}, unreadable);
+    for (const auto& [path, value] : std::vector<std::pair<const char*, nlohmann::json>>{
+             {"/listings/1/price", 0}, {"/listings/1/price", "1500000"}, {"/listings/1/currencyCode", 3}, {"/listings/1/currencyCode", 4}, {"/listings/1/sellerName", ""}})
+    {
+        CAPTURE(path);
+        auto json = nlohmann::json::parse(answer);
+        json[nlohmann::json::json_pointer(path)] = value;
+        unreadable(json.dump());
+    }
+
+    refused(Answer("market-off"));
+    CHECK(model.isOff);
+}

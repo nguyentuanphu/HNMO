@@ -84,18 +84,18 @@ TEST_CASE("only these HNMO windows wait, each with its reason [ui][hnmo]")
         waiting.insert(window.name);
         CHECK(std::string(window.closed).size() > 20);
     }
-    CHECK(waiting == std::set<std::string>{"escrow", "leftovers", "market", "mountChain", "settings"});
+    CHECK(waiting == std::set<std::string>{"escrow", "leftovers", "mountChain", "settings"});
 }
 
 TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
 {
     const std::set<std::string> all{"missions", "giftBox", "community", "guildLevels", "partyOptions", "marriage",
                                     "giftCodes", "vip", "timetable", "worldBosses", "luckyNumber", "topRaces",
-                                    "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport", "jewelBank"};
+                                    "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport", "jewelBank", "market"};
     CHECK(Offered(RealmKey::SeasonSix) == all);
     CHECK(Offered(RealmKey::SeasonNine) == all);
     std::set<std::string> classic = all;
-    for (const char* name : {"marriage", "vip", "seasonPlan", "jewelBank"})
+    for (const char* name : {"marriage", "vip", "seasonPlan", "jewelBank", "market"})
         classic.erase(name);
     CHECK(Offered(RealmKey::Classic) == classic);
     CHECK(Offered(RealmKey::Arena) == std::set<std::string>{"arena", "guide", "bugReport"});
