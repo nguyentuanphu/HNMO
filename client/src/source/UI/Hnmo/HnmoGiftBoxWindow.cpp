@@ -8,6 +8,7 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 
@@ -22,15 +23,23 @@ constexpr std::size_t kMaxRequestBytes = 247; // the packet's length is one byte
 // "2026-12-24T09:15:00Z" of the server in the time of this computer; the text itself when it isn't one.
 std::string LocalTime(const std::string& utc)
 {
-    std::tm parts{};
-    if (std::sscanf(utc.c_str(), "%d-%d-%dT%d:%d:%d", &parts.tm_year, &parts.tm_mon, &parts.tm_mday, &parts.tm_hour,
-                    &parts.tm_min, &parts.tm_sec) != 6)
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    if (std::sscanf(utc.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &minute, &second) != 6)
         return utc;
-    parts.tm_year -= 1900;
-    parts.tm_mon -= 1;
-    const std::time_t time = _mkgmtime(&parts);
+    const std::chrono::year_month_day date{std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)),
+                                           std::chrono::day(static_cast<unsigned>(day))};
+    if (!date.ok())
+        return utc;
+    // The calendar of <chrono>: the C library has no function for a UTC time on every system.
+    const std::time_t time = std::chrono::system_clock::to_time_t(
+        std::chrono::sys_days(date) + std::chrono::hours(hour) + std::chrono::minutes(minute) + std::chrono::seconds(second));
     std::tm local{};
-    if (time == static_cast<std::time_t>(-1) || localtime_s(&local, &time) != 0)
+    if (localtime_s(&local, &time) != 0)
         return utc;
     char text[32];
     std::snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", local.tm_mday, local.tm_mon + 1,
