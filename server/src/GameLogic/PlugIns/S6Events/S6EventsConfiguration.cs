@@ -178,6 +178,15 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets cooldown in minutes between Snowman (467) gifts per character (default 60).</summary>
     public int XMasGiftCooldownMinutes { get; set; } = 60;
 
+    /// <summary>Gets or sets the first day of the Christmas event as "MM-dd"; empty together with the last day: all year.</summary>
+    public string XMasFirstDay { get; set; } = "12-01";
+
+    /// <summary>Gets or sets the last day of the Christmas event as "MM-dd"; it can lie in the next year.</summary>
+    public string XMasLastDay { get; set; } = "01-06";
+
+    /// <summary>Gets or sets how many Christmas gifts an account gets on one day with all its characters (0: no limit).</summary>
+    public int XMasGiftsPerAccountPerDay { get; set; } = 3;
+
     /// <summary>Creates default Cherry Blossom tiers (10 / 50 / 255 stacked branches).</summary>
     /// <returns>Initialized list of exchange tiers.</returns>
     public static List<S6ExchangeTier> CreateDefaultCherryBlossomTiers() =>

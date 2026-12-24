@@ -30,6 +30,12 @@ public sealed class S6EventsState
     /// <summary>Gets or sets per-character UTC timestamps of last Snowman (467) / <c>/xmas</c> gift claim.</summary>
     public Dictionary<string, DateTime> LastXMasGiftUtcByCharacter { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Gets or sets the day (yyyy-MM-dd) of <see cref="XMasGiftsOfDayByAccount"/>.</summary>
+    public string XMasGiftDay { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how many Christmas gifts each account got on <see cref="XMasGiftDay"/>.</summary>
+    public Dictionary<string, int> XMasGiftsOfDayByAccount { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets or sets active Mu Rummy sessions keyed by character name.</summary>
     public Dictionary<string, MuRummyGameState> MuRummyGames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

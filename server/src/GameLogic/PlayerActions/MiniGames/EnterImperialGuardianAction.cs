@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.MiniGames;
 
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames.ImperialGuardian;
 using HNMO.GameLogic.Views.Inventory;
@@ -82,7 +83,7 @@ public class EnterImperialGuardianAction
         await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
         if (player.CurrentMiniGame is ImperialGuardianContext)
         {
-            await ConsumeTicketAsync(player, ticket).ConfigureAwait(false);
+            await MiniGameTickets.UseAsync(player, ticket).ConfigureAwait(false);
         }
     }
 
@@ -104,22 +105,5 @@ public class EnterImperialGuardianAction
     private static ValueTask ShowResultAsync(Player player, ImperialGuardianEnterResult result, byte day)
     {
         return player.InvokeViewPlugInAsync<IImperialGuardianViewPlugIn>(p => p.ShowEnterResultAsync(result, day, 0, ImperialGuardianWeather.Sun, TimeSpan.Zero));
-    }
-
-    private static async ValueTask ConsumeTicketAsync(Player player, Item ticket)
-    {
-        ticket.Durability -= 1;
-        if (ticket.Durability > 0)
-        {
-            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(ticket, false)).ConfigureAwait(false);
-            return;
-        }
-
-        if (player.Inventory is { } inventory)
-        {
-            await inventory.RemoveItemAsync(ticket).ConfigureAwait(false);
-        }
-
-        await player.DestroyInventoryItemAsync(ticket).ConfigureAwait(false);
     }
 }

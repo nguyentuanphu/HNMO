@@ -40,6 +40,7 @@ public sealed class S6EventsPlugIn :
     IPlayerTalkToNpcPlugIn,
     IAttackableGotKilledPlugIn,
     IPlayerStateChangedPlugIn,
+    IPlayerKillPenaltyExemptionPlugIn,
     ISupportCustomConfiguration<S6EventsConfiguration>,
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
@@ -83,6 +84,9 @@ public sealed class S6EventsPlugIn :
 
     /// <inheritdoc />
     public S6EventsConfiguration? Configuration { get; set; }
+
+    /// <summary>Gets or sets the clock of the Christmas event; the tests set it.</summary>
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
     /// <summary>Gets a value indicating whether an LMS registration or combat round is live.</summary>
     public bool IsLmsActive => this._lmsPhase != LmsPhase.Idle;
@@ -190,6 +194,7 @@ public sealed class S6EventsPlugIn :
                 }
                 else if (this._lmsPhase == LmsPhase.Fighting)
                 {
+                    await this.RemoveLmsLeaversAsync(cfg).ConfigureAwait(false);
                     await this.CheckLmsCompletionAsync(gameContext, cfg, timedOut: nowUtc >= this._phaseDeadlineUtc).ConfigureAwait(false);
                 }
             }
@@ -202,6 +207,21 @@ public sealed class S6EventsPlugIn :
         finally
         {
             Interlocked.Exchange(ref this._tickRunning, 0);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Killing the other contestants is what the round is about, so it makes nobody a murderer.</remarks>
+    public void CheckExemption(Player attacker, Player defender, PlayerKillPenaltyExemptionArgs eventArgs)
+    {
+        if (this._lmsPhase == LmsPhase.Fighting
+            && this.Configuration is { Enabled: true, LmsEnabled: true } cfg
+            && this._lmsContestants.ContainsKey(attacker)
+            && this._lmsContestants.ContainsKey(defender)
+            && IsInArena(attacker, cfg)
+            && IsInArena(defender, cfg))
+        {
+            eventArgs.IsExempted = true;
         }
     }
 
@@ -239,7 +259,11 @@ public sealed class S6EventsPlugIn :
         }
         else if (cfg.XMasEnabled && npc.Definition.Number is >= 468 and <= 475)
         {
-            await this.ApplySantaBuffAsync(player, cfg, npc.Definition.Number).ConfigureAwait(false);
+            if (await this.IsXMasOpenAsync(player, cfg).ConfigureAwait(false))
+            {
+                await this.ApplySantaBuffAsync(player, cfg, npc.Definition.Number).ConfigureAwait(false);
+            }
+
             eventArgs.HasBeenHandled = true;
             eventArgs.LeavesDialogOpen = false;
         }
@@ -541,7 +565,7 @@ public sealed class S6EventsPlugIn :
         return outcome.Mutated;
     }
 
-    /// <summary>Handles <c>/rummy</c> subcommands: combine, start, status, match i j k, finish.</summary>
+    /// <summary>Handles <c>/rummy</c> subcommands: combine, start, status, match i j k, throw i, finish.</summary>
     /// <param name="player">Player.</param>
     /// <param name="command">Raw command text.</param>
     /// <returns>True when command mutated game/inventory state.</returns>
@@ -568,6 +592,16 @@ public sealed class S6EventsPlugIn :
             }
 
             slots = [i0, i1, i2];
+        }
+        else if (sub == "throw")
+        {
+            if (tokens.Length < 3 || !int.TryParse(tokens[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var card))
+            {
+                await this.SendLocalizedBlueAsync(player, "Usage: /rummy throw <1..5>", "Cú pháp: /rummy throw <1..5>").ConfigureAwait(false);
+                return false;
+            }
+
+            slots = [card];
         }
 
         var outcome = await this.ExecuteRummyActionAsync(player, cfg, sub, slots, expectedRevision: null).ConfigureAwait(false);
@@ -788,6 +822,28 @@ public sealed class S6EventsPlugIn :
                     true);
             }
 
+            case "throw":
+            {
+                var game = store.GetMuRummyGame(charName);
+                if (game is null)
+                {
+                    return (false, false, "no_game", "No active Mu Rummy game. Type /rummy start.", "Chưa có ván Mu Rummy nào. Gõ /rummy start.", null, false);
+                }
+
+                if (expectedRevision is { } rev && rev != game.Revision)
+                {
+                    return (false, false, "stale_revision", "Hand state changed; refreshed from server.", "Trạng thái bài đã thay đổi; đã làm mới từ máy chủ.", null, false);
+                }
+
+                if (slots is not { Length: 1 } || !MuRummyEngine.TryDiscard(game, slots[0] - 1))
+                {
+                    return (false, false, "invalid_slots", "Select 1 card to throw away.", "Hãy chọn 1 lá bài để bỏ.", null, false);
+                }
+
+                store.SaveMuRummyGame(charName, game);
+                return (true, true, null, $"Card thrown away. Cards left in the deck: {game.Deck.Count}.", $"Đã bỏ lá bài. Bài còn lại: {game.Deck.Count}.", null, true);
+            }
+
             case "finish":
             {
                 var game = store.GetMuRummyGame(charName);
@@ -867,6 +923,11 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
+        if (!await this.IsXMasOpenAsync(player, cfg).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
         if (resets < cfg.XMasMinReset)
         {
@@ -878,8 +939,18 @@ public sealed class S6EventsPlugIn :
         }
 
         var charName = player.SelectedCharacter?.Name ?? string.Empty;
-        if (!this.GetStore(cfg).TryClaimXMasGift(charName, cfg.XMasGiftCooldownMinutes, DateTime.UtcNow, out _))
+        var day = this.LocalNow(cfg).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (!this.GetStore(cfg).TryClaimXMasGift(charName, cfg.XMasGiftCooldownMinutes, this.UtcNow(), player.Account?.LoginName ?? string.Empty, day, cfg.XMasGiftsPerAccountPerDay, out _, out var limitReached))
         {
+            if (limitReached)
+            {
+                await this.SendLocalizedBlueAsync(
+                    player,
+                    $"Your account already got its {cfg.XMasGiftsPerAccountPerDay} Santa gift(s) of today.",
+                    $"Tài khoản của bạn đã nhận đủ {cfg.XMasGiftsPerAccountPerDay} quà Giáng Sinh hôm nay.").ConfigureAwait(false);
+                return false;
+            }
+
             await this.SendLocalizedBlueAsync(
                 player,
                 $"Santa gift is on cooldown ({cfg.XMasGiftCooldownMinutes} min).",
@@ -910,6 +981,23 @@ public sealed class S6EventsPlugIn :
             $"Snowman Gift claimed -> {gift.ReasonEn}!",
             $"Đã nhận Quà Người Tuyết -> {gift.ReasonVi}!").ConfigureAwait(false);
         return true;
+    }
+
+    private DateTime LocalNow(S6EventsConfiguration cfg)
+        => TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), Timetable.TimetableEngine.ResolveTimeZone(cfg.TimeZone));
+
+    private async ValueTask<bool> IsXMasOpenAsync(Player player, S6EventsConfiguration cfg)
+    {
+        if (S6EventsEngine.IsInYearlyPeriod(cfg.XMasFirstDay, cfg.XMasLastDay, this.LocalNow(cfg)))
+        {
+            return true;
+        }
+
+        await this.SendLocalizedBlueAsync(
+            player,
+            $"The XMas event runs from {cfg.XMasFirstDay} to {cfg.XMasLastDay} (month-day).",
+            $"Sự kiện Giáng Sinh diễn ra từ {cfg.XMasFirstDay} đến {cfg.XMasLastDay} (tháng-ngày).").ConfigureAwait(false);
+        return false;
     }
 
     /// <summary>Applies timed buff from Little Santa NPC (468..475).</summary>
@@ -1041,6 +1129,7 @@ public sealed class S6EventsPlugIn :
     /// <returns>A task representing the state transition.</returns>
     internal async ValueTask BeginLmsFightOrCancelAsync(IGameContext gameContext, S6EventsConfiguration cfg)
     {
+        await this.RemoveLmsLeaversAsync(cfg).ConfigureAwait(false);
         if (this._lmsContestants.Count < Math.Max(2, cfg.LmsMinPlayers))
         {
             this._lmsPhase = LmsPhase.Idle;
@@ -1162,7 +1251,39 @@ public sealed class S6EventsPlugIn :
             $"Chiến Trường Sinh Tử (LMS) ĐÃ MỞ đăng ký trong {cfg.LmsRegistrationMinutes} phút! Gõ /lms để tham gia!").ConfigureAwait(false);
     }
 
-    private async ValueTask CheckLmsCompletionAsync(IGameContext gameContext, S6EventsConfiguration cfg, bool timedOut)
+    private static GameMapDefinition? ArenaMapOf(Player player, S6EventsConfiguration cfg)
+        => player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == cfg.LmsArenaMapNumber)
+            ?? player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == 0);
+
+    private static bool IsInArena(Player player, S6EventsConfiguration cfg)
+        => ArenaMapOf(player, cfg) is not { } arena || player.SelectedCharacter?.CurrentMap?.Number == arena.Number;
+
+    /// <summary>
+    /// Takes the contestants out who left the arena (e.g. by a warp). They give up the entry, like somebody who logs out,
+    /// and aren't warped anywhere.
+    /// </summary>
+    /// <param name="cfg">Active configuration.</param>
+    private async ValueTask RemoveLmsLeaversAsync(S6EventsConfiguration cfg)
+    {
+        foreach (var contestant in this._lmsContestants.Keys.Where(c => !IsInArena(c, cfg)).ToList())
+        {
+            if (this._lmsContestants.TryRemove(contestant, out _))
+            {
+                this._lmsPaidFees.TryRemove(contestant, out _);
+                await this.SendLocalizedBlueAsync(
+                    contestant,
+                    "You left the arena, so you are out of Last Man Standing.",
+                    "Bạn đã rời đấu trường nên bị loại khỏi Chiến Trường Sinh Tử (LMS).").ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Ends the Last Man Standing round when one contestant is left or the time is over.</summary>
+    /// <param name="gameContext">Game context.</param>
+    /// <param name="cfg">Active configuration.</param>
+    /// <param name="timedOut">Whether the time is over.</param>
+    /// <returns>A task representing the check.</returns>
+    internal async ValueTask CheckLmsCompletionAsync(IGameContext gameContext, S6EventsConfiguration cfg, bool timedOut)
     {
         if (this._lmsPhase != LmsPhase.Fighting)
         {
@@ -1225,7 +1346,11 @@ public sealed class S6EventsPlugIn :
             $"[LMS] {charName} is the Last Man Standing champion ({kills} KOs)!",
             $"[LMS] {charName} đã vô địch Chiến Trường Sinh Tử ({kills} hạ gục)!").ConfigureAwait(false);
 
-        await this.WarpBackToSafezoneAsync(winner, cfg).ConfigureAwait(false);
+        // When the time is over, more than one can be left; nobody stays behind in the arena.
+        foreach (var survivor in survivors)
+        {
+            await this.WarpBackToSafezoneAsync(survivor.Key, cfg).ConfigureAwait(false);
+        }
     }
 
     // The saved marker that tells whether the character's Mu Rummy game was started with a bound deck (K3).
@@ -1382,8 +1507,7 @@ public sealed class S6EventsPlugIn :
 
     private async ValueTask WarpToArenaAsync(Player player, S6EventsConfiguration cfg)
     {
-        var mapDef = player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == cfg.LmsArenaMapNumber)
-            ?? player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == 0);
+        var mapDef = ArenaMapOf(player, cfg);
         if (mapDef is null)
         {
             return;

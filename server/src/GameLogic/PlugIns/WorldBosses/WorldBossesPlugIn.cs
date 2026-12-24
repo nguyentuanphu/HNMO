@@ -565,6 +565,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             X2 = spot.X,
             Y1 = spot.Y,
             Y2 = spot.Y,
+            MaximumHealthOverride = WorldBossEngine.HealthOf(boss, definition[Stats.MaximumHealth]),
         };
         var intelligence = new BasicMonsterIntelligence();
         var monster = new Monster(area, definition, map, gameContext.DropGenerator, intelligence, gameContext.PlugInManager, gameContext.PathFinderPool);

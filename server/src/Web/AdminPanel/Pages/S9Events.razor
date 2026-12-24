@@ -193,6 +193,18 @@ else
                 <input type="number" class="form-control form-control-sm" min="1" max="15" @bind="this._configuration.TormentedSquareRoundMinutes" />
             </div>
             <div class="col-md-2">
+                <label class="form-label">@this.T("Min Players", "Số người tối thiểu", "Min. Spieler", "最少人数")</label>
+                <input type="number" class="form-control form-control-sm" min="1" max="100" @bind="this._configuration.TormentedSquareMinPlayers" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Min Party Size", "Số người mỗi tổ đội", "Min. Gruppengröße", "最少队伍人数")</label>
+                <input type="number" class="form-control form-control-sm" min="1" max="5" @bind="this._configuration.TormentedSquareMinPartyUsers" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">@this.T("Min Parties", "Số tổ đội tối thiểu", "Min. Gruppen", "最少队伍数")</label>
+                <input type="number" class="form-control form-control-sm" min="1" max="50" @bind="this._configuration.TormentedSquareMinTeams" />
+            </div>
+            <div class="col-md-2">
                 <label class="form-label">@this.T("Winner Coins", "Coin thắng", "Sieger-Coins", "胜者代币")</label>
                 <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.TormentedSquareWinnerCoins" />
             </div>

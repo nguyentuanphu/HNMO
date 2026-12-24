@@ -181,6 +181,7 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
     '#rummy-start': makeNode('button'),
     '#rummy-finish': makeNode('button'),
     '#rummy-match': makeNode('button'),
+    '#rummy-throw': makeNode('button'),
     '#rummy-status-text': makeNode('div'),
     '#rummy-reward-banner': makeNode('div'),
     '#rummy-meld-preview': makeNode('div'),
@@ -249,6 +250,16 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
     buttons['#rummy-match'].onclick();
     assert.equal(sent.at(-1).name, 'HnmoMuRummyCommand');
     assert.deepEqual(JSON.parse(sent.at(-1).fields.Json), { action: 'match', slots: [1, 2, 3], rev: 3 });
+
+    // One selected card can be thrown away; three can't.
+    buttons['#rummy-throw'].onclick();
+    assert.equal(JSON.parse(sent.at(-1).fields.Json).action, 'match');
+    assert.equal(buttons['#rummy-throw'].disabled, true);
+    fakeSlotsList[0].onclick();
+    fakeSlotsList[1].onclick();
+    assert.equal(buttons['#rummy-throw'].disabled, false);
+    buttons['#rummy-throw'].onclick();
+    assert.deepEqual(JSON.parse(sent.at(-1).fields.Json), { action: 'throw', slots: [3], rev: 3 });
   } finally {
     globalThis.document = prevDoc;
     globalThis.window = prevWin;

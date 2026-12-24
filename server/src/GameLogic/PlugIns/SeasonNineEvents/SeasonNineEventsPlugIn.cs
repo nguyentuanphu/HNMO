@@ -72,6 +72,12 @@ public sealed class SeasonNineEventsPlugIn :
     /// <summary>Gets or sets the UTC clock source (test seam).</summary>
     internal Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
 
+    /// <summary>Gets or sets the source of the number of members of a guild (test seam).</summary>
+    internal Func<IGameContext, uint, ValueTask<int>> GuildMemberCountAsync { get; set; } = static async (gameContext, guildId) =>
+        gameContext is IGameServerContext serverContext
+            ? (await serverContext.GuildServer.GetGuildListAsync(guildId).ConfigureAwait(false)).Count
+            : 0;
+
     /// <inheritdoc />
     public SeasonNineEventsConfiguration? Configuration { get; set; }
 
@@ -264,6 +270,7 @@ public sealed class SeasonNineEventsPlugIn :
             && this._activeMatches.TryGetValue("ccs", out var ccsMatch)
             && !ccsMatch.Completed)
         {
+            ccsMatch.RegisterParticipant(fallen);
             ccsMatch.EliminatedPlayers.TryAdd(fallen, 1);
             if (slayer is not null && !Bots.BotFairnessRules.IsBot(slayer))
             {
@@ -283,6 +290,11 @@ public sealed class SeasonNineEventsPlugIn :
                 || (eventKey == "tsquare" && match.CurrentRound >= 1 && SeasonNineEventsEngine.TormentedSquareRounds[match.CurrentRound - 1].IsBossRound);
             var points = isBoss ? 10 : 1;
             var creditedSlayer = slayer is not null && !Bots.BotFairnessRules.IsBot(slayer) ? slayer : null;
+            if (creditedSlayer is not null)
+            {
+                match.RegisterParticipant(creditedSlayer);
+            }
+
             var isClear = match.OnMobKilled(eventMob, creditedSlayer, points);
 
             if (!isClear)
@@ -776,13 +788,51 @@ public sealed class SeasonNineEventsPlugIn :
         }
     }
 
+    private static async ValueTask RegisterParticipantsAsync(ActiveEventMatch match, short mapNumber)
+    {
+        await match.GameContext.ForEachPlayerAsync(p =>
+        {
+            if (p.CurrentMap?.Definition.Number == mapNumber)
+            {
+                match.RegisterParticipant(p);
+            }
+
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+    }
+
+    private async ValueTask CancelForTooFewPlayersAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, string nameEn, string nameVi, string neededEn, string neededVi)
+    {
+        await this.BroadcastGoldenAsync(
+            match.GameContext,
+            $"[{nameEn}] No prize this time: it needs {neededEn}.",
+            $"[{nameVi}] Lần này không có thưởng: cần {neededVi}.").ConfigureAwait(false);
+        this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+        {
+            EventKey = match.EventKey,
+            EventName = nameEn,
+            CompletedAtUtc = this.UtcNow(),
+            Summary = $"No prize ({match.ParticipantCount} player(s), needs {neededEn})",
+            Count = 0,
+        });
+
+        this._activeMatches.TryRemove(match.EventKey, out _);
+        await this.DespawnEventMobsAsync(match.GameContext, match.EventKey).ConfigureAwait(false);
+    }
+
     private async ValueTask TickActiveMatchesAsync(IGameContext gameContext, SeasonNineEventsConfiguration cfg, DateTime utcNow)
     {
+        if (this._activeMatches.TryGetValue("tsquare", out var squareMatch) && !squareMatch.Completed)
+        {
+            await RegisterParticipantsAsync(squareMatch, 102).ConfigureAwait(false);
+        }
+
         if (!this._activeMatches.TryGetValue("ccs", out var ccsMatch) || ccsMatch.Completed || utcNow >= ccsMatch.DeadlineUtc)
         {
             return;
         }
 
+        await RegisterParticipantsAsync(ccsMatch, 97).ConfigureAwait(false);
         var totalSeconds = Math.Max(1.0, (ccsMatch.DeadlineUtc - ccsMatch.StartedAtUtc).TotalSeconds);
         var elapsed = Math.Clamp((utcNow - ccsMatch.StartedAtUtc).TotalSeconds / totalSeconds, 0.0, 1.0);
         var targetStage = elapsed >= 0.75 ? 3 : elapsed >= 0.50 ? 2 : elapsed >= 0.25 ? 1 : 0;
@@ -963,7 +1013,7 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
-        var winners = match.GetArcaWinners();
+        var winners = match.GetArcaWinners(await this.GetArcaGuildsWithEnoughMembersAsync(match, cfg).ConfigureAwait(false));
         foreach (var winner in winners)
         {
             var login = winner.Account?.LoginName ?? string.Empty;
@@ -1008,6 +1058,26 @@ public sealed class SeasonNineEventsPlugIn :
         await this.DespawnEventMobsAsync(match.GameContext, "arca").ConfigureAwait(false);
     }
 
+    /// <summary>Gets the guilds which have enough members to win, or <c>null</c> when the host asks for no guild.</summary>
+    private async ValueTask<HashSet<uint>?> GetArcaGuildsWithEnoughMembersAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg)
+    {
+        if (cfg.ArcaBattleMinGuildMembers <= 1)
+        {
+            return null;
+        }
+
+        var result = new HashSet<uint>();
+        foreach (var guildId in match.ScoringGuilds)
+        {
+            if (await this.GuildMemberCountAsync(match.GameContext, guildId).ConfigureAwait(false) >= cfg.ArcaBattleMinGuildMembers)
+            {
+                result.Add(guildId);
+            }
+        }
+
+        return result;
+    }
+
     private async ValueTask TryCompleteChaosCastleSurvivalAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool isTimeout)
     {
         if (match.Completed)
@@ -1034,6 +1104,19 @@ public sealed class SeasonNineEventsPlugIn :
         var shouldFinish = isTimeout || (mobsCleared && survivors.Count <= 1);
         if (!shouldFinish || !match.TryComplete())
         {
+            return;
+        }
+
+        await RegisterParticipantsAsync(match, 97).ConfigureAwait(false);
+        if (match.ParticipantCount < cfg.ChaosCastleSurvivalMinPlayers)
+        {
+            await this.CancelForTooFewPlayersAsync(
+                match,
+                cfg,
+                "Chaos Castle Survival",
+                "Hỗn Nguyên Lâu Sinh Tồn",
+                $"{cfg.ChaosCastleSurvivalMinPlayers} players",
+                $"{cfg.ChaosCastleSurvivalMinPlayers} người chơi").ConfigureAwait(false);
             return;
         }
 
@@ -1162,6 +1245,20 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
+        await RegisterParticipantsAsync(match, 102).ConfigureAwait(false);
+        var partySize = Math.Max(1, cfg.TormentedSquareMinPartyUsers);
+        if (match.ParticipantCount < cfg.TormentedSquareMinPlayers || match.CountTeams(partySize) < cfg.TormentedSquareMinTeams)
+        {
+            await this.CancelForTooFewPlayersAsync(
+                match,
+                cfg,
+                "Tormented Square",
+                "Quảng Trường Đau Khổ",
+                $"{cfg.TormentedSquareMinPlayers} players in {cfg.TormentedSquareMinTeams} parties of {partySize} or more",
+                $"{cfg.TormentedSquareMinPlayers} người chơi trong {cfg.TormentedSquareMinTeams} tổ đội từ {partySize} người").ConfigureAwait(false);
+            return;
+        }
+
         var winners = match.GetTopScorersOrParticipants(allParticipants: false);
         var tz = TimetableEngine.ResolveTimeZone(cfg.TimeZone);
         var localNow = TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), tz);
@@ -1220,6 +1317,7 @@ public sealed class SeasonNineEventsPlugIn :
         private readonly Dictionary<Player, int> _scores = [];
         private readonly HashSet<Player> _roundKillers = [];
         private readonly Dictionary<uint, int> _guildScores = [];
+        private readonly Dictionary<string, Party?> _participants = new(StringComparer.OrdinalIgnoreCase);
         private int _completed;
 
         public string RunId { get; } = Guid.NewGuid().ToString("N")[..12];
@@ -1248,6 +1346,51 @@ public sealed class SeasonNineEventsPlugIn :
                 {
                     return this._aliveMobs.Count;
                 }
+            }
+        }
+
+        /// <summary>Gets the number of accounts which took part; who leaves and comes back counts once.</summary>
+        public int ParticipantCount
+        {
+            get
+            {
+                lock (this._sync)
+                {
+                    return this._participants.Count;
+                }
+            }
+        }
+
+        public IReadOnlyList<uint> ScoringGuilds
+        {
+            get
+            {
+                lock (this._sync)
+                {
+                    return this._guildScores.Keys.ToList();
+                }
+            }
+        }
+
+        public void RegisterParticipant(Player player)
+        {
+            if (Bots.BotFairnessRules.IsBot(player) || player.Account?.LoginName is not { Length: > 0 } login)
+            {
+                return;
+            }
+
+            lock (this._sync)
+            {
+                this._participants[login] = player.Party ?? this._participants.GetValueOrDefault(login);
+            }
+        }
+
+        public int CountTeams(int partySize)
+        {
+            lock (this._sync)
+            {
+                var parties = this._participants.Values.OfType<Party>().GroupBy(p => p).Count(g => g.Count() >= partySize);
+                return partySize > 1 ? parties : parties + this._participants.Values.Count(p => p is null);
             }
         }
 
@@ -1341,10 +1484,16 @@ public sealed class SeasonNineEventsPlugIn :
             }
         }
 
-        public List<Player> GetArcaWinners()
+        public List<Player> GetArcaWinners(IReadOnlySet<uint>? allowedGuilds)
         {
             lock (this._sync)
             {
+                if (allowedGuilds is not null)
+                {
+                    var strongest = this._guildScores.Where(kv => allowedGuilds.Contains(kv.Key)).OrderByDescending(kv => kv.Value).Select(kv => kv.Key).FirstOrDefault();
+                    return strongest > 0 ? this._scores.Keys.Where(p => p.GuildStatus?.GuildId == strongest).ToList() : [];
+                }
+
                 if (this._guildScores.Count > 0)
                 {
                     var winningGuildId = this._guildScores.OrderByDescending(kv => kv.Value).First().Key;

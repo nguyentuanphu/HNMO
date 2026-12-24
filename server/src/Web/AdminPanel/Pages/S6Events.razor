@@ -240,6 +240,18 @@ else
                             <label class="form-label">@L("Cooldown (m)", "Hồi Quà (phút)")</label>
                             <input type="number" class="form-control form-control-sm" min="0" max="10080" @bind="this._configuration.XMasGiftCooldownMinutes" />
                         </div>
+                        <div class="col-4">
+                            <label class="form-label" for="xmasFirst" title="@L("Month and day (MM-dd) in the time zone of the server. Empty: all year.", "Tháng và ngày (MM-dd) theo múi giờ của máy chủ. Để trống: quanh năm.")">@L("First day (MM-dd)", "Ngày đầu (MM-dd)")</label>
+                            <input id="xmasFirst" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasFirstDay" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label" for="xmasLast" title="@L("Month and day (MM-dd); it can lie in the next year. Empty: all year.", "Tháng và ngày (MM-dd); có thể sang năm sau. Để trống: quanh năm.")">@L("Last day (MM-dd)", "Ngày cuối (MM-dd)")</label>
+                            <input id="xmasLast" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasLastDay" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label" for="xmasPerDay" title="@L("Gifts of an account on one day, with all its characters together. 0: no limit.", "Số quà mỗi tài khoản nhận trong một ngày, tính chung mọi nhân vật. 0: không giới hạn.")">@L("Gifts per account/day", "Quà mỗi tài khoản/ngày")</label>
+                            <input id="xmasPerDay" type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._configuration.XMasGiftsPerAccountPerDay" />
+                        </div>
                     </div>
                 </div>
             </div>

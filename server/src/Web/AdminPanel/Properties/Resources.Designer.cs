@@ -9988,6 +9988,22 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to Smallest share of the damage for the ranks 1 to 10 (%).
+        /// </summary>
+        public static string WorldBossesRankMinPercent {
+            get {
+                return ResourceManager.GetString("WorldBossesRankMinPercent", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to Factor for the life.
+        /// </summary>
+        public static string WorldBossesLifeFactor {
+            get {
+                return ResourceManager.GetString("WorldBossesLifeFactor", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to Participation: at least % of all damage.
         /// </summary>
         public static string WorldBossesMinPercent {
@@ -10369,6 +10385,14 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string OnboardingGuideEnabled {
             get {
                 return ResourceManager.GetString("OnboardingGuideEnabled", resourceCulture);
+            }
+        }
+        /// <summary>
+        ///   Looks up a localized string similar to The gifts of the guide once per account (not again for each new character).
+        /// </summary>
+        public static string OnboardingGiftsPerAccount {
+            get {
+                return ResourceManager.GetString("OnboardingGiftsPerAccount", resourceCulture);
             }
         }
         /// <summary>

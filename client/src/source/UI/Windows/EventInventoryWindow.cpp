@@ -184,12 +184,14 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
     c.Bind("btn_finish_label", &model.btnFinishLabel);
     c.Bind("select_prompt", &model.selectPrompt);
     c.Bind("btn_match_label", &model.btnMatchLabel);
+    c.Bind("btn_throw_label", &model.btnThrowLabel);
     c.Bind("rummy_summary", &model.rummySummary);
     c.Bind("status_text", &model.statusText);
     c.Bind("event_enabled", &model.eventEnabled);
     c.Bind("game_active", &model.gameActive);
     c.Bind("in_flight", &model.inFlight);
     c.Bind("can_match", &model.canMatch);
+    c.Bind("can_throw", &model.canThrow);
 
     auto slotRow = c.RegisterStruct<RummySlotUiRow>();
     slotRow.RegisterMember("index", &RummySlotUiRow::index);
@@ -233,6 +235,14 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
         m_PendingSlots = m_SelectedSlots;
         m_PendingRev = m_State.rev;
     });
+    c.BindEventCallback("rummy_throw", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+    {
+        if (m_InFlight || !m_PendingAction.empty() || !m_State.enabled || !m_State.active || m_SelectedSlots.size() != 1)
+            return;
+        m_PendingAction = "throw";
+        m_PendingSlots = m_SelectedSlots;
+        m_PendingRev = m_State.rev;
+    });
     c.BindEventCallback("event_inventory_exit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
     {
         m_PendingClose = true;
@@ -268,6 +278,7 @@ void CEventInventoryWindow::SyncRmlModel()
     SyncField(binder, &EventInventoryRmlModel::btnFinishLabel, "btn_finish_label", s9::Text(I18N::Game::S9RummyFinish));
     SyncField(binder, &EventInventoryRmlModel::selectPrompt, "select_prompt", s9::Text(I18N::Game::S9RummySelect));
     SyncField(binder, &EventInventoryRmlModel::btnMatchLabel, "btn_match_label", s9::Text(I18N::Game::S9RummyMatch));
+    SyncField(binder, &EventInventoryRmlModel::btnThrowLabel, "btn_throw_label", s9::Text(I18N::Game::S9RummyThrow));
 
     Rml::String summary;
     if (m_HasState)
@@ -284,6 +295,8 @@ void CEventInventoryWindow::SyncRmlModel()
     SyncField(binder, &EventInventoryRmlModel::inFlight, "in_flight", m_InFlight);
     SyncField(binder, &EventInventoryRmlModel::canMatch, "can_match",
               !m_InFlight && m_State.enabled && m_State.active && m_SelectedSlots.size() == 3);
+    SyncField(binder, &EventInventoryRmlModel::canThrow, "can_throw",
+              !m_InFlight && m_State.enabled && m_State.active && m_SelectedSlots.size() == 1);
 
     std::vector<RummySlotUiRow> rows;
     rows.reserve(5);

@@ -49,6 +49,10 @@ else
                 <input class="form-check-input" type="checkbox" id="onboarding-guide" @bind="c.GuideEnabled" />
                 <label class="form-check-label" for="onboarding-guide">@Resources.OnboardingGuideEnabled</label>
             </div>
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="onboarding-gifts-account" @bind="c.GiftsPerAccount" />
+                <label class="form-check-label" for="onboarding-gifts-account">@Resources.OnboardingGiftsPerAccount</label>
+            </div>
             <div class="row g-2">
                 <div class="col-sm-3">
                     <label class="form-label" for="onboarding-level">@Resources.OnboardingNewMaxLevel</label>

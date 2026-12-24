@@ -3344,6 +3344,12 @@
   <data name="WorldBossesLastHit" xml:space="preserve">
     <value>Last hit</value>
   </data>
+  <data name="WorldBossesRankMinPercent" xml:space="preserve">
+    <value>Smallest share of the damage for the ranks 1 to 10 (%)</value>
+  </data>
+  <data name="WorldBossesLifeFactor" xml:space="preserve">
+    <value>Factor for the life</value>
+  </data>
   <data name="WorldBossesMinPercent" xml:space="preserve">
     <value>Participation: at least % of all damage</value>
   </data>
@@ -3487,6 +3493,9 @@
   </data>
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Show the guide to new characters</value>
+  </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>The gifts of the guide once per account (not again for each new character)</value>
   </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>New up to level</value>

@@ -3384,6 +3384,12 @@
   <data name="WorldBossesLastHit" xml:space="preserve">
     <value>Đòn cuối</value>
   </data>
+  <data name="WorldBossesRankMinPercent" xml:space="preserve">
+    <value>Phần sát thương tối thiểu cho hạng 1 đến 10 (%)</value>
+  </data>
+  <data name="WorldBossesLifeFactor" xml:space="preserve">
+    <value>Hệ số máu</value>
+  </data>
   <data name="WorldBossesMinPercent" xml:space="preserve">
     <value>Tham gia: ít nhất % tổng sát thương</value>
   </data>
@@ -3527,6 +3533,9 @@
   </data>
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Hiện hướng dẫn cho nhân vật mới</value>
+  </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>Quà của hướng dẫn chỉ tặng một lần mỗi tài khoản (nhân vật mới không nhận lại)</value>
   </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>Mới tới cấp</value>
