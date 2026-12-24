@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>Plays a character without a client, twice per second.</summary>
 /// <remarks>
-/// Missing: the repair, the raven, buffs, healing, the pickup, the way back and the attack. Unconfirmed: without a time between two
+/// Missing: the attack. Unconfirmed: without a time between two
 /// payments, it costs nothing, and the settings count as they are at this moment.
 /// </remarks>
 public sealed class OfflinePlayerMuHelper : IAsyncDisposable
@@ -23,6 +23,12 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
     private readonly OfflinePlayer _player;
     private readonly FeaturePlugInContainer _features;
     private readonly PeriodicWork _work;
+    private readonly RepairHandler _repair;
+    private readonly PetHandler _pet;
+    private readonly BuffHandler _buffs;
+    private readonly HealingHandler _healing;
+    private readonly ItemPickupHandler _pickup;
+    private readonly MovementHandler _movement;
     private DateTime _lastPayment;
     private int _failures;
 
@@ -33,6 +39,13 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
         this._player = player;
         this._features = new(player.GameContext.PlugInManager);
         this._lastPayment = player.StartTimestamp;
+        var settings = player.MuHelperSettings;
+        this._repair = new(player, settings);
+        this._pet = new(player, settings);
+        this._buffs = new(player, settings);
+        this._healing = new(player, settings);
+        this._movement = new(player, settings);
+        this._pickup = new(player, settings, this._movement);
         this._work = new(player.GameContext.Clock, player.Logger, () => Interval, this.TickAsync);
     }
 
@@ -47,6 +60,7 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
 #pragma warning disable VSTHRD003 // It ends without the caller.
         await this._work.End.ConfigureAwait(false);
 #pragma warning restore VSTHRD003
+        await this._pet.StopAsync().ConfigureAwait(false);
     }
 
     private async ValueTask TickAsync()
@@ -77,20 +91,44 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
 
     /// <summary>Does one step.</summary>
     /// <returns><c>false</c> if it was the last one.</returns>
-    private ValueTask<bool> PlayAsync()
+    private async ValueTask<bool> PlayAsync()
     {
         if (!this._player.IsAlive)
         {
-            return new(this._player.RespawnAndContinue);
+            return this._player.RespawnAndContinue;
         }
 
         var isBot = this._player.Account?.IsBot is true;
         if (!isBot && this._player.GameContext.HubFeatureGate?.IsAllowed(OfflinePlayerManager.LevelingFeature) is false)
         {
-            return new(false);
+            return false;
         }
 
-        return new(this._player.PlayerState.CurrentState != PlayerState.EnteredWorld || isBot || this.TryPay());
+        if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        {
+            return true;
+        }
+
+        if (!isBot && !this.TryPay())
+        {
+            return false;
+        }
+
+        await this._repair.PerformRepairAsync().ConfigureAwait(false);
+        await this._pet.UpdateAsync().ConfigureAwait(false);
+        if (await this._buffs.PerformBuffsAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        await this._healing.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        await this._pickup.PickupItemsAsync().ConfigureAwait(false);
+        if (!this._player.IsWalking)
+        {
+            await this._movement.RegroupAsync().ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     /// <summary>Pays as the usual helper does, but the first time only after the first interval. What costs nothing goes on.</summary>

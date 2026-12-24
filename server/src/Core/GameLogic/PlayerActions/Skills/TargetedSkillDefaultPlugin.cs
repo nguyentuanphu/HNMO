@@ -54,6 +54,32 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         };
     }
 
+    /// <summary>Heals somebody. It isn't checked whether the player can do it, and it costs nothing.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="target">Who is healed.</param>
+    /// <param name="entry">The learned skill.</param>
+    /// <param name="effect">The effect of the skill.</param>
+    internal static void Heal(Player player, IAttackable target, SkillEntry entry, MagicEffectDefinition effect)
+    {
+        foreach (var (attribute, value) in player.GetEffectValues(effect))
+        {
+            var amount = value * (1 + (entry.CalculateValue() / 100));
+            if (amount <= 0 || !Maxima.TryGetValue(attribute, out var maximum))
+            {
+                continue;
+            }
+
+            if (target is Player other)
+            {
+                other.Recover(attribute, maximum, amount);
+            }
+            else if (attribute == Stats.CurrentHealth)
+            {
+                target.Heal((uint)amount);
+            }
+        }
+    }
+
     /// <summary>Determines whether the skill hits its target directly.</summary>
     /// <param name="skill">The skill.</param>
     /// <returns><c>true</c>, if it does.</returns>
@@ -108,27 +134,6 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
         SkillTargetRestriction.Player => target.Kind == CombatantKind.Player,
         _ => true,
     };
-
-    private static void Heal(Player player, IAttackable target, SkillEntry entry, MagicEffectDefinition effect)
-    {
-        foreach (var (attribute, value) in player.GetEffectValues(effect))
-        {
-            var amount = value * (1 + (entry.CalculateValue() / 100));
-            if (amount <= 0 || !Maxima.TryGetValue(attribute, out var maximum))
-            {
-                continue;
-            }
-
-            if (target is Player other)
-            {
-                other.Recover(attribute, maximum, amount);
-            }
-            else if (attribute == Stats.CurrentHealth)
-            {
-                target.Heal((uint)amount);
-            }
-        }
-    }
 
     private async ValueTask AttackAsync(Player player, IAttackable target, SkillEntry entry)
     {

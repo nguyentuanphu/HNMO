@@ -36,7 +36,7 @@ public class OfflinePlayer : Player
     public DateTime StartTimestamp { get; private set; }
 
     /// <summary>Gets the place around which it hunts.</summary>
-    public Point HuntingOrigin { get; private set; }
+    public Point HuntingOrigin { get; protected set; }
 
     /// <summary>Gets a value indicating whether it goes on after a death. Otherwise that's the end.</summary>
     public virtual bool RespawnAndContinue => false;

@@ -44,17 +44,15 @@ public class PartyResponseAction
             }
         }
 
-        if (requester.Party is not { } party)
-        {
-            player.GameContext.PartyManager.CreateParty(requester, player);
-        }
-        else if (party.PartyMaster == requester)
-        {
-            party.Add(player);
-        }
-        else
-        {
-            // The one who asked has joined somebody else.
-        }
+        Join(requester, player);
     }
+
+    /// <summary>Takes a player into the party of another one, which begins with it if there is none.</summary>
+    /// <param name="requester">The one who asked.</param>
+    /// <param name="player">The one who comes in.</param>
+    /// <returns><c>false</c> if the party is full, or if the one who asked has joined somebody else.</returns>
+    internal static bool Join(Player requester, Player player)
+        => requester.Party is not { } party
+            ? player.GameContext.PartyManager.CreateParty(requester, player) is not null
+            : party.PartyMaster == requester && party.Add(player);
 }

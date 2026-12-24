@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.Offline;
 
 using System.Reflection;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
@@ -429,6 +430,62 @@ internal sealed class OfflineSessionTests
         Assert.That(this._world.Servers.TakeLog().Where(x => !x.StartsWith("Player", StringComparison.Ordinal)), Is.EqualTo(new[] { "release Tester", $"LogOffAsync {Name} 3" }));
     }
 
+    /// <summary>In each step it repairs first. An effect ends the step; otherwise it heals, takes what lies around, and goes back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StepsAsync()
+    {
+        var settings = DispatchProxy.Create<IMuHelperSettings, OfflineHelperTests.Choice>();
+        foreach (var (name, value) in new (string, object)[]
+        {
+            (nameof(IMuHelperSettings.RepairItem), true), (nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffOnDuration), true),
+            (nameof(IMuHelperSettings.AutoHeal), true), (nameof(IMuHelperSettings.HealThresholdPercent), 101), (nameof(IMuHelperSettings.PickAllItems), true),
+            (nameof(IMuHelperSettings.ObtainRange), 5), (nameof(IMuHelperSettings.ReturnToOriginalPosition), true), (nameof(IMuHelperSettings.HuntingRange), 6),
+        })
+        {
+            ((OfflineHelperTests.Choice)settings).Values[name] = value;
+        }
+
+        this._world.StoredValues.Add((Stats.CurrentMana, 100));
+        var offline = await this.StartAsync(settings: settings).ConfigureAwait(false);
+        foreach (var (number, type, attribute) in new[] { (27, SkillType.Buff, Stats.DefenseBase), (26, SkillType.Regeneration, Stats.CurrentHealth) })
+        {
+            var effect = new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = (short)number, Duration = ModelBuilder.PowerUp(attribute, 60).Boost };
+            effect.PowerUpDefinitions.Add(ModelBuilder.PowerUp(attribute, 5));
+            var skill = new Model.Skill { Id = Guid.NewGuid(), Number = (short)number, Name = "skill", SkillType = type, Range = 4, MagicEffectDef = effect };
+            this._world.Configuration.Skills.Add(skill);
+            offline.SkillList!.Learn(skill);
+        }
+
+        var kind = ModelBuilder.Definition([2]);
+        (kind.Durability, kind.IsRepairable, kind.Value) = (100, true, 10);
+        kind.QualifiedCharacters.Add(this._world.Class);
+        var helm = ModelBuilder.Item(kind);
+        helm.Durability = 50;
+        Assert.That(await offline.Inventory!.AddItemAsync(2, helm).ConfigureAwait(false), Is.True);
+        var potion = ModelBuilder.Definition([]);
+        (potion.Width, potion.Height) = (1, 1);
+        var drop = new DroppedItem(new TemporaryItem { Definition = potion, Durability = 1 }, new(105, 100), this._world.FirstMap, TimeSpan.FromHours(1), null, this._world.Clock);
+        await this._world.FirstMap.AddAsync(drop).ConfigureAwait(false);
+        offline.Inventory.ItemStorage.Money = 1_000_000;
+        offline.Attributes![Stats.CurrentHealth] = 50;
+
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That((helm.Durability, offline.MagicEffectList.HasEffect(27), offline.Attributes[Stats.CurrentHealth], offline.IsWalking), Is.EqualTo((100d, true, 50f, false)));
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That((offline.Attributes[Stats.CurrentHealth], offline.IsWalking), Is.EqualTo((55f, true)));
+        var farthest = 100;
+        for (var i = 0; i < 40; i++)
+        {
+            await this.TickAsync().ConfigureAwait(false);
+            await Task.Delay(5).ConfigureAwait(false);
+            farthest = Math.Max(farthest, offline.Position.X);
+        }
+
+        await this.Manager.StopAsync(Name).ConfigureAwait(false);
+        Assert.That((farthest, this._world.FirstMap.GetDrop(drop.Id), MovementHandler.GetDistance(offline.Position, offline.HuntingOrigin)), Is.EqualTo((105, (MapDrop?)null, 0)));
+    }
+
     /// <summary>It keeps the place in the party as long as it plays.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -506,9 +563,10 @@ internal sealed class OfflineSessionTests
         await Task.Yield();
     }
 
-    private async Task<OfflinePlayer> StartAsync(string name = Name, bool isBot = false)
+    private async Task<OfflinePlayer> StartAsync(string name = Name, bool isBot = false, IMuHelperSettings? settings = null)
     {
         var (player, _) = await this.EnterAsync(name, isBot).ConfigureAwait(false);
+        player.MuHelperSettings = settings ?? player.MuHelperSettings;
         Assert.That(await this.Manager.StartAsync(player, name).ConfigureAwait(false), Is.True);
         Assert.That(this.Manager.TryGetPlayer(name, out var result), Is.True);
         return result!;

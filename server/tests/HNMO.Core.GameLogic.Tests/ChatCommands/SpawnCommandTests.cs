@@ -62,7 +62,7 @@ internal sealed class SpawnCommandTests : GameContextTestBase
     public async Task CreateAsync(string values, bool acts)
     {
         var definition = Npc(7, (Stats.Level, 50), (Stats.MaximumHealth, 1000));
-        (definition.ObjectKind, definition.Designation, definition.MoveRange, definition.ViewRange) = (NpcObjectKind.Monster, "Spider", 3, 5);
+        (definition.ObjectKind, definition.Designation, definition.MoveRange, definition.ViewRange, definition.AttackRange) = (NpcObjectKind.Monster, "Spider", 3, 5, 1);
         (definition.MoveDelay, definition.AttackDelay) = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         this.World.Configuration.Monsters.Add(definition);
         this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, CreateMonsterChatCommand>();
@@ -73,14 +73,16 @@ internal sealed class SpawnCommandTests : GameContextTestBase
         this.World.Configuration.ExperienceRate = 1;
         player.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.ExperienceRate);
         var start = monster.Position;
-        var hasMoved = false;
-        for (var i = 0; i < 60 && !hasMoved; i++)
+        var hasActed = false;
+        for (var i = 0; i < 60 && !hasActed; i++)
         {
             await this.PassAsync(1000).ConfigureAwait(false);
-            hasMoved = monster.Position != start || player.Attributes[Stats.CurrentHealth] < player.Attributes[Stats.MaximumHealth];
+
+            // It can appear right beside the player. Then it hits, and doesn't go anywhere.
+            hasActed = monster.Position != start || ((PlayerViews)player.ViewPlugIns).TakeLog().Any(x => x.StartsWith("me hit", StringComparison.Ordinal));
         }
 
-        Assert.That(hasMoved, Is.EqualTo(acts));
+        Assert.That(hasActed, Is.EqualTo(acts));
         var experience = player.SelectedCharacter.Experience;
         await monster.TakeHitAsync(new(new(100_000, 0, 0)), player).ConfigureAwait(false);
         await this.PassAsync(5000).ConfigureAwait(false);

@@ -71,6 +71,16 @@ public class ItemRepairAction
         return default;
     });
 
+    /// <summary>Determines whether a player can have an item repaired, no matter whether it's damaged.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if it can.</returns>
+    /// <remarks>What isn't worn has an amount and no durability.</remarks>
+    internal static bool CanRepair(Player player, Item item)
+        => item.Definition is { IsRepairable: true, IsAmmunition: false } definition
+            && item.IsWearable()
+            && (!definition.IsTrainablePet() || IsAtPetTrainer(player));
+
     private static bool IsAtPetTrainer(Player player) => player.OpenedNpc?.Definition.NpcWindow == NpcWindow.PetTrainer;
 
     private static bool CanBegin(Player player)
@@ -98,12 +108,6 @@ public class ItemRepairAction
 
         return true;
     }
-
-    /// <remarks>What isn't worn has an amount and no durability.</remarks>
-    private static bool CanRepair(Player player, Item item)
-        => item.Definition is { IsRepairable: true, IsAmmunition: false } definition
-            && item.IsWearable()
-            && (!definition.IsTrainablePet() || IsAtPetTrainer(player));
 
     private static bool IsDamaged(Player player, Item item) => item.Durability < player.GameContext.ItemPrices.GetMaximumDurability(item);
 

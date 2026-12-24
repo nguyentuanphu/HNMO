@@ -121,6 +121,13 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         return true;
     }
 
+    /// <summary>Gets what lies around a tile.</summary>
+    /// <param name="center">The tile.</param>
+    /// <param name="range">The largest distance, rounded down.</param>
+    /// <returns>What is there at the moment.</returns>
+    internal IReadOnlyList<MapDrop> GetDropsInRange(Point center, int range)
+        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<MapDrop>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+
     /// <summary>Ends everything on the map. One which can't end doesn't keep the others.</summary>
     internal void Clear()
     {

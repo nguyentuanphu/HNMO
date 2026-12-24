@@ -5,14 +5,16 @@
 namespace HNMO.GameLogic.PlayerActions.Party;
 
 using System.Globalization;
+using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Party;
 
 /// <summary>Asks another player to join the party.</summary>
 /// <remarks>
-/// Missing until their parts are there: players who don't want any requests, and bots and offline players,
-/// who agree at once.
+/// Missing until their parts are there: players who don't want any requests, and bots, who agree at once. Unconfirmed: nobody is told that an
+/// offline player doesn't want to.
 /// </remarks>
 public class PartyRequestAction
 {
@@ -58,6 +60,10 @@ public class PartyRequestAction
         else if (player.Party is { } party && party.PartyMaster != player)
         {
             player.ShowMessage(() => PlayerMessage.YouAreNotPartyMaster);
+        }
+        else if (toRequest is OfflinePlayer)
+        {
+            await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(toRequest, player).ConfigureAwait(false);
         }
         else if (await toRequest.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false))
         {
