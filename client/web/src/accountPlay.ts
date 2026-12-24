@@ -23,7 +23,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Wrong account name or password.',
     blocked: 'This account is blocked.',
     busy: 'Too many requests from your address. Wait a minute.',
-    setup: "The website isn't connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.",
+    setup: "The website isn't connected yet. On the host computer: finish first-run setup or open the admin panel and use API keys to create an Operator key.",
     server: "The game server didn't answer. Try again later.",
   },
   vi: {
@@ -45,7 +45,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
     blocked: 'Tài khoản này đang bị khóa.',
     busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy đợi một phút.',
-    setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.',
+    setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.',
     server: 'Máy chủ game không trả lời. Hãy thử lại sau.',
   },
 };
