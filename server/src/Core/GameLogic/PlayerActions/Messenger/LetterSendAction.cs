@@ -39,7 +39,7 @@ public class LetterSendAction
         var result = LetterSendSuccess.TryAgain;
         if (title.Length > MaximumTitleLength || message.Length > MaximumMessageLength)
         {
-            player.ShowMessage(PlayerMessage.LetterInvalid);
+            player.ShowMessage(() => PlayerMessage.LetterInvalid);
         }
         else
         {
@@ -125,13 +125,13 @@ public class LetterSendAction
 
     private static LetterSendSuccess ShowMissingMoney(Player player)
     {
-        player.ShowMessage(PlayerMessage.NotEnoughMoneyToSendLetter);
+        player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToSendLetter);
         return LetterSendSuccess.NotEnoughMoney;
     }
 
     private static LetterSendSuccess ShowFailure(Player player)
     {
-        player.ShowMessage(PlayerMessage.ErrorDuringSendingLetter);
+        player.ShowMessage(() => PlayerMessage.ErrorDuringSendingLetter);
         return LetterSendSuccess.TryAgain;
     }
 }

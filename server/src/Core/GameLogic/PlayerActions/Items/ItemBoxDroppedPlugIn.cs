@@ -41,7 +41,7 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
         var possible = groups.Where(x => x.RequiredCharacterLevel <= level).ToList();
         if (possible.Count == 0)
         {
-            player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.ItemBoxRequiresLevel, groups.Min(x => x.RequiredCharacterLevel)));
+            player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.ItemBoxRequiresLevel, groups.Min(x => x.RequiredCharacterLevel)));
             return;
         }
 

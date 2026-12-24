@@ -78,7 +78,7 @@ public class EnterImperialGuardianAction
         if ((player.Attributes?[Stats.Level] ?? 0) < minimum)
         {
             // The client shows nothing for this answer.
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.ImperialGuardianLevelTooLow, minimum));
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.ImperialGuardianLevelTooLow, minimum));
             Refuse(ImperialGuardianEnterResult.CharacterLevelTooLow);
             return;
         }

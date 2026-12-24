@@ -37,9 +37,9 @@ public class PickupItemAction
             return;
         }
 
-        if (drop is DroppedItem { Item: var item } && GetReasonAgainst(player, item) is { } reason)
+        if (drop is DroppedItem { Item: var item } && player.GetText(() => GetReasonAgainst(player, item)) is { } reason)
         {
-            player.ShowMessage(reason);
+            player.ShowMessage(() => reason);
             ShowFailure();
             return;
         }

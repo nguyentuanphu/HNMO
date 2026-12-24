@@ -48,7 +48,7 @@ public class DeleteCharacterAction
         if (player.GameContext is IGameServerContext { GuildServer: { } guilds }
             && await guilds.GetGuildPositionAsync(character.Id).ConfigureAwait(false) != GuildPosition.Undefined)
         {
-            player.ShowMessage(PlayerMessage.CantDeleteGuildMember);
+            player.ShowMessage(() => PlayerMessage.CantDeleteGuildMember);
             return CharacterDeleteResult.Unsuccessful;
         }
 

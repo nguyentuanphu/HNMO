@@ -34,7 +34,7 @@ public class VaultExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn
     /// <inheritdoc />
     public ValueTask DeliveredAsync(Player player, CashShopProduct product)
     {
-        player.ShowMessage(PlayerMessage.CashShopVaultExtended);
+        player.ShowMessage(() => PlayerMessage.CashShopVaultExtended);
         return default;
     }
 }

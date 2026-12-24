@@ -117,7 +117,7 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
 
         if (paid < amount)
         {
-            player.ShowMessage(PlayerMessage.AwardMoneyFailByFullInventory);
+            player.ShowMessage(() => PlayerMessage.AwardMoneyFailByFullInventory);
         }
 
         return new ValueTask<int>(paid);

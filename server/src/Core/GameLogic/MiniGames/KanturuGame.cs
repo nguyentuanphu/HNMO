@@ -15,7 +15,6 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.GameLogic.Views.World;
-using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
 
@@ -236,7 +235,7 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
 
     private Task PauseAsync(TimeSpan time) => time > TimeSpan.Zero ? this.GameContext.Clock.Delay(time, this.GameEndedToken) : Task.CompletedTask;
 
-    private void ShowText(string? key) => this.ShowGoldenMessage(GetText(key));
+    private void ShowText(string? key) => this.ShowGoldenMessage(() => GetText(key));
 
     private void Enter(KanturuState state, byte detail, DateTime? end = null)
     {
@@ -587,7 +586,6 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
 
             player.WearOff(item, this._settings.RequiredItemDurabilityLoss);
             var slot = item.ItemSlot;
-            var name = item.Definition?.Name.ToString();
             if (item.Durability > 0 || !await player.TryUseUpAsync(item).ConfigureAwait(false))
             {
                 return;
@@ -595,9 +593,10 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
 
             isBroken = true;
             player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
-            if (GetText(this._settings.RequiredItemDestroyedMessageKey) is { } text)
+            var definition = item.Definition;
+            if (GetText(this._settings.RequiredItemDestroyedMessageKey) is not null)
             {
-                player.ShowMessage(string.Format(PlayerMessage.Culture, text, name));
+                player.ShowMessage(() => string.Format(PlayerMessage.Culture, GetText(this._settings.RequiredItemDestroyedMessageKey)!, definition?.Name));
             }
         }).ConfigureAwait(false);
         if (isBroken)

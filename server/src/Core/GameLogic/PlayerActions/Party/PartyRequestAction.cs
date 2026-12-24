@@ -32,7 +32,7 @@ public class PartyRequestAction
 
         if (player.CurrentMiniGame is { Definition.AllowParty: false })
         {
-            player.ShowMessage(PlayerMessage.PartyNotPossibleDuringEvent);
+            player.ShowMessage(() => PlayerMessage.PartyNotPossibleDuringEvent);
             return;
         }
 
@@ -53,11 +53,11 @@ public class PartyRequestAction
 
         if (toRequest.Party is not null || toRequest.LastPartyRequester is not null)
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerIsAlreadyInParty, toRequest.Name));
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerIsAlreadyInParty, toRequest.Name));
         }
         else if (player.Party is { } party && party.PartyMaster != player)
         {
-            player.ShowMessage(PlayerMessage.YouAreNotPartyMaster);
+            player.ShowMessage(() => PlayerMessage.YouAreNotPartyMaster);
         }
         else if (await toRequest.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false))
         {
@@ -71,7 +71,7 @@ public class PartyRequestAction
             }
 
             toRequest.Show<IShowPartyRequestPlugIn>(x => x.ShowPartyRequestAsync(player));
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.RequestedPlayerForParty, toRequest.Name));
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.RequestedPlayerForParty, toRequest.Name));
         }
         else
         {

@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Limits;
@@ -47,7 +46,7 @@ public class WarpAction
 
         if (refusal is not null)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
             return;
         }
 
@@ -55,7 +54,7 @@ public class WarpAction
         var price = Math.Max(0, WarpCosts.GetPrice(warpInfo.Costs, player.IsOutlaw, GensRegister.IsBattleZone(player.GameContext, map.Number)));
         if (price > int.MaxValue || !player.TryRemoveMoney((int)price))
         {
-            player.ShowMessage(PlayerMessage.NotEnoughMoneyToProceed);
+            player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToProceed);
             return;
         }
 

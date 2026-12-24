@@ -6,8 +6,6 @@ namespace HNMO.GameLogic.CastleSiege;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
-using HNMO.GameLogic.Views;
-using HNMO.Interfaces;
 
 /// <content>What all players are told about the timetable.</content>
 public partial class CastleSiegeContext
@@ -69,17 +67,15 @@ public partial class CastleSiegeContext
     private async ValueTask TellAllAsync()
     {
         var minutes = Math.Max(0, (int)Math.Ceiling(this.Remainder.TotalMinutes));
-        var text = this.State switch
+        var players = await this._gameContext.GetPlayersAsync().ConfigureAwait(false);
+        var state = this.State;
+        players.ShowMessage(() => state switch
         {
             CastleSiegeState.RegisterGuild => PlayerMessage.CastleSiegeGuildRegistrationOpen,
             CastleSiegeState.RegisterMark => PlayerMessage.CastleSiegeMarkRegistrationOpen,
             CastleSiegeState.Ready => string.Format(PlayerMessage.Culture, PlayerMessage.CastleSiegeBeginsSoon, minutes),
             CastleSiegeState.Start => string.Format(PlayerMessage.Culture, PlayerMessage.CastleSiegeIsRunning, minutes),
             _ => string.Format(PlayerMessage.Culture, PlayerMessage.CastleSiegeBeginsAt, this.GetBattleStart(this.LocalNow)),
-        };
-        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
-        {
-            player.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.GoldenCenter));
-        }
+        });
     }
 }

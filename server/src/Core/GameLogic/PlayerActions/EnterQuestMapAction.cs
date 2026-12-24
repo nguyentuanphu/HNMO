@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
-using System.Globalization;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.Properties;
@@ -54,17 +53,17 @@ public abstract class EnterQuestMapAction
         var refusal = player.GameContext.WarpRules.GetRefusal(player, map);
         if (refusal is null && player.Attributes![Stats.Level] < this._minimumLevel)
         {
-            refusal = PlayerMessage.LevelTooLowToEnterMap;
+            refusal = player.GetText(() => PlayerMessage.LevelTooLowToEnterMap);
         }
 
         if (refusal is null && this._price > 0 && !player.TryRemoveMoney(this._price))
         {
-            refusal = string.Format(PlayerMessage.Culture, PlayerMessage.NotEnoughMoneyToEnter, map.Name);
+            refusal = player.GetText(() => string.Format(PlayerMessage.Culture, PlayerMessage.NotEnoughMoneyToEnter, map.Name));
         }
 
         if (refusal is not null)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
         }
         else if (!await player.WarpToAsync(gate).ConfigureAwait(false) && this._price > 0)
         {

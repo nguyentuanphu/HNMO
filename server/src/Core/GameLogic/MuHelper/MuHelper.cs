@@ -41,7 +41,7 @@ public class MuHelper : IAsyncDisposable
     /// <returns><c>false</c> if it wasn't started.</returns>
     public ValueTask<bool> TryStartAsync()
     {
-        string? refusal;
+        Func<string>? refusal;
         lock (this._lock)
         {
             refusal = this.Start();
@@ -93,34 +93,34 @@ public class MuHelper : IAsyncDisposable
     }
 
     /// <summary>Starts it.</summary>
-    /// <returns>Why it can't be started; <c>null</c> if it runs.</returns>
-    private string? Start()
+    /// <returns>Makes the text why it can't be started; <c>null</c> if it runs.</returns>
+    private Func<string>? Start()
     {
         if (this._configuration is not { Enabled: true } configuration || configuration.PayInterval <= TimeSpan.Zero)
         {
-            return PlayerMessage.MuHelperIsDisabled;
+            return () => PlayerMessage.MuHelperIsDisabled;
         }
 
         if (this.Status == MuHelperStatus.Enabled)
         {
-            return PlayerMessage.MuHelperAlreadyRunning;
+            return () => PlayerMessage.MuHelperAlreadyRunning;
         }
 
         if (!this.IsPossible() || this._player.IsInSafezone || this._player.Attributes is not { } attributes)
         {
-            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, MuHelperStatus.Enabled);
+            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, MuHelperStatus.Enabled);
         }
 
         var level = (int)attributes[Stats.Level];
         var minimum = configuration.GetMinimumLevel(attributes[Stats.IsVip] > 0);
         if (level < minimum)
         {
-            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, minimum);
+            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, minimum);
         }
 
         if (level > configuration.MaxLevel)
         {
-            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
+            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
         }
 
         var clock = this._player.GameContext.Clock;
@@ -128,7 +128,7 @@ public class MuHelper : IAsyncDisposable
         var cost = Math.Max(0, MuHelperZenCostCalculator.Calculate(this._player, configuration, start));
         if (!this._player.TryRemoveMoney(cost))
         {
-            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperRequiresMoney, cost);
+            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperRequiresMoney, cost);
         }
 
         this.LastPayment = cost;

@@ -87,13 +87,13 @@ public class SetItemPriceAction
 
         if (store.StoreOpen)
         {
-            player.ShowMessage(PlayerMessage.PlayerShopCloseToChangePrices);
+            player.ShowMessage(() => PlayerMessage.PlayerShopCloseToChangePrices);
             return ItemPriceResult.Failed;
         }
 
         if (!price.IsMoney)
         {
-            player.ShowMessage(OpenStoreAction.GetCurrencyRefusal(price));
+            player.ShowMessage(() => OpenStoreAction.GetCurrencyRefusal(price));
             return ItemPriceResult.Failed;
         }
 

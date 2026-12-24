@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -33,8 +32,7 @@ public abstract class CharacterCardDeliveryPlugInBase(ItemIdentifier key, byte c
     /// <inheritdoc />
     public ValueTask DeliveredAsync(Player player, CashShopProduct product)
     {
-        var name = this.FindClass(player)?.Name.GetTranslation(PlayerMessage.Culture ?? CultureInfo.CurrentUICulture);
-        player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.CashShopCharacterClassUnlocked, name));
+        player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.CashShopCharacterClassUnlocked, this.FindClass(player)?.Name));
         return default;
     }
 

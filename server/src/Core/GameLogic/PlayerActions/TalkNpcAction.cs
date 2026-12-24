@@ -38,7 +38,7 @@ public class TalkNpcAction
 
         if (player.IsOutlaw && (window == NpcWindow.VaultStorage || NpcWindows.IsStore(window) || NpcWindows.IsCrafting(window)))
         {
-            player.ShowMessage(PlayerMessage.PlayerKillersCantUseNpcShops);
+            player.ShowMessage(() => PlayerMessage.PlayerKillersCantUseNpcShops);
             return;
         }
 
@@ -69,12 +69,12 @@ public class TalkNpcAction
         {
             // Unconfirmed: how an NPC without any window answers.
             case NpcWindow.Undefined:
-                player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.TalkingNotImplementedFormat, npc.Definition.Number, npc.Definition.Designation));
+                player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.TalkingNotImplementedFormat, npc.Definition.Number, npc.Definition.Designation));
                 return false;
             case var _ when NpcWindows.IsStore(window):
                 if (npc.Definition.MerchantStore is not { } store)
                 {
-                    player.ShowMessage(PlayerMessage.NpcIsNotMerchant);
+                    player.ShowMessage(() => PlayerMessage.NpcIsNotMerchant);
                     return false;
                 }
 

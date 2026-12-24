@@ -16,7 +16,7 @@ public abstract class BannableChatMessageBaseProcessor : IChatMessageProcessor
         var context = sender.GameContext;
         if (sender.Account?.ChatBanUntil - context.Clock.UtcNow is { Ticks: > 0 } ban)
         {
-            sender.ShowMessage(ban.TotalSeconds > 60
+            sender.ShowMessage(() => ban.TotalSeconds > 60
                 ? string.Format(PlayerMessage.ChatBanMinutesRemaining, Math.Ceiling(ban.TotalMinutes))
                 : string.Format(PlayerMessage.ChatBanSecondsRemaining, Math.Ceiling(ban.TotalSeconds)));
             return;

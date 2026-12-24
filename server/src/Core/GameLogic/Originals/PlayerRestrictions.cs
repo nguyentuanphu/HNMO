@@ -4,11 +4,9 @@
 
 namespace HNMO.GameLogic;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.Properties;
 
 /// <summary>Stands in for the rules of the arena, of locked accounts and of bound items. It only knows what the arena forbids.</summary>
 public sealed class PlayerRestrictions : IPlayerRestrictions
@@ -23,13 +21,11 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
         if (isRefused)
         {
             showFailure?.Invoke();
-            var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
-            var isVietnamese = culture.TwoLetterISOLanguageName == "vi";
-            player.ShowMessage(action switch
+            player.ShowMessage(() => action switch
             {
-                RestrictedAction.Command => isVietnamese ? "Trong Đấu trường không thể dùng lệnh chat: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use chat commands in the Arena: everyone plays the same arena characters.",
-                RestrictedAction.CashShop => isVietnamese ? "Trong Đấu trường không thể dùng cửa hàng vật phẩm: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use the cash shop in the Arena: everyone plays the same arena characters.",
-                _ => isVietnamese ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.",
+                RestrictedAction.Command => player.GetText("You can't use chat commands in the Arena: everyone plays the same arena characters.", "Trong Đấu trường không thể dùng lệnh chat: mọi người dùng nhân vật đấu trường giống nhau."),
+                RestrictedAction.CashShop => player.GetText("You can't use the cash shop in the Arena: everyone plays the same arena characters.", "Trong Đấu trường không thể dùng cửa hàng vật phẩm: mọi người dùng nhân vật đấu trường giống nhau."),
+                _ => player.GetText("This isn't possible in the Arena.", "Không thể làm việc này trong Đấu trường."),
             });
         }
 

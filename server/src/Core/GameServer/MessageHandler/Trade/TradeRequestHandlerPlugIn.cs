@@ -42,7 +42,7 @@ public class TradeRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlug
         }
         else
         {
-            await player.ShowBlueMessageAsync(PlayerMessage.TradePartnerNotFound).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(() => PlayerMessage.TradePartnerNotFound).ConfigureAwait(false);
         }
     }
 }

@@ -103,8 +103,8 @@ public class TradeButtonAction : BaseTradeAction
 #pragma warning restore CA1031
         {
             player.Logger.LogError(ex, "The trade {Session} failed.", session.SessionId);
-            player.ShowMessage(PlayerMessage.UnexpectedErrorDuringClosingTrade);
-            partner.ShowMessage(PlayerMessage.UnexpectedErrorDuringClosingTrade);
+            player.ShowMessage(() => PlayerMessage.UnexpectedErrorDuringClosingTrade);
+            partner.ShowMessage(() => PlayerMessage.UnexpectedErrorDuringClosingTrade);
             return Outcome.Cancelled;
         }
     }
@@ -127,8 +127,8 @@ public class TradeButtonAction : BaseTradeAction
         var (firstMoney, secondMoney) = (first.TradingMoney, second.TradingMoney);
         if (!TradeOffer.Finish(new(first.Money, firstMoney), new(second.Money, secondMoney), first.MaximumMoney).Succeeded)
         {
-            first.ShowMessage(PlayerMessage.TradeMoneyExceedsMaximum);
-            second.ShowMessage(PlayerMessage.TradeMoneyExceedsMaximum);
+            first.ShowMessage(() => PlayerMessage.TradeMoneyExceedsMaximum);
+            second.ShowMessage(() => PlayerMessage.TradeMoneyExceedsMaximum);
             return Outcome.Cancelled;
         }
 

@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions.Quests;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
@@ -78,14 +77,14 @@ public class QuestCompletionAction
     {
         if (!((Storage)inventory).HasSpaceFor(quest.Rewards.SelectMany(x => x.GetItems())))
         {
-            player.ShowMessage(PlayerMessage.InventoryFull);
+            player.ShowMessage(() => PlayerMessage.InventoryFull);
             return false;
         }
 
         var money = quest.Rewards.Where(x => x.RewardType == QuestRewardType.Money).Sum(x => (long)x.Value);
         if (player.Money + money > player.MaximumMoney)
         {
-            player.ShowMessage(PlayerMessage.AwardMoneyFailByFullInventory);
+            player.ShowMessage(() => PlayerMessage.AwardMoneyFailByFullInventory);
             return false;
         }
 

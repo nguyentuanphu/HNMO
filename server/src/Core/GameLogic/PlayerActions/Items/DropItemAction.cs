@@ -46,7 +46,7 @@ public class DropItemAction
         if (!definition.IsDroppable || restrictions.IsBound(item))
         {
             ShowFailure();
-            player.ShowMessage(PlayerMessage.ItemCannotBeDropped);
+            player.ShowMessage(() => PlayerMessage.ItemCannotBeDropped);
             return;
         }
 

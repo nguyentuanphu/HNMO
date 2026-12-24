@@ -84,7 +84,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                 if (given > 0 && await player.ChangeCoinsAsync(CoinType, given, CashShopBalanceReason.PlayTime).ConfigureAwait(false))
                 {
                     playTime.Begin = now;
-                    player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.GoblinPointsForPlayTime, given));
+                    player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.GoblinPointsForPlayTime, given));
                 }
             }).ConfigureAwait(false);
         }

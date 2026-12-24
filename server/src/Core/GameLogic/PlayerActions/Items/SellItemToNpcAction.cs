@@ -42,7 +42,7 @@ public class SellItemToNpcAction
         if (!definition.IsSellableToNpc || restrictions.IsBound(item))
         {
             ShowFailure();
-            player.ShowMessage(PlayerMessage.ItemCannotBeSoldToNpc);
+            player.ShowMessage(() => PlayerMessage.ItemCannotBeSoldToNpc);
             return false;
         }
 

@@ -119,18 +119,18 @@ public class KanturuGatewayAction
     {
         if (definition is not null && result == EnterResult.Failed && !player.IsInGuildWar && IsMapRefused(player, definition, out var missing))
         {
-            player.ShowMessage(missing);
+            player.ShowMessage(() => missing);
             return;
         }
 
-        var reason = GetReason(player, definition, result);
+        var reason = player.GetText(() => GetReason(player, definition, result));
         if (player.OpenedNpc is { } npc)
         {
             player.Show<IShowMessageOfObjectPlugIn>(x => x.ShowMessageOfObjectAsync(reason, npc));
         }
         else
         {
-            player.ShowMessage(reason);
+            player.ShowMessage(() => reason);
         }
     }
 

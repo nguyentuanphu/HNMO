@@ -47,7 +47,7 @@ public class ItemStackAction
 
         if (missing > 0)
         {
-            player.ShowMessage(PlayerMessage.YouLackOfJewels);
+            player.ShowMessage(() => PlayerMessage.YouLackOfJewels);
             return;
         }
 
@@ -55,13 +55,13 @@ public class ItemStackAction
         if (inventory.CheckInvSpace(bundle) is null
             && !parts.Exists(x => x.Amount == GetAmount(x.Item) && single.Width >= mixed.Width && single.Height >= mixed.Height))
         {
-            player.ShowMessage(PlayerMessage.InventoryFull);
+            player.ShowMessage(() => PlayerMessage.InventoryFull);
             return;
         }
 
         if (!player.TryRemoveMoney(price))
         {
-            player.ShowMessage(PlayerMessage.NotEnoughMoney);
+            player.ShowMessage(() => PlayerMessage.NotEnoughMoney);
             return;
         }
 
@@ -107,26 +107,26 @@ public class ItemStackAction
 
         if (inventory.GetItem(slot) is not { } bundle)
         {
-            player.ShowMessage(PlayerMessage.StackedJewelNotFound);
+            player.ShowMessage(() => PlayerMessage.StackedJewelNotFound);
             return;
         }
 
         if (bundle.Definition != mixed || JewelBundle.GetSize(bundle.Level) is not { } size || player.GameContext.Restrictions.IsBound(bundle))
         {
-            player.ShowMessage(PlayerMessage.SelectedItemIsNotStackedJewel);
+            player.ShowMessage(() => PlayerMessage.SelectedItemIsNotStackedJewel);
             return;
         }
 
         var jewel = new TemporaryItem { Definition = single, Durability = 1 };
         if (!inventory.HasSpaceFor(jewel, size))
         {
-            player.ShowMessage(PlayerMessage.InventoryNotEnoughSpace);
+            player.ShowMessage(() => PlayerMessage.InventoryNotEnoughSpace);
             return;
         }
 
         if (!player.TryRemoveMoney(JewelBundle.OpeningPrice))
         {
-            player.ShowMessage(PlayerMessage.NotEnoughMoney);
+            player.ShowMessage(() => PlayerMessage.NotEnoughMoney);
             return;
         }
 

@@ -72,11 +72,12 @@ internal abstract class GameServerTestBase : ServerTestBase
     /// <summary>Lets a client connect and come into the world.</summary>
     /// <param name="name">The name of the character.</param>
     /// <param name="loginName">The login name.</param>
+    /// <param name="language">The code of the language of the account.</param>
     /// <returns>The player and what it sees.</returns>
-    protected async Task<(Player Player, ServerViews Views)> JoinAsync(string name, string loginName = "login")
+    protected async Task<(Player Player, ServerViews Views)> JoinAsync(string name, string loginName = "login", string language = "en")
     {
         var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
-        player.Account = new Model.Account { Id = Guid.NewGuid(), LoginName = loginName };
+        player.Account = new Model.Account { Id = Guid.NewGuid(), LoginName = loginName, LanguageIsoCode = language };
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
         var character = this.World.Character();

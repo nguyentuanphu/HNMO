@@ -37,7 +37,7 @@ public class WarpGateAction
 
         if ((player.GameContext.WarpRules.GetRefusal(player, map) ?? player.GetLevelRefusal(gate.LevelRequirement)) is { } refusal)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
             return false;
         }
 

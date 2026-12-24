@@ -109,9 +109,6 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets the state.</summary>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
 
-    /// <summary>Gets or sets the account.</summary>
-    public Account? Account { get; set; }
-
     /// <summary>Gets the character with which the player is in the world.</summary>
     public Character? SelectedCharacter => this._loaded?.Character;
 
@@ -705,10 +702,6 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         queue.Start();
     }
 
-    /// <summary>Shows a blue message, without waiting for the client.</summary>
-    /// <param name="text">The text.</param>
-    internal void ShowMessage(string text) => this.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
-
     /// <summary>Changes the offered money. The caller shows it.</summary>
     /// <param name="amount">The whole offer.</param>
     /// <returns><c>false</c> if that's not possible.</returns>
@@ -827,7 +820,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         // It doesn't wait for the client, which may never answer.
         var queue = MapPresence.Of(this).Views;
-        queue.Add(() => this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)));
+        var text = this.GetText(() => PlayerMessage.DatabaseInterruptedLogInAgain);
+        queue.Add(() => this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)));
         queue.Start();
     }
 

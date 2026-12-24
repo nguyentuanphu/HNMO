@@ -24,7 +24,7 @@ public class GensBattleZonePlugIn : IWarpGateEnteringPlugIn, IObjectAddedToMapPl
             && GensRegister.GetGens(player) == GensType.None)
         {
             args.Cancel = true;
-            player.ShowMessage(PlayerMessage.GensBattleZoneMembersOnly);
+            player.ShowMessage(() => PlayerMessage.GensBattleZoneMembersOnly);
         }
 
         return default;
@@ -38,7 +38,7 @@ public class GensBattleZonePlugIn : IWarpGateEnteringPlugIn, IObjectAddedToMapPl
             && settings.IsBattleZone(map.Definition.Number)
             && party.Remove(player))
         {
-            player.ShowMessage(PlayerMessage.GensPartyLeftInBattleZone);
+            player.ShowMessage(() => PlayerMessage.GensPartyLeftInBattleZone);
         }
 
         return default;

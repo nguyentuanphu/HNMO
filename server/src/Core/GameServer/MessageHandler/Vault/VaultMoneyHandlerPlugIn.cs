@@ -33,7 +33,7 @@ public class VaultMoneyHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
                 await player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(player.TryDepositVaultMoney(amount))).ConfigureAwait(false);
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory when player.IsVaultLocked:
-                await player.ShowBlueMessageAsync(PlayerMessage.TheVaultIsLocked).ConfigureAwait(false);
+                await player.ShowBlueMessageAsync(() => PlayerMessage.TheVaultIsLocked).ConfigureAwait(false);
                 break;
             case VaultMoveMoneyRequest.VaultMoneyMoveDirection.VaultToInventory:
                 await player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(player.TryTakeVaultMoney(amount))).ConfigureAwait(false);

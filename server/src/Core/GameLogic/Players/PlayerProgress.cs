@@ -147,9 +147,9 @@ internal sealed class PlayerProgress
     {
         var isMaster = progress.Type == ExperienceType.Master;
         this.Queue<IUpdateLevelPlugIn>(x => isMaster ? x.UpdateMasterLevelAsync() : x.UpdateLevelAsync());
-        var text = isMaster
+        var text = this._player.GetText(() => isMaster
             ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.MasterLevelUpCongrats, progress.State.MasterLevel)
-            : string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelUpCongrats, progress.State.Level);
+            : string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelUpCongrats, progress.State.Level));
         this.Queue<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
         this._fight.FillUp();
         this.Queue<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.LevelUp));

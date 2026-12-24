@@ -20,7 +20,7 @@ public class ChatMessageWhisperProcessor : BannableChatMessageBaseProcessor
         {
             if (!await sender.GameContext.ChatRules.TryWhisperElsewhereAsync(sender, name, message).ConfigureAwait(false))
             {
-                sender.ShowMessage(PlayerMessage.WhisperReceiverNotInGame);
+                sender.ShowMessage(() => PlayerMessage.WhisperReceiverNotInGame);
             }
 
             return;

@@ -36,7 +36,7 @@ public class EnterMarketPlaceAction
 
         if (player.GameContext.WarpRules.GetRefusal(player, map) is { } refusal)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
         }
         else
         {

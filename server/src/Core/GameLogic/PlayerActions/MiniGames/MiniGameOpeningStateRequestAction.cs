@@ -27,7 +27,7 @@ public class MiniGameOpeningStateRequestAction
         if (context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(miniGameType) is not { } start
             || player.GetSuitableMiniGameDefinition(miniGameType, eventLevel) is not { } definition)
         {
-            player.ShowMessage(miniGameType switch
+            player.ShowMessage(() => miniGameType switch
             {
                 MiniGameType.BloodCastle or MiniGameType.DevilSquare => PlayerMessage.EventMapCreatedOnEntranceWithoutTimetable,
                 MiniGameType.Doppelganger => PlayerMessage.EventNotImplementedYet,

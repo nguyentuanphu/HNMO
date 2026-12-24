@@ -397,7 +397,7 @@ public class DoppelgangerGame : HostedMiniGame
         }
 
         this.ShowToAll<IDoppelgangerEventViewPlugIn>(x => x.ShowIceWalkerAsync(shown));
-        this.ShowGoldenMessage(PlayerMessage.DoppelgangerIceWalkerAppeared);
+        this.ShowGoldenMessage(() => PlayerMessage.DoppelgangerIceWalkerAppeared);
         this.RunLater(this._event.IceWalkerMissionDuration - CountdownOfIceWalkers, this.ShowCountdownAsync);
         this.RunLater(this._event.IceWalkerMissionDuration, this.EndMissionAsync);
         this.CheckIceWalkers();
@@ -434,7 +434,7 @@ public class DoppelgangerGame : HostedMiniGame
         }
 
         this.ShowToAll<IDoppelgangerEventViewPlugIn>(x => x.HideIceWalkerAsync());
-        this.ShowGoldenMessage(PlayerMessage.DoppelgangerIceWalkerKilled);
+        this.ShowGoldenMessage(() => PlayerMessage.DoppelgangerIceWalkerKilled);
     }
 
     /// <summary>The time for the ice walkers is over. If some are left, the monsters which come from now on are stronger.</summary>
@@ -460,7 +460,7 @@ public class DoppelgangerGame : HostedMiniGame
         }
 
         this.ShowToAll<IDoppelgangerEventViewPlugIn>(x => x.HideIceWalkerAsync());
-        this.ShowGoldenMessage(PlayerMessage.DoppelgangerIceWalkerEscaped);
+        this.ShowGoldenMessage(() => PlayerMessage.DoppelgangerIceWalkerEscaped);
     }
 
     private async ValueTask LeaveChestsAsync(MonsterDefinition kind, Point place)

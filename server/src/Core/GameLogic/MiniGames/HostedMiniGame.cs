@@ -13,7 +13,6 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.MiniGames;
-using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
 
@@ -358,14 +357,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     }
 
     /// <summary>Shows a golden message to all players.</summary>
-    /// <param name="text">The text.</param>
-    protected void ShowGoldenMessage(string? text)
-    {
-        if (!string.IsNullOrEmpty(text))
-        {
-            this.ShowToAll<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.GoldenCenter));
-        }
-    }
+    /// <param name="make">Makes the text. If it's empty, nothing is shown.</param>
+    protected void ShowGoldenMessage(Func<string?> make) => this.Players.ShowMessage(make);
 
     /// <summary>Does something whose failure doesn't stop the game.</summary>
     /// <param name="action">What it does.</param>
@@ -500,7 +493,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         {
             if (this.Definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared)
             {
-                this.ShowGoldenMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameStartsInMinutesFormat, this.Definition.Name, (int)left.TotalMinutes));
+                this.ShowGoldenMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameStartsInMinutesFormat, this.Definition.Name, (int)left.TotalMinutes));
             }
 
             if (!await this.WaitForSkipAsync(OneMinute).ConfigureAwait(false))
@@ -520,7 +513,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <summary>There are too few players. They get the fee back, but not the ticket.</summary>
     private void GiveUp()
     {
-        this.ShowGoldenMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameCantStartWithLessThanPlayers, this.MinimumPlayerCount));
+        this.ShowGoldenMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameCantStartWithLessThanPlayers, this.MinimumPlayerCount));
         if (this.Definition.EntranceFee <= 0)
         {
             return;
@@ -558,7 +551,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     private async ValueTask BeginWaveAsync(MiniGameSpawnWave wave)
     {
-        this.ShowGoldenMessage(wave.Message.ToString());
+        this.ShowGoldenMessage(() => wave.Message.ToString());
         await this.RunLoggedAsync(() => this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this.Map, this, wave.WaveNumber)).ConfigureAwait(false);
     }
 
@@ -593,7 +586,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     private async ValueTask ApplyAsync(MiniGameChangeEvent change)
     {
-        this.ShowGoldenMessage(change.Message.ToString());
+        this.ShowGoldenMessage(() => change.Message.ToString());
         this.ChangeTerrain([.. change.TerrainChanges]);
         if (change.SpawnArea is { } area)
         {

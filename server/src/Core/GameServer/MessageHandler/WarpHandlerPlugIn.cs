@@ -35,7 +35,7 @@ public class WarpHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
         }
         else
         {
-            await player.ShowBlueMessageAsync(string.Format(CultureInfo.InvariantCulture, PlayerMessage.UnknownWarpIndex, index)).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.UnknownWarpIndex, index)).ConfigureAwait(false);
         }
     }
 }

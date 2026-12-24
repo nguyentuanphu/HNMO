@@ -34,11 +34,11 @@ public class PlayerShopRequestItemListPacketHandlerPlugIn : PlayerPacketHandler,
         PlayerShopItemListRequest message = packet;
         if (player.CurrentMap?.GetObject(message.PlayerId) is not Player seller)
         {
-            await player.ShowBlueMessageAsync(PlayerMessage.OpenStorePlayerNotFound).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(() => PlayerMessage.OpenStorePlayerNotFound).ConfigureAwait(false);
         }
         else if (seller.SelectedCharacter?.Name != message.PlayerName)
         {
-            await player.ShowBlueMessageAsync(string.Format(PlayerMessage.Culture, PlayerMessage.PlayerNamesDontMatch, message.PlayerName, seller.SelectedCharacter?.Name)).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(() => string.Format(PlayerMessage.Culture, PlayerMessage.PlayerNamesDontMatch, message.PlayerName, seller.SelectedCharacter?.Name)).ConfigureAwait(false);
         }
         else
         {

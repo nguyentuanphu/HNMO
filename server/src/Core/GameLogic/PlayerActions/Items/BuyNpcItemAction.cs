@@ -17,7 +17,7 @@ public class BuyNpcItemAction
     /// <remarks>Unconfirmed: a bought item never goes on a stack, an outlaw is only told that it failed, and the space counts before the money.</remarks>
     public ValueTask BuyItemAsync(Player player, byte slot) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        void ShowFailure(string? reason = null)
+        void ShowFailure(Func<string>? reason = null)
         {
             player.Show<IBuyNpcItemFailedPlugIn>(x => x.BuyNpcItemFailedAsync());
             if (reason is not null)
@@ -37,13 +37,13 @@ public class BuyNpcItemAction
 
         if (inventory.CheckInvSpace(offer) is null)
         {
-            ShowFailure(PlayerMessage.InventoryFull);
+            ShowFailure(() => PlayerMessage.InventoryFull);
             return;
         }
 
         if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, price).ConfigureAwait(false))
         {
-            ShowFailure(PlayerMessage.NotEnoughMoney);
+            ShowFailure(() => PlayerMessage.NotEnoughMoney);
             return;
         }
 

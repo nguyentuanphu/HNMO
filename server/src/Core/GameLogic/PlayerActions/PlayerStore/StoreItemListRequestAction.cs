@@ -22,7 +22,7 @@ public class StoreItemListRequestAction
 
         if (requestedPlayer.ShopStorage is not { StoreOpen: true })
         {
-            player.ShowMessage(PlayerMessage.PlayerStoreNotOpen);
+            player.ShowMessage(() => PlayerMessage.PlayerStoreNotOpen);
             return;
         }
 

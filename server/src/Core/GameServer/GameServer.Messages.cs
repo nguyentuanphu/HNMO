@@ -23,7 +23,7 @@ public sealed partial class GameServer
 {
     /// <inheritdoc />
     public async ValueTask SendGlobalMessageAsync(string message, MessageType messageType)
-        => _ = this.ShowToAll(await this._context.GetPlayersAsync().ConfigureAwait(false), message, messageType);
+        => _ = (await this._context.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(() => message, messageType);
 
     /// <inheritdoc />
     /// <remarks>Unconfirmed: another server is asked too, but only the one with the player has something to tell.</remarks>
@@ -31,7 +31,7 @@ public sealed partial class GameServer
     {
         if (serverId == this.Id && this._context.GetPlayerByLoginName(loginName) is { } player)
         {
-            this.Show<IShowMessagePlugIn>(player, x => x.ShowMessageAsync(PlayerMessage.LoginAttemptWarning, MessageType.BlueNormal));
+            PlayersExtensions.ShowMessage([player], () => PlayerMessage.LoginAttemptWarning, MessageType.BlueNormal);
         }
 
         return default;
@@ -146,11 +146,10 @@ public sealed partial class GameServer
     /// <inheritdoc />
     public async ValueTask<int> SendHostUpdateNoticeAsync(int minutesLeft)
     {
-        var text = minutesLeft > 0
-            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.HostUpdateRestartInMinutes, minutesLeft)
-            : PlayerMessage.HostUpdateRestartNow;
         var players = (await this._context.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.PlayerState.CurrentState.IsLoggedIn());
-        return this.ShowToAll(players, text, MessageType.GoldenCenter);
+        return players.ShowMessage(() => minutesLeft > 0
+            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.HostUpdateRestartInMinutes, minutesLeft)
+            : PlayerMessage.HostUpdateRestartNow);
     }
 
     /// <inheritdoc />
@@ -230,18 +229,6 @@ public sealed partial class GameServer
         this._context.NotifyGuildChanged(masterGuildId);
         this._context.NotifyGuildChanged(memberGuildId);
         return default;
-    }
-
-    private int ShowToAll(IEnumerable<Player> players, string message, MessageType messageType)
-    {
-        var count = 0;
-        foreach (var player in players)
-        {
-            this.Show<IShowMessagePlugIn>(player, x => x.ShowMessageAsync(message, messageType));
-            count++;
-        }
-
-        return count;
     }
 
     private void ShowChat(IEnumerable<Player> players, string sender, string message, ChatMessageType type)

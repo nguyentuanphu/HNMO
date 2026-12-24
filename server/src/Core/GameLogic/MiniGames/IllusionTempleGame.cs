@@ -149,7 +149,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         {
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             Interlocked.Exchange(ref this._hasStatueRelic, 1);
-            player.ShowMessage(PlayerMessage.InventoryFull);
+            player.ShowMessage(() => PlayerMessage.InventoryFull);
             return false;
         }
 
@@ -273,7 +273,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     {
         if (this.IsEventRunning && this.IsQuestItem(item))
         {
-            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicPickedUpFormat, player.Name));
+            this.ShowGoldenMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicPickedUpFormat, player.Name));
             this.ShowToAll<IIllusionTempleHolyItemRelicsViewPlugIn>(x => x.ShowHolyItemRelicsAsync(player.Id, player.Name));
         }
     }
@@ -423,7 +423,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     {
         this._hasBattleBegun = true;
         this.ShowEventState(IllusionTempleEventStatus.BattleStarted);
-        this.ShowGoldenMessage(PlayerMessage.IllusionTempleBattleStartedMessage);
+        this.ShowGoldenMessage(() => PlayerMessage.IllusionTempleBattleStartedMessage);
         await this.SpawnStatueAsync().ConfigureAwait(false);
         this.StartTicking(() =>
         {
@@ -444,7 +444,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         var area = new MonsterSpawnArea { MonsterDefinition = kind, GameMap = this.Map.Definition, X1 = place.X, X2 = place.X, Y1 = place.Y, Y2 = place.Y, Quantity = 1, SpawnTrigger = SpawnTrigger.ManuallyForEvent };
         Interlocked.Exchange(ref this._hasStatueRelic, 1);
         await this.GameContext.MapInitializer.InitializeSpawnAsync(this.Map, area, this).ConfigureAwait(false);
-        this.ShowGoldenMessage(PlayerMessage.IllusionTempleStatueSpawnedMessage);
+        this.ShowGoldenMessage(() => PlayerMessage.IllusionTempleStatueSpawnedMessage);
     }
 
     private void ShowEventState(IllusionTempleEventStatus state)
@@ -472,7 +472,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         await this.TakeQuestItemsAsync(player, position).ConfigureAwait(false);
         if (isLost)
         {
-            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicDroppedFormat, player.Name));
+            this.ShowGoldenMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicDroppedFormat, player.Name));
         }
     }
 

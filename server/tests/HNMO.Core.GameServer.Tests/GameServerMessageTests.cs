@@ -192,7 +192,10 @@ internal class GameServerMessageTests : GameServerTestBase
             views,
             "GoldenCenter: The server restarts for an update in 3 minutes.",
             "GoldenCenter: The server now restarts for an update. Please come back in a few minutes.").ConfigureAwait(false);
-        Assert.That(await this.Server.SaveAllPlayersAsync().ConfigureAwait(false), Is.EqualTo(1));
+        var (_, vietnameseViews) = await this.JoinAsync("B", "other", "vi").ConfigureAwait(false);
+        Assert.That(await this.Server.SendHostUpdateNoticeAsync(0).ConfigureAwait(false), Is.EqualTo(2));
+        await ExpectAsync(vietnameseViews, "GoldenCenter: Máy chủ đang khởi động lại để cập nhật. Hãy quay lại sau vài phút.").ConfigureAwait(false);
+        Assert.That(await this.Server.SaveAllPlayersAsync().ConfigureAwait(false), Is.EqualTo(2));
     }
 
     /// <summary>A letter is loaded into the data of the player before it's shown, and only once.</summary>

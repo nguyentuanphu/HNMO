@@ -20,7 +20,7 @@ public static class GameMapDefinitionExtensions
     public static bool TryGetRequirementError(this GameMapDefinition gameMapDefinition, Player player, [MaybeNullWhen(false)] out string errorMessage)
     {
         var missing = gameMapDefinition.MapRequirements.FirstOrDefault(x => x.Attribute is { } attribute && !(player.Attributes?[attribute] >= x.MinimumValue));
-        errorMessage = missing is null ? null : string.Format(PlayerMessage.Culture, PlayerMessage.MissingMapRequirement, missing.Attribute!.Designation);
+        errorMessage = missing is null ? null : player.GetText(() => string.Format(PlayerMessage.Culture, PlayerMessage.MissingMapRequirement, missing.Attribute!.Designation));
         return missing is not null;
     }
 }

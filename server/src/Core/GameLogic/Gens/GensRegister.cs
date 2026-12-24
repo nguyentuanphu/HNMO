@@ -128,13 +128,13 @@ public static class GensRegister
         var kills = await killer.RunPersistenceExclusiveAsync(() => CountAsync(killer, victimId, settings)).ConfigureAwait(false);
         if (kills >= settings.AbuseLimitKillCount)
         {
-            Tell(killer, PlayerMessage.GensKillAbuseLimitFormat, victim.Name);
+            killer.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.GensKillAbuseLimitFormat, victim.Name));
             return;
         }
 
         if (kills >= settings.AbuseWarningKillCount)
         {
-            Tell(killer, PlayerMessage.GensKillAbuseWarningFormat, victim.Name, kills, settings.AbuseLimitKillCount);
+            killer.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.GensKillAbuseWarningFormat, victim.Name, kills, settings.AbuseLimitKillCount));
         }
 
         var (contribution, rank) = await victim.RunPersistenceExclusiveAsync(async () =>
@@ -270,12 +270,9 @@ public static class GensRegister
         member.Rank = settings.GetRank(member.Contribution, member.RankingPosition);
         await player.SaveProgressAsync().ConfigureAwait(false);
         await ShowAsync(player).ConfigureAwait(false);
-        Tell(player, change > 0 ? PlayerMessage.GensContributionGainedFormat : PlayerMessage.GensContributionLostFormat, Math.Abs(change));
+        player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, change > 0 ? PlayerMessage.GensContributionGainedFormat : PlayerMessage.GensContributionLostFormat, Math.Abs(change)));
         return true;
     }
-
-    private static void Tell(Player player, string format, params object[] parameters)
-        => player.ShowMessage(string.Format(CultureInfo.InvariantCulture, format, parameters));
 
     /// <summary>Counts a kill of the same victim. That's done even if the kill counts nothing else. It's stored with the next save of the killer.</summary>
     private static async ValueTask<int> CountAsync(Player killer, Guid victimId, GensConfiguration settings)

@@ -101,7 +101,7 @@ public class OpenStoreAction
         showFailure();
         if (result == StoreOpeningResult.CurrencyNotAllowed)
         {
-            player.ShowMessage(GetCurrencyRefusal(items.Select(ShopPrice.Of).OfType<ShopPrice>().First(x => !x.IsMoney)));
+            player.ShowMessage(() => GetCurrencyRefusal(items.Select(ShopPrice.Of).OfType<ShopPrice>().First(x => !x.IsMoney)));
         }
 
         return false;

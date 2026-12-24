@@ -51,7 +51,7 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
         }
         else if (sender.BackupInventory is not null)
         {
-            sender.ShowMessage(PlayerMessage.CloseWindowBeforeCommand);
+            sender.ShowMessage(() => PlayerMessage.CloseWindowBeforeCommand);
             return;
         }
 

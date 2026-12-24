@@ -33,12 +33,12 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
         if (!settings.AllowPartyInBattleZone && (IsInBattleZone(args.Requester) || IsInBattleZone(args.Receiver)))
         {
             args.Cancel = true;
-            TellBoth(PlayerMessage.GensNoPartyInBattleZone);
+            TellBoth(() => PlayerMessage.GensNoPartyInBattleZone);
         }
         else if (!settings.AllowPartyWithOtherGens && (args.Requester.Party?.PartyList ?? [args.Requester]).Any(x => GensRegister.AreRivals(x, args.Receiver)))
         {
             args.Cancel = true;
-            TellBoth(PlayerMessage.GensNoPartyWithOtherGens);
+            TellBoth(() => PlayerMessage.GensNoPartyWithOtherGens);
         }
         else
         {
@@ -47,10 +47,10 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
 
         return default;
 
-        void TellBoth(string text)
+        void TellBoth(Func<string> make)
         {
-            args.Requester.ShowMessage(text);
-            args.Receiver.ShowMessage(text);
+            args.Requester.ShowMessage(make);
+            args.Receiver.ShowMessage(make);
         }
 
         bool IsInBattleZone(Player player) => player.CurrentMap is { } map && settings.IsBattleZone(map.Definition.Number);
@@ -62,7 +62,7 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
         if (!args.Cancel && IsGuildLimited(args.Creator) && GensRegister.GetGens(args.Creator) == GensType.None)
         {
             args.Cancel = true;
-            args.Creator.ShowMessage(PlayerMessage.GensRequiredToCreateGuild);
+            args.Creator.ShowMessage(() => PlayerMessage.GensRequiredToCreateGuild);
         }
 
         return default;

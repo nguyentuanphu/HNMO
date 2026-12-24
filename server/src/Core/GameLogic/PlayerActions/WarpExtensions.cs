@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
-using System.Globalization;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
@@ -20,6 +19,6 @@ internal static class WarpExtensions
     public static string? GetLevelRefusal(this Player player, int requirement)
     {
         var needed = WarpLevelRules.GetEffectiveRequirement(requirement, player.SelectedCharacter?.CharacterClass?.LevelWarpRequirementReductionPercent ?? 0);
-        return player.Attributes?[Stats.Level] >= needed ? null : PlayerMessage.LevelTooLowToEnterMap;
+        return player.Attributes?[Stats.Level] >= needed ? null : player.GetText(() => PlayerMessage.LevelTooLowToEnterMap);
     }
 }

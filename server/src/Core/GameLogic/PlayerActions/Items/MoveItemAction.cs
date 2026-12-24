@@ -53,7 +53,7 @@ public class MoveItemAction
             return;
         }
 
-        if (GetRefusal(move) is { } text)
+        if (player.GetText(() => GetRefusal(move)) is { } text)
         {
             Refuse(player, item, text);
         }
@@ -76,7 +76,7 @@ public class MoveItemAction
         player.Show<IItemMoveFailedPlugIn>(x => x.ItemMoveFailedAsync(item));
         if (text is { Length: > 0 })
         {
-            player.ShowMessage(text);
+            player.ShowMessage(() => text);
         }
     }
 

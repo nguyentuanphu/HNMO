@@ -4,10 +4,8 @@
 
 namespace HNMO.GameLogic;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.Properties;
 
 /// <summary>A small stand-in for the rules about characters.</summary>
 /// <remarks>Missing: banned words, bans which end, and the characters of the arena.</remarks>
@@ -33,8 +31,7 @@ public sealed class CharacterRules : ICharacterRules
         var isBanned = character.CharacterStatus == CharacterStatus.Banned;
         if (isBanned)
         {
-            var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
-            player.ShowMessage(culture.TwoLetterISOLanguageName == "vi" ? "Nhân vật này đã bị khóa." : "This character is banned.");
+            player.ShowMessage(() => player.GetText("This character is banned.", "Nhân vật này đã bị khóa."));
         }
 
         return new(isBanned);

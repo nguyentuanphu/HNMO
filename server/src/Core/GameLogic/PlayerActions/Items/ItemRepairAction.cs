@@ -27,15 +27,15 @@ public class ItemRepairAction
         {
             if (!CanRepair(player, item))
             {
-                player.ShowMessage(PlayerMessage.ItemCannotBeRepaired);
+                player.ShowMessage(() => PlayerMessage.ItemCannotBeRepaired);
             }
             else if (!IsDamaged(player, item))
             {
-                player.ShowMessage(PlayerMessage.NoItemToRepair);
+                player.ShowMessage(() => PlayerMessage.NoItemToRepair);
             }
             else if (!TryRepair(player, item))
             {
-                player.ShowMessage(PlayerMessage.NotEnoughMoneyToRepair);
+                player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToRepair);
             }
         }
 
@@ -61,11 +61,11 @@ public class ItemRepairAction
             .ToList();
         if (items.Count == 0)
         {
-            player.ShowMessage(PlayerMessage.NoItemToRepair);
+            player.ShowMessage(() => PlayerMessage.NoItemToRepair);
         }
         else if (!items.TrueForAll(x => TryRepair(player, x)))
         {
-            player.ShowMessage(PlayerMessage.NotEnoughMoneyToRepair);
+            player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToRepair);
         }
 
         return default;
@@ -92,7 +92,7 @@ public class ItemRepairAction
 
         if (player.IsOutlaw)
         {
-            player.ShowMessage(PlayerMessage.PlayerKillersCantUseNpcShops);
+            player.ShowMessage(() => PlayerMessage.PlayerKillersCantUseNpcShops);
             return false;
         }
 

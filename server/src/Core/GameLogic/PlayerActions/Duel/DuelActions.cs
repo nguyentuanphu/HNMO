@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions.Duel;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -28,13 +27,13 @@ public class DuelActions
     {
         if (player.DuelRoom is not null)
         {
-            player.ShowMessage(PlayerMessage.AlreadyInDuel);
+            player.ShowMessage(() => PlayerMessage.AlreadyInDuel);
             return;
         }
 
         if (target.DuelRoom is not null)
         {
-            player.ShowMessage(PlayerMessage.OtherPlayerAlreadyInDuel);
+            player.ShowMessage(() => PlayerMessage.OtherPlayerAlreadyInDuel);
             return;
         }
 
@@ -45,9 +44,9 @@ public class DuelActions
             return;
         }
 
-        if (rules.GetRequestRefusal(player, target) is { } refusal)
+        if (player.GetText(() => rules.GetRequestRefusal(player, target)) is { } refusal)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
             return;
         }
 
@@ -132,7 +131,7 @@ public class DuelActions
     {
         if (player.DuelRoom is not null)
         {
-            player.ShowMessage(PlayerMessage.AlreadyInDuel);
+            player.ShowMessage(() => PlayerMessage.AlreadyInDuel);
             return;
         }
 
@@ -145,7 +144,7 @@ public class DuelActions
 
         if (!isAdded)
         {
-            player.ShowMessage(PlayerMessage.DuelChannelIsFull);
+            player.ShowMessage(() => PlayerMessage.DuelChannelIsFull);
         }
         else
         {
@@ -182,7 +181,7 @@ public class DuelActions
     {
         if (!first.TryRemoveMoney(fee))
         {
-            first.ShowMessage(PlayerMessage.NotEnoughMoney);
+            first.ShowMessage(() => PlayerMessage.NotEnoughMoney);
             return false;
         }
 
@@ -193,7 +192,7 @@ public class DuelActions
 
         // It comes back even if the player has got so much meanwhile that it's more than the maximum.
         first.TryRemoveMoney(-fee);
-        second.ShowMessage(PlayerMessage.NotEnoughMoney);
+        second.ShowMessage(() => PlayerMessage.NotEnoughMoney);
         return false;
     }
 
@@ -210,7 +209,7 @@ public class DuelActions
         // The state of the dead follows a little later.
         var rules = player.GameContext.DuelRules;
         var states = new[] { player.PlayerState.CurrentState, target.PlayerState.CurrentState };
-        var message = player.CurrentMap is null || player.CurrentMap != target.CurrentMap ? PlayerMessage.DuelRequestMustBeOnSameMap
+        var message = player.GetText(() => player.CurrentMap is null || player.CurrentMap != target.CurrentMap ? PlayerMessage.DuelRequestMustBeOnSameMap
             : rules.IsInMiniGame(player) ? PlayerMessage.NoDuelDuringMiniGame
             : character.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWhileBeingPlayerKiller
             : targetCharacter.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWithPlayerKiller
@@ -219,10 +218,10 @@ public class DuelActions
             : !player.GameContext.SelfDefense.CanArrangeDuel(player, target) ? PlayerMessage.NoDuelDuringSelfDefense
             : states.Contains(PlayerState.NpcDialogOpened) ? PlayerMessage.NoDuelWithOpenedNpcDialog
             : states.Any(x => x != PlayerState.EnteredWorld) || !player.IsAlive || !target.IsAlive ? PlayerMessage.NoDuelWithWrongState
-            : null;
+            : null);
         if (message is not null)
         {
-            player.ShowMessage(message);
+            player.ShowMessage(() => message);
             return DuelStartResult.FailedByError;
         }
 

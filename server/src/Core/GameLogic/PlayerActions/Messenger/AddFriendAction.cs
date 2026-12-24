@@ -25,7 +25,7 @@ public class AddFriendAction
         {
             if (!await names.CharacterExistsAsync(friendName).ConfigureAwait(false))
             {
-                player.ShowMessage(string.Format(PlayerMessage.CharacterNotFound, friendName));
+                player.ShowMessage(() => string.Format(PlayerMessage.CharacterNotFound, friendName));
                 return;
             }
         }

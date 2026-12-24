@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions.Quests;
 
-using System.Globalization;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
@@ -32,7 +31,7 @@ public class QuestStartAction
         var price = Math.Max(0, quest?.RequiredStartMoney ?? 0);
         if (result == QuestRequestResult.NotEnoughMoney || (result == QuestRequestResult.Allowed && price > 0 && !player.TryRemoveMoney(price)))
         {
-            player.ShowMessage(PlayerMessage.NotEnoughMoneyToProceed);
+            player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToProceed);
         }
         else if (result == QuestRequestResult.Allowed)
         {

@@ -20,7 +20,7 @@ public class ChangeMuHelperStateAction
     {
         if (new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration is not { Enabled: true })
         {
-            player.ShowMessage(PlayerMessage.MuHelperIsDisabled);
+            player.ShowMessage(() => PlayerMessage.MuHelperIsDisabled);
             return;
         }
 
@@ -33,7 +33,7 @@ public class ChangeMuHelperStateAction
                 await player.MuHelper.StopAsync().ConfigureAwait(false);
                 break;
             default:
-                player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, status));
+                player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, status));
                 break;
         }
     }

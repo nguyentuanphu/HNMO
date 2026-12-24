@@ -66,18 +66,19 @@ internal static class PlayerKilling
             player.ChangeHeroStatus(player.GameContext.OutlawRules.AddUnprovokedKill);
         }
 
-        Show(killed, string.Format(CultureInfo.InvariantCulture, PlayerMessage.YouGotKilledBy, player.Name));
+        Show(killed, () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.YouGotKilledBy, player.Name));
     }
 
     /// <summary>Tells both players that a self-defense begins or ends.</summary>
     /// <param name="notice">The notice.</param>
     public static void Tell(SelfDefenseNotice<Player> notice)
     {
-        var format = notice.IsStart ? PlayerMessage.SelfDefenseInitiatedFormat : PlayerMessage.SelfDefenseDiminishesFormat;
-        var text = string.Format(CultureInfo.InvariantCulture, format, [.. notice.TextParameters.Select(x => x.Name)]);
         foreach (var receiver in notice.Receivers)
         {
-            Show(receiver, text);
+            Show(receiver, () => string.Format(
+                CultureInfo.InvariantCulture,
+                notice.IsStart ? PlayerMessage.SelfDefenseInitiatedFormat : PlayerMessage.SelfDefenseDiminishesFormat,
+                [.. notice.TextParameters.Select(x => x.Name)]));
         }
     }
 
@@ -100,6 +101,9 @@ internal static class PlayerKilling
         Gens = GensRegister.GetGens(player) is not GensType.None and var gens ? (int)gens : null,
     };
 
-    private static void Show(Player player, string text)
-        => _ = player.RunLoggedAsync(() => player.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)));
+    private static void Show(Player player, Func<string> make)
+    {
+        var text = player.GetText(make);
+        _ = player.RunLoggedAsync(() => player.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)));
+    }
 }

@@ -39,7 +39,7 @@ public class GuildKickPlayerAction
 
         if (!await AccountPassword.IsCodeOrPasswordAsync(player, securityCode).ConfigureAwait(false))
         {
-            player.ShowMessage(PlayerMessage.WrongSecurityCode);
+            player.ShowMessage(() => PlayerMessage.WrongSecurityCode);
             return GuildKickSuccess.Failed;
         }
 
@@ -47,13 +47,13 @@ public class GuildKickPlayerAction
         if (isEnd && (await player.GameContext.GuildRules.OwnsCastleAsync(guildId).ConfigureAwait(false)
             || (CastleSiegePlugIn.GetContext(player.GameContext) is { } siege && await siege.IsOwnerAsync(guildId).ConfigureAwait(false))))
         {
-            player.ShowMessage(PlayerMessage.GuildOwnsCastleCantDisband);
+            player.ShowMessage(() => PlayerMessage.GuildOwnsCastleCantDisband);
             return GuildKickSuccess.Failed;
         }
 
         if (isEnd && await guilds.GetPersistentAllianceMasterGuildIdAsync(guildId).ConfigureAwait(false) is not null)
         {
-            player.ShowMessage(PlayerMessage.GuildInAllianceCantDisband);
+            player.ShowMessage(() => PlayerMessage.GuildInAllianceCantDisband);
             return GuildKickSuccess.Failed;
         }
 

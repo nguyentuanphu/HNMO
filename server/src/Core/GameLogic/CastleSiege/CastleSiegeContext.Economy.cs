@@ -209,14 +209,14 @@ public partial class CastleSiegeContext
 
         if (player.GameContext.WarpRules.GetRefusal(player, map) is { } refusal)
         {
-            player.ShowMessage(refusal);
+            player.ShowMessage(() => refusal);
             return false;
         }
 
         var price = await this.GetHuntZonePriceAsync(player).ConfigureAwait(false);
         if (!player.TryRemoveMoney(price))
         {
-            player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.NotEnoughMoneyToEnter, map.Name));
+            player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.NotEnoughMoneyToEnter, map.Name));
             return false;
         }
 

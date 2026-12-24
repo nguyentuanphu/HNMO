@@ -35,7 +35,7 @@ public class LetterSendHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
         if (packet.Length < NeededLength)
         {
             var letterId = packet.Length < LengthWithId ? 0 : message.LetterId;
-            await player.ShowBlueMessageAsync(PlayerMessage.LetterInvalid).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(() => PlayerMessage.LetterInvalid).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(x => x.LetterSendResultAsync(LetterSendSuccess.TryAgain, letterId)).ConfigureAwait(false);
             return;
         }

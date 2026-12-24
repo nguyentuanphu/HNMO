@@ -44,7 +44,7 @@ public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, 
     /// <inheritdoc />
     public ValueTask DeliveredAsync(Player player, CashShopProduct product)
     {
-        player.ShowMessage(PlayerMessage.CashShopInventoryExtended);
+        player.ShowMessage(() => PlayerMessage.CashShopInventoryExtended);
         return default;
     }
 }

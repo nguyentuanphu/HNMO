@@ -112,10 +112,10 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     /// <param name="player">The player.</param>
     public void ShowRefusal(Player player)
     {
-        player.ShowMessage(PlayerMessage.RaklionHatcheryIsClosed);
+        player.ShowMessage(() => PlayerMessage.RaklionHatcheryIsClosed);
         if (this._state == RaklionState.Notify4)
         {
-            player.ShowMessage(Format(PlayerMessage.RaklionHatcheryOpensIn, GetText(this.RemainingTime)));
+            player.ShowMessage(() => Format(PlayerMessage.RaklionHatcheryOpensIn, GetText(this.RemainingTime)));
         }
     }
 
@@ -288,7 +288,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
 
         await this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this._hatchery, this, this._settings.SpiderEggWaveNumber).ConfigureAwait(false);
         await this.SetStateAsync(RaklionState.Idle).ConfigureAwait(false);
-        await this.TellAsync(PlayerMessage.RaklionHatcheryOpened).ConfigureAwait(false);
+        await this.TellAsync(() => PlayerMessage.RaklionHatcheryOpened).ConfigureAwait(false);
     }
 
     private async ValueTask StartFightAsync(DateTime now)
@@ -297,7 +297,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
         this._winner = null;
         this._nextState = now + settings.HatcheryCloseDelay;
         await this.SetStateAsync(RaklionState.Notify2).ConfigureAwait(false);
-        await this.TellAsync(Format(PlayerMessage.RaklionSelupanAppeared, GetMinutes(settings.HatcheryCloseDelay))).ConfigureAwait(false);
+        await this.TellAsync(() => Format(PlayerMessage.RaklionSelupanAppeared, GetMinutes(settings.HatcheryCloseDelay))).ConfigureAwait(false);
         await this.SetStateAsync(RaklionState.Ready).ConfigureAwait(false);
         if (this.GetSelupanArea() is { } area)
         {
@@ -321,7 +321,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     private async ValueTask CloseAsync()
     {
         await this.SetStateAsync(RaklionState.Notify3).ConfigureAwait(false);
-        await this.TellAsync(PlayerMessage.RaklionHatcheryClosed).ConfigureAwait(false);
+        await this.TellAsync(() => PlayerMessage.RaklionHatcheryClosed).ConfigureAwait(false);
         lock (this._fighterLock)
         {
             // Some can have been there before the event.
@@ -342,11 +342,16 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
         await this.RemoveMonstersAsync().ConfigureAwait(false);
         await this.ShowAsync<IRaklionEventViewPlugIn>(x => x.ShowBattleResultAsync(isWon)).ConfigureAwait(false);
         await this.SetStateAsync(RaklionState.Notify4).ConfigureAwait(false);
-        var time = GetText(this._settings.HatcheryOpenDelay);
-        var text = isWon ? Format(PlayerMessage.RaklionSelupanDefeated, this._winner, time).TrimStart() : Format(PlayerMessage.RaklionBattleFailed, time);
-        await this.TellAsync(text).ConfigureAwait(false);
-        await this.TellAsync(text, MessageType.BlueNormal).ConfigureAwait(false);
+        var winner = this._winner;
+        await this.TellAsync(GetResult).ConfigureAwait(false);
+        await this.TellAsync(GetResult, MessageType.BlueNormal).ConfigureAwait(false);
         this._selupan = null;
+
+        string GetResult()
+        {
+            var time = GetText(this._settings.HatcheryOpenDelay);
+            return isWon ? Format(PlayerMessage.RaklionSelupanDefeated, winner, time).TrimStart() : Format(PlayerMessage.RaklionBattleFailed, time);
+        }
     }
 
     private async ValueTask BringOutAsync(DateTime now)
@@ -427,13 +432,8 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     }
 
     /// <summary>Shows a text to everybody on the server.</summary>
-    private async ValueTask TellAsync(string text, MessageType type = MessageType.GoldenCenter)
-    {
-        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
-        {
-            player.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, type));
-        }
-    }
+    private async ValueTask TellAsync(Func<string> make, MessageType type = MessageType.GoldenCenter)
+        => (await this._gameContext.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(make, type);
 
     /// <summary>Shows something to everybody on the two maps.</summary>
     private async ValueTask ShowAsync<T>(Func<T, ValueTask> action)

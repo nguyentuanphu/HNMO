@@ -109,16 +109,8 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     /// <remarks>A format with a mistake is shown as it is.</remarks>
     private static async ValueTask ShowToAllAsync(IGameContext context, LocalizedString message, int minutes)
     {
-        if (message.ToString() is not { Length: > 0 } text)
-        {
-            return;
-        }
-
-        text = text.Replace("{0}", minutes.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        foreach (var player in await context.GetPlayersAsync().ConfigureAwait(false))
-        {
-            player.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.GoldenCenter));
-        }
+        var players = await context.GetPlayersAsync().ConfigureAwait(false);
+        players.ShowMessage(() => message.ToString()?.Replace("{0}", minutes.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
 
     /// <summary>Gets the minutes to announce. They change with each full minute since the opening, also if the time isn't a number of full minutes.</summary>

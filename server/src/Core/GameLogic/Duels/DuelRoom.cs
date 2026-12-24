@@ -323,9 +323,9 @@ public sealed class DuelRoom
         this.Initialize(this.Opponent);
         for (var seconds = Countdown; seconds > 0 && !this._ended.Task.IsCompleted; seconds--)
         {
-            var text = string.Format(CultureInfo.InvariantCulture, PlayerMessage.DuelBattleBeginsInSecondsFormat, seconds);
-            this.Requester.ShowMessage(text);
-            this.Opponent.ShowMessage(text);
+            var left = seconds;
+            Player[] duelists = [this.Requester, this.Opponent];
+            duelists.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.DuelBattleBeginsInSecondsFormat, left), Interfaces.MessageType.BlueNormal);
             await this.WaitAsync(Second, this._ended.Task).ConfigureAwait(false);
         }
 

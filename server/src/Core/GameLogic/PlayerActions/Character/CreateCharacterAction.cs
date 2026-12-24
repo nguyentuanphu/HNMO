@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions.Character;
 
-using System.Globalization;
 using System.Text.RegularExpressions;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
@@ -69,7 +68,7 @@ public class CreateCharacterAction
 
         if (await context.CharacterNameExistsAsync(name).ConfigureAwait(false))
         {
-            player.ShowMessage(PlayerMessage.CharacterWithNameAlreadyExists);
+            player.ShowMessage(() => PlayerMessage.CharacterWithNameAlreadyExists);
             return null;
         }
 
@@ -86,7 +85,7 @@ public class CreateCharacterAction
 
         if (!IsAvailable(account, characterClass))
         {
-            player.ShowMessage(PlayerMessage.CharacterClassNeedsLevel);
+            player.ShowMessage(() => PlayerMessage.CharacterClassNeedsLevel);
             return null;
         }
 
