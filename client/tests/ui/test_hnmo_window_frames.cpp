@@ -67,6 +67,20 @@ void CheckPictures(Rml::ElementDocument& document, const char* selector, bool re
         CHECK(HasPicture(*element));
 }
 
+// Without its model a window shows all of its parts at once. The notes shown while it loads or is switched off, and
+// the question before a payment, stand in the list's place and never beside it.
+void HidePartsInTheListsPlace(Rml::ElementDocument& document)
+{
+    Rml::ElementList parts;
+    document.QuerySelectorAll(parts, "div");
+    for (Rml::Element* part : parts)
+    {
+        const std::string shown = part->GetAttribute<Rml::String>("data-if", "");
+        if (shown == "loading" || shown == "is_off" || shown == "confirming")
+            part->SetProperty("display", "none");
+    }
+}
+
 // Its list, made longer than its box: the scrollbar's parts are the game's.
 void CheckScrollbar(Rml::ElementDocument& document, UI::Tests::RmlLayoutFixture& fixture)
 {
@@ -176,6 +190,7 @@ TEST_CASE("an HNMO window with a long list stays on the screen, its parts inside
                 CAPTURE(std::string(name));
                 fixture.Configure(screen, 100);
                 Rml::ElementDocument* document = fixture.Load(theme, name);
+                HidePartsInTheListsPlace(*document);
                 CheckScrollbar(*document, fixture);
                 Rml::Element* panel = document->GetElementById("panel");
                 REQUIRE(panel != nullptr);
