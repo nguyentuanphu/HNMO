@@ -58,7 +58,10 @@ internal static class HostOnly
 
     public static bool IsHostRequest(HttpContext context)
     {
-        if (context.Connection.RemoteIpAddress is { } remote && !IPAddress.IsLoopback(remote))
+        var remoteIp = context.Items.TryGetValue(HNMO.Web.ControlAccessPolicy.RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
+            ? rawIp
+            : context.Connection.RemoteIpAddress;
+        if (remoteIp is { } remote && !IPAddress.IsLoopback(remote))
         {
             return false;
         }

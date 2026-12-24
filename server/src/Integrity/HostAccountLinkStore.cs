@@ -535,7 +535,7 @@ public static class HostAccountLinkStore
 
             root[MinRevisionPropertyName] = nextMinRevision;
             root[ClockHighWaterPropertyName] = nextClockHighWaterUtc;
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -563,7 +563,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -598,7 +598,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
