@@ -103,7 +103,7 @@
     <value>Lệnh khóa nhân vật</value>
   </data>
   <data name="BaseInvasionPlugIn_DefaultStartMessage" xml:space="preserve">
-    <value>Quái vật đang xâm lăng {0}!</value>
+    <value>[{mapName}] Xâm lăng!</value>
   </data>
   <data name="BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption" xml:space="preserve">
     <value>Vật phẩm được sửa</value>
@@ -818,6 +818,9 @@
   </data>
   <data name="InvasionSpawnConfiguration_Count_Caption" xml:space="preserve">
     <value>Số lượng mỗi bản đồ</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption" xml:space="preserve">
+    <value>Xuất hiện trên mọi bản đồ</value>
   </data>
   <data name="InvasionSpawnConfiguration_MapIds_Caption" xml:space="preserve">
     <value>Số của các bản đồ</value>

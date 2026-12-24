@@ -430,9 +430,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.CurrentMap.DeathObserver?.OnDeathAsync(this, death) ?? default).ConfigureAwait(false);
-        await this.RunLoggedAsync(() => this.Rewards?.TellAsync(this, death) ?? default).ConfigureAwait(false);
         IReadOnlyList<GainedExperience> experience = [];
         await this.RunLoggedAsync(async () => experience = this.Rewards is { } rewards ? await rewards.GiveAsync(this, death).ConfigureAwait(false) : []).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this.Rewards?.TellAsync(this, death) ?? default).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, experience, dropTime, returnTime is null));
         if (returnTime is not null)
         {

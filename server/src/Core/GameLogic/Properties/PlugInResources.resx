@@ -103,8 +103,8 @@
     <value>Ban Character command</value>
   </data>
   <data name="BaseInvasionPlugIn_DefaultStartMessage" xml:space="preserve">
-    <value>An invasion begins in {0}!</value>
-    <comment>{0} = names of the maps</comment>
+    <value>[{mapName}] Invasion!</value>
+    <comment>{mapName} = names of the maps</comment>
   </data>
   <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/language &lt;isoCode&gt;'. Changes the language of the account.</value>
@@ -819,6 +819,9 @@
   </data>
   <data name="InvasionSpawnConfiguration_Count_Caption" xml:space="preserve">
     <value>Number on each map</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption" xml:space="preserve">
+    <value>Is Spawn On All Maps</value>
   </data>
   <data name="InvasionSpawnConfiguration_MapIds_Caption" xml:space="preserve">
     <value>Numbers of the maps</value>

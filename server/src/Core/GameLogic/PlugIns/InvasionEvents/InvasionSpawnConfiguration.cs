@@ -27,6 +27,14 @@ public class InvasionSpawnConfiguration
     [Display(Name = nameof(PlugInResources.InvasionSpawnConfiguration_MapStrategy_Caption), ResourceType = typeof(PlugInResources))]
     public SpawnMapStrategy MapStrategy { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether they appear on all of these maps. It's the same as <see cref="MapStrategy"/>, for older settings.</summary>
+    [Display(Name = nameof(PlugInResources.InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption), ResourceType = typeof(PlugInResources))]
+    public bool IsSpawnOnAllMaps
+    {
+        get => this.MapStrategy == SpawnMapStrategy.AllMaps;
+        set => this.MapStrategy = value ? SpawnMapStrategy.AllMaps : SpawnMapStrategy.RandomMap;
+    }
+
     /// <summary>Gets or sets the x-coordinate. Without both coordinates each one gets another place.</summary>
     [Display(Name = nameof(PlugInResources.InvasionSpawnConfiguration_X_Caption), ResourceType = typeof(PlugInResources))]
     public byte? X { get; set; }

@@ -33,7 +33,7 @@ public sealed class KillRewards
     /// <param name="monster">The killed monster.</param>
     /// <param name="death">What is known about its death.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: it's before the experience.</remarks>
+    /// <remarks>It's after the experience.</remarks>
     public ValueTask TellAsync(AttackableNpcBase monster, DeathInformation death)
         => this._gameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>()?.AttackableGotKilledAsync(monster, death.Killer) ?? default;
 

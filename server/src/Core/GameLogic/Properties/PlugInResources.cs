@@ -832,6 +832,9 @@ public class PlugInResources
     /// <summary>Gets the text <c>InvasionSpawnConfiguration_Count_Caption</c>.</summary>
     public static string InvasionSpawnConfiguration_Count_Caption => GetText(nameof(InvasionSpawnConfiguration_Count_Caption));
 
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption => GetText(nameof(InvasionSpawnConfiguration_IsSpawnOnAllMaps_Caption));
+
     /// <summary>Gets the text <c>InvasionSpawnConfiguration_MapIds_Caption</c>.</summary>
     public static string InvasionSpawnConfiguration_MapIds_Caption => GetText(nameof(InvasionSpawnConfiguration_MapIds_Caption));
 

@@ -67,12 +67,13 @@ public class DurabilityDecayPlugIn : PlayerTaskPlugInBase
         _ => 1,
     };
 
-    /// <remarks>An open window could bring the ring back, so it only disappears after that.</remarks>
+    /// <remarks>It doesn't wait for an open window. If that is cancelled, the ring doesn't come back.</remarks>
     private static ValueTask DestroyAsync(Player player, Item item) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var slot = item.ItemSlot;
-        if (player.BackupInventory is null && player.Inventory is { } inventory && await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+        if (player.Inventory is { } inventory && await inventory.RemoveItemAsync(item).ConfigureAwait(false))
         {
+            player.BackupInventory?.Forget(item);
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
             if (player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>() is { } destroyed)

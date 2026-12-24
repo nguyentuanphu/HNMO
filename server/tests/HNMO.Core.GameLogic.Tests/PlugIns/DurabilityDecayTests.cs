@@ -94,14 +94,12 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
         await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(player.Inventory.EquippedItems, Is.EquivalentTo(new[] { ring, transformation }));
 
-        // An open window has a copy of the inventory.
+        // An open window has a copy of the inventory, but it can't bring the ring back.
         player.BackupInventory = new(player.Inventory);
-        await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
-        Assert.That((transformation.Durability, player.Inventory.EquippedItems.Count), Is.EqualTo((0d, 2)));
-        Assert.That(provider.Log, Does.Not.Contain(nameof(IContext.DeleteAsync)));
-        player.BackupInventory = null;
         ((PlayerViews)player.ViewPlugIns).TakeLog();
         await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That((transformation.Durability, player.Inventory.EquippedItems.Single()), Is.EqualTo((0d, ring)));
+        Assert.That(await player.BackupInventory.RestoreAsync().ConfigureAwait(false), Is.True);
         Assert.That(player.Inventory.EquippedItems, Is.EqualTo(new[] { ring }));
         Assert.That(((PlayerViews)player.ViewPlugIns).TakeLog(), Does.Contain("removed 11"));
         Assert.That(provider.Log, Does.Contain(nameof(IContext.DeleteAsync)));

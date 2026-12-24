@@ -15,7 +15,7 @@ using HNMO.Interfaces;
 
 /// <summary>Base class for invasions: monsters which come to some maps for a while, and don't come back after their death.</summary>
 /// <typeparam name="TConfiguration">The type of the settings.</typeparam>
-/// <remarks>Unconfirmed: whoever still lives at the end disappears.</remarks>
+/// <remarks>Whoever still lives at the end disappears.</remarks>
 public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugIn<TConfiguration, InvasionGameServerState>, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn
     where TConfiguration : PeriodicInvasionConfiguration
 {
@@ -31,6 +31,9 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     /// <summary>Gets the numbers of the maps on which the clients show it.</summary>
     protected virtual IReadOnlyList<ushort> EventDisplayMapIds => [];
 
+    /// <summary>Gets a value indicating whether the clients only show it on the announced maps.</summary>
+    protected virtual bool IsEventOnlyOnAnnouncedMaps => false;
+
     /// <summary>Gets the number of the monster whose map everybody is told, if there is one.</summary>
     protected virtual ushort? AnnouncedMonsterId => null;
 
@@ -41,7 +44,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     /// <inheritdoc />
     /// <remarks>Whoever comes to a map with the event sees it, too.</remarks>
     public ValueTask ObjectAddedToMapAsync(GameMap map, ILocateable addedObject)
-        => addedObject is Player player && this.IsShownOn(map) && this.GetState(player.GameContext) is { State: PeriodicTaskState.Started, Spawns.Count: > 0 }
+        => addedObject is Player player && this.GetState(player.GameContext) is { State: PeriodicTaskState.Started, Spawns.Count: > 0 } state && this.IsShownOn(state, map)
             ? this.ShowAsync(player, true)
             : default;
 
@@ -155,7 +158,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         => string.Join(", ", state.AnnouncedMapIds.Select(x => FindMap(state.Context, x)?.Name.ToString()).Where(x => !string.IsNullOrEmpty(x)));
 
     private static async ValueTask ShowToAllAsync(InvasionGameServerState state, LocalizedString message)
-        => (await state.Context.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(() => message.ToString()?.Replace("{0}", GetMapNames(state), StringComparison.Ordinal));
+        => (await state.Context.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(() => message.ToString()?.Replace("{mapName}", GetMapNames(state), StringComparison.Ordinal));
 
     private ushort Draw(IReadOnlyList<ushort> mapIds) => mapIds[mapIds.Count > 1 ? this.Random.NextInt(0, mapIds.Count) : 0];
 
@@ -206,13 +209,17 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         }
     }
 
-    private bool IsShownOn(GameMap map) => this.EventType is not null && this.EventDisplayMapIds.Contains((ushort)map.Definition.Number);
+    private bool IsShownOn(InvasionGameServerState state, GameMap map)
+    {
+        var number = (ushort)map.Definition.Number;
+        return this.EventType is not null && this.EventDisplayMapIds.Contains(number) && (!this.IsEventOnlyOnAnnouncedMaps || state.AnnouncedMapIds.Contains(number));
+    }
 
     private async ValueTask ShowEventAsync(InvasionGameServerState state, bool isRunning)
     {
         foreach (var player in await state.Context.GetPlayersAsync().ConfigureAwait(false))
         {
-            if (player.CurrentMap is { } map && this.IsShownOn(map))
+            if (player.CurrentMap is { } map && this.IsShownOn(state, map))
             {
                 await this.ShowAsync(player, isRunning).ConfigureAwait(false);
             }

@@ -34,6 +34,9 @@ public class RedDragonInvasionPlugIn : SimpleInvasionPlugIn
     protected override IReadOnlyList<ushort> EventDisplayMapIds => InvasionConfigurationDefaults.DragonMapIds;
 
     /// <inheritdoc />
+    protected override bool IsEventOnlyOnAnnouncedMaps => true;
+
+    /// <inheritdoc />
     protected override ushort? AnnouncedMonsterId => 44;
 
     /// <inheritdoc />

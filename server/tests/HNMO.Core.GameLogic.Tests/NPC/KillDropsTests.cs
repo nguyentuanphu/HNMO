@@ -78,6 +78,8 @@ internal class KillDropsTests
             Assert.That(recorder.Kills, Is.Empty);
             await monster.TakeHitAsync(Hit(500), killer).ConfigureAwait(false);
             Assert.That(recorder.Kills, Is.EqualTo(new[] { ((IAttackable)monster, killer) }));
+            Assert.That(recorder.Experience, killer is Player ? Is.GreaterThan(0) : Is.Zero, "It has the experience already.");
+            recorder.Experience = 0;
             recorder.Kills.Clear();
         }
     }
@@ -382,8 +384,11 @@ internal class KillDropsTests
     {
         public List<(IAttackable Killed, ICombatant Killer)> Kills { get; } = [];
 
+        public long Experience { get; set; }
+
         public ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)
         {
+            this.Experience = (killer as Player)?.SelectedCharacter?.Experience ?? 0;
             this.Kills.Add((killed, killer));
             return default;
         }

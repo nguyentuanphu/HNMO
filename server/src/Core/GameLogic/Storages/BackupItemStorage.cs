@@ -68,4 +68,8 @@ public sealed class BackupItemStorage
             this._places[index] = this._places[index] with { Durability = item.Durability };
         }
     }
+
+    /// <summary>Forgets an item which was destroyed, so that it never comes back.</summary>
+    /// <param name="item">The item.</param>
+    internal void Forget(Item item) => this._places.RemoveAll(x => x.Item == item);
 }

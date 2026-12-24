@@ -65,7 +65,7 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That((settings.PreStartMessageDelay, settings.TaskDuration, settings.ForceSingleMap), Is.EqualTo((TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(30), isSingle)));
         Assert.That(string.Join(' ', settings.Mobs.Select(x => $"{x.MonsterId}x{x.Count}@{string.Join(',', x.MapIds)}{(x.AnnounceDeath ? "!" : string.Empty)}")), Is.EqualTo(mobs));
         Assert.That(settings.Mobs, Has.All.Matches<InvasionSpawnConfiguration>(x => x is { MapStrategy: SpawnMapStrategy.RandomMap, X: null, Y: null }));
-        Assert.That(settings.StartMessage.ToString(), Is.EqualTo("An invasion begins in {0}!"));
+        Assert.That(settings.StartMessage.ToString(), Is.EqualTo("[{mapName}] Invasion!"));
     }
 
     /// <summary>The golden monsters have their own maps. Only that of the dragon is drawn, and everybody hears of it.</summary>
@@ -81,7 +81,7 @@ internal sealed class InvasionTests : GameContextTestBase
         this.TakeMessages(views);
         this.TakeMessages(others);
         await this.StartAsync(plugIn).ConfigureAwait(false);
-        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenCenter: An invasion begins in Noria!" }));
+        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenCenter: [Noria] Invasion!" }));
         this.World.Clock.Advance(2999);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(this.CountMonsters(), Is.Empty);
@@ -89,7 +89,7 @@ internal sealed class InvasionTests : GameContextTestBase
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(this.CountMonsters(), Is.EqualTo(new[] { "0:43x20", "2:53x10", "2:54x20", "3:78x20", "3:79x10", "7:80x10", "7:81x20", "8:82x10", "8:83x20" }));
         Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenDragonInvasion on" }));
-        Assert.That(this.TakeMessages(others), Is.EqualTo(new[] { "GoldenCenter: An invasion begins in Noria!" }));
+        Assert.That(this.TakeMessages(others), Is.EqualTo(new[] { "GoldenCenter: [Noria] Invasion!" }));
         Assert.That(this._recorder.Take(), Is.EqualTo("started Golden Invasion Noria"));
         Assert.That(this.Game.Maps.SelectMany(x => x.GetObjects().OfType<Monster>()).Select(x => (x.CurrentMap, x.Position)).Distinct().Count(), Is.GreaterThan(130));
 
@@ -116,7 +116,7 @@ internal sealed class InvasionTests : GameContextTestBase
         this.TakeMessages(views);
         await this.RunAsync(plugIn).ConfigureAwait(false);
         Assert.That(this.CountMonsters(), Is.EqualTo(new[] { "2:135x1", "2:136x15", "2:137x10" }));
-        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenCenter: An invasion begins in Devias!" }));
+        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenCenter: [Devias] Invasion!" }));
         await this.KillAsync(136, player).ConfigureAwait(false);
         Assert.That(this.TakeMessages(views), Is.Empty);
         await this.KillAsync(135, new TestCombatant(CombatantKind.Pet) { Owner = player }).ConfigureAwait(false);
@@ -171,7 +171,7 @@ internal sealed class InvasionTests : GameContextTestBase
     {
         var random = new Scripted(1);
         var plugIn = this.Register(new RedDragonInvasionPlugIn(random));
-        plugIn.Configuration = new() { StartMessage = "In {0}.", EndMessage = "Over.", TaskDuration = TimeSpan.FromMinutes(1) };
+        plugIn.Configuration = new() { StartMessage = "In {mapName}.", EndMessage = "Over.", TaskDuration = TimeSpan.FromMinutes(1) };
         plugIn.Configuration.Mobs.Add(new() { MonsterId = 43, Count = 2, X = 30, Y = 40, MapStrategy = SpawnMapStrategy.AllMaps, MapIds = [.. maps.Split(' ').Select(ushort.Parse)] });
         var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
         this.TakeMessages(views);
@@ -179,11 +179,43 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That(this.CountMonsters(), Is.EqualTo(maps.Split(' ').Order().Select(x => $"{x}:43x2")));
         Assert.That(this.Game.Maps.SelectMany(x => x.GetObjects().OfType<Monster>()).Select(x => x.Position), Has.All.EqualTo(new Point(30, 40)));
         Assert.That(string.Join('|', random.MapDraws), Is.EqualTo(draws));
-        var late = await this.EnterAsync("Late").ConfigureAwait(false);
-        Assert.That(() => this.TakeMessages((PlayerViews)late.ViewPlugIns), Is.EqualTo(new[] { "RedDragonInvasion on" }).After(2000, 20));
         this.World.Clock.Advance(60_000);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
-        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { $"GoldenCenter: In {expected}.", "RedDragonInvasion on", "RedDragonInvasion off", "GoldenCenter: Over." }));
+        Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { $"GoldenCenter: In {expected}.", "GoldenCenter: Over." }));
+    }
+
+    /// <summary>The clients show the dragons only on the map to which they come, also to somebody who comes later.</summary>
+    /// <param name="draw">Which map is drawn.</param>
+    /// <param name="isHere">Whether it's the map of the players.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0, true)]
+    [TestCase(1, false)]
+    public async Task RedDragonAsync(int draw, bool isHere)
+    {
+        var plugIn = this.Register(new RedDragonInvasionPlugIn(new Scripted(draw)));
+        var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
+        this.TakeMessages(views);
+        await this.RunAsync(plugIn).ConfigureAwait(false);
+        var message = $"GoldenCenter: [{(isHere ? "Lorencia" : "Noria")}] Invasion!";
+        Assert.That(this.TakeMessages(views), Is.EqualTo(isHere ? new[] { message, "RedDragonInvasion on" } : [message]));
+        var late = (PlayerViews)(await this.EnterAsync("Late").ConfigureAwait(false)).ViewPlugIns;
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(this.TakeMessages(late), Is.EqualTo(isHere ? new[] { "RedDragonInvasion on" } : []));
+        this.World.Clock.Advance(30 * 60 * 1000);
+        await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That(this.TakeMessages(views), Is.EqualTo(isHere ? new[] { "RedDragonInvasion off" } : []));
+    }
+
+    /// <summary>Older settings have another property for all maps.</summary>
+    [Test]
+    public void AllMaps()
+    {
+        var mob = new InvasionSpawnConfiguration();
+        Assert.That(mob.IsSpawnOnAllMaps, Is.False);
+        mob.IsSpawnOnAllMaps = true;
+        Assert.That((mob.IsSpawnOnAllMaps, mob.MapStrategy), Is.EqualTo((true, SpawnMapStrategy.AllMaps)));
+        mob.IsSpawnOnAllMaps = false;
+        Assert.That(mob.MapStrategy, Is.EqualTo(SpawnMapStrategy.RandomMap));
     }
 
     /// <summary>The announced monster decides about the map of which everybody hears, and also about the only one. Without it, the first one does.</summary>
@@ -202,7 +234,7 @@ internal sealed class InvasionTests : GameContextTestBase
     public async Task AnnouncedMonsterAsync(Type type, int announced, bool isSingle, string expected, string name, int map = 3)
     {
         var plugIn = this.Register((SimpleInvasionPlugIn)Activator.CreateInstance(type, new Scripted(0))!);
-        plugIn.Configuration = new() { StartMessage = "In {0}.", TaskDuration = TimeSpan.FromMinutes(1), ForceSingleMap = isSingle };
+        plugIn.Configuration = new() { StartMessage = "In {mapName}.", TaskDuration = TimeSpan.FromMinutes(1), ForceSingleMap = isSingle };
         plugIn.Configuration.Mobs.Add(new() { MonsterId = 43, MapIds = [(ushort)(5 - map)] });
         plugIn.Configuration.Mobs.Add(new() { MonsterId = (ushort)announced, MapIds = [(ushort)map] });
         var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
