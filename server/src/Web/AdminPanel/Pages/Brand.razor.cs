@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -81,9 +82,11 @@ public partial class Brand : ComponentBase
 
     private bool IsRemoveLogoDisabled => !this.HasAnyLogo || this._saving;
 
-    private string RemoveLogoTitle => L("Remove uploaded logo and use monogram initial", "Xóa logo đã tải lên để dùng chữ viết tắt");
+    private string RemoveLogoTitle => L("Take the logo away and show the first letter of the name instead", "Bỏ logo và hiển thị chữ cái đầu của tên");
 
-    private string ResetColorsTitle => L("Clear custom hex colors to use selected Website theme defaults", "Xóa mã màu tùy chỉnh để dùng màu mặc định của giao diện website");
+    private string ResetColorsTitle => L("Empty all four colors, so that the colors of the website theme are used", "Xóa cả bốn màu để dùng màu của giao diện website");
+
+    private string ColorCodeTitle => L("The color as a code, for example #C89B3C", "Mã màu, ví dụ #C89B3C");
 
     private string AccentPickerTitle => L("Pick accent color", "Chọn màu nhấn");
 
@@ -93,7 +96,36 @@ public partial class Brand : ComponentBase
 
     private string TextPickerTitle => L("Pick text color", "Chọn màu chữ");
 
-    private string SaveBrandTitle => L("Save unified host brand across Admin, Website, Web Game, Launcher, and Host Window", "Lưu thương hiệu thống nhất cho Quản trị, Website, Web Game, Launcher và Cửa sổ máy chủ");
+    private string Summary
+    {
+        get
+        {
+            var logo = string.IsNullOrEmpty(this.EffectivePreviewLogoUrl)
+                ? string.Format(L("the letter “{0}” instead of a logo", "chữ “{0}” thay cho logo"), this.PreviewMonogram)
+                : L("your logo", "logo của bạn");
+            string[] colors = [this._brand.AccentColor, this._brand.BackgroundColor, this._brand.PanelColor, this._brand.TextColor];
+            var look = colors.All(string.IsNullOrWhiteSpace)
+                ? L("the colors of the website theme", "màu của giao diện website")
+                : L("your own colors", "màu riêng của bạn");
+            (string Name, string Link)[] links =
+            [
+                (L("your website", "website của bạn"), this._brand.WebsiteLink),
+                ("Discord", this._brand.DiscordLink),
+                ("Zalo", this._brand.ZaloLink),
+                ("Facebook", this._brand.FacebookLink),
+            ];
+            var pages = links.Where(link => !string.IsNullOrWhiteSpace(link.Link)).Select(link => link.Name).ToList();
+            var where = pages.Count == 0
+                ? L("There is no link to a page of yours yet.", "Chưa có liên kết nào tới trang của bạn.")
+                : string.Format(L("There are links to {0}.", "Có liên kết tới {0}."), EventText.And(pages));
+            return string.Format(
+                L("Players see the name “{0}” with {1} and {2}. {3}", "Người chơi thấy tên “{0}” với {1} và {2}. {3}"),
+                this.PreviewDisplayName,
+                logo,
+                look,
+                where);
+        }
+    }
 
     private string EffectivePreviewLogoUrl
     {
@@ -222,8 +254,8 @@ public partial class Brand : ComponentBase
         this._brand.LogoFileName = processed.FileName;
         this._pendingLogoPreviewUrl = $"data:{processed.ContentType};base64,{Convert.ToBase64String(processed.Data)}";
         this._logoInfoNote = L(
-            $"Ready: {processed.Width}×{processed.Height}, metadata stripped ({Math.Max(1, processed.Data.Length / 1024)} KB) — saved and included in backups once applied.",
-            $"Sẵn sàng: {processed.Width}×{processed.Height}, đã xóa siêu dữ liệu ({Math.Max(1, processed.Data.Length / 1024)} KB) — sẽ được gộp vào bản sao lưu khi lưu.");
+            $"The picture is fine ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Save to use it.",
+            $"Ảnh dùng được ({processed.Width}×{processed.Height}, {Math.Max(1, processed.Data.Length / 1024)} KB). Bấm Lưu để sử dụng.");
     }
 
     private async Task SaveAsync()
@@ -246,6 +278,8 @@ public partial class Brand : ComponentBase
         this._errors.AddRange(HostSettingsValidator.ValidateBrand(this._brand, requireName: true, this.IsVi));
         if (this._errors.Count > 0)
         {
+            // The list stands at the lower button; whoever saves at the top sees the message.
+            this.ToastService.ShowError(string.Join(" ", this._errors));
             return;
         }
 
@@ -274,12 +308,13 @@ public partial class Brand : ComponentBase
             this._migratedBanner = false;
 
             this.ToastService.ShowSuccess(L(
-                "Unified brand saved and included in backups across all surfaces and realms.",
-                "Đã lưu thương hiệu thống nhất và gộp vào bản sao lưu cho mọi giao diện và cụm máy chủ."));
+                "Saved. The name, logo, colors and links count for all seasons and are part of the backups.",
+                "Đã lưu. Tên, logo, màu và liên kết áp dụng cho mọi mùa và nằm trong bản sao lưu."));
         }
         catch (HostSettingsUnreadableException ex)
         {
             this._errors.Add(ex.Message);
+            this.ToastService.ShowError(ex.Message);
         }
         finally
         {

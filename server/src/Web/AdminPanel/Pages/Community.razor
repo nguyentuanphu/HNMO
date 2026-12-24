@@ -2,8 +2,8 @@
 @page "/community"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-@using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.Community
+@using HNMO.Web.AdminPanel.Components.Missions
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 
@@ -12,7 +12,7 @@
 <h1>@Resources.CommunityPage</h1>
 <PageHelp Text="@HelpResources.PageHelpTextCommunity" />
 
-<p class="text-muted">@Resources.CommunityPageDescription</p>
+<p class="text-muted">@L("Coins for players who join your Discord or Zalo group, events with a code word or chosen winners, and news which the server posts by itself.", "Tặng coin cho người chơi vào Discord hoặc nhóm Zalo, sự kiện nhập mã hoặc chọn người thắng, và tin do máy chủ tự đăng.")</p>
 
 @if (this._isLoading)
 {
@@ -36,310 +36,218 @@ else
         </div>
     }
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.CommunityGeneral</h2>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="community-active" @bind="this._isActive" />
-                <label class="form-check-label" for="community-active">@Resources.CommunityActive</label>
-            </div>
-            <div class="row g-2">
-                <div class="col-sm-3">
-                    <label class="form-label" for="community-zone">@Resources.GuildsTimeZone</label>
-                    <input class="form-control" id="community-zone" @bind="c.TimeZone" />
-                </div>
-                <div class="col-sm-5">
-                    <label class="form-label" for="community-file">@Resources.GuildsFile</label>
-                    <input class="form-control" id="community-file" @bind="c.FileName" />
-                </div>
-            </div>
-            <p class="form-text mb-0">@Resources.CommunityLinksHint</p>
-        </div>
-    </section>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.CommunityOneTime</h2>
-            <p class="form-text">@Resources.CommunityOneTimeHint</p>
-            <table class="table table-sm align-middle" id="community-rewards" style="max-width: 44rem">
-                <thead>
-                <tr>
-                    <th>@Resources.MissionsOn</th>
-                    <th>@Resources.CommunityReward</th>
-                    <th>@Resources.CommunityCoins</th>
-                    <th>@Resources.CashShopCoinType</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach (var (key, caption, reward) in new[] { ("discord", Resources.CommunityDiscordReward, c.Discord), ("zalo", Resources.CommunityZaloReward, c.Zalo) })
-                {
-                    <tr data-reward="@key">
-                        <td><input class="form-check-input reward-on" type="checkbox" @bind="reward.Enabled" aria-label="@Resources.MissionsOn" /></td>
-                        <td>@caption</td>
-                        <td><input class="form-control form-control-sm reward-coins" style="width: 7rem" type="number" min="0" @bind="reward.Coins" aria-label="@Resources.CommunityCoins" /></td>
-                        <td>
-                            <select class="form-select form-select-sm reward-coin-type" style="width: auto" @bind="reward.CoinType" aria-label="@Resources.CashShopCoinType">
-                                @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
-                                {
-                                    <option value="@coinType">@CashShopCoinCaption.Get(coinType)</option>
-                                }
-                            </select>
-                        </td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-
-            <h3 class="h6 mt-3">@Resources.CommunityZaloClaims</h3>
-            <p class="form-text">@Resources.CommunityZaloClaimsHint</p>
-            @if (this._engine is { } claimsEngine)
-            {
-                var pending = claimsEngine.PendingZalo();
-                @if (pending.Count == 0)
-                {
-                    <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
-                }
-                else
-                {
-                    <table class="table table-sm align-middle" id="community-zalo" style="max-width: 60rem">
-                        <thead><tr><th>@Resources.CommunityLogin</th><th>@Resources.CommunityCharacter</th><th>@Resources.CommunityZaloName</th><th>@Resources.CommunityCode</th><th>@Resources.CommunityRequested</th><th></th></tr></thead>
-                        <tbody>
-                        @foreach (var claim in pending)
-                        {
-                            <tr data-login="@claim.Login">
-                                <td>@claim.Login</td>
-                                <td>@claim.ZaloCharacter</td>
-                                <td>@claim.ZaloName</td>
-                                <td><code>@claim.ZaloCode</code></td>
-                                <td>@this.Local(claim.ZaloRequestedAtUtc)</td>
-                                <td class="text-nowrap">
-                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
-                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
-                                </td>
-                            </tr>
-                        }
-                        </tbody>
-                    </table>
-                }
-
-                var decided = claimsEngine.DecidedZalo(10);
-                @if (decided.Count > 0)
-                {
-                    <ul class="small" id="community-zalo-decided">
-                        @foreach (var claim in decided)
-                        {
-                            <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName) — @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
-                        }
-                    </ul>
-                }
-            }
-        </div>
-    </section>
-
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.CommunityEvents</h2>
-            <p class="form-text">@Resources.CommunityEventsHint</p>
-            @foreach (var row in this._events)
-            {
-                var e = row.Definition;
-                <fieldset class="border rounded p-2 mb-2 community-event" data-event="@e.Id">
-                    <div class="row g-2">
-                        <div class="col-sm-2">
-                            <label class="form-label small">@Resources.CommunityEventId</label>
-                            <input class="form-control form-control-sm event-id" @bind="e.Id" />
-                        </div>
-                        <div class="col-sm-1 d-flex align-items-end">
-                            <div class="form-check">
-                                <input class="form-check-input event-on" type="checkbox" @bind="e.Enabled" id="@($"event-on-{row.Key}")" />
-                                <label class="form-check-label small" for="@($"event-on-{row.Key}")">@Resources.MissionsOn</label>
-                            </div>
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityTitleEn</label>
-                            <input class="form-control form-control-sm event-title-en" @bind="e.TitleEn" />
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityTitleVi</label>
-                            <input class="form-control form-control-sm event-title-vi" @bind="e.TitleVi" />
-                        </div>
-                        <div class="col-sm-3 d-flex align-items-end">
-                            <div class="form-check">
-                                <input class="form-check-input event-website" type="checkbox" @bind="e.ShowOnWebsite" id="@($"event-web-{row.Key}")" />
-                                <label class="form-check-label small" for="@($"event-web-{row.Key}")">@Resources.CommunityShowOnWebsite</label>
-                            </div>
-                        </div>
-                        <div class="col-sm-6">
-                            <label class="form-label small">@Resources.CommunityDescriptionEn</label>
-                            <textarea class="form-control form-control-sm event-description-en" rows="2" @bind="e.DescriptionEn"></textarea>
-                        </div>
-                        <div class="col-sm-6">
-                            <label class="form-label small">@Resources.CommunityDescriptionVi</label>
-                            <textarea class="form-control form-control-sm event-description-vi" rows="2" @bind="e.DescriptionVi"></textarea>
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityStart</label>
-                            <input class="form-control form-control-sm event-start" placeholder="2026-11-20 18:00" @bind="e.Start" />
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityEnd</label>
-                            <input class="form-control form-control-sm event-end" placeholder="2026-11-27 23:59" @bind="e.End" />
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityCode</label>
-                            <input class="form-control form-control-sm event-code" @bind="e.Code" />
-                        </div>
-                        <div class="col-sm-3">
-                            <label class="form-label small">@Resources.CommunityWinners</label>
-                            <input class="form-control form-control-sm event-winners" placeholder="Ann, Bob" @bind="row.WinnersText" />
-                        </div>
-                        <div class="col-sm-2">
-                            <label class="form-label small">@Resources.CommunityCoins</label>
-                            <input class="form-control form-control-sm event-coins" type="number" min="0" @bind="e.Reward.Coins" />
-                        </div>
-                        <div class="col-sm-2">
-                            <label class="form-label small">@Resources.CashShopCoinType</label>
-                            <select class="form-select form-select-sm event-coin-type" @bind="e.Reward.CoinType">
-                                @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
-                                {
-                                    <option value="@coinType">@CashShopCoinCaption.Get(coinType)</option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-sm-2">
-                            <label class="form-label small">@Resources.CommunityZen</label>
-                            <input class="form-control form-control-sm event-zen" type="number" min="0" @bind="e.Reward.Zen" />
-                        </div>
-                        <div class="col-sm-4">
-                            <label class="form-label small">@Resources.MissionsItems</label>
-                            <input class="form-control form-control-sm event-items" placeholder="14 13 0 1" title="@Resources.MissionsItemsHint" @bind="row.ItemsText" />
-                        </div>
-                        <div class="col-sm-2 d-flex align-items-end">
-                            <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveEvent(row)">@Resources.Remove</button>
-                        </div>
-                    </div>
-                    @if (this._engine is { } eventEngine && !string.IsNullOrWhiteSpace(e.Id))
-                    {
-                        var entries = eventEngine.EntriesOf(e.Id);
-                        <p class="form-text mb-0 event-status">
-                            @this.PhaseCaption(eventEngine, e) · @string.Format(Resources.CommunityEntries, entries.Count(x => !x.Winner), entries.Count(x => x.Winner))
-                            @if (entries.Count > 0)
-                            {
-                                <span> — @string.Join(", ", entries.Take(20).Select(x => x.Character))</span>
-                            }
-                        </p>
-                    }
-                </fieldset>
-            }
-            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm" id="community-add-event" @onclick="this.AddEvent">@Resources.CommunityAddEvent</button>
-        </div>
-    </section>
-
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.CommunityPosts</h2>
-            <p class="form-text">@Resources.CommunityPostsHint</p>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle" id="community-posts">
-                    <thead>
-                    <tr>
-                        <th>@Resources.MissionsOn</th>
-                        <th>@Resources.CommunityKind</th>
-                        <th>Discord</th>
-                        <th>@Resources.CommunityWebsite</th>
-                        <th>@Resources.CommunityTextEn</th>
-                        <th>@Resources.CommunityTextVi</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var kind in Enum.GetValues<CommunityPostKind>())
-                    {
-                        var post = c.Post(kind);
-                        <tr data-kind="@kind">
-                            <td><input class="form-check-input post-on" type="checkbox" @bind="post.Enabled" aria-label="@Resources.MissionsOn" /></td>
-                            <td>@KindCaption(kind)</td>
-                            <td><input class="form-check-input post-discord" type="checkbox" @bind="post.ToDiscord" aria-label="Discord" /></td>
-                            <td><input class="form-check-input post-website" type="checkbox" @bind="post.ToWebsite" aria-label="@Resources.CommunityWebsite" /></td>
-                            <td><input class="form-control form-control-sm post-text-en" style="min-width: 16rem" @bind="post.TextEn" aria-label="@Resources.CommunityTextEn" /></td>
-                            <td><input class="form-control form-control-sm post-text-vi" style="min-width: 16rem" @bind="post.TextVi" aria-label="@Resources.CommunityTextVi" /></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <p class="form-text">@Resources.CommunityPlaceholders</p>
-
-            <h3 class="h6 mt-3">@Resources.CommunityRareDrops</h3>
-            <div class="row g-2 align-items-end">
-                <div class="col-sm-2">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="community-drops-excellent" @bind="c.Drops.Excellent" />
-                        <label class="form-check-label" for="community-drops-excellent">@Resources.CommunityExcellent</label>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="community-drops-ancient" @bind="c.Drops.Ancient" />
-                        <label class="form-check-label" for="community-drops-ancient">@Resources.CommunityAncient</label>
-                    </div>
-                </div>
-                <div class="col-sm-2">
-                    <label class="form-label" for="community-drops-level">@Resources.CommunityMinimumLevel</label>
-                    <input class="form-control" type="number" min="0" max="15" id="community-drops-level" @bind="c.Drops.MinimumLevel" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="community-drops-items">@Resources.CommunityDropItems</label>
-                    <input class="form-control" id="community-drops-items" placeholder="14 13; 14 14" @bind="this._dropItemsText" />
-                </div>
-                <div class="col-sm-2">
-                    <label class="form-label" for="community-drops-maps">@Resources.CommunityDropMaps</label>
-                    <input class="form-control" id="community-drops-maps" placeholder="0, 7" @bind="this._dropMapsText" />
-                </div>
-                <div class="col-sm-2">
-                    <label class="form-label" for="community-drops-cooldown">@Resources.CommunityDropCooldown</label>
-                    <input class="form-control" type="number" min="0" id="community-drops-cooldown" @bind="c.DropCooldownSeconds" />
-                </div>
-            </div>
-            <p class="form-text">@Resources.CommunityDropsHint</p>
-            <div class="row g-2">
-                <div class="col-sm-3">
-                    <label class="form-label" for="community-ladder-ranks">@Resources.CommunityLadderRanks</label>
-                    <input class="form-control" type="number" min="1" max="10" id="community-ladder-ranks" @bind="c.LadderRanksPosted" />
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="community-highlights-shown">@Resources.CommunityHighlightsShown</label>
-                    <input class="form-control" type="number" min="1" max="100" id="community-highlights-shown" @bind="c.HighlightsShown" />
-                </div>
+    <EventCard Id="community-active" Title="@L("Community rewards and posts", "Thưởng và tin cộng đồng")" @bind-IsOn="this._isActive" Summary="@this.GeneralSentence(c)">
+        <div class="event-fields">
+            <ZoneField Id="community-zone" Hint="@L("The start and end of the events are meant in this time.", "Giờ bắt đầu và kết thúc sự kiện tính theo múi giờ này.")" @bind-Value="c.TimeZone" />
+            <div>
+                <label class="form-label" for="community-file" title="@L("The server keeps claims, winners and posts here. Leave it as it is.", "Máy chủ lưu yêu cầu, người thắng và tin đã đăng ở đây. Hãy giữ nguyên.")">@L("File of the claims and posts (better not to change)", "Tệp lưu yêu cầu và tin (không nên đổi)")</label>
+                <input class="form-control form-control-sm" id="community-file" @bind="c.FileName" />
             </div>
         </div>
-    </section>
+        <p class="form-text mb-0">@L("The Discord and Zalo links which players see are on the page Plugins, entry “Game name”. The Discord bot is set up on the page Discord.", "Link Discord và Zalo mà người chơi thấy nằm ở trang Plugins, mục “Game name”. Bot Discord cài ở trang Discord.")</p>
+    </EventCard>
 
-    <div class="d-flex gap-2 mb-4">
-        <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="community-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
-        <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
+    <h2 class="h5 mt-4">@L("Coins for joining, once per account", "Coin khi tham gia, mỗi tài khoản một lần")</h2>
+    <div class="event-grid" id="community-rewards">
+        <EventCard Id="community-discord" Title="@Resources.CommunityDiscordReward" @bind-IsOn="c.Discord.Enabled" Summary="@string.Format(L("Who links the account to your Discord gets {0}, once.", "Ai liên kết tài khoản với Discord của bạn được {0}, một lần."), EventText.Coins(c.Discord.Coins, c.Discord.CoinType))">
+            <div class="event-fields">
+                <AmountField TValue="int" Id="community-discord-coins" Label="@Resources.CommunityCoins" Min="0" Max="100_000_000" @bind-Value="c.Discord.Coins" />
+                <CoinField Id="community-discord-coin-type" @bind-Value="c.Discord.CoinType" />
+            </div>
+            <p class="form-text mb-0">@L("The player opens the community window in the game (key K), gets a code there and types /link with this code in your Discord. The coins come by themselves.", "Người chơi mở cửa sổ cộng đồng trong game (phím K), lấy mã rồi gõ /link kèm mã đó trong Discord của bạn. Coin tự vào.")</p>
+        </EventCard>
+        <EventCard Id="community-zalo-reward" Title="@Resources.CommunityZaloReward" @bind-IsOn="c.Zalo.Enabled" Summary="@string.Format(L("Who joins your Zalo group gets {0}, once, after you have approved it below.", "Ai vào nhóm Zalo của bạn được {0}, một lần, sau khi bạn duyệt ở dưới."), EventText.Coins(c.Zalo.Coins, c.Zalo.CoinType))">
+            <div class="event-fields">
+                <AmountField TValue="int" Id="community-zalo-coins" Label="@Resources.CommunityCoins" Min="0" Max="100_000_000" @bind-Value="c.Zalo.Coins" />
+                <CoinField Id="community-zalo-coin-type" @bind-Value="c.Zalo.CoinType" />
+            </div>
+            <p class="form-text mb-0">@L("The player gets a code in the game and posts it in your Zalo group.", "Người chơi lấy mã trong game và đăng mã đó vào nhóm Zalo của bạn.")</p>
+        </EventCard>
     </div>
 
-    @if (this._engine is { } engine)
+    <h2 class="h5 mt-4">@Resources.CommunityZaloClaims</h2>
+    <p class="text-muted small">@L("Look for the code in your Zalo group. When a member has posted it, approve it: the coins come within a minute. This is saved at once.", "Tìm mã trong nhóm Zalo. Nếu một thành viên đã đăng mã đó thì duyệt: coin vào trong vòng một phút. Việc duyệt được lưu ngay.")</p>
+    @if (this._engine is { } claimsEngine)
     {
-        var highlights = engine.Highlights(30);
-        <section class="card mb-3">
-            <div class="card-body">
-                <h2 class="h5">@Resources.CommunityHighlights</h2>
+        var pending = claimsEngine.PendingZalo();
+        @if (pending.Count == 0)
+        {
+            <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
+        }
+        else
+        {
+            <div class="edit-rows" id="community-zalo">
+                @foreach (var claim in pending)
+                {
+                    <div class="edit-row zalo-claim" data-login="@claim.Login" @key="claim.Login">
+                        <div class="edit-row__head">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("{0} in Zalo, code {1}", "{0} trên Zalo, mã {1}"), claim.ZaloName, claim.ZaloCode)</strong>
+                                <small>@string.Format(L("Account {0}, character {1}, asked {2}", "Tài khoản {0}, nhân vật {1}, gửi lúc {2}"), claim.Login, claim.ZaloCharacter, this.Local(claim.ZaloRequestedAtUtc))</small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                <button title="@L("The code is in the Zalo group: pay the coins", "Mã có trong nhóm Zalo: trả coin")" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
+                                <button title="@L("No coins for this claim", "Không trả coin cho yêu cầu này")" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        var decided = claimsEngine.DecidedZalo(10);
+        @if (decided.Count > 0)
+        {
+            <ul class="small mt-2" id="community-zalo-decided">
+                @foreach (var claim in decided)
+                {
+                    <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName), @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
+                }
+            </ul>
+        }
+    }
+
+    <h2 class="h5 mt-4">@Resources.CommunityEvents</h2>
+    <p class="text-muted small">@L("Players type the code word in the community window (key K), or you write down who has won. Click an event to change it.", "Người chơi nhập mã trong cửa sổ cộng đồng (phím K), hoặc bạn ghi tên người thắng. Bấm vào sự kiện để sửa.")</p>
+    <div class="edit-rows">
+        @foreach (var row in this._events)
+        {
+            var e = row.Definition;
+            var key = $"event-{row.Key}";
+            <EditRow CssClass="community-event" data-event="@e.Id" @key="row" IsOpen="@row.IsNew" IsOn="e.Enabled" Title="@(this.IsVietnamese ? e.TitleVi : e.TitleEn)" Detail="@this.EventSentence(row)">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="40" KeepSpace="true" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <label class="event-fields__all form-check form-switch"><input class="form-check-input event-on" type="checkbox" role="switch" @bind="e.Enabled" /><span class="form-check-label">@L("This event is on", "Bật sự kiện này")</span></label>
+                        <div>
+                            <label class="form-label" for="@($"{key}-start")">@L("Starts (empty: at once)", "Bắt đầu (để trống: ngay)")</label>
+                            <input id="@($"{key}-start")" class="form-control form-control-sm event-start" type="@TimeInputType(e.Start)" value="@TimeInputValue(e.Start)" @onchange="args => e.Start = ReadTime(args)" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="@($"{key}-end")">@L("Ends (empty: never)", "Kết thúc (để trống: không hết)")</label>
+                            <input id="@($"{key}-end")" class="form-control form-control-sm event-end" type="@TimeInputType(e.End)" value="@TimeInputValue(e.End)" @onchange="args => e.End = ReadTime(args)" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="@($"{key}-code")" title="@L("Big and small letters, spaces and signs make no difference.", "Không phân biệt chữ hoa, chữ thường, dấu cách và ký hiệu.")">@L("Code word (empty: none)", "Mã nhập (để trống: không có)")</label>
+                            <input id="@($"{key}-code")" class="form-control form-control-sm event-code" @bind="e.Code" />
+                        </div>
+                        <div class="event-fields__wide">
+                            <label class="form-label" for="@($"{key}-winners")">@L("Characters who have won, with commas between them", "Tên nhân vật thắng, cách nhau bằng dấu phẩy")</label>
+                            <input id="@($"{key}-winners")" class="form-control form-control-sm event-winners" @bind="row.WinnersText" />
+                        </div>
+                        <div class="event-fields__all"><strong>@Resources.CommunityReward</strong><RewardEditor Reward="@e.Reward" Row="@row.Items" Changed="this.StateHasChanged" /></div>
+                        <div class="event-fields__all edit-row__texts">
+                            <strong class="edit-row__caption">@L("What the player reads", "Người chơi đọc thấy")</strong>
+                            <label>@L("Title in English", "Tiêu đề tiếng Anh")<input class="form-control form-control-sm event-title-en" @bind="e.TitleEn" /></label>
+                            <label>@L("Title in Vietnamese", "Tiêu đề tiếng Việt")<input class="form-control form-control-sm event-title-vi" @bind="e.TitleVi" /></label>
+                            <label>@L("Description in English", "Mô tả tiếng Anh")<textarea class="form-control form-control-sm event-description-en" rows="2" @bind="e.DescriptionEn"></textarea></label>
+                            <label>@L("Description in Vietnamese", "Mô tả tiếng Việt")<textarea class="form-control form-control-sm event-description-vi" rows="2" @bind="e.DescriptionVi"></textarea></label>
+                        </div>
+                        <label class="event-fields__all form-check form-switch"><input class="form-check-input event-website" type="checkbox" role="switch" @bind="e.ShowOnWebsite" /><span class="form-check-label">@Resources.CommunityShowOnWebsite</span></label>
+                        @if (this._engine is { } eventEngine && !string.IsNullOrWhiteSpace(e.Id) && eventEngine.EntriesOf(e.Id) is { Count: > 0 } entries)
+                        {
+                            <p class="event-fields__all small mb-0 event-status">
+                                @string.Format(Resources.CommunityEntries, entries.Count(x => !x.Winner), entries.Count(x => x.Winner)): @string.Join(", ", entries.Take(20).Select(x => x.Character))@(entries.Count > 20 ? " …" : null)
+                            </p>
+                        }
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted" title="@L("The server remembers under this name who already got the reward. With another name everybody can get it again.", "Máy chủ nhớ ai đã nhận thưởng theo tên này. Đổi tên thì mọi người nhận lại được.")">@L("Inner name (better not to change)", "Tên nội bộ (không nên đổi)")<input class="form-control form-control-sm event-id" @bind="e.Id" /></label>
+                            <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger event-remove" @onclick="() => this.RemoveEvent(row)">@L("Remove this event", "Xóa sự kiện này")</button>
+                        </div>
+                    </div>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="community-add-event" @onclick="this.AddEvent">+ @Resources.CommunityAddEvent</button>
+
+    <h2 class="h5 mt-4">@L("News which the server posts by itself", "Tin máy chủ tự đăng")</h2>
+    <p class="text-muted small">@L("Under each kind of news you see an example. Click it to choose where it goes and to change the words. For Discord, the Discord page has to be set up.", "Dưới mỗi loại tin là một ví dụ. Bấm vào để chọn nơi đăng và sửa lời. Muốn đăng lên Discord thì phải cài trang Discord trước.")</p>
+    <div class="edit-rows" id="community-posts">
+        @foreach (var kind in Enum.GetValues<CommunityPostKind>())
+        {
+            var post = c.Post(kind);
+            <EditRow data-kind="@kind" @key="kind" IsOn="post.Enabled" Title="@($"{KindCaption(kind)}: {PlaceSentence(post)}")" Detail="@this.Example(kind, post)">
+                <ChildContent>
+                    <div class="event-fields">
+                        <label class="form-check form-switch"><input class="form-check-input post-on" type="checkbox" role="switch" @bind="post.Enabled" /><span class="form-check-label">@L("Post this news", "Đăng loại tin này")</span></label>
+                        <label class="form-check form-switch"><input class="form-check-input post-discord" type="checkbox" role="switch" @bind="post.ToDiscord" /><span class="form-check-label">Discord</span></label>
+                        <label class="form-check form-switch"><input class="form-check-input post-website" type="checkbox" role="switch" @bind="post.ToWebsite" /><span class="form-check-label">@Resources.CommunityWebsite</span></label>
+                        <div class="event-fields__all edit-row__texts">
+                            <label>@Resources.CommunityTextEn<input class="form-control form-control-sm post-text-en" @bind="post.TextEn" /></label>
+                            <label>@Resources.CommunityTextVi<input class="form-control form-control-sm post-text-vi" @bind="post.TextVi" /></label>
+                        </div>
+                        <p class="event-fields__all form-text mb-0">@L("The server puts the real names in place of:", "Máy chủ thay bằng tên thật:") @foreach (var (name, meaning) in Words(kind)) { <span class="me-2"><code>@("{" + name + "}")</code> @meaning</span> }</p>
+                        @if (kind == CommunityPostKind.GuildLadderWinner)
+                        {
+                            <AmountField TValue="int" Id="community-ladder-ranks" Label="@L("Best guilds which get a post", "Số bang hội đứng đầu được đăng")" Min="1" Max="10" @bind-Value="c.LadderRanksPosted" />
+                        }
+                        else if (kind == CommunityPostKind.TopRaceWinner)
+                        {
+                            <AmountField TValue="int" Id="community-race-ranks" Label="@L("Best players of a race who get a post", "Số người đứng đầu đua top được đăng")" Min="1" Max="10" @bind-Value="c.TopRaceRanksPosted" />
+                        }
+                    </div>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+
+    <div class="mt-4">
+        <EventCard Id="community-drops" Title="@Resources.CommunityRareDrops" HasSwitch="false" Summary="@this.DropSentence(c)">
+            <div class="event-fields">
+                <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="community-drops-excellent" @bind="c.Drops.Excellent" /><span class="form-check-label">@Resources.CommunityExcellent</span></label>
+                <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="community-drops-ancient" @bind="c.Drops.Ancient" /><span class="form-check-label">@Resources.CommunityAncient</span></label>
+                <AmountField TValue="int" Id="community-drops-level" Label="@L("Items from this level on (0: level doesn’t count)", "Vật phẩm từ cấp này (0: không xét cấp)")" Unit="+" Min="0" Max="15" @bind-Value="c.Drops.MinimumLevel" />
+                <AmountField TValue="int" Id="community-drops-cooldown" Label="@L("Wait between two posts about one player", "Chờ giữa hai tin về cùng một người chơi")" Unit="@L("seconds", "giây")" Min="0" Max="3600" @bind-Value="c.DropCooldownSeconds" />
+                <div class="event-fields__all">
+                    @if (this.UnreadableDropItems.Count > 0)
+                    {
+                        <label class="form-label text-danger" for="community-drops-items-text">@string.Format(L("These entries can’t be read: {0}. Correct or empty the text.", "Không đọc được các mục này: {0}. Hãy sửa hoặc xóa nội dung."), string.Join(", ", this.UnreadableDropItems))</label>
+                        <input class="form-control form-control-sm" id="community-drops-items-text" @bind="this._dropItemsText" />
+                    }
+                    else
+                    {
+                        <ObjectsField Id="community-drops-items" Kind="GamePictureKind.Item" Label="@L("Items which always count as rare", "Vật phẩm luôn được coi là hiếm")" AddText="@L("Add an item", "Thêm vật phẩm")" Objects="this.DropItems" OnAdd="item => this.SetDropItems(this.DropItems.Append(item))" OnRemove="item => this.SetDropItems(this.DropItems.Where(other => other != item))" />
+                    }
+                </div>
+                <div class="event-fields__all"><ObjectsField Id="community-drops-maps" Kind="GamePictureKind.Map" Label="@L("Only on these maps (none: on every map)", "Chỉ ở các bản đồ này (để trống: mọi bản đồ)")" AddText="@L("Add a map", "Thêm bản đồ")" Objects="this.DropMaps" OnAdd="map => this.SetDropMaps(this.DropMaps.Append(map))" OnRemove="map => this.SetDropMaps(this.DropMaps.Where(other => other != map))" /></div>
+            </div>
+        </EventCard>
+    </div>
+
+    <div class="mt-3">
+        <EventCard Id="community-website" Title="@L("Latest news on the website", "Tin mới trên website")" HasSwitch="false" Summary="@string.Format(L("The website shows the latest {0} posts.", "Website hiện {0} tin mới nhất."), c.HighlightsShown)">
+            <div class="event-fields">
+                <AmountField TValue="int" Id="community-highlights-shown" Label="@L("Posts shown", "Số tin hiện ra")" Min="1" Max="100" @bind-Value="c.HighlightsShown" />
+            </div>
+            @if (this._engine is { } engine)
+            {
+                var highlights = engine.Highlights(30);
                 @if (highlights.Count == 0)
                 {
-                    <p class="text-muted" id="community-highlights-empty">@Resources.CommunityNoHighlights</p>
+                    <p class="text-muted mb-0" id="community-highlights-empty">@Resources.CommunityNoHighlights</p>
                 }
                 else
                 {
-                    <ul id="community-highlights">
+                    <ul class="mb-0" id="community-highlights">
                         @foreach (var h in highlights)
                         {
                             <li>
-                                @this.Local(h.AtUtc) · @KindCaption(h.Kind): @(this.IsVietnamese ? h.TextVi : h.TextEn)
+                                @this.Local(h.AtUtc), @KindCaption(h.Kind): @(this.IsVietnamese ? h.TextVi : h.TextEn)
                                 <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-link btn-sm text-danger p-0 ms-1 highlight-remove" @onclick="() => this.RemoveHighlight(h)">@Resources.Remove</button>
                             </li>
                         }
                     </ul>
                 }
-            </div>
-        </section>
-    }
+            }
+        </EventCard>
+    </div>
+
+    <div class="mt-3">
+        <SaveBar Id="community-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+            <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
+        </SaveBar>
+    </div>
 }
