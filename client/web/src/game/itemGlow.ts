@@ -158,8 +158,8 @@ type PassKind = 'still' | 'excellent' | 'ancient';
 const sharedMaterials = new Map<string, { material: GlowMaterial; kind: PassKind }>();
 let lastUpdate = -1;
 
-function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, kind: PassKind, icon: boolean): GlowMaterial {
-  const key = `${mode}|${map.uuid}|${passColor.r.toFixed(4)},${passColor.g.toFixed(4)},${passColor.b.toFixed(4)}|${kind}|${icon ? 1 : 0}`;
+function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, kind: PassKind, icon: boolean, under = false): GlowMaterial {
+  const key = `${mode}|${map.uuid}|${passColor.r.toFixed(4)},${passColor.g.toFixed(4)},${passColor.b.toFixed(4)}|${kind}|${icon ? 1 : 0}|${under ? 1 : 0}`;
   const shared = sharedMaterials.get(key);
   if (shared) return shared.material;
   const material = new THREE.ShaderMaterial({
@@ -168,7 +168,7 @@ function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, ki
       mode: { value: mode }, map: { value: map }, color: { value: passColor.clone() }, opacity: { value: 1 },
       wave: { value: 0 }, wave2: { value: 0 }, chromeLight: { value: new THREE.Vector2() }, drift: { value: 0 },
     },
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    blending: THREE.AdditiveBlending, transparent: !under, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     side: THREE.DoubleSide,
   }) as GlowMaterial;
   sharedMaterials.set(key, { material, kind });
@@ -301,9 +301,10 @@ const lookTextures = new Map<string, Promise<THREE.Texture | null>>();
 /**
  * A reflection layer of an item's look (Data/Effects/RenderStyles.json "reflection"): a chrome pass in its motion
  * (MotionFlag: slowDrift RENDER_CHROME, swirl RENDER_CHROME4, stillShine RENDER_METAL...), with the layer's own texture
- * ("Effect/bab2.jpg") or the motion's, glowing in the layer's light. Shared like the level's passes.
+ * ("Effect/bab2.jpg") or the motion's, glowing in the layer's light. Shared like the level's passes. `under`: a plain
+ * drawing covers it, so it is drawn with the solid meshes, before that one.
  */
-export async function reflectionMaterial(motion: string, texture: string | undefined, light: readonly [number, number, number], icon: boolean): Promise<THREE.Material | null> {
+export async function reflectionMaterial(motion: string, texture: string | undefined, light: readonly [number, number, number], icon: boolean, under = false): Promise<THREE.Material | null> {
   const mode = MOTION_MODE[motion] ?? Mode.CHROME;
   let map: THREE.Texture | null;
   if (texture) {
@@ -317,7 +318,7 @@ export async function reflectionMaterial(motion: string, texture: string | undef
   } else {
     map = await chromeTexture(mode);
   }
-  return map ? passMaterial(mode, map, new THREE.Color(light[0], light[1], light[2]), 'still', icon) : null;
+  return map ? passMaterial(mode, map, new THREE.Color(light[0], light[1], light[2]), 'still', icon, under) : null;
 }
 
 /** Keeps a look's chrome passes moving with the world's clock (their model's glow update). */

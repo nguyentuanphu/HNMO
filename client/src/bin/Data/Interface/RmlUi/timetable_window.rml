@@ -12,8 +12,10 @@
 			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{r.name}}</span>
 				<span class="hnmo-row-sub">{{r.time}}</span>
-				<span class="hnmo-row-sub">{{r.status}}</span>
+				<span class="hnmo-row-sub hnmo-muted">{{r.maps}}</span>
+				<span class="hnmo-row-sub hnmo-muted">{{r.drops}}</span>
 			</div>
+			<div class="hnmo-row-side" data-class-hnmo-hint="r.active">{{r.status}}</div>
 		</div>
 	</div>
 	<div class="hnmo-footer">

@@ -12,8 +12,8 @@
 		</div>
 	</div>
 	<div class="hnmo-footer">
-		<div class="hnmo-btn" data-event-click="guide_onboarding">{{onboarding_label}}</div>
-		<div class="hnmo-btn" data-event-click="guide_missions">{{missions_label}}</div>
+		<div class="hnmo-btn" data-if="has_onboarding" data-event-click="guide_onboarding">{{onboarding_label}}</div>
+		<div class="hnmo-btn" data-if="has_missions" data-event-click="guide_missions">{{missions_label}}</div>
 		<div class="hnmo-btn" data-event-click="guide_close">{{close_label}}</div>
 	</div>
 </body>

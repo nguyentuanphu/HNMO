@@ -250,14 +250,14 @@ export class MissionsWindow {
     m.title = tr('Missions');
     m.daily_label = tr('Daily');
     m.weekly_label = tr('Weekly');
-    m.coins_label = tr('Coins');
+    m.coins_label = coinRewardsShown() ? tr('Coins') : tr('Streak');
     m.loading_label = this.answer.label;
     m.empty_label = tr('No missions right now.');
     m.claim_label = tr('Claim');
     m.close_label = tr('Close');
     m.streak_head = tr('Daily streak');
     m.calendar_head = tr('Login calendar');
-    m.earned_head = tr('Earned coins today');
+    m.earned_head = coinRewardsShown() ? tr('Earned coins today') : '';
     m.invite_head = tr('Invite a friend');
     m.invite_placeholder = tr('Friend\'s code or character name');
     m.invite_button = tr('Send code');
@@ -297,7 +297,9 @@ export class MissionsWindow {
     m.online_on = o.enabled;
     // Coins for online time and invites: none on a season without a cash shop (classic play).
     m.online_text = coinRewardsShown() ? tr('Online time: %d / %d %s today (%d per hour%s).', o.coinsToday, o.cap, coinName(o.coinType), o.coinsPerHour, o.autoPlayHalf ? tr(', auto play counts half') : '') : '';
-    m.earned_text = tr('All earned coins today: %d / %d.', board.earned.today, board.earned.cap) + (board.earned.owed > 0 ? ` ${tr('%d more come on the next days.', board.earned.owed)}` : '');
+    m.earned_text = coinRewardsShown()
+      ? tr('All earned coins today: %d / %d.', board.earned.today, board.earned.cap) + (board.earned.owed > 0 ? ` ${tr('%d more come on the next days.', board.earned.owed)}` : '')
+      : '';
     m.milestones_on = board.milestones.enabled;
     m.milestones_text = tr('Levels %s and each reset (%d) pay once per character.', board.milestones.levels.map((l) => `${l.level} (${l.coins})`).join(', '), board.milestones.coinsPerReset);
     const i = board.invite;

@@ -58,15 +58,14 @@ public partial class MuItem
     [Parameter]
     public bool IsSelected { get; set; }
 
-    private int TotalRows => this.Model.Parent?.Rows ?? 0;
+    /// <summary>
+    /// Gets or sets a value indicating whether the storage is only shown, so that its items can't be moved.
+    /// </summary>
+    [CascadingParameter(Name = "IsReadOnly")]
+    public bool IsReadOnly { get; set; }
+
     private int Height => this.Model.Item.Definition?.Height ?? 1;
     private int Width => this.Model.Item.Definition?.Width ?? 1;
-    private bool CanMoveDown => this.TotalRows > this.Model.Row + this.Height;
-    private bool CanMoveUp => this.Model.Row > 0;
-    private bool CanMoveLeft => this.Model.Column > 0;
-    private bool CanMoveRight => this.Model.Column + this.Width < InventoryConstants.RowSize;
-    private bool CanJumpDown => this.Model.Parent?.StorageType is StorageType.Inventory or StorageType.InventoryExtension;
-    private bool CanJumpUp => this.Model.Parent?.StorageType is StorageType.InventoryExtension or StorageType.PersonalStore;
 
     private async Task OnDragStartAsync(DragEventArgs args)
     {
@@ -89,31 +88,19 @@ public partial class MuItem
 
         switch (obj.Key)
         {
-            case "w" when this.CanMoveUp:
-            case "ArrowUp" when this.CanMoveUp:
-                await this.MoveUpAsync().ConfigureAwait(false);
+            case "w" or "ArrowUp":
+                await this.MoveAsync(0, -1).ConfigureAwait(false);
                 break;
-            case "s" when this.CanMoveDown:
-            case "ArrowDown" when this.CanMoveDown:
-                await this.MoveDownAsync().ConfigureAwait(false);
+            case "s" or "ArrowDown":
+                await this.MoveAsync(0, 1).ConfigureAwait(false);
                 break;
-            case "w" when this.CanJumpUp:
-            case "ArrowUp" when this.CanJumpUp:
-                await this.JumpUpAsync().ConfigureAwait(false);
+            case "d" or "ArrowRight":
+                await this.MoveAsync(1, 0).ConfigureAwait(false);
                 break;
-            case "s" when this.CanJumpDown:
-            case "ArrowDown" when this.CanJumpDown:
-                await this.JumpDownAsync().ConfigureAwait(false);
+            case "a" or "ArrowLeft":
+                await this.MoveAsync(-1, 0).ConfigureAwait(false);
                 break;
-            case "d" when this.CanMoveRight:
-            case "ArrowRight" when this.CanMoveRight:
-                await this.MoveRightAsync().ConfigureAwait(false);
-                break;
-            case "a" when this.CanMoveLeft:
-            case "ArrowLeft" when this.CanMoveLeft:
-                await this.MoveLeftAsync().ConfigureAwait(false);
-                break;
-            case "Delete":
+            case "Delete" when !this.IsReadOnly:
                 await this.OnDelete.InvokeAsync().ConfigureAwait(false);
                 break;
             default:
@@ -121,52 +108,14 @@ public partial class MuItem
         }
     }
 
-    private async Task MoveLeftAsync()
+    private async Task MoveAsync(int columnStep, int rowStep)
     {
-        this.Model.Item.MoveLeft();
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
-    }
-
-    private async Task MoveRightAsync()
-    {
-        this.Model.Item.MoveRight();
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
-    }
-
-    private async Task MoveUpAsync()
-    {
-        this.Model.Item.MoveUp();
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
-    }
-
-    private async Task MoveDownAsync()
-    {
-        this.Model.Item.MoveDown();
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
-    }
-
-    private async Task JumpUpAsync()
-    {
-        var jumpRows = (this.Model.Item.Definition?.Height ?? 1) + (this.Model.Parent?.EmptyRowsToPreviousStorage ?? 0);
-
-        for (var i = 0; i < jumpRows; i++)
+        if (!this.IsReadOnly
+            && this.Model.Parent is { } section
+            && InventoryPlacementService.TryStepItem(this.Model.Item, section, columnStep, rowStep))
         {
-            this.Model.Item.MoveUp();
+            await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
         }
-
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
-    }
-
-    private async Task JumpDownAsync()
-    {
-        var jumpRows = (this.Model.Item.Definition?.Height ?? 1) + (this.Model.Parent?.EmptyRowsToNextStorage ?? 0);
-
-        for (var i = 0; i < jumpRows; i++)
-        {
-            this.Model.Item.MoveDown();
-        }
-
-        await this.RaiseOnItemMovedAsync().ConfigureAwait(false);
     }
 
     private async Task RaiseOnItemMovedAsync()

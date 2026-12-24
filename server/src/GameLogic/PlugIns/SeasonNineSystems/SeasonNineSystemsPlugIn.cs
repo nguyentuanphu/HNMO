@@ -97,6 +97,7 @@ public sealed class SeasonNineSystemsPlugIn :
                 sdShield = true,
                 gens = gameContext.FeaturePlugIns.GetPlugIn<Gens.GensFeaturePlugIn>() is not null,
                 sockets = true,
+                windowsOff = HnmoWindowSwitches.Off(gameContext),
             });
         }
 
@@ -119,6 +120,7 @@ public sealed class SeasonNineSystemsPlugIn :
             sdShield = !isClassic,
             gens,
             sockets = !isClassic,
+            windowsOff = HnmoWindowSwitches.Off(gameContext),
         });
     }
 

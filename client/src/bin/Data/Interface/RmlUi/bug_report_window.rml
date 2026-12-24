@@ -5,13 +5,28 @@
 </head>
 <body template="hnmo_window" data-model="bug_report_window">
 	<div class="hnmo-close" data-event-click="br_close"></div>
-	<div class="hnmo-scroll scroll-pane">
-		<div class="hnmo-section">{{prompt_text}}</div>
-		<div class="hnmo-input-row">
-			<input type="text" class="text-field" data-value="report_input"/>
-			<div class="hnmo-btn" data-event-click="br_submit">{{submit_label}}</div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
+		<div class="hnmo-note hnmo-hint" data-if="status_text != ''" data-no-i18n="">{{status_text}}</div>
+		<div data-if="on">
+			<span class="hnmo-line hnmo-muted">{{prompt_text}}</span>
+			<span class="hnmo-section-head hnmo-gap">{{kind_label}}</span>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn" data-for="k : categories" data-class-hnmo-btn-primary="k.chosen" data-event-click="br_kind(k.id)">{{k.name}}</div>
+			</div>
+			<textarea class="text-field hnmo-input-area" data-value="report_input" data-attr-placeholder="report_placeholder"></textarea>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="can_send == false" data-event-click="br_submit">{{submit_label}}</div>
+			</div>
+			<span class="hnmo-line hnmo-muted" data-no-i18n="">{{left_text}}</span>
+			<span class="hnmo-section-head hnmo-gap">{{mine_head}}</span>
+			<span class="hnmo-line hnmo-muted" data-if="none_yet">{{none_label}}</span>
+			<div class="hnmo-block" data-for="r : mine">
+				<span class="hnmo-line hnmo-info" data-no-i18n="">{{r.title}}</span>
+				<span class="hnmo-line" data-no-i18n="">{{r.text}}</span>
+				<span class="hnmo-line hnmo-hint" data-if="r.reply != ''" data-no-i18n="">{{r.reply}}</span>
+			</div>
 		</div>
-		<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
 	</div>
 	<div class="hnmo-footer">
 		<div class="hnmo-btn" data-event-click="br_close">{{close_label}}</div>

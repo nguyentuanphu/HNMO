@@ -41,6 +41,7 @@ internal class CashShopItemBuyRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             player,
             (int)message.PackageMainIndex,
             (int)message.ProductMainIndex,
-            message.CoinIndex.ToCashShopCoinType()).ConfigureAwait(false);
+            message.CoinIndex.ToCashShopCoinType(),
+            message.ItemIndex.ToShownItemCode()).ConfigureAwait(false);
     }
 }
