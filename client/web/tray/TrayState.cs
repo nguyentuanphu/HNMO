@@ -282,7 +282,7 @@ public static class TrayState
                 s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
                 s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
                 classicOn = root.TryGetProperty("ClassicEnabled", out var clEl) && clEl.ValueKind == JsonValueKind.True;
-                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && (classicOn || (s6On && s9On));
+                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && (s6On || s9On || classicOn); // as HnmoSeasonInstance.HasArenaDependencies
             }
             catch
             {

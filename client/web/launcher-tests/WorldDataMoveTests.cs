@@ -52,11 +52,39 @@ public class WorldDataMoveTests
         }
     }
 
+    /// <summary>A program which holds the file for a moment doesn't stop HNMO; one which keeps it does, and the old state stays.</summary>
+    [Test]
+    public async Task ABusyFileIsWrittenALittleLaterAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo-move-state").FullName;
+        try
+        {
+            // A folder in its place refuses the file on every system.
+            var path = Path.Combine(folder, WorldDataMoveState.FileName);
+            Directory.CreateDirectory(path);
+            var state = new WorldDataMoveState("done", 0, "1.0.9");
+            Assert.That(() => state.Write(folder), Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+
+            var release = Task.Run(async () =>
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                Directory.Delete(path);
+            });
+            state.Write(folder);
+            await release.ConfigureAwait(false);
+            Assert.That(WorldDataMoveState.Read(folder), Is.EqualTo(state));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>Every reason has its own text in both languages, and only the last failure asks for "Try again".</summary>
     [Test]
     public void EveryReasonIsExplained()
     {
-        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "account-without-partner", "account-with-two-partners", "unknown-table", "failed"];
+        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", WorldDataMoveTexts.StateNotWritten, "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "account-without-partner", "account-with-two-partners", "unknown-table", "failed"];
         var texts = reasons.Select(reason => WorldDataMoveTexts.Explain(new("failed", 1, "1", reason, null, 900, 12))).ToList();
         var again = WorldDataMoveTexts.Notice(new("failed", 1, "1", "in-use"));
         var gaveUp = WorldDataMoveTexts.Notice(new("failed", 3, "1", "in-use"));

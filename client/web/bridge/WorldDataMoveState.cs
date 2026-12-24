@@ -42,6 +42,10 @@ internal sealed record WorldDataMoveState(
     /// <summary>The host wants the data back in the shared database, for an older HNMO; the next start brings it back.</summary>
     internal const string Returning = "returning";
 
+    private const int WriteAttempts = 10;
+
+    private static readonly TimeSpan WriteRetryDelay = TimeSpan.FromMilliseconds(200);
+
     /// <summary>So many tries are made without being asked, each at a start of HNMO.</summary>
     internal const int MaxTries = 3;
 
@@ -69,14 +73,30 @@ internal sealed record WorldDataMoveState(
         }
     }
 
-    /// <summary>Writes the file in one step.</summary>
+    /// <summary>
+    /// Writes the file in one step. A program which holds it for a moment (a virus scanner on Windows) gets time to let go of it.
+    /// </summary>
     /// <param name="saveDirectory">The save folder.</param>
+    /// <exception cref="IOException">The file couldn't be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The file couldn't be written.</exception>
     internal void Write(string saveDirectory)
     {
         var path = Path.Combine(saveDirectory, FileName);
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(this, BridgeJsonContext.Default.WorldDataMoveState));
-        File.Move(temporary, path, overwrite: true);
+        var text = JsonSerializer.Serialize(this, BridgeJsonContext.Default.WorldDataMoveState);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.WriteAllText(temporary, text);
+                File.Move(temporary, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < WriteAttempts)
+            {
+                Thread.Sleep(WriteRetryDelay);
+            }
+        }
     }
 
     /// <summary>
@@ -117,6 +137,9 @@ internal static class WorldDataMoveTexts
 
     /// <summary>The installer of the update didn't confirm it.</summary>
     internal const string NotConfirmed = "not-confirmed";
+
+    /// <summary>The state couldn't be written into its file.</summary>
+    internal const string StateNotWritten = "state-not-written";
 
     /// <summary>PostgreSQL isn't HNMO's own and doesn't allow what the shared coins need.</summary>
     internal const string NoPreparedTransactions = "no-prepared-transactions";
@@ -160,6 +183,9 @@ internal static class WorldDataMoveTexts
             SharedHostFailed => (
                 "The shared admin panel didn't start.",
                 "Trang quản trị chung không khởi động được."),
+            StateNotWritten => (
+                $"The file {WorldDataMoveState.FileName} in the save folder couldn't be written. Close the program which uses it and check the free disk space.",
+                $"Không ghi được tệp {WorldDataMoveState.FileName} trong thư mục save. Hãy đóng chương trình đang dùng tệp này và kiểm tra dung lượng trống của ổ đĩa."),
             NotConfirmed => (
                 "The update wasn't confirmed yet.",
                 "Bản cập nhật chưa được xác nhận."),

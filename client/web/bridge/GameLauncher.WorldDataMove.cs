@@ -44,6 +44,9 @@ internal sealed partial class GameLauncher
     /// <summary>Gets or sets whether the update is confirmed (tests).</summary>
     internal Func<bool>? IsUpdateConfirmedForTests { get; set; }
 
+    // Whether the start holds all seasons back until the installer has confirmed the update.
+    private volatile bool _waitsForConfirmedUpdate;
+
     private static string? RunningVersion(string root) => HnmoUpdater.ReadVersion(root);
 
     private string HnmoRoot => Path.GetFullPath(Path.Combine(this.SaveFullPath, ".."));
@@ -120,13 +123,18 @@ internal sealed partial class GameLauncher
         // In the file, because the restart stops the database too: HNMO goes on with it when it ends in between.
         var before = WorldDataMoveState.Read(this.SaveFullPath);
         this.WorldDataNotReturned = null;
-        new WorldDataMoveState(WorldDataMoveState.Returning, 0, RunningVersion(this.HnmoRoot), AtUtc: DateTime.UtcNow).Write(this.SaveFullPath);
+        if (!this.TryWriteWorldDataMove(new WorldDataMoveState(WorldDataMoveState.Returning, 0, RunningVersion(this.HnmoRoot), AtUtc: DateTime.UtcNow)))
+        {
+            var text = WorldDataMoveTexts.NotReturned(new WorldDataMoveReportResult(false, WorldDataMoveTexts.StateNotWritten));
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataNotReturned", text.En, text.Vi);
+        }
+
         var outcome = await this.RestartGameCoreAsync(cancellationToken).ConfigureAwait(false);
         if (!outcome.Ok)
         {
             if (before is not null && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Returning, Tries: 0 })
             {
-                before.Write(this.SaveFullPath); // the restart was refused before it began
+                this.TryWriteWorldDataMove(before); // the restart was refused before it began
             }
 
             return outcome;
@@ -157,9 +165,12 @@ internal sealed partial class GameLauncher
         {
             result = new WorldDataMoveReportResult(false, "failed", "HNMO ended during each try.");
         }
+        else if (!this.TryWriteWorldDataMove(state with { Tries = state.Tries + 1 }))
+        {
+            result = new WorldDataMoveReportResult(false, WorldDataMoveTexts.StateNotWritten); // the tries have to be counted
+        }
         else
         {
-            (state with { Tries = state.Tries + 1 }).Write(this.SaveFullPath);
             this._bringsWorldDataBack = true;
             try
             {
@@ -178,7 +189,7 @@ internal sealed partial class GameLauncher
 
             // As if HNMO had given up: only the host's "Try again" moves the data again.
             var returned = new WorldDataMoveState(WorldDataMoveState.Failed, WorldDataMoveState.MaxTries, state.Version, WorldDataMoveTexts.MovedBack, AtUtc: DateTime.UtcNow);
-            returned.Write(this.SaveFullPath);
+            this.TryWriteWorldDataMove(returned); // otherwise the next start does it, see PrepareWorldDataMove
             text = WorldDataMoveTexts.Notice(returned);
             this._startsInOtherMode = true;
             logger.LogInformation("{Message}", text.En);
@@ -212,6 +223,13 @@ internal sealed partial class GameLauncher
         {
             if (settings.StandaloneSharedHostMode && state?.State != WorldDataMoveState.Pending)
             {
+                return;
+            }
+
+            if (state?.State == WorldDataMoveState.Returning)
+            {
+                // The data is back, but HNMO ended before it noted that, or couldn't: it stays where the host wants it.
+                new WorldDataMoveState(WorldDataMoveState.Failed, WorldDataMoveState.MaxTries, state.Version, WorldDataMoveTexts.MovedBack, AtUtc: DateTime.UtcNow).Write(this.SaveFullPath);
                 return;
             }
 
@@ -350,8 +368,26 @@ internal sealed partial class GameLauncher
         var version = RunningVersion(this.HnmoRoot);
         var tries = state == WorldDataMoveState.Done ? 0 : Math.Max(1, WorldDataMoveState.TriesOf(WorldDataMoveState.Read(this.SaveFullPath), version));
         var remembered = new WorldDataMoveState(state, tries, version, result.Reason, result.Detail, result.NeededMegabytes, result.FreeMegabytes, DateTime.UtcNow);
-        remembered.Write(this.SaveFullPath);
+        this.TryWriteWorldDataMove(remembered);
         return remembered;
+    }
+
+    /// <summary>
+    /// Writes the state. Without success HNMO goes on: which database is the right one says the record in the shared one, and
+    /// the next start finds the state of before, asks the database again and corrects the file.
+    /// </summary>
+    private bool TryWriteWorldDataMove(WorldDataMoveState state)
+    {
+        try
+        {
+            state.Write(this.SaveFullPath);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The state \"{State}\" of moving the Season 6.3 data couldn't be written into {File}.", state.State, WorldDataMoveState.FileName);
+            return false;
+        }
     }
 
     private bool IsUpdateConfirmed() => this.IsUpdateConfirmedForTests?.Invoke() ?? UpdateApplier.FindStartedByInstaller(this.HnmoRoot) is null;
@@ -360,18 +396,27 @@ internal sealed partial class GameLauncher
     private async Task<bool> WaitForConfirmedUpdateAsync(LaunchProgressReporter progress, CancellationToken cancellationToken)
     {
         var until = DateTime.UtcNow + InstallerConfirmLimit;
-        while (!this.IsUpdateConfirmed())
+        try
         {
-            if (DateTime.UtcNow > until)
+            while (!this.IsUpdateConfirmed())
             {
-                return false;
+                // The installer may wait for the admin port of a season which waits here: the Shared Host answers for it.
+                this._waitsForConfirmedUpdate = true;
+                if (DateTime.UtcNow > until)
+                {
+                    return false;
+                }
+
+                progress.SetMove(0, "Waiting until the update is confirmed");
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             }
 
-            progress.SetMove(0, "Waiting until the update is confirmed");
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            return true;
         }
-
-        return true;
+        finally
+        {
+            this._waitsForConfirmedUpdate = false;
+        }
     }
 
     private async Task<WorldDataMoveReportResult> RunWorldDataMoveAsync(LaunchProgressReporter? progress, CancellationToken cancellationToken)
@@ -534,7 +579,9 @@ internal sealed partial class GameLauncher
             var psql = this.PostgresTool("psql");
             Task<string> AskAsync(string database, string sql) =>
                 RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, database, ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
-            if ((await AskAsync("postgres", $"SELECT 1 FROM pg_database WHERE datname = '{sharedDatabase}';").ConfigureAwait(false)).Trim() != "1")
+            // psql puts no parameters into the text of "-c", so the name is compared here.
+            var databases = await AskAsync("postgres", "SELECT datname FROM pg_database;").ConfigureAwait(false);
+            if (!databases.Split('\n', StringSplitOptions.TrimEntries).Contains(sharedDatabase, StringComparer.Ordinal))
             {
                 // The record may be in the copy of an interrupted restore; the server puts it back at its start.
                 return await this.HasCopyOfInterruptedRestoreAsync(sharedDatabase, cancellationToken).ConfigureAwait(false) ? null : false;
