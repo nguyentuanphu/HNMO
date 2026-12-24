@@ -4,13 +4,19 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-using HNMO.DataModel.Configuration;
+/// <summary>What the receipt of a purchase tells, as JSON with exactly these names.</summary>
+/// <param name="Kind">The kind of the details.</param>
+/// <param name="NameEn">The English name of the package.</param>
+/// <param name="NameVi">The Vietnamese name of the package; the English one if there is none.</param>
+/// <param name="GiftRecipient">The character which got it, if it was a gift.</param>
+public sealed record CashShopPurchaseDetails(string Kind, string NameEn, string NameVi, string? GiftRecipient)
+{
+    /// <summary>The kind of these details.</summary>
+    public const string CurrentKind = "cash-shop-purchase-v1";
 
-/// <summary>What somebody wants to buy.</summary>
-/// <param name="Package">The package.</param>
-/// <param name="OptionId">The sequence of the price.</param>
-/// <param name="CoinType">The type of the coins.</param>
-/// <param name="Price">The price.</param>
-/// <param name="Products">The products which are put into the storage.</param>
-/// <remarks>Unconfirmed: the members. The specification only has those of the receipt.</remarks>
-public sealed record CashShopPurchaseDetails(CashShopPackage Package, int OptionId, CashShopCoinType CoinType, int Price, IReadOnlyList<CashShopProduct> Products);
+    /// <summary>Reads the details of a receipt.</summary>
+    /// <param name="reason">The reason of the receipt.</param>
+    /// <returns>The details; <c>null</c> if it has others or, like the older ones, a plain text.</returns>
+    public static CashShopPurchaseDetails? Read(string? reason)
+        => CashShopReceipts.Read<CashShopPurchaseDetails>(reason) is { Kind: CurrentKind, NameEn: not null, NameVi: not null } details ? details : null;
+}

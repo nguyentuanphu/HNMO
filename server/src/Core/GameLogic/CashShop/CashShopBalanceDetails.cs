@@ -4,12 +4,19 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-using HNMO.DataModel.Configuration;
+/// <summary>What the receipt of another change of the coins tells, as JSON with exactly these names.</summary>
+/// <param name="Kind">The kind of the details.</param>
+/// <param name="Action">The name of the reason.</param>
+/// <param name="OtherCharacter">The other character, if there is one.</param>
+/// <seealso cref="CashShopBalanceReason"/>
+public sealed record CashShopBalanceDetails(string Kind, string Action, string? OtherCharacter)
+{
+    /// <summary>The kind of these details.</summary>
+    public const string CurrentKind = "account-balance-v1";
 
-/// <summary>A change of the coins of an account.</summary>
-/// <param name="Reason">The reason.</param>
-/// <param name="CoinType">The type of the coins.</param>
-/// <param name="Amount">The amount. A negative one is taken away.</param>
-/// <param name="Reference">The reference, if there is one.</param>
-/// <remarks>Unconfirmed: the members. The specification only has those of the receipt.</remarks>
-public sealed record CashShopBalanceDetails(CashShopBalanceReason Reason, CashShopCoinType CoinType, int Amount, string? Reference = null);
+    /// <summary>Reads the details of a receipt.</summary>
+    /// <param name="reason">The reason of the receipt.</param>
+    /// <returns>The details; <c>null</c> if it has others or, like the older ones, a plain text.</returns>
+    public static CashShopBalanceDetails? Read(string? reason)
+        => CashShopReceipts.Read<CashShopBalanceDetails>(reason) is { Kind: CurrentKind, Action: not null } details ? details : null;
+}

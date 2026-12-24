@@ -8,6 +8,9 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.CashShop;
+using HNMO.Interfaces;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for taking products out of the storage.</summary>
@@ -103,7 +106,7 @@ internal class CashShopDeliveryTests : CashShopTestBase
         await this.TalkAsync(NpcWindow.NpcDialog).ConfigureAwait(false);
         await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
         await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use CannotUse" }));
+        Assert.That(this.Views.TakeLog(), Is.Empty);
         await new PlayerActions.CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
         this.Shop.Packages.Clear();
         this.Views.TakeLog();
@@ -121,6 +124,7 @@ internal class CashShopDeliveryTests : CashShopTestBase
         this.Package(1, Product(10, this.Thing()));
         var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
         FillPurse(this.Player);
+        this.BeSafe();
         await this.OpenAsync().ConfigureAwait(false);
         await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
         this.Views.TakeLog();
@@ -131,11 +135,13 @@ internal class CashShopDeliveryTests : CashShopTestBase
         Assert.That(this.Player.SavesDisabled, Is.EqualTo(!isKnown));
         if (isKnown)
         {
-            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use SaveFailed" }));
-            Assert.That(this.Player.Inventory!.Items, Is.Empty);
+            // The item and the removal of the entry are stored by the next save.
+            Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
+            Assert.That(this.Player.Inventory!.Items.Count(), Is.EqualTo(1));
             provider.IsFailing = false;
             await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
-            Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use Success"));
+            await this.Actions.ShowStorageAsync(this.Player, 1, false).ConfigureAwait(false);
+            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use ItemNotFound", "storage 1 False: " }));
         }
         else
         {
@@ -143,27 +149,54 @@ internal class CashShopDeliveryTests : CashShopTestBase
         }
     }
 
-    /// <summary>A product with a duration, whose item has an effect, gives the effect for this time.</summary>
+    /// <summary>An item which would expire can't be taken out, even if it was bought before.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public async Task EffectAsync()
+    public async Task TimedAsync()
     {
-        var kind = this.Thing();
-        var effect = new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 40, Duration = Bridge.ModelBuilder.PowerUp(Attributes.Stats.DefenseFinal, 10).Boost };
-        kind.ConsumeEffect = effect;
-        var product = Product(10, kind);
+        var product = Product(10, this.Thing());
+        this.Package(1, product);
+        await this.OpenAsync().ConfigureAwait(false);
+        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        this.Views.TakeLog();
         product.Duration = TimeSpan.FromDays(7);
-        Assert.That((await this.BuyAndUseAsync(product).ConfigureAwait(false))[^1], Is.EqualTo("use Success"));
-        var active = this.Player.MagicEffectList.ActiveEffects.Single();
-        Assert.That((active.Id, active.Duration, active.KeepsAcrossLogout), Is.EqualTo(((short)40, TimeSpan.FromDays(7), true)));
-        Assert.That(this.Player.Inventory!.Items, Is.Empty);
+        await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use CannotUse" }));
+        Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The plug-in of the item comes before the one of its group. If one of them is switched off, nothing is delivered.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChoiceOfPlugInAsync()
+    {
+        this.Register<VaultExtensionDeliveryPlugIn>();
+        this.Register<GroupPlugIn>();
+        this.Package(1, Product(10, this.Thing(14, 163)), Product(11, this.Thing(14, 5)), Product(12, this.Thing(13, 5)));
+        await this.OpenAsync().ConfigureAwait(false);
+        foreach (var (price, result) in new[] { (10, $"BlueNormal: {PlayerMessage.CashShopVaultExtended}"), (11, "BlueNormal: Group 5"), (12, null) })
+        {
+            await this.Actions.BuyAsync(this.Player, 1, price, CashShopCoinType.WCoinC).ConfigureAwait(false);
+            this.Views.TakeLog();
+            await this.Actions.UseStorageItemAsync(this.Player, 0, price).ConfigureAwait(false);
+            var log = this.Views.TakeLog();
+            Assert.That(log, Has.Member("use Success"));
+            Assert.That(log.SingleOrDefault(x => x.StartsWith("Blue", StringComparison.Ordinal)), Is.EqualTo(result));
+        }
+
+        this.World.PlugInManager.DeactivatePlugIn<VaultExtensionDeliveryPlugIn>();
+        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        this.World.PlugInManager.DeactivatePlugIn<GroupPlugIn>();
+        await this.Actions.BuyAsync(this.Player, 1, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "buy NotForSale", "buy NotForSale" }));
     }
 
     /// <summary>The Magic Backpack gives up to two extensions.</summary>
     /// <param name="before">The extensions before.</param>
     /// <param name="after">The extensions afterwards.</param>
     [TestCase(0, 1)]
-    [TestCase(1, 2)]
-    [TestCase(2, 2)]
+    [TestCase(3, 4)]
+    [TestCase(4, 4)]
     public async Task InventoryExtensionAsync(int before, int after)
     {
         this.Register<InventoryExtensionDeliveryPlugIn>();
@@ -190,9 +223,9 @@ internal class CashShopDeliveryTests : CashShopTestBase
     /// <summary>The cards unlock their class, once.</summary>
     /// <param name="name">The name of the card.</param>
     /// <param name="number">The number of the class.</param>
-    [TestCase("Summoner Character Card", 20)]
-    [TestCase("Rage Fighter Character Card", 24)]
-    public async Task CharacterCardAsync(string name, byte number)
+    [TestCase(91, 20)]
+    [TestCase(169, 24)]
+    public async Task CharacterCardAsync(short card, byte number)
     {
         this.Register<SummonerCharacterCardDeliveryPlugIn>();
         this.Register<RageFighterCharacterCardDeliveryPlugIn>();
@@ -201,50 +234,45 @@ internal class CashShopDeliveryTests : CashShopTestBase
             this.World.Configuration.CharacterClasses.Add(new Model.CharacterClass { Id = Guid.NewGuid(), Number = other, Name = $"Class {other}" });
         }
 
-        var kind = this.Thing();
-        kind.Name = name;
-        var product = Product(10, kind);
+        var product = Product(10, this.Thing(14, card));
         var log = await this.BuyAndUseAsync(product).ConfigureAwait(false);
-        Assert.That(log, Is.EqualTo(new[] { $"BlueNormal: You can now create characters of the class Class {number}.", "use Success" }));
+        Assert.That(log, Is.EqualTo(new[] { $"BlueNormal: You can now create a character of the class Class {number}.", "use Success" }));
         Assert.That(this.Player.Account!.UnlockedCharacterClasses.Single().Number, Is.EqualTo(number));
         await this.Actions.BuyAsync(this.Player, 77, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
         await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog()[^1], Is.EqualTo("use CannotUse"));
     }
 
-    /// <summary>What a plug-in has changed is taken back without a save.</summary>
-    [Test]
-    public async Task PlugInNotSavedAsync()
+    /// <summary>The maximum of the settings counts, but there are never more than four.</summary>
+    /// <param name="maximum">The maximum.</param>
+    /// <param name="before">The extensions before.</param>
+    /// <param name="isExtended">If there is one more afterwards.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1, 1, false)]
+    [TestCase(1, 0, true)]
+    [TestCase(9, 4, false)]
+    public async Task MaximumExtensionsAsync(int maximum, int before, bool isExtended)
     {
-        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
-        FillPurse(this.Player);
-        this.Register<InventoryExtensionDeliveryPlugIn>();
-        this.Register<VaultExtensionDeliveryPlugIn>();
-        this.Register<SummonerCharacterCardDeliveryPlugIn>();
-        this.World.Configuration.CharacterClasses.Add(new Model.CharacterClass { Id = Guid.NewGuid(), Number = 20, Name = "Summoner" });
-        var card = this.Thing();
-        card.Name = "Summoner Character Card";
-        this.Package(1, Product(10, this.Thing(14, 162)), Product(11, this.Thing(14, 163)), Product(12, card));
-        await this.OpenAsync().ConfigureAwait(false);
-        foreach (var price in new[] { 10, 11, 12 })
-        {
-            await this.Actions.BuyAsync(this.Player, 1, price, CashShopCoinType.WCoinC).ConfigureAwait(false);
-            this.World.Clock.Advance(1000);
-        }
-
-        this.Views.TakeLog();
-        provider.IsFailing = true;
-        foreach (var price in new[] { 10, 11, 12 })
-        {
-            await this.Actions.UseStorageItemAsync(this.Player, price - 10, price).ConfigureAwait(false);
-            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use SaveFailed" }));
-        }
-
-        Assert.That((this.Player.SelectedCharacter!.InventoryExtensions, this.Player.Account!.IsVaultExtended, this.Player.Account.UnlockedCharacterClasses.Count), Is.EqualTo((0, false, 0)));
-        provider.IsFailing = false;
-        this.World.Logger.Errors.Clear();
+        this.Player.SelectedCharacter!.InventoryExtensions = before;
+        var plugIn = new InventoryExtensionDeliveryPlugIn { Configuration = new() { MaximumExtensions = maximum } };
+        var result = await plugIn.DeliverAsync(this.Player, Product(1, null)).ConfigureAwait(false);
+        Assert.That((result == CashShopUseResult.Success, this.Player.SelectedCharacter.InventoryExtensions), Is.EqualTo((isExtended, before + (isExtended ? 1 : 0))));
     }
 
     private void Register<T>()
         where T : class, ICashShopProductDeliveryPlugIn, new() => this.World.PlugInManager.RegisterPlugIn<ICashShopProductDeliveryPlugIn, T>();
+
+    [System.Runtime.InteropServices.Guid("0B2E0B4E-3B0B-4B7E-9D3B-5F6E1B4A7C11")]
+    private sealed class GroupPlugIn : ICashShopProductDeliveryPlugIn
+    {
+        public ItemIdentifier Key => new(14, -1);
+
+        public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product) => new(CashShopUseResult.Success);
+
+        public ValueTask DeliveredAsync(Player player, CashShopProduct product)
+        {
+            ((IShowMessagePlugIn)player.ViewPlugIns).ShowMessageAsync($"Group {product.ItemDefinition!.Number}", MessageType.BlueNormal);
+            return default;
+        }
+    }
 }

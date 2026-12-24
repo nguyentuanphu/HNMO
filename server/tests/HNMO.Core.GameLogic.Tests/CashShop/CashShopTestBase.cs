@@ -36,6 +36,7 @@ internal abstract class CashShopTestBase : ActionTestBase
         feature.Configuration = this.Settings = (CashShopSettings)feature.CreateDefaultConfig();
         this.World.Configuration.CashShopConfiguration = this.Shop = new() { Id = Guid.NewGuid(), ScriptYear = 2026, BannerYear = 2025 };
         FillPurse(this.Player);
+        this.BeSafe();
     }
 
     protected static Account FillPurse(Player player)
@@ -49,6 +50,9 @@ internal abstract class CashShopTestBase : ActionTestBase
     {
         Id = Guid.NewGuid(), ProductSequence = priceSequence + 1000, PriceSequence = priceSequence, Price = price, ItemDefinition = kind, Quantity = quantity,
     };
+
+    /// <summary>The shop is only open in a safe place.</summary>
+    protected void BeSafe() => this.Player.CurrentMap!.Terrain.SafezoneMap[this.Player.Position.X, this.Player.Position.Y] = true;
 
     protected Model.CashShopPackage Package(int sequence, params Model.CashShopProduct[] products)
     {
@@ -73,8 +77,8 @@ internal abstract class CashShopTestBase : ActionTestBase
     protected async Task<IReadOnlyList<CashShopStorageItem>> StoredAsync(Player? player = null)
         => await this.Player.PersistenceContext.GetCashShopStorageItemsAsync(((Model.Account)(player ?? this.Player).Account!).Id).ConfigureAwait(false);
 
-    protected async Task<IReadOnlyList<Persistence.AssetOperationSummary>> ReceiptsAsync()
-        => await this.Player.PersistenceContext.GetRecentAssetOperationsAsync(((Model.Account)this.Player.Account!).Id, 100).ConfigureAwait(false);
+    protected async Task<IReadOnlyList<CashShopCoinGrant>> ReceiptsAsync(Player? player = null)
+        => await this.Player.PersistenceContext.GetCashShopCoinHistoryAsync(((Model.Account)(player ?? this.Player).Account!).Id, 0, 100).ConfigureAwait(false);
 
     protected async Task OpenAsync()
     {

@@ -10,4 +10,4 @@ using HNMO.Core.PlugIns;
 /// <summary>Lets an account create characters of the class Summoner.</summary>
 [Guid("17CF1AEA-92FE-468E-ABBA-A08A4710BC99")]
 [PlugIn]
-public class SummonerCharacterCardDeliveryPlugIn() : CharacterCardDeliveryPlugInBase("Summoner Character Card", 20);
+public class SummonerCharacterCardDeliveryPlugIn() : CharacterCardDeliveryPlugInBase(new(14, 91), 20);

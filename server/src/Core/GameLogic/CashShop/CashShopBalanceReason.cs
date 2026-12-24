@@ -4,24 +4,51 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-/// <summary>Why the coins of an account have changed.</summary>
+/// <summary>Why the coins of an account change. The names are stored.</summary>
 public enum CashShopBalanceReason
 {
-    /// <summary>Somebody who runs the server has given or taken them.</summary>
-    AdminGrant,
+    /// <summary>Another page of the vault.</summary>
+    ExtraVault,
 
-    /// <summary>They are for the time in the game.</summary>
+    /// <summary>Something was bought on the market.</summary>
+    MarketPurchase,
+
+    /// <summary>Something was sold on the market.</summary>
+    MarketSale,
+
+    /// <summary>Something was bought in the store of a player.</summary>
+    PlayerStorePurchase,
+
+    /// <summary>Something was sold in the own store.</summary>
+    PlayerStoreSale,
+
+    /// <summary>A reset of the character.</summary>
+    Reset,
+
+    /// <summary>A new life of the character.</summary>
+    Relife,
+
+    /// <summary>The stats of the character begin anew.</summary>
+    ClearStats,
+
+    /// <summary>The master skills of the character begin anew.</summary>
+    ClearMaster,
+
+    /// <summary>Points for the time in the game.</summary>
     PlayTime,
 
-    /// <summary>Something was bought in a personal store.</summary>
-    PersonalStoreBuy,
+    /// <summary>Items can be stacked.</summary>
+    StackUnlock,
 
-    /// <summary>Something was sold in a personal store.</summary>
-    PersonalStoreSell,
+    /// <summary>The market can be used.</summary>
+    MarketAccess,
 
-    /// <summary>They are the reward of an event.</summary>
-    EventReward,
+    /// <summary>Coins which are held for somebody.</summary>
+    Escrow,
 
-    /// <summary>They were given back.</summary>
-    Refund,
+    /// <summary>The coins of a purchase in the cash shop.</summary>
+    CashShopPurchase,
+
+    /// <summary>Coins which are given back for the VIP time.</summary>
+    VipRefund,
 }

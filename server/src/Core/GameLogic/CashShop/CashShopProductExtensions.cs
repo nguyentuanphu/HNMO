@@ -23,9 +23,8 @@ public static class CashShopProductExtensions
     /// <param name="product">The product.</param>
     /// <returns>The items, which aren't in any storage yet.</returns>
     /// <remarks>
-    /// Unconfirmed: the quantity is the number of pieces, which are put on as few stacks as possible, or the number of items.
-    /// Unconfirmed: the items have no options and no skill.
-    /// Missing: when an item ends which is only for some time. The stored item has no place for it.
+    /// The pieces of an item which can be stacked are put on as few stacks as possible. Otherwise each piece is an item of its own. They have no
+    /// options and no skill.
     /// </remarks>
     public static IReadOnlyList<Item> CreateItems(this CashShopProduct product)
     {

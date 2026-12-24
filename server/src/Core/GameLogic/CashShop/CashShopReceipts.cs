@@ -4,53 +4,65 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-using System.Security.Cryptography;
-using System.Text;
+using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
-using HNMO.Persistence;
 
-/// <summary>Saves what the cash shop does together with a receipt.</summary>
+/// <summary>Writes down what happens to the coins. A receipt is a grant which is already applied, and is saved together with the change.</summary>
 internal static class CashShopReceipts
 {
-    /// <summary>Something was bought.</summary>
-    public const string Purchase = "cashshop-purchase";
-
-    /// <summary>A gift was bought.</summary>
-    public const string Gift = "cashshop-gift";
-
-    /// <summary>Coins were granted.</summary>
-    public const string Grant = "cashshop-grant";
-
-    /// <summary>There were points for the time in the game.</summary>
-    public const string PlayTime = "cashshop-playtime";
-
     /// <summary>Gets the id of an account.</summary>
     /// <param name="account">The account.</param>
     /// <returns>The id.</returns>
     public static Guid GetAccountId(this Account account) => (account as Persistence.IIdentifiable)?.Id ?? Guid.Empty;
 
-    /// <summary>Saves a player together with a receipt. If it's unknown whether that worked, the player leaves without being saved again.</summary>
-    /// <typeparam name="T">The type of the receipt.</typeparam>
-    /// <param name="player">The player. The caller has its turn.</param>
-    /// <param name="kind">The kind of the operation.</param>
-    /// <param name="receipt">The receipt.</param>
-    /// <param name="id">The id of the operation; by default a new one.</param>
-    /// <returns><c>false</c> if nothing was saved; <c>null</c> if it's unknown.</returns>
-    /// <remarks>Unconfirmed: the source, the text of the details and their hash.</remarks>
-    public static async ValueTask<bool?> SaveWithReceiptAsync<T>(this Player player, string kind, T receipt, Guid? id = null)
+    /// <summary>Adds the receipt of a purchase.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="package">The package.</param>
+    /// <param name="price">The price.</param>
+    /// <param name="recipientName">The name of the character which gets it, if it's a gift.</param>
+    /// <returns>The receipt.</returns>
+    public static CashShopCoinGrant AddPurchaseReceipt(this Player player, CashShopPackage package, int price, string? recipientName)
     {
-        var detail = JsonSerializer.Serialize(receipt);
-        var result = await player.TrySaveProgressAsync(new()
+        var details = new CashShopPurchaseDetails(
+            CashShopPurchaseDetails.CurrentKind,
+            package.Name.GetTranslation(CultureInfo.InvariantCulture) ?? string.Empty,
+            package.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? string.Empty,
+            recipientName);
+        return Add(player, package.CoinType, -price, "cashshop:", JsonSerializer.Serialize(details), true);
+    }
+
+    /// <summary>Adds the receipt of another change.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="otherCharacter">The other character, if there is one.</param>
+    /// <param name="isApplied">If set to <c>false</c>, the change waits until there is room for it.</param>
+    /// <returns>The receipt.</returns>
+    /// <remarks>Unconfirmed: how the id of the account is written in the reference of the points for playing.</remarks>
+    public static CashShopCoinGrant AddBalanceReceipt(this Player player, CashShopCoinType coinType, int change, CashShopBalanceReason reason, string? otherCharacter = null, bool isApplied = true)
+    {
+        var prefix = reason == CashShopBalanceReason.PlayTime ? $"playtime:{player.Account!.GetAccountId()}:" : "balance:";
+        return Add(player, coinType, change, prefix, JsonSerializer.Serialize(new CashShopBalanceDetails(CashShopBalanceDetails.CurrentKind, reason.ToString(), otherCharacter)), isApplied);
+    }
+
+    /// <summary>Reads the details of a receipt.</summary>
+    /// <typeparam name="T">The type of the details.</typeparam>
+    /// <param name="reason">The text.</param>
+    /// <returns>The details; <c>null</c> if the text has none.</returns>
+    public static T? Read<T>(string? reason)
+        where T : class
+    {
+        try
         {
-            OperationId = id ?? Guid.CreateVersion7(),
-            AccountId = player.Account!.GetAccountId(),
-            Kind = kind,
-            Source = "cashshop",
-            Detail = detail,
-            PayloadHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(detail))),
-        }).ConfigureAwait(false);
-        return await player.LeaveIfUnknownAsync(result).ConfigureAwait(false);
+            return reason is null ? null : JsonSerializer.Deserialize<T>(reason);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Lets a player leave without being saved again, if it's unknown what the database has kept.</summary>
@@ -65,5 +77,14 @@ internal static class CashShopReceipts
         }
 
         return saved;
+    }
+
+    private static CashShopCoinGrant Add(Player player, CashShopCoinType coinType, int amount, string prefix, string reason, bool isApplied)
+    {
+        var now = player.GameContext.Clock.UtcNow;
+        var result = player.PersistenceContext.CreateNew<CashShopCoinGrant>();
+        (result.AccountId, result.CoinType, result.Amount, result.Reason) = (player.Account!.GetAccountId(), coinType, amount, reason);
+        (result.Reference, result.CreatedAt, result.AppliedAt) = ($"{prefix}{Guid.NewGuid():N}", now, isApplied ? now : null);
+        return result;
     }
 }

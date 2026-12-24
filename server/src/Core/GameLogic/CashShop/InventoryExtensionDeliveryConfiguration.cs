@@ -4,15 +4,9 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-/// <summary>The settings of the product which makes the bag bigger.</summary>
+/// <summary>The settings of the magic backpack.</summary>
 public class InventoryExtensionDeliveryConfiguration
 {
-    /// <summary>Gets or sets the group of the item.</summary>
-    public byte ProductGroup { get; set; } = 14;
-
-    /// <summary>Gets or sets the number of the item.</summary>
-    public short ProductNumber { get; set; } = 162;
-
-    /// <summary>Gets or sets the highest number of extensions.</summary>
-    public int MaximumExtensions { get; set; } = 2;
+    /// <summary>Gets or sets the highest number of extensions of an inventory. More than 4 has no effect.</summary>
+    public int MaximumExtensions { get; set; } = InventoryExtensionDeliveryPlugIn.MostExtensions;
 }

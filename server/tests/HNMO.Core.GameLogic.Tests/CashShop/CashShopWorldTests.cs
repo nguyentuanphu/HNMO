@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.CashShop;
 
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
 using Model = HNMO.Persistence.BasicModel;
@@ -14,7 +15,7 @@ using Model = HNMO.Persistence.BasicModel;
 [TestFixture]
 internal class CashShopWorldTests : GameContextTestBase
 {
-    private const string PointMessage = "BlueNormal: You get {0} Goblin Points for your play time.";
+    private const string PointMessage = "BlueNormal: You received {0} Goblin Points for your play time.";
 
     private readonly GoblinPointsForPlayTimePlugIn _plugIn = new() { Configuration = new() };
 
@@ -54,45 +55,73 @@ internal class CashShopWorldTests : GameContextTestBase
     [Test]
     public async Task PlayTimeAsync()
     {
-        this._plugIn.Configuration!.Points = 2;
-        this._plugIn.Configuration.MaximumPointsPerDay = 5;
-        this.World.Clock.Advance((new DateTime(2026, 3, 1, 1, 0, 0, DateTimeKind.Utc) - this.World.Clock.UtcNow).TotalMilliseconds);
         var player = await this.EnterAsync().ConfigureAwait(false);
         await this.RunAsync(TimeSpan.Zero).ConfigureAwait(false);
         LogOf(player);
-        await this.RunAsync(TimeSpan.FromSeconds(899)).ConfigureAwait(false);
-        Assert.That(player.Account!.GoblinPoints, Is.Zero);
-        await this.RunAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-        Assert.That(LogOf(player), Has.Member(string.Format(null, PointMessage, 2)));
-        await this.RunAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-        Assert.That(player.Account.GoblinPoints, Is.EqualTo(2));
-        foreach (var expected in new[] { 4, 5, 5 })
+        await this.RunAsync(TimeSpan.FromSeconds(3580)).ConfigureAwait(false);
+        await this.RunAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        Assert.That(player.Account!.GoblinPoints, Is.Zero, "It's checked once a minute.");
+        await this.RunAsync(TimeSpan.FromSeconds(40)).ConfigureAwait(false);
+        Assert.That(LogOf(player), Has.Member(string.Format(null, PointMessage, 10)));
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10));
+        await this.RunAsync(TimeSpan.FromMinutes(59)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10));
+        player.Account.GoblinPoints = int.MaxValue - 3;
+        await this.RunAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+        Assert.That(LogOf(player), Has.Member(string.Format(null, PointMessage, 3)));
+        await this.RunAsync(TimeSpan.FromHours(1)).ConfigureAwait(false);
+        Assert.That(LogOf(player), Has.None.StartsWith("BlueNormal"));
+        var id = ((Model.Account)player.Account).Id;
+        var receipts = await player.PersistenceContext.GetCashShopCoinHistoryAsync(id, 0, 10).ConfigureAwait(false);
+        Assert.That(receipts.Select(x => x.Amount), Is.EquivalentTo(new[] { 10, 3 }));
+        Assert.That(receipts.Select(x => x.Reference), Is.All.Match($"^playtime:{id}:[0-9a-f]{{32}}$"));
+        Assert.That(CashShopBalanceDetails.Read(receipts[0].Reason), Is.EqualTo(new CashShopBalanceDetails("account-balance-v1", "PlayTime", null)));
+    }
+
+    /// <summary>Talking to an NPC doesn't matter. Leaving the world and a level which is too low do.</summary>
+    /// <param name="reason">What happens after half of the time.</param>
+    /// <param name="points">The points after the whole time.</param>
+    /// <returns>The task.</returns>
+    [TestCase("npc", 10)]
+    [TestCase("level", 0)]
+    [TestCase("left", 0)]
+    public async Task PlayTimeBeginsAnewAsync(string reason, int points)
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await this.RunAsync(TimeSpan.Zero).ConfigureAwait(false);
+        await this.RunAsync(TimeSpan.FromMinutes(29)).ConfigureAwait(false);
+        switch (reason)
         {
-            await this.RunAsync(TimeSpan.FromMinutes(15)).ConfigureAwait(false);
-            Assert.That(player.Account.GoblinPoints, Is.EqualTo(expected));
+            case "npc":
+                Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false), Is.True);
+                break;
+            case "level":
+                this._plugIn.Configuration!.MinimumLevel = 400;
+                break;
+            default:
+                var character = player.SelectedCharacter!;
+                await new PlayerActions.LogoutAction().LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
+                Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false), Is.True);
+                Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
+                break;
         }
 
-        await this.RunAsync(TimeSpan.FromDays(1)).ConfigureAwait(false);
-        Assert.That(player.Account.GoblinPoints, Is.EqualTo(7));
-        var receipts = await player.PersistenceContext.GetRecentAssetOperationsAsync(((Model.Account)player.Account).Id, 10).ConfigureAwait(false);
-        Assert.That(receipts.Select(x => x.Kind), Is.EqualTo(Enumerable.Repeat("cashshop-playtime", 4)));
+        await this.RunAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+        this._plugIn.Configuration!.MinimumLevel = 0;
+        await this.RunAsync(TimeSpan.FromMinutes(31)).ConfigureAwait(false);
+        Assert.That(player.Account!.GoblinPoints, Is.EqualTo(points));
+        await this.RunAsync(TimeSpan.FromMinutes(60)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(points + 10));
     }
 
     /// <summary>Who gets no points.</summary>
     /// <param name="reason">The reason.</param>
     [TestCase("level")]
     [TestCase("bot")]
-    [TestCase("arena")]
     [TestCase("off")]
     [TestCase("none")]
     public async Task NoPlayTimeAsync(string reason)
     {
-        if (reason == "arena")
-        {
-            await this.Game.DisposeAsync().ConfigureAwait(false);
-            this.Game = this.Create(realm: RealmKind.Arena);
-        }
-
         var player = await this.EnterAsync().ConfigureAwait(false);
         player.Account!.IsBot = reason == "bot";
         this._plugIn.Configuration!.MinimumLevel = reason == "level" ? 400 : 0;
@@ -103,7 +132,7 @@ internal class CashShopWorldTests : GameContextTestBase
         }
 
         await this.RunAsync(TimeSpan.Zero).ConfigureAwait(false);
-        await this.RunAsync(TimeSpan.FromHours(1)).ConfigureAwait(false);
+        await this.RunAsync(TimeSpan.FromHours(2)).ConfigureAwait(false);
         Assert.That(player.Account.GoblinPoints, Is.Zero);
     }
 

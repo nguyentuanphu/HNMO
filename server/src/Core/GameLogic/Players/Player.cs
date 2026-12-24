@@ -805,9 +805,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     }
 
     /// <summary>Saves the progress, and tells more about the result.</summary>
-    /// <param name="operation">An operation whose receipt is saved with it, if there is one.</param>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
-    internal ValueTask<bool?> TrySaveProgressAsync(AssetOperationRequest? operation = null) => this._persistence.TrySaveAsync(operation);
+    internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
 
     /// <summary>Makes sure that nothing is saved any more, and tells it to the player. The caller lets the player leave.</summary>
     internal void BlockSaves()

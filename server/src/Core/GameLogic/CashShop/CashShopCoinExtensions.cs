@@ -9,7 +9,7 @@ using HNMO.DataModel.Entities;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Counts, gives and takes the coins of an account.</summary>
-/// <remarks>Missing: the coins which Season 6 and Season 9 share.</remarks>
+/// <remarks>Missing: the coins which the other realms share with Season 6. That belongs to the original coordinator.</remarks>
 public static class CashShopCoinExtensions
 {
     /// <summary>Gets the number of coins.</summary>
@@ -55,60 +55,81 @@ public static class CashShopCoinExtensions
 
     /// <summary>Changes the coins of a player, and saves it together with a receipt.</summary>
     /// <param name="player">The player.</param>
-    /// <param name="kind">The kind of the operation.</param>
-    /// <param name="details">The change.</param>
-    /// <returns><c>true</c> if it's saved. Otherwise the player has as many coins as before, or has to leave.</returns>
-    internal static ValueTask<bool> ChangeCoinsAsync(this Player player, string kind, CashShopBalanceDetails details)
-        => ChangeCoinsAsync(player, kind, details, null);
-
-    /// <summary>Gives a player the coins which were granted while it was away. Those which would be too many stay for later.</summary>
-    /// <param name="player">The player.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: each grant is saved with a receipt of its own, whose id is the one of the grant.</remarks>
-    internal static ValueTask ApplyCoinGrantsAsync(this Player player) => player.RunPersistenceExclusiveAsync(async () =>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <param name="amount">The amount. A negative one is taken away, as far as there are coins.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="otherCharacter">The other character, if there is one.</param>
+    /// <returns><c>true</c> if it's saved, or if there is nothing to change. Otherwise the player has as many coins as before, or has to leave.</returns>
+    internal static ValueTask<bool> ChangeCoinsAsync(this Player player, CashShopCoinType coinType, int amount, CashShopBalanceReason reason, string? otherCharacter = null) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (player.Account is not { } account)
-        {
-            return;
-        }
-
-        foreach (var grant in await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetAccountId()).ConfigureAwait(false))
-        {
-            await ChangeCoinsAsync(player, CashShopReceipts.Grant, new(CashShopBalanceReason.AdminGrant, grant.CoinType, grant.Amount, grant.Reference), grant).ConfigureAwait(false);
-            if (player.SavesDisabled)
-            {
-                return;
-            }
-        }
-    });
-
-    private static ValueTask<bool> ChangeCoinsAsync(Player player, string kind, CashShopBalanceDetails details, CashShopCoinGrant? grant) => player.RunPersistenceExclusiveAsync(async () =>
-    {
-        if (player.SavesDisabled || player.Account is not { } account || !account.TryChangeCoins(details.CoinType, details.Amount, out var change))
+        if (player.SavesDisabled || player.Account is not { } account || !account.TryChangeCoins(coinType, amount, out var change))
         {
             return false;
         }
 
-        var (now, after) = (player.GameContext.Clock.UtcNow, account.GetCoins(details.CoinType));
-        if (grant is not null)
+        if (change == 0)
         {
-            grant.AppliedAt = now;
+            return true;
         }
 
-        var receipt = new CashShopBalanceReceipt(account.LoginName, details.Reason, details.CoinType, change, after - change, after, details.Reference, now);
-        if (await player.SaveWithReceiptAsync(kind, receipt, grant?.Id).ConfigureAwait(false) is not false)
+        var receipt = player.AddBalanceReceipt(coinType, change, reason, otherCharacter);
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is false)
         {
-            return !player.SavesDisabled;
+            await player.PersistenceContext.DeleteAsync(receipt).ConfigureAwait(false);
+            player.GiveCoinsBack(coinType, -change, reason);
+            player.Logger.LogWarning("A change of coins ({Reason}) wasn't saved, and was taken back.", reason);
         }
 
-        account.SetCoins(details.CoinType, after - change);
-        if (grant is not null)
+        return saved is true;
+    });
+
+    /// <summary>Takes a change back which wasn't saved. Coins which don't fit any more wait as a grant.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="reason">The reason of the change.</param>
+    internal static void GiveCoinsBack(this Player player, CashShopCoinType coinType, int amount, CashShopBalanceReason reason)
+    {
+        if (!player.Account!.TryChangeCoins(coinType, amount, out _))
         {
-            grant.AppliedAt = null;
+            player.AddBalanceReceipt(coinType, amount, reason, isApplied: false);
+        }
+    }
+
+    /// <summary>Gives a player the coins which were granted to it, the oldest first. A grant which would be too much waits as a whole.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    internal static ValueTask ApplyCoinGrantsAsync(this Player player) => player.RunPersistenceExclusiveAsync(async () =>
+    {
+        if (player.SavesDisabled || player.Account is not { } account)
+        {
+            return;
         }
 
-        player.Logger.LogWarning("A change of coins ({Kind}) wasn't saved, and was taken back.", kind);
-        return false;
+        var applied = new List<(CashShopCoinGrant Grant, int Change)>();
+        foreach (var grant in (await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetAccountId()).ConfigureAwait(false)).OrderBy(x => x.CreatedAt))
+        {
+            if (!Enum.IsDefined(grant.CoinType))
+            {
+                player.Logger.LogWarning("A grant ({Reference}) has an unknown type of coins.", grant.Reference);
+            }
+            else if (account.TryChangeCoins(grant.CoinType, grant.Amount, out var change))
+            {
+                grant.AppliedAt = player.GameContext.Clock.UtcNow;
+                applied.Add((grant, change));
+            }
+        }
+
+        if (applied.Count > 0 && await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false) is false)
+        {
+            applied.Reverse();
+            foreach (var (grant, change) in applied)
+            {
+                grant.AppliedAt = null;
+                account.TryChangeCoins(grant.CoinType, -change, out _);
+            }
+        }
     });
 
     private static void SetCoins(this Account account, CashShopCoinType coinType, int value)

@@ -25,9 +25,12 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
             showFailure?.Invoke();
             var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
             var isVietnamese = culture.TwoLetterISOLanguageName == "vi";
-            player.ShowMessage(action == RestrictedAction.Command
-                ? isVietnamese ? "Trong Đấu trường không thể dùng lệnh chat: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use chat commands in the Arena: everyone plays the same arena characters."
-                : isVietnamese ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.");
+            player.ShowMessage(action switch
+            {
+                RestrictedAction.Command => isVietnamese ? "Trong Đấu trường không thể dùng lệnh chat: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use chat commands in the Arena: everyone plays the same arena characters.",
+                RestrictedAction.CashShop => isVietnamese ? "Trong Đấu trường không thể dùng cửa hàng vật phẩm: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use the cash shop in the Arena: everyone plays the same arena characters.",
+                _ => isVietnamese ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.",
+            });
         }
 
         return new(isRefused);

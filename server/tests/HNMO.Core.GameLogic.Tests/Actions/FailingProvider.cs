@@ -20,10 +20,6 @@ internal class FailingProvider : DispatchProxy
 
     public Action? Saving { get; set; }
 
-    public Action? AssetSaving { get; set; }
-
-    public AssetCommitStatus? AssetResult { get; set; }
-
     public List<string> Log { get; } = [];
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
@@ -35,15 +31,6 @@ internal class FailingProvider : DispatchProxy
             if (this.Root.IsFailing)
             {
                 return new ValueTask<bool>(false);
-            }
-        }
-
-        if (targetMethod.Name == nameof(IPlayerContext.SaveChangesWithAssetOperationAsync))
-        {
-            this.Root.AssetSaving?.Invoke();
-            if (this.Root.AssetResult is { } status)
-            {
-                return new ValueTask<AssetCommitStatus>(status);
             }
         }
 

@@ -16,8 +16,7 @@ using StoredItem = HNMO.DataModel.Entities.CashShopStorageItem;
 /// <summary>Shows the cash shop.</summary>
 /// <param name="player">The player.</param>
 /// <remarks>
-/// Unconfirmed: which result of the client is used where it has no such name, and that all other results are an error of the database.
-/// Unconfirmed: the first page has the number 1, and a page which doesn't exist is replaced by the nearest one.
+/// The first page has the number 1, and a page which doesn't exist is replaced by the nearest one.
 /// Unconfirmed: the sequence of an item is the one of its price, because the client sends it back when it uses the item. Its group and its
 /// points, and what is left after buying, are 0.
 /// </remarks>
@@ -50,8 +49,8 @@ public class CashShopViewPlugIn(RemotePlayer player) : ICashShopViewPlugIn
         result switch
         {
             CashShopBuyResult.NotForSale => CashShopItemBuyResult.CashShopBuyResult.NotAvailableCurrently,
-            CashShopBuyResult.PackageNotFound or CashShopBuyResult.InvalidPriceOption => CashShopItemBuyResult.CashShopBuyResult.NoLongerAvailable,
-            CashShopBuyResult.RefusedByPlugIn => CashShopItemBuyResult.CashShopBuyResult.CannotBeBought,
+            CashShopBuyResult.PackageNotFound => CashShopItemBuyResult.CashShopBuyResult.NoLongerAvailable,
+            CashShopBuyResult.InvalidPriceOption or CashShopBuyResult.RefusedByPlugIn => CashShopItemBuyResult.CashShopBuyResult.CannotBeBought,
             _ => result.ToClient(CashShopItemBuyResult.CashShopBuyResult.DatabaseError),
         },
         0);
@@ -60,8 +59,10 @@ public class CashShopViewPlugIn(RemotePlayer player) : ICashShopViewPlugIn
     public ValueTask ShowGiftResultAsync(CashShopGiftResult result) => player.Connection.SendCashShopItemGiftResultAsync(
         result switch
         {
-            CashShopGiftResult.NotForSale or CashShopGiftResult.PackageNotFound or CashShopGiftResult.InvalidPriceOption => CashShopItemGiftResult.CashShopGiftResult.NoLongerAvailable,
-            CashShopGiftResult.NotGiftable or CashShopGiftResult.RecipientIsOwnAccount or CashShopGiftResult.RefusedByPlugIn => CashShopItemGiftResult.CashShopGiftResult.CannotBeGifted,
+            CashShopGiftResult.RecipientIsOwnAccount => CashShopItemGiftResult.CashShopGiftResult.RecipientNotFound,
+            CashShopGiftResult.NotForSale or CashShopGiftResult.PackageNotFound => CashShopItemGiftResult.CashShopGiftResult.NoLongerAvailable,
+            CashShopGiftResult.InvalidPriceOption => CashShopItemGiftResult.CashShopGiftResult.NoLongerAvailable2,
+            CashShopGiftResult.NotGiftable or CashShopGiftResult.RefusedByPlugIn => CashShopItemGiftResult.CashShopGiftResult.CannotBeGifted,
             _ => result.ToClient(CashShopItemGiftResult.CashShopGiftResult.DatabaseError),
         },
         0,

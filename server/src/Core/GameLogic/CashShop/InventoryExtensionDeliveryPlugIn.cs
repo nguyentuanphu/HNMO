@@ -6,16 +6,22 @@ namespace HNMO.GameLogic.CashShop;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CashShop;
 
-/// <summary>Makes the bag of the character bigger.</summary>
-/// <remarks>Unconfirmed: the new part can be used when the character comes into the game the next time.</remarks>
+/// <summary>The magic backpack gives a character more room, from its next selection on.</summary>
 [Guid("B53546ED-BF6D-43EE-9F51-E8663B4E663D")]
 [PlugIn]
 public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, ISupportCustomConfiguration<InventoryExtensionDeliveryConfiguration>, ISupportDefaultCustomConfiguration
 {
+    /// <summary>The number of extensions which an inventory can have.</summary>
+    internal const int MostExtensions = 4;
+
+    /// <inheritdoc />
+    public ItemIdentifier Key => new(14, 162);
+
     /// <inheritdoc />
     public InventoryExtensionDeliveryConfiguration? Configuration { get; set; }
 
@@ -23,32 +29,22 @@ public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, 
     public object CreateDefaultConfig() => new InventoryExtensionDeliveryConfiguration();
 
     /// <inheritdoc />
-    public ValueTask DeliverAsync(CashShopProductDelivery delivery)
+    public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        var settings = this.Configuration ??= new();
-        if (!delivery.IsWaitingFor(new(settings.ProductGroup, settings.ProductNumber)))
+        var maximum = Math.Min((this.Configuration ??= new()).MaximumExtensions, MostExtensions);
+        if (player.SelectedCharacter is not { } character || character.InventoryExtensions >= maximum)
         {
-            return default;
-        }
-
-        if (delivery.Player.SelectedCharacter is not { } character || character.InventoryExtensions >= settings.MaximumExtensions)
-        {
-            delivery.Refuse(CashShopUseResult.CannotUse);
-            return default;
+            return new(CashShopUseResult.CannotUse);
         }
 
         character.InventoryExtensions++;
-        delivery.Complete(
-            () =>
-            {
-                character.InventoryExtensions--;
-                return default;
-            },
-            () =>
-            {
-                delivery.Player.ShowMessage(PlayerMessage.CashShopInventoryExtended);
-                return default;
-            });
+        return new(CashShopUseResult.Success);
+    }
+
+    /// <inheritdoc />
+    public ValueTask DeliveredAsync(Player player, CashShopProduct product)
+    {
+        player.ShowMessage(PlayerMessage.CashShopInventoryExtended);
         return default;
     }
 }

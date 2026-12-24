@@ -92,9 +92,8 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     public void Dispose() => this._turn.Dispose();
 
     /// <summary>Saves the changes, and tells more about the result.</summary>
-    /// <param name="operation">An operation whose receipt is saved with them, if there is one.</param>
     /// <returns><c>false</c> if they weren't saved; <c>null</c> after an error of the database, which can have kept them nevertheless.</returns>
-    internal ValueTask<bool?> TrySaveAsync(AssetOperationRequest? operation = null)
+    internal ValueTask<bool?> TrySaveAsync()
     {
         return this.RunExclusiveAsync<bool?>(async () =>
         {
@@ -109,7 +108,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.MakeChanges();
                 this.Saving?.Invoke();
                 hasBegun = true;
-                if (this.IsTemporary || await this.WriteAsync(operation).ConfigureAwait(false))
+                if (this.IsTemporary || await context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     return true;
                 }
@@ -119,6 +118,11 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                     logger.LogError("The progress of a player wasn't saved.");
                 }
 
+                return false;
+            }
+            catch (PersistenceConflictException ex)
+            {
+                logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one.");
                 return false;
             }
 #pragma warning disable CA1031 // The player goes on, and the next save can succeed.
@@ -166,11 +170,6 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
         return made.Task;
     }
-
-    private async ValueTask<bool> WriteAsync(AssetOperationRequest? operation)
-        => operation is null
-            ? await context.SaveChangesAsync().ConfigureAwait(false)
-            : await context.SaveChangesWithAssetOperationAsync(operation).ConfigureAwait(false) == AssetCommitStatus.Committed;
 
     private void EndTurn()
     {

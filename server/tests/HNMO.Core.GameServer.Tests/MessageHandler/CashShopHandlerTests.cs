@@ -11,6 +11,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameServer.RemoteView;
+using HNMO.Core.PlugIns;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the packets about the cash shop.</summary>
@@ -49,7 +50,7 @@ internal class CashShopHandlerTests : HandlerTestBase
     [TestCase("01000000", 3, false)]
     public async Task BuyAsync(string coinIndex, int package, bool isBought)
     {
-        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.EnterShopAsync(SeasonSix).ConfigureAwait(false);
         Assert.That(await this.SendAsync(Open).ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 05 D2 02 01") }));
         var answers = await this.SendAsync($"C1 D2 03 0{package}000000 00000000 02010000 0000 {coinIndex} 00").ConfigureAwait(false);
         Assert.That(answers.Select(x => x[3]), Is.EqualTo(isBought ? new byte[] { 3, 1 } : [3]));
@@ -62,10 +63,11 @@ internal class CashShopHandlerTests : HandlerTestBase
     [Test]
     public async Task PointsAndCloseAsync()
     {
-        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.EnterShopAsync(SeasonSix).ConfigureAwait(false);
+        Assert.That(await this.SendAsync("C1 D2 01").ConfigureAwait(false), Is.Empty);
+        await this.SendAsync(Open).ConfigureAwait(false);
         var points = (await this.SendAsync("C1 D2 01").ConfigureAwait(false)).Single();
         Assert.That((points.Length, points[2], points[3], BitConverter.ToDouble(points, 13)), Is.EqualTo((45, (byte)0xD2, (byte)1, 1000d)));
-        await this.SendAsync(Open).ConfigureAwait(false);
         Assert.That(await this.SendAsync("C1 D2 02 01").ConfigureAwait(false), Is.Empty);
         Assert.That(await this.SendAsync("C1 D2 03 01000000 00000000 02010000 0000 FC010000 00").ConfigureAwait(false), Is.Empty);
         Assert.That(this.Account.WCoinC, Is.EqualTo(1000));
@@ -75,7 +77,8 @@ internal class CashShopHandlerTests : HandlerTestBase
     [Test]
     public async Task StorageAsync()
     {
-        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.EnterShopAsync(SeasonSix).ConfigureAwait(false);
+        await this.SendAsync(Open).ConfigureAwait(false);
         this.AddToStorage(false);
         this.AddToStorage(true);
         this.AddToStorage(true);
@@ -97,7 +100,8 @@ internal class CashShopHandlerTests : HandlerTestBase
     [Test]
     public async Task UseAsync()
     {
-        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.EnterShopAsync(SeasonSix).ConfigureAwait(false);
+        await this.SendAsync(Open).ConfigureAwait(false);
         this.AddToStorage(false);
         Assert.That(await this.SendAsync("C1 D2 0B 01000000 02010000 0000 50").ConfigureAwait(false), Has.One.Matches<byte[]>(x => x[2] == 0xD2 && x[3] == 0x0B && x[4] != 0));
         Assert.That(this.Player.Inventory!.Items, Is.Empty);
@@ -109,7 +113,7 @@ internal class CashShopHandlerTests : HandlerTestBase
     [Test]
     public async Task GiftAsync()
     {
-        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.EnterShopAsync(SeasonSix).ConfigureAwait(false);
         var friend = new Model.Account { Id = Guid.NewGuid(), LoginName = "friend" };
         var character = this.World.Character();
         character.Name = "Friend";
@@ -137,9 +141,15 @@ internal class CashShopHandlerTests : HandlerTestBase
             this.World.PlugInManager.DeactivatePlugIn<CashShopFeaturePlugIn>();
         }
 
-        await this.EnterAsync(Extended).ConfigureAwait(false);
-        Assert.That((await this.SendAsync(Open).ConfigureAwait(false)).Where(x => x[2] == 0xD2), Is.EqualTo(new[] { Hex($"C1 05 D2 02 0{(isOpen ? 1 : 0)}") }));
+        await this.EnterShopAsync(Extended).ConfigureAwait(false);
+        Assert.That((await this.SendAsync(Open).ConfigureAwait(false)).Where(x => x[2] == 0xD2), Is.EqualTo(realm == RealmKind.Arena ? [] : new[] { Hex($"C1 05 D2 02 0{(isOpen ? 1 : 0)}") }));
         Assert.That((await this.SendAsync("C1 D2 01").ConfigureAwait(false)).Count(x => x[2] == 0xD2), Is.EqualTo(isOpen ? 1 : 0));
+    }
+
+    private async Task EnterShopAsync(ClientVersion version)
+    {
+        await this.EnterAsync(version).ConfigureAwait(false);
+        this.Player.CurrentMap!.Terrain.SafezoneMap[this.Player.Position.X, this.Player.Position.Y] = true;
     }
 
     private void AddToStorage(bool isGift)

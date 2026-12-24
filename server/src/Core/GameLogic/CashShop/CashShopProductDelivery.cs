@@ -4,44 +4,109 @@
 
 namespace HNMO.GameLogic.CashShop;
 
+using System.Collections.Concurrent;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
+using HNMO.GameLogic.Views.Inventory;
 
-/// <summary>A product on its way from the storage of the shop to a character.</summary>
-/// <param name="player">The player.</param>
-/// <param name="product">The product.</param>
-/// <remarks>Unconfirmed: the members.</remarks>
-public sealed class CashShopProductDelivery(Player player, CashShopProduct product)
+/// <summary>Chooses who delivers a product: the plug-in of its item, the one of its group, or otherwise the inventory.</summary>
+internal static class CashShopProductDelivery
 {
-    /// <summary>Gets the player.</summary>
-    public Player Player { get; } = player;
+    /// <summary>The number in the key of a plug-in for a whole group. Unconfirmed.</summary>
+    private const short WholeGroup = -1;
 
-    /// <summary>Gets the product.</summary>
-    public CashShopProduct Product { get; } = product;
+    private static readonly ConcurrentDictionary<Type, ItemIdentifier?> Keys = [];
 
-    /// <summary>Gets the result; <c>null</c> as long as nobody has delivered or refused the product.</summary>
-    public CashShopUseResult? Result { get; private set; }
+    /// <summary>Finds out whether a product can be delivered.</summary>
+    /// <param name="context">The game.</param>
+    /// <param name="product">The product.</param>
+    /// <returns><c>false</c> for items which would expire, for those which this realm doesn't have, and if the plug-in for it is switched off.</returns>
+    /// <remarks>Unconfirmed: the items which this realm doesn't have.</remarks>
+    public static bool CanDeliver(IGameContext context, CashShopProduct product)
+        => product.Duration == TimeSpan.Zero
+            && product.ItemDefinition is { IsActive: true } definition
+            && TryFind(context.PlugInManager, definition, out var plugIn)
+            && plugIn?.CanDeliver(product) is not false;
 
-    /// <summary>Gets what takes the delivery back, if it can't be saved.</summary>
-    internal Func<ValueTask>? TakeBack { get; private set; }
+    /// <summary>Delivers a product.</summary>
+    /// <param name="player">The player, who has the turn of the persistence.</param>
+    /// <param name="product">The product.</param>
+    /// <returns>The result, and what follows after the save.</returns>
+    public static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish)> DeliverAsync(Player player, CashShopProduct product)
+    {
+        if (!CanDeliver(player.GameContext, product) || !TryFind(player.GameContext.PlugInManager, product.ItemDefinition!, out var plugIn))
+        {
+            return (CashShopUseResult.CannotUse, () => default);
+        }
 
-    /// <summary>Gets what follows when the delivery is saved.</summary>
-    internal Func<ValueTask>? Finish { get; private set; }
+        return plugIn is null
+            ? await DeliverItemsAsync(player, product).ConfigureAwait(false)
+            : (await plugIn.DeliverAsync(player, product).ConfigureAwait(false), () => plugIn.DeliveredAsync(player, product));
+    }
 
-    /// <summary>Determines whether the product is a certain kind of item, and nobody has cared for it yet.</summary>
-    /// <param name="kind">The kind.</param>
-    /// <returns><c>true</c> if it is.</returns>
-    public bool IsWaitingFor(ItemIdentifier kind)
-        => this.Result is null && this.Product.ItemDefinition is { } item && new ItemIdentifier(item.Group, item.Number) == kind;
+    /// <returns><c>false</c> if there is a plug-in, but it's switched off.</returns>
+    private static bool TryFind(PlugInManager manager, ItemDefinition definition, out ICashShopProductDeliveryPlugIn? plugIn)
+    {
+        plugIn = null;
+        var strategies = manager.GetStrategyProvider<ItemIdentifier, ICashShopProductDeliveryPlugIn>();
+        foreach (var key in new ItemIdentifier[] { new(definition.Group, definition.Number), new(definition.Group, WholeGroup) })
+        {
+            plugIn = strategies?[key];
+            if (plugIn is not null)
+            {
+                return true;
+            }
 
-    /// <summary>Refuses the delivery. The product stays in the storage.</summary>
-    /// <param name="reason">The reason.</param>
-    public void Refuse(CashShopUseResult reason) => this.Result = reason;
+            if (manager.KnownPlugInTypes.Any(x => Keys.GetOrAdd(x, GetKey) == key))
+            {
+                return false;
+            }
+        }
 
-    /// <summary>Notes that the player has got the product.</summary>
-    /// <param name="takeBack">Takes it back, if it can't be saved.</param>
-    /// <param name="finish">What follows when it's saved.</param>
-    public void Complete(Func<ValueTask> takeBack, Func<ValueTask> finish)
-        => (this.Result, this.TakeBack, this.Finish) = (CashShopUseResult.Success, takeBack, finish);
+        return true;
+    }
+
+    /// <summary>Gets the key of a plug-in, also if it's switched off.</summary>
+    private static ItemIdentifier? GetKey(Type type)
+        => type.IsAssignableTo(typeof(ICashShopProductDeliveryPlugIn)) && type.GetConstructor(Type.EmptyTypes) is not null
+            ? ((ICashShopProductDeliveryPlugIn)Activator.CreateInstance(type)!).Key
+            : null;
+
+    private static async ValueTask<(CashShopUseResult Result, Func<ValueTask> Finish)> DeliverItemsAsync(Player player, CashShopProduct product)
+    {
+        var added = new List<Item>();
+        var items = product.CreateItems();
+        if (player.Inventory is not Storage inventory || !inventory.HasSpaceFor(items))
+        {
+            return (CashShopUseResult.InventoryFull, () => default);
+        }
+
+        foreach (var values in items)
+        {
+            var item = player.CreateStoredItem(values);
+            added.Add(item);
+            if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            foreach (var other in added)
+            {
+                await inventory.RemoveItemAsync(other).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(other).ConfigureAwait(false);
+            }
+
+            return (CashShopUseResult.InventoryFull, () => default);
+        }
+
+        return (CashShopUseResult.Success, () =>
+        {
+            added.ForEach(item => player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item)));
+            return default;
+        });
+    }
 }

@@ -6,43 +6,35 @@ namespace HNMO.GameLogic.CashShop;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CashShop;
 
-/// <summary>Makes the vault of the account bigger, from the next time on when it's opened.</summary>
+/// <summary>A certificate gives the vault of an account more room, from its next opening on.</summary>
 [Guid("1F7F1A32-63DE-429D-96A5-2EEB1B0F2B5B")]
 [PlugIn]
 public class VaultExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn
 {
-    private static readonly ItemIdentifier Certificate = new(14, 163);
+    /// <inheritdoc />
+    public ItemIdentifier Key => new(14, 163);
 
     /// <inheritdoc />
-    public ValueTask DeliverAsync(CashShopProductDelivery delivery)
+    public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        if (!delivery.IsWaitingFor(Certificate))
+        if (player.Account is not { IsVaultExtended: false } account)
         {
-            return default;
-        }
-
-        if (delivery.Player.Account is not { IsVaultExtended: false } account)
-        {
-            delivery.Refuse(CashShopUseResult.CannotUse);
-            return default;
+            return new(CashShopUseResult.CannotUse);
         }
 
         account.IsVaultExtended = true;
-        delivery.Complete(
-            () =>
-            {
-                account.IsVaultExtended = false;
-                return default;
-            },
-            () =>
-            {
-                delivery.Player.ShowMessage(PlayerMessage.CashShopVaultExtended);
-                return default;
-            });
+        return new(CashShopUseResult.Success);
+    }
+
+    /// <inheritdoc />
+    public ValueTask DeliveredAsync(Player player, CashShopProduct product)
+    {
+        player.ShowMessage(PlayerMessage.CashShopVaultExtended);
         return default;
     }
 }

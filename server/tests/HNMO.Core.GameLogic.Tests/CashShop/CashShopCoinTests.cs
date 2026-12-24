@@ -5,13 +5,10 @@
 namespace HNMO.GameLogic.Tests.CashShop;
 
 using System.Reflection;
-using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
-using HNMO.GameLogic.PlayerActions.Character;
-using HNMO.GameLogic.Tests.World;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for granted coins and for the ids of the plug-ins.</summary>
@@ -38,26 +35,68 @@ internal class CashShopCoinTests : CashShopTestBase
             Assert.That(account.WCoinC + (long)account.WCoinP + account.GoblinPoints, Is.EqualTo((2L * current) + balance));
         }
 
-        // The same with a grant which waits for the login.
-        var (player, _) = await this.World.LogInAsync().ConfigureAwait(false);
-        await using (player.ConfigureAwait(false))
-        {
-            player.Account!.WCoinP = current;
-            var character = this.World.Character();
-            player.Account.Characters.Add(character);
-            var grant = player.PersistenceContext.CreateNew<CashShopCoinGrant>();
-            (grant.AccountId, grant.CoinType, grant.Amount, grant.Reference) = (((Model.Account)player.Account).Id, CashShopCoinType.WCoinP, delta, "R1");
-            await new SelectCharacterAction().SelectCharacterAsync(player, character.Name).ConfigureAwait(false);
-            Assert.That((player.Account.WCoinP, grant.AppliedAt), Is.EqualTo((balance, isApplied ? this.World.Clock.UtcNow : (DateTime?)null)));
-            var receipts = await player.PersistenceContext.GetRecentAssetOperationsAsync(grant.AccountId, 10).ConfigureAwait(false);
-            Assert.That(receipts, Has.Count.EqualTo(isApplied ? 1 : 0));
-            if (isApplied)
-            {
-                var receipt = JsonSerializer.Deserialize<CashShopBalanceReceipt>(receipts[0].Detail!)!;
-                Assert.That((receipts[0].Kind, receipt.Reason, receipt.Delta, receipt.BalanceBefore, receipt.BalanceAfter, receipt.Reference), Is.EqualTo(("cashshop-grant", CashShopBalanceReason.AdminGrant, applied, current, balance, "R1")));
-            }
-        }
+        // The same with a grant which waits.
+        this.Player.Account!.WCoinP = current;
+        var grant = this.Grant(CashShopCoinType.WCoinP, delta);
+        await this.OpenAsync().ConfigureAwait(false);
+        await this.Actions.ShowPointsAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"coins 1000 {balance} 1000" }));
+        Assert.That(grant.AppliedAt, Is.EqualTo(isApplied ? this.World.Clock.UtcNow : (DateTime?)null));
+        await this.Actions.ShowPointsAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Player.Account.WCoinP, Is.EqualTo(balance));
     }
+
+    /// <summary>The oldest grant comes first, one of an unknown type is skipped, and a purchase can use them.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GrantsBeforePurchaseAsync()
+    {
+        this.Package(1, Product(10, this.Thing(), 1500));
+        var late = this.Grant(CashShopCoinType.WCoinC, 700, 2);
+        var early = this.Grant(CashShopCoinType.WCoinC, -5000, 1);
+        var unknown = this.Grant((CashShopCoinType)7, 700);
+        var more = this.Grant(CashShopCoinType.WCoinC, 900, 3);
+        await this.OpenAsync().ConfigureAwait(false);
+        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "buy Success", "coins 100 1000 1000" }));
+        Assert.That(new[] { late, early, more }.Select(x => x.AppliedAt), Is.All.Not.Null);
+        Assert.That(unknown.AppliedAt, Is.Null);
+        this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>If nothing was saved, the grants still wait.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GrantsNotSavedAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        FillPurse(this.Player);
+        this.BeSafe();
+        var grants = new[] { this.Grant(CashShopCoinType.WCoinC, 5, 1), this.Grant(CashShopCoinType.WCoinC, -5000, 2) };
+        await this.OpenAsync().ConfigureAwait(false);
+        provider.IsFailing = true;
+        await this.Actions.ShowPointsAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "coins 1000 1000 1000" }));
+        Assert.That(grants.Select(x => x.AppliedAt), Is.All.Null);
+        provider.IsFailing = false;
+        this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>Only details of the right kind are read.</summary>
+    /// <param name="reason">The stored text.</param>
+    /// <param name="isPurchase">If it's a purchase.</param>
+    /// <param name="isBalance">If it's another change.</param>
+    [TestCase(null, false, false)]
+    [TestCase("Top-up", false, false)]
+    [TestCase("null", false, false)]
+    [TestCase("[1]", false, false)]
+    [TestCase("{\"Kind\":\"cash-shop-purchase-v1\"}", false, false)]
+    [TestCase("{\"Kind\":\"cash-shop-purchase-v1\",\"NameEn\":\"A\",\"NameVi\":\"B\"}", true, false)]
+    [TestCase("{\"Kind\":\"account-balance-v1\",\"NameEn\":\"A\",\"NameVi\":\"B\"}", false, false)]
+    [TestCase("{\"Kind\":\"account-balance-v1\",\"Action\":\"Reset\"}", false, true)]
+    [TestCase("{\"Kind\":\"account-balance-v2\",\"Action\":\"Reset\"}", false, false)]
+    public void Details(string? reason, bool isPurchase, bool isBalance)
+        => Assert.That((CashShopPurchaseDetails.Read(reason) is not null, CashShopBalanceDetails.Read(reason) is not null), Is.EqualTo((isPurchase, isBalance)));
 
     /// <summary>A price is only taken as a whole.</summary>
     /// <param name="price">The price.</param>
@@ -96,10 +135,22 @@ internal class CashShopCoinTests : CashShopTestBase
     public void DefaultSettings()
     {
         var shop = (CashShopSettings)new CashShopFeaturePlugIn().CreateDefaultConfig();
-        Assert.That((shop.ItemSalesEnabled, shop.GiftEnabled, shop.StoragePageSize), Is.EqualTo((true, true, 9)));
+        Assert.That((shop.IsGiftingEnabled, shop.CanGiftToOwnAccount, shop.MaximumStorageItems), Is.EqualTo((true, true, 0)));
         var bag = (InventoryExtensionDeliveryConfiguration)new InventoryExtensionDeliveryPlugIn().CreateDefaultConfig();
-        Assert.That((bag.ProductGroup, bag.ProductNumber, bag.MaximumExtensions), Is.EqualTo(((byte)14, (short)162, 2)));
+        Assert.That(bag.MaximumExtensions, Is.EqualTo(4));
         var time = (GoblinPointsForPlayTimeConfiguration)new GoblinPointsForPlayTimePlugIn().CreateDefaultConfig();
-        Assert.That((time.Interval, time.Points, time.MaximumPointsPerDay), Is.EqualTo((TimeSpan.FromMinutes(15), 1, 0)));
+        Assert.That((time.Interval, time.Points, time.MinimumLevel, time.IncludeOfflineLeveling), Is.EqualTo((TimeSpan.FromHours(1), 10, 0, false)));
+        Assert.That(Enum.GetNames<CashShopBalanceReason>(), Is.EqualTo(new[]
+        {
+            "ExtraVault", "MarketPurchase", "MarketSale", "PlayerStorePurchase", "PlayerStoreSale", "Reset", "Relife", "ClearStats", "ClearMaster",
+            "PlayTime", "StackUnlock", "MarketAccess", "Escrow", "CashShopPurchase", "VipRefund",
+        }));
+    }
+
+    private CashShopCoinGrant Grant(CashShopCoinType coinType, int amount, int minute = 0)
+    {
+        var result = this.Player.PersistenceContext.CreateNew<CashShopCoinGrant>();
+        (result.AccountId, result.CoinType, result.Amount, result.CreatedAt) = (((Model.Account)this.Player.Account!).Id, coinType, amount, new DateTime(2026, 1, 1, 0, minute, 0, DateTimeKind.Utc));
+        return result;
     }
 }

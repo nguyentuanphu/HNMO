@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Character;
 
-using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerActions.CashShop;
 
 /// <summary>Brings a player with one of its characters into the world.</summary>
 public class SelectCharacterAction
@@ -30,7 +30,7 @@ public class SelectCharacterAction
 
         var played = await rules.GetPlayedCharacterAsync(player, character).ConfigureAwait(false);
         await player.RunPersistenceExclusiveAsync(() => rules.RefundMasterSkillsAsync(player, played)).ConfigureAwait(false);
-        await player.ApplyCoinGrantsAsync().ConfigureAwait(false);
+        CashShopActions.Leave(player);
         if (!await player.EnterWorldAsync(played).ConfigureAwait(false) && player.PlayerState.CurrentState == PlayerState.CharacterSelection)
         {
             await player.DisconnectAsync().ConfigureAwait(false);

@@ -10,7 +10,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
 
 /// <summary>Tells the client which versions of the shop data are current, when a character comes into the world.</summary>
-/// <remarks>Unconfirmed: the moment, and that nothing is told if there is no shop, or in the Arena.</remarks>
+/// <remarks>Nothing is told in the Arena, where the shop can't be used anyway.</remarks>
 [Guid("F93615F5-7924-4CA3-833F-A9040991C4B2")]
 [PlugIn]
 public class CashShopVersionPlugIn : IPlayerStateChangedPlugIn
