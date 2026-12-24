@@ -123,7 +123,7 @@ internal class ChatTests
         this.AssertLogs(("E", ["Whisper A: /hi"]));
         Assert.That(this._plugIn.Log, Is.EqualTo(new[] { "whisper A /hi to E", "sent A Whisper /hi to E" }));
         await this.WhisperAsync("F", "hi").ConfigureAwait(false);
-        this.AssertLogs(("A", ["BlueNormal: F is not in the game."]));
+        this.AssertLogs(("A", ["BlueNormal: This player is not in the game."]));
         var rules = new TestChatRules();
         this._world.ChatRules = rules;
         await this.WhisperAsync("F", "hi").ConfigureAwait(false);

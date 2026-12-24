@@ -170,7 +170,7 @@ internal class MuHelperTests
 
         await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
         Assert.That((this._player.MuHelper.Status, this._player.Money), Is.EqualTo((MuHelperStatus.Disabled, 100000)));
-        this.AssertViews("The helper can't be changed now.");
+        this.AssertViews("The helper can't take this status now: Enabled");
         if (reason == "dead")
         {
             this._world.Clock.Advance(5000);
@@ -183,7 +183,7 @@ internal class MuHelperTests
     /// <param name="status">The status.</param>
     /// <param name="text">The text.</param>
     /// <param name="vietnamese">The same in Vietnamese.</param>
-    [TestCase(true, 2, "The helper can't be changed now.", "Hiện không thể thay đổi trợ thủ.")]
+    [TestCase(true, 2, "The helper can't take this status now: 2", "Hiện trợ thủ không thể chuyển sang trạng thái này: 2")]
     [TestCase(false, 0, "The helper is switched off on this server.", "Trợ thủ đã bị tắt trên máy chủ này.")]
     [TestCase(false, 1, "The helper is switched off on this server.", "Trợ thủ đã bị tắt trên máy chủ này.")]
     [TestCase(false, 2, "The helper is switched off on this server.", "Trợ thủ đã bị tắt trên máy chủ này.")]

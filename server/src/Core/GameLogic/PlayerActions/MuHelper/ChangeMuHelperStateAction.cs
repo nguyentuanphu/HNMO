@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.MuHelper;
 
+using System.Globalization;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Properties;
 
@@ -32,7 +33,7 @@ public class ChangeMuHelperStateAction
                 await player.MuHelper.StopAsync().ConfigureAwait(false);
                 break;
             default:
-                player.ShowMessage(PlayerMessage.MuHelperCantHandleStatus);
+                player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, status));
                 break;
         }
     }

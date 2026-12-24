@@ -34,7 +34,7 @@ public class DuelActions
 
         if (target.DuelRoom is not null)
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.OtherPlayerAlreadyInDuel, target.Name));
+            player.ShowMessage(PlayerMessage.OtherPlayerAlreadyInDuel);
             return;
         }
 

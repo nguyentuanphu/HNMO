@@ -108,7 +108,7 @@ public class MuHelper : IAsyncDisposable
 
         if (!this.IsPossible() || this._player.IsInSafezone || this._player.Attributes is not { } attributes)
         {
-            return PlayerMessage.MuHelperCantHandleStatus;
+            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, MuHelperStatus.Enabled);
         }
 
         var level = (int)attributes[Stats.Level];

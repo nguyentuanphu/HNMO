@@ -102,7 +102,7 @@ internal class DuelTests
         await this._actions.HandleDuelRequestAsync(this[0], this[2]).ConfigureAwait(false);
         await this.AssertViewsAsync(0, "You are already in a duel.").ConfigureAwait(false);
         await this._actions.HandleDuelRequestAsync(this[2], this[1]).ConfigureAwait(false);
-        await this.AssertViewsAsync(2, "B is already in a duel.").ConfigureAwait(false);
+        await this.AssertViewsAsync(2, "The other player is already in a duel.").ConfigureAwait(false);
     }
 
     /// <summary>Who may not fight each other isn't asked.</summary>

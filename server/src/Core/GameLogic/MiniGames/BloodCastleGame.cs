@@ -87,7 +87,7 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     {
         if (this.IsEventRunning && this.IsQuestItem(item))
         {
-            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleArchangelAquiredMessageFormat, player.Name));
+            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleArchangelAquiredMessageFormat, player.Name, item.Definition!.Name));
         }
     }
 
@@ -116,7 +116,7 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
                 this._isGateDestroyed = true;
                 break;
             case NonPlayerCharacter { Definition.Number: StatueNumber }:
-                this.ShowGoldenMessage(PlayerMessage.BloodCastleCrystalStatusDestroyed);
+                this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleCrystalStatusDestroyed, (death.Killer as Player ?? death.Killer.Owner as Player)?.Name));
                 await this.DropWeaponAsync(killed).ConfigureAwait(false);
                 break;
             default:

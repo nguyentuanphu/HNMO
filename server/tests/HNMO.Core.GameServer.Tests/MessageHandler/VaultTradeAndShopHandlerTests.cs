@@ -235,7 +235,7 @@ internal class VaultTradeAndShopHandlerTests : HandlerTestBase
 
         Assert.That(await this.SendAsync($"C3 3F 05 {id} {Text("Seller", 9)}").ConfigureAwait(false), Is.Empty.Or.All.Matches<byte[]>(x => CodeOf(x) != "3F" || x[4] != 1));
         Assert.That((await this.SendAsync($"C3 3F 05 {id} {name}").ConfigureAwait(false)).Single()[..6], Is.EqualTo(Hex("C2 00 4B 3F 05 01")));
-        Assert.That(MessageOf((await this.SendAsync($"C3 3F 05 {id} {Text("Other", 10)}").ConfigureAwait(false)).Single()), Is.EqualTo(PlayerMessage.PlayerNamesDontMatch));
+        Assert.That(MessageOf((await this.SendAsync($"C3 3F 05 {id} {Text("Other", 10)}").ConfigureAwait(false)).Single()), Is.EqualTo(string.Format(null, PlayerMessage.PlayerNamesDontMatch, "Other", "Seller")));
         Assert.That(MessageOf((await this.SendAsync($"C3 3F 05 0F FF {name}").ConfigureAwait(false)).Single()), Is.EqualTo(PlayerMessage.OpenStorePlayerNotFound));
 
         await this.SendAsync($"C3 3F 06 {id} {name}").ConfigureAwait(false);

@@ -20,6 +20,6 @@ internal static class WarpExtensions
     public static string? GetLevelRefusal(this Player player, int requirement)
     {
         var needed = WarpLevelRules.GetEffectiveRequirement(requirement, player.SelectedCharacter?.CharacterClass?.LevelWarpRequirementReductionPercent ?? 0);
-        return player.Attributes?[Stats.Level] >= needed ? null : string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelTooLowToEnterMap, needed);
+        return player.Attributes?[Stats.Level] >= needed ? null : PlayerMessage.LevelTooLowToEnterMap;
     }
 }

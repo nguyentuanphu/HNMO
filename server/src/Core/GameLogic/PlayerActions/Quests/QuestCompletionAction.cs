@@ -85,7 +85,7 @@ public class QuestCompletionAction
         var money = quest.Rewards.Where(x => x.RewardType == QuestRewardType.Money).Sum(x => (long)x.Value);
         if (player.Money + money > player.MaximumMoney)
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.AwardMoneyFailByFullInventory, money));
+            player.ShowMessage(PlayerMessage.AwardMoneyFailByFullInventory);
             return false;
         }
 

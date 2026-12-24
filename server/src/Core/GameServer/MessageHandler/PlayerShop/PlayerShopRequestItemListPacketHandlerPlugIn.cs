@@ -38,7 +38,7 @@ public class PlayerShopRequestItemListPacketHandlerPlugIn : PlayerPacketHandler,
         }
         else if (seller.SelectedCharacter?.Name != message.PlayerName)
         {
-            await player.ShowBlueMessageAsync(PlayerMessage.PlayerNamesDontMatch).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(string.Format(PlayerMessage.Culture, PlayerMessage.PlayerNamesDontMatch, message.PlayerName, seller.SelectedCharacter?.Name)).ConfigureAwait(false);
         }
         else
         {

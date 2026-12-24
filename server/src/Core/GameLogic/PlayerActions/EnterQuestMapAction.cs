@@ -54,12 +54,12 @@ public abstract class EnterQuestMapAction
         var refusal = player.GameContext.WarpRules.GetRefusal(player, map);
         if (refusal is null && player.Attributes![Stats.Level] < this._minimumLevel)
         {
-            refusal = string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelTooLowToEnterMap, this._minimumLevel);
+            refusal = PlayerMessage.LevelTooLowToEnterMap;
         }
 
         if (refusal is null && this._price > 0 && !player.TryRemoveMoney(this._price))
         {
-            refusal = PlayerMessage.NotEnoughMoneyToEnter;
+            refusal = string.Format(PlayerMessage.Culture, PlayerMessage.NotEnoughMoneyToEnter, map.Name);
         }
 
         if (refusal is not null)

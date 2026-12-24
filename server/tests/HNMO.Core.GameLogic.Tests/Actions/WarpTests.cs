@@ -52,8 +52,7 @@ internal sealed class WarpTests : ActionTestBase
         Assert.That((this.Player.Inventory!.ItemStorage.Money, this.Player.CurrentMap is null), Is.EqualTo((left, isPaid)));
         var log = this.Views.TakeLog();
         Assert.That(log.Contains("map"), Is.EqualTo(isPaid));
-        var price = (long)costs * (state >= HeroState.PlayerKiller1stStage ? 50 : 1);
-        Assert.That(log.Contains($"BlueNormal: {string.Format(CultureInfo.InvariantCulture, PlayerMessage.NotEnoughMoneyToProceed, price)}"), Is.EqualTo(!isPaid));
+        Assert.That(log.Contains($"BlueNormal: {PlayerMessage.NotEnoughMoneyToProceed}"), Is.EqualTo(!isPaid));
     }
 
     /// <summary>WARP-LEVEL-REDUCTION-001 of the vectors: some classes need a lower level, but not less than 400 for the highest maps.</summary>
@@ -69,7 +68,7 @@ internal sealed class WarpTests : ActionTestBase
         var gate = this.Gate(100, 100);
         gate.LevelRequirement = (short)requirement;
         this.SetLevel(needed - 1);
-        var text = $"BlueNormal: {string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelTooLowToEnterMap, needed)}";
+        var text = $"BlueNormal: {PlayerMessage.LevelTooLowToEnterMap}";
         await this.WarpAsync(0, requirement).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { text }));
         await this.EnterAsync(gate).ConfigureAwait(false);

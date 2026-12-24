@@ -111,7 +111,7 @@ internal sealed class CharacterSelectionTests
                 var other = this._player.PersistenceContext.CreateNew<Character>();
                 other.Name = "hERO";
                 await this._player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
-                text = string.Format(PlayerMessage.CharacterWithNameAlreadyExists, name);
+                text = PlayerMessage.CharacterWithNameAlreadyExists;
                 break;
             case "full":
                 this._world.Configuration.MaximumCharactersPerAccount = 10;
@@ -139,7 +139,7 @@ internal sealed class CharacterSelectionTests
             case "level":
                 characterClass.LevelRequirementByCreation = 220;
                 this.Own("Old", 0, 219);
-                text = string.Format(PlayerMessage.CharacterClassNeedsLevel, 220);
+                text = PlayerMessage.CharacterClassNeedsLevel;
                 break;
             case "no gate":
                 home.ExitGates.Single().IsSpawnGate = false;

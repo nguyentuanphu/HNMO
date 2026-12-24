@@ -48,9 +48,10 @@ internal class NpcDialogTests : ActionTestBase
     [TestCase(NpcWindow.Undefined)]
     public async Task NothingToShowAsync(NpcWindow window)
     {
-        await this.TalkToAsync(this.Npc(window)).ConfigureAwait(false);
+        var npc = this.Npc(window);
+        await this.TalkToAsync(npc).ConfigureAwait(false);
         this.AssertClosed();
-        var text = window == NpcWindow.Merchant ? PlayerMessage.NpcIsNotMerchant : string.Format(null, PlayerMessage.TalkingNotImplementedFormat, "Smith");
+        var text = window == NpcWindow.Merchant ? PlayerMessage.NpcIsNotMerchant : string.Format(null, PlayerMessage.TalkingNotImplementedFormat, npc.Definition.Number, "Smith");
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"BlueNormal: {text}" }));
     }
 

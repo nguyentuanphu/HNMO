@@ -84,12 +84,12 @@ internal class BloodCastleTests : MiniGameRunTestBase
         var drop = await this.DestroyStatueAsync(game, winner).ConfigureAwait(false);
         Assert.That((drop.Position, drop.Owners, (int)drop.Item.Level), Is.EqualTo((Statue, (IReadOnlyCollection<object>?)null, (int)drop.Item.Level)));
         Assert.That((int)drop.Item.Level, Is.InRange(0, 2));
-        Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + PlayerMessage.BloodCastleCrystalStatusDestroyed));
+        Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleCrystalStatusDestroyed, "Winner")));
 
         await this.TalkAsync(game, winner).ConfigureAwait(false);
         Assert.That((game.Winner, string.Join('|', Dialogs(views)), winner.PlayerState.CurrentState), Is.EqualTo(((Player?)null, "dialog 1 24", PlayerState.EnteredWorld)));
         await TakeAsync(winner, drop).ConfigureAwait(false);
-        Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleArchangelAquiredMessageFormat, "Winner")));
+        Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleArchangelAquiredMessageFormat, "Winner", "Weapon")));
         await this.TickAsync().ConfigureAwait(false);
         Assert.That(States(otherViews).Single(), Does.EndWith($" Winner{drop.Item.Level}"));
 

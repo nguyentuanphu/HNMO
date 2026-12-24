@@ -92,7 +92,7 @@ public class PickupItemAction
         // Unconfirmed: each item in the inventory counts as one, no matter how many pieces it has.
         if (definition.StorageLimitPerCharacter > 0 && inventory.FindItemsByDefinition(definition).Count() >= definition.StorageLimitPerCharacter)
         {
-            return string.Format(PlayerMessage.Culture, PlayerMessage.PickupLimitReached, definition.StorageLimitPerCharacter);
+            return string.Format(PlayerMessage.Culture, PlayerMessage.PickupLimitReached, definition.Name);
         }
 
         // Unconfirmed: the text.

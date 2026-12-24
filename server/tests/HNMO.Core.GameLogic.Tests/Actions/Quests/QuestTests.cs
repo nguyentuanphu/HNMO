@@ -68,7 +68,7 @@ internal class QuestTests : ActionTestBase
         await new QuestCancelAction().CancelQuestAsync(this.Player, 1, 2).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "cancelled 1/2" }));
         Assert.That((this.State.ActiveQuest, this.Player.Money), Is.EqualTo((default(QuestDefinition), 0)));
-        Assert.That(await this.StartAsync(1, 2).ConfigureAwait(false), Is.EqualTo(new[] { "BlueNormal: You need 500 Zen to go on." }));
+        Assert.That(await this.StartAsync(1, 2).ConfigureAwait(false), Is.EqualTo(new[] { "BlueNormal: You don't have enough Zen to go on." }));
         Assert.That(this.State.ActiveQuest, Is.Null);
     }
 
@@ -271,7 +271,7 @@ internal class QuestTests : ActionTestBase
     /// <param name="value">Its value.</param>
     /// <param name="message">What the player is told.</param>
     [TestCase(QuestRewardType.Item, 65, "Your inventory is full.")]
-    [TestCase(QuestRewardType.Money, 501, "You can't receive 501 Zen because you already carry too much.")]
+    [TestCase(QuestRewardType.Money, 501, "You can't receive all of the Zen because you already carry too much.")]
     public async Task NoSpaceAsync(QuestRewardType type, int value, string message)
     {
         var quest = this.Quest(1, 1);
@@ -424,17 +424,18 @@ internal class QuestTests : ActionTestBase
     [TestCase(41, 6, 5, 400, 3000000, RealmKind.SeasonSix, "money 0,map")]
     [TestCase(41, 4, 3, 400, 3000000, RealmKind.SeasonSix, "")]
     [TestCase(41, 0, 0, 400, 3000000, RealmKind.SeasonSix, "")]
-    [TestCase(41, 5, 4, 349, 3000000, RealmKind.SeasonSix, "BlueNormal: You need at least level 350 to enter this map.")]
-    [TestCase(41, 5, 4, 350, 2999999, RealmKind.SeasonSix, "BlueNormal: You don't have enough Zen to enter.")]
+    [TestCase(41, 5, 4, 349, 3000000, RealmKind.SeasonSix, "BlueNormal: Your level is too low to enter this map.")]
+    [TestCase(41, 5, 4, 350, 2999999, RealmKind.SeasonSix, "BlueNormal: You don't have enough Zen to enter Barracks.")]
     [TestCase(41, 5, 4, 350, 3000000, RealmKind.Classic, "BlueNormal: This map isn't available here.")]
     [TestCase(42, 6, 5, 400, 0, RealmKind.SeasonSix, "map")]
     [TestCase(42, 5, 4, 400, 0, RealmKind.SeasonSix, "")]
-    [TestCase(42, 6, 5, 399, 0, RealmKind.SeasonSix, "BlueNormal: You need at least level 400 to enter this map.")]
+    [TestCase(42, 6, 5, 399, 0, RealmKind.SeasonSix, "BlueNormal: Your level is too low to enter this map.")]
     public async Task QuestMapAsync(int map, int active, int finished, int level, int money, RealmKind realm, string expected)
     {
         this.World.Realm = realm;
         this.World.Configuration.MaximumInventoryMoney = 4000000;
         var gate = this.AddQuestMap((short)map);
+        gate.Map!.Name = "Barracks";
         await this.TalkAsync().ConfigureAwait(false);
         this.Money = money;
         this.Player.Attributes!.AddElement(new SimpleElement(level - 300, AggregateType.AddRaw), Stats.Level);

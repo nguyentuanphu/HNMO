@@ -70,7 +70,7 @@ internal class PickUpItemTests : ActionTestBase
             case "limit":
                 kind.StorageLimitPerCharacter = 1;
                 await this.AddAsync(Bag, kind).ConfigureAwait(false);
-                expected = [$"BlueNormal: {string.Format(null, PlayerMessage.PickupLimitReached, 1)}", Failure];
+                expected = [$"BlueNormal: {string.Format(null, PlayerMessage.PickupLimitReached, kind.Name)}", Failure];
                 break;
             case "no quest":
                 kind.IsQuestItem = true;
@@ -93,7 +93,7 @@ internal class PickUpItemTests : ActionTestBase
         (kind.StorageLimitPerCharacter, kind.Durability) = (2, 1);
         await this.AddAsync(Bag, kind).ConfigureAwait(false);
         await this.PickUpAsync(await this.DropAsync(kind).ConfigureAwait(false), $"new {Bag + 1} x1").ConfigureAwait(false);
-        await this.PickUpAsync(await this.DropAsync(kind).ConfigureAwait(false), $"BlueNormal: {string.Format(null, PlayerMessage.PickupLimitReached, 2)}", Failure).ConfigureAwait(false);
+        await this.PickUpAsync(await this.DropAsync(kind).ConfigureAwait(false), $"BlueNormal: {string.Format(null, PlayerMessage.PickupLimitReached, kind.Name)}", Failure).ConfigureAwait(false);
     }
 
     /// <summary>The item of a quest can only be taken while the quest is active and needs more of them.</summary>

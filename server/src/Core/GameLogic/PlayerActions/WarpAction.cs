@@ -54,7 +54,7 @@ public class WarpAction
         var price = Math.Max(0, WarpCosts.GetPrice(warpInfo.Costs, player.IsOutlaw, player.GameContext.WarpRules.IsBattleZone(map)));
         if (price > int.MaxValue || !player.TryRemoveMoney((int)price))
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.NotEnoughMoneyToProceed, price));
+            player.ShowMessage(PlayerMessage.NotEnoughMoneyToProceed);
             return;
         }
 

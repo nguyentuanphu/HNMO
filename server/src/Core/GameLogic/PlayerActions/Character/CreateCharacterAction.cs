@@ -69,7 +69,7 @@ public class CreateCharacterAction
 
         if (await context.CharacterNameExistsAsync(name).ConfigureAwait(false))
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.CharacterWithNameAlreadyExists, name));
+            player.ShowMessage(PlayerMessage.CharacterWithNameAlreadyExists);
             return null;
         }
 
@@ -86,7 +86,7 @@ public class CreateCharacterAction
 
         if (!IsAvailable(account, characterClass))
         {
-            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.CharacterClassNeedsLevel, characterClass.LevelRequirementByCreation));
+            player.ShowMessage(PlayerMessage.CharacterClassNeedsLevel);
             return null;
         }
 
