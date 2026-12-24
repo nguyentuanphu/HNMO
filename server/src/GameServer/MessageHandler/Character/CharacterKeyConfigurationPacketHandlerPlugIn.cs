@@ -30,6 +30,12 @@ internal class CharacterKeyConfigurationPacketHandlerPlugIn : ISubPacketHandlerP
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         SaveKeyConfiguration message = packet;
         this._saveKeyConfigurationAction.SaveKeyConfiguration(player, message.Configuration.ToArray());
     }

@@ -30,6 +30,12 @@ internal class CharacterDeletePacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 14)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         DeleteCharacter message = packet;
         await this._deleteCharacterAction.DeleteCharacterAsync(player, message.Name, message.SecurityCode).ConfigureAwait(false);
     }

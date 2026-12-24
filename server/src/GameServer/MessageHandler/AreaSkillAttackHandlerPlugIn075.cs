@@ -31,6 +31,11 @@ internal class AreaSkillAttackHandlerPlugIn075 : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < AreaSkill075.Length)
+        {
+            return;
+        }
+
         AreaSkill075 message = packet;
         var skill = player.ViewPlugIns.GetPlugIn<ISkillListViewPlugIn>()?.GetSkillByIndex(message.SkillIndex);
         if (skill is null)

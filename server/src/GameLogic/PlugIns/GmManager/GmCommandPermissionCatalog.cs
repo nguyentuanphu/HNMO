@@ -32,12 +32,12 @@ public static class GmCommandPermissionCatalog
         ["/boss"] = GmPermission.SpawnMonsterBoss,
         ["/npc"] = GmPermission.SpawnMonsterBoss,
         ["/removenpc"] = GmPermission.SpawnMonsterBoss,
-        ["/killallmonsters"] = GmPermission.SpawnMonsterBoss,
+        ["/killall"] = GmPermission.SpawnMonsterBoss,
         ["/walkmonster"] = GmPermission.SpawnMonsterBoss,
         ["/movemonster"] = GmPermission.SpawnMonsterBoss,
         ["/fireworks"] = GmPermission.SpawnMonsterBoss,
         ["/xmasfireworks"] = GmPermission.SpawnMonsterBoss,
-        ["/shownpcids"] = GmPermission.SpawnMonsterBoss,
+        ["/showids"] = GmPermission.SpawnMonsterBoss,
 
         // Start events
         ["/startbc"] = GmPermission.StartEvent,
@@ -45,9 +45,11 @@ public static class GmCommandPermissionCatalog
         ["/startds"] = GmPermission.StartEvent,
         ["/startit"] = GmPermission.StartEvent,
         ["/startkanturu"] = GmPermission.StartEvent,
-        ["/skipminigamewait"] = GmPermission.StartEvent,
+        ["/skipwait"] = GmPermission.StartEvent,
         ["/crywolf"] = GmPermission.StartEvent,
         ["/startevent"] = GmPermission.StartEvent,
+        ["/startroyale"] = GmPermission.StartEvent,
+        ["/startguildwar"] = GmPermission.StartEvent,
 
         // Inspect character / inventory
         ["/inspectinv"] = GmPermission.InspectInventory,
@@ -58,7 +60,7 @@ public static class GmCommandPermissionCatalog
         ["/getmasterleveluppoints"] = GmPermission.InspectInventory,
         ["/getmoney"] = GmPermission.InspectInventory,
         ["/getresets"] = GmPermission.InspectInventory,
-        ["/getstat"] = GmPermission.InspectInventory,
+        ["/get"] = GmPermission.InspectInventory,
         ["/online"] = GmPermission.InspectInventory,
 
         // Mute / Kick / Ban
@@ -80,11 +82,11 @@ public static class GmCommandPermissionCatalog
         ["/setmasterleveluppoints"] = GmPermission.EditCharacter,
         ["/setmoney"] = GmPermission.EditCharacter,
         ["/setresets"] = GmPermission.EditCharacter,
-        ["/setstat"] = GmPermission.EditCharacter,
+        ["/set"] = GmPermission.EditCharacter,
         ["/item"] = GmPermission.EditCharacter,
         ["/clearinv"] = GmPermission.EditCharacter,
         ["/clearinventory"] = GmPermission.EditCharacter,
-        ["/openwarehouse"] = GmPermission.EditCharacter,
+        ["/openware"] = GmPermission.EditCharacter,
         ["/pk"] = GmPermission.EditCharacter,
         ["/pkclear"] = GmPermission.EditCharacter,
         ["/skin"] = GmPermission.EditCharacter,

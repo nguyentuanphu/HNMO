@@ -31,6 +31,11 @@ internal class GuildCreateHandlerPlugIn075 : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < GuildCreateRequest075.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             return;
