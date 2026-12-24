@@ -128,7 +128,7 @@ internal sealed class BotManagerTests
         Assert.That(this._accounts, Is.Empty);
     }
 
-    /// <summary>The end waits until the account is free.</summary>
+    /// <summary>Everybody who ends the bots waits until the account is free, not only the first one.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task StopWaitsForAccountAsync()
@@ -137,11 +137,11 @@ internal sealed class BotManagerTests
         Assert.That(await this._manager.SpawnBotAsync(this._world, "alice", 0, true).ConfigureAwait(false), Is.True);
         var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         this._world.Servers.Answers[nameof(ILoginServer.LogOffAsync)] = _ => answer.Task;
-        var stop = this._manager.StopAllAsync().AsTask();
+        var stops = new[] { this._manager.StopAllAsync().AsTask(), this._manager.StopAllAsync().AsTask() };
         await Task.Delay(100).ConfigureAwait(false);
-        Assert.That((stop.IsCompleted, this._manager.BotCount), Is.EqualTo((false, 1)));
+        Assert.That((stops.Count(x => x.IsCompleted), this._manager.BotCount), Is.EqualTo((0, 1)));
         answer.SetResult();
-        await stop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await Task.WhenAll(stops).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         Assert.That(this._manager.BotCount, Is.Zero);
         this._accounts.Clear();
     }

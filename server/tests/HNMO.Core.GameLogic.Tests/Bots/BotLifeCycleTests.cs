@@ -11,6 +11,8 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Resets;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
@@ -214,11 +216,17 @@ internal sealed class BotLifeCycleTests
     {
         await this.StoreAccountAsync("bot0001", true).ConfigureAwait(false);
         await this.StoreAccountAsync("bot0050", true).ConfigureAwait(false);
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Inner, provider.Root, provider.HasTypedContexts) = (this._world.PersistenceContextProvider, provider, true);
+        this._world.PersistenceContextProvider = proxy;
+        this._game = this.CreateGame(4);
         this._settings.ResetBots = true;
         await this.BeginAsync().ConfigureAwait(false);
         Assert.That((this.Count(), await this.ExistsAsync("bot0050").ConfigureAwait(false)), Is.EqualTo((4, false)));
         Assert.That(this._plugIn.GetManager(this._game).Bots.Select(x => x.Name), Has.None.EqualTo("Bbot0001"));
         await this.CheckStoredAsync(x => (x.ResetBots, x.Enabled), (false, true)).ConfigureAwait(false);
+        Assert.That(provider.Log[provider.Log.IndexOf(nameof(IContext.GetByIdAsync)) + 1], Is.EqualTo(nameof(IContext.SaveChangesAsync)));
     }
 
     /// <summary>All bots are deleted, and switched off. A server which doesn't make them only ends its own.</summary>
@@ -322,6 +330,34 @@ internal sealed class BotLifeCycleTests
 
         await this.MaintainAsync().ConfigureAwait(false);
         Assert.That(this.Names(), Is.EqualTo(new[] { "alice" }), "It doesn't belong to the bots of the server.");
+    }
+
+    /// <summary>Also a bot of an account which doesn't belong to the server's own ones comes back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherAccountReturnsAsync()
+    {
+        await this.StoreAccountAsync("alice", false).ConfigureAwait(false);
+        this._settings.ProofOfConceptAccounts = "alice";
+        await this.BeginAsync().ConfigureAwait(false);
+        var bot = this._plugIn.GetManager(this._game).Bots.Single(x => x.AccountLoginName == "alice");
+        await bot.DisconnectAsync().ConfigureAwait(false);
+        Assert.That(this.Names(), Has.None.EqualTo("alice"));
+        await this.MaintainAsync().ConfigureAwait(false);
+        Assert.That(this.Names(), Has.One.EqualTo("alice"));
+    }
+
+    /// <summary>Also on a server with resets, new bots begin without any.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoResetsAsync()
+    {
+        this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, ResetFeaturePlugIn>();
+        this._settings.NumberOfAccounts = 10;
+        await this.BeginAsync().ConfigureAwait(false);
+        var bots = this._plugIn.GetManager(this._game).Bots.ToList();
+        Assert.That(bots, Has.Count.EqualTo(20));
+        Assert.That(bots.SelectMany(x => x.SelectedCharacter!.Attributes).Where(x => x.Definition == Stats.Resets).Sum(x => x.Value), Is.Zero);
     }
 
     /// <summary>After a failure, the next minute is a new chance.</summary>
