@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>Finds players who walk or attack faster than they can.</summary>
 /// <remarks>
 /// Unconfirmed: an attack which is refused doesn't raise the score, a walk is refused when the score is too high because of its start,
-/// and the reports of the clients are only logged. Missing: <c>ISpeedHackCheatCheckPlugIn</c>.
+/// and the reports of the clients are only logged.
 /// </remarks>
 [Guid("A95A8D2F-A0C3-442E-995C-005B5C1B42D2")]
 [PlugIn]

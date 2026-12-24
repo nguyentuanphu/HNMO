@@ -11,6 +11,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.SpeedChecks;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
@@ -300,6 +301,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
     private async ValueTask<bool> IsAllowedAsync(Point target, ReadOnlyMemory<WalkingStep> steps)
     {
+        if (!await CheatChecks.IsAllowedAsync(this._player, (x, e) => x.CheckWalkAsync(this._player, steps, e)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkRequestValidationPlugIn>() is not { } plugIn)
         {
             return true;
@@ -353,6 +359,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         if (this._player.GameContext.PlugInManager.GetPlugInPoint<IMovementStateResetPlugIn>() is { } plugIn)
         {
             await plugIn.ResetMovementStateAsync(this._player).ConfigureAwait(false);
+        }
+
+        if (this._player.GameContext.PlugInManager.GetPlugInPoint<ISpeedHackCheatCheckPlugIn>() is { } check)
+        {
+            await check.ResetMovementStateAsync(this._player).ConfigureAwait(false);
         }
 
         await this.ShowPositionAsync().ConfigureAwait(false);

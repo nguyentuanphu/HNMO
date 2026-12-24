@@ -396,7 +396,6 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
         }
 
-        await this.RunLoggedAsync(() => this.GameContext.PartyManager.OnMemberReconnectedAsync(this)).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.TellServerAboutEntryAsync(loaded)).ConfigureAwait(false);
         return true;
     }

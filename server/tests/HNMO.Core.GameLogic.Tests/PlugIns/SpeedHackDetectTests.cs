@@ -48,6 +48,30 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
     [TearDown]
     public void ForgetFindings() => this.World.Logger.Errors.RemoveAll(x => x is null);
 
+    /// <summary>Other plug-ins can look for cheats as well: what they reject isn't done, and everything else is only logged.</summary>
+    /// <param name="severity">What the plug-in says.</param>
+    /// <param name="isAllowed">Whether the player walks and attacks.</param>
+    /// <returns>The task.</returns>
+    [TestCase(SpeedHackViolationSeverity.None, true)]
+    [TestCase(SpeedHackViolationSeverity.Soft, true)]
+    [TestCase(SpeedHackViolationSeverity.Reject, false)]
+    public async Task OtherChecksAsync(SpeedHackViolationSeverity severity, bool isAllowed)
+    {
+        var check = new CheatCheck { Severity = severity };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<ISpeedHackCheatCheckPlugIn>(check);
+        var target = await this.SpawnAsync(101, 100).ConfigureAwait(false);
+        var health = target.CurrentHealth;
+        this.Views.TakeLog();
+        await new HitAction().HitAsync(this.Player, target, 1, Direction.East).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog().Length > 0 || target.CurrentHealth < health, Is.EqualTo(isAllowed));
+        var from = this.Player.Position;
+        var to = new Point((byte)(from.X + 1), from.Y);
+        await this.Player.WalkToAsync(to, new[] { new WalkingStep(from, to, Direction.East) }).ConfigureAwait(false);
+        Assert.That(this.Player.IsWalking, Is.EqualTo(isAllowed));
+        Assert.That(check.Log, Is.EqualTo(isAllowed ? new[] { "attack", "walk 1" } : ["attack", "walk 1", "reset"]));
+        Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(severity == SpeedHackViolationSeverity.None ? 0 : 2));
+    }
+
     /// <summary>The usual settings.</summary>
     [Test]
     public void Defaults()
@@ -475,5 +499,30 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         }
 
         return count;
+    }
+
+    [System.Runtime.InteropServices.Guid("0F6A2C1D-8B47-4E35-9C60-5D1E7A3B8F24")]
+    private sealed class CheatCheck : ISpeedHackCheatCheckPlugIn
+    {
+        public SpeedHackViolationSeverity Severity { get; init; }
+
+        public List<string> Log { get; } = [];
+
+        public ValueTask CheckWalkAsync(Player player, ReadOnlyMemory<WalkingStep> steps, SpeedHackCheckEventArgs args) => this.Answer($"walk {steps.Length}", args);
+
+        public ValueTask CheckAttackAsync(Player player, SpeedHackCheckEventArgs args) => this.Answer("attack", args);
+
+        public ValueTask ResetMovementStateAsync(Player player)
+        {
+            this.Log.Add("reset");
+            return default;
+        }
+
+        private ValueTask Answer(string what, SpeedHackCheckEventArgs args)
+        {
+            this.Log.Add(what);
+            args.Severity = this.Severity;
+            return default;
+        }
     }
 }

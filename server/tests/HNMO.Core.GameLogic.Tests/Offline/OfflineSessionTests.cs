@@ -722,6 +722,8 @@ var games = DispatchProxy.Create<IMiniGameManager, SendAway>();
         var (player, _) = await this.EnterAsync().ConfigureAwait(false);
         var party = this._world.PartyManager.CreateParty(player, friend)!;
         Assert.That(party.Add(other), Is.True);
+        var plugIn = new PartyAutoRejoinPlugIn();
+        this._world.FirstMap.ObjectAdded += e => plugIn.ObjectAddedToMapAsync(this._world.FirstMap, e.Item);
         Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.True);
         Assert.That(this.Manager.TryGetPlayer(Name, out var offline), Is.True);
         Assert.That(party.PartyList, Is.EqualTo(new Player[] { offline!, friend, other }));

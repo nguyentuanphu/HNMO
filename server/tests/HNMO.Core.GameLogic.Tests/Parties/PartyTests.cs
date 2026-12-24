@@ -6,6 +6,8 @@ namespace HNMO.GameLogic.Tests.Parties;
 
 using System.Threading;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Tests.NPC;
 using HNMO.GameLogic.Tests.Players;
 
 /// <summary>Tests for the members of a <see cref="Party"/>.</summary>
@@ -125,8 +127,14 @@ internal class PartyTests
 
         this._all[0] = await this._world.LogInAsync().ConfigureAwait(false);
         Assert.That(await this._all[0].Player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
+        Assert.That(this._all[0].Player.Party, Is.Null, "Only the plug-in brings it back.");
+        this.TakeViews();
+        await RejoinAsync(this._all[0].Player).ConfigureAwait(false);
         Assert.That((party.PartyMaster, this._all[0].Player.Party), Is.EqualTo((this._all[0].Player, party)));
         this.AssertViews(["party A B C"], ["party A B C"], ["party A B C"]);
+        await RejoinAsync(this._all[0].Player).ConfigureAwait(false);
+        await RejoinAsync(new TestTarget(100, 100)).ConfigureAwait(false);
+        this.AssertViews([], [], []);
     }
 
     /// <summary>A place which waits counts for the size, and it can be taken away.</summary>
@@ -241,9 +249,12 @@ internal class PartyTests
         await this._all[1].Player.DisposeAsync().ConfigureAwait(false);
         await this._all[2].Player.DisposeAsync().ConfigureAwait(false);
         this._all[2] = await this._world.EnterAsync(character).ConfigureAwait(false);
+        await RejoinAsync(this._all[2].Player).ConfigureAwait(false);
         Assert.That(party.PartyList.Select(x => x.IsConnected), Is.EqualTo(new[] { true, false, true }));
         Assert.That(party.PartyList[2], Is.EqualTo(this._all[2].Player));
     }
+
+    private static ValueTask RejoinAsync(ILocateable added) => new PartyAutoRejoinPlugIn().ObjectAddedToMapAsync(added.CurrentMap!, added);
 
     private float[] GetNearby() => [.. this._all.Select(x => x.Player.Attributes![Stats.NearbyPartyMemberCount])];
 

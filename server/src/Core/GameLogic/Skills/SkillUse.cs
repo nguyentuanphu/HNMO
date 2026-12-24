@@ -13,6 +13,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.SpeedChecks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -194,6 +195,11 @@ internal static class SkillUse
     /// <returns><c>true</c> if it doesn't.</returns>
     public static async ValueTask<bool> IsInTimeAsync(Player player, Skill? skill)
     {
+        if (!await CheatChecks.IsAllowedAsync(player, (x, args) => x.CheckAttackAsync(player, args)).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (player.GameContext.PlugInManager.GetPlugInPoint<IAttackSpeedCheckPlugIn>() is not { } plugIn)
         {
             return true;

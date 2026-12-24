@@ -1276,6 +1276,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>PKClearConfiguration_ZenCostPerKill_Name</c>.</summary>
     public static string PKClearConfiguration_ZenCostPerKill_Name => GetText(nameof(PKClearConfiguration_ZenCostPerKill_Name));
 
+    /// <summary>Gets the text <c>PartyAutoRejoinPlugIn_Description</c>.</summary>
+    public static string PartyAutoRejoinPlugIn_Description => GetText(nameof(PartyAutoRejoinPlugIn_Description));
+
+    /// <summary>Gets the text <c>PartyAutoRejoinPlugIn_Name</c>.</summary>
+    public static string PartyAutoRejoinPlugIn_Name => GetText(nameof(PartyAutoRejoinPlugIn_Name));
+
     /// <summary>Gets the text <c>PeriodicInvasionConfiguration_ForceSingleMap_Name</c>.</summary>
     public static string PeriodicInvasionConfiguration_ForceSingleMap_Name => GetText(nameof(PeriodicInvasionConfiguration_ForceSingleMap_Name));
 

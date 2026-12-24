@@ -1264,6 +1264,12 @@
   <data name="PKClearConfiguration_ZenCostPerKill_Name" xml:space="preserve">
     <value>Price for each murder</value>
   </data>
+  <data name="PartyAutoRejoinPlugIn_Description" xml:space="preserve">
+    <value>Players who have lost their connection get their place in the party back when they return.</value>
+  </data>
+  <data name="PartyAutoRejoinPlugIn_Name" xml:space="preserve">
+    <value>Party Auto-Rejoin</value>
+  </data>
   <data name="PeriodicInvasionConfiguration_ForceSingleMap_Name" xml:space="preserve">
     <value>All on the same map</value>
   </data>

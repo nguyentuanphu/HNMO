@@ -1263,6 +1263,12 @@
   <data name="PKClearConfiguration_ZenCostPerKill_Name" xml:space="preserve">
     <value>Giá mỗi mạng PK</value>
   </data>
+  <data name="PartyAutoRejoinPlugIn_Description" xml:space="preserve">
+    <value>Người chơi bị mất kết nối được trả lại chỗ trong tổ đội khi quay lại.</value>
+  </data>
+  <data name="PartyAutoRejoinPlugIn_Name" xml:space="preserve">
+    <value>Tự vào lại tổ đội</value>
+  </data>
   <data name="PeriodicInvasionConfiguration_ForceSingleMap_Name" xml:space="preserve">
     <value>Tất cả trên cùng một bản đồ</value>
   </data>
