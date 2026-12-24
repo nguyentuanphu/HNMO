@@ -83,6 +83,7 @@ internal class SkillHandlerTests : HandlerTestBase
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00", "C3 DB 00 09 65 6E 01 01 0304 00", 0)]
     [TestCase("6.3", "C3 1E 00 08 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 01 0304 05", 0)]
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 00", 0)]
+    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09", 0)]
     [TestCase("0.97", "C3 1E 01 65 6E 07", "C3 1D 01 65 6E 01 01 0304", 1)]
     [TestCase("0.97", "C3 1E 01 65 6E 07", "C3 1D 01 65 6E 01 02 0304 0304", 2)]
     [TestCase("0.97", "C3 1E 01 65 6E 07", "C3 1D 01 65 6E 01 02 0304 03", 0)]
@@ -107,6 +108,7 @@ internal class SkillHandlerTests : HandlerTestBase
         var packets = await this.SendAsync(WithTarget(hit, target)).ConfigureAwait(false);
         Assert.That(Lost(target), HasHits(hits));
         Assert.That(packets.Select(CodeOf), Has.None.EqualTo("14"));
+        Assert.That(this.Problems, Is.Empty);
     }
 
     /// <summary>The same use of a skill counts once. A skill which hits by itself doesn't care about the number.</summary>

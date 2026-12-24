@@ -5,8 +5,11 @@
 namespace HNMO.GameServer.Tests;
 
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
@@ -202,5 +205,65 @@ internal class GameServerContextTests : ServerTestBase
         Assert.That((player.GameContext, player.Position), Is.EqualTo((this.Game, new Point(5, 6))));
         servers.Clear();
         Assert.That(await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = shared }).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>The safe map of the dead can be the one of another server, and so can the map of a gate which is selected for them.</summary>
+    /// <param name="isGate">Whether a plug-in selects a gate.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReturnToSharedMapAsync(bool isGate)
+    {
+        var servers = new Dictionary<int, IGameServer>();
+        await using var other = this.CreateContext(this.CreateDefinition(9));
+        servers.Add(9, FakeServer.Create(other, ServerState.Started));
+        var definition = this.CreateDefinition(3);
+        var shared = this.World.SecondMap.Definition;
+        definition.ServerConfiguration!.Maps.Remove(shared);
+        this.Game = this.CreateContext(definition, new InProcessMapHostLocator(servers));
+        var gate = new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = shared, X1 = 5, X2 = 5, Y1 = 6, Y2 = 6, IsSpawnGate = true };
+        if (isGate)
+        {
+            this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerSpawnGateSelectionPlugIn>(new GateSelection(gate));
+        }
+        else
+        {
+            shared.ExitGates.Add(gate);
+            this.World.FirstMap.Definition.SafezoneMap = shared;
+        }
+
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await player.KillInstantlyAsync().ConfigureAwait(false);
+        Assert.That(() => player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Dead).After(2000, 5));
+        this.World.Clock.Advance(Player.ReturnDelay.TotalMilliseconds);
+        var map = await other.GetOwnMapAsync(1).ConfigureAwait(false);
+        Assert.That(() => player.CurrentMap, Is.SameAs(map).After(2000, 5));
+        Assert.That(player.Position, Is.EqualTo(new Point(5, 6)));
+    }
+
+    /// <summary>The first map, whose number is 0, can be shared, too.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FirstMapIsSharedAsync()
+    {
+        var servers = new Dictionary<int, IGameServer>();
+        await using var other = this.CreateContext(this.CreateDefinition(9));
+        servers.Add(9, FakeServer.Create(other, ServerState.Started));
+        var definition = this.CreateDefinition(3);
+        definition.ServerConfiguration!.Maps.Remove(this.World.FirstMap.Definition);
+        this.Game = this.CreateContext(definition, new InProcessMapHostLocator(servers));
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        Assert.That(player.CurrentMap, Is.SameAs(await other.GetOwnMapAsync(0).ConfigureAwait(false)));
+    }
+
+    [Guid("0B6F7C52-3C1B-4B0E-9C55-6C1F7E0A9D31")]
+    [PlugIn]
+    private sealed class GateSelection(ExitGate gate) : IPlayerSpawnGateSelectionPlugIn
+    {
+        public ValueTask SelectSpawnGateAsync(Player player, SpawnGateSelectionArgs args)
+        {
+            args.Gate = gate;
+            return default;
+        }
     }
 }

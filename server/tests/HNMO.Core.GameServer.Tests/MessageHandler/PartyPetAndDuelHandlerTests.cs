@@ -148,6 +148,8 @@ internal class PartyPetAndDuelHandlerTests : HandlerTestBase
         var other = await this.OtherAsync(MakeReady).ConfigureAwait(false);
         await this._duels.HandleDuelRequestAsync(other, this.Player).ConfigureAwait(false);
         var room = other.DuelRoom!;
+        await this.SendAsync(With("C3 AA 02 01 0304", other)).ConfigureAwait(false);
+        this.CheckWarnings(0);
         await this.SendAsync(With(packet, other) + Text(name, 10)).ConfigureAwait(false);
         Assert.That(room.State, Is.EqualTo(expected));
         this.CheckWarnings(expected == DuelState.DuelRequested ? 1 : 0);

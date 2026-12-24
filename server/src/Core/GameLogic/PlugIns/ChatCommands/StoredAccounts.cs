@@ -65,16 +65,14 @@ internal static class StoredAccounts
     /// <summary>Ends the ban of an account, unless it was deleted.</summary>
     /// <param name="player">The game master.</param>
     /// <param name="findStored">Finds the stored account.</param>
-    /// <param name="getNotFound">Gets the text if there is no account.</param>
     /// <param name="showSuccess">Tells the game master that it's stored.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the text for a deleted account.</remarks>
-    public static async ValueTask UnbanAsync(Player player, Func<IPlayerContext, ValueTask<Account?>> findStored, Func<string> getNotFound, Action showSuccess)
+    public static async ValueTask UnbanAsync(Player player, Func<IPlayerContext, ValueTask<Account?>> findStored, Action showSuccess)
     {
         using var stored = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
         if (await findStored(stored).ConfigureAwait(false) is not { } account)
         {
-            player.ShowMessage(getNotFound);
+            player.ShowMessage(() => PlayerMessage.AccountNotFound);
         }
         else if (await player.GameContext.AccountBlocks.IsDeletedAsync(account.LoginName).ConfigureAwait(false))
         {

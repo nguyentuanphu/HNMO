@@ -110,7 +110,7 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
     [TestCase("/unbanacc ghost", AccountState.GameMaster, AccountState.Normal, "/unbanacc: The account ghost is no longer banned.")]
     [TestCase("/unbanchar Casper", AccountState.Spectator, AccountState.Normal, "/unbanchar: The account of Casper is no longer banned.")]
     [TestCase("/unbanacc Nobody", AccountState.Banned, AccountState.Banned, "There is no such account.")]
-    [TestCase("/unbanchar Nobody", AccountState.Banned, AccountState.Banned, "There is no character Nobody.")]
+    [TestCase("/unbanchar Nobody", AccountState.Banned, AccountState.Banned, "There is no such account.")]
     public async Task UnbanAsync(string message, AccountState old, AccountState state, string expected)
     {
         this.Add<UnBanAccChatCommandPlugIn>();

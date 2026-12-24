@@ -99,7 +99,7 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         Assert.That(this.Admin.Inventory.Items.Last().HasSkill, Is.False);
     }
 
-    /// <summary>The rules are asked first and told afterwards. Without room there is no item.</summary>
+    /// <summary>The rules are asked first and told afterwards. Without room there is no item, and they aren't asked.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ItemRulesAsync()
@@ -114,8 +114,8 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
             await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false);
         }
 
-        Assert.That(await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false), Is.EqualTo("BlueNormal: Your inventory is full."));
-        Assert.That((this.Admin.Inventory!.Items.Count(), rules.Log.Count(x => x == "create Lost"), rules.Log.Count(x => x == "created Lost")), Is.EqualTo((64, 66, 64)));
+        Assert.That(await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false), Is.EqualTo("BlueNormal: /item: the bag has no room for this item, so nothing was made. Free space first."));
+        Assert.That((this.Admin.Inventory!.Items.Count(), rules.Log.Count(x => x == "create Lost"), rules.Log.Count(x => x == "created Lost")), Is.EqualTo((64, 65, 64)));
         Assert.That(this.World.FirstMap.GetObjects().OfType<DroppedItem>(), Is.Empty);
     }
 

@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
-using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -30,6 +29,5 @@ public class UnBanCharChatCommandPlugIn : ChatCommandPlugInBase<UnBanCharChatCom
         => StoredAccounts.UnbanAsync(
             player,
             x => x.GetAccountByCharacterNameAsync(arguments.CharacterName),
-            () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CharacterNotFound, arguments.CharacterName),
             () => Show(player, () => PlayerMessage.UnbanAccountOfCharacterResult, this.Key, arguments.CharacterName));
 }

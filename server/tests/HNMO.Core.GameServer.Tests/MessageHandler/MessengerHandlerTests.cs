@@ -105,8 +105,9 @@ internal class MessengerHandlerTests : HandlerTestBase
         await this.SendAsync("C1 C8 00 01").ConfigureAwait(false);
         await this.SendAsync("C1 C8 00 0200").ConfigureAwait(false);
         Assert.That(this.Character.Letters, Has.Count.EqualTo(2));
-        await this.SendAsync("C1 C8 01 0100").ConfigureAwait(false);
+        await this.SendAsync("C1 C8 07 0100").ConfigureAwait(false);
         this.ExpectProblem();
+        Assert.That(this.World.Logger.Messages, Has.Some.Contains("unknown way 7"));
         Assert.That(await this.SendAsync("C1 C8 00 0100").ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 06 C8 01 01 00") }));
         Assert.That(this.Character.Letters.Select(x => x.Subject), Is.EqualTo(new[] { "First" }));
     }

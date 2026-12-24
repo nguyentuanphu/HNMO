@@ -29,8 +29,19 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, ItemChatCommandArgs arguments)
     {
-        if (GameMasterItems.Create(player, arguments) is not { } item
-            || !await player.GameContext.ChatRules.MayCreateItemAsync(player, item, arguments.Reason).ConfigureAwait(false))
+        if (GameMasterItems.Create(player, arguments) is not { } item)
+        {
+            return;
+        }
+
+        // An item without room must not count for the limits of the rules.
+        if (player.Inventory?.CheckInvSpace(item) is null)
+        {
+            this.ShowNoRoom(player);
+            return;
+        }
+
+        if (!await player.GameContext.ChatRules.MayCreateItemAsync(player, item, arguments.Reason).ConfigureAwait(false))
         {
             return;
         }
@@ -39,7 +50,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
         {
             if (await TryKeepAsync(player, item).ConfigureAwait(false) is not { } stored)
             {
-                player.ShowMessage(() => PlayerMessage.InventoryFull);
+                this.ShowNoRoom(player);
                 return;
             }
 
@@ -67,4 +78,9 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
         return null;
     }
+
+    private void ShowNoRoom(Player player)
+        => player.ShowMessage(() => player.GetText(
+            $"{this.Key}: the bag has no room for this item, so nothing was made. Free space first.",
+            $"{this.Key}: hành trang không còn chỗ cho vật phẩm này nên chưa tạo gì cả. Hãy dọn chỗ trước."));
 }

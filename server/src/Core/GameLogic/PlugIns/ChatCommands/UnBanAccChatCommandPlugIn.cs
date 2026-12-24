@@ -29,6 +29,5 @@ public class UnBanAccChatCommandPlugIn : ChatCommandPlugInBase<UnBanAccChatComma
         => StoredAccounts.UnbanAsync(
             player,
             x => x.GetAccountByLoginNameAsync(arguments.AccountName),
-            () => PlayerMessage.AccountNotFound,
             () => Show(player, () => PlayerMessage.UnbanAccountResult, this.Key, arguments.AccountName));
 }
