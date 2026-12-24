@@ -106,6 +106,12 @@ public partial class EscrowContracts : ComponentBase
         _ => status,
     };
 
+    private static string PayoutStatusText(string status) => status switch
+    {
+        EscrowHostVndEngine.PaidOnHoldStatus => L("Paid, waiting for the hold to end", "Đã trả tiền, đang chờ gỡ giữ"),
+        _ => status,
+    };
+
     private static string MoneyErrorText(string code) => code switch
     {
         "BankReferenceRequired" => L("Enter the bank reference of your transfer first.", "Hãy nhập mã giao dịch ngân hàng trước."),
@@ -215,7 +221,7 @@ public partial class EscrowContracts : ComponentBase
             this._hostContracts = engine.Store.Read(d => d.Contracts
                 .Where(x => x.HostVnd is { } host
                     && (x.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.Disputed
-                        || host.PayoutStatus is "Queued" or "RefundOwed"
+                        || host.PayoutStatus is "Queued" or "RefundOwed" or EscrowHostVndEngine.PaidOnHoldStatus
                         || (host.PayoutStatus != "None" && newest.Contains(x.ContractId))))
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToList());

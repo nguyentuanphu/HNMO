@@ -657,7 +657,7 @@ else if (this._configuration is { } c)
                                     <td class="small">@h.SellerLogin: @hv.SellerBankName (@hv.SellerBankBin)<br /><code>@hv.SellerBankAccountNumber</code> — @hv.SellerBankAccountName</td>
                                     <td class="text-end fw-semibold">@hv.NetSellerPayoutVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
                                     <td class="text-end">@hv.HostFeeVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td class="small"><span class="badge bg-secondary">@hv.PayoutStatus</span><div>@hv.PayoutDueAtSydney</div></td>
+                                    <td class="small"><span class="badge bg-secondary">@PayoutStatusText(hv.PayoutStatus)</span><div>@hv.PayoutDueAtSydney</div></td>
                                     <td class="d-flex flex-wrap gap-1">
                                         @if (h.Status == EscrowContractStatus.ReservedForPayment)
                                         {
