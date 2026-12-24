@@ -86,6 +86,10 @@ public partial class Player
     /// <summary>Lets the player pay for an Electric Spike of a party member nearby.</summary>
     internal void ShareElectricSpike() => this._loaded?.Fight.ShareElectricSpike();
 
+    /// <summary>Takes away half of a value, for example of the mana.</summary>
+    /// <param name="attribute">The value.</param>
+    internal void Halve(AttributeDefinition attribute) => this._loaded?.Fight.Halve(attribute);
+
     /// <summary>Lets the effect of a skill work on somebody, without an attack.</summary>
     /// <param name="target">The target.</param>
     /// <param name="skill">The skill.</param>

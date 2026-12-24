@@ -4,46 +4,33 @@
 
 namespace HNMO.GameLogic.Crywolf;
 
-using HNMO.DataModel.Configuration;
-using HNMO.GameLogic.NPC;
+using HNMO.Pathfinding;
 
-/// <summary>A group of the army. As long as its leader lives, its soldiers come back.</summary>
-internal sealed class CrywolfMonsterGroup
+/// <summary>A group of the army with a leader and its followers.</summary>
+public class CrywolfMonsterGroup
 {
-    private readonly List<(MonsterSpawnArea Area, Monster Monster)> _soldiers = [];
-    private readonly List<Monster> _leaders = [];
+    /// <summary>Gets or sets the number of the wave with which the group comes.</summary>
+    public byte WaveNumber { get; set; }
 
-    /// <summary>Gets who can bring soldiers back.</summary>
-    public Monster? Leader => this._leaders.FirstOrDefault(x => x.IsAlive);
+    /// <summary>Gets or sets the column to which the leader goes at first.</summary>
+    public byte AdvanceX { get; set; }
 
-    /// <summary>Gets the place from which a dead soldier came, and forgets this soldier.</summary>
-    /// <returns>The place; <c>null</c> if all are alive.</returns>
-    public MonsterSpawnArea? TakeDeadSoldier()
+    /// <summary>Gets or sets the row to which the leader goes at first.</summary>
+    public byte AdvanceY { get; set; }
+
+    /// <summary>Gets or sets the column to which the leader goes for the attack on the statue.</summary>
+    public byte AttackX { get; set; }
+
+    /// <summary>Gets or sets the row to which the leader goes for the attack on the statue.</summary>
+    public byte AttackY { get; set; }
+
+    /// <summary>Gets the place to which the leader goes.</summary>
+    /// <param name="stage">What the army does.</param>
+    /// <returns>The place; <c>null</c> as long as the army waits.</returns>
+    public Point? GetGoal(CrywolfArmyStage stage) => stage switch
     {
-        var index = this._soldiers.FindIndex(x => !x.Monster.IsAlive);
-        if (index < 0)
-        {
-            return null;
-        }
-
-        var area = this._soldiers[index].Area;
-        this._soldiers.RemoveAt(index);
-        return area;
-    }
-
-    /// <summary>Adds a monster.</summary>
-    /// <param name="role">What it is.</param>
-    /// <param name="area">Where it comes from.</param>
-    /// <param name="monster">The monster.</param>
-    public void Add(CrywolfMonsterRole role, MonsterSpawnArea area, Monster monster)
-    {
-        if (role == CrywolfMonsterRole.Leader)
-        {
-            this._leaders.Add(monster);
-        }
-        else
-        {
-            this._soldiers.Add((area, monster));
-        }
-    }
+        CrywolfArmyStage.Advance => new(this.AdvanceX, this.AdvanceY),
+        CrywolfArmyStage.AttackGoal => new(this.AttackX, this.AttackY),
+        _ => null,
+    };
 }

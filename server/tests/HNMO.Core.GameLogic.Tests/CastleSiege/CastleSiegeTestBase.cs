@@ -286,21 +286,4 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
         answers["GetGuildAsync"] = x => this._guilds.GetValueOrDefault((uint)x[0]!);
         answers["GetGuildListAsync"] = x => ImmutableList.CreateRange(this._guilds[(uint)x[0]!].Members.Select((member, i) => new GuildListEntry { PlayerName = $"M{i}", PlayerPosition = member.Status }));
     }
-
-    private sealed class ServerGame(PlayerWorld world, byte id, RealmKind realm) : GameContext(world.Configuration, world.PersistenceContextProvider, world.PlugInManager, world, realm, world.Clock), IGameServerContext
-    {
-        public byte Id => id;
-
-        public IGuildServer GuildServer => world.GuildServer;
-
-        public ILoginServer LoginServer => ((IGameServerContext)world).LoginServer;
-
-        public IFriendServer FriendServer => ((IGameServerContext)world).FriendServer;
-
-        public IEventPublisher EventPublisher => world.EventPublisher;
-
-        public GameServerConfiguration ServerConfiguration => ((IGameServerContext)world).ServerConfiguration;
-
-        public bool AreGuildsRival(uint guildId, uint otherGuildId) => false;
-    }
 }

@@ -12,4 +12,7 @@ public enum CrywolfMonsterRole
 
     /// <summary>It leads a group.</summary>
     Leader,
+
+    /// <summary>It never walks, and shoots at a place of the fortress. Its leader can bring it back, too.</summary>
+    Ballista,
 }

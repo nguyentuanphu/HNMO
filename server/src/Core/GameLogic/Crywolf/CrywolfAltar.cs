@@ -10,7 +10,6 @@ using HNMO.GameLogic.NPC;
 /// <summary>An altar, which an elf can protect.</summary>
 /// <param name="index">Its index, beginning with 0.</param>
 /// <param name="settings">The settings.</param>
-/// <remarks>Unconfirmed: the altar needs some time after the end of each contract, also of one which failed.</remarks>
 internal sealed class CrywolfAltar(int index, CrywolfEventDefinition settings)
 {
     private DateTime _validAt;
@@ -34,29 +33,36 @@ internal sealed class CrywolfAltar(int index, CrywolfEventDefinition settings)
     /// <summary>Gets the object on the map.</summary>
     public NonPlayerCharacter? Npc { get; private set; }
 
+    /// <summary>Gets a value indicating whether an elf could begin a contract, apart from the time which the altar needs.</summary>
+    public bool IsFree => this.State == CrywolfAltarState.None && this.ContractCount < settings.ContractsPerAltar;
+
+    /// <summary>Gets the effect which it has.</summary>
+    public CrywolfEffect Effect => this.State switch
+    {
+        CrywolfAltarState.Contracted => CrywolfEffect.AltarContracted,
+        CrywolfAltarState.ContractAttempt => CrywolfEffect.AltarAttempt,
+        CrywolfAltarState.Disabled => CrywolfEffect.AltarDisabled,
+        _ => CrywolfEffect.AltarEnabled,
+    };
+
     /// <summary>Gets the state as the client knows it, together with the number of contracts which are left.</summary>
     public byte ClientState => (byte)(((byte)this.State << 4) | (Math.Max(0, settings.ContractsPerAltar - this.ContractCount) & 0x0F));
 
-    /// <summary>Begins a contract, if that's possible.</summary>
+    /// <summary>Begins a contract with a free altar, if that's possible. The elf has to stand exactly on it.</summary>
     /// <param name="player">The player.</param>
     /// <param name="npc">The altar on the map.</param>
     /// <param name="now">The present time.</param>
     /// <returns>What came of it.</returns>
     public CrywolfContractResult TryContract(Player player, NonPlayerCharacter npc, DateTime now)
     {
-        if (!this.IsInRange(player, npc))
-        {
-            return CrywolfContractResult.WrongPosition;
-        }
-
-        if (this.State != CrywolfAltarState.None || this.ContractCount >= settings.ContractsPerAltar)
-        {
-            return CrywolfContractResult.NotAvailable;
-        }
-
         if (now < this._availableAt)
         {
             return CrywolfContractResult.Cooldown;
+        }
+
+        if (!IsOnAltar(player, npc))
+        {
+            return CrywolfContractResult.WrongPosition;
         }
 
         this.ContractCount++;
@@ -74,7 +80,7 @@ internal sealed class CrywolfAltar(int index, CrywolfEventDefinition settings)
             return CrywolfContractChange.None;
         }
 
-        if (!player.IsAlive || this.Npc is not { } npc || !this.IsInRange(player, npc))
+        if (!player.IsAlive || this.Npc is not { } npc || !IsOnAltar(player, npc))
         {
             var wasValid = this.State == CrywolfAltarState.Contracted;
             this.State = this.ContractCount >= settings.ContractsPerAltar ? CrywolfAltarState.Disabled : CrywolfAltarState.None;
@@ -96,6 +102,5 @@ internal sealed class CrywolfAltar(int index, CrywolfEventDefinition settings)
     public (double Current, double Maximum) GetHealth()
         => this.Contractor?.Attributes is { } values ? (values[Stats.CurrentHealth], values[Stats.MaximumHealth]) : default;
 
-    private bool IsInRange(Player player, NonPlayerCharacter npc)
-        => player.CurrentMap == npc.CurrentMap && NpcAttack.IsInRange(npc.Position, player.Position, settings.ContractRange);
+    private static bool IsOnAltar(Player player, NonPlayerCharacter npc) => player.CurrentMap == npc.CurrentMap && player.Position == npc.Position;
 }

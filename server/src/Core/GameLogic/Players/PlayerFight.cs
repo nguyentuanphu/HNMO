@@ -430,6 +430,21 @@ internal sealed class PlayerFight : IDisposable
         this._presence.Views.Start();
     }
 
+    /// <summary>Takes away half of a value.</summary>
+    /// <param name="attribute">The value.</param>
+    public void Halve(AttributeDefinition attribute)
+    {
+        lock (this._lock)
+        {
+            if (this.IsAlive)
+            {
+                this.Change(attribute, MathF.Floor(this._attributes[attribute] / 2));
+            }
+        }
+
+        this._presence.Views.Start();
+    }
+
     /// <inheritdoc />
     public void Dispose() => this.MagicEffects.Dispose();
 

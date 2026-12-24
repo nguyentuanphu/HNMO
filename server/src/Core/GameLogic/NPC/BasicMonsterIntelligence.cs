@@ -59,7 +59,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     }
 
     /// <inheritdoc />
-    public void RegisterHit(ICombatant attacker)
+    public virtual void RegisterHit(ICombatant attacker)
     {
         if (attacker is IAttackable target && attacker != monster.SummonedBy)
         {
@@ -68,7 +68,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     }
 
     /// <inheritdoc />
-    public void Forget() => this._goal = null;
+    public virtual void Forget() => this._goal = null;
 
     /// <summary>Determines whether it attacks somebody who can be attacked and is in its view.</summary>
     /// <param name="target">The other one.</param>
@@ -90,6 +90,17 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <returns>The time until the monster acts again.</returns>
     protected ValueTask<TimeSpan> StepTowardsAsync(Point target, bool isLong = false)
         => this.StepAsync(monster.CanWalk && PathFinderPool.FindWay(monster.CurrentMap.Terrain, monster.Position, target, this.MayEnterSafezone(), isLong) is [var first, ..] ? first : null);
+
+    /// <summary>Determines whether somebody can be attacked at a distance.</summary>
+    /// <param name="target">The other one.</param>
+    /// <param name="range">The highest distance.</param>
+    /// <returns><c>true</c> if it's possible.</returns>
+    protected bool CanBeTarget(IAttackable target, int range)
+    {
+        return target is { IsAlive: true, IsTeleporting: false, IsInvisible: false, IsInSafezone: false }
+            && target.CurrentMap == monster.CurrentMap
+            && NpcAttack.IsInRange(monster.Position, target.Position, range);
+    }
 
     private bool MayEnterSafezone() => this.WalksInSafezone || monster.CurrentMap.Terrain.SafezoneMap[monster.Position.X, monster.Position.Y];
 
@@ -115,13 +126,6 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
         }
 
         return known;
-    }
-
-    private bool CanBeTarget(IAttackable target, int range)
-    {
-        return target is { IsAlive: true, IsTeleporting: false, IsInvisible: false, IsInSafezone: false }
-            && target.CurrentMap == monster.CurrentMap
-            && NpcAttack.IsInRange(monster.Position, target.Position, range);
     }
 
     private IAttackable? FindTarget(int range)

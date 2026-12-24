@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Crywolf;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameServer.RemoteView;
@@ -32,12 +33,16 @@ internal class CrywolfHandlerTests : HandlerTestBase
 
     /// <summary>The state, the chances, and that the other servers only follow. A packet which is too short does nothing.</summary>
     /// <param name="serverId">The number of the server.</param>
-    /// <param name="message">What the player is told.</param>
     /// <returns>The task.</returns>
-    [TestCase(0, "There is no battle for Crywolf now.")]
-    [TestCase(1, "The battle for Crywolf takes place on another server.")]
-    public async Task StateAsync(byte serverId, string message)
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task StateAsync(byte serverId)
     {
+        var map = (Model.GameMapDefinition)this.World.FirstMap.Definition;
+        map.MonsterSpawns.Add(new Model.MonsterSpawnArea
+        {
+            Id = Guid.NewGuid(), GameMap = map, MonsterDefinition = new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 205, ObjectKind = NpcObjectKind.PassiveNpc }, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100, Quantity = 1, SpawnTrigger = SpawnTrigger.Automatic,
+        });
         using (var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CrywolfData), false, this.World.Configuration))
         {
             context.CreateNew<CrywolfData>().LastBattleEnd = this.World.Clock.UtcNow;
@@ -56,8 +61,13 @@ internal class CrywolfHandlerTests : HandlerTestBase
             Assert.That(await this.AskAsync("C1 BD 00").ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 06 BD 00 00 00") }));
             Assert.That(await this.AskAsync("C1 BD 09").ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 05 BD 09 05") }));
             Assert.That(await this.AskAsync("C1 BD 03 00", 0x0D).ConfigureAwait(false), Is.Empty);
-            var answers = await this.AskAsync("C1 BD 03 00 01", 0x0D).ConfigureAwait(false);
-            Assert.That(answers.Select(x => System.Text.Encoding.UTF8.GetString(x)), Has.One.Contains(message));
+
+            // Who isn't an altar has no answer at all.
+            Assert.That(await this.SendAsync("C1 BD 03 00 01").ConfigureAwait(false), Has.None.Matches<byte[]>(x => x[2] is 0xBD or 0x0D));
+            var altar = this.Player.CurrentMap!.GetObjects().OfType<NonPlayerCharacter>().Single(x => x.Definition.Number == 205).Id;
+            var answers = await this.SendAsync($"C1 BD 03 {altar >> 8:X2} {altar & 0xFF:X2}").ConfigureAwait(false);
+            Assert.That(answers.Where(x => x[2] == 0x0D).Select(x => System.Text.Encoding.UTF8.GetString(x)), Has.One.Contains("There is no battle for Crywolf now."));
+            Assert.That(answers.Where(x => x[2] == 0xBD).Select(Convert.ToHexString), Is.EqualTo(new[] { "C108BD030002013D" }));
         }
     }
 

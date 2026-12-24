@@ -8,47 +8,57 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
-/// <summary>Balgass. With little health it tries to escape.</summary>
+/// <summary>Balgass. With little health it sometimes runs away instead of an attack.</summary>
 /// <param name="monster">Balgass.</param>
 /// <param name="settings">The settings.</param>
 /// <param name="getStage">Gets what the army does.</param>
-/// <param name="goal">The place of the statue; <c>null</c> without one.</param>
-/// <remarks>Unconfirmed: it escapes from its target, at each action, and does nothing else then.</remarks>
-public sealed class BalgassIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage, Point? goal)
-    : CrywolfMonsterIntelligence(monster, settings, getStage, goal), INpcIntelligence
+/// <remarks>Unconfirmed: it does nothing else until it has run away, and it also runs if something is in the way before the last field.</remarks>
+public sealed class BalgassIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage)
+    : CrywolfMonsterIntelligence(monster, settings, getStage, x => GetDestination(x, settings))
 {
+    private Point? _refuge;
+
     /// <inheritdoc />
-    async ValueTask<TimeSpan> INpcIntelligence.ActAsync()
+    public override async ValueTask<TimeSpan> ActAsync()
     {
         var interval = this.Settings.BalgassActionInterval;
-        if (await this.TryEscapeAsync().ConfigureAwait(false))
+        if (this.Monster.IsWalking && this.Monster.WalkTarget == this._refuge)
         {
             return interval;
         }
 
         // A slow step has to end first.
-        var next = await this.ActAsync().ConfigureAwait(false);
-        return this.Monster.IsWalking && next > interval ? next : interval;
+        this._refuge = null;
+        var next = await base.ActAsync().ConfigureAwait(false);
+        return this.Monster.IsWalking && this._refuge is null && next > interval ? next : interval;
     }
 
-    private async ValueTask<bool> TryEscapeAsync()
+    /// <inheritdoc />
+    protected override async ValueTask AttackAsync(IAttackable target)
     {
-        if (this.Target is not { IsAlive: true } target
-            || target.CurrentMap != this.Monster.CurrentMap
+        if (this.Monster.CurrentHealth >= this.Settings.BalgassEscapeHealth
             || !this.Monster.CanWalk
-            || this.Monster.CurrentHealth >= this.Settings.BalgassEscapeHealth
-            || !this.Monster.Random.NextRandomBool(this.Settings.BalgassEscapeChance))
+            || !this.Monster.Random.NextPercent(this.Settings.BalgassEscapeChance)
+            || !await this.TryEscapeAsync(target).ConfigureAwait(false))
+        {
+            await base.AttackAsync(target).ConfigureAwait(false);
+        }
+    }
+
+    private static Point? GetDestination(Monster balgass, CrywolfEventDefinition settings)
+        => new Point(settings.BalgassGoalX, settings.BalgassGoalY) is var goal && goal != balgass.Position ? goal : null;
+
+    private async ValueTask<bool> TryEscapeAsync(IAttackable target)
+    {
+        var terrain = this.Monster.CurrentMap.Terrain;
+        var place = SkillPush.GetPosition(target.Position, this.Monster.Position, this.Settings.BalgassEscapeDistance, terrain, this.Monster.Random);
+        if (place == this.Monster.Position || PathFinderPool.FindWay(terrain, this.Monster.Position, place, true, false) is not { Count: > 0 } way)
         {
             return false;
         }
 
-        var place = SkillPush.GetPosition(target.Position, this.Monster.Position, this.Settings.BalgassEscapeDistance, this.Monster.CurrentMap.Terrain, this.Monster.Random);
-        if (place == this.Monster.Position)
-        {
-            return false;
-        }
-
-        await this.Monster.MoveAsync(place).ConfigureAwait(false);
+        this._refuge = place;
+        await this.Monster.WalkToAsync(place, way.ToArray()).ConfigureAwait(false);
         return true;
     }
 }

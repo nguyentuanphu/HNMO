@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Crywolf;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Pathfinding;
 
 /// <summary>Tests for the numbers and the times of the fight for Crywolf.</summary>
 [TestFixture]
@@ -46,19 +47,68 @@ internal class CrywolfRulesTests
         Assert.That(CrywolfEventDefinition.GetShieldPercentage([]), Is.Zero);
     }
 
-    /// <summary>SMS-24: a fight which another server didn't end counts only for some time.</summary>
+    /// <summary>SMS-24, with the time of answer 148: a fight which another server didn't end counts only for some time.</summary>
     /// <param name="elapsed">The seconds since its beginning.</param>
     /// <param name="isOccupied">Whether the fortress was lost before.</param>
     /// <param name="expected">The expected state.</param>
     [TestCase(0, true, CrywolfOccupationState.War)]
-    [TestCase(1965, true, CrywolfOccupationState.War)]
-    [TestCase(1966, true, CrywolfOccupationState.Occupied)]
-    [TestCase(1966, false, CrywolfOccupationState.Peace)]
+    [TestCase(1365, true, CrywolfOccupationState.War)]
+    [TestCase(1366, true, CrywolfOccupationState.Occupied)]
+    [TestCase(1366, false, CrywolfOccupationState.Peace)]
     public void OverdueWar(int elapsed, bool isOccupied, CrywolfOccupationState expected)
     {
-        Assert.That(this._settings.LongestWar.TotalSeconds, Is.EqualTo(1965));
+        Assert.That(this._settings.LongestWar.TotalSeconds, Is.EqualTo(1365));
         var data = new CrywolfData { IsWarRunning = true, WarStart = Now.AddSeconds(-elapsed), IsOccupied = isOccupied };
         Assert.That(CrywolfContext.GetOccupation(data, Now, this._settings.LongestWar), Is.EqualTo(expected));
+    }
+
+    /// <summary>The way points: near goals are reached directly, others over the point nearest to the goal, if it's an advantage.</summary>
+    /// <param name="x">The column of the monster.</param>
+    /// <param name="y">The row of the monster.</param>
+    /// <param name="goalX">The column of the goal.</param>
+    /// <param name="goalY">The row of the goal.</param>
+    /// <param name="nextX">The expected column.</param>
+    /// <param name="nextY">The expected row.</param>
+    [TestCase(120, 70, 120, 60, 120, 60)]
+    [TestCase(120, 70, 120, 59, 120, 58)]
+    [TestCase(110, 77, 128, 45, 120, 63)]
+    [TestCase(120, 63, 128, 45, 120, 48)]
+    [TestCase(105, 50, 120, 50, 120, 52)]
+    [TestCase(0, 0, 50, 0, 50, 0)]
+    [TestCase(43, 61, 40, 81, 34, 76)]
+    [TestCase(20, 114, 0, 100, 22, 102)]
+    [TestCase(10, 114, 0, 104, 0, 104)]
+    [TestCase(5, 120, 5, 200, 15, 132)]
+    [TestCase(5, 118, 5, 200, 15, 132)]
+    public void WayPoints(byte x, byte y, byte goalX, byte goalY, byte nextX, byte nextY)
+        => Assert.That(CrywolfWayPoints.GetNext(new(x, y), new(goalX, goalY)), Is.EqualTo(new Point(nextX, nextY)));
+
+    /// <summary>All way points are there, each once.</summary>
+    [Test]
+    public void AllWayPoints()
+    {
+        Assert.That(CrywolfWayPoints.All, Has.Count.EqualTo(221).And.Unique);
+        Assert.That((CrywolfWayPoints.All[0], CrywolfWayPoints.All[100], CrywolfWayPoints.All[220]), Is.EqualTo((new Point(43, 61), new Point(99, 199), new Point(124, 117))));
+    }
+
+    /// <summary>The settings which Main has given for the army.</summary>
+    [Test]
+    public void Army()
+    {
+        Assert.That(this._settings.MonsterGroups.Select(x => (int)x.WaveNumber), Is.EqualTo(new[] { 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13 }));
+        Assert.That(this._settings.IsArmyWave(5), Is.False);
+        Assert.That(this._settings.MonsterGroups[9].GetGoal(CrywolfArmyStage.Wait), Is.Null);
+        Assert.That(this._settings.MonsterGroups[9].GetGoal(CrywolfArmyStage.Advance), Is.EqualTo(new Point(134, 19)));
+        Assert.That(this._settings.MonsterGroups[9].GetGoal(CrywolfArmyStage.AttackGoal), Is.EqualTo(new Point(117, 37)));
+        Assert.That(this._settings.Ballistas.Select(x => (x.X, x.Y, x.TargetX, x.TargetY)), Is.EqualTo(new (byte, byte, byte, byte)[]
+        {
+            (122, 90, 121, 52), (116, 90, 120, 35), (62, 37, 101, 31), (62, 31, 117, 31), (183, 36, 141, 32), (183, 30, 125, 31),
+        }));
+        Assert.That(this._settings.MonsterSkills.Select(x => (x.MonsterNumber, x.SkillNumber, x.Radius)), Is.EqualTo(new (short, short, int)[]
+        {
+            (349, 12, 6), (349, 13, 6), (340, 8, 0), (344, 9, 0), (345, 10, 0), (341, 11, 6),
+        }));
+        Assert.That((this._settings.SkillChance, this._settings.PollInterval), Is.EqualTo((75, TimeSpan.FromSeconds(5))));
     }
 
     /// <summary>Without a fight only the last result counts.</summary>

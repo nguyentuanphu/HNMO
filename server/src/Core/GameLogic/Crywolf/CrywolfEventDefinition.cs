@@ -49,7 +49,7 @@ public class CrywolfEventDefinition
     public TimeSpan BalgassAppearanceDelay { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Gets or sets how often the other servers look how it stands.</summary>
-    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>Gets or sets the numbers of the altars, in the order of the client.</summary>
     public IList<short> AltarNumbers { get; set; } = [];
@@ -58,7 +58,7 @@ public class CrywolfEventDefinition
     public short StatueNumber { get; set; } = 204;
 
     /// <summary>Gets or sets the numbers of the only other characters who stay when the others hide.</summary>
-    public IList<short> FortressNpcNumbers { get; set; } = [];
+    public IList<short> AlwaysVisibleNpcNumbers { get; set; } = [];
 
     /// <summary>Gets or sets the number of the leader of the attack.</summary>
     public short BalgassNumber { get; set; } = 349;
@@ -66,23 +66,35 @@ public class CrywolfEventDefinition
     /// <summary>Gets or sets the number of those who lead a group.</summary>
     public short DarkElfNumber { get; set; } = 340;
 
-    /// <summary>Gets or sets the numbers of the waves with the army.</summary>
-    public IList<byte> ArmyWaveNumbers { get; set; } = [];
+    /// <summary>Gets or sets the groups of the army.</summary>
+    public IList<CrywolfMonsterGroup> MonsterGroups { get; set; } = [];
 
     /// <summary>Gets or sets the number of the wave with Balgass.</summary>
     public byte BalgassWaveNumber { get; set; } = 5;
 
-    /// <summary>Gets or sets how far away from the statue the army stops until it attacks it.</summary>
-    public int AdvanceDistance { get; set; } = 10;
+    /// <summary>Gets or sets the column to which Balgass goes.</summary>
+    public byte BalgassGoalX { get; set; } = 121;
+
+    /// <summary>Gets or sets the row to which Balgass goes.</summary>
+    public byte BalgassGoalY { get; set; } = 36;
+
+    /// <summary>Gets or sets how far away from its leader a soldier stands still.</summary>
+    public int FollowLeaderDistance { get; set; } = 6;
 
     /// <summary>Gets or sets the time after which each leader brings back one soldier.</summary>
-    public TimeSpan ReviveInterval { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan MemberReviveInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>Gets or sets the number of the skill with which a leader does that.</summary>
     public short ReviveSkillNumber { get; set; } = 6;
 
-    /// <summary>Gets or sets how far away from the leader a soldier comes back.</summary>
-    public byte ReviveDistance { get; set; } = 2;
+    /// <summary>Gets or sets the chance that a monster uses one of its skills for an attack, in percent.</summary>
+    public int SkillChance { get; set; } = 75;
+
+    /// <summary>Gets or sets how far a skill pushes a player.</summary>
+    public int PushDistance { get; set; } = 3;
+
+    /// <summary>Gets or sets how long a skill stuns a player.</summary>
+    public TimeSpan StunDuration { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>Gets or sets the skills of the monsters.</summary>
     public IList<CrywolfMonsterSkill> MonsterSkills { get; set; } = [];
@@ -90,17 +102,14 @@ public class CrywolfEventDefinition
     /// <summary>Gets or sets the ballistas.</summary>
     public IList<CrywolfBallista> Ballistas { get; set; } = [];
 
-    /// <summary>Gets or sets the time between two shots of a ballista.</summary>
-    public TimeSpan BallistaInterval { get; set; } = TimeSpan.FromSeconds(5);
-
     /// <summary>Gets or sets how far a shot misses its target at most, in each direction.</summary>
     public int BallistaTargetSpread { get; set; } = 4;
 
     /// <summary>Gets or sets how far away from the hit players see a shot.</summary>
-    public int BallistaViewRange { get; set; } = 10;
+    public int BallistaEffectRadius { get; set; } = 10;
 
     /// <summary>Gets or sets how far away from the hit players are hurt.</summary>
-    public int BallistaHitRange { get; set; } = 6;
+    public int BallistaHitRadius { get; set; } = 6;
 
     /// <summary>Gets or sets the time between two actions of Balgass.</summary>
     public TimeSpan BalgassActionInterval { get; set; } = TimeSpan.FromSeconds(1);
@@ -128,9 +137,6 @@ public class CrywolfEventDefinition
 
     /// <summary>Gets or sets the time after the end of a contract until the next one.</summary>
     public TimeSpan AltarCooldown { get; set; } = TimeSpan.FromSeconds(10);
-
-    /// <summary>Gets or sets how far away from its altar an elf can stand.</summary>
-    public int ContractRange { get; set; } = 1;
 
     /// <summary>Gets or sets what the monsters are worth.</summary>
     public IList<CrywolfMonsterScore> MonsterScores { get; set; } = [];
@@ -160,7 +166,7 @@ public class CrywolfEventDefinition
     public int BenefitMonsterHealthPercentage { get; set; } = 90;
 
     /// <summary>Gets or sets what a victory adds to the chance to make the ticket for an event, in percent.</summary>
-    public byte BenefitChaosRate { get; set; } = 5;
+    public byte ChaosRateBenefit { get; set; } = 5;
 
     /// <summary>Gets or sets a value indicating whether a defeat has disadvantages.</summary>
     public bool IsPenaltyActive { get; set; }
@@ -175,8 +181,8 @@ public class CrywolfEventDefinition
     public int PenaltyExperiencePercentage { get; set; } = 100;
 
     /// <summary>Gets the time after which a fight which another server has begun must be over.</summary>
-    /// <remarks>The specification gives 1965 seconds, which is only the sum if the first announcement counts, too.</remarks>
-    public TimeSpan LongestWar => this.Notify1Duration + this.Notify2Duration + this.ReadyDuration + this.BattleDuration + this.EndDuration;
+    /// <remarks>The first announcement doesn't count, because the war only begins after it.</remarks>
+    public TimeSpan LongestWar => this.Notify2Duration + this.ReadyDuration + this.BattleDuration + this.EndDuration;
 
     /// <summary>Makes the settings which the specification gives.</summary>
     /// <returns>The settings.</returns>
@@ -185,8 +191,40 @@ public class CrywolfEventDefinition
         Days = [DayOfWeek.Wednesday, DayOfWeek.Saturday],
         Timetable = [new(20, 30)],
         AltarNumbers = [205, 206, 207, 208, 209],
-        FortressNpcNumbers = [406, 407],
-        ArmyWaveNumbers = [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13],
+        AlwaysVisibleNpcNumbers = [406, 407],
+        MonsterGroups =
+        [
+            new() { WaveNumber = 1, AdvanceX = 128, AdvanceY = 45, AttackX = 126, AttackY = 35 },
+            new() { WaveNumber = 2, AdvanceX = 109, AdvanceY = 42, AttackX = 125, AttackY = 27 },
+            new() { WaveNumber = 3, AdvanceX = 123, AdvanceY = 84, AttackX = 121, AttackY = 19 },
+            new() { WaveNumber = 4, AdvanceX = 119, AdvanceY = 87, AttackX = 119, AttackY = 87 },
+            new() { WaveNumber = 6, AdvanceX = 105, AdvanceY = 32, AttackX = 120, AttackY = 38 },
+            new() { WaveNumber = 7, AdvanceX = 89, AdvanceY = 32, AttackX = 115, AttackY = 32 },
+            new() { WaveNumber = 8, AdvanceX = 83, AdvanceY = 29, AttackX = 109, AttackY = 40 },
+            new() { WaveNumber = 9, AdvanceX = 65, AdvanceY = 34, AttackX = 65, AttackY = 34 },
+            new() { WaveNumber = 10, AdvanceX = 136, AdvanceY = 38, AttackX = 117, AttackY = 27 },
+            new() { WaveNumber = 11, AdvanceX = 134, AdvanceY = 19, AttackX = 117, AttackY = 37 },
+            new() { WaveNumber = 12, AdvanceX = 177, AdvanceY = 37, AttackX = 131, AttackY = 31 },
+            new() { WaveNumber = 13, AdvanceX = 179, AdvanceY = 33, AttackX = 179, AttackY = 33 },
+        ],
+        Ballistas =
+        [
+            new() { X = 122, Y = 90, TargetX = 121, TargetY = 52 },
+            new() { X = 116, Y = 90, TargetX = 120, TargetY = 35 },
+            new() { X = 62, Y = 37, TargetX = 101, TargetY = 31 },
+            new() { X = 62, Y = 31, TargetX = 117, TargetY = 31 },
+            new() { X = 183, Y = 36, TargetX = 141, TargetY = 32 },
+            new() { X = 183, Y = 30, TargetX = 125, TargetY = 31 },
+        ],
+        MonsterSkills =
+        [
+            new() { MonsterNumber = 349, SkillNumber = 12, Radius = 6, PushChance = 50, StunChance = 50, RemoveDefenseChance = 50 },
+            new() { MonsterNumber = 349, SkillNumber = 13, Radius = 6, PushChance = 50, StunChance = 75 },
+            new() { MonsterNumber = 340, SkillNumber = 8, StunChance = 50 },
+            new() { MonsterNumber = 344, SkillNumber = 9, RemoveDefenseChance = 50 },
+            new() { MonsterNumber = 345, SkillNumber = 10, HalveManaChance = 50, HalveAbilityChance = 50 },
+            new() { MonsterNumber = 341, SkillNumber = 11, Radius = 6, PushChance = 50 },
+        ],
         ContractCharacterClassNumbers = [8, 10, 11],
         MonsterScores =
         [
@@ -215,6 +253,11 @@ public class CrywolfEventDefinition
     /// <returns>The strength in percent.</returns>
     public static int GetShieldPercentage(IReadOnlyCollection<(double Current, double Maximum)> health)
         => health.Sum(x => x.Maximum) is > 0 and var maximum ? (int)Math.Clamp(Math.Floor(100 * health.Sum(x => x.Current) / maximum), 0, 100) : 0;
+
+    /// <summary>Determines whether a group of the army comes with a wave.</summary>
+    /// <param name="waveNumber">The number of the wave.</param>
+    /// <returns><c>true</c> if one does.</returns>
+    public bool IsArmyWave(byte waveNumber) => this.MonsterGroups.Any(x => x.WaveNumber == waveNumber);
 
     /// <summary>Gets the rank for some points.</summary>
     /// <param name="score">The points.</param>

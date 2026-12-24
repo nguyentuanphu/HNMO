@@ -292,6 +292,16 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
     }
 
+    /// <summary>Takes away the health above the maximum, for example after that has changed.</summary>
+    internal void LimitHealth()
+    {
+        var maximum = this.MaximumHealth;
+        lock (this._lock)
+        {
+            this._health = Math.Min(this._health, maximum);
+        }
+    }
+
     /// <summary>Takes a step, unless it's dead or something else has moved it in between.</summary>
     /// <param name="step">The step.</param>
     /// <returns><c>true</c> if it took the step.</returns>

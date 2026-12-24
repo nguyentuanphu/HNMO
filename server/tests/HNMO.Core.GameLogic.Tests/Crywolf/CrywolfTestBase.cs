@@ -29,7 +29,7 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
     /// <summary>The number of a dark elf.</summary>
     protected const short DarkElf = 340;
 
-    /// <summary>The number of a merchant, who hides from the fight.</summary>
+    /// <summary>The number of a merchant, who is hidden during the fight.</summary>
     protected const short Merchant = 250;
 
     /// <summary>The column of the first altar. The others follow every ten fields.</summary>
@@ -56,9 +56,19 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
     {
         this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
         this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, ModelBuilder.Stored(Stats.DamageReceiveDecrement)) { Id = Guid.NewGuid() });
+        this.World.HasStoredStates = false;
         this.World.Class.Number = 10;
         this.EventMap.Number = 34;
         this.World.Configuration.Maps.Add(this.EventMap);
+        for (short i = 0; i < 3; i++)
+        {
+            // The first field tells which one it is.
+            var data = new byte[3 + (256 * 256)];
+            data[3] = i == 0 ? (byte)0 : i == 1 ? (byte)4 : (byte)8;
+            this.EventMap.TerrainVariants.Add(new Model.GameMapTerrainVariant { Id = Guid.NewGuid(), Number = i, TerrainData = data });
+        }
+
+        this.World.Configuration.MagicEffects.Add(new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 61, SubType = 61, StopByDeath = true });
         this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 });
         this.Spawn(Wolf, SpawnTrigger.Automatic, 0, 2);
         this.AddNpc(Merchant, 200);
@@ -80,6 +90,9 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
 
     /// <summary>Gets the numbers of everybody who lives in the fortress, except for the players, without the altars and the statue.</summary>
     protected int[] GetInhabitants() => [.. this.Fortress.GetObjects().OfType<NonPlayerCharacter>().Select(x => (int)x.Definition.Number).Where(x => x is not (>= 204 and <= 209)).Order()];
+
+    /// <summary>Gets the terrain which is loaded: 0 for peace, 4 for an occupied fortress, 8 for a war.</summary>
+    protected byte GetTerrain() => this.Fortress.Terrain.AttributeMap[0, 0];
 
     /// <summary>Gets something in the fortress.</summary>
     /// <param name="number">The number.</param>
@@ -181,9 +194,10 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
         return result;
     }
 
-    private CrywolfEventDefinition CreateSettings() => (CrywolfEventDefinition)new CrywolfPlugIn().CreateDefaultConfig();
-
-    private void AddNpc(short number, byte column)
+    /// <summary>Lets a character stand in the row of the altars.</summary>
+    /// <param name="number">The number.</param>
+    /// <param name="column">The column.</param>
+    protected void AddNpc(short number, byte column)
     {
         var definition = Npc(number);
         definition.ObjectKind = NpcObjectKind.PassiveNpc;
@@ -192,4 +206,6 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
             Id = Guid.NewGuid(), GameMap = this.EventMap, MonsterDefinition = definition, X1 = column, X2 = column, Y1 = AltarRow, Y2 = AltarRow, Quantity = 1, SpawnTrigger = SpawnTrigger.Automatic,
         });
     }
+
+    private CrywolfEventDefinition CreateSettings() => (CrywolfEventDefinition)new CrywolfPlugIn().CreateDefaultConfig();
 }

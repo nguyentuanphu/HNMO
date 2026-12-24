@@ -43,5 +43,5 @@ internal sealed partial class PlayerViews : ICrywolfEventViewPlugIn
     public ValueTask ShowMonsterSkillAsync(IAttacker monster, IIdentifiable target, short skillNumber) => this.Write($"crywolf skill {skillNumber}");
 
     /// <inheritdoc />
-    public ValueTask ShowEffectAsync(NonPlayerCharacter npc, CrywolfEffect effect, bool isActive) => this.Write($"crywolf effect {effect} {isActive}");
+    public ValueTask ShowEffectAsync(NonPlayerCharacter npc, CrywolfEffect effect, bool isActive) => this.Write($"crywolf effect {npc.Definition.Number} {effect} {isActive}");
 }

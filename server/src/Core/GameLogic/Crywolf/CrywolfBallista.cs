@@ -4,8 +4,7 @@
 
 namespace HNMO.GameLogic.Crywolf;
 
-/// <summary>A ballista which shoots into the fortress.</summary>
-/// <remarks>Unconfirmed: the names. Without the real places there is none by default.</remarks>
+/// <summary>A place from which a monster shoots into the fortress.</summary>
 public class CrywolfBallista
 {
     /// <summary>Gets or sets the column where it stands.</summary>

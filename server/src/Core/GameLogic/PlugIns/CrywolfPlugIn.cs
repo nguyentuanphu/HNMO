@@ -15,10 +15,9 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 /// <summary>Lets the fight for Crywolf take place, and its result count everywhere. The classic realm doesn't have it.</summary>
-/// <remarks>Unconfirmed: a living monster keeps its health when the fortress changes; its highest health changes at once.</remarks>
 [Guid("3E8B5C27-9D41-4A6F-B2C8-7F1D6E0A9B34")]
 [PlugIn]
-public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IMonsterItemDropPlugIn, IExperienceCalculationPlugIn,
+public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerTalkToNpcPlugIn, IMonsterItemDropPlugIn, IExperienceCalculationPlugIn,
     ISupportCustomConfiguration<CrywolfEventDefinition>, ISupportDefaultCustomConfiguration
 {
     // Another instance of the same plug-in, for example after a change of its settings, goes on with the same event.
@@ -39,7 +38,7 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
     /// <param name="gameContext">The running game.</param>
     /// <returns>The addition in percent.</returns>
     public static byte GetChaosRateBenefit(IGameContext gameContext)
-        => Worlds.TryGetValue(gameContext, out var world) && world.Context.IsBenefitActive ? world.Settings.BenefitChaosRate : (byte)0;
+        => Worlds.TryGetValue(gameContext, out var world) && world.Context.IsBenefitActive ? world.Settings.ChaosRateBenefit : (byte)0;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => CrywolfEventDefinition.CreateDefault();
@@ -48,7 +47,7 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
     public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone) => this.Settings.GetNextStartUtc(utcNow, serverTimeZone);
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: during the event it goes to the next state.</remarks>
+    /// <remarks>During the event it goes to the next state, during the fight first to the coming of Balgass.</remarks>
     public void ForceStart() => Interlocked.Increment(ref this._forcedStarts);
 
     /// <inheritdoc />
@@ -94,13 +93,24 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
 
         if (map.Definition.Number == world.Settings.MapNumber)
         {
-            await world.Context.HideAsync(map, npc).ConfigureAwait(false);
+            await world.Context.RemoveCommonMonsterAsync(map, npc).ConfigureAwait(false);
         }
 
         if (npc is Monster monster && world.CurrentHealthFactor != 1)
         {
             world.Adjust(monster);
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
+    {
+        if (GetContext(player.GameContext)?.IsHidden(npc) is true)
+        {
+            eventArgs.HasBeenHandled = true;
+        }
+
+        return default;
     }
 
     /// <inheritdoc />
@@ -145,11 +155,22 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
         /// <summary>Gets the factor for the health which they should have.</summary>
         public float CurrentHealthFactor => context.IsBenefitActive ? settings.BenefitMonsterHealthPercentage / 100f : 1;
 
-        public void Adjust(Monster monster) => this._factors.GetValue(monster, x =>
+        /// <summary>Changes the highest health. A living monster with more is set down to it; one with less keeps what it has.</summary>
+        /// <param name="monster">The monster. One which a player has summoned, or whose place has a fixed health, isn't changed.</param>
+        public void Adjust(Monster monster)
         {
-            var element = new SimpleElement(1, AggregateType.Multiplicate);
-            x.Attributes.AddElement(element, Stats.MaximumHealth);
-            return element;
-        }).Value = this.CurrentHealthFactor;
+            if (monster.SummonedBy is not null || monster.SpawnArea.MaximumHealthOverride is not null)
+            {
+                return;
+            }
+
+            this._factors.GetValue(monster, x =>
+            {
+                var element = new SimpleElement(1, AggregateType.Multiplicate);
+                x.Attributes.AddElement(element, Stats.MaximumHealth);
+                return element;
+            }).Value = this.CurrentHealthFactor;
+            monster.LimitHealth();
+        }
     }
 }

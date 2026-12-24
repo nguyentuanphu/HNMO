@@ -10,11 +10,8 @@ public enum CrywolfContractResult
     /// <summary>It has begun.</summary>
     Success,
 
-    /// <summary>There is no fight.</summary>
+    /// <summary>There is no fight, at least not on this server.</summary>
     NotActive,
-
-    /// <summary>The fight is on another server.</summary>
-    OtherServer,
 
     /// <summary>There is no such altar.</summary>
     UnknownAltar,
@@ -28,10 +25,10 @@ public enum CrywolfContractResult
     /// <summary>The player sits on a mount.</summary>
     Mounted,
 
-    /// <summary>The player is too far away.</summary>
+    /// <summary>The player doesn't stand on the altar.</summary>
     WrongPosition,
 
-    /// <summary>The altar has a contract or none left, or the player has another altar.</summary>
+    /// <summary>The altar has a contract or none left.</summary>
     NotAvailable,
 
     /// <summary>The altar needs some time.</summary>

@@ -8,39 +8,44 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.World;
-using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
 
 /// <summary>The army of Balgass in one fight.</summary>
 /// <param name="gameContext">The running game.</param>
 /// <param name="settings">The settings.</param>
 /// <param name="map">The fortress.</param>
 /// <param name="fight">The fight.</param>
-/// <remarks>
-/// Unconfirmed: a soldier comes back next to its leader. Missing: how much damage a ballista does which isn't a monster itself; it's
-/// only shown then.
-/// </remarks>
+/// <remarks>Unconfirmed: the first soldiers come back one interval after the beginning of the fight.</remarks>
 internal sealed class CrywolfArmy(GameContext gameContext, CrywolfEventDefinition settings, GameMap map, IEventStateProvider fight)
 {
-    private readonly Dictionary<byte, CrywolfMonsterGroup> _groups = [];
-    private DateTime _nextRevival;
-    private DateTime _nextShot;
+    /// <summary>The number of the effect with which its skills stun players.</summary>
+    public const short StunEffect = 61;
+
+    private readonly Dictionary<byte, CrywolfSquad> _squads = [];
+    private DateTime? _nextRevival;
 
     /// <summary>Gets or sets what it does.</summary>
     public CrywolfArmyStage Stage { get; set; }
 
-    private Point? Goal => map.GetObjects().OfType<NonPlayerCharacter>().FirstOrDefault(x => x.Definition.Number == settings.StatueNumber)?.Position;
-
     /// <summary>Lets all groups come.</summary>
-    /// <param name="now">The present time.</param>
     /// <returns>The task.</returns>
-    public async ValueTask GatherAsync(DateTime now)
+    public async ValueTask GatherAsync()
     {
-        this._nextRevival = now + settings.ReviveInterval;
-        foreach (var area in this.GetAreas(settings.ArmyWaveNumbers.Contains))
+        if (settings.MonsterSkills.Any(x => x.StunChance > 0) && gameContext.Configuration.MagicEffects.All(x => x.Number != StunEffect))
         {
-            for (var i = 0; i < area.Quantity; i++)
+            gameContext.LoggerFactory.CreateLogger<CrywolfArmy>().LogWarning("The army can't stun anybody without the effect {Number}.", StunEffect);
+        }
+
+        foreach (var group in settings.MonsterGroups)
+        {
+            var squad = new CrywolfSquad(group, settings.FollowLeaderDistance);
+            this._squads[group.WaveNumber] = squad;
+            foreach (var area in this.GetAreas(group.WaveNumber))
             {
-                await this.AddAsync(area.WaveNumber, area, area).ConfigureAwait(false);
+                for (var i = 0; i < area.Quantity; i++)
+                {
+                    await this.AddAsync(squad, area).ConfigureAwait(false);
+                }
             }
         }
     }
@@ -50,106 +55,58 @@ internal sealed class CrywolfArmy(GameContext gameContext, CrywolfEventDefinitio
     public async ValueTask<Monster?> CallBalgassAsync()
     {
         Monster? result = null;
-        var goal = this.Goal;
-        foreach (var area in this.GetAreas(x => x == settings.BalgassWaveNumber))
+        foreach (var area in this.GetAreas(settings.BalgassWaveNumber))
         {
-            await gameContext.MapInitializer.InitializeMonsterAsync(map, area, fight, x => new BalgassIntelligence(x, settings, () => this.Stage, goal), x => result = x).ConfigureAwait(false);
+            await gameContext.MapInitializer.InitializeMonsterAsync(map, area, fight, x => new BalgassIntelligence(x, settings, () => this.Stage), x => result = x).ConfigureAwait(false);
         }
 
         return result;
     }
 
-    /// <summary>Lets the leaders bring back soldiers, and the ballistas shoot.</summary>
+    /// <summary>Lets each leader bring back somebody of its group during the fight.</summary>
     /// <param name="now">The present time.</param>
     /// <returns>The task.</returns>
     public async ValueTask UpdateAsync(DateTime now)
     {
-        if (now >= this._nextRevival)
-        {
-            this._nextRevival = now + settings.ReviveInterval;
-            foreach (var (number, group) in this._groups)
-            {
-                if (group.Leader is { } leader && group.TakeDeadSoldier() is { } area)
-                {
-                    await this.ReviveAsync(number, leader, area).ConfigureAwait(false);
-                }
-            }
-        }
-
-        if (this.Stage != CrywolfArmyStage.Wait && now >= this._nextShot)
-        {
-            this._nextShot = now + settings.BallistaInterval;
-            foreach (var ballista in settings.Ballistas)
-            {
-                await this.ShootAsync(ballista).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private List<MonsterSpawnArea> GetAreas(Func<byte, bool> isWanted)
-        => [.. map.Definition.MonsterSpawns.Where(x => isWanted(x.WaveNumber) && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave)];
-
-    private async ValueTask<Monster?> AddAsync(byte number, MonsterSpawnArea area, MonsterSpawnArea place)
-    {
-        if (!this._groups.TryGetValue(number, out var group))
-        {
-            this._groups.Add(number, group = new());
-        }
-
-        Monster? result = null;
-        var goal = this.Goal;
-        await gameContext.MapInitializer.InitializeMonsterAsync(map, place, fight, x => new CrywolfMonsterIntelligence(x, settings, () => this.Stage, goal), x => result = x).ConfigureAwait(false);
-        if (result is not null)
-        {
-            group.Add(area.MonsterDefinition!.Number == settings.DarkElfNumber ? CrywolfMonsterRole.Leader : CrywolfMonsterRole.Soldier, area, result);
-        }
-
-        return result;
-    }
-
-    private async ValueTask ReviveAsync(byte number, Monster leader, MonsterSpawnArea area)
-    {
-        var position = map.Terrain.GetRandomCoordinate(leader.Position, settings.ReviveDistance);
-        var place = new MonsterSpawnArea
-        {
-            MonsterDefinition = area.MonsterDefinition,
-            GameMap = map.Definition,
-            X1 = position.X,
-            X2 = position.X,
-            Y1 = position.Y,
-            Y2 = position.Y,
-            Quantity = 1,
-            Direction = area.Direction,
-            MaximumHealthOverride = area.MaximumHealthOverride,
-            WaveNumber = area.WaveNumber,
-            SpawnTrigger = SpawnTrigger.ManuallyForEvent,
-        };
-        if (await this.AddAsync(number, area, place).ConfigureAwait(false) is { } soldier)
-        {
-            await map.NotifyAsync(
-                leader,
-                x => x.ShowAsync<ICrywolfEventViewPlugIn>(view => view.ShowMonsterSkillAsync(leader, soldier, settings.ReviveSkillNumber))).ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask ShootAsync(CrywolfBallista ballista)
-    {
-        var place = new Point(ballista.X, ballista.Y);
-        if (map.GetObjects().OfType<NonPlayerCharacter>().FirstOrDefault(x => x.Position == place) is not { } npc)
+        if (this.Stage == CrywolfArmyStage.Wait || now < (this._nextRevival ??= now + settings.MemberReviveInterval))
         {
             return;
         }
 
-        var target = new Point(this.Spread(ballista.TargetX), this.Spread(ballista.TargetY));
-        foreach (var player in map.GetObjects().OfType<Player>().Where(x => NpcAttack.IsInRange(target, x.Position, settings.BallistaViewRange)).ToList())
+        this._nextRevival = now + settings.MemberReviveInterval;
+        foreach (var squad in this._squads.Values)
         {
-            player.Show<ICrywolfEventViewPlugIn>(x => x.ShowBallistaAttackAsync(npc, target));
-            if (npc is Monster monster && player is { IsAlive: true, IsInSafezone: false } && NpcAttack.IsInRange(target, player.Position, settings.BallistaHitRange))
+            if (squad.Leader is { } leader
+                && squad.TakeDeadMember() is { } area
+                && await this.AddAsync(squad, area).ConfigureAwait(false) is { } member)
             {
-                await player.RunLoggedAsync(() => monster.HitAsync(player)).ConfigureAwait(false);
+                await map.NotifyAsync(
+                    leader,
+                    x => x.ShowAsync<ICrywolfEventViewPlugIn>(view => view.ShowMonsterSkillAsync(leader, member, settings.ReviveSkillNumber))).ConfigureAwait(false);
             }
         }
     }
 
-    private byte Spread(byte value) => (byte)Math.Clamp(value + Rand.NextInt(-settings.BallistaTargetSpread, settings.BallistaTargetSpread + 1), byte.MinValue, byte.MaxValue);
+    private List<MonsterSpawnArea> GetAreas(byte waveNumber)
+        => [.. map.Definition.MonsterSpawns.Where(x => x.WaveNumber == waveNumber && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave)];
+
+    private async ValueTask<Monster?> AddAsync(CrywolfSquad squad, MonsterSpawnArea area)
+    {
+        var ballista = settings.Ballistas.FirstOrDefault(x => (x.X, x.Y) == (area.X1, area.Y1) && (x.X, x.Y) == (area.X2, area.Y2));
+        var role = area.MonsterDefinition?.Number == settings.DarkElfNumber ? CrywolfMonsterRole.Leader
+            : ballista is not null ? CrywolfMonsterRole.Ballista
+            : CrywolfMonsterRole.Soldier;
+        Monster? result = null;
+        await gameContext.MapInitializer.InitializeMonsterAsync(map, area, fight, Think, x => result = x).ConfigureAwait(false);
+        if (result is not null)
+        {
+            squad.Add(role, area, result);
+        }
+
+        return result;
+
+        INpcIntelligence Think(Monster monster) => role == CrywolfMonsterRole.Ballista
+            ? new CrywolfBallistaIntelligence(monster, settings, ballista!, () => this.Stage)
+            : new CrywolfMonsterIntelligence(monster, settings, () => this.Stage, x => squad.GetDestination(x, role, this.Stage));
+    }
 }
