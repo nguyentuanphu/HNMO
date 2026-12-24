@@ -97,6 +97,45 @@ internal class GuildActionTests : ActionTestBase
         Assert.That(Prevention.Seen, Is.EqualTo(new[] { "Lions by A", "A to M" }));
     }
 
+    /// <summary>With the limits for guilds only their level counts, and the player is told about it. With 0 everybody can found one.</summary>
+    /// <param name="minimum">The level of the settings; <c>null</c> for the usual one.</param>
+    /// <param name="level">The level of the player.</param>
+    /// <param name="isPossible">Whether the guild is founded.</param>
+    [TestCase(null, 149, false)]
+    [TestCase(null, 150, true)]
+    [TestCase(20, 19, false)]
+    [TestCase(20, 20, true)]
+    [TestCase(0, 1, true)]
+    public async Task LevelLimitAsync(int? minimum, int level, bool isPossible)
+    {
+        this.Servers.Answers["CreateGuildAsync"] = _ => true;
+        this.AddLimits(minimum is { } value ? new() { MinimumCreateLevel = value } : new());
+        this.SetLevel(level);
+        this.TakeAll();
+        await this.CreateAsync("Lions").ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild None" : $"BlueNormal: You need level {minimum ?? 150} to create a guild." }));
+    }
+
+    /// <summary>Nobody can ask to join a guild which is full.</summary>
+    /// <param name="maximum">The highest number of members; <c>null</c> for the usual one.</param>
+    /// <param name="members">The number of members.</param>
+    /// <param name="isFull">Whether it's full.</param>
+    [TestCase(null, 79, false)]
+    [TestCase(null, 80, true)]
+    [TestCase(3, 2, false)]
+    [TestCase(3, 4, true)]
+    [TestCase(0, 500, false)]
+    public async Task MemberLimitAsync(int? maximum, int members, bool isFull)
+    {
+        this.Servers.Answers["GetGuildListAsync"] = x => ImmutableList.CreateRange(Enumerable.Repeat(new GuildListEntry(), (uint)x[0]! == 9 ? members : 0));
+        this.AddLimits(maximum is { } value ? new() { MaximumMembers = value } : new());
+        var (master, views) = await this.EnterMasterAsync().ConfigureAwait(false);
+        await using var _ = master.ConfigureAwait(false);
+        await this.RequestAsync(master).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isFull ? new[] { "join GuildFull" } : []));
+        Assert.That(views.TakeLog(), Has.Length.EqualTo(isFull ? 0 : 1));
+    }
+
     /// <summary>During the dialog with the NPC for guilds it's possible, with another NPC or while dead it isn't.</summary>
     [Test]
     public async Task PlaceAsync()
@@ -306,6 +345,14 @@ internal class GuildActionTests : ActionTestBase
     }
 
     private static Task AnswerRequestAsync(Player master, bool accept) => new GuildRequestAnswerAction().AnswerRequestAsync(master, accept).AsTask();
+
+    private void AddLimits(GuildLimitsConfiguration settings)
+    {
+        var plugIn = new GuildLimitsPlugIn { Configuration = settings };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(plugIn);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IGuildCreatingPlugIn>(plugIn);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IGuildJoinRequestingPlugIn>(plugIn);
+    }
 
     private void SetLevel(int level)
         => this.Player.Attributes!.AddElement(new SimpleElement(level - this.Player.Attributes[Stats.Level], AggregateType.AddRaw), Stats.Level);

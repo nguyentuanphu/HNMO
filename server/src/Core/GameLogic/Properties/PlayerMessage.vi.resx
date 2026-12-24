@@ -33,6 +33,9 @@
   <data name="AllianceChatMirrored" xml:space="preserve">
     <value>Chat liên minh của bạn được sao sang Discord. Thành viên đã liên kết Discord có thể đọc và viết ở đó.</value>
   </data>
+  <data name="AllianceNeedsGuildMembers" xml:space="preserve">
+    <value>Cả hai guild cần ít nhất {0} thành viên để liên minh.</value>
+  </data>
   <data name="AlreadyInDuel" xml:space="preserve">
     <value>Bạn đang trong một trận đấu tay đôi rồi.</value>
   </data>
@@ -371,6 +374,9 @@
   </data>
   <data name="GuildChatMirrored" xml:space="preserve">
     <value>Chat guild của bạn được sao sang Discord. Thành viên đã liên kết Discord có thể đọc và viết ở đó.</value>
+  </data>
+  <data name="GuildCreationNeedsLevel" xml:space="preserve">
+    <value>Bạn cần cấp {0} để lập guild.</value>
   </data>
   <data name="GuildDisconnectResult" xml:space="preserve">
     <value>{0}: Đã ngắt kết nối {1}.</value>

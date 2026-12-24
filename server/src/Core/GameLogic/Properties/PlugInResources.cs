@@ -673,6 +673,30 @@ public class PlugInResources
     /// <summary>Gets the text <c>GuildDisconnectChatCommandPlugIn_Name</c>.</summary>
     public static string GuildDisconnectChatCommandPlugIn_Name => GetText(nameof(GuildDisconnectChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MaximumMembers_Caption</c>.</summary>
+    public static string GuildLimitsConfiguration_MaximumMembers_Caption => GetText(nameof(GuildLimitsConfiguration_MaximumMembers_Caption));
+
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MaximumMembers_Description</c>.</summary>
+    public static string GuildLimitsConfiguration_MaximumMembers_Description => GetText(nameof(GuildLimitsConfiguration_MaximumMembers_Description));
+
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MinimumAllianceGuildMembers_Caption</c>.</summary>
+    public static string GuildLimitsConfiguration_MinimumAllianceGuildMembers_Caption => GetText(nameof(GuildLimitsConfiguration_MinimumAllianceGuildMembers_Caption));
+
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MinimumAllianceGuildMembers_Description</c>.</summary>
+    public static string GuildLimitsConfiguration_MinimumAllianceGuildMembers_Description => GetText(nameof(GuildLimitsConfiguration_MinimumAllianceGuildMembers_Description));
+
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MinimumCreateLevel_Caption</c>.</summary>
+    public static string GuildLimitsConfiguration_MinimumCreateLevel_Caption => GetText(nameof(GuildLimitsConfiguration_MinimumCreateLevel_Caption));
+
+    /// <summary>Gets the text <c>GuildLimitsConfiguration_MinimumCreateLevel_Description</c>.</summary>
+    public static string GuildLimitsConfiguration_MinimumCreateLevel_Description => GetText(nameof(GuildLimitsConfiguration_MinimumCreateLevel_Description));
+
+    /// <summary>Gets the text <c>GuildLimitsPlugIn_Description</c>.</summary>
+    public static string GuildLimitsPlugIn_Description => GetText(nameof(GuildLimitsPlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildLimitsPlugIn_Name</c>.</summary>
+    public static string GuildLimitsPlugIn_Name => GetText(nameof(GuildLimitsPlugIn_Name));
+
     /// <summary>Gets the text <c>GuildMoveChatCommandPlugIn_Description</c>.</summary>
     public static string GuildMoveChatCommandPlugIn_Description => GetText(nameof(GuildMoveChatCommandPlugIn_Description));
 
@@ -1011,6 +1035,60 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>LowerRefineStoneConsumeHandlerPlugIn_Name</c>.</summary>
     public static string LowerRefineStoneConsumeHandlerPlugIn_Name => GetText(nameof(LowerRefineStoneConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>MapRule_ExpBonusPercent_Caption</c>.</summary>
+    public static string MapRule_ExpBonusPercent_Caption => GetText(nameof(MapRule_ExpBonusPercent_Caption));
+
+    /// <summary>Gets the text <c>MapRule_ExpBonusPercent_Description</c>.</summary>
+    public static string MapRule_ExpBonusPercent_Description => GetText(nameof(MapRule_ExpBonusPercent_Description));
+
+    /// <summary>Gets the text <c>MapRule_ItemDropBonusPercent_Caption</c>.</summary>
+    public static string MapRule_ItemDropBonusPercent_Caption => GetText(nameof(MapRule_ItemDropBonusPercent_Caption));
+
+    /// <summary>Gets the text <c>MapRule_ItemDropBonusPercent_Description</c>.</summary>
+    public static string MapRule_ItemDropBonusPercent_Description => GetText(nameof(MapRule_ItemDropBonusPercent_Description));
+
+    /// <summary>Gets the text <c>MapRule_MapNumber_Caption</c>.</summary>
+    public static string MapRule_MapNumber_Caption => GetText(nameof(MapRule_MapNumber_Caption));
+
+    /// <summary>Gets the text <c>MapRule_MapNumber_Description</c>.</summary>
+    public static string MapRule_MapNumber_Description => GetText(nameof(MapRule_MapNumber_Description));
+
+    /// <summary>Gets the text <c>MapRule_PkPenaltyEnabled_Caption</c>.</summary>
+    public static string MapRule_PkPenaltyEnabled_Caption => GetText(nameof(MapRule_PkPenaltyEnabled_Caption));
+
+    /// <summary>Gets the text <c>MapRule_PkPenaltyEnabled_Description</c>.</summary>
+    public static string MapRule_PkPenaltyEnabled_Description => GetText(nameof(MapRule_PkPenaltyEnabled_Description));
+
+    /// <summary>Gets the text <c>MapRule_PvpEnabled_Caption</c>.</summary>
+    public static string MapRule_PvpEnabled_Caption => GetText(nameof(MapRule_PvpEnabled_Caption));
+
+    /// <summary>Gets the text <c>MapRule_PvpEnabled_Description</c>.</summary>
+    public static string MapRule_PvpEnabled_Description => GetText(nameof(MapRule_PvpEnabled_Description));
+
+    /// <summary>Gets the text <c>MapRule_ZenDropBonusPercent_Caption</c>.</summary>
+    public static string MapRule_ZenDropBonusPercent_Caption => GetText(nameof(MapRule_ZenDropBonusPercent_Caption));
+
+    /// <summary>Gets the text <c>MapRule_ZenDropBonusPercent_Description</c>.</summary>
+    public static string MapRule_ZenDropBonusPercent_Description => GetText(nameof(MapRule_ZenDropBonusPercent_Description));
+
+    /// <summary>Gets the text <c>MapRulesConfiguration_Enabled_Caption</c>.</summary>
+    public static string MapRulesConfiguration_Enabled_Caption => GetText(nameof(MapRulesConfiguration_Enabled_Caption));
+
+    /// <summary>Gets the text <c>MapRulesConfiguration_Enabled_Description</c>.</summary>
+    public static string MapRulesConfiguration_Enabled_Description => GetText(nameof(MapRulesConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>MapRulesConfiguration_Rules_Caption</c>.</summary>
+    public static string MapRulesConfiguration_Rules_Caption => GetText(nameof(MapRulesConfiguration_Rules_Caption));
+
+    /// <summary>Gets the text <c>MapRulesConfiguration_Rules_Description</c>.</summary>
+    public static string MapRulesConfiguration_Rules_Description => GetText(nameof(MapRulesConfiguration_Rules_Description));
+
+    /// <summary>Gets the text <c>MapRulesPlugIn_Description</c>.</summary>
+    public static string MapRulesPlugIn_Description => GetText(nameof(MapRulesPlugIn_Description));
+
+    /// <summary>Gets the text <c>MapRulesPlugIn_Name</c>.</summary>
+    public static string MapRulesPlugIn_Name => GetText(nameof(MapRulesPlugIn_Name));
 
     /// <summary>Gets the text <c>MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption</c>.</summary>
     public static string MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption => GetText(nameof(MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption));

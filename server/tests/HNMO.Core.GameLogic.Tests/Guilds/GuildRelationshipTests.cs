@@ -91,6 +91,30 @@ internal class GuildRelationshipTests : ActionTestBase
         Assert.That((this.Views.TakeLog(), this._otherViews.TakeLog(), this.Servers.TakeLog()), Is.EqualTo((Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>())));
     }
 
+    /// <summary>For an alliance both guilds need enough members, but not to leave it, and not for hostility.</summary>
+    /// <param name="type">The kind of relation.</param>
+    /// <param name="request">Whether it begins.</param>
+    /// <param name="own">The number of members of the own guild.</param>
+    /// <param name="other">The number of members of the other guild.</param>
+    /// <param name="minimum">The number which both need; <c>null</c> for the usual one.</param>
+    /// <param name="isAsked">Whether the other guild master is asked.</param>
+    [TestCase(Alliance, Join, 10, 10, null, true)]
+    [TestCase(Alliance, Join, 9, 10, null, false)]
+    [TestCase(Alliance, Join, 10, 9, null, false)]
+    [TestCase(Alliance, Join, 3, 2, 3, false)]
+    [TestCase(Alliance, Join, 0, 0, 0, true)]
+    [TestCase(Alliance, Leave, 1, 1, null, true)]
+    [TestCase(Hostility, Join, 1, 1, null, true)]
+    public async Task MemberLimitAsync(GuildRelationshipType type, GuildRelationshipRequestType request, int own, int other, int? minimum, bool isAsked)
+    {
+        this.Servers.Answers["GetGuildListAsync"] = x => ImmutableList.CreateRange(Enumerable.Repeat(new GuildListEntry(), (uint)x[0]! == 4 ? own : other));
+        var plugIn = new GuildLimitsPlugIn { Configuration = minimum is { } value ? new() { MinimumAllianceGuildMembers = value } : new() };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IGuildRelationshipChangingPlugIn>(plugIn);
+        await this.RequestAsync(type, request).ConfigureAwait(false);
+        Assert.That(this._otherViews.TakeLog(), Has.Length.EqualTo(isAsked ? 1 : 0));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isAsked ? [] : new[] { $"BlueNormal: Both guilds need at least {minimum ?? 10} members for an alliance." }));
+    }
+
     /// <summary>What the guild server says goes to both.</summary>
     /// <param name="answer">The answer of the guild server.</param>
     /// <param name="expected">What both see.</param>

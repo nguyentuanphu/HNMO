@@ -46,6 +46,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>AllianceChatMirrored</c>.</summary>
     public static string AllianceChatMirrored => GetText(nameof(AllianceChatMirrored));
 
+    /// <summary>Gets the text <c>AllianceNeedsGuildMembers</c>.</summary>
+    public static string AllianceNeedsGuildMembers => GetText(nameof(AllianceNeedsGuildMembers));
+
     /// <summary>Gets the text <c>AlreadyInDuel</c>.</summary>
     public static string AlreadyInDuel => GetText(nameof(AlreadyInDuel));
 
@@ -381,6 +384,9 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>GuildChatMirrored</c>.</summary>
     public static string GuildChatMirrored => GetText(nameof(GuildChatMirrored));
+
+    /// <summary>Gets the text <c>GuildCreationNeedsLevel</c>.</summary>
+    public static string GuildCreationNeedsLevel => GetText(nameof(GuildCreationNeedsLevel));
 
     /// <summary>Gets the text <c>GuildDisconnectResult</c>.</summary>
     public static string GuildDisconnectResult => GetText(nameof(GuildDisconnectResult));

@@ -79,7 +79,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.PartyManager = new PartyManager(configuration);
         this.DuelRoomManager = new(configuration);
         this.FeaturePlugIns = new(plugInManager);
-        this.DropRates = new HappyHourDropRates(this);
+        this.DropRates = new CurrentDropRates(this);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -660,11 +660,18 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private sealed record RunningHappyHour(HappyHourRates Rates, DateTime EndUtc);
 
-    private sealed class HappyHourDropRates(GameContext context) : IDropRateSource
+    private sealed class CurrentDropRates(GameContext context) : IDropRateSource
     {
-        public DropRates GetRates(GameMap map) => context.HappyHour is var rates && rates == HappyHourRates.None
-            ? GameLogic.DropRates.Default
-            : new() { HappyHourItems = rates.Items, ExcellentBonus = rates.ExcellentBonus };
+        public DropRates GetRates(GameMap map)
+        {
+            var happyHour = context.HappyHour;
+            var rates = happyHour == HappyHourRates.None
+                ? GameLogic.DropRates.Default
+                : new() { HappyHourItems = happyHour.Items, ExcellentBonus = happyHour.ExcellentBonus };
+            return MapRulesPlugIn.Find(context, map) is { } rule
+                ? rates with { MapItems = MapRule.GetFactor(rule.ItemDropBonusPercent), MapZen = MapRule.GetFactor(rule.ZenDropBonusPercent) }
+                : rates;
+        }
 
         public ZenTableEntry? GetZenTable(GameMap map) => null;
     }

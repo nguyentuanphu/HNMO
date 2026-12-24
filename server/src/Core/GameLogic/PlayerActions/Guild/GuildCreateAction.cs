@@ -25,7 +25,7 @@ public class GuildCreateAction
 
         var context = creator.GameContext;
         if (creator.GuildStatus is not null
-            || attributes[Stats.Level] < context.GuildRules.MinimumLevelToCreate
+            || (attributes[Stats.Level] < context.GuildRules.MinimumLevelToCreate && new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<GuildLimitsPlugIn>() is null)
             || string.IsNullOrWhiteSpace(guildName)
             || !await context.GuildRules.IsNameAllowedAsync(guildName).ConfigureAwait(false))
         {

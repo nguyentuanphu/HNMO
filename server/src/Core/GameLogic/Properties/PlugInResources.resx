@@ -661,6 +661,30 @@
   <data name="GuildDisconnectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Guild disconnect chat command</value>
   </data>
+  <data name="GuildLimitsConfiguration_MaximumMembers_Caption" xml:space="preserve">
+    <value>Maximum members</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MaximumMembers_Description" xml:space="preserve">
+    <value>Nobody can join a guild with this many members. 0 switches the limit off.</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumAllianceGuildMembers_Caption" xml:space="preserve">
+    <value>Minimum members for an alliance</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumAllianceGuildMembers_Description" xml:space="preserve">
+    <value>The number of members both guilds need for an alliance. 0 switches the limit off.</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Caption" xml:space="preserve">
+    <value>Minimum level to create a guild</value>
+  </data>
+  <data name="GuildLimitsConfiguration_MinimumCreateLevel_Description" xml:space="preserve">
+    <value>The level a character needs to create a guild. 0 switches the limit off.</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Description" xml:space="preserve">
+    <value>Limits who can create a guild, how many members it can have, and which guilds can join an alliance.</value>
+  </data>
+  <data name="GuildLimitsPlugIn_Name" xml:space="preserve">
+    <value>Guild Limits</value>
+  </data>
   <data name="GuildMoveChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/guildmove &lt;guild&gt; &lt;map&gt; &lt;x?&gt; &lt;y?&gt;'. Move the character from a guild to a specified map and coordinates.</value>
   </data>
@@ -999,6 +1023,60 @@
   </data>
   <data name="LowerRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Lower Refine Stone</value>
+  </data>
+  <data name="MapRule_ExpBonusPercent_Caption" xml:space="preserve">
+    <value>Experience bonus (%)</value>
+  </data>
+  <data name="MapRule_ExpBonusPercent_Description" xml:space="preserve">
+    <value>How much more experience a kill brings. Negative numbers bring less.</value>
+  </data>
+  <data name="MapRule_ItemDropBonusPercent_Caption" xml:space="preserve">
+    <value>Item drop bonus (%)</value>
+  </data>
+  <data name="MapRule_ItemDropBonusPercent_Description" xml:space="preserve">
+    <value>How many more items are dropped. Negative numbers drop fewer.</value>
+  </data>
+  <data name="MapRule_MapNumber_Caption" xml:space="preserve">
+    <value>Map number</value>
+  </data>
+  <data name="MapRule_MapNumber_Description" xml:space="preserve">
+    <value>The number of the map for which the rule is.</value>
+  </data>
+  <data name="MapRule_PkPenaltyEnabled_Caption" xml:space="preserve">
+    <value>PK penalty</value>
+  </data>
+  <data name="MapRule_PkPenaltyEnabled_Description" xml:space="preserve">
+    <value>Whether killing a player on this map has a penalty.</value>
+  </data>
+  <data name="MapRule_PvpEnabled_Caption" xml:space="preserve">
+    <value>PvP</value>
+  </data>
+  <data name="MapRule_PvpEnabled_Description" xml:space="preserve">
+    <value>Whether players can hit each other on this map.</value>
+  </data>
+  <data name="MapRule_ZenDropBonusPercent_Caption" xml:space="preserve">
+    <value>Zen drop bonus (%)</value>
+  </data>
+  <data name="MapRule_ZenDropBonusPercent_Description" xml:space="preserve">
+    <value>How much more Zen is dropped. Negative numbers drop less.</value>
+  </data>
+  <data name="MapRulesConfiguration_Enabled_Caption" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="MapRulesConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Whether the rules below are used.</value>
+  </data>
+  <data name="MapRulesConfiguration_Rules_Caption" xml:space="preserve">
+    <value>Rules</value>
+  </data>
+  <data name="MapRulesConfiguration_Rules_Description" xml:space="preserve">
+    <value>One rule for each map.</value>
+  </data>
+  <data name="MapRulesPlugIn_Description" xml:space="preserve">
+    <value>Gives single maps their own rules for PvP, experience and drops.</value>
+  </data>
+  <data name="MapRulesPlugIn_Name" xml:space="preserve">
+    <value>Map Rules</value>
   </data>
   <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve">
     <value>Most connections from one address</value>

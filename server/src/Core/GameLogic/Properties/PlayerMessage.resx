@@ -36,6 +36,10 @@
   <data name="AllianceChatMirrored" xml:space="preserve">
     <value>The chat of your alliance is mirrored to Discord. Members who linked their Discord user can read and write it there.</value>
   </data>
+  <data name="AllianceNeedsGuildMembers" xml:space="preserve">
+    <value>Both guilds need at least {0} members for an alliance.</value>
+    <comment>{0} = number of members</comment>
+  </data>
   <data name="AlreadyInDuel" xml:space="preserve">
     <value>You are already in a duel.</value>
   </data>
@@ -414,6 +418,10 @@
   </data>
   <data name="GuildChatMirrored" xml:space="preserve">
     <value>The chat of your guild is mirrored to Discord. Members who linked their Discord user can read and write it there.</value>
+  </data>
+  <data name="GuildCreationNeedsLevel" xml:space="preserve">
+    <value>You need level {0} to create a guild.</value>
+    <comment>{0} = level</comment>
   </data>
   <data name="GuildDisconnectResult" xml:space="preserve">
     <value>{0}: {1} has been disconnected.</value>
