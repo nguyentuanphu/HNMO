@@ -206,6 +206,99 @@ public sealed class TimetablePageTests
         Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
     }
 
+    /// <summary>What was saved elsewhere after the page was opened stays; only the changed time is written.</summary>
+    [Test]
+    public void ChangesSavedElsewhereStay()
+    {
+        var cut = this.Open();
+        Chip(cut, "03:00, Kanturu").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        Chip(cut, "12:00, Fixed Boss").KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        var kanturu = this._rows[typeof(KanturuStartPlugIn)];
+        kanturu.CustomConfiguration = KanturuText.Replace("\"SomethingNew\": 7", "\"SomethingNew\": 8", StringComparison.Ordinal).Replace("06:00:00", "05:00:00", StringComparison.Ordinal);
+        var bosses = this._rows[typeof(WorldBossesPlugIn)];
+        var elsewhere = PlugInSettings.Parse<WorldBossesConfiguration>(bosses.CustomConfiguration)!;
+        elsewhere.Bosses.ElementAt(0).DespawnMinutes = 77;
+        elsewhere.Bosses.ElementAt(1).EveryHours = 8;
+        bosses.SetConfiguration(elsewhere, null);
+
+        cut.Find("#timetable-save").Click();
+
+        Assert.That(this._errors, Is.Empty);
+        var expected = JsonNode.Parse(kanturu.CustomConfiguration!)!;
+        Assert.That((int)expected["SomethingNew"]!, Is.EqualTo(8));
+        Assert.That((string?)expected["TaskDuration"], Is.EqualTo("05:00:00"));
+        Assert.That(expected["Timetable"]!["$values"]!.ToJsonString(), Is.EqualTo("[\"03:15:00\",\"11:00:00\"]"));
+        var saved = PlugInSettings.Parse<WorldBossesConfiguration>(bosses.CustomConfiguration)!;
+        Assert.That((saved.Bosses.ElementAt(0).FixedTimes, saved.Bosses.ElementAt(0).DespawnMinutes, saved.Bosses.ElementAt(1).EveryHours), Is.EqualTo(("11:45, 20:00", 77, 8)));
+    }
+
+    /// <summary>The same value changed elsewhere isn't overwritten: the host is told so, and the input stays. Everything else is saved.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="expected">The start of the message.</param>
+    [TestCase("en", "Not saved: World bosses.")]
+    [TestCase("vi", "Chưa lưu: Boss thế giới.")]
+    public void TheSameValueChangedElsewhereIsRefused(string language, string expected)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var cut = this.Open();
+        Chip(cut, language == "vi" ? "03:00, Tháp Tinh Luyện Kanturu" : "03:00, Kanturu").KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        Chip(cut, "12:00, Fixed Boss").KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        cut.Find("#on-boss-every").Change(!cut.Find("#on-boss-every").HasAttribute("checked"));
+        cut.Find("#tt-show-bosses").Change(false);
+        var bosses = this._rows[typeof(WorldBossesPlugIn)];
+        var elsewhere = PlugInSettings.Parse<WorldBossesConfiguration>(bosses.CustomConfiguration)!;
+        elsewhere.Bosses.ElementAt(0).FixedTimes = "09:00";
+        bosses.SetConfiguration(elsewhere, null);
+        var before = bosses.CustomConfiguration;
+
+        for (var i = 0; i < 2; i++)
+        {
+            cut.Find("#timetable-save").Click();
+            Assert.That(bosses.CustomConfiguration, Is.EqualTo(before));
+            Assert.That(this._errors, Has.Count.EqualTo(i + 1));
+            Assert.That(this._errors[i], Does.StartWith(expected));
+            Chip(cut, "11:45, Fixed Boss");
+        }
+
+        Assert.That(this._rows[typeof(KanturuStartPlugIn)].CustomConfiguration, Does.Contain("03:15:00"));
+        Assert.That(PlugInSettings.Parse<TimetableConfiguration>(this._rows[typeof(TimetablePlugIn)].CustomConfiguration)!.ShowWorldBosses, Is.False);
+    }
+
+    /// <summary>Another boss in the same place of the list never gets the times of the moved one.</summary>
+    [Test]
+    public void AnotherOrderOfTheBossesIsRefused()
+    {
+        var cut = this.Open();
+        Chip(cut, "12:00, Fixed Boss").KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+        var bosses = this._rows[typeof(WorldBossesPlugIn)];
+        var elsewhere = PlugInSettings.Parse<WorldBossesConfiguration>(bosses.CustomConfiguration)!;
+        elsewhere.Bosses = elsewhere.Bosses.Reverse().ToList();
+        bosses.SetConfiguration(elsewhere, null);
+        var before = bosses.CustomConfiguration;
+        cut.Find("#timetable-save").Click();
+        Assert.That(this._errors, Has.Count.EqualTo(1));
+        Assert.That(bosses.CustomConfiguration, Is.EqualTo(before));
+    }
+
+    /// <summary>Times of a boss which the game can't read stay until the host enters a new one, and that one is saved.</summary>
+    [Test]
+    public void UnreadableTimesOfABossCanBeReplaced()
+    {
+        var row = this._rows[typeof(WorldBossesPlugIn)];
+        row.CustomConfiguration = row.CustomConfiguration!.Replace("20:00;12:00", "at noon", StringComparison.Ordinal);
+        var cut = this.Open();
+        cut.Find("#on-boss-every").Change(!cut.Find("#on-boss-every").HasAttribute("checked"));
+        cut.Find("#timetable-save").Click();
+        Assert.That(PlugInSettings.Parse<WorldBossesConfiguration>(row.CustomConfiguration)!.Bosses.ElementAt(0).FixedTimes, Is.EqualTo("at noon"));
+
+        cut.Find("#event-boss-fixed").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.FindAll("#event-boss-fixed .daily-times button").Last().Click();
+        cut.Find("#event-boss-fixed .daily-times input").Change("18:30");
+        cut.Find("#timetable-save").Click();
+        Assert.That(this._errors, Is.Empty);
+        Assert.That(PlugInSettings.Parse<WorldBossesConfiguration>(row.CustomConfiguration)!.Bosses.ElementAt(0).FixedTimes, Is.EqualTo("18:30"));
+    }
+
     /// <summary>Two events at the same time are named above the calendar.</summary>
     [Test]
     public void EventsAtTheSameTimeAreNamed()

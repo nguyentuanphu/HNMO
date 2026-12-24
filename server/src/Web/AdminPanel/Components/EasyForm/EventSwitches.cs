@@ -13,10 +13,16 @@ public sealed class EventSwitches
 {
     private readonly (Func<bool> Get, Action<bool> Set)[] _masters;
     private readonly List<EventSwitch> _switches = [];
+    private readonly List<(Func<bool> Get, Action<bool> Set)> _flags;
+    private List<(Action<bool> Set, bool Value)> _applied = [];
 
     /// <summary>Initializes a new instance of the <see cref="EventSwitches"/> class.</summary>
     /// <param name="masters">The switches above all events.</param>
-    public EventSwitches(params (Func<bool> Get, Action<bool> Set)[] masters) => this._masters = masters;
+    public EventSwitches(params (Func<bool> Get, Action<bool> Set)[] masters)
+    {
+        this._masters = masters;
+        this._flags = [.. masters];
+    }
 
     /// <summary>Gets a value indicating whether a switch was changed since the last <see cref="Apply"/>.</summary>
     public bool IsChanged => this._switches.Any(item => item.IsOn != item.WasOn);
@@ -31,17 +37,25 @@ public sealed class EventSwitches
         var isOn = this._masters.All(master => master.Get()) && (group is null || group.Value.Get()) && get();
         var item = new EventSwitch(set, group?.Set) { IsOn = isOn, WasOn = isOn };
         this._switches.Add(item);
+        this._flags.Add((get, set));
+        if (group is { } flag)
+        {
+            this._flags.Add(flag);
+        }
+
         return item;
     }
 
     /// <summary>Writes the switches into the settings, when one of them was changed.</summary>
     public void Apply()
     {
+        this._applied = [];
         if (!this.IsChanged)
         {
             return;
         }
 
+        this._applied = this._flags.Select(flag => (flag.Set, flag.Get())).ToList();
         foreach (var item in this._switches)
         {
             item.Store();
@@ -54,6 +68,17 @@ public sealed class EventSwitches
                 master.Set(true);
             }
         }
+    }
+
+    /// <summary>Takes back what the last <see cref="Apply"/> wrote, because it wasn't saved. The shown switches stay as the host set them.</summary>
+    public void TakeBack()
+    {
+        foreach (var (set, value) in this._applied)
+        {
+            set(value);
+        }
+
+        this._applied = [];
     }
 
     /// <summary>Takes the shown switches as the stored ones, after they have been saved.</summary>

@@ -226,8 +226,9 @@ public partial class Timetable
         this._isSaving = true;
         try
         {
-            var saved = await this._book!.SaveAsync(this.PluginOperations).ConfigureAwait(true);
-            saved += await this.SaveShownAsync().ConfigureAwait(true);
+            // The events come last: they are refused when somebody else changed the same values meanwhile.
+            var saved = await this.SaveShownAsync().ConfigureAwait(true);
+            saved += await this._book!.SaveAsync(this.PluginOperations).ConfigureAwait(true);
             this.ToastService.ShowSuccess(saved == 0 ? L("Nothing was changed.", "Không có gì thay đổi.") : L("Saved the timetable.", "Đã lưu lịch sự kiện."));
         }
         catch (AdminOperationException ex)

@@ -5,7 +5,7 @@
     <label class="form-label" for="@this._id" title="@this.Hint">@this.Label</label>
     <div class="input-group input-group-sm">
         @if (this.Picture is not null) { <span class="input-group-text p-1">@this.Picture</span> }
-        <input id="@this._id" type="number" class="form-control" title="@this.Hint" step="@(this.Step ?? "1")" min="@Text(this.Min)" max="@Text(this.Max)" value="@Text(this.Value)" disabled="@this.Disabled" @oninput="this.InputAsync" @onchange="this.ChangeAsync" />
+        <input id="@this._id" type="number" class="form-control" title="@this.Hint" step="@(this.Step ?? "1")" min="@Text(this.Min)" max="@Text(this.Max)" @bind:get="@(this._typed ?? Text(this.Value))" @bind:set="this.InputAsync" @bind:event="oninput" disabled="@this.Disabled" @onchange="args => this.FinishAsync(args.Value?.ToString())" @onblur="() => this.FinishAsync(this._typed)" />
         @if (!string.IsNullOrEmpty(this.Unit)) { <span class="input-group-text">@this.Unit</span> }
     </div>
     @if (long.CreateTruncating(this.Value) is >= 10_000 and var amount) { <small class="text-muted">@EventText.Amount(amount)</small> }
@@ -13,6 +13,7 @@
 
 @code {
     private string _id = "amount-" + Guid.NewGuid().ToString("N");
+    private string? _typed;
 
     /// <summary>Gets or sets the id of the field.</summary>
     [Parameter]
@@ -60,24 +61,29 @@
 
     private static string? Text(TValue? value) => value?.ToString(null, CultureInfo.InvariantCulture);
 
-    // While typing, a half-written amount outside the limits isn't taken; at the end it's moved to the limit.
-    private Task InputAsync(ChangeEventArgs args) =>
-        TryRead(args, out var value) && (this.Min is not { } min || value >= min) && (this.Max is not { } max || value <= max)
+    // While typing, a half-written amount outside the limits isn't taken; the field keeps the text exactly as typed, so no digit is lost.
+    private Task InputAsync(string? text)
+    {
+        this._typed = text ?? string.Empty;
+        return TryRead(text, out var value) && (this.Min is not { } min || value >= min) && (this.Max is not { } max || value <= max)
             ? this.ValueChanged.InvokeAsync(value)
             : Task.CompletedTask;
+    }
 
-    private Task ChangeAsync(ChangeEventArgs args)
+    // At the end the amount is moved to the limit, and the field shows the real amount again. Leaving a field without typing changes nothing.
+    private Task FinishAsync(string? text)
     {
-        if (!TryRead(args, out var value))
+        this._typed = null;
+        if (!TryRead(text, out var value))
         {
             return Task.CompletedTask;
         }
 
         value = this.Min is { } min && value < min ? min : value;
         value = this.Max is { } max && value > max ? max : value;
-        return this.ValueChanged.InvokeAsync(value);
+        return value == this.Value ? Task.CompletedTask : this.ValueChanged.InvokeAsync(value);
     }
 
-    private static bool TryRead(ChangeEventArgs args, out TValue value) =>
-        TValue.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+    private static bool TryRead(string? text, out TValue value) =>
+        TValue.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
 }

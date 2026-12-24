@@ -149,6 +149,75 @@ public class EasyFormTests
         Assert.That(level, Is.EqualTo(15));
     }
 
+    /// <summary>
+    /// The field knows what the browser shows: the text stays as typed, and leaving the field shows the real amount again.
+    /// The browser only gets a new text when it differs from the last one, so an amount which "didn't change" has to differ here.
+    /// </summary>
+    /// <param name="typed">What somebody types.</param>
+    /// <param name="saved">The amount which is saved.</param>
+    [TestCase("155", "15")]
+    [TestCase("", "15")]
+    [TestCase("007", "7")]
+    public void AmountShowsTheRealValueAfterLeaving(string typed, string saved)
+    {
+        using var context = new BunitContext();
+        var level = 15;
+        var field = context.Render<AmountField<int>>(parameters => parameters.Add(p => p.Min, 1).Add(p => p.Max, 15).Bind(p => p.Value, level, value => level = value));
+        field.Find("input").Input(typed);
+        Assert.That(field.Find("input").GetAttribute("value"), Is.EqualTo(typed), "nothing is changed while somebody types");
+        field.Find("input").Change(typed);
+        field.Render(parameters => parameters.Add(p => p.Value, level)); // as a page does it after each change
+        Assert.That(field.Find("input").GetAttribute("value"), Is.EqualTo(saved));
+        Assert.That(level.ToString(CultureInfo.InvariantCulture), Is.EqualTo(saved));
+    }
+
+    /// <summary>Every keystroke counts at once, and "1.0" on the way to "1.05" keeps its zero.</summary>
+    [Test]
+    public void AmountTellsEveryKeystroke()
+    {
+        using var context = new BunitContext();
+        var times = 2d;
+        var told = new List<double>();
+        var field = context.Render<AmountField<double>>(parameters => parameters.Add(p => p.Max, 10d).Bind(p => p.Value, times, value => told.Add(times = value)));
+        foreach (var text in new[] { "1", "1.0", "1.05" })
+        {
+            field.Find("input").Input(text);
+            Assert.That(field.Find("input").GetAttribute("value"), Is.EqualTo(text));
+        }
+
+        Assert.That(told, Is.EqualTo(new[] { 1, 1, 1.05 }));
+        field.Find("input").Input("200");
+        field.Find("input").Blur();
+        field.Render(parameters => parameters.Add(p => p.Value, times)); // as a page does it after each change
+        Assert.That((times, field.Find("input").GetAttribute("value")), Is.EqualTo((10d, "10")), "a browser doesn't always report a change");
+    }
+
+    /// <summary>A stored amount outside the limits stays when somebody only visits the field.</summary>
+    [Test]
+    public void AmountStaysWithoutTyping()
+    {
+        using var context = new BunitContext();
+        var level = 99;
+        var field = context.Render<AmountField<int>>(parameters => parameters.Add(p => p.Max, 15).Bind(p => p.Value, level, value => level = value));
+        field.Find("input").Blur();
+        Assert.That((level, field.Find("input").GetAttribute("value")), Is.EqualTo((99, "99")));
+    }
+
+    /// <summary>When saving is refused, the flags are as before and the shown switches stay as the host set them.</summary>
+    [Test]
+    public void SwitchesCanBeTakenBack()
+    {
+        bool active = false, group = false, first = true, second = false;
+        var switches = new EventSwitches((() => active, value => active = value));
+        var one = switches.Add(() => first, value => first = value);
+        var two = switches.Add(() => second, value => second = value, (() => group, value => group = value));
+        two.IsOn = true;
+        switches.Apply();
+        switches.TakeBack();
+        Assert.That((active, group, first, second), Is.EqualTo((false, false, true, false)));
+        Assert.That((one.IsOn, two.IsOn, switches.IsChanged), Is.EqualTo((false, true, true)));
+    }
+
     /// <summary>The sentences are the same in both languages, apart from the words.</summary>
     /// <param name="language">The language.</param>
     /// <param name="expected">The expected words.</param>

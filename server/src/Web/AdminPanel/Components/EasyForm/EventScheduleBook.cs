@@ -65,13 +65,32 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <summary>Saves the plug-ins which were changed, each like its own page does.</summary>
     /// <param name="operations">The operations which check the rights and write the activity log.</param>
     /// <returns>How many plug-ins were saved.</returns>
+    /// <exception cref="AdminOperationException">A value which was changed here was changed elsewhere as well; everything else is saved.</exception>
     public async Task<int> SaveAsync(PluginWriteOperations operations)
     {
         var saved = 0;
+        var refused = new List<string>();
         foreach (var source in this._sources.Where(source => source.IsChanged).ToList())
         {
-            await source.SaveAsync(operations).ConfigureAwait(false);
-            saved++;
+            // Read again for each one: somebody may have saved other settings since this page was opened.
+            var row = (await this.ReadRowsAsync().ConfigureAwait(false)).FirstOrDefault(entry => entry.TypeId == source.PlugIn.GUID);
+            if (await source.SaveAsync(operations, row).ConfigureAwait(false))
+            {
+                saved++;
+            }
+            else
+            {
+                refused.Add(source.Name);
+            }
+        }
+
+        if (refused.Count > 0)
+        {
+            throw new AdminOperationException(string.Format(
+                EventText.L(
+                    "Not saved: {0}. The same settings were changed somewhere else after you opened this page. Your input is still here; note it down, then open the page again to see the new values. All your other changes are saved.",
+                    "Chưa lưu: {0}. Cùng cài đặt này đã được đổi ở nơi khác sau khi bạn mở trang. Nội dung bạn nhập vẫn còn ở đây; hãy ghi lại rồi mở lại trang để xem giá trị mới. Các thay đổi khác của bạn đã được lưu."),
+                EventText.And(refused)));
         }
 
         return saved;
@@ -91,18 +110,20 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
     }
 
+    /// <summary>Reads the rows from the store: the new context has no cache.</summary>
+    private async Task<List<PlugInConfiguration>> ReadRowsAsync()
+    {
+        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        return (await context.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
+    }
+
     private async Task<(Source Source, T Settings)> ReadAsync<T>(Type plugIn, T defaults, bool isOnWithoutRow)
         where T : class
     {
-        if (this._rows is null)
-        {
-            using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-            this._rows = (await context.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
-        }
-
+        this._rows ??= await this.ReadRowsAsync().ConfigureAwait(false);
         var row = this._rows.FirstOrDefault(entry => entry.TypeId == plugIn.GUID);
         var settings = PlugInSettings.Parse<T>(row?.CustomConfiguration) ?? defaults;
-        var source = new Source(plugIn, settings, row?.CustomConfiguration, row?.IsActive ?? isOnWithoutRow);
+        var source = new Source(plugIn, settings, PlugInSettings.Parse<T>, row?.CustomConfiguration, row?.IsActive ?? isOnWithoutRow);
         this._sources.Add(source);
         return (source, settings);
     }
@@ -112,6 +133,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     {
         var (source, settings) = await this.ReadAsync(plugIn, defaults, true).ConfigureAwait(false);
         var texts = TimetableSourceCollector.FromMiniGame(type, settings, null);
+        source.Name = EventText.L(texts.NameEn, texts.NameVi);
         var rounds = game?.MiniGameDefinitions.Where(definition => definition.Type == type).ToList();
         var length = rounds is { Count: > 0 } ? rounds.Max(definition => definition.GameDuration) : settings.TaskDuration;
         this.Add(
@@ -133,6 +155,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     {
         var (source, settings) = await this.ReadAsync(plugIn, defaults, !typeof(IDisabledByDefault).IsAssignableFrom(plugIn)).ConfigureAwait(false);
         var texts = TimetableSourceCollector.FromInvasion(plugIn, settings, null);
+        source.Name = EventText.L(texts.NameEn, texts.NameVi);
         var number = settings.Mobs.FirstOrDefault()?.MonsterId ?? 0;
         this.Add(
             new EventSchedule
@@ -152,6 +175,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     private async Task AddSeasonSixAsync()
     {
         var (source, settings) = await this.ReadAsync(typeof(S6EventsPlugIn), new S6EventsConfiguration(), false).ConfigureAwait(false);
+        source.Name = EventText.L("Season 6 events", "Sự kiện Season 6");
         var switches = source.Switches(() => settings.Enabled, isOn => settings.Enabled = isOn);
         var lms = switches.Add(() => settings.LmsEnabled, isOn => settings.LmsEnabled = isOn);
         var loren = switches.Add(() => settings.LorenDeepEnabled, isOn => settings.LorenDeepEnabled = isOn);
@@ -199,6 +223,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             return;
         }
 
+        source.Name = EventText.L("Season 9 events", "Sự kiện Season 9");
         var switches = source.Switches(() => settings.Enabled, isOn => settings.Enabled = isOn);
         var zone = Zone(settings.TimeZone, hostZone);
         void AddEvent(string id, string title, (GamePictureKind Kind, int Group, int Number) picture, EventSwitch item, List<string> times, Func<int> minutes, Func<DayOfWeek, bool>? days = null) =>
@@ -253,13 +278,15 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     private async Task AddWorldBossesAsync()
     {
         var (source, settings) = await this.ReadAsync(typeof(WorldBossesPlugIn), new WorldBossesConfiguration(), false).ConfigureAwait(false);
+        source.Name = EventText.L("World bosses", "Boss thế giới");
         var switches = source.Switches();
         foreach (var boss in settings.Bosses)
         {
             var isFixed = boss.ScheduleKind == WorldBossScheduleKind.FixedTimes;
             var times = WorldBossSchedule.TimesOfDay(boss).Select(Text).ToList();
-            if (isFixed && WorldBossSchedule.TryParseTimes(boss.FixedTimes, out _))
+            if (isFixed)
             {
+                // A text the game can't read shows no time; it stays as it is until the host enters one.
                 var stored = boss.FixedTimes;
                 source.OnChange(times, () => boss.FixedTimes = string.Join(", ", times.Order()), () => boss.FixedTimes = stored);
             }
@@ -290,6 +317,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
 
         private readonly Type _plugIn;
         private readonly object _settings;
+        private readonly Func<string?, object?> _parse;
         private readonly List<Action> _changes = [];
         private EventSwitches? _switches;
         private string? _storedText;
@@ -297,21 +325,27 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         private bool _isActive;
         private bool _wasActive;
 
-        public Source(Type plugIn, object settings, string? storedText, bool isActive)
+        public Source(Type plugIn, object settings, Func<string?, object?> parse, string? storedText, bool isActive)
         {
             this._plugIn = plugIn;
             this._settings = settings;
+            this._parse = parse;
             this._isActive = this._wasActive = isActive;
             this._storedText = storedText;
-            this._read = this.Serialize();
+            this._read = Serialize(settings);
         }
+
+        public Type PlugIn => this._plugIn;
+
+        /// <summary>Gets or sets what the host knows it as.</summary>
+        public string Name { get; set; } = string.Empty;
 
         public bool IsChanged
         {
             get
             {
                 this._changes.ForEach(change => change());
-                return this._switches?.IsChanged is true || this._isActive != this._wasActive || !JsonNode.DeepEquals(this.Serialize(), this._read);
+                return this._switches?.IsChanged is true || this._isActive != this._wasActive || !JsonNode.DeepEquals(Serialize(this._settings), this._read);
             }
         }
 
@@ -352,15 +386,25 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             });
         }
 
-        public async Task SaveAsync(PluginWriteOperations operations)
+        /// <summary>Saves the changed values.</summary>
+        /// <param name="operations">The operations which write.</param>
+        /// <param name="row">What is stored right now.</param>
+        /// <returns><see langword="false"/>, when one of the values was changed elsewhere as well; then nothing is written.</returns>
+        public async Task<bool> SaveAsync(PluginWriteOperations operations, PlugInConfiguration? row)
         {
             this._switches?.Apply();
             this._changes.ForEach(change => change());
-            var now = this.Serialize();
+            var now = Serialize(this._settings);
             var id = this._plugIn.GUID;
+            if (this.IsRefused(now, row))
+            {
+                this._switches?.TakeBack();
+                return false;
+            }
+
             if (!JsonNode.DeepEquals(now, this._read))
             {
-                var json = this.TextToStore(now);
+                var json = this.TextToStore(now, row?.CustomConfiguration);
                 var preview = await operations.ReplaceFromPanelAsync(id, this._settings, json, false, null, default).ConfigureAwait(false);
                 if (preview["confirmationToken"]?.GetValue<string>() is { } token)
                 {
@@ -383,19 +427,56 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             }
 
             this._switches?.Saved();
+            return true;
         }
 
-        private JsonObject Serialize()
+        private static JsonObject Serialize(object settings)
         {
             var holder = new PlugInConfiguration();
-            holder.SetConfiguration(this._settings, null);
+            holder.SetConfiguration(settings, null);
             return (JsonObject)JsonNode.Parse(holder.CustomConfiguration!)!;
         }
 
-        // The stored text can refer to game data (the monsters of Kanturu's phases), which the settings read here don't have.
-        private string TextToStore(JsonObject now)
+        /// <summary>Tells whether a value was changed here and, to something else, in the store.</summary>
+        private static bool IsConflict(JsonNode? read, JsonNode? now, JsonNode? stored)
         {
-            if (string.IsNullOrWhiteSpace(this._storedText) || JsonNode.Parse(this._storedText) is not JsonObject stored)
+            if (JsonNode.DeepEquals(read, now) || JsonNode.DeepEquals(read, stored) || JsonNode.DeepEquals(now, stored))
+            {
+                return false;
+            }
+
+            return (read, now, stored) switch
+            {
+                // Another id at the same place of a list is another boss or invasion.
+                (JsonObject before, JsonObject after, JsonObject other) => !JsonNode.DeepEquals(before["Id"], other["Id"])
+                    || after.Any(value => IsConflict(before[value.Key], value.Value, other[value.Key])),
+                (JsonArray before, JsonArray after, JsonArray other) when before.Count == after.Count && before.Count == other.Count && after.All(item => item is JsonObject)
+                    => Enumerable.Range(0, after.Count).Any(i => IsConflict(before[i], after[i], other[i])),
+                _ => true,
+            };
+        }
+
+        private bool IsRefused(JsonObject now, PlugInConfiguration? row)
+        {
+            if (row is not null && this._switches?.IsChanged is true && row.IsActive != this._wasActive && row.IsActive != this._isActive)
+            {
+                return true;
+            }
+
+            if (JsonNode.DeepEquals(now, this._read))
+            {
+                return false;
+            }
+
+            return this._parse(row?.CustomConfiguration) is { } stored
+                ? IsConflict(this._read, now, Serialize(stored))
+                : !string.IsNullOrWhiteSpace(this._storedText);
+        }
+
+        // The stored text can refer to game data (the monsters of Kanturu's phases), which the settings read here don't have.
+        private string TextToStore(JsonObject now, string? storedText)
+        {
+            if (string.IsNullOrWhiteSpace(storedText) || JsonNode.Parse(storedText) is not JsonObject stored)
             {
                 return now.ToJsonString(Indented);
             }
