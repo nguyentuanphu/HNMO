@@ -122,11 +122,11 @@ else
                         <AmountField Id="s6-xmas-perday" Label="@L("Gifts per account and day", "Số quà mỗi tài khoản mỗi ngày")" Hint="@L("With all its characters together. 0: no limit.", "Tính chung mọi nhân vật. 0: không giới hạn.")" Min="0" Max="1000" @bind-Value="this._configuration.XMasGiftsPerAccountPerDay" />
                         <div>
                             <label class="form-label" for="s6-xmas-first" title="@L("For example 12-01. Empty: all year.", "Ví dụ 12-01. Để trống: quanh năm.")">@L("First day (month-day)", "Ngày đầu (tháng-ngày)")</label>
-                            <input id="s6-xmas-first" type="text" class="form-control form-control-sm" maxlength="5" placeholder="MM-dd" @bind="this._configuration.XMasFirstDay" />
+                            <input id="s6-xmas-first" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasFirstDay" />
                         </div>
                         <div>
                             <label class="form-label" for="s6-xmas-last" title="@L("For example 01-06; it can lie in the next year. Empty: all year.", "Ví dụ 01-06; có thể sang năm sau. Để trống: quanh năm.")">@L("Last day (month-day)", "Ngày cuối (tháng-ngày)")</label>
-                            <input id="s6-xmas-last" type="text" class="form-control form-control-sm" maxlength="5" placeholder="MM-dd" @bind="this._configuration.XMasLastDay" />
+                            <input id="s6-xmas-last" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasLastDay" />
                         </div>
                     </div>
                 </ChildContent>
