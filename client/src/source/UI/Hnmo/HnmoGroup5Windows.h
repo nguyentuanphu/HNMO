@@ -2,8 +2,11 @@
 
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include "json.hpp"
+
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -79,13 +82,22 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    /// The one-time code for linking the account to Discord (C1 F5 05).
+    bool HandleLinkCode(const std::uint8_t* data, std::size_t size);
+    const CommunityRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoCommunityWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, CommunityRmlModel& model);
     void RefreshLabels();
+    void Fill();
 
     bool m_Open = false;
+    bool m_DiscordClaimSent = false;
+    std::string m_LinkCode;
+    std::string m_Note;
+    nlohmann::json m_State = nlohmann::json::object();
     UI::RmlBridge::ThemedView<CommunityRmlModel> m_View{
         "hnmo_community",
         [this](Rml::DataModelConstructor& c, CommunityRmlModel& m) { BindModel(c, m); },
@@ -134,6 +146,8 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const GuildLevelsRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoGuildLevelsWindow() = default;
@@ -150,14 +164,35 @@ private:
 struct MarriageRmlModel
 {
     bool loading = true;
+    bool on = false;
+    bool married = false;
+    bool single = false;
+    bool hasProposal = false;
+    bool canTitle = false;
+    bool canWarp = false;
+    bool hasCouples = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String answerText;
+    Rml::String rulesText;
+    Rml::String bonusRulesText;
     Rml::String statusText;
+    Rml::String bonusText;
+    Rml::String proposalText;
+    Rml::String waitingText;
     Rml::String partnerInput;
+    Rml::String partnerPlaceholder;
+    Rml::String titleInput;
+    Rml::String titlePlaceholder;
+    Rml::String titleLabel;
     Rml::String proposeLabel;
     Rml::String acceptLabel;
+    Rml::String declineLabel;
+    Rml::String warpLabel;
     Rml::String divorceLabel;
+    Rml::String couplesHead;
     Rml::String closeLabel;
+    std::vector<CommunityLineItem> couples;
 };
 
 class CHnmoMarriageWindow
@@ -167,6 +202,8 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const MarriageRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoMarriageWindow() = default;
@@ -174,21 +211,48 @@ private:
     void RefreshLabels();
 
     bool m_Open = false;
+    bool m_DivorceAsked = false; // a divorce costs Zen and can't be taken back, so it takes a second press
     UI::RmlBridge::ThemedView<MarriageRmlModel> m_View{
         "marriage_window",
         [this](Rml::DataModelConstructor& c, MarriageRmlModel& m) { BindModel(c, m); },
         {{"Data/Interface/RmlUi/marriage_window.rml"}}};
 };
 
+struct PartyAdItem
+{
+    Rml::String leader;
+    Rml::String spot;
+    Rml::String detail;
+    bool canJoin = false;
+    bool operator==(const PartyAdItem&) const = default;
+};
+
 struct PartyOptionsRmlModel
 {
     bool loading = true;
+    bool on = false;
+    bool canPassword = false;
+    bool isLeader = false;
+    bool hasOwnAd = false;
+    bool noAds = true;
     Rml::String title;
     Rml::String loadingLabel;
-    Rml::String statusText;
-    Rml::String autoAcceptLabel;
+    Rml::String answerText;
+    Rml::String passwordInput;
+    Rml::String passwordPlaceholder;
+    Rml::String passwordLabel;
+    Rml::String spotInput;
+    Rml::String spotPlaceholder;
+    Rml::String adPasswordInput;
+    Rml::String adPasswordPlaceholder;
+    Rml::String advertiseLabel;
+    Rml::String stopLabel;
+    Rml::String adsHead;
+    Rml::String noAdsLabel;
+    Rml::String joinLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
+    std::vector<PartyAdItem> ads;
 };
 
 class CHnmoPartyOptionsWindow
@@ -198,6 +262,8 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const PartyOptionsRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoPartyOptionsWindow() = default;

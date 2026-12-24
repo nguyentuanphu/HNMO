@@ -3,11 +3,13 @@
 
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 
@@ -20,6 +22,125 @@ void RegisterCommunityLine(Rml::DataModelConstructor& c)
     auto s = c.RegisterStruct<CommunityLineItem>();
     s.RegisterMember("line", &CommunityLineItem::line);
     c.RegisterArray<std::vector<CommunityLineItem>>();
+}
+
+const nlohmann::json& Part(const nlohmann::json& of, const char* key)
+{
+    static const nlohmann::json none = nlohmann::json::object();
+    return of.is_object() && of.contains(key) && of[key].is_object() ? of[key] : none;
+}
+
+// 2 for 2.0, 2.5 for 2.5: the bonuses of a guild level are decimal numbers.
+std::string Decimal(const nlohmann::json& of, const char* key)
+{
+    if (!of.is_object() || !of.contains(key) || !of[key].is_number())
+        return "0";
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", of[key].get<double>());
+    return text;
+}
+
+std::string GuildBonus(const nlohmann::json& bonus)
+{
+    std::string text;
+    const auto add = [&text](const std::string& part) { text += (text.empty() ? "" : ", ") + part; };
+    if (const std::string exp = Decimal(bonus, "exp"); exp != "0")
+        add("+" + exp + Tx("% EXP", "% KN"));
+    if (const std::string zen = Decimal(bonus, "zen"); zen != "0")
+        add("+" + zen + Tx("% zen from monsters", "% zen từ quái vật"));
+    if (const std::string defense = Decimal(bonus, "defense"); defense != "0")
+        add("+" + defense + Tx(" defense", " phòng thủ"));
+    return text;
+}
+
+// The server's answer to a button of the guild level window; empty for any other state it sends.
+std::string GuildAnswer(const nlohmann::json& state)
+{
+    const auto& event = Part(state, "event");
+    const std::string type = JsonStr(event, "type");
+    const std::string result = JsonStr(event, "result");
+    if (result == "BagFull" && (type == "claim" || type == "goods"))
+        return Tx("Your bag is full: the guild ladder rewards wait. Make room, then take them here.",
+                  "Túi của bạn đã đầy: phần thưởng bảng xếp hạng bang hội đang chờ. Hãy dọn chỗ rồi nhận tại đây.");
+    if (type == "claim")
+        return result == "Ok" ? Tx("Guild ladder rewards received.", "Đã nhận phần thưởng bảng xếp hạng bang hội.")
+                              : Tx("No guild ladder rewards are waiting.",
+                                   "Không có phần thưởng bảng xếp hạng bang hội nào đang chờ.");
+    return {};
+}
+
+// The server's answer to a button of the community window; empty for any other state it sends.
+std::string CommunityAnswer(const nlohmann::json& state)
+{
+    const auto& event = Part(state, "event");
+    const std::string type = JsonStr(event, "type");
+    const std::string result = JsonStr(event, "result");
+    const auto coins = [&event](const nlohmann::json& of) {
+        return Grouped(JsonInt(event, "coins", JsonInt(of, "coins"))) + " " + CoinName(JsonStr(of, "coinType"));
+    };
+    if (type == "discord")
+    {
+        if (result == "Ok")
+            return Fill(Tx("Thanks for joining our Discord: %s received.", "Cảm ơn bạn đã tham gia Discord: đã nhận %s."),
+                        {coins(Part(state, "discord"))});
+        if (result == "NotLinked")
+            return Tx("Your account isn't linked to Discord yet: get a link code and type /link CODE in our Discord server.",
+                      "Tài khoản của bạn chưa liên kết Discord: hãy lấy mã liên kết và gõ /link MÃ trong máy chủ Discord của chúng tôi.");
+        if (result == "DiscordUserUsed")
+            return Tx("This Discord user already got the coins for another account.",
+                      "Người dùng Discord này đã nhận xu cho một tài khoản khác.");
+        if (result == "AlreadyPaid")
+            return Tx("You already got the Discord coins.", "Bạn đã nhận xu Discord rồi.");
+    }
+    if (type == "zalo")
+    {
+        if (result == "Ok" || result == "Pending")
+            return Fill(Tx("Post the code %s in our Zalo group (or send it to the admin). The coins come when the admin approves it.",
+                           "Hãy đăng mã %s trong nhóm Zalo của chúng tôi (hoặc gửi cho quản trị viên). Xu sẽ đến khi quản trị viên duyệt."),
+                        {JsonStr(Part(state, "zalo"), "code")});
+        if (result == "Paid")
+            return Fill(Tx("Your Zalo claim was approved: %s received.", "Yêu cầu Zalo của bạn đã được duyệt: đã nhận %s."),
+                        {coins(Part(state, "zalo"))});
+        if (result == "AlreadyPaid")
+            return Tx("You already got the Zalo coins.", "Bạn đã nhận xu Zalo rồi.");
+    }
+    if (type == "code")
+    {
+        if (result == "Ok")
+        {
+            for (const auto& named : JsonList(state, "events"))
+            {
+                if (JsonStr(named, "id") == JsonStr(event, "eventId"))
+                    return Fill(Tx("Code accepted: %s. Reward: %s.", "Mã hợp lệ: %s. Phần thưởng: %s."),
+                                {JsonBoth(named, "title"), RewardText(Part(named, "reward"), true)});
+            }
+            return Tx("Code entered.", "Đã nhập mã.");
+        }
+        if (result == "AlreadyEntered")
+            return Tx("Your account already entered this code.", "Tài khoản của bạn đã nhập mã này rồi.");
+        if (result == "NotStarted")
+            return Tx("This event hasn't started yet.", "Sự kiện này chưa bắt đầu.");
+        if (result == "Ended")
+            return Tx("This event is over.", "Sự kiện này đã kết thúc.");
+        return Tx("Unknown code.", "Mã không đúng.");
+    }
+    if (type == "claim" || type == "goods")
+    {
+        if (result == "Ok")
+            return Tx("Community event rewards received.", "Đã nhận phần thưởng sự kiện cộng đồng.");
+        if (result == "BagFull")
+            return Tx("Your bag is full: the community event rewards wait. Make room, then take them here.",
+                      "Túi đã đầy: phần thưởng sự kiện cộng đồng đang chờ. Hãy dọn chỗ rồi nhận tại đây.");
+        if (type == "claim")
+            return Tx("No community event rewards are waiting.", "Không có phần thưởng sự kiện cộng đồng nào đang chờ.");
+    }
+    return {};
+}
+
+void SendParty(BYTE action, const nlohmann::json& payload)
+{
+    if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoPartyOptionsCommand(action, Utf8ToU16(payload.dump()).c_str());
 }
 } // namespace
 
@@ -103,14 +224,27 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
         Close();
         CHnmoGiftCodesWindow::Instance().Open();
     });
+    c.BindEventCallback("cm_link", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (SocketClient != nullptr)
+            SocketClient->ToGameServer()->SendDiscordLinkCodeRequest();
+    });
+    c.BindEventCallback("cm_discord", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (SocketClient != nullptr)
+            SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::ClaimDiscord, u"");
+    });
+    c.BindEventCallback("cm_zalo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        const std::u16string name = Utf8ToU16(m_View.Binder().GetModel().zaloInput);
+        if (SocketClient != nullptr)
+            SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::ClaimZalo, name.c_str());
+    });
     c.BindEventCallback("cm_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
             SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::ClaimRewards, u"");
     });
     c.BindEventCallback("cm_code", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
+        const std::u16string code = Utf8ToU16(m_View.Binder().GetModel().codeInput);
+        if (SocketClient != nullptr && !code.empty())
         {
-            const std::u16string code = Utf8ToU16(m_View.Binder().GetModel().codeInput);
             SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::EnterCode, code.c_str());
         }
     });
@@ -123,10 +257,21 @@ void CHnmoCommunityWindow::RefreshLabels()
     SyncField(b, &CommunityRmlModel::title, "title", Tx("Community", "Cộng đồng"));
     SyncField(b, &CommunityRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &CommunityRmlModel::eventsHead, "events_head", Tx("Community events", "Sự kiện cộng đồng"));
-    SyncField(b, &CommunityRmlModel::noEventsLabel, "no_events_label", Tx("No events active.", "Chưa có sự kiện."));
-    SyncField(b, &CommunityRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
-    SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Claim", "Nhận"));
-    SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Submit", "Gửi"));
+    SyncField(b, &CommunityRmlModel::noEventsLabel, "no_events_label", Tx("No community events right now.", "Hiện không có sự kiện cộng đồng nào."));
+    SyncField(b, &CommunityRmlModel::owedHead, "owed_head",
+              Tx("Rewards waiting for room in your bag", "Phần thưởng đang chờ chỗ trống trong túi"));
+    SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Take", "Nhận"));
+    SyncField(b, &CommunityRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &CommunityRmlModel::linkLabel, "link_label", Tx("Link code", "Mã liên kết"));
+    SyncField(b, &CommunityRmlModel::discordHead, "discord_head", "Discord");
+    SyncField(b, &CommunityRmlModel::zaloHead, "zalo_head", "Zalo");
+    SyncField(b, &CommunityRmlModel::zaloPlaceholder, "zalo_placeholder",
+              Tx("Your name in Zalo", "Tên của bạn trên Zalo"));
+    SyncField(b, &CommunityRmlModel::codePlaceholder, "code_placeholder", Tx("Event code", "Mã sự kiện"));
+    SyncField(b, &CommunityRmlModel::offLabel, "off_label",
+              Tx("There are no community rewards on this server right now.",
+                 "Hiện máy chủ này chưa có phần thưởng cộng đồng."));
+    SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Enter", "Nhập"));
     SyncField(b, &CommunityRmlModel::giftLabel, "gift_label", Tx("Gift code", "Mã quà"));
     SyncField(b, &CommunityRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
@@ -138,23 +283,133 @@ bool CHnmoCommunityWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         return false;
     m_View.Ensure();
     RefreshLabels();
-    auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
-    std::vector<CommunityEventItem> events;
-    if (j.contains("events") && j["events"].is_array())
+    m_State = std::move(j);
+    m_Note = CommunityAnswer(m_State);
+    const auto& discord = Part(m_State, "discord");
+    // As on the web: a linked account takes its coins by itself, once.
+    if (JsonBool(discord, "on") && JsonBool(discord, "linked") && !JsonBool(discord, "paid") && !m_DiscordClaimSent)
     {
-        for (const auto& ev : j["events"])
-        {
-            events.push_back({JsonStr(ev, vi ? "titleVi" : "titleEn", JsonStr(ev, "titleEn")),
-                              JsonStr(ev, vi ? "descriptionVi" : "descriptionEn", JsonStr(ev, "descriptionEn")),
-                              "", JsonBool(ev, "done", false) ? Tx("Done", "Xong") : Tx("Open", "Mở"),
-                              JsonBool(ev, "done", false)});
-        }
+        m_DiscordClaimSent = true;
+        if (SocketClient != nullptr)
+            SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::ClaimDiscord, u"");
     }
-    SyncField(b, &CommunityRmlModel::loading, "loading", false);
+    SyncField(m_View.Binder(), &CommunityRmlModel::loading, "loading", false);
+    Fill();
+    return true;
+}
+
+bool CHnmoCommunityWindow::HandleLinkCode(const std::uint8_t* data, std::size_t size)
+{
+    if (data == nullptr || size < 16 || data[0] != 0xC1 || data[2] != 0xF5 || data[3] != 0x05)
+        return false;
+    const char* text = reinterpret_cast<const char*>(data + 5);
+    const std::string code(text, std::find(text, text + 10, '\0'));
+    if (data[4] == 0 && !code.empty())
+    {
+        m_LinkCode = code;
+        m_Note = hnmo::Fill(Tx("In our Discord server, type /link %s (valid for %s minutes).",
+                               "Trong máy chủ Discord của chúng tôi, gõ /link %s (có hiệu lực %s phút)."),
+                            {code, std::to_string(data[15])});
+    }
+    else if (data[4] == 2)
+        m_Note = Tx("A link code was made a moment ago. Wait a little before asking again.",
+                    "Mã liên kết vừa được tạo. Hãy đợi một lát rồi yêu cầu lại.");
+    else
+        m_Note = Tx("Linking to Discord isn't available on this server.", "Máy chủ này chưa hỗ trợ liên kết Discord.");
+    m_View.Ensure();
+    Fill();
+    return true;
+}
+
+void CHnmoCommunityWindow::Fill()
+{
+    auto& b = m_View.Binder();
+    // Coins are for a season with a cash shop (not Classic).
+    const bool coinsShown = ShowsCoins();
+    const auto& discord = Part(m_State, "discord");
+    const bool discordOn = JsonBool(discord, "on");
+    const bool paid = JsonBool(discord, "paid");
+    const bool linked = JsonBool(discord, "linked");
+    const bool canLink = JsonBool(discord, "linkAvailable");
+    const std::string discordCoins = Grouped(JsonInt(discord, "coins")) + " " + CoinName(JsonStr(discord, "coinType"));
+    SyncField(b, &CommunityRmlModel::discordOn, "discord_on", discordOn && coinsShown);
+    SyncField(b, &CommunityRmlModel::discordDone, "discord_done", paid);
+    SyncField(b, &CommunityRmlModel::discordCode, "discord_code", Rml::String(!paid && !linked ? m_LinkCode : ""));
+    SyncField(b, &CommunityRmlModel::canLink, "can_link", discordOn && !paid && !linked && canLink);
+    SyncField(b, &CommunityRmlModel::canClaimDiscord, "can_claim_discord", discordOn && !paid && linked);
+    SyncField(b, &CommunityRmlModel::discordText, "discord_text",
+              Rml::String(hnmo::Fill(
+                  paid     ? Tx("Discord linked: you got %s.", "Đã liên kết Discord: bạn đã nhận %s.")
+                  : linked ? Tx("Discord linked: take %s.", "Đã liên kết Discord: hãy nhận %s.")
+                  : canLink
+                      ? Tx("Join our Discord and link your account: %s once. Get a link code, then type /link CODE in the Discord server.",
+                           "Tham gia Discord và liên kết tài khoản: nhận %s một lần. Lấy mã liên kết rồi gõ /link MÃ trong máy chủ Discord.")
+                      : Tx("Join our Discord and link your account: %s once (the Discord bot isn't set up yet).",
+                           "Tham gia Discord và liên kết tài khoản: nhận %s một lần (bot Discord chưa được cài đặt)."),
+                  {discordCoins})));
+
+    const auto& zalo = Part(m_State, "zalo");
+    const bool zaloOn = JsonBool(zalo, "on");
+    const std::string status = JsonStr(zalo, "status");
+    const std::string zaloCoins = Grouped(JsonInt(zalo, "coins")) + " " + CoinName(JsonStr(zalo, "coinType"));
+    SyncField(b, &CommunityRmlModel::zaloOn, "zalo_on", zaloOn && coinsShown);
+    SyncField(b, &CommunityRmlModel::zaloDone, "zalo_done", status == "Approved");
+    SyncField(b, &CommunityRmlModel::zaloCode, "zalo_code", Rml::String(status == "Pending" ? JsonStr(zalo, "code") : ""));
+    SyncField(b, &CommunityRmlModel::canZalo, "can_zalo", zaloOn && (status == "None" || status == "Rejected"));
+    SyncField(b, &CommunityRmlModel::zaloText, "zalo_text",
+              Rml::String(hnmo::Fill(
+                  status == "Approved" ? Tx("Zalo group joined: you got %s.", "Đã tham gia nhóm Zalo: bạn đã nhận %s.")
+                  : status == "Pending"
+                      ? Tx("Post this code in our Zalo group (or send it to the admin); the admin approves it, then %s come.",
+                           "Hãy đăng mã này trong nhóm Zalo (hoặc gửi cho quản trị viên); khi quản trị viên duyệt, bạn sẽ nhận %s.")
+                  : status == "Rejected"
+                      ? Tx("Your Zalo claim wasn't approved. Join the group, then claim again: %s once.",
+                           "Yêu cầu Zalo của bạn chưa được duyệt. Hãy tham gia nhóm rồi yêu cầu lại: nhận %s một lần.")
+                      : Tx("Join our Zalo group, then claim %s once: you get a code to post in the group.",
+                           "Tham gia nhóm Zalo rồi yêu cầu nhận %s một lần: bạn sẽ có mã để đăng trong nhóm."),
+                  {zaloCoins})));
+
+    std::vector<CommunityEventItem> events;
+    bool codeEvents = false;
+    for (const auto& ev : JsonList(m_State, "events"))
+    {
+        const std::string phase = JsonStr(ev, "phase");
+        const bool entered = JsonBool(ev, "entered");
+        const bool winner = JsonBool(ev, "winner");
+        const bool hasCode = JsonBool(ev, "hasCode");
+        const std::string start = LocalTimeOf(JsonLong(ev, "start"));
+        const std::string end = LocalTimeOf(JsonLong(ev, "end"));
+        std::string when = !start.empty() && !end.empty() ? start + " - " + end
+                           : !end.empty()                 ? hnmo::Fill(Tx("Until %s", "Đến %s"), {end})
+                           : !start.empty()               ? hnmo::Fill(Tx("From %s", "Từ %s"), {start})
+                                                          : std::string{};
+        if (const std::string reward = RewardText(Part(ev, "reward"), true); !reward.empty())
+            when += (when.empty() ? "" : ". ") + hnmo::Fill(Tx("Reward: %s", "Phần thưởng: %s"), {reward});
+        CommunityEventItem item;
+        item.title = JsonBoth(ev, "title");
+        item.description = JsonBoth(ev, "description");
+        item.when = when;
+        item.status = winner                ? Tx("You are a winner!", "Bạn là người thắng!")
+                      : entered             ? Tx("Code entered.", "Đã nhập mã.")
+                      : phase == "Upcoming" ? Tx("Starts later.", "Sắp diễn ra.")
+                      : phase == "Ended"    ? Tx("Over.", "Đã kết thúc.")
+                      : hasCode             ? Tx("Enter the event code below.", "Nhập mã sự kiện bên dưới.")
+                                            : Tx("Winners are chosen by the admin.", "Người thắng do quản trị viên chọn.");
+        item.done = entered || winner;
+        codeEvents = codeEvents || (hasCode && phase == "Open" && !entered);
+        events.push_back(std::move(item));
+    }
+    std::vector<CommunityLineItem> owed;
+    for (const auto& o : JsonList(m_State, "owed"))
+        owed.push_back({JsonBoth(o, "title") + ": " + RewardText(Part(o, "reward"), true)});
+
+    SyncField(b, &CommunityRmlModel::off, "off", !discordOn && !zaloOn && events.empty());
+    SyncField(b, &CommunityRmlModel::hintText, "hint_text", Rml::String(m_Note));
+    SyncField(b, &CommunityRmlModel::hasCodeEvents, "has_code_events", codeEvents);
     SyncField(b, &CommunityRmlModel::noEvents, "no_events", events.empty());
     SyncField(b, &CommunityRmlModel::events, "events", std::move(events));
-    return true;
+    SyncField(b, &CommunityRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &CommunityRmlModel::owed, "owed", std::move(owed));
 }
 
 CHnmoGuildLevelsWindow& CHnmoGuildLevelsWindow::Instance()
@@ -224,11 +479,15 @@ void CHnmoGuildLevelsWindow::RefreshLabels()
     auto& b = m_View.Binder();
     SyncField(b, &GuildLevelsRmlModel::title, "title", Tx("Guild level", "Cấp bang hội"));
     SyncField(b, &GuildLevelsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &GuildLevelsRmlModel::noneLabel, "none_label", Tx("Not in a guild.", "Chưa vào bang hội."));
-    SyncField(b, &GuildLevelsRmlModel::buffHead, "buff_head", Tx("Guild buff", "Buff bang hội"));
-    SyncField(b, &GuildLevelsRmlModel::ladderHead, "ladder_head", Tx("Guild ladder", "Bảng xếp hạng bang"));
-    SyncField(b, &GuildLevelsRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
-    SyncField(b, &GuildLevelsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &GuildLevelsRmlModel::noneLabel, "none_label", 
+              Tx("Join a guild: the members' play raises its level, and its level gives the online members a small buff.",
+                 "Hãy vào một bang hội: việc chơi của các thành viên nâng cấp bang, và cấp bang cho thành viên đang chơi một hiệu ứng nhỏ."));
+    SyncField(b, &GuildLevelsRmlModel::buffHead, "buff_head", Tx("Guild buff", "Hiệu ứng bang hội"));
+    SyncField(b, &GuildLevelsRmlModel::ladderHead, "ladder_head", 
+              Tx("Guild ladder this week", "Bảng xếp hạng bang hội tuần này"));
+    SyncField(b, &GuildLevelsRmlModel::owedHead, "owed_head",
+              Tx("Rewards waiting for room in your bag", "Phần thưởng đang chờ chỗ trống trong túi"));
+    SyncField(b, &GuildLevelsRmlModel::claimLabel, "claim_label", Tx("Take", "Nhận"));
     SyncField(b, &GuildLevelsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -240,36 +499,86 @@ bool CHnmoGuildLevelsWindow::HandlePacket(const std::uint8_t* data, std::size_t 
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
+    const bool inGuild = JsonBool(j, "inGuild");
+    const std::string guild = JsonStr(j, "guildName");
+    const bool coinsShown = ShowsCoins();
     std::vector<GuildLadderItem> ladder;
-    if (j.contains("ladder") && j["ladder"].is_array())
+    for (const auto& l : JsonList(j, "ladder"))
     {
-        for (const auto& l : j["ladder"])
-            ladder.push_back({JsonStr(l, "name"), false});
+        const std::string name = JsonStr(l, "name");
+        ladder.push_back({Fill(Tx("%s. %s, level %s: %s", "%s. %s, cấp %s: %s"),
+                               {std::to_string(JsonInt(l, "rank")), name, std::to_string(JsonInt(l, "level")),
+                                Grouped(JsonLong(l, "xp"))}),
+                          inGuild && name == guild});
     }
-    SyncField(b, &GuildLevelsRmlModel::loading, "loading", false);
-    SyncField(b, &GuildLevelsRmlModel::inGuild, "in_guild", JsonBool(j, "inGuild", false));
+    std::string rewards;
+    for (const auto& r : JsonList(j, "rewards"))
+    {
+        const int from = JsonInt(r, "from");
+        const int to = JsonInt(r, "to");
+        rewards += (rewards.empty() ? "#" : "; #") + std::to_string(from) + (to > from ? "-" + std::to_string(to) : "") +
+                   " " + RewardText(r, coinsShown);
+    }
+    if (!rewards.empty())
+        rewards = Tx("Monday rewards for every member: ", "Thưởng thứ Hai cho mỗi thành viên: ") + rewards;
+    std::vector<CommunityLineItem> owed;
+    for (const auto& o : JsonList(j, "owed"))
+        owed.push_back({Fill(Tx("Rank %s: %s", "Hạng %s: %s"),
+                             {std::to_string(JsonInt(o, "rank")), RewardText(Part(o, "reward"), true)})});
+
     const int level = JsonInt(j, "level");
-    const int xp = JsonInt(j, "xp");
-    const int levelXp = JsonInt(j, "levelXp");
-    const int nextXp = JsonInt(j, "nextXp");
-    const int rank = JsonInt(j, "rank");
+    const std::int64_t xp = JsonLong(j, "xp");
+    const std::int64_t levelXp = JsonLong(j, "levelXp");
+    const std::int64_t nextXp = JsonLong(j, "nextXp");
     // The top level has no next one: its gauge is full.
     const bool hasNext = nextXp > levelXp;
-    const int percent =
-        hasNext ? static_cast<int>(100LL * std::clamp(xp - levelXp, 0, nextXp - levelXp) / (nextXp - levelXp)) : 100;
-    const Rml::String xpHead = Tx("Guild XP: ", "XP bang: ") + std::to_string(xp);
-    SyncField(b, &GuildLevelsRmlModel::guildName, "guild_name", JsonStr(j, "guildName"));
+    const std::int64_t percent =
+        hasNext ? 100 * std::clamp<std::int64_t>(xp - levelXp, 0, nextXp - levelXp) / (nextXp - levelXp) : 100;
+    const std::string weekLeft = TimeLeft(JsonLong(j, "weekEnds") - JsonLong(j, "now"));
+    const int rank = JsonInt(j, "rank");
+    const int cap = JsonInt(j, "dailyCap");
+    const auto& buff = Part(j, "buff");
+    const auto& nextBuff = Part(j, "nextBuff");
+    std::string hint = GuildAnswer(j);
+    if (hint.empty())
+        hint = Tx("Guild XP comes from monsters, events, world bosses, missions, time in the game and the castle siege.",
+                  "KN bang hội đến từ quái vật, sự kiện, boss thế giới, nhiệm vụ, thời gian trong trò chơi và công thành.");
+
+    SyncField(b, &GuildLevelsRmlModel::loading, "loading", false);
+    SyncField(b, &GuildLevelsRmlModel::inGuild, "in_guild", inGuild);
+    SyncField(b, &GuildLevelsRmlModel::guildName, "guild_name", Rml::String(guild));
     SyncField(b, &GuildLevelsRmlModel::levelText, "level_text", Tx("Level ", "Cấp ") + std::to_string(level));
-    SyncField(b, &GuildLevelsRmlModel::barWidth, "bar_width", std::to_string(percent) + "%");
+    SyncField(b, &GuildLevelsRmlModel::barWidth, "bar_width", Rml::String(std::to_string(percent) + "%"));
     SyncField(b, &GuildLevelsRmlModel::xpText, "xp_text",
-              hasNext ? xpHead + " / " + std::to_string(nextXp) : xpHead + Tx(" (top level)", " (cấp cao nhất)"));
+              Rml::String(hasNext ? Fill(Tx("Guild XP: %s / %s (level %s)", "KN bang hội: %s / %s (cấp %s)"),
+                                         {Grouped(xp), Grouped(nextXp), std::to_string(level + 1)})
+                                  : Fill(Tx("Guild XP: %s (top level)", "KN bang hội: %s (cấp cao nhất)"), {Grouped(xp)})));
     SyncField(b, &GuildLevelsRmlModel::rankText, "rank_text",
-              rank > 0 ? Tx("This week: rank ", "Tuần này: hạng ") + std::to_string(rank)
-                       : Tx("This week: no points yet.", "Tuần này: chưa có điểm."));
+              Rml::String(rank > 0 ? Fill(Tx("This week: %s points, rank %s. The week ends in %s.",
+                                             "Tuần này: %s điểm, hạng %s. Tuần kết thúc sau %s."),
+                                          {Grouped(JsonLong(j, "weekXp")), std::to_string(rank), weekLeft})
+                                   : Fill(Tx("This week: no points yet. The week ends in %s.",
+                                             "Tuần này: chưa có điểm. Tuần kết thúc sau %s."),
+                                          {weekLeft})));
+    const std::string mine = Grouped(JsonLong(j, "myWeekXp"));
     SyncField(b, &GuildLevelsRmlModel::mineText, "mine_text",
-              Tx("Your part this week: ", "Phần của bạn tuần này: ") + std::to_string(JsonInt(j, "myWeekXp")));
+              Rml::String(cap > 0 ? Fill(Tx("Your part this week: %s, today %s / %s",
+                                            "Phần của bạn tuần này: %s, hôm nay %s / %s"),
+                                         {mine, Grouped(JsonLong(j, "today")), Grouped(cap)})
+                                  : Fill(Tx("Your part this week: %s", "Phần của bạn tuần này: %s"), {mine})));
+    SyncField(b, &GuildLevelsRmlModel::buffText, "buff_text",
+              Rml::String(buff.empty() ? std::string(Tx("No buff at this level.", "Cấp này chưa có hiệu ứng."))
+                                       : JsonBoth(j, "buffName") + ": " + GuildBonus(buff)));
+    SyncField(b, &GuildLevelsRmlModel::nextText, "next_text",
+              Rml::String(nextBuff.empty() ? std::string{}
+                                           : Fill(Tx("Level %s: %s", "Cấp %s: %s"),
+                                                  {std::to_string(JsonInt(nextBuff, "level")), GuildBonus(nextBuff)})));
+    SyncField(b, &GuildLevelsRmlModel::rewardsText, "rewards_text", Rml::String(rewards));
+    SyncField(b, &GuildLevelsRmlModel::hintText, "hint_text", Rml::String(hint));
     SyncField(b, &GuildLevelsRmlModel::hasLadder, "has_ladder", !ladder.empty());
     SyncField(b, &GuildLevelsRmlModel::ladder, "ladder", std::move(ladder));
+    SyncField(b, &GuildLevelsRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &GuildLevelsRmlModel::owed, "owed", std::move(owed));
     return true;
 }
 
@@ -297,28 +606,66 @@ void CHnmoMarriageWindow::Close()
 
 void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlModel& model)
 {
+    RegisterCommunityLine(c);
     c.Bind("loading", &model.loading);
+    c.Bind("on", &model.on);
+    c.Bind("married", &model.married);
+    c.Bind("single", &model.single);
+    c.Bind("has_proposal", &model.hasProposal);
+    c.Bind("can_title", &model.canTitle);
+    c.Bind("can_warp", &model.canWarp);
+    c.Bind("has_couples", &model.hasCouples);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("answer_text", &model.answerText);
+    c.Bind("rules_text", &model.rulesText);
+    c.Bind("bonus_rules_text", &model.bonusRulesText);
     c.Bind("status_text", &model.statusText);
+    c.Bind("bonus_text", &model.bonusText);
+    c.Bind("proposal_text", &model.proposalText);
+    c.Bind("waiting_text", &model.waitingText);
     c.Bind("partner_input", &model.partnerInput);
+    c.Bind("partner_placeholder", &model.partnerPlaceholder);
+    c.Bind("title_input", &model.titleInput);
+    c.Bind("title_placeholder", &model.titlePlaceholder);
+    c.Bind("title_label", &model.titleLabel);
     c.Bind("propose_label", &model.proposeLabel);
     c.Bind("accept_label", &model.acceptLabel);
+    c.Bind("decline_label", &model.declineLabel);
+    c.Bind("warp_label", &model.warpLabel);
     c.Bind("divorce_label", &model.divorceLabel);
+    c.Bind("couples_head", &model.couplesHead);
+    c.Bind("couples", &model.couples);
     c.Bind("close_label", &model.closeLabel);
 
+    const auto command = [&c](const char* name, HnmoMarriageActionType action) {
+        c.BindEventCallback(name, [action](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+            if (SocketClient != nullptr)
+                SocketClient->ToGameServer()->SendHnmoMarriageCommand(action, u"");
+        });
+    };
+    command("mr_accept", HnmoMarriageActionType::Accept);
+    command("mr_decline", HnmoMarriageActionType::Decline);
+    command("mr_warp", HnmoMarriageActionType::TeleportToSpouse);
     c.BindEventCallback("mr_propose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-        {
-            const std::u16string partner = Utf8ToU16(m_View.Binder().GetModel().partnerInput);
+        const std::u16string partner = Utf8ToU16(m_View.Binder().GetModel().partnerInput);
+        if (SocketClient != nullptr && !partner.empty())
             SocketClient->ToGameServer()->SendHnmoMarriageCommand(HnmoMarriageActionType::Propose, partner.c_str());
-        }
     });
-    c.BindEventCallback("mr_accept", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+    c.BindEventCallback("mr_title", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        const std::u16string title = Utf8ToU16(m_View.Binder().GetModel().titleInput);
         if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMarriageCommand(HnmoMarriageActionType::Accept, u"");
+            SocketClient->ToGameServer()->SendHnmoMarriageCommand(HnmoMarriageActionType::SetTitle, title.c_str());
     });
-    c.BindEventCallback("mr_divorce", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+    c.BindEventCallback("mr_divorce", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        if (!m_DivorceAsked)
+        {
+            m_DivorceAsked = true;
+            SyncField(m_View.Binder(), &MarriageRmlModel::divorceLabel, "divorce_label",
+                      Tx("Really divorce?", "Ly hôn thật chứ?"));
+            return;
+        }
+        m_DivorceAsked = false;
         if (SocketClient != nullptr)
             SocketClient->ToGameServer()->SendHnmoMarriageCommand(HnmoMarriageActionType::Divorce, u"");
     });
@@ -327,12 +674,21 @@ void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlMod
 
 void CHnmoMarriageWindow::RefreshLabels()
 {
+    m_DivorceAsked = false;
     auto& b = m_View.Binder();
     SyncField(b, &MarriageRmlModel::title, "title", Tx("Marriage", "Kết hôn"));
     SyncField(b, &MarriageRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &MarriageRmlModel::partnerPlaceholder, "partner_placeholder",
+              Tx("Partner character name", "Tên nhân vật bạn đời"));
+    SyncField(b, &MarriageRmlModel::titlePlaceholder, "title_placeholder",
+              Tx("Custom couple title", "Nhập danh hiệu phu thê"));
+    SyncField(b, &MarriageRmlModel::titleLabel, "title_label", Tx("Set title", "Đặt danh hiệu"));
     SyncField(b, &MarriageRmlModel::proposeLabel, "propose_label", Tx("Propose", "Cầu hôn"));
     SyncField(b, &MarriageRmlModel::acceptLabel, "accept_label", Tx("Accept", "Đồng ý"));
+    SyncField(b, &MarriageRmlModel::declineLabel, "decline_label", Tx("Decline", "Từ chối"));
+    SyncField(b, &MarriageRmlModel::warpLabel, "warp_label", Tx("Warp to spouse", "Tới bên bạn đời"));
     SyncField(b, &MarriageRmlModel::divorceLabel, "divorce_label", Tx("Divorce", "Ly hôn"));
+    SyncField(b, &MarriageRmlModel::couplesHead, "couples_head", Tx("Married couples", "Danh sách cặp đôi"));
     SyncField(b, &MarriageRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -344,8 +700,64 @@ bool CHnmoMarriageWindow::HandlePacket(const std::uint8_t* data, std::size_t siz
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
+    const bool on = JsonBool(j, "enabled");
+    const auto& rules = Part(j, "rules");
+    const auto& me = Part(j, "me");
+    const bool married = on && JsonBool(me, "married");
+    const std::string incoming = JsonStr(me, "incomingProposalFrom");
+    const std::string outgoing = JsonStr(me, "outgoingProposalTo");
+
+    std::string requirements = Fill(Tx("Requirements: level %s+. Ceremony fee: %s Zen.", "Điều kiện: cấp %s+. Phí lễ: %s Zen."),
+                                    {std::to_string(JsonInt(rules, "minLevel")), Grouped(JsonLong(rules, "ceremonyZenCost"))});
+    if (JsonBool(rules, "requireCeremonyLocation"))
+        requirements += Fill(Tx(" Devias Church (%s, %s).", " Nhà thờ Devias (%s, %s)."),
+                             {std::to_string(JsonInt(rules, "ceremonyX")), std::to_string(JsonInt(rules, "ceremonyY"))});
+    std::vector<CommunityLineItem> couples;
+    for (const auto& couple : JsonList(j, "couples"))
+    {
+        if (couples.size() == 10)
+            break;
+        const std::string title = JsonStr(couple, "title");
+        couples.push_back({JsonStr(couple, "partnerA") + " + " + JsonStr(couple, "partnerB") +
+                           (title.empty() ? "" : ", " + title) +
+                           Fill(Tx(" (%s days)", " (%s ngày)"), {std::to_string(JsonInt(couple, "days"))})});
+    }
+
     SyncField(b, &MarriageRmlModel::loading, "loading", false);
-    SyncField(b, &MarriageRmlModel::statusText, "status_text", JsonStr(j, "spouse", Tx("Single", "Độc thân")));
+    SyncField(b, &MarriageRmlModel::on, "on", on);
+    SyncField(b, &MarriageRmlModel::married, "married", married);
+    SyncField(b, &MarriageRmlModel::single, "single", on && !me.empty() && !married);
+    SyncField(b, &MarriageRmlModel::hasProposal, "has_proposal", on && !incoming.empty());
+    SyncField(b, &MarriageRmlModel::canTitle, "can_title", married && JsonBool(rules, "allowCustomTitle"));
+    SyncField(b, &MarriageRmlModel::canWarp, "can_warp", married && JsonBool(rules, "allowSpouseWarp"));
+    SyncField(b, &MarriageRmlModel::answerText, "answer_text",
+              Rml::String(on ? JsonBoth(Part(j, "event"), "text")
+                             : std::string(Tx("Marriage is currently turned off on this server.",
+                                              "Tính năng Kết hôn hiện đang tắt trên máy chủ."))));
+    SyncField(b, &MarriageRmlModel::rulesText, "rules_text", Rml::String(requirements));
+    SyncField(b, &MarriageRmlModel::bonusRulesText, "bonus_rules_text",
+              Rml::String(Fill(Tx("Hunting together in a party: +%s% EXP and +%s defense. Divorce fee: %s Zen, then a wait of %s hours.",
+                                  "Tổ đội cùng săn quái: +%s% EXP và +%s phòng thủ. Phí ly hôn: %s Zen, sau đó chờ %s giờ."),
+                               {Decimal(rules, "partyExpBonusPercent"), Decimal(rules, "partyDefenseBonus"),
+                                Grouped(JsonLong(rules, "divorceZenFee")), Decimal(rules, "remarryCooldownHours")})));
+    SyncField(b, &MarriageRmlModel::statusText, "status_text",
+              Rml::String(married ? Fill(Tx("Married to %s. Couple title: %s", "Bạn đời: %s. Danh hiệu: %s"),
+                                         {JsonStr(me, "spouse"), JsonBoth(me, "title")})
+                                  : std::string(Tx("You aren't married.", "Bạn chưa kết hôn."))));
+    SyncField(b, &MarriageRmlModel::bonusText, "bonus_text",
+              JsonBool(me, "bonusActiveNow") ? Tx("The couple's bonus is active.", "Hiệu ứng phu thê đang kích hoạt.")
+                                             : Tx("Join the same party and map as your spouse to activate the bonus.",
+                                                  "Hãy vào cùng tổ đội và bản đồ với bạn đời để kích hoạt hiệu ứng."));
+    SyncField(b, &MarriageRmlModel::proposalText, "proposal_text",
+              Rml::String(Fill(Tx("Proposal from %s!", "%s đã gửi lời cầu hôn tới bạn!"), {incoming})));
+    SyncField(b, &MarriageRmlModel::waitingText, "waiting_text",
+              Rml::String(outgoing.empty() ? std::string{}
+                                           : Fill(Tx("Waiting for %s to accept...", "Đang chờ %s đồng ý..."), {outgoing})));
+    // What the player is typing stays: the server also sends states which nobody asked for.
+    if (b.GetModel().titleInput.empty())
+        SyncField(b, &MarriageRmlModel::titleInput, "title_input", Rml::String(JsonStr(me, "customTitle")));
+    SyncField(b, &MarriageRmlModel::hasCouples, "has_couples", !couples.empty());
+    SyncField(b, &MarriageRmlModel::couples, "couples", std::move(couples));
     return true;
 }
 
@@ -362,7 +774,7 @@ void CHnmoPartyOptionsWindow::Open()
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
     if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoPartyOptionsCommand(0, u"");
+        SocketClient->ToGameServer()->SendHnmoPartyOptionsCommand(0, u"{}");
 }
 
 void CHnmoPartyOptionsWindow::Close()
@@ -373,21 +785,57 @@ void CHnmoPartyOptionsWindow::Close()
 
 void CHnmoPartyOptionsWindow::BindModel(Rml::DataModelConstructor& c, PartyOptionsRmlModel& model)
 {
+    auto ad = c.RegisterStruct<PartyAdItem>();
+    ad.RegisterMember("leader", &PartyAdItem::leader);
+    ad.RegisterMember("spot", &PartyAdItem::spot);
+    ad.RegisterMember("detail", &PartyAdItem::detail);
+    ad.RegisterMember("can_join", &PartyAdItem::canJoin);
+    c.RegisterArray<std::vector<PartyAdItem>>();
+
     c.Bind("loading", &model.loading);
+    c.Bind("on", &model.on);
+    c.Bind("can_password", &model.canPassword);
+    c.Bind("is_leader", &model.isLeader);
+    c.Bind("has_own_ad", &model.hasOwnAd);
+    c.Bind("no_ads", &model.noAds);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
-    c.Bind("status_text", &model.statusText);
-    c.Bind("auto_accept_label", &model.autoAcceptLabel);
+    c.Bind("answer_text", &model.answerText);
+    c.Bind("password_input", &model.passwordInput);
+    c.Bind("password_placeholder", &model.passwordPlaceholder);
+    c.Bind("password_label", &model.passwordLabel);
+    c.Bind("spot_input", &model.spotInput);
+    c.Bind("spot_placeholder", &model.spotPlaceholder);
+    c.Bind("ad_password_input", &model.adPasswordInput);
+    c.Bind("ad_password_placeholder", &model.adPasswordPlaceholder);
+    c.Bind("advertise_label", &model.advertiseLabel);
+    c.Bind("stop_label", &model.stopLabel);
+    c.Bind("ads_head", &model.adsHead);
+    c.Bind("no_ads_label", &model.noAdsLabel);
+    c.Bind("join_label", &model.joinLabel);
     c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
+    c.Bind("ads", &model.ads);
 
-    c.BindEventCallback("po_toggle_auto", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoPartyOptionsCommand(1, u"");
+    c.BindEventCallback("po_password", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        SendParty(2, {{"password", std::string(m_View.Binder().GetModel().passwordInput)}});
+    });
+    c.BindEventCallback("po_advertise", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        const auto& m = m_View.Binder().GetModel();
+        SendParty(1, {{"spot", std::string(m.spotInput)},
+                      {"password", std::string(m.adPasswordInput)},
+                      {"minLevel", 1},
+                      {"maxLevel", 0}});
+    });
+    c.BindEventCallback("po_stop", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        SendParty(4, nlohmann::json::object());
+    });
+    c.BindEventCallback("po_join", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            SendParty(3, {{"leader", std::string(args[0].Get<Rml::String>())}});
     });
     c.BindEventCallback("po_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoPartyOptionsCommand(0, u"");
+        SendParty(0, nlohmann::json::object());
     });
     c.BindEventCallback("po_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -395,9 +843,21 @@ void CHnmoPartyOptionsWindow::BindModel(Rml::DataModelConstructor& c, PartyOptio
 void CHnmoPartyOptionsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &PartyOptionsRmlModel::title, "title", Tx("Party Options", "Tùy chọn tổ đội"));
+    SyncField(b, &PartyOptionsRmlModel::title, "title", Tx("Quick party", "Tổ đội nhanh"));
     SyncField(b, &PartyOptionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &PartyOptionsRmlModel::autoAcceptLabel, "auto_accept_label", Tx("Toggle Auto-Accept", "Bật/Tắt tự động nhận"));
+    SyncField(b, &PartyOptionsRmlModel::passwordPlaceholder, "password_placeholder",
+              Tx("Party password", "Mật khẩu nhóm"));
+    SyncField(b, &PartyOptionsRmlModel::passwordLabel, "password_label", Tx("Join", "Vào nhóm"));
+    SyncField(b, &PartyOptionsRmlModel::spotPlaceholder, "spot_placeholder", Tx("Hunting spot", "Bãi săn"));
+    SyncField(b, &PartyOptionsRmlModel::adPasswordPlaceholder, "ad_password_placeholder",
+              Tx("Password (optional)", "Mật khẩu (nếu muốn)"));
+    SyncField(b, &PartyOptionsRmlModel::advertiseLabel, "advertise_label", Tx("Advertise", "Đăng tin"));
+    SyncField(b, &PartyOptionsRmlModel::stopLabel, "stop_label", Tx("Stop", "Tắt tin"));
+    SyncField(b, &PartyOptionsRmlModel::adsHead, "ads_head",
+              Tx("Open hunting spot parties", "Nhóm đang tìm người tại bãi săn"));
+    SyncField(b, &PartyOptionsRmlModel::noAdsLabel, "no_ads_label",
+              Tx("No open spot parties listed right now.", "Hiện chưa có nhóm nào đăng tìm người."));
+    SyncField(b, &PartyOptionsRmlModel::joinLabel, "join_label", Tx("Join", "Vào nhóm"));
     SyncField(b, &PartyOptionsRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &PartyOptionsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
@@ -410,10 +870,38 @@ bool CHnmoPartyOptionsWindow::HandlePacket(const std::uint8_t* data, std::size_t
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
+    const bool on = JsonBool(j, "enabled");
+    std::vector<PartyAdItem> ads;
+    for (const auto& a : JsonList(j, "ads"))
+    {
+        PartyAdItem item;
+        item.leader = JsonStr(a, "leaderName");
+        item.spot = Fill("%s (%s/%s)", {JsonStr(a, "spotName"), std::to_string(JsonInt(a, "memberCount")),
+                                          std::to_string(JsonInt(a, "maxSize"))});
+        item.detail = item.leader + ", " + JsonStr(a, "mapName") +
+                      (JsonBool(a, "hasPassword") ? Tx(", password", ", có mật khẩu") : Tx(", free to join", ", tự vào"));
+        item.canJoin = JsonBool(a, "canJoin");
+        ads.push_back(std::move(item));
+    }
+    const auto& own = Part(j, "ownAd");
     SyncField(b, &PartyOptionsRmlModel::loading, "loading", false);
-    SyncField(b, &PartyOptionsRmlModel::statusText, "status_text",
-              JsonBool(j, "autoAccept", false) ? Tx("Auto-accept: ON", "Tự động nhận: BẬT")
-                                               : Tx("Auto-accept: OFF", "Tự động nhận: TẮT"));
+    SyncField(b, &PartyOptionsRmlModel::on, "on", on);
+    SyncField(b, &PartyOptionsRmlModel::canPassword, "can_password",
+              on && !JsonBool(j, "hasParty") && JsonBool(j, "allowPasswordJoin"));
+    SyncField(b, &PartyOptionsRmlModel::isLeader, "is_leader", on && JsonBool(j, "isLeader"));
+    SyncField(b, &PartyOptionsRmlModel::hasOwnAd, "has_own_ad", !own.empty());
+    SyncField(b, &PartyOptionsRmlModel::answerText, "answer_text",
+              Rml::String(on ? JsonBoth(Part(j, "notice"), "message")
+                             : std::string(Tx("Quick party is turned off on this server.",
+                                              "Tính năng Tổ đội nhanh hiện đang tắt."))));
+    if (b.GetModel().spotInput.empty())
+    {
+        const auto& spots = JsonList(j, "huntingSpots");
+        const std::string first = !spots.empty() && spots[0].is_string() ? spots[0].get<std::string>() : std::string{};
+        SyncField(b, &PartyOptionsRmlModel::spotInput, "spot_input", Rml::String(JsonStr(own, "spotName", first)));
+    }
+    SyncField(b, &PartyOptionsRmlModel::noAds, "no_ads", ads.empty());
+    SyncField(b, &PartyOptionsRmlModel::ads, "ads", std::move(ads));
     return true;
 }
 

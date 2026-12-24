@@ -7,7 +7,9 @@
 
 #include "Data/GameConfig/GameConfig.h"
 #include "ServerAnswer.h"
+#include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
+#include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace
@@ -154,4 +156,158 @@ TEST_CASE("the lucky number window shows the draw and picks only a number that w
     CHECK(CHnmoLuckyNumberWindow::PickOf("100", 0, 99) == -1);
     CHECK(CHnmoLuckyNumberWindow::PickOf("99999999999", 0, 99) == -1);
     CHECK(CHnmoLuckyNumberWindow::PickOf("0", 0, -1) == -1); // no answer from the server yet
+}
+
+TEST_CASE("the missions window sorts the missions by tab and shows progress, streak and coins [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoMissionsWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    window.ShowTab("daily");
+    REQUIRE(Show(window, 0x09, "missions"));
+    CHECK_FALSE(model.loading);
+    REQUIRE_FALSE(model.rows.empty());
+    const std::size_t daily = model.rows.size();
+    bool found = false;
+    for (const auto& row : model.rows)
+    {
+        CHECK_FALSE(row.title.empty());
+        CHECK_FALSE(row.reward.empty());
+        if (row.id != "daily-kill")
+            continue;
+        found = true;
+        CHECK(row.count == "12 / 300");
+        CHECK(row.fillWidth == "4%");
+        CHECK_FALSE(row.claimable);
+        CHECK(row.state == "In progress");
+    }
+    CHECK(found);
+    CHECK(model.resetText.find("Starts again in ") == 0);
+    CHECK(model.streakText.find("days in a row") != std::string::npos);
+    CHECK_FALSE(model.streakClaimable);
+    CHECK(model.days.size() == 30);
+    CHECK(model.inviteCode.find("Your code: ") == 0);
+
+    window.ShowTab("weekly");
+    CHECK(model.rows.size() + daily == 9);
+
+    window.ShowTab("daily");
+    REQUIRE(Show(window, 0x09, "missions-bag-full"));
+    CHECK(model.resetText.find("Your bag is full") == 0);
+    Language vietnamese(L"Vietnamese");
+    REQUIRE(Show(window, 0x09, "missions"));
+    CHECK(model.closeLabel == "\xC4\x90\xC3\xB3ng");
+}
+
+TEST_CASE("the new-player guide shows its step, where it leads and the waiting starter kit [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoOnboardingWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x0F, "onboarding"));
+    CHECK_FALSE(model.loading);
+    CHECK(model.running);
+    CHECK(model.stepHead.find("Step 1 of ") == 0);
+    CHECK_FALSE(model.stepTitle.empty());
+    CHECK(model.whereText.find("Potion Girl Amy: ") == 0);
+    CHECK(model.whereText.find("(127, 86)") != std::string::npos);
+    CHECK(model.countText == "Not yet");
+    CHECK(model.hasOwed);
+    REQUIRE_FALSE(model.owed.empty());
+    CHECK(model.owed[0].line.find("Starter kit: ") == 0);
+    REQUIRE(model.hasSteps);
+    CHECK(model.steps[0].current);
+    CHECK_FALSE(model.steps[1].current);
+    CHECK(model.finalText.find("When every step is done: ") == 0);
+}
+
+TEST_CASE("the community window shows the event, its answer and the way to link Discord [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoCommunityWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x15, "community"));
+    CHECK_FALSE(model.loading);
+    CHECK(model.discordDone);
+    CHECK_FALSE(model.canLink);
+    REQUIRE(model.events.size() == 1);
+    CHECK(model.events[0].title == "Party");
+    CHECK(model.events[0].status == "Code entered.");
+    CHECK(model.events[0].done);
+    CHECK_FALSE(model.hasCodeEvents);
+    CHECK(model.hintText.find("Code accepted: Party.") == 0);
+
+    REQUIRE(Show(window, 0x15, "community-new-account"));
+    CHECK_FALSE(model.discordDone);
+    CHECK(model.canLink);
+    CHECK(model.discordCode.empty());
+    CHECK(model.hasCodeEvents);
+    CHECK(model.events[0].status == "Enter the event code below.");
+    CHECK(model.hintText.empty());
+
+    const std::uint8_t code[16] = {0xC1, 16, 0xF5, 0x05, 0, 'A', 'B', '1', '2', '3', '4', 0, 0, 0, 0, 10};
+    REQUIRE(window.HandleLinkCode(code, sizeof(code)));
+    CHECK(model.discordCode == "AB1234");
+    CHECK(model.hintText.find("/link AB1234 (valid for 10 minutes)") != std::string::npos);
+    CHECK_FALSE(window.HandleLinkCode(code, 15));
+}
+
+TEST_CASE("the guild level window shows level, rank, buff and ladder [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x12, "guild-levels"));
+    CHECK(model.inGuild);
+    CHECK(model.guildName == "Alpha");
+    CHECK(model.levelText == "Level 3");
+    CHECK(model.xpText == "Guild XP: 6,500 / 12,000 (level 4)");
+    CHECK(model.rankText.find("This week: 6,500 points, rank 1. The week ends in ") == 0);
+    CHECK(model.mineText == "Your part this week: 6,500");
+    CHECK(model.buffText.find("+2% zen from monsters") != std::string::npos);
+    REQUIRE_FALSE(model.ladder.empty());
+    CHECK(model.ladder[0].line == "1. Alpha, level 3: 6,500");
+    CHECK(model.ladder[0].mine);
+    CHECK(model.rewardsText.find("Monday rewards for every member: #1 ") == 0);
+}
+
+TEST_CASE("the marriage window shows a proposal, then the couple [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoMarriageWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x37, "marriage-proposal"));
+    CHECK(model.on);
+    CHECK(model.single);
+    CHECK_FALSE(model.married);
+    CHECK(model.hasProposal);
+    CHECK(model.proposalText == "Proposal from Romeo!");
+    CHECK(model.rulesText.find("Requirements: level 100+.") == 0);
+    CHECK(model.rulesText.find("Devias Church (210, 23).") != std::string::npos);
+
+    REQUIRE(Show(window, 0x37, "marriage"));
+    CHECK(model.married);
+    CHECK_FALSE(model.single);
+    CHECK_FALSE(model.hasProposal);
+    CHECK(model.statusText == "Married to Juliet. Couple title: Eternal Flame");
+    CHECK(model.answerText == "Title saved.");
+    REQUIRE(model.couples.size() == 1);
+    CHECK(model.couples[0].line.find("Eternal Flame") != std::string::npos);
+}
+
+TEST_CASE("the quick party window lists the parties and offers Join only where it works [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoPartyOptionsWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x45, "party-options"));
+    CHECK(model.on);
+    CHECK(model.canPassword);
+    CHECK(model.isLeader);
+    CHECK_FALSE(model.hasOwnAd);
+    CHECK(model.answerText == "Party advertised.");
+    CHECK_FALSE(model.spotInput.empty());
+    REQUIRE(model.ads.size() == 2);
+    for (const auto& ad : model.ads)
+        CHECK(ad.canJoin == (ad.leader == "ElfOpen"));
 }

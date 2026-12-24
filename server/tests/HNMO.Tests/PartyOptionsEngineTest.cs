@@ -80,4 +80,20 @@ public class PartyOptionsEngineTest
         Assert.That(pubJson, Does.Contain("LostTower 7"));
         Assert.That(pubJson, Does.Not.Contain("secret77"));
     }
+
+    /// <summary>The answer for a player lists the parties with their members and tells which can be joined without a password.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TheAnswerForAPlayerIsWrittenWithoutPasswordsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext()).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Seeker";
+        var engine = new PartyOptionsEngine(new PartyOptionsConfiguration(), PartyOptionsStore.Open(Path.Combine(this._tempDir, "player.json")), enabled: true);
+        engine.SetAdvertisement(new PartyAdvertisement { LeaderName = "ElfOpen", MapName = "Devias", SpotName = "Devias 3", Password = string.Empty, MinLevel = 1, MaxLevel = 0, MemberCount = 3, MaxSize = 5, UpdatedAtUtc = DateTime.UtcNow });
+        engine.SetAdvertisement(new PartyAdvertisement { LeaderName = "Knight1", MapName = "LostTower", SpotName = "LostTower 7", Password = "secret77", MinLevel = 1, MaxLevel = 0, MemberCount = 2, MaxSize = 5, UpdatedAtUtc = DateTime.UtcNow });
+
+        var json = PartyOptionsStateWriter.WriteForPlayer(engine, player, ("ok", "Party advertised.", "Đã đăng tin tìm nhóm."));
+        DesktopAnswerFiles.Check("party-options", json);
+        Assert.That(json, Does.Not.Contain("secret77"));
+    }
 }
