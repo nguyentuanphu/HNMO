@@ -17,8 +17,10 @@ using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.Resets;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -213,6 +215,40 @@ public sealed class ItemCostsTest
         Assert.That(player.Inventory.Items, Is.EquivalentTo(new[] { worn, locked, stack }));
         Assert.That(stack.Durability, Is.EqualTo(2));
         Assert.That(player.SelectedCharacter!.Attributes.First(a => a.Definition?.Id == Stats.RegisteredRenas.Id).Value, Is.EqualTo(1));
+    }
+
+    /// <summary>The buyer in the market sees how many pieces a stack has; a single piece keeps its plain name.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AListedStackShowsItsPiecesAsync()
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var stack = await this.AddAsync(player, FirstBagSlot, 7).ConfigureAwait(false);
+        var single = await this.AddAsync(player, SecondBagSlot, 1).ConfigureAwait(false);
+
+        Assert.That(MarketPlugIn.SnapshotFromItem(stack).NameEn, Is.EqualTo("Token x7"));
+        Assert.That(MarketPlugIn.SnapshotFromItem(stack).NameVi, Is.EqualTo("Token x7"));
+        Assert.That(MarketPlugIn.SnapshotFromItem(single).NameEn, Is.EqualTo("Token"));
+    }
+
+    /// <summary>The event exchanges take no locked tokens; without other ones, the player is told why.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnEventExchangeTakesNoLockedTokensAsync()
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var locked = await this.AddAsync(player, FirstBagSlot, 5).ConfigureAwait(false);
+        Lock(player, locked);
+        var messages = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+        messages.Invocations.Clear();
+
+        Assert.That(S6EventsEngine.CountUsableStackedItems(player, 14, 500), Is.Zero);
+        Assert.That(await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 500, 2).ConfigureAwait(false), Is.False);
+        messages.Verify(p => p.ShowMessageAsync(It.Is<string>(text => text.Contains("Token")), It.IsAny<MessageType>()), Times.Once);
+
+        var free = await this.AddAsync(player, SecondBagSlot, 6).ConfigureAwait(false);
+        Assert.That(await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 500, 2).ConfigureAwait(false), Is.True);
+        Assert.That((locked.Durability, free.Durability), Is.EqualTo((5d, 4d)));
     }
 
     /// <summary>A quest takes its pieces of the stacks. The rest stays and the player's client gets the new count.</summary>

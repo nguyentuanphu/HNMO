@@ -41,10 +41,13 @@ public class EventTicketCraftingItemsTest
     public async Task OnePieceIsTakenOfAStackAsync(int eyes, int keys, int jewels)
     {
         var player = await CreatePlayerWithMixItemsAsync(eyes, keys, jewels).ConfigureAwait(false);
-        player.TryAddMoney(10_000_000);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        Assert.That(player.TryAddMoney(10_000_000), Is.True);
         var ingredients = player.TemporaryStorage!.Items.ToList();
 
-        await new DevilSquareTicketCrafting().DoMixAsync(player, 0).ConfigureAwait(false);
+        var (result, _) = await new DevilSquareTicketCrafting().DoMixAsync(player, 0).ConfigureAwait(false);
+
+        Assert.That(result, Is.AnyOf(CraftingResult.Success, CraftingResult.Failed), "the mix is made");
 
         foreach (var (item, pieces) in ingredients.Zip([eyes, keys, jewels]))
         {

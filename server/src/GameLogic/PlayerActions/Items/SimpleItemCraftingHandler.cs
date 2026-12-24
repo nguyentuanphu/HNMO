@@ -93,6 +93,15 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             : calculate(new TemporaryItem { Definition = item.Definition, Level = item.Level, Durability = pieces });
     }
 
+    /// <summary>
+    /// Gets the value of the taken pieces for a rate which is made of the value of all items. The fixed reference price of
+    /// a jewel is the price of one piece; the clients count it for each piece, too.
+    /// </summary>
+    private long ReferencePriceOf(ItemCostPieces taken) =>
+        taken.Item.Definition?.PriceDefinition?.CraftingReferencePrice is null
+            ? PriceOf(taken, this._priceCalculator.CalculateFinalOldBuyingPrice)
+            : this._priceCalculator.CalculateFinalOldBuyingPrice(taken.Item) * taken.Pieces;
+
     private bool RaisesRatePerPiece(ItemCraftingRequiredItem requiredItem) =>
         requiredItem.AddPercentage > 0 || this._settings.NpcPriceDivisor > 0 || requiredItem.NpcPriceDivisor > 0;
 
@@ -149,7 +158,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                 }
                 else
                 {
-                    totalCraftingPrice += link.GetTakenPieces().Sum(taken => PriceOf(taken, this._priceCalculator.CalculateFinalOldBuyingPrice));
+                    totalCraftingPrice += link.GetTakenPieces().Sum(this.ReferencePriceOf);
                 }
 
                 continue;

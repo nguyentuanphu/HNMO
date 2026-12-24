@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Components;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;

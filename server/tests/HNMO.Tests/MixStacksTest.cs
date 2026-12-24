@@ -23,8 +23,6 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [TestFixture]
 public class MixStacksTest
 {
-    private static readonly ItemPriceCalculator PriceCalculator = new();
-
     /// <summary>The needed pieces are taken from one or more stacks; the rest stays.</summary>
     /// <param name="needed">The needed pieces.</param>
     /// <param name="stacks">The stacks in the machine.</param>
@@ -111,9 +109,10 @@ public class MixStacksTest
     {
         var player = await CreatePlayerAsync().ConfigureAwait(false);
         var definition = CreateDefinition(12, 15, "Jewel of Chaos");
-        var jewels = await AddAsync(player, definition, pieces).ConfigureAwait(false);
+        definition.PriceDefinition = new BasicModel.ItemPriceDefinition { CraftingReferencePrice = 40_000 };
+        await AddAsync(player, definition, pieces).ConfigureAwait(false);
         var settings = CreateSettings(0, CreateRequirement(definition, 1, 0));
-        settings.NpcPriceDivisor = (int)(PriceCalculator.CalculateFinalOldBuyingPrice(new TemporaryItem { Definition = definition, Durability = 4 }) / 100);
+        settings.NpcPriceDivisor = 1600; // four jewels make 100 %
         settings.MaximumSuccessPercent = 100;
 
         var result = new SimpleItemCraftingHandler(settings).TryGetRequiredItems(player, out var links, out var rate);
