@@ -36,10 +36,10 @@
   <data name="EventDefinitionForDevilSquareEventLevel7" xml:space="preserve"><value>Định nghĩa sự kiện cho sự kiện hình vuông ma quỷ, cấp 7.</value></data>
   <data name="EventDefinitionForDevilSquareEventLevel6" xml:space="preserve"><value>Định nghĩa sự kiện cho sự kiện hình vuông ma quỷ, cấp 6.</value></data>
   <data name="EventDefinitionForDevilSquareEventLevel5" xml:space="preserve"><value>Định nghĩa sự kiện cho sự kiện hình vuông ma quỷ, cấp 5.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel1" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 1.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel2" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 2.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel3" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 3.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel4" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 4.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel5" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 5.</value></data>
-  <data name="EventDefinitionForIllusionTempleEventLevel6" xml:space="preserve"><value>Định nghĩa sự kiện cho ngôi đền ảo ảnh, cấp 6.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel1" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 1.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel2" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 2.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel3" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 3.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel4" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 4.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel5" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 5.</value></data>
+  <data name="EventDefinitionForIllusionTempleEventLevel6" xml:space="preserve"><value>Định nghĩa sự kiện cho Đền Ảo Ảnh, cấp 6.</value></data>
 </root>

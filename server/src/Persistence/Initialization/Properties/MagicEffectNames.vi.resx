@@ -47,8 +47,8 @@
   <data name="LifeSwellSkillEffect" xml:space="preserve"><value>Hiệu ứng kỹ năng tăng sức sống</value></data>
   <data name="SoulBarrier" xml:space="preserve"><value>Rào cản linh hồn</value></data>
   <data name="Freeze" xml:space="preserve"><value>đóng băng</value></data>
-  <data name="IllusionTempleOrderOfProtection" xml:space="preserve"><value>Đền ảo ảnh - Lệnh bảo vệ</value></data>
-  <data name="IllusionTempleRestraint" xml:space="preserve"><value>Đền ảo ảnh - Kiềm chế</value></data>
+  <data name="IllusionTempleOrderOfProtection" xml:space="preserve"><value>Đền Ảo Ảnh - Lệnh bảo vệ</value></data>
+  <data name="IllusionTempleRestraint" xml:space="preserve"><value>Đền Ảo Ảnh - Kiềm chế</value></data>
   <data name="IronGuardEffect" xml:space="preserve"><value>Bảo vệ sắt</value></data>
   <data name="ManaShieldEffect" xml:space="preserve"><value>Khiên mana</value></data>
   <data name="ForestBlessingEffect" xml:space="preserve"><value>Phước lành rừng</value></data>
