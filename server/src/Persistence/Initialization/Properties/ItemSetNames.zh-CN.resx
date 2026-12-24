@@ -126,4 +126,79 @@
   <data name="Chamer" xml:space="preserve">
     <value>卡默套装</value>
   </data>
+  <data name="Moros" xml:space="preserve">
+    <value>摩洛斯套装</value>
+  </data>
+  <data name="Dione" xml:space="preserve">
+    <value>狄俄涅套装</value>
+  </data>
+  <data name="Hades" xml:space="preserve">
+    <value>哈迪斯套装</value>
+  </data>
+  <data name="Ophion" xml:space="preserve">
+    <value>俄菲翁套装</value>
+  </data>
+  <data name="Meter" xml:space="preserve">
+    <value>墨忒耳套装</value>
+  </data>
+  <data name="Hegaton" xml:space="preserve">
+    <value>赫伽同套装</value>
+  </data>
+  <data name="Castol" xml:space="preserve">
+    <value>卡斯托尔套装</value>
+  </data>
+  <data name="Taros" xml:space="preserve">
+    <value>塔罗斯套装</value>
+  </data>
+  <data name="Nemesis" xml:space="preserve">
+    <value>涅墨西斯套装</value>
+  </data>
+  <data name="Amis" xml:space="preserve">
+    <value>阿米斯套装</value>
+  </data>
+  <data name="Trite" xml:space="preserve">
+    <value>特里忒套装</value>
+  </data>
+  <data name="Mahes" xml:space="preserve">
+    <value>玛赫斯套装</value>
+  </data>
+  <data name="Bes" xml:space="preserve">
+    <value>贝斯套装</value>
+  </data>
+  <data name="Serket" xml:space="preserve">
+    <value>塞尔凯特套装</value>
+  </data>
+  <data name="Apis" xml:space="preserve">
+    <value>阿匹斯套装</value>
+  </data>
+  <data name="Khons" xml:space="preserve">
+    <value>孔斯套装</value>
+  </data>
+  <data name="Hapy" xml:space="preserve">
+    <value>哈皮套装</value>
+  </data>
+  <data name="Horus" xml:space="preserve">
+    <value>荷鲁斯套装</value>
+  </data>
+  <data name="Bragi" xml:space="preserve">
+    <value>布拉基套装</value>
+  </data>
+  <data name="Alvis" xml:space="preserve">
+    <value>阿尔维斯套装</value>
+  </data>
+  <data name="Frigg" xml:space="preserve">
+    <value>弗丽嘉套装</value>
+  </data>
+  <data name="Tyr" xml:space="preserve">
+    <value>提尔套装</value>
+  </data>
+  <data name="Surt" xml:space="preserve">
+    <value>苏尔特套装</value>
+  </data>
+  <data name="Elune" xml:space="preserve">
+    <value>艾露恩套装</value>
+  </data>
+  <data name="Magni" xml:space="preserve">
+    <value>马格尼套装</value>
+  </data>
 </root>

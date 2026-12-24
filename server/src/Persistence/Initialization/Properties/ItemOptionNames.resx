@@ -327,4 +327,79 @@
   <data name="ChamerAncientSet" xml:space="preserve">
     <value>Chamer (Ancient Set)</value>
   </data>
+  <data name="MorosLuckySet" xml:space="preserve">
+    <value>Moros (Lucky Set)</value>
+  </data>
+  <data name="DioneLuckySet" xml:space="preserve">
+    <value>Dione (Lucky Set)</value>
+  </data>
+  <data name="HadesLuckySet" xml:space="preserve">
+    <value>Hades (Lucky Set)</value>
+  </data>
+  <data name="OphionLuckySet" xml:space="preserve">
+    <value>Ophion (Lucky Set)</value>
+  </data>
+  <data name="MeterLuckySet" xml:space="preserve">
+    <value>Meter (Lucky Set)</value>
+  </data>
+  <data name="HegatonLuckySet" xml:space="preserve">
+    <value>Hegaton (Lucky Set)</value>
+  </data>
+  <data name="CastolLuckySet" xml:space="preserve">
+    <value>Castol (Lucky Set)</value>
+  </data>
+  <data name="TarosLuckySet" xml:space="preserve">
+    <value>Taros (Lucky Set)</value>
+  </data>
+  <data name="NemesisLuckySet" xml:space="preserve">
+    <value>Nemesis (Lucky Set)</value>
+  </data>
+  <data name="AmisLuckySet" xml:space="preserve">
+    <value>Amis (Lucky Set)</value>
+  </data>
+  <data name="TriteLuckySet" xml:space="preserve">
+    <value>Trite (Lucky Set)</value>
+  </data>
+  <data name="MahesAncientSet" xml:space="preserve">
+    <value>Mahes (Ancient Set)</value>
+  </data>
+  <data name="BesAncientSet" xml:space="preserve">
+    <value>Bes (Ancient Set)</value>
+  </data>
+  <data name="SerketAncientSet" xml:space="preserve">
+    <value>Serket (Ancient Set)</value>
+  </data>
+  <data name="ApisAncientSet" xml:space="preserve">
+    <value>Apis (Ancient Set)</value>
+  </data>
+  <data name="KhonsAncientSet" xml:space="preserve">
+    <value>Khons (Ancient Set)</value>
+  </data>
+  <data name="HapyAncientSet" xml:space="preserve">
+    <value>Hapy (Ancient Set)</value>
+  </data>
+  <data name="HorusAncientSet" xml:space="preserve">
+    <value>Horus (Ancient Set)</value>
+  </data>
+  <data name="BragiAncientSet" xml:space="preserve">
+    <value>Bragi (Ancient Set)</value>
+  </data>
+  <data name="AlvisAncientSet" xml:space="preserve">
+    <value>Alvis (Ancient Set)</value>
+  </data>
+  <data name="FriggAncientSet" xml:space="preserve">
+    <value>Frigg (Ancient Set)</value>
+  </data>
+  <data name="TyrAncientSet" xml:space="preserve">
+    <value>Tyr (Ancient Set)</value>
+  </data>
+  <data name="SurtAncientSet" xml:space="preserve">
+    <value>Surt (Ancient Set)</value>
+  </data>
+  <data name="EluneAncientSet" xml:space="preserve">
+    <value>Elune (Ancient Set)</value>
+  </data>
+  <data name="MagniAncientSet" xml:space="preserve">
+    <value>Magni (Ancient Set)</value>
+  </data>
 </root>

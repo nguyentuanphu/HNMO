@@ -783,5 +783,180 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("ChamerAncientSet", resourceCulture);
             }
         }
+
+        /// <summary>Gets MorosLuckySet from the configuration name resources.</summary>
+        public static string MorosLuckySet {
+            get {
+                return ResourceManager.GetString("MorosLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets DioneLuckySet from the configuration name resources.</summary>
+        public static string DioneLuckySet {
+            get {
+                return ResourceManager.GetString("DioneLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets HadesLuckySet from the configuration name resources.</summary>
+        public static string HadesLuckySet {
+            get {
+                return ResourceManager.GetString("HadesLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets OphionLuckySet from the configuration name resources.</summary>
+        public static string OphionLuckySet {
+            get {
+                return ResourceManager.GetString("OphionLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets MeterLuckySet from the configuration name resources.</summary>
+        public static string MeterLuckySet {
+            get {
+                return ResourceManager.GetString("MeterLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets HegatonLuckySet from the configuration name resources.</summary>
+        public static string HegatonLuckySet {
+            get {
+                return ResourceManager.GetString("HegatonLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets CastolLuckySet from the configuration name resources.</summary>
+        public static string CastolLuckySet {
+            get {
+                return ResourceManager.GetString("CastolLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets TarosLuckySet from the configuration name resources.</summary>
+        public static string TarosLuckySet {
+            get {
+                return ResourceManager.GetString("TarosLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets NemesisLuckySet from the configuration name resources.</summary>
+        public static string NemesisLuckySet {
+            get {
+                return ResourceManager.GetString("NemesisLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets AmisLuckySet from the configuration name resources.</summary>
+        public static string AmisLuckySet {
+            get {
+                return ResourceManager.GetString("AmisLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets TriteLuckySet from the configuration name resources.</summary>
+        public static string TriteLuckySet {
+            get {
+                return ResourceManager.GetString("TriteLuckySet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets MahesAncientSet from the configuration name resources.</summary>
+        public static string MahesAncientSet {
+            get {
+                return ResourceManager.GetString("MahesAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets BesAncientSet from the configuration name resources.</summary>
+        public static string BesAncientSet {
+            get {
+                return ResourceManager.GetString("BesAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets SerketAncientSet from the configuration name resources.</summary>
+        public static string SerketAncientSet {
+            get {
+                return ResourceManager.GetString("SerketAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ApisAncientSet from the configuration name resources.</summary>
+        public static string ApisAncientSet {
+            get {
+                return ResourceManager.GetString("ApisAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets KhonsAncientSet from the configuration name resources.</summary>
+        public static string KhonsAncientSet {
+            get {
+                return ResourceManager.GetString("KhonsAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets HapyAncientSet from the configuration name resources.</summary>
+        public static string HapyAncientSet {
+            get {
+                return ResourceManager.GetString("HapyAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets HorusAncientSet from the configuration name resources.</summary>
+        public static string HorusAncientSet {
+            get {
+                return ResourceManager.GetString("HorusAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets BragiAncientSet from the configuration name resources.</summary>
+        public static string BragiAncientSet {
+            get {
+                return ResourceManager.GetString("BragiAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets AlvisAncientSet from the configuration name resources.</summary>
+        public static string AlvisAncientSet {
+            get {
+                return ResourceManager.GetString("AlvisAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets FriggAncientSet from the configuration name resources.</summary>
+        public static string FriggAncientSet {
+            get {
+                return ResourceManager.GetString("FriggAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets TyrAncientSet from the configuration name resources.</summary>
+        public static string TyrAncientSet {
+            get {
+                return ResourceManager.GetString("TyrAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets SurtAncientSet from the configuration name resources.</summary>
+        public static string SurtAncientSet {
+            get {
+                return ResourceManager.GetString("SurtAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets EluneAncientSet from the configuration name resources.</summary>
+        public static string EluneAncientSet {
+            get {
+                return ResourceManager.GetString("EluneAncientSet", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets MagniAncientSet from the configuration name resources.</summary>
+        public static string MagniAncientSet {
+            get {
+                return ResourceManager.GetString("MagniAncientSet", resourceCulture);
+            }
+        }
     }
 }

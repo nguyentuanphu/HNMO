@@ -178,20 +178,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                     rate += this._settings.SuccessPercentageAdditionForLuck;
                 }
 
-                if (item.IsExcellent())
-                {
-                    rate += this._settings.SuccessPercentageAdditionForExcellentItem;
-                }
-
-                if (item.IsAncient())
-                {
-                    rate += this._settings.SuccessPercentageAdditionForAncientItem;
-                }
-
-                if (item.IsGuardian())
-                {
-                    rate += this._settings.SuccessPercentageAdditionForGuardianItem;
-                }
+                rate += this.GetItemKindAddition(item);
 
                 if (item.SocketCount > 0)
                 {
@@ -207,6 +194,31 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         }
 
         return rate + addedRateByFixedPercentage;
+    }
+
+    /// <summary>
+    /// Gets the addition to the success rate for an excellent, ancient or guardian (level 380) item.
+    /// A deduction is taken once, the biggest one: the client shows the same rate for an item with one of these
+    /// options and for an item with several.
+    /// </summary>
+    private int GetItemKindAddition(Item item)
+    {
+        ReadOnlySpan<int> additions =
+        [
+            item.IsExcellent() ? this._settings.SuccessPercentageAdditionForExcellentItem : 0,
+            item.IsAncient() ? this._settings.SuccessPercentageAdditionForAncientItem : 0,
+            item.IsGuardian() ? this._settings.SuccessPercentageAdditionForGuardianItem : 0,
+        ];
+
+        var bonus = 0;
+        var deduction = 0;
+        foreach (var addition in additions)
+        {
+            bonus += Math.Max(addition, 0);
+            deduction = Math.Min(deduction, addition);
+        }
+
+        return bonus + deduction;
     }
 
     /// <inheritdoc />

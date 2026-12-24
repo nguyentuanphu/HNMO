@@ -182,7 +182,8 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             var setIsComplete = itemCount == group.Items.Count;
             if (setIsComplete)
             {
-                if (group.AlwaysApplies)
+                // The sets of the lucky armors always apply as well, but they're no sets of the same armor level.
+                if (group.AlwaysApplies && options.PossibleOptions.All(o => o.OptionType != ItemOptionTypes.AncientOption))
                 {
                     hasCompleteAlwaysAppliedSet = true;
                 }
