@@ -1449,13 +1449,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var typesWithCustomConfig = pluginManager.KnownPlugInTypes.Where(t => t.GetInterfaces().Contains(typeof(ISupportDefaultCustomConfiguration))).ToDictionary(t => t.GUID, t => t);
 
         using var notificationSuspension = context.SuspendChangeNotifications();
-        var typesWithMissingCustomConfigs = configs.Where(c => string.IsNullOrWhiteSpace(c.CustomConfiguration) && typesWithCustomConfig.ContainsKey(c.TypeId)).ToList();
-        if (typesWithMissingCustomConfigs.Any())
-        {
-            var gameConfig = context.GetAsync<GameConfiguration>().AsTask().WaitAndUnwrapException().FirstOrDefault();
-            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, gameConfig, referenceHandler));
-            _ = context.SaveChangesAsync().AsTask().WaitAndUnwrapException();
-        }
+        MissingPlugInSettings.Fill(
+            configs,
+            typesWithCustomConfig,
+            context,
+            persistenceContextProvider,
+            (type, config, gameConfig) => this.CreateDefaultPlugInConfiguration(type, config, gameConfig, referenceHandler));
 
         var typesWithMissingConfigs = pluginManager.KnownPlugInTypes.Where(t => configs.All(c => c.TypeId != t.GUID)).ToList();
         if (!typesWithMissingConfigs.Any())
