@@ -763,7 +763,7 @@ public sealed class BrowserHostAccountSetupTests
 
     /// <summary>
     /// L3: verifies Hub-relay Google first-host start guards (<c>403</c>/<c>409</c>), <c>account-disabled</c>/<c>machine-owned</c>/outage
-    /// refusals, and successful passwordless first-host creation (pinned <c>HostAdminUserId</c>, zero <c>accountToken</c>,
+    /// refusals, and successful passwordless first-host creation (pinned <c>HostAdminUserId</c>, the server's own <c>accountToken</c> kept,
     /// <c>host-account-ready.json</c> + <c>api-key.txt</c>, redirect to <c>/finish-setup</c>, and passwordless unlink guard).
     /// </summary>
     /// <returns>The test task.</returns>
@@ -942,7 +942,7 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(savedSettings.Brand.Name, Is.EqualTo("Google First MU"));
             Assert.That(savedSettings.GameAddress, Is.EqualTo("play.example.com"));
             Assert.That(DeveloperHub.ReadState().HeardFrom, Is.EqualTo("yt"));
-            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.Not.Null.And.Not.Empty, "Without it a given plan never arrives by itself.");
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("hub_acc_token_first"), "Without it a given plan never arrives by itself.");
             Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.False);
             Assert.That(DeveloperHub.ReadState().HostAccountLink, Is.Not.Null);
 
@@ -1510,7 +1510,7 @@ public sealed class BrowserHostAccountSetupTests
                 hlBytes.CopyTo(hlSigned, hlPrefix.Length);
                 var hlSig = SignEd25519(hlSigned, (Ed25519PrivateKeyParameters)this._hostLinkKey.Private);
 
-                // Include accountToken in the mock Hub payload to verify AdminPanel ignores/never persists it on FirstHostSetup.
+                // Exactly the fields of the hub's own answer; its test 2 in tests/admin-auth.test.mts holds them fast.
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new
@@ -1518,7 +1518,8 @@ public sealed class BrowserHostAccountSetupTests
                         payload = Convert.ToBase64String(payloadBytes),
                         signature = Convert.ToBase64String(sig),
                         keyId = this._adminKeyId,
-                        accountToken = "must_not_be_persisted",
+                        purpose = "admin",
+                        accountToken = "hub_acc_token_first",
                         hostLink = new
                         {
                             payload = Convert.ToBase64String(hlBytes),

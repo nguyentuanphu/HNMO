@@ -2206,6 +2206,10 @@ public sealed class AdminGoogleAuthService
             {
                 logger?.LogWarning("Host-link receipt persistence skipped or rejected: {Status}", result.Status);
             }
+            else if (string.IsNullOrWhiteSpace(receipt.AccountToken))
+            {
+                DeveloperHub.ForgetRefusedSignIn();
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {

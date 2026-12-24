@@ -123,7 +123,7 @@
             {
                 <p class="text-muted mb-0" id="license-request-off">@L("This server doesn't talk to the HNMO Hub (it is turned off), so a plan can't be asked for here. A plan already in use goes on.", "Server này không liên lạc với HNMO Hub (đã tắt), nên không xin gói ở đây được. Gói đang dùng vẫn chạy tiếp.")</p>
             }
-            else if (!this._hubLinkStatus.IsLinked || DeveloperHub.IsAccountSignInNeeded(this._hub))
+            else if (!this._hubLinkStatus.IsLinked || (DeveloperHub.IsAccountSignInNeeded(this._hub) && !this.SignInMissing))
             {
                 @if (this._hubLinkStatus.IsLinked)
                 {
@@ -152,7 +152,14 @@
 
                     <button type="button" id="license-request-check" class="btn btn-outline-secondary" title="@L("Asks the HNMO Hub now whether there is a new or changed plan for this server", "Hỏi HNMO Hub ngay xem server này có gói mới hoặc gói vừa đổi không")" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>
                 </div>
-                <small class="text-muted d-block mt-2">@L("A plan the HNMO developer gives or changes arrives here by itself within about an hour and is used at once, without a restart.", "Gói nhà phát triển HNMO cấp hoặc đổi sẽ tự về đây trong khoảng một giờ và được dùng ngay, không cần khởi động lại.")</small>
+                @if (this.SignInMissing)
+                {
+                    <small class="text-muted d-block mt-2" id="license-request-no-signin">@L("The HNMO Hub gave this server no sign-in of its own. Ask for a plan with the button; its answer arrives here by itself or with \"Check now\". A plan given without asking arrives only after you sign in once more with the same account. If this text is still here after that, the Hub can't do it yet: no need to sign in again.", "HNMO Hub chưa cấp phiên đăng nhập riêng cho server này. Hãy bấm nút để xin gói; câu trả lời sẽ tự về đây hoặc khi bấm \"Kiểm tra ngay\". Gói được cấp mà không cần xin chỉ về sau khi bạn đăng nhập thêm một lần bằng đúng tài khoản cũ. Nếu sau đó vẫn thấy dòng này thì Hub chưa làm được, không cần đăng nhập lại nữa.") <a id="license-request-signin-again" href="login?returnUrl=server-plan" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in once more", "Đăng nhập thêm một lần")</a></small>
+                }
+                else
+                {
+                    <small class="text-muted d-block mt-2">@L("A plan the HNMO developer gives or changes arrives here by itself within about an hour and is used at once, without a restart.", "Gói nhà phát triển HNMO cấp hoặc đổi sẽ tự về đây trong khoảng một giờ và được dùng ngay, không cần khởi động lại.")</small>
+                }
             }
         </div>
     </div>

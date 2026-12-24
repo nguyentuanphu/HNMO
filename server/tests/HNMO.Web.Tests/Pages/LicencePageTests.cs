@@ -955,6 +955,41 @@ public sealed class LicencePageTests
         Assert.That(page.FindAll("#license-request-send, #license-request-check"), Is.Empty);
     }
 
+    /// <summary>
+    /// Linked by a hub that gives the server no sign-in of its own: the host isn't sent round in circles, but asks for a plan
+    /// and fetches the answer with the same buttons.
+    /// </summary>
+    /// <param name="language">The panel's language.</param>
+    /// <param name="hint">What the page says about signing in.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", "no need to sign in again")]
+    [TestCase("vi", "không cần đăng nhập lại nữa")]
+    public async Task ServerWithoutASignInCanStillAskAsync(string language, string hint)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        await using var hub = new LocalHub("""{"ok":true,"request":"R-8","status":"open"}""");
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = null);
+
+        var page = this._context.Render<Licence>();
+        Assert.That(page.FindAll("#license-request-ended, #license-request-signin"), Is.Empty);
+        Assert.That(page.Find("#license-request-no-signin").TextContent, Does.Contain(hint));
+        Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(1));
+        AssertNoOldWords(page.Markup, language, "a server without a sign-in");
+
+        await page.Find("#license-request-send").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-send"), Is.Empty));
+        Assert.That(DeveloperHub.ReadState().Request!.Id, Is.EqualTo("R-8"));
+
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Count.EqualTo(2)));
+        Assert.That(hub.Requests.Select(r => r.Trim()), Is.EqualTo(new[] { "POST /api/request", "POST /api/licence" }), "both without an account");
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(1)));
+        Assert.That(DeveloperHub.IsAccountSignInMissing(DeveloperHub.ReadState()), Is.True);
+    }
+
     /// <summary>"Check now" tells an ended sign-in, a hub that can't answer and "nothing new" apart.</summary>
     /// <param name="status">The hub's answer.</param>
     /// <param name="expected">What the page says.</param>

@@ -743,7 +743,24 @@ public sealed class AdminGoogleAuthTests
             var savedLink = DeveloperHub.ReadState().HostAccountLink;
             Assert.That(savedLink?.ExpiresAtUtc, Is.Not.Null);
             Assert.That(savedLink?.PinnedPublicKeyPem, Is.Null, "PinnedPublicKeyPem must never be stored or trusted.");
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("hub_acc_token_01"), "every later sign-in keeps the server signed in too");
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, HubBaseUrl);
+
+            // 1b. A hub that sends no sign-in for the server yet: the host still gets in, a sign-in that holds stays, and a
+            // refused one is given up, so that the plan page doesn't ask for the sign-in again and again.
+            harness.MockUpstream.AccountToken = null;
+            foreach (var refused in new[] { false, true })
+            {
+                DeveloperHub.ChangeState(s => s.HostAccountRefusedUtc = refused ? DateTime.UtcNow : null);
+                var (olderRes, olderCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+                Assert.That(olderRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+                Assert.That(olderCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.True);
+                Assert.That(TestHarness.IsHostLinkedWithTestKey(harness.MockUpstream.HostLinkPublicKeyBytes).IsLinked, Is.True);
+                Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo(refused ? null : "hub_acc_token_01"));
+                Assert.That(DeveloperHub.IsAccountSignInMissing(DeveloperHub.ReadState()), Is.EqualTo(refused));
+            }
+
+            harness.MockUpstream.AccountToken = "hub_acc_token_01";
 
             // 2. Host with 2FA enabled: receipt MUST NOT persist while pending step=2fa; commits only after valid TOTP!
             DeveloperHub.ClearHostAccountLink();
@@ -2071,6 +2088,9 @@ public sealed class AdminGoogleAuthTests
 
         public bool SignHostLinkWithAdminKey { get; set; }
 
+        /// <summary>The server's own sign-in in the answer; null as from a hub that doesn't send one yet.</summary>
+        public string? AccountToken { get; set; } = "hub_acc_token_01";
+
         public bool CollideHubKeys { get; set; }
 
         public int ExpiredSeconds { get; set; }
@@ -2232,19 +2252,26 @@ public sealed class AdminGoogleAuthTests
                 var hlKeyId = this.SignHostLinkWithAdminKey ? this._adminAuthKeyId : this._hostLinkKeyId;
                 var hlSig = SignEd25519(hlSignedBytes, signingKeyForHostLink);
 
-                return JsonResponse(new
+                // Exactly the fields of the hub's own answer; its test 2 in tests/admin-auth.test.mts holds them fast.
+                var answer = new JsonObject
                 {
-                    payload = Convert.ToBase64String(assertionBytes),
-                    signature = Convert.ToBase64String(assertionSig),
-                    keyId = this._adminAuthKeyId,
-                    accountToken = "hub_acc_token_01",
-                    hostLink = new
+                    ["payload"] = Convert.ToBase64String(assertionBytes),
+                    ["signature"] = Convert.ToBase64String(assertionSig),
+                    ["keyId"] = this._adminAuthKeyId,
+                    ["purpose"] = "admin",
+                    ["hostLink"] = new JsonObject
                     {
-                        payload = Convert.ToBase64String(hlPayloadBytes),
-                        signature = Convert.ToBase64String(hlSig),
-                        keyId = hlKeyId,
+                        ["payload"] = Convert.ToBase64String(hlPayloadBytes),
+                        ["signature"] = Convert.ToBase64String(hlSig),
+                        ["keyId"] = hlKeyId,
                     },
-                });
+                };
+                if (this.AccountToken is not null)
+                {
+                    answer["accountToken"] = this.AccountToken;
+                }
+
+                return JsonResponse(answer);
             }
 
             if (path == "/oauth2/v3/certs")

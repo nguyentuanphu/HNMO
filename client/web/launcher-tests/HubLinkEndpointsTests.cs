@@ -459,6 +459,11 @@ public sealed class HubLinkEndpointsTests
             call++;
             if (call == 1)
             {
+                // The server gets a newer sign-in while the hub answers this request.
+                var file = Path.Combine(this._save, HubFolderLimits.StateFileName);
+                var state = JsonNode.Parse(File.ReadAllText(file))!;
+                state["HostAccountToken"] = "tok_newer";
+                File.WriteAllText(file, state.ToJsonString());
                 return Task.FromResult(JsonResp(HttpStatusCode.OK, new JsonObject
                 {
                     ["hostLink"] = new JsonObject { ["payload"] = rev2Payload, ["signature"] = rev2Sig, ["keyId"] = "k1" },
@@ -477,6 +482,7 @@ public sealed class HubLinkEndpointsTests
         clock.Advance(TimeSpan.FromDays(25));
         var r1 = await PostJsonAsync(host.Client, "/api/control/hub-link/refresh");
         Assert.That(r1["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(HNMO.Integrity.HostAccountLinkStore.TryReadAccountToken(Path.Combine(this._save, HubFolderLimits.StateFileName)), Is.EqualTo("tok_newer"));
 
         // Advance past original 30-day expiry (day 35 < new 55-day expiry) -> remains valid offline.
         clock.Advance(TimeSpan.FromDays(10));

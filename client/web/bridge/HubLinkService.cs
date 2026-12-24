@@ -709,13 +709,15 @@ internal sealed class HubLinkService
                     if (keyResolution.ErrorResponse is null)
                     {
                         var verifyNow = this._timeProvider.GetUtcNow();
+
+                        // No token: the one in the file stays, since the server may have got a newer one meanwhile.
                         var saved = this._allowTestOverrides && this._testStoreHooks is { } hooks
                             ? hooks.TrySaveVerifiedLink(
                                 this._stateFile,
                                 payload,
                                 signature,
                                 keyId,
-                                accountToken,
+                                null,
                                 machine,
                                 legacyMachine,
                                 folder,
@@ -727,7 +729,7 @@ internal sealed class HubLinkService
                                 payload,
                                 signature,
                                 keyId,
-                                accountToken,
+                                null,
                                 machine,
                                 legacyMachine,
                                 folder,

@@ -320,6 +320,35 @@ public sealed class LicenceShopTest
         Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.False);
     }
 
+    /// <summary>
+    /// A purchase can wait longer than the sign-in lasts: the sign-in is renewed meanwhile, but no given licence is brought,
+    /// neither then nor when the purchase starts while the hub answers.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SignInIsRenewedWhileAPurchaseWaitsAsync()
+    {
+        using var hub = new StubHub { Given = LicenceFileOf("L-host", 4), NewToken = "second-token" };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.False, "the given licence is asked for instead");
+
+        DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: false), Is.False, "not linked");
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.True);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.False);
+        Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
+        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+        Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(54), isLinked: true), Is.False);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(55), isLinked: true), Is.True);
+
+        DeveloperHub.ChangeState(s => s.Purchase = null);
+        hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
+        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Licence, Is.Null, "bought meanwhile");
+    }
+
     /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
     /// <returns>The task.</returns>
     [Test]
