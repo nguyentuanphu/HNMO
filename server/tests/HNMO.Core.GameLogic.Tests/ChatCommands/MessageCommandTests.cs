@@ -6,7 +6,9 @@ namespace HNMO.GameLogic.Tests.ChatCommands;
 
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameEvents;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Social;
 using HNMO.Interfaces;
@@ -28,6 +30,10 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Bob, "/world  Hello  all ").ConfigureAwait(false), Is.Empty);
         Assert.That(this.World.Servers.TakeLog(), Is.EqualTo(new[] { "WorldChatMessageAsync Bob Hello  all" }));
         Assert.That(await this.WriteAsync(this.Bob, "/world").ConfigureAwait(false), Is.EqualTo("BlueNormal: The number of values is wrong. Needed: 1, given: 0."));
+        var publisher = new GameEventPublisherPlugIn { Configuration = new() { PublishChatMessages = true } };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatMessageSentPlugIn>(publisher);
+        await this.WriteAsync(this.Bob, "/world Hello").ConfigureAwait(false);
+        Assert.That(this.World.Servers.TakeLog().Last(), Does.StartWith("GameEventAsync ChatMessageEvent").And.Contain("Channel = World, SenderName = Bob, Message = Hello"));
         this.Bob.Account!.ChatBanUntil = this.World.Clock.UtcNow.AddSeconds(10);
         Assert.That(await this.WriteAsync(this.Bob, "/world Hello").ConfigureAwait(false), Is.EqualTo("BlueNormal: You can chat again in 10 seconds."));
         Assert.That(this.World.Servers.TakeLog(), Is.Empty);

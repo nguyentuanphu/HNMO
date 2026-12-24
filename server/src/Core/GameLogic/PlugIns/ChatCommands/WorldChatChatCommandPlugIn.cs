@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
 
 /// <summary>Shows a message to the players of all servers.</summary>
 [Guid("9529E0ED-9C80-4C00-9328-40D2E147B118")]
@@ -28,6 +29,7 @@ public class WorldChatChatCommandPlugIn : MessageChatCommandPlugInBase
         if (player.GameContext is IGameServerContext { EventPublisher: { } publisher } && await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false))
         {
             await publisher.WorldChatMessageAsync(player.Name, message).ConfigureAwait(false);
+            await player.NotifyChatMessageSentAsync(message, ChatMessageType.World).ConfigureAwait(false);
         }
     }
 }

@@ -136,6 +136,48 @@ public class PlugInResources
     /// <summary>Gets the text <c>DurabilityDecayPlugIn_Name</c>.</summary>
     public static string DurabilityDecayPlugIn_Name => GetText(nameof(DurabilityDecayPlugIn_Name));
 
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_BossMonsterNumbers_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_BossMonsterNumbers_Name => GetText(nameof(GameEventPublisherConfiguration_BossMonsterNumbers_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_LevelMilestones_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_LevelMilestones_Name => GetText(nameof(GameEventPublisherConfiguration_LevelMilestones_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_MasterLevelMilestones_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_MasterLevelMilestones_Name => GetText(nameof(GameEventPublisherConfiguration_MasterLevelMilestones_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishAncientItemDrops_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishAncientItemDrops_Name => GetText(nameof(GameEventPublisherConfiguration_PublishAncientItemDrops_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishBossKills_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishBossKills_Name => GetText(nameof(GameEventPublisherConfiguration_PublishBossKills_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishCastleSiegeEvents_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishCastleSiegeEvents_Name => GetText(nameof(GameEventPublisherConfiguration_PublishCastleSiegeEvents_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishChatMessages_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishChatMessages_Name => GetText(nameof(GameEventPublisherConfiguration_PublishChatMessages_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishExcellentItemDrops_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishExcellentItemDrops_Name => GetText(nameof(GameEventPublisherConfiguration_PublishExcellentItemDrops_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishGlobalNotices_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishGlobalNotices_Name => GetText(nameof(GameEventPublisherConfiguration_PublishGlobalNotices_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishInvasionEvents_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishInvasionEvents_Name => GetText(nameof(GameEventPublisherConfiguration_PublishInvasionEvents_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishLevelMilestones_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishLevelMilestones_Name => GetText(nameof(GameEventPublisherConfiguration_PublishLevelMilestones_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherConfiguration_PublishMiniGameEvents_Name</c>.</summary>
+    public static string GameEventPublisherConfiguration_PublishMiniGameEvents_Name => GetText(nameof(GameEventPublisherConfiguration_PublishMiniGameEvents_Name));
+
+    /// <summary>Gets the text <c>GameEventPublisherPlugIn_Description</c>.</summary>
+    public static string GameEventPublisherPlugIn_Description => GetText(nameof(GameEventPublisherPlugIn_Description));
+
+    /// <summary>Gets the text <c>GameEventPublisherPlugIn_Name</c>.</summary>
+    public static string GameEventPublisherPlugIn_Name => GetText(nameof(GameEventPublisherPlugIn_Name));
+
     /// <summary>Gets the text <c>GetLevelChatCommandPlugIn_Description</c>.</summary>
     public static string GetLevelChatCommandPlugIn_Description => GetText(nameof(GetLevelChatCommandPlugIn_Description));
 

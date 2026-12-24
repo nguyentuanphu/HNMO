@@ -123,6 +123,48 @@
   <data name="DurabilityDecayPlugIn_Name" xml:space="preserve">
     <value>Hao mòn trang sức và cánh</value>
   </data>
+  <data name="GameEventPublisherConfiguration_BossMonsterNumbers_Name" xml:space="preserve">
+    <value>Số hiệu của các trùm</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_LevelMilestones_Name" xml:space="preserve">
+    <value>Các mốc cấp độ</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_MasterLevelMilestones_Name" xml:space="preserve">
+    <value>Các mốc cấp độ master</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishAncientItemDrops_Name" xml:space="preserve">
+    <value>Vật phẩm thần do quái rơi ra</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishBossKills_Name" xml:space="preserve">
+    <value>Trùm bị hạ</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishCastleSiegeEvents_Name" xml:space="preserve">
+    <value>Công thành</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishChatMessages_Name" xml:space="preserve">
+    <value>Tin nhắn trò chuyện</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishExcellentItemDrops_Name" xml:space="preserve">
+    <value>Vật phẩm xuất sắc do quái rơi ra</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishGlobalNotices_Name" xml:space="preserve">
+    <value>Thông báo toàn máy chủ</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishInvasionEvents_Name" xml:space="preserve">
+    <value>Các cuộc xâm lăng</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishLevelMilestones_Name" xml:space="preserve">
+    <value>Mốc cấp độ đạt được</value>
+  </data>
+  <data name="GameEventPublisherConfiguration_PublishMiniGameEvents_Name" xml:space="preserve">
+    <value>Mini game</value>
+  </data>
+  <data name="GameEventPublisherPlugIn_Description" xml:space="preserve">
+    <value>Báo cho các chương trình khác biết chuyện xảy ra trong game: sự kiện, vật phẩm hiếm, trùm bị hạ và mốc cấp độ.</value>
+  </data>
+  <data name="GameEventPublisherPlugIn_Name" xml:space="preserve">
+    <value>Phát sự kiện game</value>
+  </data>
   <data name="GetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xem cấp của người chơi. Cách dùng: /getlevel (optional:character)</value>
   </data>

@@ -167,6 +167,9 @@ internal sealed class BotRulesTests
     [TestCase(11, "ENE 100", "", "", "STR 20 AGI 10", "STR 7 AGI 4")]
     [TestCase(10, "ENE 100", "", "", "STR 10 AGI 10 VIT 10", "STR 4 AGI 3 VIT 3")]
     [TestCase(30, "ENE 100", "STR 25", "AGI 4", "STR 20 AGI 10", "AGI 4 ENE 26")]
+    [TestCase(1000, "ENE 50 VIT 50", "", "", "AGI 5", "AGI 5 ENE 498 VIT 497")]
+    [TestCase(10, "ENE 1 VIT 1", "", "", "", "ENE 5 VIT 5")]
+    [TestCase(2, "ENE 1 VIT 1 AGI 1", "", "", "", "ENE 1 VIT 1")]
     [TestCase(1, "ENE 50 VIT 50", "", "", "", "ENE 1")]
     [TestCase(1, "ENE 50 VIT 50", "ENE 1", "", "", "VIT 1")]
     public void SplitPoints(int points, string weights, string invested, string capacities, string minimums, string expected)
@@ -243,6 +246,8 @@ internal sealed class BotRulesTests
     [TestCase("Dormi", "Dalmi", false, TestName = "Two other letters of five")]
     [TestCase("Abcdefxyz", "Abcklmxyz", true, TestName = "The same beginning and end")]
     [TestCase("Abdefyz", "Abklmyz", false, TestName = "Two letters at the beginning and the end")]
+    [TestCase("Abcdxyz", "Abcefgxyz", true, TestName = "The same beginning and end of seven letters")]
+    [TestCase("Abcxyz", "Abcdefxyz", false, TestName = "The same beginning and end of six letters")]
     [TestCase("TheMoon", "TheRock", false, TestName = "Only the same decoration")]
     public void SimilarNames(string existing, string name, bool expected)
     {
@@ -286,6 +291,8 @@ internal sealed class BotRulesTests
     [TestCase("85 0 1", "TheRaven")]
     [TestCase("85 0 2", "Ravenz")]
     [TestCase("99 1 3", "Viper")]
+    [TestCase("50 2 20", "StormSmith", TestName = "Ten letters")]
+    [TestCase("50 21 21 85 10 3", "Joker", TestName = "Eleven letters are too many")]
     [TestCase("85 9 3 85 10 3", "Joker")]
     [TestCase("85 11 1 85 10 3", "Joker", TestName = "The first one is too similar")]
     [TestCase("85 23 1 85 10 3", "TheEcho")]
@@ -306,6 +313,9 @@ internal sealed class BotRulesTests
         var draws = Enumerable.Repeat(new double[] { 85, 0, 3 }, 50).SelectMany(x => x).Concat([0, 0, 0, 0]);
         var generator = new BotNameGenerator(new ScriptedRandomSource([.. draws]), x => x == "Raven");
         Assert.That(generator.Next(), Is.EqualTo("Alabdanb"));
-        Assert.That(new BotNameGenerator(new SystemRandomSource(new Random(89)), _ => true).Next(), Is.Null);
+        var tries = 0;
+        draws = Enumerable.Repeat(new double[] { 85, 0, 3 }, 50).Concat(Enumerable.Repeat(new double[] { 0, 0, 0, 0 }, 5000)).SelectMany(x => x);
+        generator = new(new ScriptedRandomSource([.. draws]), _ => ++tries > 0);
+        Assert.That((generator.Next(), tries), Is.EqualTo(((string?)null, 5050)));
     }
 }

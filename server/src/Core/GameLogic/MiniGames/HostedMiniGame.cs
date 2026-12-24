@@ -75,6 +75,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
     }
 
+    /// <summary>Gets the running game.</summary>
+    protected internal GameContext GameContext => this._gameContext;
+
     /// <summary>Gets the time since the beginning.</summary>
     protected TimeSpan ElapsedTime => this._gameContext.Clock.UtcNow - this._startedAt;
 
@@ -96,9 +99,6 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     /// <summary>Gets the number of players at the beginning.</summary>
     protected int StartPlayerCount { get; private set; }
-
-    /// <summary>Gets the running game.</summary>
-    protected GameContext GameContext => this._gameContext;
 
     /// <summary>Gets a token which is cancelled when the game ends.</summary>
     protected CancellationToken GameEndedToken => this._gameEnd.Token;
