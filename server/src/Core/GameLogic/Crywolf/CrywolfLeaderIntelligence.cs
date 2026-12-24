@@ -13,7 +13,10 @@ using HNMO.Pathfinding;
 /// <param name="getStage">Gets what the army does.</param>
 /// <param name="getDestination">Gets the place to which it wants to go; <c>null</c> if it stands still.</param>
 /// <param name="reviveAsync">Brings back a dead member, if it's time.</param>
-/// <remarks>Unconfirmed: it can do that while it's stunned or frozen, and it still attacks or walks with the same step.</remarks>
+/// <remarks>
+/// Stunned or asleep it does nothing. The time until the next one goes on meanwhile, so that the first step afterwards can bring a member back.
+/// Frozen it can do everything but walk.
+/// </remarks>
 internal sealed class CrywolfLeaderIntelligence(
     Monster monster,
     CrywolfEventDefinition settings,
@@ -27,7 +30,7 @@ internal sealed class CrywolfLeaderIntelligence(
     /// <inheritdoc />
     public override async ValueTask<TimeSpan> ActAsync()
     {
-        if (this._getStage() != CrywolfArmyStage.Wait && this.Monster.IsAlive)
+        if (this._getStage() != CrywolfArmyStage.Wait && this.Monster.CanAttack)
         {
             await reviveAsync(this.Monster).ConfigureAwait(false);
         }

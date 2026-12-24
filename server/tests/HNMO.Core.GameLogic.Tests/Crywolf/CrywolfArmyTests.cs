@@ -74,6 +74,35 @@ internal class CrywolfArmyTests : CrywolfTestBase
         Assert.That(this.Living(Soldier).Count, Is.EqualTo(1));
     }
 
+    /// <summary>A leader which is stunned or asleep brings nobody back, but its next step does it if the time is over. A frozen one can do it.</summary>
+    /// <param name="state">What keeps the leader from something.</param>
+    /// <param name="isPossible">Whether it can bring somebody back nevertheless.</param>
+    /// <returns>The task.</returns>
+    [TestCase(nameof(Stats.IsStunned), false)]
+    [TestCase(nameof(Stats.IsAsleep), false)]
+    [TestCase(nameof(Stats.IsFrozen), true)]
+    public async Task ReviveWithEffectAsync(string state, bool isPossible)
+    {
+        this.EventMap.MonsterSpawns.Add(Area(this.Kind(100, Soldier), this.EventMap, new Point(200, 50), 1));
+        this.EventMap.MonsterSpawns.First(x => x.MonsterDefinition!.Number == DarkElf).MonsterDefinition!.MoveDelay = TimeSpan.FromMilliseconds(100);
+        this.StayAtTheAltar();
+        var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
+        await this.GetReadyAsync().ConfigureAwait(false);
+        await this.ProtectAsync(elf).ConfigureAwait(false);
+        var leader = (Monster)this.Get(DarkElf);
+        await leader.MoveAsync(new(AltarColumn, AltarRow + 5)).ConfigureAwait(false);
+        await this.UpdateAsync(145).ConfigureAwait(false);
+        var attribute = state switch { nameof(Stats.IsStunned) => Stats.IsStunned, nameof(Stats.IsAsleep) => Stats.IsAsleep, _ => Stats.IsFrozen };
+        var effect = new AttributeSystem.SimpleElement(1, AttributeSystem.AggregateType.AddRaw);
+        leader.Attributes.AddElement(effect, attribute);
+        await KillAsync(this.Living(Soldier).Single(), elf).ConfigureAwait(false);
+        await this.PassAsync(6_000, 60).ConfigureAwait(false);
+        Assert.That(this.Living(Soldier).Count, Is.EqualTo(isPossible ? 1 : 0));
+        leader.Attributes.RemoveElement(effect, attribute);
+        await this.PassAsync(200, 2).ConfigureAwait(false);
+        await this.UntilAsync(() => this.Living(Soldier).Count == 1).ConfigureAwait(false);
+    }
+
     /// <summary>The attack on the statue is told once, after five minutes.</summary>
     /// <returns>The task.</returns>
     [Test]

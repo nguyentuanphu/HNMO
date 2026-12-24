@@ -12,7 +12,7 @@ using HNMO.Pathfinding;
 /// <param name="monster">Balgass.</param>
 /// <param name="settings">The settings.</param>
 /// <param name="getStage">Gets what the army does.</param>
-/// <remarks>It walks up to the first field which is blocked or belongs to a safe zone. If it can't go away at all, it attacks. Unconfirmed: it does nothing else until it has run away.</remarks>
+/// <remarks>It walks up to the first field which is blocked or belongs to a safe zone. If it can't go away at all, it attacks. It does nothing else until it has run away, and doesn't try it while it's frozen.</remarks>
 public sealed class BalgassIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage)
     : CrywolfMonsterIntelligence(monster, settings, getStage, x => GetDestination(x, settings))
 {
