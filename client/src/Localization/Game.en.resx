@@ -1535,7 +1535,7 @@
     <value>You can not trade over 50 million Zen at once</value>
   </data>
   <data name="Someone requests you to join their a party" xml:space="preserve">
-    <value>Someone requests you to join their a party</value>
+    <value>This player invites you to join their party.</value>
   </data>
   <data name="Please draw your guild emblem" xml:space="preserve">
     <value>Please draw your guild emblem</value>

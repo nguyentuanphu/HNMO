@@ -191,6 +191,101 @@
 	atlas2-89: 180px 224px 20px 28px;
 }
 
+@spritesheet buff-atlas-3
+{
+	src: "../../../newui_statusicon3.jpg";
+	atlas3-0: 0px 0px 20px 28px;
+	atlas3-1: 20px 0px 20px 28px;
+	atlas3-2: 40px 0px 20px 28px;
+	atlas3-3: 60px 0px 20px 28px;
+	atlas3-4: 80px 0px 20px 28px;
+	atlas3-5: 100px 0px 20px 28px;
+	atlas3-6: 120px 0px 20px 28px;
+	atlas3-7: 140px 0px 20px 28px;
+	atlas3-8: 160px 0px 20px 28px;
+	atlas3-9: 180px 0px 20px 28px;
+	atlas3-10: 0px 28px 20px 28px;
+	atlas3-11: 20px 28px 20px 28px;
+	atlas3-12: 40px 28px 20px 28px;
+	atlas3-13: 60px 28px 20px 28px;
+	atlas3-14: 80px 28px 20px 28px;
+	atlas3-15: 100px 28px 20px 28px;
+	atlas3-16: 120px 28px 20px 28px;
+	atlas3-17: 140px 28px 20px 28px;
+	atlas3-18: 160px 28px 20px 28px;
+	atlas3-19: 180px 28px 20px 28px;
+	atlas3-20: 0px 56px 20px 28px;
+	atlas3-21: 20px 56px 20px 28px;
+	atlas3-22: 40px 56px 20px 28px;
+	atlas3-23: 60px 56px 20px 28px;
+	atlas3-24: 80px 56px 20px 28px;
+	atlas3-25: 100px 56px 20px 28px;
+	atlas3-26: 120px 56px 20px 28px;
+	atlas3-27: 140px 56px 20px 28px;
+	atlas3-28: 160px 56px 20px 28px;
+	atlas3-29: 180px 56px 20px 28px;
+	atlas3-30: 0px 84px 20px 28px;
+	atlas3-31: 20px 84px 20px 28px;
+	atlas3-32: 40px 84px 20px 28px;
+	atlas3-33: 60px 84px 20px 28px;
+	atlas3-34: 80px 84px 20px 28px;
+	atlas3-35: 100px 84px 20px 28px;
+	atlas3-36: 120px 84px 20px 28px;
+	atlas3-37: 140px 84px 20px 28px;
+	atlas3-38: 160px 84px 20px 28px;
+	atlas3-39: 180px 84px 20px 28px;
+	atlas3-40: 0px 112px 20px 28px;
+	atlas3-41: 20px 112px 20px 28px;
+	atlas3-42: 40px 112px 20px 28px;
+	atlas3-43: 60px 112px 20px 28px;
+	atlas3-44: 80px 112px 20px 28px;
+	atlas3-45: 100px 112px 20px 28px;
+	atlas3-46: 120px 112px 20px 28px;
+	atlas3-47: 140px 112px 20px 28px;
+	atlas3-48: 160px 112px 20px 28px;
+	atlas3-49: 180px 112px 20px 28px;
+	atlas3-50: 0px 140px 20px 28px;
+	atlas3-51: 20px 140px 20px 28px;
+	atlas3-52: 40px 140px 20px 28px;
+	atlas3-53: 60px 140px 20px 28px;
+	atlas3-54: 80px 140px 20px 28px;
+	atlas3-55: 100px 140px 20px 28px;
+	atlas3-56: 120px 140px 20px 28px;
+	atlas3-57: 140px 140px 20px 28px;
+	atlas3-58: 160px 140px 20px 28px;
+	atlas3-59: 180px 140px 20px 28px;
+	atlas3-60: 0px 168px 20px 28px;
+	atlas3-61: 20px 168px 20px 28px;
+	atlas3-62: 40px 168px 20px 28px;
+	atlas3-63: 60px 168px 20px 28px;
+	atlas3-64: 80px 168px 20px 28px;
+	atlas3-65: 100px 168px 20px 28px;
+	atlas3-66: 120px 168px 20px 28px;
+	atlas3-67: 140px 168px 20px 28px;
+	atlas3-68: 160px 168px 20px 28px;
+	atlas3-69: 180px 168px 20px 28px;
+	atlas3-70: 0px 196px 20px 28px;
+	atlas3-71: 20px 196px 20px 28px;
+	atlas3-72: 40px 196px 20px 28px;
+	atlas3-73: 60px 196px 20px 28px;
+	atlas3-74: 80px 196px 20px 28px;
+	atlas3-75: 100px 196px 20px 28px;
+	atlas3-76: 120px 196px 20px 28px;
+	atlas3-77: 140px 196px 20px 28px;
+	atlas3-78: 160px 196px 20px 28px;
+	atlas3-79: 180px 196px 20px 28px;
+	atlas3-80: 0px 224px 20px 28px;
+	atlas3-81: 20px 224px 20px 28px;
+	atlas3-82: 40px 224px 20px 28px;
+	atlas3-83: 60px 224px 20px 28px;
+	atlas3-84: 80px 224px 20px 28px;
+	atlas3-85: 100px 224px 20px 28px;
+	atlas3-86: 120px 224px 20px 28px;
+	atlas3-87: 140px 224px 20px 28px;
+	atlas3-88: 160px 224px 20px 28px;
+	atlas3-89: 180px 224px 20px 28px;
+}
+
 /* The strip starts at the original's left edge: the left of #strip_slot (buff_strip.rml). */
 /* The original's 200-unit box at the HUD's scale, centred in the width the docks leave free. */
 #strip_slot {
