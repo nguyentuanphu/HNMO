@@ -204,6 +204,41 @@ public sealed class AdminEdgeHardeningTests
     }
 
     /// <summary>
+    /// The files of the 3D world editor have a limit of their own: two visits (about 215 files each) neither run into it
+    /// nor use up the requests of the panel's pages. The limit itself still holds, and only for reading the files.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WorldEditorFilesDoNotUseUpTheRequestsOfThePagesAsync()
+    {
+        await using var app = await CreateGeneralRateLimitTestAppAsync(generalPermitsPerWindow: 3, keys: null).ConfigureAwait(false);
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        for (var i = 0; i < 430; i++)
+        {
+            using var file = await client.GetAsync($"/api/world-editor/data/World1/Tile{i}.OZJ").ConfigureAwait(false);
+            Assert.That(file.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"file {i + 1}");
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var page = await client.GetAsync("/api/website/probe").ConfigureAwait(false);
+            Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the pages keep all their requests");
+        }
+
+        using var other = await client.PostAsync("/api/world-editor/data/World1/Tile1.OZJ", null).ConfigureAwait(false);
+        Assert.That(other.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), "only reading files is counted apart");
+
+        var options = app.Services.GetRequiredService<IOptions<AdminPanelRateLimitOptions>>().Value;
+        for (var i = 430; i < options.WorldEditorFilePermitsPerWindow; i++)
+        {
+            (await client.GetAsync("/api/world-editor/data/World1/Tile.OZJ").ConfigureAwait(false)).Dispose();
+        }
+
+        using var over = await client.GetAsync("/api/world-editor/data/World1/Tile.OZJ").ConfigureAwait(false);
+        Assert.That(over.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+    }
+
+    /// <summary>
     /// Verifies that loopback requests without a valid API key, with a bogus/disabled/smuggled key,
     /// proxied through the website prefix, or forwarded from a non-loopback IP still hit 429 once exceeding
     /// <see cref="AdminPanelRateLimitOptions.GeneralPermitsPerWindow"/>.
@@ -619,6 +654,7 @@ public sealed class AdminEdgeHardeningTests
         app.UseRouting();
         app.UseAdminPanelEdgeProtection();
         app.MapGet("/api/website/probe", () => Results.Ok("ok")).AllowAnonymous();
+        app.MapGet("/api/world-editor/data/{**path}", (string path) => Results.Ok(path)).AllowAnonymous();
         await app.StartAsync().ConfigureAwait(false);
         return app;
     }

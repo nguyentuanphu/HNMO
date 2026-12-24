@@ -999,7 +999,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s6Env.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var currentPid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var currentPid = ReadPidOr(pidPath, initialS6Pid);
                         if (currentPid != initialS6Pid && await GameLauncher.IsPortOpenAsync(s6Env.ConnectPort, CancellationToken.None))
                         {
                             restarted = true;
@@ -1178,7 +1178,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s9Env.SaveDir, "server-s9.pid");
                     if (File.Exists(pidPath))
                     {
-                        var pid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var pid = ReadPidOr(pidPath, s9PidBefore);
                         if (pid != s9PidBefore && await GameLauncher.IsPortOpenAsync(s9Env.S9ConnectPort, CancellationToken.None))
                         {
                             s9Restarted = true;
@@ -1324,7 +1324,7 @@ public sealed class RestartRealmAuditTests
                     var opDone = recent.Any(o => o.Action == "restart" && o.Season == "s6" && o.State == "done");
                     if (opDone && File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, s6Pid0);
                         if (candidate != s6Pid0 && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             restartedPid = candidate;
@@ -1352,7 +1352,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(healEnv.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, restartedPid);
                         if (candidate != restartedPid && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             healedPid = candidate;
@@ -1541,6 +1541,19 @@ public sealed class RestartRealmAuditTests
             null,
             null,
             null));
+    }
+
+    /// <summary>Reads the program's id while the launcher may write the file just now: then the given one, and the caller looks again.</summary>
+    private static int ReadPidOr(string path, int otherwise)
+    {
+        try
+        {
+            return int.TryParse(File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out var pid) ? pid : otherwise;
+        }
+        catch (IOException)
+        {
+            return otherwise;
+        }
     }
 
     private static int ReadPid(string saveDir, string fileName)
@@ -1734,6 +1747,8 @@ public sealed class RestartRealmAuditTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);

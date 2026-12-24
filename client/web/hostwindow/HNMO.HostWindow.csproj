@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.HostWindow</AssemblyName>
+    <RootNamespace>HNMO.HostWindow</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <WarningsAsErrors>nullable;CS4014</WarningsAsErrors>
+    <!-- Trimmed: 15 MB of download in place of 41. This program's own parts stay whole, because they are read and written as JSON. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="HNMO.HostWindow" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+  </ItemGroup>
+
+  <!-- The rules and texts of the Windows window which don't draw anything. -->
+  <ItemGroup>
+    <Compile Include="..\tray\TrayState.cs" Link="Shared\TrayState.cs" />
+    <Compile Include="..\tray\TraySettings.cs" Link="Shared\TraySettings.cs" />
+    <Compile Include="..\tray\TrayLog.cs" Link="Shared\TrayLog.cs" />
+    <InternalsVisibleTo Include="HNMO.HostWindow.Tests" />
+    <EmbeddedResource Include="..\..\src\bin\HNMOIcon.png" LogicalName="HNMO.HostWindow.HNMOIcon.png" />
+  </ItemGroup>
+
+</Project>

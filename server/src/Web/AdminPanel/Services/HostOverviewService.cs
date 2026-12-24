@@ -472,7 +472,7 @@ public sealed class HostOverviewService
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(1.5));
             await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
-            return true;
+            return !HNMO.Network.SelfConnection.Reset(client.Client);
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or IOException or NotSupportedException)
         {

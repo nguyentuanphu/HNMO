@@ -68,7 +68,9 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             async _ =>
             {
                 var server = this.Resolve(serverId, serverType);
-                if (server.ServerState is not (ServerState.Stopped or ServerState.Stopping))
+
+                // A server which waits for its port is "Stopped" between two tries: the stop ends the trying, too.
+                if (server.ServerState is not ServerState.Stopping)
                 {
                     await server.ShutdownAsync().ConfigureAwait(false);
                 }

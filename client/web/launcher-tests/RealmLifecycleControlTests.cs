@@ -1129,7 +1129,8 @@ public sealed class RealmLifecycleControlTests
         {
             var logger = new CapturingLogger<GameLauncher>();
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
-            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var started = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(started.State, Is.EqualTo(RealmOperationState.Done), started.ToString());
 
             var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
             env.SetDirective("s6", "saved-player-count", "7");
@@ -1191,7 +1192,7 @@ public sealed class RealmLifecycleControlTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         return (Task<StopOutcome>)method.Invoke(
             launcher,
-            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None, true, null, true])!;
+            [process, name, adminUrl, shutdownToken, false, (Action)(() => { }), CancellationToken.None, true, null, true])!;
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
@@ -1524,7 +1525,8 @@ public sealed class RealmLifecycleControlTests
             bool hubLinked = true,
             bool classicEnabled = false,
             string hostSetupToken = "test-host-token",
-            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null)
+            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null,
+            IHostApplicationLifetime? lifetime = null)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
             var saveDir = Path.Combine(rootDir, "save");
@@ -1582,7 +1584,7 @@ public sealed class RealmLifecycleControlTests
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
-            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, rootDir, lifetime ?? new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
             if (hubLinked)
             {
                 launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");
@@ -1719,7 +1721,9 @@ public sealed class RealmLifecycleControlTests
         {
             for (var attempt = 0; attempt < 200; attempt++)
             {
-                var candidate = 47000 + Random.Shared.Next(0, 12000);
+                // Below the ports which Windows (from 49152) and Linux (from 32768) give to outgoing connections:
+                // another program can take one of those between this check and the start.
+                var candidate = 26_500 + Random.Shared.Next(0, 5_500);
                 var bound = new List<TcpListener>();
                 try
                 {

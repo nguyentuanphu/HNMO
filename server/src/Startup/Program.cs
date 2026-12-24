@@ -302,11 +302,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            // At the same time: a connect server which waits for a taken port doesn't hold up the others.
+            var starts = this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask());
             if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
-                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+                starts = starts.Concat(this._gameServers.Values.Select(g => g.StartAsync().AsTask()));
             }
+
+            await Task.WhenAll(starts.ToList()).ConfigureAwait(false);
         }
     }
 
@@ -340,6 +343,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
+        var stoppedCompletely = false;
         if (this._serverHost is { } serverHost)
         {
             this._serverHost = null;
@@ -347,6 +351,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+                stoppedCompletely = true;
             }
             catch (OperationCanceledException)
             {
@@ -359,6 +364,29 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)
         {
             await chatLogBatchSink.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (stoppedCompletely)
+        {
+            this.LeaveFolderSeat();
+        }
+    }
+
+    /// <summary>The last step of a complete stop: another HNMO folder may have the seat now, unless this one is back at once.</summary>
+    private void LeaveFolderSeat()
+    {
+        try
+        {
+            if (Environment.ExitCode == HostSettingsStore.RestartExitCode)
+            {
+                FolderSeat.KeepForRestart();
+            }
+
+            FolderSeat.Leave();
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "HNMO licence: the folder seat couldn't be given back; it ends by itself after two minutes.");
         }
     }
 

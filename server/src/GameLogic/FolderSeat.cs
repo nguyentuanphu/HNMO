@@ -30,6 +30,9 @@ public static class FolderSeat
     private static FolderSeats? _fallbackSeats;
     private static bool _developerMachineLogged;
     private static bool _subscribedToPolicyChanges;
+    private static bool _left;
+    private static bool _startsAgain;
+    private static long _lastLoginCheck = long.MinValue / 2;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -64,6 +67,68 @@ public static class FolderSeat
     {
         Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
+    }
+
+    /// <summary>
+    /// A login while no seat is free: looks again now (at most every two seconds) instead of at the next heartbeat, so the
+    /// first player after the other folder stopped gets in.
+    /// </summary>
+    public static void RefreshForLogin()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastLoginCheck);
+        if (IsBlocked && now - last >= 2000 && Interlocked.CompareExchange(ref _lastLoginCheck, now, last) == last)
+        {
+            Beat();
+        }
+    }
+
+    /// <summary>
+    /// HNMO starts again right after this stop (a restart, a restore or an update): <see cref="Leave"/> then keeps the
+    /// seat, so that a folder which waits doesn't take the place of one which is back in a moment.
+    /// </summary>
+    public static void KeepForRestart()
+    {
+        lock (Sync)
+        {
+            _startsAgain = true;
+        }
+    }
+
+    /// <summary>
+    /// This program has stopped its game servers and ends now: it gives its part of the folder's seat back, so that another
+    /// HNMO folder can take players without waiting for <see cref="FolderSeats.Expiry"/>. It doesn't check or beat again,
+    /// and where the limit is on it lets nobody in any more.
+    /// </summary>
+    public static void Leave()
+    {
+        lock (Sync)
+        {
+            if (_left)
+            {
+                return;
+            }
+
+            _left = true;
+            _timer?.Dispose();
+            _timer = null;
+            UpdatePolicySubscriptionLocked(false);
+            var status = _status;
+            if (_seats is { } seats && status.Enforced)
+            {
+                Volatile.Write(ref _status, new FolderSeatStatus(true, false, status.Allowed, status.MachineId, []));
+                if (!_startsAgain)
+                {
+                    seats.Leave();
+
+                    // Where the usual directory can't be written, the seat is one of these two.
+                    _fallbackSeats?.Leave();
+                    _fallbackSlotLock?.Dispose();
+                    _fallbackSlotLock = null;
+                    _fallbackSlotIndex = -1;
+                }
+            }
+        }
     }
 
     /// <summary>One timer tick or policy-change trigger: never lets an error leave the thread (it would end the server).</summary>
@@ -122,6 +187,11 @@ public static class FolderSeat
         lock (Sync)
         {
             var previous = _status;
+            if (_left)
+            {
+                return previous;
+            }
+
             if (_seats is not { } seats)
             {
                 if (previous.Enforced)
@@ -201,6 +271,9 @@ public static class FolderSeat
         }
     }
 
+    /// <summary>Lets the next login look for a seat at once; for tests.</summary>
+    internal static void ForgetLastLoginCheckForTests() => Interlocked.Exchange(ref _lastLoginCheck, long.MinValue / 2);
+
     /// <summary>Forgets the seats and the status; for tests.</summary>
     internal static void Reset()
     {
@@ -208,6 +281,9 @@ public static class FolderSeat
         {
             UpdatePolicySubscriptionLocked(false);
             _seats = null;
+            _left = false;
+            _startsAgain = false;
+            ForgetLastLoginCheckForTests();
             _logger = null;
             _directoryFailed = false;
             _developerMachineLogged = false;

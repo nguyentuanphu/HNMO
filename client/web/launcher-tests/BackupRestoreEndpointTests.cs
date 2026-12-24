@@ -182,6 +182,111 @@ public class BackupRestoreEndpointTests
         }
     }
 
+    /// <summary>A failed backup is kept until one works, told once a day while it goes on, and each window tells it once.</summary>
+    [Test]
+    public void AFailedBackupIsToldOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-alarm-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        try
+        {
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            var first = new DateTimeOffset(2026, 12, 22, 14, 0, 0, TimeSpan.Zero);
+            BackupAlarm.Failed(save, automatic: true, first);
+            BackupAlarm.Failed(save, automatic: true, first.AddMinutes(15));
+            Assert.That(BackupAlarm.Read(save), Is.EqualTo(new BackupFailure(first, true)), "the same failure on the same day");
+
+            string? told = null;
+            string? Alert(string language)
+            {
+                using var summary = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(new { backupFailure = BackupAlarm.Read(save) is { } f ? new { at = f.At, automatic = f.Automatic } : null }));
+                return HNMO.Tray.TrayState.NewBackupAlert(root, summary.RootElement, ref told, language);
+            }
+
+            Assert.That(Alert("en"), Does.StartWith("The automatic backup failed"));
+            Assert.That(Alert("en"), Is.Null);
+            told = null;
+            Assert.That(Alert("en"), Is.Null, "a window opened later knows it too");
+            BackupAlarm.Failed(save, automatic: true, first.AddDays(1));
+            Assert.That(Alert("vi"), Does.StartWith("Sao lưu tự động thất bại"), "told again the next day");
+            BackupAlarm.Failed(save, automatic: false, first.AddDays(1).AddHours(1));
+            Assert.That(Alert("en"), Does.StartWith("The backup failed"));
+            BackupAlarm.Worked(save);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            Assert.That(Alert("en"), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>A note which can't be read or written never breaks a backup.</summary>
+    /// <param name="content">What is in the note's place; <c>null</c> for a folder.</param>
+    [TestCase("not json")]
+    [TestCase("[1]")]
+    [TestCase("")]
+    [TestCase(null)]
+    public void ADamagedNoteNeverBreaksABackup(string? content)
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-alarm-" + Guid.NewGuid().ToString("N"));
+        var note = Path.Combine(save, "logs", "backup-failure.json");
+        try
+        {
+            Directory.CreateDirectory(content is null ? note : Path.GetDirectoryName(note)!);
+            if (content is not null)
+            {
+                File.WriteAllText(note, content);
+            }
+
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            Assert.That(() => BackupAlarm.Failed(save, automatic: true), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save)?.Automatic, Is.EqualTo(content is null ? null : true));
+            Assert.That(() => BackupAlarm.Worked(save), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
+    /// <summary>The daily backup without the players' data counts as failed, though its zip is there.</summary>
+    [Test]
+    public async Task ADailyBackupWithoutTheDatabaseCountsAsFailedAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-daily-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            // No database program in this folder: nothing can save the players' data.
+            var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+            var launcher = new GameLauncher(options, root, new NoLifetime(), NullLogger<GameLauncher>.Instance);
+            using var maintenance = new ControlMaintenanceService(launcher, options, root, NullLogger<ControlMaintenanceService>.Instance);
+            await maintenance.RunMaintenanceCycleAsync(forceBackup: true, forceVacuum: false, CancellationToken.None);
+            Assert.That(Directory.GetFiles(Path.Combine(save, "backups"), "*.zip"), Has.Length.EqualTo(1), "the settings are saved");
+            Assert.That(BackupAlarm.Read(save)?.Automatic, Is.True);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private sealed class NoLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
     /// <summary>A restore that needs the choice only once the game is stopped answers 409, as the check before does.</summary>
     [Test]
     public void AChoiceNeededAfterTheStopIsAConflict()

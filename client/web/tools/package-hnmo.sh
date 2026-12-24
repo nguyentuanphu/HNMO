@@ -772,6 +772,10 @@ case "$RUNTIME" in
       fi
     fi
     ;;
+  linux-x64|linux-arm64)
+    # The same host window for Linux; start-hnmo.sh --gui opens it where there is a screen.
+    "$WEB/tools/hnmo/publish-host-window.sh" "$OUT" "$RUNTIME" "${HNMO_PACKAGED_PROPS[@]}"
+    ;;
 esac
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.

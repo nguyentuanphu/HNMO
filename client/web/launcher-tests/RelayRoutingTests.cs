@@ -52,7 +52,7 @@ public class RelayRoutingTests
         Assert.That(decision.Refusal, Does.Contain("55432"));
 
         Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55432, true, true, Default, null, Refused).Target, Is.Null, "the requested port too");
-        Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55536, true, true, Default, null, Refused).Refusal, Does.Contain("above 65535"));
+        Assert.That(RelayRouting.Decide(IPAddress.Loopback, 55536, true, true, Default, null, Refused).Refusal, Does.Contain("isn't a port"));
         Assert.That(RelayRouting.Decide(IPAddress.Loopback, 70000, true, true, Default, null, Refused).Target, Is.Null);
     }
 
@@ -65,7 +65,7 @@ public class RelayRoutingTests
     }
 
     [TestCase("abc")]
-    [TestCase("-1")]
+    [TestCase("-70000")]
     [TestCase("70000")]
     [TestCase("99999999999999")]
     public void InvalidOffsetIsRefusedWithItsReason(string value)
