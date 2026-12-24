@@ -158,11 +158,13 @@ internal sealed class LostMapTests : ActionTestBase
     }
 
     /// <summary>One of several lost maps is used, the others stay.</summary>
-    [Test]
-    public async Task StackAsync()
+    /// <param name="amount">How many there are.</param>
+    [TestCase(2)]
+    [TestCase(3)]
+    public async Task StackAsync(int amount)
     {
-        Assert.That(await this.DropAsync(6, amount: 3).ConfigureAwait(false), Is.EqualTo(new[] { "durability 2 by use", $"dropped {Bag} False" }));
-        Assert.That((this.Player.Inventory!.GetItem(Bag)?.Durability, this.Gate() is null), Is.EqualTo((2d, false)));
+        Assert.That(await this.DropAsync(6, amount: amount).ConfigureAwait(false), Is.EqualTo(new[] { $"durability {amount - 1} by use", $"dropped {Bag} False" }));
+        Assert.That((this.Player.Inventory!.GetItem(Bag)?.Durability, this.Gate() is null), Is.EqualTo((amount - 1d, false)));
     }
 
     /// <summary>Another item simply lies on the ground.</summary>

@@ -363,6 +363,24 @@ internal sealed class OfflineSessionTests
         await start.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
     }
 
+    /// <summary>Everybody who ends it waits until the account is free, not only the first one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopTwiceAsync()
+    {
+        await this.StartAsync().ConfigureAwait(false);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._world.Servers.TakeLog();
+        this._world.Servers.Answers[nameof(ILoginServer.LogOffAsync)] = _ => answer.Task;
+        var stops = new[] { this.Manager.StopAsync(Name).AsTask(), this.Manager.StopAsync(Name).AsTask() };
+        Assert.That(() => this._world.Servers.TakeLog(), Has.Some.StartsWith("LogOffAsync").After(5000, 5));
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That(stops.Select(x => x.IsCompleted), Is.EqualTo(new[] { false, false }));
+        answer.SetResult();
+        await Task.WhenAll(stops).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(this.Manager.IsActive(Name), Is.False);
+    }
+
     /// <summary>The side of the other server.</summary>
     /// <returns>The task.</returns>
     [Test]

@@ -230,6 +230,17 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         }));
     }
 
+    /// <summary>A gate which the host adds later isn't stored yet and counts as destroyed and without upgrades.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GatesWithoutStateAsync()
+    {
+        var (master, views) = await this.ComeAsync("Master", 1).ConfigureAwait(false);
+        this.Settings.NpcDefinitions.Add(new Model.CastleSiegeNpcDefinition { Id = Guid.NewGuid(), MonsterDefinition = this.Settings.NpcDefinitions.First(x => x.MonsterDefinition?.Number == 277).MonsterDefinition, InstanceId = 3 });
+        await this.Siege.ShowStructuresAsync(master, 277).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[] { "structures 277/1 0+0 1900000/1900000 True, 277/2 0+0 1900000/1900000 True, 277/3 0+0 0/1900000 False" }));
+    }
+
     /// <summary>A destroyed structure is bought without its upgrades.</summary>
     /// <returns>The task.</returns>
     [Test]

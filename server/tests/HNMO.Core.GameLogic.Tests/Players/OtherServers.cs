@@ -75,7 +75,8 @@ internal sealed class OtherServers
             var answer = this.Owner.Answers.GetValueOrDefault(targetMethod.Name)?.Invoke(args!);
             if (!type.IsGenericType)
             {
-                return type == typeof(ValueTask) ? default(ValueTask) : Task.CompletedTask;
+                var end = answer as Task ?? Task.CompletedTask;
+                return type == typeof(ValueTask) ? new ValueTask(end) : end;
             }
 
             var value = type.GetGenericArguments()[0];

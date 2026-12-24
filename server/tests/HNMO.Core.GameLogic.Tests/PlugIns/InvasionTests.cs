@@ -192,17 +192,19 @@ internal sealed class InvasionTests : GameContextTestBase
     /// <param name="isSingle">Whether all come to one map.</param>
     /// <param name="expected">Who comes.</param>
     /// <param name="name">The announced map.</param>
+    /// <param name="map">The map of this monster; the other one comes to the other map.</param>
     /// <returns>The task.</returns>
     [TestCase(typeof(RedDragonInvasionPlugIn), 44, false, "2:43x1|3:44x1", "Noria")]
+    [TestCase(typeof(RedDragonInvasionPlugIn), 44, false, "2:44x1|3:43x1", "Devias", 2)]
     [TestCase(typeof(WhiteWizardInvasionPlugIn), 135, false, "2:43x1|3:135x1", "Noria")]
     [TestCase(typeof(WhiteWizardInvasionPlugIn), 135, true, "3:43x1|3:135x1", "Noria")]
     [TestCase(typeof(WhiteWizardInvasionPlugIn), 136, true, "2:43x1|2:136x1", "Devias")]
-    public async Task AnnouncedMonsterAsync(Type type, int announced, bool isSingle, string expected, string name)
+    public async Task AnnouncedMonsterAsync(Type type, int announced, bool isSingle, string expected, string name, int map = 3)
     {
         var plugIn = this.Register((SimpleInvasionPlugIn)Activator.CreateInstance(type, new Scripted(0))!);
         plugIn.Configuration = new() { StartMessage = "In {0}.", TaskDuration = TimeSpan.FromMinutes(1), ForceSingleMap = isSingle };
-        plugIn.Configuration.Mobs.Add(new() { MonsterId = 43, MapIds = [2] });
-        plugIn.Configuration.Mobs.Add(new() { MonsterId = (ushort)announced, MapIds = [3] });
+        plugIn.Configuration.Mobs.Add(new() { MonsterId = 43, MapIds = [(ushort)(5 - map)] });
+        plugIn.Configuration.Mobs.Add(new() { MonsterId = (ushort)announced, MapIds = [(ushort)map] });
         var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
         this.TakeMessages(views);
         await this.RunAsync(plugIn).ConfigureAwait(false);
