@@ -29,6 +29,17 @@
     </div>
 }
 
+@if (ServerPlanText.HeartbeatAlert(this._hub) is { } heartbeatAlert)
+{
+    <div class="alert @heartbeatAlert.AlertClass" role="alert" id="server-plan-heartbeat-alert">
+        @L(heartbeatAlert.En, heartbeatAlert.Vi)
+        @if (ServerPlanText.IsComputerToConfirm(this._hub) && ServerPlanText.ConfirmComputerUrl is { Length: > 0 } confirmUrl)
+        {
+            <a class="btn btn-sm btn-primary ms-2" id="server-plan-confirm-computer" href="@confirmUrl" target="_blank" rel="noopener">@L("Confirm on the Hub", "Xác nhận trên Hub")</a>
+        }
+    </div>
+}
+
 <section class="card mb-3" id="licence-current">
     <div class="card-body">
         @if (this._status is { IsValid: true } status)

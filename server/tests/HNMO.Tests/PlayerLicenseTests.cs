@@ -503,6 +503,8 @@ public class PlayerLicenseTests
             var recorded = DeveloperHub.ReadState().FirstHubUnreachableUtc;
             Assert.That(recorded, Is.Not.Null);
 
+            // The server ran all the time: its last try, a day before the end, failed as well.
+            DeveloperHub.ChangeState(s => s.LastHubFailedUtc = recorded!.Value.AddDays(DeveloperHub.HubOfflineGraceDays - 1));
             Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded!.Value.AddDays(DeveloperHub.HubOfflineGraceDays).AddMinutes(-1)), Is.EqualTo(50));
             Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded.Value.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.EqualTo(10));
 

@@ -145,8 +145,12 @@ public class SecurityCoreAndStartupGateTests
         Assert.That(defaultFileMismatch.Allowed, Is.True, "missing OnMismatch config keeps server running with cap+warn");
         Assert.That(defaultFileMismatch.TelemetryStatus, Is.EqualTo("modified"));
         Assert.That(StartupIntegrityGate.Evaluate(tamperedResult, "warn").Allowed, Is.True);
-        Assert.That(StartupIntegrityGate.Evaluate(badSigResult, "warn").Allowed, Is.False, "invalid signature never starts even with warn");
-        Assert.That(StartupIntegrityGate.Evaluate(okResult, "warn", buildStampValid: false).Allowed, Is.False, "tampered build stamp refuses startup");
+        Assert.That(StartupIntegrityGate.Evaluate(badSigResult, "refuse", isPackagedBuild: true).Allowed, Is.True, "a wrong signature means the free server, never a refused start (owner, 22 Dec 2026)");
+        Assert.That(StartupIntegrityGate.Evaluate(badSigResult, "refuse", isPackagedBuild: true).TelemetryStatus, Is.EqualTo("modified"));
+        Assert.That(StartupIntegrityGate.Evaluate(badSigResult, "warn", requireSigned: true).Allowed, Is.False, "a host who wants signed builds only");
+        var badStamp = StartupIntegrityGate.Evaluate(okResult, "warn", buildStampValid: false);
+        Assert.That(badStamp.Allowed, Is.True, "a wrong build stamp means the free server too");
+        Assert.That(badStamp.TelemetryStatus, Is.EqualTo("modified"));
         Assert.That(StartupIntegrityGate.Evaluate(unsignedResult, "refuse", requireSigned: false).Allowed, Is.True);
         Assert.That(StartupIntegrityGate.Evaluate(unsignedResult, "refuse", requireSigned: true).Allowed, Is.False);
 

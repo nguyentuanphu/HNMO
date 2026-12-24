@@ -165,7 +165,7 @@ public class NativeSecurityRequireTests
                 {
                     Assert.That(loaded.IsNativeLoaded, Is.True);
                     Assert.That(loaded.IsNativeRequired, Is.True);
-                    Assert.That(loaded.GetAbiVersion(), Is.EqualTo(1));
+                    Assert.That(loaded.GetAbiVersion(), Is.EqualTo(2));
                 }
 
                 Assert.That(IntegrityVerifier.TryUseNativeLibrary(nativeLib, requireNative: true), Is.True);
@@ -258,7 +258,7 @@ public class NativeSecurityRequireTests
         var tempDir = Directory.CreateTempSubdirectory("hnmo-native-abi-");
         try
         {
-            var path = BuildStubLibrary(tempDir.FullName, abiVersion: 2);
+            var path = BuildStubLibrary(tempDir.FullName, abiVersion: 3);
             using var fallback = NativeSecurityBridge.Create(path);
 
             Assert.That(fallback.IsNativeLoaded, Is.False);
