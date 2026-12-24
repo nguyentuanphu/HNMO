@@ -499,16 +499,18 @@ public sealed class McpIntegrationTests : System.IDisposable
     }
 
     /// <summary>A custom DB-backed RBAC role assigned to an API key enforces permissions across real MCP and REST endpoints.</summary>
+    /// <param name="withViewerRole">Whether the key also has the built-in Viewer role, whose rights were taken away.</param>
     /// <returns>A task.</returns>
-    [Test]
-    public async Task CustomRbacKeyEnforcesPermissionsAcrossMcpAndRestAsync()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task CustomRbacKeyEnforcesPermissionsAcrossMcpAndRestAsync(bool withViewerRole)
     {
         var customKey = "omu_custom-rbac-mcp-rest-test";
         var keyId = Guid.NewGuid();
         var rbac = new Mock<IAdminRbacService>();
         rbac.Setup(r => r.GetKeyEffectiveStateAsync(keyId, "CustomCashier", It.IsAny<System.Threading.CancellationToken>()))
             .ReturnsAsync(new EffectiveRbacState(
-                ["CustomCashier"],
+                withViewerRole ? ["CustomCashier", AdminRoles.Viewer] : ["CustomCashier"],
                 new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal)
                 {
                     [AdminPermissionRegistry.CashShop] = AdminPermissionLevel.Change,
@@ -568,8 +570,16 @@ public sealed class McpIntegrationTests : System.IDisposable
         var tools = await mcp.ListToolsAsync().ConfigureAwait(false);
         Assert.That(tools.Select(t => t.Name), Does.Contain("cashshop_get_balance"));
         Assert.That(tools.Select(t => t.Name), Does.Not.Contain("accounts_get"));
-        Assert.ThrowsAsync<McpProtocolException>(async () =>
-            await mcp.CallToolAsync("accounts_get", new Dictionary<string, object?> { ["loginName"] = "tester" }).ConfigureAwait(false));
+        var accountArguments = new Dictionary<string, object?> { ["loginName"] = "tester" };
+        if (withViewerRole)
+        {
+            // Hidden in the list, so it isn't run by its name either.
+            var refused = Assert.ThrowsAsync<McpProtocolException>(async () => await mcp.CallToolAsync("accounts_get", accountArguments).ConfigureAwait(false));
+            Assert.That(refused!.Message, Does.Contain("not allowed for this caller"));
+            return;
+        }
+
+        Assert.ThrowsAsync<McpProtocolException>(async () => await mcp.CallToolAsync("accounts_get", accountArguments).ConfigureAwait(false));
 
         using var restReq = new HttpRequestMessage(HttpMethod.Get, "/api/characters/Hero");
         restReq.Headers.Add("X-Api-Key", customKey);

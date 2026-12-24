@@ -549,6 +549,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>Der Import der Sicherung ist fehlgeschlagen.</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>Der Eintrag {0} der Sicherung ist beschädigt: {1} Der Import wurde dort abgebrochen. Die Datenbank ist unvollständig, bis eine funktionierende Sicherung importiert wird.</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>Der Eintrag {0} der Sicherung ist zu groß. Erlaubt sind höchstens {1:N0} MB pro Eintrag. Die Datenbank wurde nicht verändert.</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>Die Datei ist zu groß. Erlaubt sind höchstens {0:N0} MB. Die Datenbank wurde nicht verändert.</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>Die Sicherung hat zu viele Einträge. Erlaubt sind höchstens {0:N0}. Die Datenbank wurde nicht verändert.</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>Die entpackte Sicherung ist zu groß. Erlaubt sind höchstens {0:N0} MB. Die Datenbank wurde nicht verändert.</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>Wählen Sie eine .zip-Sicherungsdatei zur Wiederherstellung</value>
   </data>

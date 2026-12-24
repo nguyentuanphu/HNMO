@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -158,6 +159,73 @@ public class RbacEnforcementTests
         await executor.RequirePermissionAsync(AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change, CancellationToken.None).ConfigureAwait(false);
         Assert.ThrowsAsync<AdminOperationException>(async () =>
             await executor.RequirePermissionAsync(AdminPermissionRegistry.Team, AdminPermissionLevel.View, CancellationToken.None).ConfigureAwait(false));
+    }
+
+    /// <summary>The rights decide, not the name of a role: taking a right away from a built-in role has an effect.</summary>
+    /// <param name="server">The server right.</param>
+    /// <param name="players">The players right.</param>
+    /// <param name="operation">An operation for operators.</param>
+    /// <param name="allowed">Whether it may run.</param>
+    [TestCase(AdminPermissionLevel.Change, AdminPermissionLevel.Change, "players_ban", true)]
+    [TestCase(AdminPermissionLevel.Change, AdminPermissionLevel.Change, "server_stop", true)]
+    [TestCase(AdminPermissionLevel.View, AdminPermissionLevel.View, "server_stop", false)]
+    [TestCase(AdminPermissionLevel.Change, AdminPermissionLevel.View, "players_ban", false)]
+    [TestCase(AdminPermissionLevel.Change, AdminPermissionLevel.View, "accounts_reset_password", false)]
+    [TestCase(AdminPermissionLevel.Change, AdminPermissionLevel.View, "server_stop", true)]
+    [TestCase(AdminPermissionLevel.View, AdminPermissionLevel.Change, "server_stop", false)]
+    [TestCase(AdminPermissionLevel.View, AdminPermissionLevel.Change, "chat_mute", true)]
+    [TestCase(AdminPermissionLevel.None, AdminPermissionLevel.None, "players_disconnect", false)]
+    public void TheRightsOfABuiltInRoleDecide(AdminPermissionLevel server, AdminPermissionLevel players, string operation, bool allowed)
+    {
+        var actor = new AdminActor("u1", "op", "panel", [AdminRoles.Operator, AdminRoles.Viewer])
+        {
+            Permissions = new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal)
+            {
+                [AdminPermissionRegistry.Server] = server,
+                [AdminPermissionRegistry.Players] = players,
+            },
+        };
+        var caller = new Mock<IAdminOperationContext>();
+        caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>())).ReturnsAsync(actor);
+        var executor = new AdminOperationExecutor(caller.Object, new InMemoryAdminAuditRepository(), new AdminWriteSettings { ReadOnly = false }, NullLogger<AdminOperationExecutor>.Instance, new AdminAuditSettings());
+        var ran = false;
+
+        async Task RunAsync() => await executor.ExecuteAsync(
+            AdminRoles.Operator,
+            operation,
+            new { },
+            _ =>
+            {
+                ran = true;
+                return ValueTask.FromResult(true);
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        if (allowed)
+        {
+            Assert.DoesNotThrowAsync(RunAsync);
+        }
+        else
+        {
+            Assert.That(Assert.ThrowsAsync<AdminOperationException>(RunAsync)!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        }
+
+        Assert.That(ran, Is.EqualTo(allowed));
+    }
+
+    /// <summary>The Administrator keeps every operation, and a caller without known rights is judged by the role.</summary>
+    [Test]
+    public void AdministratorAndCallersWithoutKnownRightsKeepTheirRole()
+    {
+        var administrator = new AdminActor("a", "a", "panel", [AdminRoles.Administrator]) { Permissions = new Dictionary<string, AdminPermissionLevel>(StringComparer.Ordinal) };
+        var plainOperator = new AdminActor("o", "o", "panel", [AdminRoles.Operator]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(AdminOperationPermissions.AllowsOperation(administrator, AdminRoles.Operator, "players_ban"), Is.True);
+            Assert.That(AdminOperationPermissions.AllowsOperation(administrator, AdminRoles.Administrator, "servers.saveSettings"), Is.True);
+            Assert.That(AdminOperationPermissions.AllowsOperation(plainOperator, AdminRoles.Operator, "players_ban"), Is.True);
+            Assert.That(AdminOperationPermissions.AllowsOperation(plainOperator, AdminRoles.Administrator, "servers.saveSettings"), Is.False);
+        });
     }
 
     /// <summary>Validator defaults to zero cache duration so revocations take effect immediately.</summary>

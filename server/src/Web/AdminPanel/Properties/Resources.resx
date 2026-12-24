@@ -573,6 +573,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>Backup import failed.</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>The entry {0} of the backup is broken: {1} The import stopped there, so the database is incomplete until you import a working backup.</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>The entry {0} of the backup is too big. At most {1:N0} MB per entry are allowed. The database was left untouched.</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>The file is too big. At most {0:N0} MB are allowed. The database was left untouched.</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>The backup has too many entries. At most {0:N0} are allowed. The database was left untouched.</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>The unpacked backup is too big. At most {0:N0} MB are allowed. The database was left untouched.</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>Select a .zip backup file to restore</value>
   </data>
@@ -2932,6 +2947,27 @@
   </data>
   <data name="ChatLogMuteFailed" xml:space="preserve">
     <value>{0} couldn't be muted.</value>
+  </data>
+  <data name="MapPageBanReason" xml:space="preserve">
+    <value>Reason for banning {0} (kept in the audit log)</value>
+  </data>
+  <data name="MapPageBan" xml:space="preserve">
+    <value>Ban temporarily</value>
+  </data>
+  <data name="MapPageDisconnected" xml:space="preserve">
+    <value>{0} was disconnected.</value>
+  </data>
+  <data name="MapPageBanned" xml:space="preserve">
+    <value>{0} was banned and disconnected.</value>
+  </data>
+  <data name="MapPageNotOnline" xml:space="preserve">
+    <value>{0} is no longer online. Nothing was changed.</value>
+  </data>
+  <data name="MapPageNotAllowed" xml:space="preserve">
+    <value>Your role is not allowed to do this.</value>
+  </data>
+  <data name="MapPageActionFailed" xml:space="preserve">
+    <value>This didn't work for {0}. The server log says why.</value>
   </data>
   <data name="ChatLogKindNormal" xml:space="preserve">
     <value>Public</value>
