@@ -1,6 +1,7 @@
 
 #include "stdafx.h"
 #include "UI/HUD/BuffStrip.h"
+#include "UI/HUD/BuffIconTile.h"
 #include "I18N/All.h"
 
 #include "Engine/Object/ZzzCharacter.h"
@@ -56,17 +57,11 @@ void BuffSort(std::list<eBuffState>& buffstate)
     }
 }
 
-// One @spritesheet rect per 20x28 tile, 10 columns wide (generated in buff_strip.rcss). The
-// real art is 200x224 (10x8 tiles) padded to a 256x256 texture, so tile indices are clamped to
-// 89 (rows 0-8) -- ids beyond that already go out of UV [0,1] range in the original too.
-const int kMaxTileIndex = 89; // rows 0-8, 10 cols
+// One @spritesheet rect per 20x28 tile (generated in buff_strip.rcss).
 Rml::String BuildIconDecorator(eBuffState buff)
 {
-    const int buffId = static_cast<int>(buff);
-    const bool isAtlas1 = (buffId < 81); // eBuff_Berserker, matches RenderBuffIcon()'s own branch
-    const int rawIndex = isAtlas1 ? (buffId - 1) : (buffId - 81);
-    const int tileIndex = std::min(std::max(rawIndex, 0), kMaxTileIndex);
-    return "image(" + Rml::String(isAtlas1 ? "atlas1-" : "atlas2-") + std::to_string(tileIndex) + ")";
+    const auto icon = UI::HUD::IconTileOf(static_cast<int>(buff));
+    return "image(atlas" + std::to_string(icon.sheet) + "-" + std::to_string(icon.tile) + ")";
 }
 
 // The skill whose buff a right-click offers to cancel (Data/Buffs/Buffs.json); 0 if it can't be cancelled.

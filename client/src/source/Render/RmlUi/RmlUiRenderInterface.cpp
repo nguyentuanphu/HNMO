@@ -5,7 +5,9 @@
 #include "Render/Sprites/GlobalBitmap.h"
 #include "Core/Globals/_TextureIndex.h"
 #include "Core/Utilities/StringUtils.h"
+#include <SDL3_image/SDL_image.h>
 #include <algorithm>
+#include <memory>
 
 namespace
 {
@@ -36,6 +38,9 @@ Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& texture_dime
         m_RenderTargetHandles.insert(handle);
         return handle;
     }
+
+    if (const std::string* bytes = m_ResolveTextureBytes ? m_ResolveTextureBytes(source) : nullptr)
+        return LoadEncodedTexture(texture_dimensions, *bytes, source);
 
     // Routed through CGlobalBitmap (the same ref-counted, OZJ/OZT-aware pipeline every other
     // texture in the game uses -- GlobalBitmap.cpp) rather than the base class's own LoadTexture
@@ -97,6 +102,28 @@ Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& texture_dime
     const auto handle = reinterpret_cast<Rml::TextureHandle>(rawTexture);
     m_FileBackedBitmapIndexByHandle.emplace(handle, static_cast<std::uint32_t>(bitmapIndex));
     return handle;
+}
+
+Rml::TextureHandle RmlUiRenderInterface::LoadEncodedTexture(Rml::Vector2i& texture_dimensions, const std::string& bytes,
+                                                            const Rml::String& source)
+{
+    using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
+
+    const std::string extension = source.substr(source.rfind('.') + 1);
+    constexpr bool CloseStream = true;
+    const Surface decoded(IMG_LoadTyped_IO(SDL_IOFromConstMem(bytes.data(), bytes.size()), CloseStream, extension.c_str()),
+                          &SDL_DestroySurface);
+    if (!decoded)
+        return 0;
+    const Surface pixels(SDL_ConvertSurface(decoded.get(), SDL_PIXELFORMAT_RGBA32), &SDL_DestroySurface);
+    // RmlUi composites premultiplied (see LoadTexture()).
+    if (!pixels || !SDL_PremultiplySurfaceAlpha(pixels.get(), false))
+        return 0;
+
+    texture_dimensions = {pixels->w, pixels->h};
+    // RGBA32 rows are four-byte aligned already, so the pixels have no gaps between rows.
+    const std::size_t size = static_cast<std::size_t>(pixels->pitch) * static_cast<std::size_t>(pixels->h);
+    return GenerateTexture({static_cast<const Rml::byte*>(pixels->pixels), size}, texture_dimensions);
 }
 
 void RmlUiRenderInterface::ReleaseTexture(Rml::TextureHandle texture_handle)

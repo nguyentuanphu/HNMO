@@ -1,0 +1,40 @@
+/* Season 9 character screen's server message (CServerMsgWin): the original art (server_ex01.tga's strips,
+   server_ex02.jpg's sides, server_ex03.tga's translucent centre) in place of modern's drawn box. Real pixels inside
+   #panel. */
+
+@spritesheet s9-server-msg-strip-sheet
+{
+	src: "../../../server_ex01.tga";
+	s9-server-msg-top: 0px 0px 512px 6px;
+	s9-server-msg-bottom: 0px 6px 512px 6px;
+}
+@spritesheet s9-server-msg-side-sheet
+{
+	src: "../../../server_ex02.jpg";
+	s9-server-msg-left: 0px 0px 3px 4px;
+	s9-server-msg-right: 3px 0px 3px 4px;
+}
+@spritesheet s9-server-msg-centre-sheet
+{
+	src: "../../../server_ex03.tga";
+	s9-server-msg-centre: 0px 0px 4px 4px;
+}
+
+#panel { position: absolute; transform-origin: left top; width: 512px; pointer-events: none; }
+#centre { position: absolute; left: 3px; top: 3px; width: 506px; decorator: image(s9-server-msg-centre); }
+#top { position: absolute; left: 0; top: 0; width: 512px; height: 6px; decorator: image(s9-server-msg-top); }
+#bottom { position: absolute; left: 0; width: 512px; height: 6px; decorator: image(s9-server-msg-bottom); }
+#left { position: absolute; left: 0; top: 6px; width: 3px; decorator: image(s9-server-msg-left); }
+#right { position: absolute; left: 509px; top: 6px; width: 3px; decorator: image(s9-server-msg-right); }
+
+.sharp-text { display: block; position: absolute; white-space: pre; pointer-events: none; }
+.server-line { left: 11px; font-family: Cousine; color: #ffffff; }
+
+/* RenderContents()'s own rows: the message lines 20 units apart from y 12, up to
+   SMW_MSG_LINE_MAX of them. */
+.server-lines { position: static; }
+.server-line:nth-child(1) { top: 12px; }
+.server-line:nth-child(2) { top: 32px; }
+.server-line:nth-child(3) { top: 52px; }
+.server-line:nth-child(4) { top: 72px; }
+.server-line:nth-child(5) { top: 92px; }

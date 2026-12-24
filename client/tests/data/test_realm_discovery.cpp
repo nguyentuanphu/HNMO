@@ -853,6 +853,49 @@ TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Clas
     CHECK(PreferredDesktopRealm(arenaOnly) == RealmKey::Arena);
 }
 
+TEST_CASE("payments stay off until the host's settings say otherwise, in all four realms [data][season][ingameshop]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    const auto receive = [&cs](const std::string& settings)
+    {
+        const std::size_t size = 5 + settings.size();
+        std::vector<BYTE> packet{0xC2, static_cast<BYTE>(size >> 8), static_cast<BYTE>(size & 0xFF), 0xF5, 0x59};
+        packet.insert(packet.end(), settings.begin(), settings.end());
+        return cs.HandlePacket(packet.data(), static_cast<int32_t>(packet.size()));
+    };
+
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
+    {
+        const std::string season(SeasonKeyForRealm(realm));
+        CAPTURE(season);
+        cache.ClearAll();
+        cs.Reset();
+        cache.SwitchRealm(realm, 44406);
+        CHECK_FALSE(cs.PaymentsEnabled());
+
+        const std::string start = R"({"v":2,"season":")" + season + R"(","isClassic":)" +
+                                  (realm == RealmKey::Classic ? "true" : "false") + R"(,"cashShop":)";
+        REQUIRE(receive(start + R"(true,"payments":true})"));
+        CHECK(cs.PaymentsEnabled());
+        CHECK(cs.CashShopEnabled());
+
+        // The host turned both off meanwhile; an older server says nothing about payments.
+        REQUIRE(receive(start + R"(false,"payments":false})"));
+        CHECK_FALSE(cs.PaymentsEnabled());
+        CHECK_FALSE(cs.CashShopEnabled());
+        REQUIRE(receive(start + "true}"));
+        CHECK_FALSE(cs.PaymentsEnabled());
+
+        REQUIRE(receive(start + R"(true,"payments":true})"));
+        cs.Reset();
+        CHECK_FALSE(cs.PaymentsEnabled());
+    }
+
+    cache.ClearAll();
+    cs.Reset();
+}
+
 TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")
 {
     auto& cache = RealmSessionCache::Instance();

@@ -433,8 +433,10 @@ std::string CServerListManager::GetServerButtonName(const CServerGroup& group, i
 
 std::string CServerListManager::GetSharedServerButtonName(const CServerGroup& group, const CServerInfo& server) const
 {
+    // The metadata only points at the name, so it has to outlive it.
+    const std::string name = Core::Text::ToUtf8(group.m_szName);
     Data::ServerList::SharedChannelMetadata meta;
-    meta.groupName = Core::Text::ToUtf8(group.m_szName);
+    meta.groupName = name;
     meta.channel = server.m_iIndex;
     meta.vip = !server.m_channel.vip.empty();
     meta.pvp = server.m_channel.pvp;

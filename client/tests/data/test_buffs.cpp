@@ -8,6 +8,7 @@
 #include "Data/GameData/BuffData/BuffsJson.h"
 #include "GameLogic/Buffs/w_BuffScriptLoader.h"
 #include "TestFiles.h"
+#include "UI/HUD/BuffIconTile.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -387,7 +388,7 @@ TEST_CASE("Buffs: the shipped file keeps the strip rules of the old client's cod
         {"bloodHowl", {166, 167}},
     };
     // SetDisableRenderBuff's effects.
-    const std::vector<int> oldHidden = {83, 84, 85, 120};
+    const std::vector<int> oldHidden = {28, 83, 84, 85, 120}; // and the game master effect, which has no icon
     // CancellableSkill, with the strengthened tiers HNMO also cancels.
     const std::map<int, int> cancelSkills = {{6, 77}, {82, 233}, {138, 380}, {139, 383}, {143, 441}};
 
@@ -428,6 +429,22 @@ TEST_CASE("Buffs: the shipped file keeps the strip rules of the old client's cod
             CHECK(byNumber[numbers[tier]]->tier == static_cast<int>(tier));
         }
     }
+}
+
+TEST_CASE("Buffs: an effect's icon lies in one of three pictures of 80 tiles [data][buffs]")
+{
+    const auto isAt = [](int buff, int sheet, int tile)
+    {
+        const auto icon = UI::HUD::IconTileOf(buff);
+        return icon.sheet == sheet && icon.tile == tile;
+    };
+    CHECK(isAt(1, 1, 0));
+    CHECK(isAt(80, 1, 79));
+    CHECK(isAt(81, 2, 0));
+    CHECK(isAt(160, 2, 79));
+    CHECK(isAt(161, 3, 0));
+    CHECK(isAt(169, 3, 8));
+    CHECK(isAt(0, 1, 0));
 }
 
 TEST_CASE("Buffs: the strip shows the highest tier of each shipped family and no hidden effect [data][buffs]")

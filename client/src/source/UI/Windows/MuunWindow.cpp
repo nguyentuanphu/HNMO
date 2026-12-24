@@ -13,11 +13,15 @@
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlSyncField.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
 namespace mu::ui::window
 {
+using hnmo::IsVietnamese;
+using hnmo::Tx;
+
 CMuunWindow::CMuunWindow() = default;
 
 CMuunWindow::~CMuunWindow()
@@ -127,6 +131,9 @@ void CMuunWindow::BindRmlModel(Rml::DataModelConstructor& c, MuunRmlModel& model
     c.Bind("status_note", &model.statusNote);
     c.Bind("energy_summary", &model.energySummary);
     c.Bind("exit_tooltip", &model.exitTooltip);
+    c.Bind("put_away_label", &model.putAwayLabel);
+    c.Bind("active_label", &model.activeLabel);
+    c.Bind("equip_label", &model.equipLabel);
 
     c.Bind("has_active", &model.hasActive);
     c.Bind("active_name", &model.activeName);
@@ -181,12 +188,15 @@ void CMuunWindow::SyncRmlModel()
     const auto& s = GameLogic::SeasonNine::ClientState().Muun();
 
     SyncField(binder, &MuunRmlModel::title, "title", Rml::String("Muun (Alt+N)"));
+    SyncField(binder, &MuunRmlModel::putAwayLabel, "put_away_label", Tx("Put away", "Cất"));
+    SyncField(binder, &MuunRmlModel::activeLabel, "active_label", Tx("Active", "Đang dùng"));
+    SyncField(binder, &MuunRmlModel::equipLabel, "equip_label", Tx("Equip", "Trang bị"));
     SyncField(binder, &MuunRmlModel::exitTooltip, "exit_tooltip",
               StringUtils::WideToNarrow(I18N::Game::Close388));
 
     if (!s.loaded)
     {
-        SyncField(binder, &MuunRmlModel::statusNote, "status_note", Rml::String("Loading Muuns..."));
+        SyncField(binder, &MuunRmlModel::statusNote, "status_note", Tx("Loading Muuns...", "Đang tải thú Muun..."));
         SyncField(binder, &MuunRmlModel::energySummary, "energy_summary", Rml::String{});
         SyncField(binder, &MuunRmlModel::hasActive, "has_active", false);
         SyncField(binder, &MuunRmlModel::bagRows, "bag_rows", std::vector<MuunBagUiRow>{});
@@ -196,7 +206,7 @@ void CMuunWindow::SyncRmlModel()
     if (!s.enabled)
     {
         SyncField(binder, &MuunRmlModel::statusNote, "status_note",
-                  Rml::String("Muuns are disabled outside Season 9."));
+                  Tx("Muuns are disabled outside Season 9.", "Thú Muun chỉ có ở Season 9."));
         SyncField(binder, &MuunRmlModel::energySummary, "energy_summary", Rml::String{});
         SyncField(binder, &MuunRmlModel::hasActive, "has_active", false);
         SyncField(binder, &MuunRmlModel::bagRows, "bag_rows", std::vector<MuunBagUiRow>{});
@@ -205,32 +215,34 @@ void CMuunWindow::SyncRmlModel()
 
     const Rml::String note = !s.lastMessage.empty()
         ? s.lastMessage
-        : (!s.hasActive ? "Pick an active Muun below." : Rml::String{});
+        : (!s.hasActive ? Tx("Pick an active Muun below.", "Hãy chọn thú Muun bên dưới.") : Rml::String{});
     SyncField(binder, &MuunRmlModel::statusNote, "status_note", note);
     SyncField(
         binder, &MuunRmlModel::energySummary, "energy_summary",
-        "Energy: " + std::to_string(s.energy) + " | Conv: " + std::to_string(s.converters)
-            + " | Stones: " + std::to_string(s.stones));
+        Tx("Energy: ", "Năng lượng: ") + std::to_string(s.energy) + Tx(" | Conv: ", " | Chuyển: ") + std::to_string(s.converters)
+            + Tx(" | Stones: ", " | Đá: ") + std::to_string(s.stones));
 
     SyncField(binder, &MuunRmlModel::hasActive, "has_active", s.hasActive);
     if (s.hasActive)
     {
         const Rml::String lvlText = s.active.evolved
-            ? " (Evolved)"
+            ? Tx(" (Evolved)", " (Đã tiến hóa)")
             : (" (Lv." + std::to_string(s.active.level) + "/" + std::to_string(s.active.maxLevel) + ")");
         SyncField(binder, &MuunRmlModel::activeName, "active_name", s.active.name + lvlText);
-        SyncField(binder, &MuunRmlModel::activeBonus, "active_bonus", s.active.bonusEn);
+        SyncField(binder, &MuunRmlModel::activeBonus, "active_bonus",
+                  IsVietnamese() && !s.active.bonusVi.empty() ? s.active.bonusVi : s.active.bonusEn);
         SyncField(
             binder, &MuunRmlModel::activeCondition, "active_condition",
-            s.active.conditionEn + (s.active.applies ? " [Active]" : " [Waiting]"));
+            (IsVietnamese() && !s.active.conditionVi.empty() ? s.active.conditionVi : s.active.conditionEn)
+                + (s.active.applies ? Tx(" [Active]", " [Đang có]") : Tx(" [Waiting]", " [Đang chờ]")));
         SyncField(binder, &MuunRmlModel::canLevelUp, "can_level_up", s.active.levelUpCost > 0);
         SyncField(
             binder, &MuunRmlModel::levelUpLabel, "level_up_label",
-            "Lv+ (" + std::to_string(s.active.levelUpCost) + ")");
+            Tx("Lv+ (", "Cấp+ (") + std::to_string(s.active.levelUpCost) + ")");
         SyncField(binder, &MuunRmlModel::canEvolve, "can_evolve", s.active.canEvolve);
         SyncField(
             binder, &MuunRmlModel::evolveLabel, "evolve_label",
-            "Evolve (" + std::to_string(s.stones) + ")");
+            Tx("Evolve (", "Tiến hóa (") + std::to_string(s.stones) + ")");
     }
 
     std::vector<MuunBagUiRow> rows;
@@ -243,7 +255,7 @@ void CMuunWindow::SyncRmlModel()
         row.active = item.active;
         row.canFeed = !item.active && s.hasActive && !s.active.evolved && s.active.level < s.active.maxLevel
             && s.active.group == item.group && s.active.number == item.number;
-        row.feedLabel = "Feed";
+        row.feedLabel = Tx("Feed", "Cho ăn");
         row.canConvert = !item.active && s.converters > 0;
         row.convertLabel = "+" + std::to_string(item.energy);
         rows.push_back(std::move(row));

@@ -228,6 +228,9 @@ void RenderItem3D(float sx, float sy, float Width, float Height, int Type, int L
 // time an item is drawn in a box of that size, then drawn smaller or moved as UI::Items::FitBoundsInBox says.
 void RenderItem3DInBox(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,
                        int ancientDiscriminator);
+// An item without a level, shown alone in the middle of a larger box, in the size a picked up item has (the cash
+// shop's packages).
+void RenderItem3DInMiddle(float sx, float sy, float Width, float Height, int Type);
 // For a slot that already knows whether it is hovered -- an RmlUi element -- instead of testing the
 // legacy mouse globals against the rectangle, which need not be where the item is shown.
 void RenderItem3DWithHover(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags, int ancientDiscriminator, bool hovered);

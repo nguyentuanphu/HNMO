@@ -4,6 +4,10 @@
 #include "GameLogic/Quests/QuestMng.h"
 #include "Network/Server/WSclient.h" // QUEST_REQUEST_ITEM / QUEST_REWARD_ITEM
 #include "Core/Utilities/StringUtils.h"
+#include "I18N/All.h"
+
+#include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
 
 namespace
 {
@@ -99,5 +103,13 @@ namespace UI::Quests::RewardModel
     {
         const bool clickable = row.pItem && (row.dwType == QUEST_REQUEST_ITEM || row.dwType == QUEST_REWARD_ITEM);
         return Entry{row.text, StyleKey(row.style), index, clickable};
+    }
+
+    void SyncQuestTitle(Rml::ElementDocument& document)
+    {
+        Rml::Element* title = document.GetElementById("title");
+        const std::string text = StringUtils::WideToNarrow(I18N::Game::Quest);
+        if (title != nullptr && title->GetInnerRML() != text)
+            title->SetInnerRML(text);
     }
 }
