@@ -144,6 +144,7 @@ public static class SharedCoinCoordinator
             }
         }
 
+        using var working = ActiveSharedCoinOperations.Enter(gid);
         var prepared = await canonicalStore.BeginPreparedCoinChangeAsync(account.LoginName, canonicalDelta, gid, lockKey, cancellationToken).ConfigureAwait(false);
         if (prepared is null)
         {
@@ -298,6 +299,12 @@ public static class SharedCoinCoordinator
                 if (!SharedCoinGid.TryParse(gid, out var parsedRealm, out var operationId)
                     || !string.Equals(parsedRealm, realm, StringComparison.Ordinal))
                 {
+                    continue;
+                }
+
+                if (ActiveSharedCoinOperations.IsActive(gid))
+                {
+                    skippedActive.Add(gid);
                     continue;
                 }
 

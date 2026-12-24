@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -19,6 +20,9 @@ using Npgsql;
 public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null)
     : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
 {
+    // The prepared changes of this process whose connection is still held; the identifiers are unique.
+    private static readonly ConcurrentDictionary<string, AdvisoryLockLease> HeldForPrepared = new(StringComparer.Ordinal);
+
     private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly CacheAwareRepositoryProvider _sharedRepositoryProvider = new(loggerFactory ?? NullLoggerFactory.Instance, null);
     private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString);
@@ -365,7 +369,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             throw new ArgumentException($"Invalid prepared transaction id: {gid}", nameof(gid));
         }
 
-        var opLock = await this.TryLockOperationAsync(operationLockKey, cancellationToken).ConfigureAwait(false);
+        // The lock, the change and its end use this one connection. The lock is a session lock: PREPARE TRANSACTION fails
+        // if the same key is also locked by the transaction, so nothing here may take it with pg_advisory_xact_lock.
+        var opLock = await this.TryTakeAdvisoryLockAsync(operationLockKey, cancellationToken).ConfigureAwait(false);
         if (opLock is null)
         {
             throw new InvalidOperationException($"Another worker already holds the coordinator lock for {gid}.");
@@ -374,8 +380,8 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         var keepLock = false;
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var connection = opLock.Connection;
+            opLock.MayHaveTransaction = true;
             await using (var begin = new NpgsqlCommand("BEGIN; SET LOCAL lock_timeout = '5000ms';", connection))
             {
                 await begin.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -437,6 +443,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
 
             await AssetOperationTestBarrier.ReachAsync("after-prepare", cancellationToken).ConfigureAwait(false);
             keepLock = true;
+            opLock.HoldFor(gid);
             return new PreparedCoinTransaction(gid, before.Value, after.Value, opLock);
         }
         finally
@@ -457,12 +464,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         }
 
         await AssetOperationTestBarrier.ReachAsync("before-canonical-commit", cancellationToken).ConfigureAwait(false);
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var cmd = new NpgsqlCommand($"COMMIT PREPARED '{gid}'", connection);
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await this.EndPreparedAsync($"COMMIT PREPARED '{gid}'", gid, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException ex) when (ex.SqlState == "42704")
         {
@@ -480,12 +484,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             throw new ArgumentException($"Invalid prepared transaction id: {gid}", nameof(gid));
         }
 
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var cmd = new NpgsqlCommand($"ROLLBACK PREPARED '{gid}'", connection);
-            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await this.EndPreparedAsync($"ROLLBACK PREPARED '{gid}'", gid, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException ex) when (ex.SqlState == "42704")
         {
@@ -524,6 +525,24 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         => this.TryAdvisoryLockAsync(operationLockKey, cancellationToken);
 
     private async ValueTask<IAsyncDisposable?> TryAdvisoryLockAsync(long key, CancellationToken cancellationToken)
+        => await this.TryTakeAdvisoryLockAsync(key, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Ends a prepared change on the connection which prepared it, or on another one if that is gone.</summary>
+    private async ValueTask EndPreparedAsync(string sql, string gid, CancellationToken cancellationToken)
+    {
+        if (HeldForPrepared.TryGetValue(gid, out var held)
+            && await held.TryExecuteAsync(sql, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<AdvisoryLockLease?> TryTakeAdvisoryLockAsync(long key, CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(connectionString);
         try
@@ -532,7 +551,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = "SELECT pg_try_advisory_lock(@key);";
             cmd.Parameters.AddWithValue("key", key);
-            var acquired = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+
+            // Not cancelable (it doesn't wait): otherwise the lock may be taken although the caller got no lease.
+            var acquired = await cmd.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false) is true;
             if (!acquired)
             {
                 await connection.DisposeAsync().ConfigureAwait(false);
@@ -739,10 +760,88 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// </summary>
     private sealed class AdvisoryLockLease(NpgsqlConnection connection, long key) : IAsyncDisposable
     {
+        // A repeated request may end the same change at the same time; a connection runs one command at once.
+        private readonly SemaphoreSlim _gate = new(1, 1);
+
+        private string? _gid;
+
+        private bool _released;
+
+        public NpgsqlConnection Connection => connection;
+
+        /// <summary>Gets or sets a value indicating whether a transaction which must be rolled back may be open.</summary>
+        public bool MayHaveTransaction { get; set; }
+
+        /// <summary>Keeps the connection for the end of the prepared change.</summary>
+        /// <param name="gid">The prepared transaction identifier.</param>
+        public void HoldFor(string gid)
+        {
+            this.MayHaveTransaction = false;
+            this._gid = gid;
+            HeldForPrepared[gid] = this;
+        }
+
+        /// <summary>Runs a command on the held connection.</summary>
+        /// <param name="sql">The command.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns><c>false</c> when the connection is gone; the command may have run then.</returns>
+        public async ValueTask<bool> TryExecuteAsync(string sql, CancellationToken cancellationToken)
+        {
+            await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (this._released || connection.State != System.Data.ConnectionState.Open)
+                {
+                    return false;
+                }
+
+                await using var cmd = new NpgsqlCommand(sql, connection);
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch (NpgsqlException) when (connection.State != System.Data.ConnectionState.Open)
+            {
+                return false;
+            }
+            finally
+            {
+                this._gate.Release();
+            }
+        }
+
         public async ValueTask DisposeAsync()
+        {
+            if (this._gid is { } gid)
+            {
+                HeldForPrepared.TryRemove(new KeyValuePair<string, AdvisoryLockLease>(gid, this));
+            }
+
+            await this._gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (!this._released)
+                {
+                    this._released = true;
+                    await this.ReleaseAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                this._gate.Release();
+            }
+        }
+
+        private async ValueTask ReleaseAsync()
         {
             try
             {
+                if (this.MayHaveTransaction)
+                {
+                    // Otherwise the unlock is refused in the failed transaction.
+                    await using var rollback = new NpgsqlCommand("ROLLBACK", connection);
+                    await rollback.ExecuteNonQueryAsync().ConfigureAwait(false);
+                }
+
                 await using var cmd = connection.CreateCommand();
                 cmd.CommandText = "SELECT pg_advisory_unlock(@key);";
                 cmd.Parameters.AddWithValue("key", key);
