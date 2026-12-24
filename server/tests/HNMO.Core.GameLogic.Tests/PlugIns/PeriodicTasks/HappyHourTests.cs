@@ -60,7 +60,7 @@ internal sealed class HappyHourTests : GameContextTestBase
         this.World.Configuration.ExperienceRate = 10;
         var plugIn = new HappyHourPlugIn
         {
-            Configuration = new() { TaskDuration = TimeSpan.FromHours(1), StartMessage = "Go!", EndMessage = "Over.", ExperienceMultiplier = -1, ItemDropBonusPercent = -200, ExcellentDropBonusPerTenThousand = -5 },
+            Configuration = new() { TaskDuration = TimeSpan.FromHours(1), StartMessage = "!", EndMessage = "Over.", ExperienceMultiplier = -1, ItemDropBonusPercent = -200, ExcellentDropBonusPerTenThousand = -5 },
         };
         var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
         views.TakeLog();
@@ -71,7 +71,7 @@ internal sealed class HappyHourTests : GameContextTestBase
         plugIn.ForceStart();
         await this.RunAsync(plugIn).ConfigureAwait(false);
         Assert.That(this.GetRates().Normal, Is.EqualTo(10f));
-        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "GoldenCenter: Go!", "GoldenCenter: Over." }));
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "GoldenCenter: !", "GoldenCenter: Over." }));
     }
 
     private (float Normal, float Master, double Items, double Excellent) GetRates()

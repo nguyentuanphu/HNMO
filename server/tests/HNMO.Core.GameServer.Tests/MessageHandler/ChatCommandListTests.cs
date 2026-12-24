@@ -80,6 +80,19 @@ internal class ChatCommandListTests : HandlerTestBase
         Assert.That((Read(entries[1], 120, 32), Read(entries[3], 54, 48), Read(entries[3], 34, 20)), Is.EqualTo(("Group", "red|blue", string.Empty)));
     }
 
+    /// <summary>Each text is cut at the last whole character which fits.</summary>
+    [Test]
+    public async Task LongTextsAsync()
+    {
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        var text = new string('ệ', 100);
+        ChatCommandParameterInfo[] values = [new(text, text, typeof(string), true, ["x" + text], null, null, ChatCommandValueReference.None, text)];
+        var packet = (await this.ShowAsync<IChatCommandListViewPlugIn>(x => x.ShowChatCommandListAsync([new(text, "x" + text, "xx" + text, CharacterStatus.Normal, values)])).ConfigureAwait(false)).Single();
+        Assert.That((Read(packet, 9, 32), Read(packet, 41, 48), Read(packet, 89, 256)), Is.EqualTo((text[..10], "x" + text[..15], "xx" + text[..84])));
+        var entry = packet[345..];
+        Assert.That((Read(entry, 2, 32), Read(entry, 34, 20), Read(entry, 54, 48), Read(entry, 120, 32)), Is.EqualTo((text[..10], text[..6], "x" + text[..15], text[..10])));
+    }
+
     /// <summary>The numbers for what a value stands for are the same in the game and in the packet.</summary>
     [Test]
     public void References() => Assert.That(
@@ -128,7 +141,7 @@ internal class ChatCommandListTests : HandlerTestBase
     {
         await this.EnterWithProbesAsync(Extended).ConfigureAwait(false);
         await this.SendTooOftenAsync("C1 F5 FE", 40).ConfigureAwait(false);
-        ProbeHandler.TakeHandled();
+        Assert.That(ProbeHandler.TakeHandled(), Has.Count.EqualTo(40));
         await this.Connection.ReceiveAsync(Hex("C1 04 F5 24")).ConfigureAwait(false);
         await this.WaitAsync().ConfigureAwait(false);
         Assert.That(ProbeHandler.TakeHandled(), Is.Empty);

@@ -9,8 +9,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>Plays a character without a client, twice per second.</summary>
 /// <remarks>
-/// Missing: the attack. Unconfirmed: without a time between two
-/// payments, it costs nothing, and the settings count as they are at this moment.
+/// Unconfirmed: without a time between two payments, it costs nothing, and the settings count as they are at this moment.
 /// </remarks>
 public sealed class OfflinePlayerMuHelper : IAsyncDisposable
 {
@@ -29,6 +28,7 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
     private readonly HealingHandler _healing;
     private readonly ItemPickupHandler _pickup;
     private readonly MovementHandler _movement;
+    private readonly CombatHandler _combat;
     private DateTime _lastPayment;
     private int _failures;
 
@@ -46,6 +46,7 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
         this._healing = new(player, settings);
         this._movement = new(player, settings);
         this._pickup = new(player, settings, this._movement);
+        this._combat = new(player, settings, this._movement);
         this._work = new(player.GameContext.Clock, player.Logger, () => Interval, this.TickAsync);
     }
 
@@ -116,16 +117,18 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
 
         await this._repair.PerformRepairAsync().ConfigureAwait(false);
         await this._pet.UpdateAsync().ConfigureAwait(false);
+        this._combat.DecrementCooldown();
         if (await this._buffs.PerformBuffsAsync().ConfigureAwait(false))
         {
             return true;
         }
 
         await this._healing.PerformHealthRecoveryAsync().ConfigureAwait(false);
+        await this._combat.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
         await this._pickup.PickupItemsAsync().ConfigureAwait(false);
-        if (!this._player.IsWalking)
+        if (!this._player.IsWalking && !await this._movement.RegroupAsync().ConfigureAwait(false))
         {
-            await this._movement.RegroupAsync().ConfigureAwait(false);
+            await this._combat.PerformAttackAsync().ConfigureAwait(false);
         }
 
         return true;

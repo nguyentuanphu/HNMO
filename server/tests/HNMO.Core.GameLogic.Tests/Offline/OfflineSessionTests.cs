@@ -12,12 +12,14 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.NPC;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
 using HNMO.Interfaces;
@@ -435,7 +437,7 @@ internal sealed class OfflineSessionTests
     [Test]
     public async Task StepsAsync()
     {
-        var settings = DispatchProxy.Create<IMuHelperSettings, OfflineHelperTests.Choice>();
+        var settings = DispatchProxy.Create<IMuHelperSettings, OfflineTestBase.Choice>();
         foreach (var (name, value) in new (string, object)[]
         {
             (nameof(IMuHelperSettings.RepairItem), true), (nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffOnDuration), true),
@@ -443,7 +445,7 @@ internal sealed class OfflineSessionTests
             (nameof(IMuHelperSettings.ObtainRange), 5), (nameof(IMuHelperSettings.ReturnToOriginalPosition), true), (nameof(IMuHelperSettings.HuntingRange), 6),
         })
         {
-            ((OfflineHelperTests.Choice)settings).Values[name] = value;
+            ((OfflineTestBase.Choice)settings).Values[name] = value;
         }
 
         this._world.StoredValues.Add((Stats.CurrentMana, 100));
@@ -484,6 +486,46 @@ internal sealed class OfflineSessionTests
 
         await this.Manager.StopAsync(Name).ConfigureAwait(false);
         Assert.That((farthest, this._world.FirstMap.GetDrop(drop.Id), MovementHandler.GetDistance(offline.Position, offline.HuntingOrigin)), Is.EqualTo((105, (MapDrop?)null, 0)));
+    }
+
+    /// <summary>In one step, it can take life from a monster and attack it. While it goes back, it doesn't fight.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FightAsync()
+    {
+        var settings = DispatchProxy.Create<IMuHelperSettings, OfflineTestBase.Choice>();
+        foreach (var (name, value) in new (string, object)[]
+        {
+            (nameof(IMuHelperSettings.BasicSkillId), 1), (nameof(IMuHelperSettings.UseDrainLife), true), (nameof(IMuHelperSettings.HealThresholdPercent), 100),
+            (nameof(IMuHelperSettings.HuntingRange), 6), (nameof(IMuHelperSettings.ReturnToOriginalPosition), true),
+        })
+        {
+            ((OfflineTestBase.Choice)settings).Values[name] = value;
+        }
+
+        this._world.StoredValues.Add((Stats.CurrentMana, 100));
+        var offline = await this.StartAsync(settings: settings).ConfigureAwait(false);
+        foreach (var (number, cost) in new[] { (1, 1), (214, 10) })
+        {
+            var skill = new Model.Skill { Id = Guid.NewGuid(), Number = (short)number, Name = "skill", SkillType = SkillType.DirectHit, Range = 6, AttackDamage = 1 };
+            skill.ConsumeRequirements.Add(ModelBuilder.Requirement(Stats.CurrentMana, cost));
+            this._world.Configuration.Skills.Add(skill);
+            offline.SkillList!.Learn(skill);
+        }
+
+        var kind = MonsterAttributeTests.CreateDefinition((Stats.Level, 1), (Stats.MaximumHealth, 1_000_000));
+        (kind.MoveDelay, kind.RespawnDelay) = (TimeSpan.FromHours(1), TimeSpan.FromHours(1));
+        using var monster = new Monster(new Model.MonsterSpawnArea { X1 = 103, X2 = 103, Y1 = 100, Y2 = 100 }, kind, this._world.FirstMap, this._world.Realm, clock: this._world.Clock);
+        await monster.SpawnAsync().ConfigureAwait(false);
+        offline.Attributes![Stats.CurrentHealth] = 1;
+        var mana = offline.Attributes[Stats.CurrentMana];
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That(mana - offline.Attributes[Stats.CurrentMana], Is.EqualTo(11));
+        await offline.MoveAsync(new(109, 100)).ConfigureAwait(false);
+        offline.Attributes[Stats.CurrentHealth] = offline.Attributes[Stats.MaximumHealth];
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That((mana - offline.Attributes[Stats.CurrentMana], offline.IsWalking), Is.EqualTo((11f, true)));
+        await this.Manager.StopAsync(Name).ConfigureAwait(false);
     }
 
     /// <summary>It keeps the place in the party as long as it plays.</summary>

@@ -27,7 +27,7 @@ internal sealed class InvasionTests : GameContextTestBase
         var first = (Model.GameMapDefinition)this.World.FirstMap.Definition;
         first.Name = "Lorencia||vi=Lo";
         this.World.Configuration.Maps.Add(first);
-        foreach (var (number, name) in new (short, string)[] { (2, "Devias"), (3, "Noria"), (7, "Atlans"), (8, "Tarkan") })
+        foreach (var (number, name) in new (short, string)[] { (1, "Dungeon"), (2, "Devias"), (3, "Noria"), (7, "Atlans"), (8, "Tarkan") })
         {
             var map = Map(number);
             map.Name = name;
@@ -163,6 +163,8 @@ internal sealed class InvasionTests : GameContextTestBase
     /// <param name="expected">The announced map.</param>
     /// <returns>The task.</returns>
     [TestCase("8 7", "", "Atlans")]
+    [TestCase("8", "", "Tarkan")]
+    [TestCase("1 3", "", "Noria")]
     [TestCase("8 3", "", "Noria")]
     [TestCase("2 3 8", "int 0..2", "Devias")]
     public async Task AnnouncedMapAsync(string maps, string draws, string expected)
@@ -177,9 +179,35 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That(this.CountMonsters(), Is.EqualTo(maps.Split(' ').Order().Select(x => $"{x}:43x2")));
         Assert.That(this.Game.Maps.SelectMany(x => x.GetObjects().OfType<Monster>()).Select(x => x.Position), Has.All.EqualTo(new Point(30, 40)));
         Assert.That(string.Join('|', random.MapDraws), Is.EqualTo(draws));
+        var late = await this.EnterAsync("Late").ConfigureAwait(false);
+        Assert.That(() => this.TakeMessages((PlayerViews)late.ViewPlugIns), Is.EqualTo(new[] { "RedDragonInvasion on" }).After(2000, 20));
         this.World.Clock.Advance(60_000);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { $"GoldenCenter: In {expected}.", "RedDragonInvasion on", "RedDragonInvasion off", "GoldenCenter: Over." }));
+    }
+
+    /// <summary>The announced monster decides about the map of which everybody hears, and also about the only one. Without it, the first one does.</summary>
+    /// <param name="type">The invasion.</param>
+    /// <param name="announced">The announced monster; another one if it doesn't come.</param>
+    /// <param name="isSingle">Whether all come to one map.</param>
+    /// <param name="expected">Who comes.</param>
+    /// <param name="name">The announced map.</param>
+    /// <returns>The task.</returns>
+    [TestCase(typeof(RedDragonInvasionPlugIn), 44, false, "2:43x1|3:44x1", "Noria")]
+    [TestCase(typeof(WhiteWizardInvasionPlugIn), 135, false, "2:43x1|3:135x1", "Noria")]
+    [TestCase(typeof(WhiteWizardInvasionPlugIn), 135, true, "3:43x1|3:135x1", "Noria")]
+    [TestCase(typeof(WhiteWizardInvasionPlugIn), 136, true, "2:43x1|2:136x1", "Devias")]
+    public async Task AnnouncedMonsterAsync(Type type, int announced, bool isSingle, string expected, string name)
+    {
+        var plugIn = this.Register((SimpleInvasionPlugIn)Activator.CreateInstance(type, new Scripted(0))!);
+        plugIn.Configuration = new() { StartMessage = "In {0}.", TaskDuration = TimeSpan.FromMinutes(1), ForceSingleMap = isSingle };
+        plugIn.Configuration.Mobs.Add(new() { MonsterId = 43, MapIds = [2] });
+        plugIn.Configuration.Mobs.Add(new() { MonsterId = (ushort)announced, MapIds = [3] });
+        var views = (PlayerViews)(await this.EnterAsync().ConfigureAwait(false)).ViewPlugIns;
+        this.TakeMessages(views);
+        await this.RunAsync(plugIn).ConfigureAwait(false);
+        Assert.That(string.Join('|', this.CountMonsters()), Is.EqualTo(expected));
+        Assert.That(this.TakeMessages(views), Does.Contain($"GoldenCenter: In {name}."));
     }
 
     private T Register<T>(T plugIn)

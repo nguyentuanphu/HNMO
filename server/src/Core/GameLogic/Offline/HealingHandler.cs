@@ -22,9 +22,8 @@ using HNMO.GameLogic.Skills;
 public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? config)
 {
     private const byte PotionGroup = 14;
-    private const int HealSkill = 26;
+    private const short HealSkill = 26;
     private const int ManaPotionThresholdPercent = 30;
-    private const int MaximumReplacedSkills = 10;
 
     private static readonly TimeSpan PotionCooldown = TimeSpan.FromSeconds(1.5);
     private static readonly TimeSpan HealCooldown = TimeSpan.FromSeconds(2);
@@ -67,22 +66,6 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
     private static float GetPercent(Player who, AttributeDefinition current, AttributeDefinition maximum)
         => who.Attributes is { } attributes ? attributes[current] * 100 / Math.Max(1, attributes[maximum]) : 100;
 
-    private static bool IsHeal(SkillEntry entry)
-    {
-        var skill = entry.Skill;
-        for (var i = 0; i <= MaximumReplacedSkills && skill is not null; i++)
-        {
-            if (skill.Number == HealSkill)
-            {
-                return true;
-            }
-
-            skill = skill.MasterDefinition?.ReplacedSkill;
-        }
-
-        return false;
-    }
-
     private async ValueTask<bool> DrinkAsync(short[] numbers)
     {
         var potions = player.Inventory?.Items.Where(x => x.ItemSlot >= StorageLayout.Inventory.SingleSlotCount && x.Durability >= 1 && x.Definition?.Group == PotionGroup).ToList() ?? [];
@@ -113,8 +96,8 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
 
     private async ValueTask<bool> HealAsync(Player patient)
     {
-        if (player.SkillList?.Skills.Where(IsHeal).OrderByDescending(x => x.Skill!.MasterDefinition is not null).FirstOrDefault() is not { } entry
-            || player.SkillList.GetAttackSkill(entry).Effect is not { } effect)
+        if (BestSkill.Find(player, HealSkill) is not { } entry
+            || player.SkillList!.GetAttackSkill(entry).Effect is not { } effect)
         {
             return false;
         }

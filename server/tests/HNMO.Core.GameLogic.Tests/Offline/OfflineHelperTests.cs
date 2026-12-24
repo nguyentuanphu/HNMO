@@ -27,53 +27,8 @@ using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for what a character without a client does besides fighting.</summary>
 [TestFixture]
-internal sealed class OfflineHelperTests : SkillUseTestBase
+internal sealed class OfflineHelperTests : OfflineTestBase
 {
-    private Attendant _offline = null!;
-    private IMuHelperSettings _settings = null!;
-
-    private Dictionary<string, object?> Values => ((Choice)this._settings).Values;
-
-    /// <summary>Brings such a character into the world, next to the other player.</summary>
-    /// <returns>The task.</returns>
-    [SetUp]
-    public async Task SetUpOfflineAsync()
-    {
-        foreach (var type in typeof(ItemConsumeAction).Assembly.GetTypes().Where(x => !x.IsAbstract && x.IsAssignableTo(typeof(IItemConsumeHandlerPlugIn))))
-        {
-            this.World.PlugInManager.RegisterPlugInAtPlugInPoint((IItemConsumeHandlerPlugIn)Activator.CreateInstance(type)!);
-        }
-
-        this.World.Configuration.MaximumInventoryMoney = 2_000_000_000;
-        this._settings = DispatchProxy.Create<IMuHelperSettings, Choice>();
-        this._offline = new(this.World);
-        foreach (var state in new[] { PlayerState.LoginScreen, PlayerState.Authenticated, PlayerState.CharacterSelection })
-        {
-            await this._offline.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false);
-        }
-
-        this._offline.Account = new Model.Account { Id = Guid.NewGuid() };
-        var character = this.World.Character(102, 100);
-        character.Name = "Offline";
-        character.Inventory!.Money = 10_000_000;
-        character.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(Stats.CurrentMana), 100) { Id = Guid.NewGuid() });
-        Assert.That(await this._offline.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
-        await this._offline.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-        foreach (var (attribute, value) in new[] { (Stats.MaximumHealth, 1000f), (Stats.MaximumMana, 100f), (Stats.Level, 1f) })
-        {
-            this.Add(attribute, value, this._offline);
-        }
-
-        this._offline.Attributes![Stats.CurrentHealth] = 1000;
-        this._offline.Origin = this._offline.Position;
-        this.Views.TakeLog();
-    }
-
-    /// <summary>Ends it.</summary>
-    /// <returns>The task.</returns>
-    [TearDown]
-    public ValueTask EndOfflineAsync() => this._offline.DisposeAsync();
-
     /// <summary>OFF-MOV-001 of the vectors: the place from which a target is in reach.</summary>
     /// <param name="x">The column of the target.</param>
     /// <param name="y">The row of the target.</param>
@@ -103,8 +58,8 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     public async Task RegroupAsync(int distance, double seconds, bool isExpected, bool isWanted = true)
     {
         this.Set((nameof(IMuHelperSettings.ReturnToOriginalPosition), isWanted), (nameof(IMuHelperSettings.HuntingRange), 6), (nameof(IMuHelperSettings.MaxSecondsAway), 10));
-        this._offline.Origin = new((byte)(102 + distance), 100);
-        var handler = new MovementHandler(this._offline, this._settings);
+        this.Offline.Origin = new((byte)(102 + distance), 100);
+        var handler = new MovementHandler(this.Offline, this.Settings);
         Assert.That(await handler.RegroupAsync().ConfigureAwait(false), Is.EqualTo(isExpected && seconds == 0));
         this.World.Clock.Shift = TimeSpan.FromSeconds(seconds);
         if (seconds > 0)
@@ -112,7 +67,7 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
             Assert.That(await handler.RegroupAsync().ConfigureAwait(false), Is.EqualTo(isExpected));
         }
 
-        Assert.That(this._offline.IsWalking, Is.EqualTo(isExpected));
+        Assert.That(this.Offline.IsWalking, Is.EqualTo(isExpected));
     }
 
     /// <summary>The time begins anew after it was back.</summary>
@@ -120,14 +75,14 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     public async Task RegroupAgainAsync()
     {
         this.Set((nameof(IMuHelperSettings.ReturnToOriginalPosition), true), (nameof(IMuHelperSettings.HuntingRange), 6), (nameof(IMuHelperSettings.MaxSecondsAway), 10));
-        var handler = new MovementHandler(this._offline, this._settings);
-        this._offline.Origin = new(105, 100);
+        var handler = new MovementHandler(this.Offline, this.Settings);
+        this.Offline.Origin = new(105, 100);
         await handler.RegroupAsync().ConfigureAwait(false);
         this.World.Clock.Shift = TimeSpan.FromSeconds(9);
-        this._offline.Origin = new(102, 100);
+        this.Offline.Origin = new(102, 100);
         await handler.RegroupAsync().ConfigureAwait(false);
         this.World.Clock.Shift = TimeSpan.FromSeconds(18);
-        this._offline.Origin = new(105, 100);
+        this.Offline.Origin = new(105, 100);
         Assert.That(await handler.RegroupAsync().ConfigureAwait(false), Is.False);
         this.World.Clock.Shift = TimeSpan.FromSeconds(27);
         Assert.That(await handler.RegroupAsync().ConfigureAwait(false), Is.False);
@@ -148,11 +103,11 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((nameof(IMuHelperSettings.HuntingRange), 6));
         var target = await this.SpawnAsync(column, 100).ConfigureAwait(false);
-        Assert.That(await new MovementHandler(this._offline, this._settings).MoveCloserToTargetAsync(target, 2, isOutside).ConfigureAwait(false), Is.EqualTo(isExpected));
-        Assert.That(this._offline.IsWalking, Is.EqualTo(isExpected));
+        Assert.That(await new MovementHandler(this.Offline, this.Settings).MoveCloserToTargetAsync(target, 2, isOutside).ConfigureAwait(false), Is.EqualTo(isExpected));
+        Assert.That(this.Offline.IsWalking, Is.EqualTo(isExpected));
         if (isExpected)
         {
-            Assert.That(this._offline.WalkTarget, Is.EqualTo(new Point((byte)(column - 2), 100)));
+            Assert.That(this.Offline.WalkTarget, Is.EqualTo(new Point((byte)(column - 2), 100)));
         }
     }
 
@@ -174,9 +129,9 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
             terrain.ApplyTerrainAttribute(106, 100, 4, true);
         }
 
-        var handler = new MovementHandler(this._offline, this._settings);
+        var handler = new MovementHandler(this.Offline, this.Settings);
         Assert.That(await handler.MoveCloserToTargetAsync(target, 2).ConfigureAwait(false), Is.True);
-        var place = this._offline.WalkTarget;
+        var place = this.Offline.WalkTarget;
         Assert.That(MovementHandler.GetDistance(place, target.Position), Is.LessThanOrEqualTo(2));
         Assert.That(place, Is.Not.EqualTo(new Point(106, 100)));
     }
@@ -185,10 +140,10 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     [Test]
     public async Task LongWayAsync()
     {
-        var handler = new MovementHandler(this._offline, this._settings);
+        var handler = new MovementHandler(this.Offline, this.Settings);
         Assert.That(await handler.WalkToPositionAsync(new(130, 100)).ConfigureAwait(false), Is.True);
-        Assert.That(this._offline.WalkTarget.X, Is.EqualTo(118));
-        Assert.That(await new MovementHandler(this._offline, null).WalkToPositionAsync(this._offline.Position).ConfigureAwait(false), Is.False);
+        Assert.That(this.Offline.WalkTarget.X, Is.EqualTo(118));
+        Assert.That(await new MovementHandler(this.Offline, null).WalkToPositionAsync(this.Offline.Position).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>OFF-REP-001 of the vectors: what is repaired.</summary>
@@ -211,9 +166,9 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
         this.Set((nameof(IMuHelperSettings.RepairItem), isWanted));
         var kind = this.Kind(slot == 12 ? 2 : slot);
         (kind.Durability, kind.IsRepairable, kind.Value) = ((byte)maximum, true, 1000);
-        var item = await this.AddAsync((byte)slot, kind, durability, this._offline.Inventory).ConfigureAwait(false);
+        var item = await this.AddAsync((byte)slot, kind, durability, this.Offline.Inventory).ConfigureAwait(false);
         Assert.That(this.World.ItemPrices.GetMaximumDurability(item), Is.EqualTo(maximum));
-        await new RepairHandler(this._offline, this._settings).PerformRepairAsync().ConfigureAwait(false);
+        await new RepairHandler(this.Offline, this.Settings).PerformRepairAsync().ConfigureAwait(false);
         Assert.That(item.Durability, Is.EqualTo(isExpected ? maximum : durability));
     }
 
@@ -228,12 +183,12 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((nameof(IMuHelperSettings.UseDarkRaven), true), (nameof(IMuHelperSettings.DarkRavenMode), mode));
         var manager = new Raven();
-        this._offline.PetCommandManager = manager;
+        this.Offline.PetCommandManager = manager;
         var kind = this.Kind(EquipmentSlots.RightHandSlot);
         kind.PetExperienceFormula = "level";
-        var item = await this.AddAsync(EquipmentSlots.RightHandSlot, kind, 10, this._offline.Inventory).ConfigureAwait(false);
+        var item = await this.AddAsync(EquipmentSlots.RightHandSlot, kind, 10, this.Offline.Inventory).ConfigureAwait(false);
         manager.Orders.Clear();
-        var handler = new PetHandler(this._offline, this._settings);
+        var handler = new PetHandler(this.Offline, this.Settings);
         await handler.UpdateAsync().ConfigureAwait(false);
         await handler.UpdateAsync().ConfigureAwait(false);
         PetBehaviour[] first = expected == PetBehaviour.Idle ? [] : [expected];
@@ -263,17 +218,17 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     public async Task PotionAsync(bool isMana, float percent, bool isExpected, bool isWanted = true)
     {
         this.Set((isMana ? nameof(IMuHelperSettings.UseManaPotion) : nameof(IMuHelperSettings.UseHealPotion), isWanted), (nameof(IMuHelperSettings.PotionThresholdPercent), 50));
-        this._offline.Attributes![isMana ? Stats.CurrentMana : Stats.CurrentHealth] = isMana ? percent : percent * 10;
+        this.Offline.Attributes![isMana ? Stats.CurrentMana : Stats.CurrentHealth] = isMana ? percent : percent * 10;
         var potions = new List<Item>();
         for (byte i = 0; i < 7; i++)
         {
             var kind = this.Kind();
             (kind.Group, kind.Number, kind.Durability) = (14, i, 9);
-            potions.Add(await this.AddAsync((byte)(Bag + i), kind, 9, this._offline.Inventory).ConfigureAwait(false));
+            potions.Add(await this.AddAsync((byte)(Bag + i), kind, 9, this.Offline.Inventory).ConfigureAwait(false));
         }
 
         var best = potions[isMana ? 6 : 3];
-        var handler = new HealingHandler(this._offline, this._settings);
+        var handler = new HealingHandler(this.Offline, this.Settings);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
         Assert.That(potions.Where(x => x.Durability < 9), Is.EqualTo(isExpected ? [best] : Array.Empty<Item>()));
         this.World.Clock.Shift = TimeSpan.FromMilliseconds(1499);
@@ -295,20 +250,20 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((nameof(IMuHelperSettings.AutoHeal), isWanted), (nameof(IMuHelperSettings.HealThresholdPercent), 60));
         this.LearnHeal(10);
-        this._offline.Attributes![Stats.IsStunned] = 1;
+        this.Offline.Attributes![Stats.IsStunned] = 1;
         this.World.FirstMap.Terrain.SafezoneMap[102, 100] = true;
-        this._offline.Attributes[Stats.CurrentHealth] = health;
-        var handler = new HealingHandler(this._offline, this._settings);
+        this.Offline.Attributes[Stats.CurrentHealth] = health;
+        var handler = new HealingHandler(this.Offline, this.Settings);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
-        Assert.That(this._offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
-        Assert.That(this._offline.Attributes[Stats.CurrentMana], Is.EqualTo(100));
-        this._offline.Attributes[Stats.CurrentHealth] = health;
+        Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
+        Assert.That(this.Offline.Attributes[Stats.CurrentMana], Is.EqualTo(100));
+        this.Offline.Attributes[Stats.CurrentHealth] = health;
         this.World.Clock.Shift = TimeSpan.FromMilliseconds(1999);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
-        Assert.That(this._offline.Attributes[Stats.CurrentHealth], Is.EqualTo(health));
+        Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(health));
         this.World.Clock.Shift = TimeSpan.FromMilliseconds(2000);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
-        Assert.That(this._offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
+        Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
     }
 
     /// <summary>The member with the least health is healed, if it's near. The master skill does it as well.</summary>
@@ -339,7 +294,7 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
 
         var (other, _) = await this.EnterAsync("B", 103, 100).ConfigureAwait(false);
         await using var otherGone = other.ConfigureAwait(false);
-        var party = this.World.PartyManager.CreateParty(this._offline, other)!;
+        var party = this.World.PartyManager.CreateParty(this.Offline, other)!;
         Assert.That(party.Add(this.Player), Is.True);
         other.Attributes![Stats.CurrentHealth] = 400;
         this.Player.Attributes![Stats.CurrentHealth] = 300;
@@ -349,7 +304,7 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
             other.Attributes[Stats.CurrentHealth] = 500;
         }
 
-        await new HealingHandler(this._offline, this._settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
+        await new HealingHandler(this.Offline, this.Settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
         if (obstacle == "dead")
         {
             Assert.That(this.Player.IsAlive, Is.False);
@@ -375,19 +330,19 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
         this.Set((nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffSkill2Id), 28), (nameof(IMuHelperSettings.BuffOnDuration), true), (nameof(IMuHelperSettings.BuffDurationForParty), isForParty), (nameof(IMuHelperSettings.HuntingRange), range));
         this.LearnBuff(27, 4);
         this.LearnBuff(28, 8);
-        this.World.PartyManager.CreateParty(this._offline, this.Player);
-        var handler = new BuffHandler(this._offline, this._settings);
+        this.World.PartyManager.CreateParty(this.Offline, this.Player);
+        var handler = new BuffHandler(this.Offline, this.Settings);
         Assert.That(handler.ConfiguredBuffIds, Is.EqualTo(new[] { 27, 28 }));
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.True);
-        Assert.That((this._offline.MagicEffectList.HasEffect(4), this._offline.MagicEffectList.HasEffect(8)), Is.EqualTo((true, false)));
+        Assert.That((this.Offline.MagicEffectList.HasEffect(4), this.Offline.MagicEffectList.HasEffect(8)), Is.EqualTo((true, false)));
         for (var i = 1; i < count; i++)
         {
             Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.True);
         }
 
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
-        Assert.That((this._offline.MagicEffectList.HasEffect(8), this.Player.MagicEffectList.HasEffect(4), this.Player.MagicEffectList.HasEffect(8)), Is.EqualTo((true, count == 4, count == 4)));
-        Assert.That(this._offline.Attributes![Stats.CurrentMana], Is.EqualTo(100 - (count * 10)));
+        Assert.That((this.Offline.MagicEffectList.HasEffect(8), this.Player.MagicEffectList.HasEffect(4), this.Player.MagicEffectList.HasEffect(8)), Is.EqualTo((true, count == 4, count == 4)));
+        Assert.That(this.Offline.Attributes![Stats.CurrentMana], Is.EqualTo(100 - (count * 10)));
     }
 
     /// <summary>What prevents an effect.</summary>
@@ -408,22 +363,22 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
                 this.World.FirstMap.Terrain.SafezoneMap[102, 100] = true;
                 break;
             case "mana":
-                this._offline.Attributes![Stats.CurrentMana] = 9;
+                this.Offline.Attributes![Stats.CurrentMana] = 9;
                 break;
             case "stunned":
-                this._offline.Attributes![Stats.IsStunned] = 1;
+                this.Offline.Attributes![Stats.IsStunned] = 1;
                 break;
             case "no buff":
                 skill.SkillType = SkillType.DirectHit;
                 break;
             case "other gave it":
-                Assert.That(await new BuffHandler(this._offline, this._settings).PerformBuffsAsync().ConfigureAwait(false), Is.True);
+                Assert.That(await new BuffHandler(this.Offline, this.Settings).PerformBuffsAsync().ConfigureAwait(false), Is.True);
                 break;
         }
 
-        var mana = this._offline.Attributes![Stats.CurrentMana];
-        Assert.That(await new BuffHandler(this._offline, this._settings).PerformBuffsAsync().ConfigureAwait(false), Is.False);
-        Assert.That(this._offline.Attributes[Stats.CurrentMana], Is.EqualTo(mana));
+        var mana = this.Offline.Attributes![Stats.CurrentMana];
+        Assert.That(await new BuffHandler(this.Offline, this.Settings).PerformBuffsAsync().ConfigureAwait(false), Is.False);
+        Assert.That(this.Offline.Attributes[Stats.CurrentMana], Is.EqualTo(mana));
     }
 
     /// <summary>An interval gives the effects again before they end.</summary>
@@ -432,14 +387,14 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffCastIntervalSeconds), 30));
         this.LearnBuff(27, 4);
-        var handler = new BuffHandler(this._offline, this._settings);
+        var handler = new BuffHandler(this.Offline, this.Settings);
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.True);
         this.World.Clock.Shift = TimeSpan.FromSeconds(29.9);
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
         this.World.Clock.Shift = TimeSpan.FromSeconds(30);
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.True);
         Assert.That(await handler.PerformBuffsAsync().ConfigureAwait(false), Is.False);
-        Assert.That(this._offline.Attributes![Stats.CurrentMana], Is.EqualTo(80));
+        Assert.That(this.Offline.Attributes![Stats.CurrentMana], Is.EqualTo(80));
     }
 
     /// <summary>What is taken from the ground.</summary>
@@ -470,8 +425,8 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((setting, true), (nameof(IMuHelperSettings.PickSelectItems), isSelecting), (nameof(IMuHelperSettings.ObtainRange), 5), (nameof(IMuHelperSettings.ExtraItemNames), new[] { "nothing", "HIN" }));
         var drop = await this.DropAsync((byte)group, (short)number, 103).ConfigureAwait(false);
-        await new ItemPickupHandler(this._offline, this._settings).PickupItemsAsync().ConfigureAwait(false);
-        Assert.That((this._offline.Inventory!.Items.Count(), this.World.FirstMap.GetDrop(drop.Id)), Is.EqualTo((isTaken ? 1 : 0, isTaken ? null : drop)));
+        await new ItemPickupHandler(this.Offline, this.Settings).PickupItemsAsync().ConfigureAwait(false);
+        Assert.That((this.Offline.Inventory!.Items.Count(), this.World.FirstMap.GetDrop(drop.Id)), Is.EqualTo((isTaken ? 1 : 0, isTaken ? null : drop)));
     }
 
     /// <summary>Money is taken if it's chosen.</summary>
@@ -484,7 +439,7 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((setting, true), (nameof(IMuHelperSettings.PickSelectItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
         var drop = await this.DropMoneyAsync(103).ConfigureAwait(false);
-        await new ItemPickupHandler(this._offline, this._settings).PickupItemsAsync().ConfigureAwait(false);
+        await new ItemPickupHandler(this.Offline, this.Settings).PickupItemsAsync().ConfigureAwait(false);
         Assert.That(this.World.FirstMap.GetDrop(drop.Id), Is.EqualTo(isTaken ? null : drop));
     }
 
@@ -494,17 +449,17 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     {
         this.Set((nameof(IMuHelperSettings.PickAllItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
         await this.DropAsync(1, 1, 108).ConfigureAwait(false);
-        var handler = new ItemPickupHandler(this._offline, this._settings, new(this._offline, this._settings));
+        var handler = new ItemPickupHandler(this.Offline, this.Settings, new(this.Offline, this.Settings));
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this._offline.IsWalking, Is.False);
+        Assert.That(this.Offline.IsWalking, Is.False);
         var far = await this.DropAsync(1, 1, 107).ConfigureAwait(false);
         var near = await this.DropAsync(1, 1, 105).ConfigureAwait(false);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That((this.World.FirstMap.GetDrop(near.Id), this.World.FirstMap.GetDrop(far.Id), this._offline.IsWalking), Is.EqualTo(((MapDrop?)null, (MapDrop?)far, false)));
-        await new ItemPickupHandler(this._offline, this._settings).PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this._offline.IsWalking, Is.False);
+        Assert.That((this.World.FirstMap.GetDrop(near.Id), this.World.FirstMap.GetDrop(far.Id), this.Offline.IsWalking), Is.EqualTo(((MapDrop?)null, (MapDrop?)far, false)));
+        await new ItemPickupHandler(this.Offline, this.Settings).PickupItemsAsync().ConfigureAwait(false);
+        Assert.That(this.Offline.IsWalking, Is.False);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That((this._offline.IsWalking, this._offline.WalkTarget), Is.EqualTo((true, new Point(107, 100))));
+        Assert.That((this.Offline.IsWalking, this.Offline.WalkTarget), Is.EqualTo((true, new Point(107, 100))));
     }
 
     /// <summary>What belongs to others stays, and what can't be taken isn't tried again.</summary>
@@ -514,12 +469,12 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
         this.Set((nameof(IMuHelperSettings.PickAllItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
         var foreign = await this.DropAsync(1, 1, 102, [this.Player]).ConfigureAwait(false);
         var quest = await this.DropAsync(1, 1, 103, isQuestItem: true).ConfigureAwait(false);
-        var own = await this.DropAsync(1, 1, 104, [this._offline]).ConfigureAwait(false);
-        var handler = new ItemPickupHandler(this._offline, this._settings);
+        var own = await this.DropAsync(1, 1, 104, [this.Offline]).ConfigureAwait(false);
+        var handler = new ItemPickupHandler(this.Offline, this.Settings);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this._offline.Inventory!.Items, Is.Empty);
+        Assert.That(this.Offline.Inventory!.Items, Is.Empty);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this._offline.Inventory.Items.Count(), Is.EqualTo(1));
+        Assert.That(this.Offline.Inventory.Items.Count(), Is.EqualTo(1));
         await handler.PickupItemsAsync().ConfigureAwait(false);
         var map = this.World.FirstMap;
         Assert.That((map.GetDrop(foreign.Id), map.GetDrop(quest.Id), map.GetDrop(own.Id)), Is.EqualTo(((MapDrop?)foreign, (MapDrop?)quest, (MapDrop?)null)));
@@ -533,7 +488,7 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
         await this.DropAsync(1, 1, 102, width: 9).ConfigureAwait(false);
         var item = await this.DropAsync(1, 1, 103).ConfigureAwait(false);
         var money = await this.DropMoneyAsync(104).ConfigureAwait(false);
-        var handler = new ItemPickupHandler(this._offline, this._settings);
+        var handler = new ItemPickupHandler(this.Offline, this.Settings);
         await handler.PickupItemsAsync().ConfigureAwait(false);
         await handler.PickupItemsAsync().ConfigureAwait(false);
         this.World.Clock.Shift = TimeSpan.FromSeconds(9.9);
@@ -559,18 +514,18 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     public async Task PartyAsync(string setting, string? relation, bool isExpected)
     {
         this.Set((setting, true));
-        this._offline.MuHelperSettings = this._settings;
+        this.Offline.MuHelperSettings = this.Settings;
         this.World.Servers.Answers[nameof(IFriendServer.IsFriendAsync)] = x => relation == "friend" && x is ["Offline", "A"];
         if (relation?.EndsWith("guild", StringComparison.Ordinal) is true)
         {
-            this._offline.GuildStatus = new(5, GuildPosition.NormalMember);
+            this.Offline.GuildStatus = new(5, GuildPosition.NormalMember);
             this.Player.GuildStatus = new(relation == "guild" ? 5u : 6u, GuildPosition.NormalMember);
         }
 
-        await new PartyRequestAction().HandlePartyRequestAsync(this.Player, this._offline).ConfigureAwait(false);
-        Assert.That(this._offline.Party?.PartyList, Is.EqualTo(isExpected ? new[] { this.Player, this._offline } : null));
-        Assert.That((this._offline.PlayerState.CurrentState, this._offline.LastPartyRequester), Is.EqualTo((PlayerState.EnteredWorld, (Player?)null)));
-        Assert.That(await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(this.Player, this._offline).ConfigureAwait(false), Is.False);
+        await new PartyRequestAction().HandlePartyRequestAsync(this.Player, this.Offline).ConfigureAwait(false);
+        Assert.That(this.Offline.Party?.PartyList, Is.EqualTo(isExpected ? new[] { this.Player, this.Offline } : null));
+        Assert.That((this.Offline.PlayerState.CurrentState, this.Offline.LastPartyRequester), Is.EqualTo((PlayerState.EnteredWorld, (Player?)null)));
+        Assert.That(await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(this.Player, this.Offline).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>The numbers of the references are known outside of the server.</summary>
@@ -578,24 +533,16 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
     public void ReferenceNumbers()
         => Assert.That(Enum.GetValues<ChatCommandValueReference>().Select(x => $"{(int)x} {x}"), Is.EqualTo(new[] { "0 None", "1 CharacterName", "2 AccountName", "3 GuildName", "4 Map", "5 MapCoordinateX", "6 MapCoordinateY", "7 ItemGroup", "8 ItemNumber", "9 MonsterNumber", "10 ObjectId", "11 SkillNumber", "12 LanguageIsoCode" }));
 
-    private void Set(params (string Name, object Value)[] values)
-    {
-        foreach (var (name, value) in values)
-        {
-            this.Values[name] = value;
-        }
-    }
-
     private Model.Skill LearnHeal(float value, short number = 26)
     {
-        var result = this.Learn(number, SkillType.Regeneration, player: this._offline);
+        var result = this.Learn(number, SkillType.Regeneration, player: this.Offline);
         GiveEffect(result, 0, Stats.CurrentHealth, value);
         return result;
     }
 
     private Model.Skill LearnBuff(short number, short effect)
     {
-        var result = this.Learn(number, SkillType.Buff, player: this._offline);
+        var result = this.Learn(number, SkillType.Buff, player: this.Offline);
         GiveEffect(result, effect, Stats.DefenseBase, 5);
         result.TargetRestriction = SkillTargetRestriction.Party;
         return result;
@@ -629,26 +576,6 @@ internal sealed class OfflineHelperTests : SkillUseTestBase
         var result = new DroppedMoney(100, new Point(x, 100), this.World.FirstMap, TimeSpan.FromHours(1), null, this.World.Clock);
         await this.World.FirstMap.AddAsync(result).ConfigureAwait(false);
         return result;
-    }
-
-    /// <summary>Settings which a test chooses. The others have their default values.</summary>
-    internal class Choice : DispatchProxy
-    {
-        /// <summary>Gets the chosen values by the names of the properties.</summary>
-        public Dictionary<string, object?> Values { get; } = [];
-
-        /// <inheritdoc />
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => this.Values.TryGetValue(targetMethod!.Name[4..], out var value) ? value
-                : targetMethod.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null;
-    }
-
-    private sealed class Attendant(IGameContext game) : OfflinePlayer(game)
-    {
-        public Point Origin
-        {
-            set => this.HuntingOrigin = value;
-        }
     }
 
     private sealed class Raven : IPetCommandManager

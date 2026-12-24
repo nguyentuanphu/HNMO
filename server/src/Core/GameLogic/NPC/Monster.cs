@@ -65,6 +65,9 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     public override ICombatant? Owner => this.SummonedBy;
 
+    /// <summary>Gets whom it's fighting at the moment.</summary>
+    public IAttackable? Target => (this._intelligence as BasicMonsterIntelligence)?.Target;
+
     /// <inheritdoc />
     public bool IsWalking => this._walker.IsWalking;
 

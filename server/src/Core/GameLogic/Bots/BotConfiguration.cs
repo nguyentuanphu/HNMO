@@ -10,4 +10,7 @@ public class BotConfiguration
 {
     /// <summary>Gets or sets a value indicating whether bots count in the number of players which the server list and the host see.</summary>
     public bool IncludeBotsInLoadIndicators { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether bots leave bosses and golden monsters to the players.</summary>
+    public bool ForbidBossAndGoldenTargets { get; set; } = true;
 }

@@ -4,12 +4,15 @@
 
 namespace HNMO.GameLogic.Tests.PlugIns;
 
+using System.Reflection;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the wear of what is worn, by time.</summary>
@@ -30,6 +33,7 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
     /// <returns>The task.</returns>
     [TestCase(13, 8, 10, 0, 100, 564, 0f, 5650)]
     [TestCase(13, 8, 10, 0, 100, 0, 0f, 5650)]
+    [TestCase(13, 8, 10, 0, 100, 1, 0f, 20)]
     [TestCase(13, 12, 9, 0, 100, 564, 0f, 5650)]
     [TestCase(13, 12, 9, 0, 5, 564, 0f, 0)]
     [TestCase(13, 8, 11, 0, 5, 564, 0f, 0)]
@@ -69,6 +73,12 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
     [Test]
     public async Task EndAsync()
     {
+        var proxy = DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
+        await this.Game.DisposeAsync().ConfigureAwait(false);
+        this.Game = this.Create();
         this.World.Configuration.HitsPerOneItemDurability = 564;
         var (player, ring) = await this.WearAsync(13, 8, 10, 0).ConfigureAwait(false);
         var transformation = Item(13, 10, 11, 0);
@@ -87,11 +97,13 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
         player.BackupInventory = new(player.Inventory);
         await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That((transformation.Durability, player.Inventory.EquippedItems.Count), Is.EqualTo((0d, 2)));
+        Assert.That(provider.Log, Does.Not.Contain(nameof(IContext.DeleteAsync)));
         player.BackupInventory = null;
         ((PlayerViews)player.ViewPlugIns).TakeLog();
         await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(player.Inventory.EquippedItems, Is.EqualTo(new[] { ring }));
         Assert.That(((PlayerViews)player.ViewPlugIns).TakeLog(), Does.Contain("removed 11"));
+        Assert.That(provider.Log, Does.Contain(nameof(IContext.DeleteAsync)));
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 

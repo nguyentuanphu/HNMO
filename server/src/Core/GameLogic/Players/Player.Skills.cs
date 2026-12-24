@@ -30,6 +30,18 @@ public partial class Player
     /// <summary>Gets the monster which fights for the player.</summary>
     public Monster? Summon => Volatile.Read(ref this._summon);
 
+    /// <summary>Gets the progress of the combo.</summary>
+    internal ComboStage ComboStage
+    {
+        get
+        {
+            lock (this._skillLock)
+            {
+                return this._combo?.Stage ?? ComboStage.Initial;
+            }
+        }
+    }
+
     /// <summary>Lets a monster fight for the player. It takes the place of the last one.</summary>
     /// <param name="definition">The kind of monster.</param>
     /// <returns>The task.</returns>
