@@ -1224,6 +1224,12 @@ Extensões de inventário: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>O servidor está reiniciando para uma atualização agora. Seu progresso está salvo; entre novamente em alguns minutos.</value>
   </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>Este item não pode receber uma opção desta joia. A joia não foi consumida.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>{0} item(ns) protegido(s) foram mantidos (bloqueados, retidos como possível duplicata, vinculados ou protegidos pela segunda senha).</value>
+  </data>
   <data name="ItemRegistrationTotal" xml:space="preserve">
     <value>Total de itens registrados até hoje: {0}.</value>
   </data>

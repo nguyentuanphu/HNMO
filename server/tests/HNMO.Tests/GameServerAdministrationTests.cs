@@ -51,6 +51,43 @@ public sealed class GameServerAdministrationTests
         await ((GameContext)this._player.GameContext).DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>The experience is the one of the new level, so that the next kill doesn't give many levels, or none for long.</summary>
+    [TestCase(false, 100)]
+    [TestCase(true, 50)]
+    [TestCase(true, 1)]
+    public async Task ExperienceFollowsTheLevelAsync(bool master, int level)
+    {
+        var character = this._player.SelectedCharacter!;
+        ((GameContext)this._player.GameContext).RefreshExperienceTables();
+        character.Experience = character.MasterExperience = 7;
+        var result = await this._administration.SetLevelAsync("Hero", character.Id, level, master, CancellationToken.None).ConfigureAwait(false);
+
+        var table = master ? this._player.GameContext.MasterExperienceTable : this._player.GameContext.ExperienceTable;
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Succeeded, Is.True, result.Error);
+            Assert.That(table[level], Is.Positive);
+            Assert.That(master ? character.MasterExperience : character.Experience, Is.EqualTo(table[level]));
+            Assert.That(master ? character.Experience : character.MasterExperience, Is.EqualTo(7), "the other experience stays");
+        });
+    }
+
+    /// <summary>A class without master levels is refused, and nothing changes.</summary>
+    [Test]
+    public async Task RefusesMasterLevelForAClassWithoutItAsync()
+    {
+        var character = this._player.SelectedCharacter!;
+        foreach (var stat in character.CharacterClass!.StatAttributes.Where(a => a.Attribute?.Id == Stats.MasterLevel.Id).ToList())
+        {
+            character.CharacterClass.StatAttributes.Remove(stat);
+        }
+
+        character.MasterExperience = 7;
+        var result = await this._administration.SetLevelAsync("Hero", character.Id, 50, true, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(result.Succeeded, Is.False);
+        Assert.That(character.MasterExperience, Is.EqualTo(7));
+    }
+
     /// <summary>The channel updates the live attribute collection for regular and master levels.</summary>
     [TestCase(false, 100)]
     [TestCase(true, 50)]

@@ -34,7 +34,7 @@ public class HelpCommand : IChatCommandPlugIn
                 return;
             }
 
-            var commandName = arguments.CommandName;
+            var commandName = arguments.CommandName?.TrimStart('/');
             var commandPluginAttribute = player.GetAvailableChatCommands()
                 .FirstOrDefault(x => x.Command.Equals("/" + commandName, StringComparison.InvariantCultureIgnoreCase));
             if (commandPluginAttribute is null)
