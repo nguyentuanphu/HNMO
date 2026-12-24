@@ -150,6 +150,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     public IResetRules ResetRules { get; set; } = GameLogic.ResetRules.Instance;
 
     /// <inheritdoc />
+    public IDiscordSettings DiscordSettings { get; set; } = GameLogic.DiscordSettings.Instance;
+
+    /// <inheritdoc />
     public ILoginRules LoginRules { get; set; } = GameLogic.LoginRules.Instance;
 
     /// <inheritdoc />

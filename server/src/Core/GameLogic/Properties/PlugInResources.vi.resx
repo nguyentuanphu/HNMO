@@ -111,6 +111,12 @@
   <data name="DisconnectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat ngắt kết nối</value>
   </data>
+  <data name="DiscordChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Liên kết tài khoản với người dùng Discord: '/discord link' tạo mã để nhập trong Discord, '/discord unlink' gỡ liên kết, '/discord notify letter' bật hoặc tắt tin nhắn riêng về thư (cũng có 'login' và 'friend').</value>
+  </data>
+  <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh Discord</value>
+  </data>
   <data name="DurabilityDecayPlugIn_Description" xml:space="preserve">
     <value>Nhẫn, dây chuyền và cánh giảm độ bền trong lúc người chơi đeo chúng.</value>
   </data>

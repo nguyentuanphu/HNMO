@@ -26,6 +26,7 @@ internal static class ChatCommandTable
         "/createmonster CreateMonsterChatCommand BF4DA282-8CFE-4110-B1C5-A01D3F224FAB GameMaster on",
         "/crywolf CrywolfChatCommandPlugIn 2A7D4F95-8C31-4E6B-9A05-6F2E1B8D3C47 GameMaster on",
         "/disconnect DisconnectChatCommandPlugIn B5E0F108-9E55-48F6-A7A8-220BFAEF2F3E GameMaster on",
+        "/discord DiscordChatCommandPlugIn 6694D50F-49B1-481D-8F65-B0D7DCCA77C3 Normal on",
         "/fireworks ShowFireworksEffectChatCommandPlugIn 658F7F9D-B8FF-4D52-A835-5B3D658B6B9F GameMaster on",
         "/get GetStatChatCommandPlugIn F8CACA47-D486-45AE-814F-C6218AD87652 GameMaster off",
         "/getlevel GetLevelChatCommandPlugIn 9D5C8FFE-EC32-48AC-8B6F-BB361AD184E5 GameMaster off",

@@ -112,6 +112,12 @@
   <data name="DisconnectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Disconnect chat command</value>
   </data>
+  <data name="DiscordChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Links the account to a Discord user: '/discord link' creates a code which is entered in Discord, '/discord unlink' removes the link, '/discord notify letter' turns direct messages about letters on or off (also 'login' and 'friend').</value>
+  </data>
+  <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Discord command</value>
+  </data>
   <data name="DurabilityDecayPlugIn_Description" xml:space="preserve">
     <value>Rings, pendants and wings lose durability while a player wears them.</value>
   </data>

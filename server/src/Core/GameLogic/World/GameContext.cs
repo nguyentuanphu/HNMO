@@ -220,6 +220,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public IResetRules ResetRules { get; init; } = GameLogic.ResetRules.Instance;
 
     /// <inheritdoc />
+    public IDiscordSettings DiscordSettings { get; init; } = GameLogic.DiscordSettings.Instance;
+
+    /// <inheritdoc />
     public IAccountBlocks AccountBlocks { get; init; } = GameLogic.AccountBlocks.Instance;
 
     /// <inheritdoc />

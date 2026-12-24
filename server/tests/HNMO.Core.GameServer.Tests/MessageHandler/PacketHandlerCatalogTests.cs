@@ -60,6 +60,9 @@ internal class PacketHandlerCatalogTests
         CraftingDialogCloseRequestHandlerPlugIn 1857513C-D09C-4E03-8BF4-F4EAD19EA60F 87 - - C1
         DeleteFriendHandlerPlugIn 82D21573-64BD-439E-9368-8FC227475942 C3 - - C1
         DevilSquareEnterHandlerPlugIn 550FFF1B-E31C-44BA-8CC9-100D5649CC87 90 - - C1
+        DiscordIntegrationInfoRequestHandlerPlugIn 956C19CC-95CD-4EC0-8E38-63D62B47B127 F5:02 106.3.Invariant - C1
+        DiscordLinkCodeRequestHandlerPlugIn 5D383E4B-82FC-448A-8AAB-B38682150657 F5:04 106.3.Invariant - C1
+        DiscordUnlinkRequestHandlerPlugIn AE310CAA-1876-453A-B3B4-58137915CF50 F5:06 106.3.Invariant - C1
         DoppelgangerEnterRequestHandlerPlugIn B21E6F93-4C7A-4D18-8E5B-9A30C2D7F615 BF:0E - - C1
         DropItemHandlerPlugIn B79BC453-74A0-4EEA-8BC3-014D737AAA88 23 - - C3
         DuelChannelJoinRequestHandlerPlugIn 6A4DB859-A06E-4AA9-9E85-AAC712265492 AA:07 4.0.Invariant - C3

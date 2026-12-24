@@ -124,6 +124,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>DisconnectChatCommandPlugIn_Name</c>.</summary>
     public static string DisconnectChatCommandPlugIn_Name => GetText(nameof(DisconnectChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>DiscordChatCommandPlugIn_Description</c>.</summary>
+    public static string DiscordChatCommandPlugIn_Description => GetText(nameof(DiscordChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>DiscordChatCommandPlugIn_Name</c>.</summary>
+    public static string DiscordChatCommandPlugIn_Name => GetText(nameof(DiscordChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>DurabilityDecayPlugIn_Description</c>.</summary>
     public static string DurabilityDecayPlugIn_Description => GetText(nameof(DurabilityDecayPlugIn_Description));
 

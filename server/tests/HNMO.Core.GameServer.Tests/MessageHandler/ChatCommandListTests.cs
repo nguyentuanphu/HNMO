@@ -105,7 +105,7 @@ internal class ChatCommandListTests : HandlerTestBase
         Assert.That(await this.GetHandledAsync().ConfigureAwait(false), Is.Empty);
         Assert.That(await this.SendAsync(Request).ConfigureAwait(false), Has.Count.EqualTo(1));
         this.Player.BackupInventory = null;
-        Assert.That(await this.GetHandledAsync().ConfigureAwait(false), Is.EqualTo(new byte[] { 0x02, 0x24, 0x52, 0x54 }));
+        Assert.That(await this.GetHandledAsync().ConfigureAwait(false), Is.EqualTo(new byte[] { 0xFE, 0x24, 0x52, 0x54 }));
     }
 
     /// <summary>In the Arena only three packets behind the list work, whatever the client sends before the code.</summary>
@@ -116,7 +116,7 @@ internal class ChatCommandListTests : HandlerTestBase
         await this.EnterWithProbesAsync(Extended).ConfigureAwait(false);
         Assert.That(await this.GetHandledAsync().ConfigureAwait(false), Is.EqualTo(new byte[] { 0x24, 0x52, 0x54 }));
         Assert.That(await this.SendAsync(Request).ConfigureAwait(false), Has.Count.EqualTo(1));
-        await this.Connection.ReceiveAsync(Hex("C2 00 05 F5 02")).ConfigureAwait(false);
+        await this.Connection.ReceiveAsync(Hex("C2 00 05 F5 FE")).ConfigureAwait(false);
         await this.Connection.ReceiveAsync(Hex("C2 00 05 F5 24")).ConfigureAwait(false);
         await this.WaitAsync().ConfigureAwait(false);
         Assert.That(ProbeHandler.TakeHandled(), Is.EqualTo(new byte[] { 0x24 }));
@@ -127,7 +127,7 @@ internal class ChatCommandListTests : HandlerTestBase
     public async Task TooOftenAsync()
     {
         await this.EnterWithProbesAsync(Extended).ConfigureAwait(false);
-        await this.SendTooOftenAsync("C1 F5 02", 40).ConfigureAwait(false);
+        await this.SendTooOftenAsync("C1 F5 FE", 40).ConfigureAwait(false);
         ProbeHandler.TakeHandled();
         await this.Connection.ReceiveAsync(Hex("C1 04 F5 24")).ConfigureAwait(false);
         await this.WaitAsync().ConfigureAwait(false);
@@ -153,7 +153,7 @@ internal class ChatCommandListTests : HandlerTestBase
     private async Task EnterWithProbesAsync(ClientVersion version)
     {
         this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, ListCommand>();
-        this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, Probe02>();
+        this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, ProbeFE>();
         this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, Probe24>();
         this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, Probe52>();
         this.World.PlugInManager.RegisterPlugIn<ISubPacketHandlerPlugIn, Probe54>();
@@ -163,7 +163,7 @@ internal class ChatCommandListTests : HandlerTestBase
 
     private async Task<List<byte>> GetHandledAsync()
     {
-        foreach (var code in new[] { "02", "24", "52", "54" })
+        foreach (var code in new[] { "FE", "24", "52", "54" })
         {
             await this.SendAsync($"C1 F5 {code}").ConfigureAwait(false);
         }
@@ -203,9 +203,9 @@ internal class ChatCommandListTests : HandlerTestBase
     }
 
     [PlugIn]
-    [Guid("3B0E5B0A-5D3C-4F0B-9B0E-6B7B0D8D1A02")]
+    [Guid("3B0E5B0A-5D3C-4F0B-9B0E-6B7B0D8D1AFE")]
     [BelongsToGroup(0xF5)]
-    private sealed class Probe02() : ProbeHandler(0x02);
+    private sealed class ProbeFE() : ProbeHandler(0xFE);
 
     [PlugIn]
     [Guid("3B0E5B0A-5D3C-4F0B-9B0E-6B7B0D8D1A24")]

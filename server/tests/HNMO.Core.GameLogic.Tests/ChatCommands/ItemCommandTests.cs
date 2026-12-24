@@ -12,8 +12,10 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Social;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the commands which make, show and destroy items, and which open the windows of NPCs.</summary>
@@ -41,6 +43,19 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
             (ItemOptionTypes.Luck.Id, 0, 0), (ItemOptionTypes.Option.Id, 0, 4), (ItemOptionTypes.Excellent.Id, 1, 0), (ItemOptionTypes.Excellent.Id, 3, 0), (ItemOptionTypes.AncientBonus.Id, 0, 2),
         }));
         Assert.That(item.ItemSetGroups.Single().AncientSetDiscriminator, Is.EqualTo(2));
+    }
+
+    /// <summary>Only one piece of a stack is made.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CreateStackAsync()
+    {
+        this.Add<ItemChatCommandPlugIn>();
+        var jewel = ModelBuilder.Definition();
+        (jewel.Group, jewel.Number, jewel.Name, jewel.Width, jewel.Height, jewel.Durability) = (14, 13, "Jewel", 1, 1, 30);
+        this.World.Configuration.Items.Add(jewel);
+        await this.WriteAsync(this.Admin, "/item 14 13").ConfigureAwait(false);
+        Assert.That(this.Admin.Inventory!.Items.Single().Durability, Is.EqualTo(1));
     }
 
     /// <summary>The bonus of an ancient set has level 1 or 2, if there is one.</summary>
@@ -181,6 +196,28 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         this.Bob.ShopStorage.StoreOpen = false;
         Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.Empty);
         Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("removed 12"));
+    }
+
+    /// <summary>If the items can't be destroyed, they stay, and the player gets its money back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClearNotSavedAsync()
+    {
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
+        this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { MoneyCost = 100, RequireConfirmation = false } });
+        var carl = await this.EnterAsync("Carl").ConfigureAwait(false);
+        await using var leaving = carl.ConfigureAwait(false);
+        await this.GiveAsync(carl, 12).ConfigureAwait(false);
+        carl.TryAddMoney(150);
+        Log(carl);
+        provider.IsFailing = true;
+        Assert.That(await this.WriteAsync(carl, "/clearinv").ConfigureAwait(false), Does.StartWith("money 50|").And.EndWith("money 150|BlueNormal: The bag of Carl can't be cleared now."));
+        Assert.That((carl.Money, carl.Inventory!.Items.Count()), Is.EqualTo((150, 1)));
+        provider.IsFailing = false;
+        this.World.Logger.Errors.Clear();
     }
 
     /// <summary>A game master clears the bag of somebody else at once, if it's allowed and the bag isn't in use.</summary>

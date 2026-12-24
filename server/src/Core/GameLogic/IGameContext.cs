@@ -100,6 +100,9 @@ public interface IGameContext
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;
 
+    /// <summary>Gets what is set up for Discord.</summary>
+    IDiscordSettings DiscordSettings => GameLogic.DiscordSettings.Instance;
+
     /// <summary>Gets what knows the blocked accounts.</summary>
     IAccountBlocks AccountBlocks => GameLogic.AccountBlocks.Instance;
 
