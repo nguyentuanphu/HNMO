@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HNMO.Interfaces;
 
 /// <summary>One endpoint of a Realm's snapshot.</summary>
 internal sealed record RealmEndpointInfo(
@@ -78,8 +79,19 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     /// <summary>The snapshot of a Realm, if one was read.</summary>
     public RealmEndpointSnapshot? Get(string realm) => this._snapshots.TryGetValue(realm, out var snapshot) ? snapshot : null;
 
-    /// <summary>All fresh snapshots currently held in the catalog.</summary>
-    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots() => [.. this.Current()];
+    /// <summary>All fresh snapshots currently held in the catalog; each Realm's with its connect servers on the Shared Host.</summary>
+    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots()
+    {
+        var current = this.Current().ToList();
+        var shared = current.FirstOrDefault(s => s.Realm == SharedHostKey);
+        return [.. current.Select(s => s == shared ? s : s with { Endpoints = this.WithSharedHost(s, shared) })];
+    }
+
+    /// <summary>The endpoints of a Realm: those of its own program and, in the standalone layout, its connect servers on the Shared Host.</summary>
+    /// <param name="realm">The Realm.</param>
+    /// <returns>The endpoints; empty as long as the Realm's own program didn't answer.</returns>
+    public IReadOnlyList<RealmEndpointInfo> EndpointsOf(string realm)
+        => this.Get(realm) is { } snapshot ? this.WithSharedHost(snapshot, this.Get(SharedHostKey)) : [];
 
     /// <summary>Why the last read of a Realm's snapshot failed, if it did.</summary>
     public string? ErrorOf(string realm) => this._errors.TryGetValue(realm, out var error) ? error : null;
@@ -189,6 +201,18 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             }
         }
     }
+
+    private IReadOnlyList<RealmEndpointInfo> WithSharedHost(RealmEndpointSnapshot own, RealmEndpointSnapshot? shared)
+        => shared is null ? own.Endpoints : [.. own.Endpoints, .. shared.Endpoints.Where(e => this.OwnerOf(e.PrimaryPort) == own.Realm)];
+
+    // Each season has its connect port, the one before it and the port of the classic client. A connect server which the
+    // host added on another port is in the database of Season 6.3.
+    private string OwnerOf(int port)
+        => this._sources().FirstOrDefault(s =>
+               port == s.ConnectServerPort
+               || port == s.ConnectServerPort - 1
+               || port == PortReservation.ClassicClientPort + HnmoSeasonInstance.PortOffsetFor(s.Realm))?.Realm
+           ?? HnmoSeasonInstance.SeasonSix;
 
     // A connect server on the Shared Host belongs to the Realm whose connect port it listens on.
     private string RealmOf(RealmEndpointSnapshot snapshot, int advertisedPort) =>
