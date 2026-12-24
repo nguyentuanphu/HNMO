@@ -72,6 +72,14 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
         => (await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false))?.GetId();
 
     /// <inheritdoc />
+    /// <remarks>Unconfirmed: the exact name comes before one in other letters.</remarks>
+    public async ValueTask<Account?> GetAccountByCharacterNameAsync(string characterName, CancellationToken cancellationToken = default)
+        => (await this.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
+            .Where(x => x.Characters.Any(c => IsSameName(c.Name, characterName)))
+            .OrderByDescending(x => x.Characters.Any(c => c.Name == characterName))
+            .FirstOrDefault();
+
+    /// <inheritdoc />
     /// <remarks>Equal characters keep their order.</remarks>
     public async ValueTask<IReadOnlyList<CharacterSummary>> GetCharacterRankingAsync(int count, CancellationToken cancellationToken = default)
         => (await this.GetCharactersAsync(IsPerson, cancellationToken).ConfigureAwait(false))

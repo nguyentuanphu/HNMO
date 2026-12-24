@@ -82,7 +82,7 @@
     <value>Bây giờ bạn có thể tạo nhân vật lớp {0}.</value>
   </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
-    <value>Hành trang của bạn đã được mở rộng.</value>
+    <value>Hành trang của bạn đã được mở rộng. Hãy chọn lại nhân vật để dùng chỗ mới.</value>
   </data>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>

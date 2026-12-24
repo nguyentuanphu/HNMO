@@ -17,6 +17,9 @@ internal class PlugInPointIdTests
 {
     private static readonly Dictionary<Type, string> Ids = new()
     {
+        [typeof(ICashShopPackageBoughtPlugIn)] = "F6F3ABA9-30BC-488A-A65B-8F5E4AB0BA04",
+        [typeof(ICashShopPackageBuyingPlugIn)] = "9A049232-237A-440F-A624-DB5198B0EA12",
+        [typeof(ICashShopProductDeliveryPlugIn)] = "20903A72-1358-4AB7-A338-DB44E79EB656",
         [typeof(IMovementStateResetPlugIn)] = "B8ED165D-4A63-4D24-864B-738673D82A95",
         [typeof(IWalkRequestValidationPlugIn)] = "90D91C0D-5E7D-4908-A9C6-D18A4C4EEA04",
         [typeof(IMiniGameEntranceOpenedPlugIn)] = "52AC710D-905B-497C-B820-1C9D022AAE3D",

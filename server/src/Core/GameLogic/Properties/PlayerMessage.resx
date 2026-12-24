@@ -85,14 +85,14 @@
     <value>Close all windows before you reset.</value>
   </data>
   <data name="CashShopCharacterClassUnlocked" xml:space="preserve">
-    <value>You can now create characters of the class {0}.</value>
+    <value>You can now create a character of the class {0}.</value>
     <comment>{0} = name of the character class</comment>
   </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
-    <value>Your inventory has more space now.</value>
+    <value>Your inventory has been extended. Select your character again to use the new space.</value>
   </data>
   <data name="CashShopVaultExtended" xml:space="preserve">
-    <value>Your vault has more space now.</value>
+    <value>Your vault has been extended.</value>
   </data>
   <data name="CharacterClassNeedsLevel" xml:space="preserve">
     <value>You need a character of a higher level to create one of this class.</value>
@@ -391,7 +391,7 @@
     <value>You have to be a member of a gens to create a guild.</value>
   </data>
   <data name="GoblinPointsForPlayTime" xml:space="preserve">
-    <value>You get {0} Goblin Points for your play time.</value>
+    <value>You received {0} Goblin Points for your play time.</value>
     <comment>{0} = points</comment>
   </data>
   <data name="GuildChatMirrored" xml:space="preserve">

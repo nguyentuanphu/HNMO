@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Character;
 
+using HNMO.GameLogic.PlayerActions.CashShop;
+
 /// <summary>Brings a player with one of its characters into the world.</summary>
 public class SelectCharacterAction
 {
@@ -12,7 +14,7 @@ public class SelectCharacterAction
     /// <param name="characterName">The name of the character.</param>
     /// <returns>The task.</returns>
     /// <remarks>
-    /// Missing: effects which outlast a logout, and coins which were given meanwhile. Unconfirmed: the player is also disconnected if the
+    /// Missing: effects which outlast a logout. Unconfirmed: the player is also disconnected if the
     /// map of the character isn't available, because the client would wait for ever.
     /// </remarks>
     public async ValueTask SelectCharacterAsync(Player player, string characterName)
@@ -28,6 +30,7 @@ public class SelectCharacterAction
 
         var played = await rules.GetPlayedCharacterAsync(player, character).ConfigureAwait(false);
         await player.RunPersistenceExclusiveAsync(() => rules.RefundMasterSkillsAsync(player, played)).ConfigureAwait(false);
+        CashShopActions.Leave(player);
         if (!await player.EnterWorldAsync(played).ConfigureAwait(false) && player.PlayerState.CurrentState == PlayerState.CharacterSelection)
         {
             await player.DisconnectAsync().ConfigureAwait(false);

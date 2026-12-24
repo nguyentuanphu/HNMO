@@ -79,6 +79,12 @@ public interface IPlayerContext : IContext
     /// <returns>The identifier, if there is such an account.</returns>
     ValueTask<Guid?> GetAccountIdByLoginNameAsync(string loginName, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets the account of a character.</summary>
+    /// <param name="characterName">The name of the character, in upper or lower case.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The account, if there is such a character.</returns>
+    ValueTask<Account?> GetAccountByCharacterNameAsync(string characterName, CancellationToken cancellationToken = default);
+
     /// <summary>Gets the best characters.</summary>
     /// <param name="count">The highest number of characters.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

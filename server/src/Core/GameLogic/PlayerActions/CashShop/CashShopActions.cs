@@ -1,0 +1,386 @@
+// <copyright file="CashShopActions.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.CashShop;
+
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.CashShop;
+
+/// <summary>What a player can do in the cash shop.</summary>
+/// <remarks>
+/// Only opening and closing are possible without the open shop. Everything else gets no answer then, or while the shop couldn't be opened now.
+/// Missing: the coins which the other realms share with Season 6.
+/// </remarks>
+public class CashShopActions
+{
+    private static readonly ConditionalWeakTable<Player, Visit> Visits = [];
+
+    /// <summary>Opens the shop.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>In the Arena, there is a message instead of an answer.</remarks>
+    public async ValueTask OpenAsync(Player player)
+    {
+        if (!await IsRefusedAsync(player).ConfigureAwait(false))
+        {
+            var isAllowed = CanVisit(player);
+            Visits.GetOrCreateValue(player).IsOpen = isAllowed;
+            player.Show<ICashShopViewPlugIn>(x => x.ShowOpenResultAsync(isAllowed));
+        }
+    }
+
+    /// <summary>Closes the shop.</summary>
+    /// <param name="player">The player.</param>
+    public void Close(Player player) => Leave(player);
+
+    /// <summary>Shows the coins.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask ShowPointsAsync(Player player)
+    {
+        if (IsVisiting(player))
+        {
+            await player.ApplyCoinGrantsAsync().ConfigureAwait(false);
+            ShowPoints(player);
+        }
+    }
+
+    /// <summary>Buys a package. It comes into the storage of the shop.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packageSequence">The sequence of the package.</param>
+    /// <param name="priceSequence">The sequence of the price.</param>
+    /// <param name="coinType">The type of the coins; <c>null</c> if the client wants an unknown one.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask BuyAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType)
+    {
+        if (!await IsRefusedAsync(player).ConfigureAwait(false))
+        {
+            await PurchaseAsync(player, packageSequence, priceSequence, coinType, null, result => view => view.ShowBuyResultAsync(ToBuyResult(result))).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Buys a package for somebody else.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="packageSequence">The sequence of the package.</param>
+    /// <param name="priceSequence">The sequence of the price.</param>
+    /// <param name="coinType">The type of the coins; <c>null</c> if the client wants an unknown one.</param>
+    /// <param name="recipientName">The name of the character which gets it.</param>
+    /// <param name="message">What the buyer writes to it.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask GiftAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, string recipientName, string message)
+    {
+        if (!await IsRefusedAsync(player).ConfigureAwait(false))
+        {
+            await PurchaseAsync(player, packageSequence, priceSequence, coinType, new(recipientName, message), result => view => view.ShowGiftResultAsync(result)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Takes something out of the storage.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="storageIndex">The place in the whole storage, from 0 on.</param>
+    /// <param name="priceSequence">The sequence of the price.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask UseStorageItemAsync(Player player, int storageIndex, int priceSequence)
+    {
+        if (await IsRefusedAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (IsVisiting(player) && await UseAsync(player, storageIndex, priceSequence).ConfigureAwait(false) is { } result)
+            {
+                player.Show<ICashShopViewPlugIn>(x => x.ShowUseResultAsync(result));
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Shows a page of the storage.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="pageNumber">The number of the page.</param>
+    /// <param name="isGiftStorage">If set to <c>true</c>, the gifts are shown.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask ShowStorageAsync(Player player, int pageNumber, bool isGiftStorage)
+    {
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (IsVisiting(player) && player.Account is { } account)
+            {
+                var items = await GetStorageAsync(player, account.GetAccountId()).ConfigureAwait(false);
+                player.Show<ICashShopViewPlugIn>(x => x.ShowStorageAsync(items, pageNumber, isGiftStorage));
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>The shop is closed when a player chooses a character.</summary>
+    /// <param name="player">The player.</param>
+    internal static void Leave(Player player) => Visits.GetOrCreateValue(player).IsOpen = false;
+
+    private static ValueTask<bool> IsRefusedAsync(Player player) => player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.CashShop);
+
+    private static bool CanVisit(Player player)
+        => player.GameContext.Realm != RealmKind.Arena
+            && player.GameContext.Configuration.CashShopConfiguration is not null
+            && CashShopFeaturePlugIn.GetSettings(player.GameContext) is not null
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && player.IsAlive
+            && player.IsInSafezone
+            && player.BackupInventory is null
+            && player.DuelRoom is null
+            && player.CurrentMiniGame is not ChaosCastleGame;
+
+    private static bool IsVisiting(Player player) => CanVisit(player) && Visits.GetOrCreateValue(player).IsOpen;
+
+    private static void ShowPoints(Player player)
+    {
+        if (player.Account is { } account && !player.SavesDisabled)
+        {
+            player.Show<ICashShopViewPlugIn>(x => x.ShowPointsAsync(account));
+        }
+    }
+
+    /// <remarks>Unconfirmed: the coins are shown after the result, and only if something was bought.</remarks>
+    private static void Answer(Player player, bool isBought, Func<ICashShopViewPlugIn, ValueTask> show)
+    {
+        if (player.SavesDisabled)
+        {
+            return;
+        }
+
+        player.Show(show);
+        if (isBought)
+        {
+            ShowPoints(player);
+        }
+    }
+
+    private static CashShopBuyResult ToBuyResult(CashShopGiftResult result) => result switch
+    {
+        CashShopGiftResult.Success => CashShopBuyResult.Success,
+        CashShopGiftResult.NotEnoughCoins => CashShopBuyResult.NotEnoughCoins,
+        CashShopGiftResult.NotForSale => CashShopBuyResult.NotForSale,
+        CashShopGiftResult.PackageNotFound => CashShopBuyResult.PackageNotFound,
+        CashShopGiftResult.InvalidPriceOption => CashShopBuyResult.InvalidPriceOption,
+        CashShopGiftResult.WrongCoinType => CashShopBuyResult.WrongCoinType,
+        CashShopGiftResult.RecipientStorageFull => CashShopBuyResult.StorageFull,
+        CashShopGiftResult.RefusedByPlugIn => CashShopBuyResult.RefusedByPlugIn,
+        _ => CashShopBuyResult.SaveFailed,
+    };
+
+    /// <summary>Gets the entries of a storage, without those which were taken out, but whose removal isn't saved yet.</summary>
+    private static async ValueTask<IReadOnlyList<CashShopStorageItem>> GetStorageAsync(Player player, Guid accountId)
+    {
+        var used = Visits.GetOrCreateValue(player).UsedItems;
+        return [.. (await player.PersistenceContext.GetCashShopStorageItemsAsync(accountId).ConfigureAwait(false)).Where(x => !used.Contains(x.Id))];
+    }
+
+    /// <summary>Finds what the player wants to buy. The first check which fails gives the answer.</summary>
+    private static CashShopGiftResult TryFind(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, bool isGift, out Order? order)
+    {
+        order = null;
+        var context = player.GameContext;
+        if (context.Configuration.CashShopConfiguration?.Packages.FirstOrDefault(x => x.PackageSequence == packageSequence) is not { } package)
+        {
+            return CashShopGiftResult.PackageNotFound;
+        }
+
+        if (coinType != package.CoinType)
+        {
+            return CashShopGiftResult.WrongCoinType;
+        }
+
+        // The client sends 0 for a package with a single product.
+        var products = package.IsBundle ? [.. package.Products] : package.Products.Where(x => x.PriceSequence == priceSequence).Take(1).ToList();
+        if (products.Count == 0 && priceSequence == 0 && package.Products.Count == 1)
+        {
+            products = [.. package.Products];
+        }
+
+        if (products.Count == 0)
+        {
+            return CashShopGiftResult.InvalidPriceOption;
+        }
+
+        order = new(package, products, package.IsBundle ? package.Price : products[0].Price);
+        if (order.Price < 0)
+        {
+            return CashShopGiftResult.InvalidPriceOption;
+        }
+
+        if (!package.IsForSale || products.Any(x => !CashShopProductDelivery.CanDeliver(context, x)))
+        {
+            return CashShopGiftResult.NotForSale;
+        }
+
+        return isGift && !package.IsGiftable ? CashShopGiftResult.NotGiftable : CashShopGiftResult.Success;
+    }
+
+    private static async ValueTask<CashShopUseResult?> UseAsync(Player player, int storageIndex, int priceSequence)
+    {
+        var items = await GetStorageAsync(player, player.Account!.GetAccountId()).ConfigureAwait(false);
+        if (items.ElementAtOrDefault(storageIndex) is not { } item
+            || item.PriceSequence != priceSequence
+            || player.GameContext.Configuration.CashShopConfiguration?.FindProduct(item) is not { } product)
+        {
+            return CashShopUseResult.ItemNotFound;
+        }
+
+        var (result, finish) = await CashShopProductDelivery.DeliverAsync(player, product).ConfigureAwait(false);
+        if (result != CashShopUseResult.Success)
+        {
+            return result;
+        }
+
+        // If this save certainly fails, the product and the removal of the entry stay in memory together, and the next save stores both.
+        Visits.GetOrCreateValue(player).UsedItems.Add(item.Id);
+        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        if (await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false) is null)
+        {
+            return null;
+        }
+
+        await player.RunLoggedAsync(finish).ConfigureAwait(false);
+        return CashShopUseResult.Success;
+    }
+
+    /// <summary>Finds who gets a gift.</summary>
+    /// <remarks>Upper and lower case are the same, and bots get nothing.</remarks>
+    private static async ValueTask<(CashShopGiftResult Result, Guid AccountId)> FindRecipientAsync(Player player, string name)
+    {
+        if (CashShopFeaturePlugIn.GetSettings(player.GameContext) is not { IsGiftingEnabled: true } settings)
+        {
+            return (CashShopGiftResult.NotGiftable, default);
+        }
+
+        // Another context, so that nobody else is saved together with the buyer.
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        if (string.IsNullOrEmpty(name) || await context.GetAccountByCharacterNameAsync(name).ConfigureAwait(false) is not { IsBot: false } account)
+        {
+            return (CashShopGiftResult.RecipientNotFound, default);
+        }
+
+        var id = account.GetAccountId();
+        return (id == player.Account!.GetAccountId() && !settings.CanGiftToOwnAccount ? CashShopGiftResult.RecipientIsOwnAccount : CashShopGiftResult.Success, id);
+    }
+
+    private static async ValueTask PurchaseAsync(
+        Player player,
+        int packageSequence,
+        int priceSequence,
+        CashShopCoinType? coinType,
+        GiftCard? gift,
+        Func<CashShopGiftResult, Func<ICashShopViewPlugIn, ValueTask>> answer)
+    {
+        Order? bought = null;
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (IsVisiting(player))
+            {
+                var (result, order) = await PurchaseAsync(player, packageSequence, priceSequence, coinType, gift).ConfigureAwait(false);
+                bought = result == CashShopGiftResult.Success ? order : null;
+                Answer(player, bought is not null, answer(result));
+            }
+        }).ConfigureAwait(false);
+        if (bought is not null && player.GameContext.PlugInManager.GetPlugInPoint<ICashShopPackageBoughtPlugIn>() is { } plugIn)
+        {
+            await player.RunLoggedAsync(() => plugIn.PackageBoughtAsync(player, bought.Package, bought.Products, bought.Price, gift?.RecipientName)).ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask<(CashShopGiftResult Result, Order? Order)> PurchaseAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, GiftCard? gift)
+    {
+        var account = player.Account!;
+        var (result, receiverId) = gift is null
+            ? (CashShopGiftResult.Success, account.GetAccountId())
+            : await FindRecipientAsync(player, gift.RecipientName).ConfigureAwait(false);
+        if (result != CashShopGiftResult.Success)
+        {
+            return (result, null);
+        }
+
+        result = TryFind(player, packageSequence, priceSequence, coinType, gift is not null, out var order);
+        if (result != CashShopGiftResult.Success)
+        {
+            return (result, null);
+        }
+
+        var (package, products, price) = order!;
+        if (CashShopFeaturePlugIn.GetSettings(player.GameContext) is { MaximumStorageItems: > 0 and var maximum }
+            && (await GetStorageAsync(player, receiverId).ConfigureAwait(false)).Count + products.Count > maximum)
+        {
+            return (CashShopGiftResult.RecipientStorageFull, null);
+        }
+
+        if (player.GameContext.PlugInManager.GetPlugInPoint<ICashShopPackageBuyingPlugIn>() is { } buying)
+        {
+            var args = new CancelEventArgs();
+            await buying.PackageBuyingAsync(player, package, products, gift?.RecipientName, args).ConfigureAwait(false);
+            if (args.Cancel)
+            {
+                return (CashShopGiftResult.RefusedByPlugIn, null);
+            }
+        }
+
+        await player.ApplyCoinGrantsAsync().ConfigureAwait(false);
+        if (!account.TryPay(package.CoinType, price))
+        {
+            return (CashShopGiftResult.NotEnoughCoins, null);
+        }
+
+        return (await SaveAsync(player, order, receiverId, gift).ConfigureAwait(false) ? CashShopGiftResult.Success : CashShopGiftResult.SaveFailed, order);
+    }
+
+    /// <summary>Puts paid products into the storage, and saves everything as one step. If that certainly fails, the coins are given back.</summary>
+    /// <remarks>Unconfirmed: a package for nothing gets no receipt, like any other change of 0.</remarks>
+    private static async ValueTask<bool> SaveAsync(Player player, Order order, Guid receiverId, GiftCard? gift)
+    {
+        var context = player.PersistenceContext;
+        var added = new List<object>();
+        foreach (var product in order.Products)
+        {
+            var item = context.CreateNew<CashShopStorageItem>();
+            (item.AccountId, item.ProductSequence, item.PriceSequence, item.AddedAt) = (receiverId, product.ProductSequence, product.PriceSequence, player.GameContext.Clock.UtcNow);
+            (item.IsGift, item.GiftSenderName, item.GiftMessage) = (gift is not null, gift is null ? null : player.SelectedCharacter?.Name, gift?.Message);
+            added.Add(item);
+        }
+
+        if (order.Price > 0)
+        {
+            added.Add(player.AddPurchaseReceipt(order.Package, order.Price, gift?.RecipientName));
+        }
+
+        var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        if (saved is false)
+        {
+            foreach (var entry in added)
+            {
+                await context.DeleteAsync(entry).ConfigureAwait(false);
+            }
+
+            player.GiveCoinsBack(order.Package.CoinType, order.Price, CashShopBalanceReason.CashShopPurchase);
+        }
+
+        return saved is true;
+    }
+
+    private sealed record Order(CashShopPackage Package, IReadOnlyList<CashShopProduct> Products, int Price);
+
+    private sealed record GiftCard(string RecipientName, string Message);
+
+    /// <summary>What is known about a player and the shop.</summary>
+    private sealed class Visit
+    {
+        public bool IsOpen { get; set; }
+
+        /// <summary>Gets the entries which were already taken out, even if the database still has them.</summary>
+        public HashSet<Guid> UsedItems { get; } = [];
+    }
+}

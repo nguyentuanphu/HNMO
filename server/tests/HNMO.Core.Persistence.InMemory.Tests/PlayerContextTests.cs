@@ -70,6 +70,24 @@ internal class PlayerContextTests
         Assert.That(await this._context.GetAccountIdByLoginNameAsync("nobody").ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>The account of a character is found by its name; the exact name comes first.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountOfCharacterAsync()
+    {
+        foreach (var name in new[] { "Hero", "hero" })
+        {
+            var character = this._context.CreateNew<Character>();
+            character.Name = name;
+            this.CreateAccount("of" + name).Characters.Add(character);
+        }
+
+        foreach (var (name, expected) in new[] { ("Hero", "ofHero"), ("hero", "ofhero"), ("HERO", "ofHero"), ("Her", null), (string.Empty, null) })
+        {
+            Assert.That((await this._context.GetAccountByCharacterNameAsync(name).ConfigureAwait(false))?.LoginName, Is.EqualTo(expected), name);
+        }
+    }
+
     /// <summary>Templates and bots don't count as accounts here, and spaces around the name are ignored.</summary>
     /// <param name="name">The name.</param>
     /// <param name="expected">The expected result.</param>

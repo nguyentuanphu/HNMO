@@ -120,6 +120,11 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
                 return false;
             }
+            catch (PersistenceConflictException ex)
+            {
+                logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one.");
+                return false;
+            }
 #pragma warning disable CA1031 // The player goes on, and the next save can succeed.
             catch (Exception ex)
 #pragma warning restore CA1031
