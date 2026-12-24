@@ -27,6 +27,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -157,6 +158,31 @@ namespace UI::RmlBridge
         return UsesNativeTextSizeStorage();
     }
 
+    bool ThemeUsesNativeTextSize(const Rml::ElementDocument* document)
+    {
+        if (!document)
+            return ThemeUsesNativeTextSize();
+        // Asked for every document every frame, so each address is read once: its theme, and what that theme says.
+        struct Look
+        {
+            std::string theme;
+            bool usesNativeTextSize = false;
+        };
+        static std::map<std::string, Look> known;
+        const auto [entry, added] = known.try_emplace(document->GetSourceURL());
+        Look& look = entry->second;
+        if (added)
+        {
+            if (const auto directory = ThemeDirectoryForResource(entry->first))
+            {
+                look.theme = ToLower(directory->filename().string());
+                look.usesNativeTextSize = ComputeUsesNativeTextSize(look.theme);
+            }
+        }
+        return look.theme.empty() || look.theme == GetActiveThemeName() ? ThemeUsesNativeTextSize()
+                                                                        : look.usesNativeTextSize;
+    }
+
     void SetActiveThemeName(const std::string& themeName, bool revalidateS9Bundle)
     {
         std::string resolvedName = ToLower(themeName);
@@ -246,6 +272,20 @@ namespace UI::RmlBridge
         if (lower == "s9")
             return S9ThemeAvailable(nullptr);
         return ThemeFilesExist(lower);
+    }
+
+    std::string ThemeForDocument(const ThemeInheritance& theme, const std::string& documentName,
+                                 const std::string& themeName)
+    {
+        const auto look = theme.GetSetting("Looks", documentName);
+        if (!look)
+            return themeName;
+        std::string name = ToLower(look->value);
+        if (ThemeInheritance::IsValidName(name) && ThemeFilesExist(name))
+            return name;
+        g_ErrorReport.Write(L"> [RmlTheme] Bad [Looks] theme '%hs' for '%hs'.\r\n", look->value.c_str(),
+                            documentName.c_str());
+        return themeName;
     }
 
     std::string ThemedDocumentSourceUrl(const char* documentName, const std::string& themeName)
@@ -366,21 +406,33 @@ namespace UI::RmlBridge
         const size_t lastSlash = path.find_last_of('/');
         const std::string documentName = (lastSlash == std::string::npos) ? path : path.substr(lastSlash + 1);
 
-        const std::string sourceUrl = ThemedDocumentSourceUrl(documentName.c_str(), GetActiveThemeName());
+        const std::string themeName = ThemeForDocument(ActiveThemeInheritance(), documentName, GetActiveThemeName());
+        const std::string sourceUrl = ThemedDocumentSourceUrl(documentName.c_str(), themeName);
 
         LoadActiveThemeFonts();
+        // Two looks share their templates' names, and a template is found by its name (SetActiveThemeName()).
+        static std::string s_lastTheme;
+        if (s_lastTheme != themeName)
+        {
+            Rml::Factory::ClearTemplateCache();
+            if (themeName != GetActiveThemeName())
+                LoadThemeFonts(ThemeInheritance(std::filesystem::path("Data/Interface/RmlUi/themes") / themeName));
+            s_lastTheme = themeName;
+        }
         const auto markup = ReadThemedMarkup(sourceUrl, documentPath);
         if (!markup)
             return nullptr;
         std::string rmlText = *markup;
         ApplyModelName(rmlText, modelPlaceholder, modelName);
-        // A document drawn from an S9 frame also takes the theme's frame styles (themes/s9/s9_frames.rcss).
+        // A document drawn from an S9 frame also takes the theme's frame styles (themes/s9/s9_frames.rcss,
+        // and s9_windows.rcss for the windows whose parts are all drawn from the S9 pictures).
         const bool s9Layout = HasS9Layout(documentName);
         if (s9Layout)
         {
             rmlText = PrepareS9Markup(documentName, std::move(rmlText));
             if (const size_t head = rmlText.find("</head>"); head != std::string::npos)
-                rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>");
+                rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>"
+                                     "<link type=\"text/rcss\" href=\"s9_windows.rcss\"/>");
         }
 
         Rml::ElementDocument* doc = context->LoadDocumentFromMemory(rmlText, sourceUrl);

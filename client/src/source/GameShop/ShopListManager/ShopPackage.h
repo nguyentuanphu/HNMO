@@ -47,6 +47,7 @@ public:
     int GetPriceCount();                  // ��Ű�� ������ ���� �� ��������
     void SetPriceSeqFirst();              // ��Ű�� ������ ù��° ���� ��ȣ�� ��ġ
     bool GetPriceSeqFirst(int& PriceSeq); // ��Ű�� ������ ù��° ���� ��ȣ�� �������� ���� ���� ��ȣ�� �̵�
+    bool IsGiftable() const { return GiftFlag == 184; }
     bool GetPriceSeqNext(int& PriceSeq);  // ���� ��ȣ �������� ���� ��ġ�� �̵�
 
 public:

@@ -30,6 +30,11 @@ struct OnboardingRmlModel
     bool hasOwed = false;
     bool hasSteps = false;
     bool canSkipStep = false;
+    // The web game places the guide on a touch screen; the desktop leaves it at its own place.
+    bool positioned = false;
+    float rootX = 0.f;
+    float rootY = 0.f;
+    Rml::String title;
     Rml::String loadingLabel;
     Rml::String stepHead;
     Rml::String stepTitle;
@@ -108,6 +113,7 @@ struct MissionsRmlModel
     bool milestonesOn = false;
     bool inviteOn = false;
     bool canInvite = false;
+    Rml::String title;
     Rml::String tab{"daily"};
     Rml::String dailyLabel;
     Rml::String weeklyLabel;
@@ -128,6 +134,8 @@ struct MissionsRmlModel
     Rml::String inviteText;
     Rml::String inviteCode;
     Rml::String inviteButton;
+    Rml::String inviteInput;
+    Rml::String invitePlaceholder;
     Rml::String closeLabel;
     std::vector<MissionRowItem> rows;
     std::vector<MissionDayItem> days;

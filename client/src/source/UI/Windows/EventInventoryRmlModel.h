@@ -12,6 +12,7 @@ struct RummySlotUiRow
     bool selected = false;
     bool occupied = false;
     Rml::String label;
+    Rml::String art; // classes of the card's picture
 
     bool operator==(const RummySlotUiRow&) const = default;
 };

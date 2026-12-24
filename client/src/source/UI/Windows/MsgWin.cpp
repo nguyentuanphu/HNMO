@@ -264,6 +264,9 @@ void CMsgWin::SetMsg(MSG_WIN_TYPE eType, std::wstring lpszMsg, std::wstring lpsz
 
     SetCtrlPosition();
 
+    // The two-line copy below writes no terminator: nothing of a longer message before may follow it.
+    memset(m_aszMsg, 0, sizeof(m_aszMsg));
+
     if (lpszMsg2.empty())
     {
         m_nMsgLine = ::SeparateTextIntoLines(lpszMsg.c_str(), m_aszMsg[0], MW_MSG_LINE_MAX, MW_MSG_ROW_MAX);
@@ -306,7 +309,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::YouAreDisconnectedFromTheServer;
         break;
     case MESSAGE_SERVER_LOST_RECONNECT:
-        lpszMsg = I18N::Game::YouAreDisconnectedFromTheServer;
+        lpszMsg = pszMsg != nullptr ? pszMsg : static_cast<const wchar_t*>(I18N::Game::YouAreDisconnectedFromTheServer);
         eType = MWT_BTN_BOTH;
         break;
     case MESSAGE_VERSION:
@@ -332,6 +335,9 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
     case RECEIVE_LOG_IN_FAIL_ID_BLOCK:
     case MESSAGE_DELETE_CHARACTER_ID_BLOCK:
         lpszMsg = I18N::Game::ThisAccountIsBlocked;
+        break;
+    case RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY:
+        lpszMsg = I18N::Game::AccountIsBlockedForSomeTime;
         break;
     case RECEIVE_LOG_IN_FAIL_CONNECT:
         lpszMsg = I18N::Game::LoginServerBusy;
@@ -473,6 +479,7 @@ void CMsgWin::ManageOKClick()
     case RECEIVE_LOG_IN_FAIL_ID_CONNECTED:
     case RECEIVE_LOG_IN_FAIL_SERVER_BUSY:
     case RECEIVE_LOG_IN_FAIL_ID_BLOCK:
+    case RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY:
     case RECEIVE_LOG_IN_FAIL_CONNECT:
     case RECEIVE_LOG_IN_FAIL_NO_PAYMENT_INFO:
     case RECEIVE_LOG_IN_FAIL_USER_TIME1:

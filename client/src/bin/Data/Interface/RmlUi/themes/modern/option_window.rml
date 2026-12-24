@@ -16,7 +16,7 @@
      open), and .level-gauge with its .level-gauge-hit child (RmlLevelGauge.h). -->
 <body data-model="option_window">
 <div id="panel" class="fullscreen">
-	<div class="opt-shell">
+	<div id="opt_shell" class="opt-shell">
 		<div class="opt-header">
 			<div class="opt-title">{{title}}</div>
 			<div class="opt-close" data-event-click="option_click_close">

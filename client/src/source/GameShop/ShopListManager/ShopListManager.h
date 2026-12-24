@@ -24,5 +24,5 @@ public:
 private:
     CShopList* m_ShopList;
 
-    WZResult LoadScript(bool bDonwLoad);
+    WZResult LoadScript() override;
 };

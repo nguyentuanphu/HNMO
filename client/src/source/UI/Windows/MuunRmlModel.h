@@ -27,6 +27,11 @@ struct MuunRmlModel
     Rml::String energySummary;
     Rml::String exitTooltip;
 
+    // The document's own words, in the player's language.
+    Rml::String putAwayLabel;
+    Rml::String activeLabel;
+    Rml::String equipLabel;
+
     bool hasActive = false;
     Rml::String activeName;
     Rml::String activeBonus;

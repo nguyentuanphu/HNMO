@@ -110,10 +110,16 @@ public:
 
     void Reset();
     void RequestAllOnce();
+    // Asks which features the host turned on (the cash shop, payments). Season 6.3, Season 9 and Classic answer; the Arena,
+    // which has no cash shop, does not.
+    void RequestFeatures();
+    // The same, once per character that enters the game.
+    void RequestFeaturesOnce();
     bool HandlePacket(const BYTE* data, int32_t size);
 
     bool MinimapMarkersEnabled() const { return m_minimapMarkers; }
     bool CashShopEnabled() const;
+    bool PaymentsEnabled() const;
     bool MuHelperEnabled() const;
     bool MasterLevelEnabled() const;
     bool SdShieldEnabled() const;
@@ -137,11 +143,13 @@ private:
     void HandleElementalHit(const BYTE* data, int32_t size);
 
     bool m_requested = false;
+    bool m_featuresRequested = false;
     bool m_hasServerFeatures = false;
     bool m_isSeasonNineRealm = false;
     bool m_isClassicRealm = false;
     bool m_minimapMarkers = true;
     bool m_cashShopEnabled = true;
+    bool m_paymentsEnabled = false;
     bool m_muHelperEnabled = true;
     bool m_masterLevelEnabled = true;
     bool m_sdShieldEnabled = true;
