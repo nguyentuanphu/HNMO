@@ -1057,7 +1057,9 @@ public sealed class FinishSetupWizardTests : IDisposable
                     "owner@example.com",
                     "very-strong-host-pass",
                     "very-strong-host-pass",
-                    DisclaimerAccepted: true),
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
                 firstAccountService).ConfigureAwait(false);
             await result.ExecuteAsync(httpContext).ConfigureAwait(false);
 
@@ -1107,7 +1109,9 @@ public sealed class FinishSetupWizardTests : IDisposable
                     "second@example.com",
                     "another-strong-host-pass",
                     "another-strong-host-pass",
-                    DisclaimerAccepted: true),
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
                 firstAccountService).ConfigureAwait(false);
             await rejectedResult.ExecuteAsync(rejectedContext).ConfigureAwait(false);
             Assert.That(rejectedContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
@@ -1125,7 +1129,9 @@ public sealed class FinishSetupWizardTests : IDisposable
                     "owner@example.com",
                     "very-strong-host-pass",
                     "very-strong-host-pass",
-                    DisclaimerAccepted: true),
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
                 fallbackFirstAccount).ConfigureAwait(false);
             await fallbackResult.ExecuteAsync(fallbackHttp).ConfigureAwait(false);
             Assert.That(fallbackHttp.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));

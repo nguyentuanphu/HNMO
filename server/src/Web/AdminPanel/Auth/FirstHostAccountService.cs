@@ -43,6 +43,9 @@ public enum HostAccountStatus
 
     /// <summary>Something else went wrong; see the log.</summary>
     Failed,
+
+    /// <summary>The acceptance of the host agreement couldn't be written, so no account was made.</summary>
+    AgreementNotSaved,
 }
 
 /// <summary>
@@ -241,9 +244,13 @@ public sealed class FirstHostAccountService
     /// <param name="password">The password.</param>
     /// <param name="confirmation">The password again.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="agreement">
+    /// Writes the acceptance of the host agreement: announced right before the account is made (else none is made) and
+    /// confirmed right after.
+    /// </param>
     /// <returns>The result with the one-time website API key when created.</returns>
-    internal Task<HostAccountCreation> CreateFirstBrowserWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
-        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: true, cancellationToken);
+    internal Task<HostAccountCreation> CreateFirstBrowserWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default, HostAgreementRecording? agreement = null)
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: true, cancellationToken, agreement);
 
     /// <summary>
     /// Derives a valid login name from a verified Google email address for passwordless first-host creation.
@@ -279,13 +286,15 @@ public sealed class FirstHostAccountService
     /// <param name="externalLogins">The external login repository.</param>
     /// <param name="saveDir">The save directory holding <c>host-account-ready.json</c>.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="agreement">Writes the acceptance of the host agreement, see <see cref="CreateFirstBrowserWithWebsiteKeyAsync"/>.</param>
     /// <returns>The creation outcome including the created user and one-time website API key.</returns>
     public async Task<HostGoogleAccountCreation> CreateFirstGoogleWithWebsiteKeyAsync(
         string? verifiedEmail,
         string? providerSubject,
         IAdminUserExternalLoginRepository externalLogins,
         string? saveDir,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        HostAgreementRecording? agreement = null)
     {
         ArgumentNullException.ThrowIfNull(externalLogins);
 
@@ -338,6 +347,16 @@ public sealed class FirstHostAccountService
                 Roles = AdminRoles.Administrator,
             };
 
+            if (await this.FindRefusalAsync(userManager, user, null).ConfigureAwait(false) is { } refusal)
+            {
+                return new(refusal);
+            }
+
+            if (agreement?.TryAnnounce(loginName) is false)
+            {
+                return new(HostAccountStatus.AgreementNotSaved);
+            }
+
             var createResult = await userManager.CreateAsync(user).ConfigureAwait(false);
             if (!createResult.Succeeded)
             {
@@ -375,6 +394,7 @@ public sealed class FirstHostAccountService
                 return new(HostAccountStatus.Failed);
             }
 
+            agreement?.Confirm();
             this._availability.NotifyUserCreated();
             var disabledKeys = await this._setupMode.DisableApiKeysAsync(cancellationToken).ConfigureAwait(false);
             this._logger.LogInformation("The first passwordless Google host account '{LoginName}' was created ({DisabledKeys} API key(s) of the setup mode disabled).", user.LoginName, disabledKeys);
@@ -385,6 +405,33 @@ public sealed class FirstHostAccountService
         {
             this._gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Asks everything the user manager would refuse the account for (such as a space or an accent in the name) before
+    /// anything is written.
+    /// </summary>
+    private async Task<HostAccountStatus?> FindRefusalAsync(UserManager<AdminUser> userManager, AdminUser user, string? password)
+    {
+        foreach (var validator in password is null ? [] : userManager.PasswordValidators)
+        {
+            if (!(await validator.ValidateAsync(userManager, user, password).ConfigureAwait(false)).Succeeded)
+            {
+                return HostAccountStatus.WeakPassword;
+            }
+        }
+
+        foreach (var validator in userManager.UserValidators)
+        {
+            var result = await validator.ValidateAsync(userManager, user).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                this._logger.LogWarning("The first host account was refused: {Errors}", string.Join(' ', result.Errors.Select(e => e.Code)));
+                return result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.InvalidUserName)) ? HostAccountStatus.InvalidName : HostAccountStatus.Failed;
+            }
+        }
+
+        return null;
     }
 
     private async Task TryRollbackGoogleHostUserAsync(
@@ -414,7 +461,7 @@ public sealed class FirstHostAccountService
         }
     }
 
-    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, bool allowMissingEmail, CancellationToken cancellationToken)
+    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, bool allowMissingEmail, CancellationToken cancellationToken, HostAgreementRecording? agreement = null)
     {
         if (this.IsRateLimited())
         {
@@ -460,6 +507,16 @@ public sealed class FirstHostAccountService
             using var scope = this._scopes.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
             var user = new AdminUser { LoginName = name!, Email = email, Roles = AdminRoles.Administrator };
+            if (await this.FindRefusalAsync(userManager, user, password).ConfigureAwait(false) is { } refusal)
+            {
+                return new(refusal);
+            }
+
+            if (agreement?.TryAnnounce(name!) is false)
+            {
+                return new(HostAccountStatus.AgreementNotSaved);
+            }
+
             var result = await userManager.CreateAsync(user, password).ConfigureAwait(false);
             if (!result.Succeeded)
             {
@@ -467,6 +524,7 @@ public sealed class FirstHostAccountService
                 return new(HostAccountStatus.Failed);
             }
 
+            agreement?.Confirm();
             this._availability.NotifyUserCreated();
             var disabledKeys = await this._setupMode.DisableApiKeysAsync(cancellationToken).ConfigureAwait(false);
             this._logger.LogInformation("The first host account '{LoginName}' was created ({DisabledKeys} API key(s) of the setup mode disabled).", name, disabledKeys);

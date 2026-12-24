@@ -22,6 +22,9 @@ public partial class CreateHostAccount : IAsyncDisposable
 {
     private const string ScriptPath = "./_content/HNMO.Web.AdminPanel/js/createHostAccount.js";
 
+    // The text and the language that is recorded with it belong together, so both are taken once.
+    private readonly HostAgreementText _agreement = HostAgreement.Text(HostAgreement.CurrentLanguage);
+
     private bool _isFromAfar;
     private bool _redirecting;
     private bool _dbReady;

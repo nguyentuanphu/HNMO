@@ -131,6 +131,11 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 await HubLicenceInstaller.InstallAsync(given, this._licences, this._logger, keepBetter: true).ConfigureAwait(false);
             }
 
+            if (DeveloperHub.IsHostAgreementDue(now))
+            {
+                await DeveloperHub.SendHostAgreementsAsync(now).ConfigureAwait(false);
+            }
+
             var state = DeveloperHub.ReadState();
             if (state.SetupReportedUtc is null && (state.SetupTriedUtc is not { } setupTried || now - setupTried >= TimeSpan.FromHours(6)))
             {

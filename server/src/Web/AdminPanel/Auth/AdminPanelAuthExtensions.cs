@@ -91,6 +91,7 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
         services.AddSingleton<FirstHostAccountService>();
+        services.AddSingleton<HostAgreementService>();
         services.AddSingleton<AdminPrincipalValidator>();
         services.AddSingleton<ReverseProxyAuthenticationService>();
         services.AddScoped<AdminUserStore>();
@@ -215,6 +216,7 @@ public static class AdminPanelAuthExtensions
         }
 
         app.UseAuthentication();
+        app.Use(HostAgreementService.GuardAsync);
         app.UseAuthorization();
         return app;
     }
