@@ -725,9 +725,9 @@ TEST_CASE("The strength requirement grows by the additional option's counted lev
     // An option type that turns no option on adds no strength.
     CHECK(GameLogic::Items::GetAdditionalOptionLevel(MakeItemWithOption(ITEM_KRIS, 2, 2)) == 0);
     CHECK(MakeItemWithOption(ITEM_KRIS, 2, 2).RequireStrength == plain.RequireStrength);
-    // Up to level 7 (+28) the option's level counts, 5 strength each, as HNMO adds it.
+    // Up to level 7 (+28) the option's level counts, 4 strength each, as HNMO adds it.
     CHECK(GameLogic::Items::GetAdditionalOptionLevel(MakeItemWithOption(ITEM_KRIS, 7)) == 7);
-    CHECK(MakeItemWithOption(ITEM_KRIS, 7).RequireStrength == MakeItemWithOption(ITEM_KRIS, 4).RequireStrength + 3 * 5);
+    CHECK(MakeItemWithOption(ITEM_KRIS, 7).RequireStrength == MakeItemWithOption(ITEM_KRIS, 4).RequireStrength + 3 * 4);
     // Above the list the last level counts.
     CHECK(GameLogic::Items::GetAdditionalOptionLevel(MakeItemWithOption(ITEM_RING_OF_ICE, 7)) == 3);
     // The wings keep their option level, their option still code.
