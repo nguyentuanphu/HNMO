@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
 using HNMO.Pathfinding;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
@@ -46,37 +47,8 @@ public class OfflinePlayer : Player
     /// <param name="characterName">The name of the character.</param>
     /// <returns><c>false</c> if that's not possible. Then <see cref="StopAsync"/> has to follow.</returns>
     /// <remarks>Unconfirmed: an account which is a template is refused, because its players only have copies.</remarks>
-    public async ValueTask<bool> InitializeAsync(string loginName, string characterName)
-    {
-        if (this.PlayerState.CurrentState != GameLogic.PlayerState.Initial
-            || await this.RunPersistenceExclusiveAsync(() => this.PersistenceContext.GetAccountByLoginNameAsync(loginName)).ConfigureAwait(false) is not { IsTemplate: false } account
-            || account.Characters.FirstOrDefault(x => x.Name == characterName) is not { } character)
-        {
-            return false;
-        }
-
-        this.Account = account;
-        this.AccountLoginName = account.LoginName;
-        foreach (var state in new[] { GameLogic.PlayerState.LoginScreen, GameLogic.PlayerState.Authenticated, GameLogic.PlayerState.CharacterSelection })
-        {
-            if (!await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false))
-            {
-                return false;
-            }
-        }
-
-        if (!await this.EnterWorldAsync(character).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-        this.StartTimestamp = this.GameContext.Clock.UtcNow;
-        this.HuntingOrigin = this.Position;
-        this._helper = new(this);
-        this._helper.Start();
-        return true;
-    }
+    public ValueTask<bool> InitializeAsync(string loginName, string characterName)
+        => this.InitializeAsync(loginName, account => account.Characters.FirstOrDefault(x => x.Name == characterName));
 
     /// <summary>Ends it: the character is saved and leaves the world and its party. Only the first call does something.</summary>
     /// <returns>The task.</returns>
@@ -104,6 +76,49 @@ public class OfflinePlayer : Player
 
         await this.DisposeAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Loads the account, brings a character into the world where it was, and lets it play.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="select">Selects the character; <c>null</c> if it's not possible.</param>
+    /// <returns><c>false</c> if that's not possible. Then <see cref="StopAsync"/> has to follow.</returns>
+    internal async ValueTask<bool> InitializeAsync(string loginName, Func<Account, Character?> select)
+    {
+        if (this.PlayerState.CurrentState != GameLogic.PlayerState.Initial
+            || await this.RunPersistenceExclusiveAsync(() => this.PersistenceContext.GetAccountByLoginNameAsync(loginName)).ConfigureAwait(false) is not { IsTemplate: false } account
+            || select(account) is not { } character)
+        {
+            return false;
+        }
+
+        this.Account = account;
+        this.AccountLoginName = account.LoginName;
+        foreach (var state in new[] { GameLogic.PlayerState.LoginScreen, GameLogic.PlayerState.Authenticated, GameLogic.PlayerState.CharacterSelection })
+        {
+            if (!await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (!await this.EnterWorldAsync(character).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this.StartTimestamp = this.GameContext.Clock.UtcNow;
+        this.HuntingOrigin = this.Position;
+        this._helper = new(this);
+        this._helper.Start();
+        return true;
+    }
+
+    /// <summary>Does what others have left to do for the next step of the character.</summary>
+    /// <returns>The task.</returns>
+    internal virtual ValueTask DoPendingActionsAsync() => default;
+
+    /// <summary>Is called after too many failures in a row. Nothing plays the character any more.</summary>
+    internal virtual void OnHelperFailed() => this.RunInBackground(this.StopAsync);
 
     /// <inheritdoc />
     protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => NoViews.Instance;

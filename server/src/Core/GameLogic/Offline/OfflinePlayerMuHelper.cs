@@ -86,7 +86,8 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
             }
 
             this._player.Logger.LogError(ex, "The offline player {Player} ends after {Count} failures.", this._player.Name, this._failures);
-            this.EndPlayer();
+            this._work.Stop();
+            this._player.OnHelperFailed();
         }
     }
 
@@ -94,6 +95,7 @@ public sealed class OfflinePlayerMuHelper : IAsyncDisposable
     /// <returns><c>false</c> if it was the last one.</returns>
     private async ValueTask<bool> PlayAsync()
     {
+        await this._player.DoPendingActionsAsync().ConfigureAwait(false);
         if (!this._player.IsAlive)
         {
             return this._player.RespawnAndContinue;
