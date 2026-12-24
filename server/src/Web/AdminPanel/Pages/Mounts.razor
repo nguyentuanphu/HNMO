@@ -94,7 +94,7 @@ else
     </div>
     <div class="mt-2 mb-3"><LookupNumberField Id="mc-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add a mount", "Thêm thú cưỡi"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddTier" /></div>
 
-    <SaveBar Id="mc-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.MountChain.MountChainPlugIn)]" Id="mc-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <section class="card" id="mounts-summary">
         <div class="card-body">

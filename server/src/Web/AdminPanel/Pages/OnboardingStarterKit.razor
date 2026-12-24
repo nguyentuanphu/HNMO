@@ -351,7 +351,7 @@ else
         </div>
     </section>
 
-    <SaveBar Id="onboarding-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Onboarding.OnboardingPlugIn)]" Id="onboarding-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.OnboardingReload</button>
     </SaveBar>
 }

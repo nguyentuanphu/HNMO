@@ -186,6 +186,6 @@ else
         }
     </div>
 
-    <div class="mt-3"><SaveBar Id="arena-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Arena.ArenaPlugIn)]" Id="arena-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
     <p id="arena-shop-note"><small class="text-muted">@L("The maps, gates, flags and the size and damage of the zone, and the prices of the Arena Points Shop, are on the page Plug-ins (\"Arena\" and \"Arena Points Shop\").", "Bản đồ, cổng, cờ, kích thước và sát thương của vùng, cùng giá ở Cửa hàng điểm Đấu trường nằm ở trang Plug-ins (\"Arena\" và \"Arena Points Shop\").") <a href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a></small></p>
 }

@@ -78,7 +78,9 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         this.Context.Services.AddSingleton<IPersistenceContextProvider>(this.Persistence);
         this.Context.Services.AddSingleton(source.Object);
         this.Context.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
-        this.Context.Services.AddSingleton(new PluginWriteOperations(this.Persistence, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }));
+        this.Context.Services.AddSingleton(new PluginWriteOperations(this.Persistence, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }, this.History));
+        this.Context.Services.AddSingleton(this.History);
+        this.Context.Services.AddSingleton(manager);
         this.Context.Services.AddSingleton(this.Toasts.Object);
         this.Context.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
         this.Context.Services.AddLogging();
@@ -92,6 +94,9 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
 
     /// <summary>Gets the database.</summary>
     public InMemoryPersistenceContextProvider Persistence { get; } = new();
+
+    /// <summary>Gets the last saves of the pages.</summary>
+    public PanelSaveHistory History { get; } = new();
 
     /// <summary>Gets the game configuration with two jewels and a sword.</summary>
     public GameConfiguration Game { get; }

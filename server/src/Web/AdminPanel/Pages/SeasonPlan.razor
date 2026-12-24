@@ -110,5 +110,5 @@ else
     </div>
     <button type="button" class="btn btn-sm btn-outline-secondary mt-2 mb-3" id="sp-add" @onclick="this.AddStage" title="@L("Adds a stage at the end.", "Thêm một giai đoạn vào cuối.")">+ @L("Add a stage", "Thêm giai đoạn")</button>
 
-    <SaveBar Id="sp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanPlugIn)]" Id="sp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }

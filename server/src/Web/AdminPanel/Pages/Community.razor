@@ -246,7 +246,7 @@ else
     </div>
 
     <div class="mt-3">
-        <SaveBar Id="community-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+        <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Community.CommunityPlugIn)]" Id="community-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
             <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
         </SaveBar>
     </div>

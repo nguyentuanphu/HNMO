@@ -103,7 +103,7 @@ else if (this._configuration is { } cfg)
     </div>
     <button type="button" id="fio-add" class="btn btn-sm btn-outline-primary mt-2 mb-3" title="@L("Add a new rule.", "Thêm quy tắc mới.")" @onclick="this.AddRule">+ @L("Add a rule", "Thêm quy tắc")</button>
 
-    <SaveBar Id="fio-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.FixedItemOptions.FixedItemOptionsPlugIn)]" Id="fio-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button type="button" class="btn btn-outline-secondary" title="@L("Replace all rules with the two examples. Nothing is stored until you save.", "Thay mọi quy tắc bằng hai ví dụ mẫu. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="this.RestoreDefaults">@L("Examples again", "Khôi phục mẫu")</button>
     </SaveBar>
 }

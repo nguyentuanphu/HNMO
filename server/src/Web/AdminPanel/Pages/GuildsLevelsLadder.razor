@@ -132,7 +132,7 @@ else
         <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="guilds-add-reward" @onclick="this.AddReward">+ @Resources.GuildsAddReward</button>
     </EventCard>
 
-    <div class="mt-3 mb-3"><SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
+    <div class="mt-3 mb-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Guilds.GuildsPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
     @if (this._engine is { } engine)
     {

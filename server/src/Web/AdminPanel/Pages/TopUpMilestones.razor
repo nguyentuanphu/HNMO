@@ -94,7 +94,7 @@ else
         </button>
     </section>
 
-    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.TopUpMilestones.TopUpMilestonesPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveSettingsAsync" />
 
     <section class="card mb-3" id="topup-milestones-manual">
         <div class="card-body">

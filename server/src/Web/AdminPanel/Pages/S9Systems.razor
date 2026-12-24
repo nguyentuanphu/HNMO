@@ -375,5 +375,5 @@ else
     <EventCard Id="s9-minimap" Title="@this.T("Marks on the small map", "Dấu trên bản đồ nhỏ")" About="@this.T("NPCs and gates of Season 9 on the small map.", "NPC và cổng của Season 9 trên bản đồ nhỏ.")" @bind-IsOn="c.SeasonNineMinimapEnabled" />
     </div>
 
-    <SaveBar Id="s9-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.SeasonNineSystems.SeasonNineSystemsPlugIn)]" Id="s9-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }

@@ -79,7 +79,7 @@ else
         @this.Missing("coins-player-shop", ShopTitle)
     }
 
-    <div class="mt-3"><SaveBar Id="coins-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.CashShop.GoblinPointsForPlayTimePlugIn)]" Id="coins-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 }
 
 @code {

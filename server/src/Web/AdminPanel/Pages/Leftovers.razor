@@ -122,7 +122,7 @@ else
     </div>
     <div class="mt-2 mb-3"><LookupNumberField Id="offer-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item players can exchange", "Thêm vật phẩm có thể đổi"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddOffer" /></div>
 
-    <SaveBar Id="lo-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CombiningLeftovers.CombiningLeftoversPlugIn)]" Id="lo-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     @if (this._logs.Count > 0)
     {

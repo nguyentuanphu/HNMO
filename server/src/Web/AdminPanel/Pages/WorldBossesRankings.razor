@@ -192,7 +192,7 @@ else
         </EventCard>
     </div>
 
-    <SaveBar Id="wb-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.WorldBosses.WorldBossesPlugIn)]" Id="wb-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.WorldBossesReload</button>
     </SaveBar>
 

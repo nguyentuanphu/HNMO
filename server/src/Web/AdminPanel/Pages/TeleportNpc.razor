@@ -69,7 +69,7 @@ else if (this._configuration is { } cfg)
     </div>
     <div class="mt-2 mb-3"><LookupNumberField Id="tp-add" Kind="GamePictureKind.Map" Number="-1" ButtonText="@("+ " + L("Add a place", "Thêm điểm đến"))" Hint="@L("Choose the map of the new place", "Chọn bản đồ của điểm đến mới")" Chosen="this.AddDestination" /></div>
 
-    <SaveBar Id="tp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.TeleportNpc.TeleportNpcPlugIn)]" Id="tp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button type="button" class="btn btn-outline-secondary" title="@L("Replace all places with the examples. Nothing is stored until you save.", "Thay mọi điểm đến bằng các ví dụ mẫu. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="this.RestoreDefaults">@L("Examples again", "Khôi phục mẫu")</button>
     </SaveBar>
 }

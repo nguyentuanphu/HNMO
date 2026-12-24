@@ -165,5 +165,5 @@ else
         <button type="button" class="btn btn-sm btn-outline-secondary mt-2" title="@Resources.PageHelpHintAdd" @onclick="this.AddOwn">+ @L("Add a line", "Thêm một dòng")</button>
     </section>
 
-    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Timetable.TimetablePlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }
