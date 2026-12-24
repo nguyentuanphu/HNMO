@@ -422,8 +422,8 @@ public class MountChainAuraTests
         player.Attributes[Stats.DefenseIgnoreChance] = 0;
         player.Attributes[Stats.DefenseRatePvp] = 0;
         player.Attributes[Stats.DefenseRatePvm] = 0;
-        player.Attributes[Stats.AttackRatePvp] = 100_000;
-        player.Attributes[Stats.AttackRatePvm] = 100_000;
+        player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvp);
+        player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvm);
         if (player.Attributes[Stats.DefenseDecrement] <= 0)
         {
             player.Attributes.AddElement(new ConstantElement(1), Stats.DefenseDecrement);
