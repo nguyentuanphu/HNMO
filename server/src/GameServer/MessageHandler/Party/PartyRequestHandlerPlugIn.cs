@@ -29,6 +29,11 @@ internal class PartyRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PartyInviteRequest.Length)
+        {
+            return;
+        }
+
         PartyInviteRequest message = packet;
         var toRequest = await player.GetObservingPlayerWithIdAsync(message.TargetPlayerId).ConfigureAwait(false);
         if (toRequest is null)

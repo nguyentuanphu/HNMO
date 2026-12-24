@@ -97,6 +97,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private Character? _selectedCharacter;
 
+    private GuildWarContext? _guildWarContext;
+
     private ICustomPlugInContainer<IViewPlugIn>? _viewPlugIns;
 
     private DateTime _lastRegenerate = DateTime.UtcNow;
@@ -447,9 +449,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public (DateTime AskedAt, ushort RequesterId) PendingAllianceRequestDetails { get; set; }
 
     /// <summary>
-    /// Gets or sets the guild war context.
+    /// Gets or sets the guild war context. A request which nobody answered in time is void, so it's not returned anymore
+    /// and neither of both guild masters is kept busy by it.
     /// </summary>
-    public GuildWarContext? GuildWarContext { get; set; }
+    public GuildWarContext? GuildWarContext
+    {
+        get => this._guildWarContext is { IsExpiredRequest: false } context ? context : null;
+        set => this._guildWarContext = value;
+    }
 
     /// <summary>
     /// Gets the skill list.
