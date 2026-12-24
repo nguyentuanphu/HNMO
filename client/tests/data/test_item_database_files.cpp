@@ -1544,13 +1544,13 @@ TEST_CASE("Every number with a model has an entry in the item files [data][items
         CHECK(false);
     }
 
-    // Sphere 4 and 5: the client draws them and code names them, but has no item there yet.
+    // Sphere 4 and 5: items as the first three, which the server knows and prices.
     for (const int number : {73, 74})
     {
         const auto entry = std::ranges::find_if(items.items, [number](const ItemDefinition& item)
                                                 { return item.group == 12 && item.number == number; });
         REQUIRE(entry != items.items.end());
-        CHECK(entry->entryWithoutName);
+        CHECK_FALSE(entry->entryWithoutName);
     }
 }
 
