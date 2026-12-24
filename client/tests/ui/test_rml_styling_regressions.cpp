@@ -583,16 +583,7 @@ std::string LoadTextMarkup(const std::string& text, const char* classes)
 
 ChannelList LoadChannelList(UI::Tests::RmlLayoutFixture& fixture, const char* theme, const ChannelListTexts& texts)
 {
-    std::string markup = UI::Tests::AssetMarkup(theme, "server_select");
-    if (std::string(theme) == "classic")
-    {
-        // Classic builds on legacy (its theme.ini's Base): the game gives it legacy's base.rcss.
-        const std::string root = std::filesystem::path(MU_RMLUI_DIR).generic_string();
-        const std::string shared = "href=\"" + root + "/base.rcss\"";
-        const size_t link = markup.find(shared);
-        REQUIRE(link != std::string::npos);
-        markup.replace(link, shared.size(), "href=\"" + root + "/themes/legacy/base.rcss\"");
-    }
+    const std::string markup = UI::Tests::AssetMarkup(theme, "server_select");
     ChannelList list;
     list.document = fixture.LoadMarkup(markup);
     REQUIRE(list.document);
@@ -1025,16 +1016,7 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
             CAPTURE(std::string(vc.label));
             fixture.Configure({vc.width, vc.height}, vc.uiScalePercent, vc.contentScale);
 
-            std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
-            if (isClassic || isS9)
-            {
-                const std::string shared = "href=\"" + root + "/base.rcss\"";
-                const size_t link = markup.find(shared);
-                REQUIRE(link != std::string::npos);
-                markup.replace(link, shared.size(),
-                               isClassic ? ("href=\"" + root + "/themes/legacy/base.rcss\"")
-                                         : ("href=\"" + root + "/themes/modern/base.rcss\""));
-            }
+            const std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
             Rml::ElementDocument* document = fixture.LoadMarkup(markup);
             REQUIRE(document != nullptr);
 
@@ -1246,11 +1228,7 @@ TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game
     CHECK(s9LoginRcss.find("text-narrative") == std::string::npos);
 
     // Load the s9 login dialog with its inherited modern base stylesheet and verify dp sprite box sizes.
-    std::string loginMarkup = UI::Tests::AssetMarkup("s9", "login");
-    const std::string shared = "href=\"" + root.generic_string() + "/base.rcss\"";
-    const size_t link = loginMarkup.find(shared);
-    REQUIRE(link != std::string::npos);
-    loginMarkup.replace(link, shared.size(), "href=\"" + root.generic_string() + "/themes/modern/base.rcss\"");
+    const std::string loginMarkup = UI::Tests::AssetMarkup("s9", "login");
     Rml::ElementDocument* loginDoc = fixture.LoadMarkup(loginMarkup);
     REQUIRE(loginDoc != nullptr);
     const auto panelBox = LaidOut(Required(*loginDoc, "#panel"), Rml::BoxArea::Border);

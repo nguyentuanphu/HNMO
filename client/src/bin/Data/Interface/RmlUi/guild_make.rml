@@ -30,7 +30,7 @@
 			<div id="btn_exit" data-event-click="guild_make_button(3)" data-attr-data-hint="exit_tooltip"></div>
 		</div>
 
-		<div data-if="page == 1">
+		<div id="gm_page_mark" data-if="page == 1">
 			<span class="sharp-text" id="name_label" data-style-font-size="text_px + 'px'">{{name_text}}</span>
 			<div id="name_back"></div>
 			<div class="gold-rect" id="mark_rect"><div class="gold-h"></div><div class="gold-h gold-h-end"></div><div class="gold-v"></div><div class="gold-v gold-v-end"></div></div>
@@ -63,7 +63,7 @@
 			<span class="sharp-text gm-hint gm-hint-2" data-style-font-size="text_px + 'px'">{{palette_hint_2}}</span>
 		</div>
 
-		<div data-if="page == 2">
+		<div id="gm_page_result" data-if="page == 2">
 			<div class="gold-rect" id="result_rect"><div class="gold-h"></div><div class="gold-h gold-h-end"></div><div class="gold-v"></div><div class="gold-v gold-v-end"></div></div>
 			<div id="result_mark"><div class="mark-cell" data-for="m : mark_cells" data-style-background-color="m"></div></div>
 			<span class="sharp-text gm-centred" id="result" data-style-font-size="result_px + 'px'">{{result_text}}</span>

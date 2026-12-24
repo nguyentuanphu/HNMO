@@ -29,7 +29,7 @@ float SceneWindowPixelRatio(int windowWidth, int windowHeight)
 
 void ApplyNativeTextSize(Rml::ElementDocument* document)
 {
-    if (!ThemeUsesNativeTextSize() || !document || !document->GetContext())
+    if (!document || !document->GetContext() || !ThemeUsesNativeTextSize(document))
         return;
 
     const Rml::Vector2i window = document->GetContext()->GetDimensions();

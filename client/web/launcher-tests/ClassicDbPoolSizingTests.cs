@@ -603,7 +603,7 @@ public sealed class ClassicDbPoolSizingTests
         {
             for (var attempt = 0; attempt < 200; attempt++)
             {
-                var candidate = 47000 + Random.Shared.Next(0, 12000);
+                var candidate = 21000 + Random.Shared.Next(0, 9000);
                 var bound = new List<TcpListener>();
                 try
                 {

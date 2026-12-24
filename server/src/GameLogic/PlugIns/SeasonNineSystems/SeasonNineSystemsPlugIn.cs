@@ -81,6 +81,7 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <returns>Plain-ASCII JSON payload.</returns>
     public static string BuildRealmClientStateJson(IGameContext gameContext)
     {
+        var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
             return System.Text.Json.JsonSerializer.Serialize(new
@@ -90,6 +91,7 @@ public sealed class SeasonNineSystemsPlugIn :
                 isClassic = false,
                 minimap = cfg.SeasonNineMinimapEnabled,
                 cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null,
+                payments,
                 muHelper = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>()?.Configuration?.Enabled ?? true,
                 masterLevel = gameContext.Configuration.MaximumMasterLevel > 0,
                 sdShield = true,
@@ -111,6 +113,7 @@ public sealed class SeasonNineSystemsPlugIn :
             isClassic,
             minimap = false,
             cashShop,
+            payments,
             muHelper,
             masterLevel,
             sdShield = !isClassic,

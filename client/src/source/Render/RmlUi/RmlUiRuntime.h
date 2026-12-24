@@ -34,6 +34,8 @@ struct RmlUiRuntimeHooks
     std::function<bool(const Rml::String& source, void*& texture, int& width, int& height)> resolveTexture;
     // Resolves file texture paths without coupling the renderer to the UI theme implementation.
     std::function<Rml::String(const Rml::String&)> resolveTextureFile;
+    // The encoded bytes of a picture held in memory, or null when `source` names none.
+    std::function<const std::string*(const Rml::String& source)> resolveTextureBytes;
     // Optional application resource provider; installed before Rml::Initialise().
     std::function<std::unique_ptr<Rml::FileInterface>()> createFileInterface;
 };

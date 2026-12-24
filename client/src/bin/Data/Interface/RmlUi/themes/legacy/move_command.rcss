@@ -108,6 +108,8 @@
 	transform: translateX(-50%);
 }
 .col-strife { left: 8.654%; }
+/* The heading is longer than the marks under it: further from the edge, up to the Map column. */
+#head .col-strife { left: 11%; --fit-w: 42px; }
 .col-map    { left: 28.846%; }
 .col-level  { left: 56.250%; }
 .col-zen    { left: 75.481%; }

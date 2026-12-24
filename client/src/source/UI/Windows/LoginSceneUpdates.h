@@ -14,9 +14,13 @@ void HideLoginWindow();
 // server was picked, after the login was sent, before the first server list.
 bool IsWaitingForServer();
 bool IsServerListShown();
+// The login screen's windows were built and are the current ones.
+bool IsLoginScreenUp();
 
 // `messageCode` is one of the scene's popup message ids (MESSAGE_* or RECEIVE_*_FAIL*).
+// `text` replaces the message's own words (MESSAGE_SERVER_LOST_RECONNECT).
 void ShowMessage(int messageCode);
+void ShowMessage(int messageCode, std::wstring_view text);
 void CloseMessage();
 // True while the popup shows this message.
 bool IsShowingMessage(int messageCode);

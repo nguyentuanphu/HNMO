@@ -53,41 +53,29 @@ bool CMsgBoxIGSBuyPackageItem::Create(float fPriority)
 
 void CMsgBoxIGSBuyPackageItem::Initialize(CShopPackage* pPackage)
 {
-    int iProductSeq;
-    int iValue = 0;
     wchar_t szText[MAX_TEXT_LENGTH] = { '\0', };
 
     m_iPackageSeq = pPackage->PackageProductSeq;
     m_iDisplaySeq = pPackage->ProductDisplaySeq;
     m_iCashType = pPackage->CashType;
 
-    m_bGiftEnabled = (pPackage->GiftFlag == 184);
+    m_bGiftEnabled = pPackage->IsGiftable();
 
-    wcsncpy(m_szPackageName, pPackage->PackageProductName, MAX_TEXT_LENGTH);
+    wcsncpy_s(m_szPackageName, CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str(), _TRUNCATE);
     ConvertGold(pPackage->Price, szText);
-    mu_swprintf(m_szPrice, L"%ls %ls", szText, pPackage->PricUnitName);
+    mu_swprintf(m_szPrice, L"%ls %ls", szText, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
 
     // Period
-    pPackage->SetProductSeqFirst();
-    pPackage->GetProductSeqNext(iProductSeq);
-
-    g_InGameShopSystem->GetProductInfoFromProductSeq(iProductSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, iValue, szText);
-
-    if (iValue > 0)
-    {
-        mu_swprintf(m_szPeriod, L"%d %ls", iValue, szText);
-    }
-    else
-    {
-        mu_swprintf(m_szPeriod, L"-");
-    }
+    wcsncpy_s(m_szPeriod, g_InGameShopSystem->GetPackagePeriodText(*pPackage).c_str(), _TRUNCATE);
 
     m_wItemCode = _wtoi(pPackage->InGamePackageID);
 
     ZeroMemory(m_szDescription, sizeof(wchar_t) * UIMAX_TEXT_LINE * MAX_TEXT_LENGTH);
 
     g_pRenderText->SetFont(g_hFont);
-    int nLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH, pPackage->Description, IGS_LISTBOX_WIDTH, false, '#');
+    int nLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH,
+                                      CInGameShopSystem::ScriptText(pPackage->Description).c_str(), IGS_LISTBOX_WIDTH,
+                                      false, '#');
 
     for (int i = 0; i < nLine; ++i)
     {
@@ -135,7 +123,7 @@ void CMsgBoxIGSBuyPackageItem::RenderItem()
     Rml::Vector2f offset;
     Rml::Vector2f size;
     if (itemBox != nullptr && UI::RmlBridge::DrawnBox(*itemBox, Rml::BoxArea::Border, offset, size))
-        RenderItem3D(offset.x, offset.y, size.x, size.y, m_wItemCode, 0, 0, 0, true);
+        RenderItem3DInMiddle(offset.x, offset.y, size.x, size.y, m_wItemCode);
 }
 
 void CMsgBoxIGSBuyPackageItem::SetAddCallbackFunc()
@@ -215,7 +203,7 @@ void CMsgBoxIGSBuyPackageItem::SyncRmlModel()
                                                   {StringUtils::WideToNarrow(I18N::Game::Cancel), true}});
 
     std::vector<Rml::String> debugLines;
-#ifdef FOR_WORK
+#ifdef _DEBUG // for developers: not in a player's client
     wchar_t szText[256] = { '\0', };
     if (m_wItemCode == 65535)
         mu_swprintf(szText, L"Package item information is not available.");
@@ -229,7 +217,7 @@ void CMsgBoxIGSBuyPackageItem::SyncRmlModel()
     debugLines.push_back("Price Seq : 0");
     mu_swprintf(szText, L"CashType : %d", m_iCashType);
     debugLines.push_back(StringUtils::WideToNarrow(szText));
-#endif // FOR_WORK
+#endif // _DEBUG
     SyncField(binder, &BuyPackageRmlModel::debugLines, "debug_lines", std::move(debugLines));
 
     UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), true);
