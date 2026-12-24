@@ -460,7 +460,7 @@ public class EscrowTests
             .Returns(ValueTask.CompletedTask);
         foreach (var (slot, name, level) in new[] { ((byte)12, "Bronze Helm", (byte)3), ((byte)30, "Short Bow", (byte)0) })
         {
-            var item = new BasicModel.Item { Id = Guid.NewGuid(), Level = level, Durability = 20, Definition = new BasicModel.ItemDefinition { Name = name, Width = 1, Height = 1, Durability = 20 } };
+            var item = new BasicModel.Item { Id = Guid.NewGuid(), Level = level, Durability = 20, Definition = new BasicModel.ItemDefinition { Name = name, Width = 1, Height = 1, Durability = 20, ItemSlot = new BasicModel.ItemSlotType() } };
             Assert.That(await player.Inventory!.AddItemAsync(slot, item).ConfigureAwait(false), Is.True);
         }
 
