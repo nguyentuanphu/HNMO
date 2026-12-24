@@ -788,3 +788,25 @@ TEST_CASE("the Arena points shop buys the item which was asked about, once [ui][
     unreadable(json.dump());
     window.SetCommandSenderForTesting(nullptr);
 }
+
+// The game itself showed this: a "change" event comes before the bound text is updated, so a handler which read the
+// model worked out the fee of the text before the last key. The event's own text counts.
+TEST_CASE("the money windows work with the text of the event, not the one before it [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEscrowWindow;
+    using mu::ui::hnmo::CHnmoMarketWindow;
+    CHnmoMarketWindow::Instance().TextChanged("price", "123");
+    CHECK(CHnmoMarketWindow::Instance().ModelForTesting().priceInput == "123");
+    CHnmoMarketWindow::Instance().TextChanged("price", "");
+    auto& escrow = CHnmoEscrowWindow::Instance();
+    const auto& model = escrow.ModelForTesting();
+    for (const auto& [field, text] : std::vector<std::pair<const char*, const Rml::String*>>{
+             {"search", &model.searchInput}, {"pin", &model.pinInput}, {"price", &model.priceInput}, {"zen", &model.zenInput},
+             {"jewel", &model.jewelInput}, {"buyer", &model.buyerInput}, {"hours", &model.hoursInput}})
+    {
+        const Rml::String before = *text;
+        escrow.TextChanged(field, "12");
+        CHECK(*text == "12");
+        escrow.TextChanged(field, before);
+    }
+}

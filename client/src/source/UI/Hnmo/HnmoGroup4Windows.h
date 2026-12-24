@@ -262,14 +262,14 @@ public:
     void ChooseItem(int slot);
     void NextSellCurrency();
     void List();
-    void TextChanged();
+    // The text as it is now in the field: the model gets it only after this event.
+    void TextChanged(const Rml::String& field, const Rml::String& text);
 
     void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
     void TypeForTesting(const Rml::String& search, const Rml::String& price)
     {
-        m_View.Binder().GetModel().searchInput = search;
-        m_View.Binder().GetModel().priceInput = price;
-        TextChanged();
+        TextChanged("search", search);
+        TextChanged("price", price);
     }
     const MarketRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
@@ -444,7 +444,8 @@ public:
     void ChooseItem(int slot);
     void NextJewel();
     void NextCurrency();
-    void TextChanged();
+    // The text as it is now in the field: the model gets it only after this event.
+    void TextChanged(const Rml::String& field, const Rml::String& text);
 
     void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
     void TypeForTesting(const Typed& typed);

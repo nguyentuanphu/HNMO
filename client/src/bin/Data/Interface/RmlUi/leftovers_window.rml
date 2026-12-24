@@ -7,14 +7,13 @@
 	<div class="hnmo-close" data-event-click="lo_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
 	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
-	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 	<div data-if="loading == false && is_off == false">
 		<div class="hnmo-tabs">
 			<div class="hnmo-tab" data-class-selected="is_combine" data-event-click="lo_combine_tab">{{combine_tab}}</div>
 			<div class="hnmo-tab" data-class-selected="is_combine == false" data-event-click="lo_exchange_tab">{{exchange_tab}}</div>
 		</div>
 		<div class="hnmo-line hnmo-muted hnmo-center" data-if="is_combine">{{cap_text}}</div>
-		<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-scroll hnmo-scroll-mid scroll-pane">
 			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
 			<div class="hnmo-row" data-for="r : rows">
 				<div class="hnmo-row-text">
@@ -26,6 +25,7 @@
 			</div>
 		</div>
 	</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 	<div class="hnmo-footer">
 		<div class="hnmo-btn" data-event-click="lo_refresh">{{refresh_label}}</div>
 		<div class="hnmo-btn" data-event-click="lo_close">{{close_label}}</div>

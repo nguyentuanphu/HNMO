@@ -547,8 +547,13 @@ void CHnmoMarketWindow::NextSellCurrency()
     ShowRows();
 }
 
-void CHnmoMarketWindow::TextChanged()
+void CHnmoMarketWindow::TextChanged(const Rml::String& field, const Rml::String& text)
 {
+    auto& model = m_View.Binder().GetModel();
+    if (field == "search")
+        model.searchInput = text;
+    else if (field == "price")
+        model.priceInput = text;
     ShowRows();
 }
 
@@ -681,7 +686,10 @@ void CHnmoMarketWindow::BindModel(Rml::DataModelConstructor& c, MarketRmlModel& 
     c.BindEventCallback("mk_sell", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Sell); });
     c.BindEventCallback("mk_mine", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Mine); });
     c.BindEventCallback("mk_filter", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { NextFilter(); });
-    c.BindEventCallback("mk_typed", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { TextChanged(); });
+    c.BindEventCallback("mk_typed", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args) {
+        if (!args.empty())
+            TextChanged(args[0].Get<Rml::String>(), event.GetParameter<Rml::String>("value", ""));
+    });
     c.BindEventCallback("mk_confirm", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Confirm(); });
     c.BindEventCallback("mk_back", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Back(); });
     c.BindEventCallback("mk_claim", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Claim(); });
@@ -1132,8 +1140,23 @@ void CHnmoEscrowWindow::NextCurrency()
     ShowRows();
 }
 
-void CHnmoEscrowWindow::TextChanged()
+void CHnmoEscrowWindow::TextChanged(const Rml::String& field, const Rml::String& text)
 {
+    auto& model = m_View.Binder().GetModel();
+    if (field == "search")
+        model.searchInput = text;
+    else if (field == "pin")
+        model.pinInput = text;
+    else if (field == "price")
+        model.priceInput = text;
+    else if (field == "zen")
+        model.zenInput = text;
+    else if (field == "jewel")
+        model.jewelInput = text;
+    else if (field == "buyer")
+        model.buyerInput = text;
+    else if (field == "hours")
+        model.hoursInput = text;
     ShowRows();
 }
 
@@ -1147,7 +1170,7 @@ void CHnmoEscrowWindow::TypeForTesting(const Typed& typed)
     model.buyerInput = typed.buyer;
     model.priceInput = typed.price;
     model.hoursInput = typed.hours;
-    TextChanged();
+    ShowRows();
 }
 
 void CHnmoEscrowWindow::BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& model)
@@ -1227,7 +1250,10 @@ void CHnmoEscrowWindow::BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& 
     c.BindEventCallback("es_open", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Open); });
     c.BindEventCallback("es_create_tab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Create); });
     c.BindEventCallback("es_history", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::History); });
-    c.BindEventCallback("es_typed", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { TextChanged(); });
+    c.BindEventCallback("es_typed", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& args) {
+        if (!args.empty())
+            TextChanged(args[0].Get<Rml::String>(), event.GetParameter<Rml::String>("value", ""));
+    });
     c.BindEventCallback("es_confirm", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Confirm(); });
     c.BindEventCallback("es_back", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Back(); });
     c.BindEventCallback("es_claim", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Claim(); });

@@ -6,9 +6,8 @@
 <body template="hnmo_window" data-model="jewel_bank_window" data-panel="390">
 	<div class="hnmo-close" data-event-click="jb_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
+	<div class="hnmo-scroll hnmo-scroll-mid scroll-pane" data-if="loading == false">
 		<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
-		<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 		<div class="hnmo-line hnmo-muted hnmo-center" data-if="fee_text != ''">{{fee_text}}</div>
 		<div data-if="has_rows">
 			<div class="hnmo-input-row">
@@ -40,6 +39,7 @@
 			</div>
 		</div>
 	</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 	<div class="hnmo-footer">
 		<div class="hnmo-btn hnmo-btn-primary" data-if="has_rows" data-class-disabled="ready == false || can_deposit_all == false" data-event-click="jb_deposit_all">{{deposit_all_label}}</div>
 		<div class="hnmo-btn" data-event-click="jb_refresh">{{refresh_label}}</div>
