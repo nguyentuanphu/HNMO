@@ -3250,13 +3250,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (!vipEnabled) return;
     vip.open();
   });
-  // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.
+  // Account & event mailbox (Alt+G): works even while in-world via F5 27 / F5 28 under persistence lock.
   const giftBox = new GiftBoxWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.giftBox = giftBox;
   connection.onPacket((bytes) => { giftBox.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'm' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); giftBox.toggle(); }
+    if (event.key.toLowerCase() === 'g' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); giftBox.toggle(); }
   });
   window.addEventListener('hnmo-giftbox-open', () => { giftBox.open(); });
   // HNMO's Jewel Bank & master skill clear (F7).

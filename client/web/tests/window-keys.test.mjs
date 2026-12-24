@@ -32,3 +32,20 @@ test('no key opens two windows', () => {
   }));
   assert.deepEqual(twice, []);
 });
+
+test('Alt+G opens the gift box, Alt+M does not, and Alt+G leaves the guild window alone', () => {
+  const all = shortcuts();
+  const opens = (key) => all.filter((entry) => entry.key === key && entry.alt === true);
+  const lines = source.split(/\r?\n/);
+  assert.equal(opens('g').length, 1);
+  assert.match(lines[opens('g')[0].line - 1], /giftBox\.toggle\(\)/);
+  assert.deepEqual(opens('m'), []);
+  const social = readFileSync(new URL('../src/game/social.ts', import.meta.url), 'utf8');
+  const guild = social.indexOf("key === 'g'");
+  assert.ok(guild > 0);
+  assert.ok(social.slice(social.lastIndexOf('addEventListener(\'keydown\'', guild), guild).includes('event.altKey || event.metaKey || event.repeat) return;'));
+});
+
+test('no text of the web game still names Alt+M for the gift box', () => {
+  assert.ok(!readFileSync(new URL('../src/giftBoxTexts.ts', import.meta.url), 'utf8').includes('Alt+M'));
+});
