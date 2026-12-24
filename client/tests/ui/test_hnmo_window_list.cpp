@@ -28,6 +28,12 @@ using mu::ui::hnmo::HnmoWindow;
 using mu::ui::hnmo::HnmoWindows;
 using mu::ui::hnmo::Offers;
 
+bool Settings(const std::string& json)
+{
+    const auto packet = UI::Tests::AnswerPacket(0x59, json);
+    return GameLogic::SeasonNine::ClientState().HandlePacket(packet.data(), static_cast<int32_t>(packet.size()));
+}
+
 std::set<std::string> Offered(RealmKey realm)
 {
     std::set<std::string> names;
@@ -106,7 +112,7 @@ TEST_CASE("the windows the server names as off are left out [ui][hnmo]")
     const auto answer = nlohmann::json::parse(UI::Tests::Answer("client-settings"));
     REQUIRE(answer["windowsOff"].is_array());
     REQUIRE_FALSE(answer["windowsOff"].empty());
-    state.HandleClientSettingsJson(answer.dump());
+    REQUIRE(Settings(answer.dump()));
     std::set<std::string> known;
     for (const HnmoWindow& window : HnmoWindows())
         known.insert(window.name);
@@ -119,7 +125,7 @@ TEST_CASE("the windows the server names as off are left out [ui][hnmo]")
     CHECK_FALSE(state.HnmoWindowOff("guide"));
 
     // An older server doesn't send the list.
-    state.HandleClientSettingsJson(R"({"season":"s6","isClassic":false})");
+    REQUIRE(Settings(R"({"season":"s6","isClassic":false})"));
     CHECK_FALSE(state.HnmoWindowOff("missions"));
     state.Reset();
 }
@@ -162,7 +168,7 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
         Rml::ElementList boxes;
         document->QuerySelectorAll(boxes, ".hnmo-box");
         REQUIRE(boxes.size() == 2);
-        const auto* panel = document->GetElementById("panel");
+        auto* panel = document->GetElementById("panel");
         const float panelLeft = panel->GetAbsoluteOffset(Rml::BoxArea::Border).x;
         for (auto* box : boxes)
         {

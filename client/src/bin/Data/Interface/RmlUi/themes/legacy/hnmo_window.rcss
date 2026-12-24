@@ -63,6 +63,14 @@
 	hnmo-field-m:  50px 0px  2px 23px;
 	hnmo-field-r:  98px 0px 10px 23px;
 }
+@spritesheet hnmo-area-tl-sheet { src: "../../../newui_item_table01(L).tga"; hnmo-area-tl: 0px 0px 14px 14px; }
+@spritesheet hnmo-area-tr-sheet { src: "../../../newui_item_table01(R).tga"; hnmo-area-tr: 0px 0px 14px 14px; }
+@spritesheet hnmo-area-bl-sheet { src: "../../../newui_item_table02(L).tga"; hnmo-area-bl: 0px 0px 14px 14px; }
+@spritesheet hnmo-area-br-sheet { src: "../../../newui_item_table02(R).tga"; hnmo-area-br: 0px 0px 14px 14px; }
+@spritesheet hnmo-area-t-sheet { src: "../../../newui_item_table03(Up).tga"; hnmo-area-t: 0px 0px 1px 14px; }
+@spritesheet hnmo-area-b-sheet { src: "../../../newui_item_table03(Dw).tga"; hnmo-area-b: 0px 0px 1px 14px; }
+@spritesheet hnmo-area-l-sheet { src: "../../../newui_item_table03(L).tga"; hnmo-area-l: 0px 0px 14px 1px; }
+@spritesheet hnmo-area-r-sheet { src: "../../../newui_item_table03(R).tga"; hnmo-area-r: 0px 0px 14px 1px; }
 @spritesheet hnmo-line-sheet
 {
 	src: "../../../newui_separate_Line.jpg";
@@ -218,8 +226,19 @@ div { display: block; }
 	decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
 }
 
-/* A text of several lines, on the same dark well as the letter window's. */
-.hnmo-input-area { display: block; box-sizing: border-box; width: 100%; height: 90dp; margin: 4dp 0; padding: 4dp; border-width: 0; background-color: rgba(0, 0, 0, 179); pointer-events: auto; }
+/* A text of several lines, in the frame the game draws around its lists. */
+.hnmo-input-area {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	height: 90dp;
+	margin: 4dp 0;
+	padding: 6dp;
+	border-width: 0;
+	background-color: transparent;
+	decorator: tiled-box(hnmo-area-tl, hnmo-area-t, hnmo-area-tr, hnmo-area-l, hnmo-area-r, hnmo-area-bl, hnmo-area-b, hnmo-area-br);
+	pointer-events: auto;
+}
 
 /* The VIP window: the pending order and the daily gift beside their buttons, and the offers, one of them chosen
    with the game's check box. */
