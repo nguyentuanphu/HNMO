@@ -691,6 +691,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The task.</returns>
     internal ValueTask LoseExperienceAsync(Func<bool, int, HeroState, double> getPercentage) => this._loaded?.Progress.LoseExperienceAsync(getPercentage) ?? default;
 
+    /// <summary>Gives the character another level.</summary>
+    /// <param name="level">The level, which must exist.</param>
+    /// <param name="isMaster">If set to <c>true</c>, it's the master level.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask SetLevelAsync(int level, bool isMaster) => this._loaded?.Progress.SetLevelAsync(level, isMaster) ?? default;
+
     /// <summary>Takes shares of the money.</summary>
     /// <param name="carriedPercentage">The percentage of the money which the character carries.</param>
     /// <param name="vaultPercentage">The percentage of the money in the vault.</param>

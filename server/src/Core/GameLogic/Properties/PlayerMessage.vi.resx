@@ -373,7 +373,7 @@
     <value>Chat guild của bạn được sao sang Discord. Thành viên đã liên kết Discord có thể đọc và viết ở đó.</value>
   </data>
   <data name="GuildDisconnectResult" xml:space="preserve">
-    <value>Đã ngắt kết nối {0} thành viên của guild {1}.</value>
+    <value>{0}: Đã ngắt kết nối {1}.</value>
   </data>
   <data name="GuildNotFound" xml:space="preserve">
     <value>Không có guild {0}.</value>
@@ -439,7 +439,7 @@
     <value>{0} không phải là giá trị hợp lệ.</value>
   </data>
   <data name="InvalidStatValueRange" xml:space="preserve">
-    <value>Giá trị phải từ {0} đến {1}.</value>
+    <value>{0} phải từ 0 đến {1}.</value>
   </data>
   <data name="InvasionMonsterDefeated" xml:space="preserve">
     <value>{0} đã đánh bại {2} ở {1}!</value>
@@ -562,7 +562,7 @@
     <value>Nightmare đã bị đánh bại. Đã thắng trận chiến Kanturu!</value>
   </data>
   <data name="KillAllMonstersFormat" xml:space="preserve">
-    <value>Hãy hạ hết quái vật! Còn {0} con.</value>
+    <value>Đã hạ {0} quái vật.</value>
   </data>
   <data name="LanguageChanged" xml:space="preserve">
     <value>Ngôn ngữ của bạn bây giờ là {0} ({1}).</value>
@@ -604,7 +604,7 @@
     <value>Điểm master chưa cộng của {0}: {1}</value>
   </data>
   <data name="MaximumAttributeValueReachedFormat" xml:space="preserve">
-    <value>{0} không thể cao hơn {1}.</value>
+    <value>{1} không thể cao hơn {0}.</value>
   </data>
   <data name="MaximumResetsReached" xml:space="preserve">
     <value>Bạn đã đạt số lần reset tối đa: {0}</value>
@@ -1012,7 +1012,7 @@
     <value>Số lần reset hiện là {0}.</value>
   </data>
   <data name="SetStatResult" xml:space="preserve">
-    <value>{0} của {1} hiện là {2}.</value>
+    <value>{0} của {2} bây giờ là {1}.</value>
   </data>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Point</value>

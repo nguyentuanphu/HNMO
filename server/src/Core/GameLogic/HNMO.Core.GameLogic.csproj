@@ -29,6 +29,7 @@
     <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\Pathfinding\HNMO.Core.Pathfinding.csproj" />
+    <ProjectReference Include="..\SourceGenerators\HNMO.Core.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

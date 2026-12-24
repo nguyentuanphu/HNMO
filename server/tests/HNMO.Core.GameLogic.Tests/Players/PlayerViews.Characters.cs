@@ -10,7 +10,7 @@ using HNMO.GameLogic.Views.Character;
 
 /// <summary>What the client is told about the characters of the account.</summary>
 internal sealed partial class PlayerViews : IShowCharacterListPlugIn, IShowCreatedCharacterPlugIn, IShowCharacterCreationFailedPlugIn,
-    IShowCharacterDeleteResponsePlugIn, ICharacterFocusedPlugIn, IStatIncreaseResultPlugIn
+    IShowCharacterDeleteResponsePlugIn, ICharacterFocusedPlugIn, IStatIncreaseResultPlugIn, IUpdateMasterStatsPlugIn
 {
     /// <inheritdoc />
     public ValueTask ShowCharacterListAsync() => this.Write($"list {string.Join(' ', this.Player.Account!.Characters.Select(x => x.Name))}");
@@ -29,4 +29,7 @@ internal sealed partial class PlayerViews : IShowCharacterListPlugIn, IShowCreat
 
     /// <inheritdoc />
     public ValueTask StatIncreaseResultAsync(AttributeDefinition statType, ushort addedPoints) => this.Write($"{statType.Designation} +{addedPoints}");
+
+    /// <inheritdoc />
+    public ValueTask SendMasterStatsAsync() => this.Write("master stats");
 }

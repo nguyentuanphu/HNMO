@@ -416,7 +416,7 @@
     <value>The chat of your guild is mirrored to Discord. Members who linked their Discord user can read and write it there.</value>
   </data>
   <data name="GuildDisconnectResult" xml:space="preserve">
-    <value>{0} members of the guild {1} have been disconnected.</value>
+    <value>{0}: {1} has been disconnected.</value>
     <comment>{0} = the chat command which was used, with its slash, {1} = name of the character</comment>
   </data>
   <data name="GuildNotFound" xml:space="preserve">
@@ -494,7 +494,7 @@
     <comment>{0} = name of the stat, as typed</comment>
   </data>
   <data name="InvalidStatValueRange" xml:space="preserve">
-    <value>The value must be between {0} and {1}.</value>
+    <value>{0} must be between 0 and {1}.</value>
     <comment>{0} = name of the stat, as typed, {1} = highest value</comment>
   </data>
   <data name="InvasionMonsterDefeated" xml:space="preserve">
@@ -623,7 +623,7 @@
     <value>Nightmare is defeated. The battle in Kanturu is won!</value>
   </data>
   <data name="KillAllMonstersFormat" xml:space="preserve">
-    <value>Kill all monsters! {0} are left.</value>
+    <value>{0} monsters have been killed.</value>
     <comment>{0} = count of killed monsters</comment>
   </data>
   <data name="LanguageChanged" xml:space="preserve">
@@ -674,7 +674,7 @@
     <comment>{0} = name of the character, {1} = free master points</comment>
   </data>
   <data name="MaximumAttributeValueReachedFormat" xml:space="preserve">
-    <value>{0} can't be higher than {1}.</value>
+    <value>{1} can't be higher than {0}.</value>
     <comment>{0} = highest value, {1} = name of the stat</comment>
   </data>
   <data name="MaximumResetsReached" xml:space="preserve">
@@ -1151,7 +1151,7 @@
     <comment>{0} = new count of resets</comment>
   </data>
   <data name="SetStatResult" xml:space="preserve">
-    <value>{0} of {1} is now {2}.</value>
+    <value>{0} of {2} is now {1}.</value>
     <comment>{0} = name of the stat, as typed, {1} = new value, {2} = name of the character</comment>
   </data>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">

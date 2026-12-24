@@ -48,6 +48,12 @@ public sealed class ExperienceAward
     /// <returns>The whole master experience. Above the highest master level it doesn't grow any more.</returns>
     public long GetMasterExperienceOfNextLevel(int masterLevel) => this._masterTable[Math.Clamp(masterLevel + 1, 0, this._masterTable.Length - 1)];
 
+    /// <summary>Gets the experience with which a level begins.</summary>
+    /// <param name="level">The level, which must exist.</param>
+    /// <param name="isMaster">If set to <c>true</c>, it's a master level.</param>
+    /// <returns>The whole experience.</returns>
+    public long GetExperienceOfLevel(int level, bool isMaster) => (isMaster ? this._masterTable : this._normalTable)[level];
+
     /// <summary>Adds experience of the kind which the character currently gains.</summary>
     /// <param name="state">The character.</param>
     /// <param name="experience">

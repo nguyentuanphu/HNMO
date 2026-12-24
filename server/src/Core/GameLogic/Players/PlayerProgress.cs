@@ -104,6 +104,27 @@ internal sealed class PlayerProgress
         },
         () => default);
 
+    /// <summary>Gives the character another level.</summary>
+    /// <param name="level">The level, which must exist.</param>
+    /// <param name="isMaster">If set to <c>true</c>, it's the master level.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: the experience begins at the new level, so that the next one comes as usual. There are no points for it.</remarks>
+    public ValueTask SetLevelAsync(int level, bool isMaster) => this._player.ChangeStoredDataAsync(
+        () =>
+        {
+            this._attributes[isMaster ? Stats.MasterLevel : Stats.Level] = level;
+            var experience = this._player.GameContext.Leveling.GetExperienceOfLevel(level, isMaster);
+            if (isMaster)
+            {
+                this._character.MasterExperience = experience;
+            }
+            else
+            {
+                this._character.Experience = experience;
+            }
+        },
+        () => this._player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(x => isMaster ? x.UpdateMasterLevelAsync() : x.UpdateLevelAsync()));
+
     /// <summary>Changes whether the character is a hero or an outlaw. Everybody sees a new state.</summary>
     /// <param name="change">Gets the new status.</param>
     public void ChangeStatus(Func<HeroStatus, HeroStatus> change)
