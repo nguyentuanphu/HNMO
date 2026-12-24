@@ -9,7 +9,8 @@
         "de": "Streitkolben",
         "es": "Maza",
         "pl": "Buława",
-        "pt": "Maça"
+        "pt": "Maça",
+        "vi": "Chùy"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -40,7 +41,8 @@
         "de": "Morgenstern",
         "es": "Estrella del Alba",
         "pl": "Morgenstern",
-        "pt": "Estrela da manhã"
+        "pt": "Estrela da manhã",
+        "vi": "Sao Mai"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -72,7 +74,8 @@
         "de": "Flegel",
         "es": "Mayal",
         "pl": "Cep bojowy",
-        "pt": "Mangual"
+        "pt": "Mangual",
+        "vi": "Chùy Xích"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -104,7 +107,8 @@
         "de": "Großartiger Hammer",
         "es": "Gran Martillo",
         "pl": "Wielki młot",
-        "pt": "Martelo grande"
+        "pt": "Martelo grande",
+        "vi": "Búa vĩ đại"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -136,7 +140,8 @@
         "de": "Kristallmorgenstern",
         "es": "Estrella del Alba de Cristal",
         "pl": "Kryształowy morgenstern",
-        "pt": "Estrela da manhã de cristal"
+        "pt": "Estrela da manhã de cristal",
+        "vi": "Sao Mai Pha Lê"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -170,7 +175,8 @@
         "de": "Kristallschwert",
         "es": "Espada de Cristal",
         "pl": "Kryształowy miecz",
-        "pt": "Espada de cristal"
+        "pt": "Espada de cristal",
+        "vi": "Kiếm Pha Lê"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -204,7 +210,8 @@
         "de": "Chaos-Drachenaxt",
         "es": "Hacha Dragón del Caos",
         "pl": "Topór Smoka Chaosu",
-        "pt": "Machado do dragão do caos"
+        "pt": "Machado do dragão do caos",
+        "vi": "Rìu Rồng Hỗn Nguyên"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -236,7 +243,8 @@
         "de": "Elementarstreitkolben",
         "es": "Maza Elemental",
         "pl": "Buława żywiołów",
-        "pt": "Maça elemental"
+        "pt": "Maça elemental",
+        "vi": "Chùy nguyên tố"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -265,7 +273,8 @@
         "de": "Kampfzepter",
         "es": "Cetro de Batalla",
         "pl": "Berło bojowe",
-        "pt": "Cetro de batalha"
+        "pt": "Cetro de batalha",
+        "vi": "Vương trượng chiến đấu"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -297,7 +306,8 @@
         "de": "Meisterzepter",
         "es": "Cetro Maestro",
         "pl": "Berło Mistrza",
-        "pt": "Cetro do mestre"
+        "pt": "Cetro do mestre",
+        "vi": "Vương Trượng Bậc Thầy"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -329,7 +339,8 @@
         "de": "Großartiges Zepter",
         "es": "Gran Cetro",
         "pl": "Wielkie berło",
-        "pt": "Grande cetro"
+        "pt": "Grande cetro",
+        "vi": "Vương Trượng Lớn"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -361,7 +372,8 @@
         "de": "Lordzepter",
         "es": "Cetro del Señor",
         "pl": "Berło Lorda",
-        "pt": "Cetro do Lorde"
+        "pt": "Cetro do Lorde",
+        "vi": "Vương Trượng Chúa Tể"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -393,7 +405,8 @@
         "de": "Großartiges Lordzepter",
         "es": "Gran Cetro del Señor",
         "pl": "Berło Wielkiego Lorda",
-        "pt": "Grande cetro do Lorde"
+        "pt": "Grande cetro do Lorde",
+        "vi": "Vương Trượng Đại Chúa Tể"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -425,7 +438,8 @@
         "de": "Göttliches Zepter des Erzengels",
         "es": "Cetro Divino de Arcángel",
         "pl": "Boskie Berło Archanioła",
-        "pt": "Cetro divino do arcanjo"
+        "pt": "Cetro divino do arcanjo",
+        "vi": "Vương Trượng Thần Tổng Thiên Sứ"
       },
       "tags": ["divineArchangelWeapon", "sceptre", "valuable"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -472,7 +486,8 @@
         "de": "Sonnenzepter",
         "es": "Cetro Soleil",
         "pl": "Berło Soleil",
-        "pt": "Cetro Soleil"
+        "pt": "Cetro Soleil",
+        "vi": "Vương trượng Soleil"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -505,7 +520,8 @@
         "de": "Strahlendes Zepter",
         "es": "Cetro Brillante",
         "pl": "Lśniące berło",
-        "pt": "Cetro brilhante"
+        "pt": "Cetro brilhante",
+        "vi": "Vương trượng tỏa sáng"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -536,7 +552,8 @@
         "de": "Froststreitkolben",
         "es": "Mazo Congelado",
         "pl": "Mroźna buława",
-        "pt": "Maça de gelo"
+        "pt": "Maça de gelo",
+        "vi": "Chùy băng giá"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -566,7 +583,8 @@
         "de": "Absolutes Zepter",
         "es": "Cetro Absoluto",
         "pl": "Absolutne berło",
-        "pt": "Cetro absoluto"
+        "pt": "Cetro absoluto",
+        "vi": "Vương trượng tuyệt đối"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -598,7 +616,8 @@
         "de": "Stürmerzepter",
         "es": "Cero Ariete",
         "pl": "Berło Uderzenia",
-        "pt": "Cetro golpeador"
+        "pt": "Cetro golpeador",
+        "vi": "Vương trượng Stryker"
       },
       "tags": ["sceptre"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],

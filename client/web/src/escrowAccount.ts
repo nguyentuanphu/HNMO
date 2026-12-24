@@ -1,6 +1,7 @@
 // Standalone mountable Account-Page Escrow Contracts section (ROADMAP 16.1 + 16.3).
 // Does not modify the core account HTML shell; callers mount via mountEscrowContractsSection(el, options).
 
+import { coinName } from './coinNames.js';
 import { currentLanguage, onLanguageChange } from './i18n.js';
 
 export interface EscrowAccountMountOptions {
@@ -217,7 +218,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
           : (c.sellerCharacter ? `${t('Seller', 'Người bán')}: ${c.sellerCharacter}` : t('Buyer', 'Người mua'));
         const modeTag = c.mode ? ` · ${c.mode}` : '';
         const frozenTag = c.frozenByAdmin ? ` · [${t('Frozen for check', 'Đang tạm khóa')}]` : '';
-        info.textContent = `${c.contractId} [${c.status}]${modeTag} — ${fmt(c.priceAmount)} ${c.priceCurrency} (${party}) · ${c.expiresAtSydney}${frozenTag}`;
+        info.textContent = `${c.contractId} [${c.status}]${modeTag} — ${fmt(c.priceAmount)} ${coinName(c.priceCurrency)} (${party}) · ${c.expiresAtSydney}${frozenTag}`;
         row.append(info);
         if (c.isSeller && c.status === 'Open' && !c.frozenByAdmin) {
           const cancelBtn = document.createElement('button');

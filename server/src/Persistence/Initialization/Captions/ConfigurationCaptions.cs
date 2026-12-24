@@ -101,6 +101,31 @@ public static class ConfigurationCaptions
     }
 
     /// <summary>
+    /// Takes over the current texts of the sources for the captions whose text in the given culture has changed there.
+    /// Captions which were edited since they were taken from their source are left alone.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="culture">The culture.</param>
+    /// <returns>The number of updated captions.</returns>
+    public static int UpdateUnchangedCaptions(GameConfiguration gameConfiguration, CultureInfo culture)
+    {
+        var updated = 0;
+        foreach (var caption in LocalizedCaption.FindAll(gameConfiguration).ToList())
+        {
+            // All texts are taken over together, so that the caption counts as unchanged for the next update as well.
+            if (caption.Value.IsUnchangedSinceSourceStamp
+                && caption.Value.GetFromSource() is { } source
+                && source.GetOwnTranslation(culture) != caption.Value.GetOwnTranslation(culture))
+            {
+                caption.SetValue(source);
+                updated++;
+            }
+        }
+
+        return updated;
+    }
+
+    /// <summary>
     /// Adds the <see cref="LocalizedString.SourceKey"/>s of a reference configuration (usually a freshly initialized one)
     /// to the matching captions of the configuration, which don't have a source key yet.
     /// Captions are matched by the identifier of their owner and the property. Some built-in objects don't have
