@@ -590,6 +590,96 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Castle Siege starts in {0} minute(s)..
+        /// </summary>
+        public static string CastleSiegeStartsInMinutes {
+            get {
+                return ResourceManager.GetString("CastleSiegeStartsInMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege guild registration is open..
+        /// </summary>
+        public static string CastleSiegeGuildRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeGuildRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege mark registration is open..
+        /// </summary>
+        public static string CastleSiegeMarkRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeMarkRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege preparations are in progress..
+        /// </summary>
+        public static string CastleSiegePreparations {
+            get {
+                return ResourceManager.GetString("CastleSiegePreparations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege is in progress..
+        /// </summary>
+        public static string CastleSiegeInProgress {
+            get {
+                return ResourceManager.GetString("CastleSiegeInProgress", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have no quests for you..
+        /// </summary>
+        public static string NpcHasNoQuests {
+            get {
+                return ResourceManager.GetString("NpcHasNoQuests", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. Come back with more power..
+        /// </summary>
+        public static string NpcQuestsNeedHigherLevel {
+            get {
+                return ResourceManager.GetString("NpcQuestsNeedHigherLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. You solved all my quests already..
+        /// </summary>
+        public static string NpcQuestsAllDone {
+            get {
+                return ResourceManager.GetString("NpcQuestsAllDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your level should be at least level {0}.
+        /// </summary>
+        public static string NpcGuildMinimumLevel {
+            get {
+                return ResourceManager.GetString("NpcGuildMinimumLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You already belong to a guild.
+        /// </summary>
+        public static string NpcAlreadyInGuild {
+            get {
+                return ResourceManager.GetString("NpcAlreadyInGuild", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The Castle Siege battle takes place on game server {0}..
         /// </summary>
         public static string CastleSiegeRunsOnOtherServer {

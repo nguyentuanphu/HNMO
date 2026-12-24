@@ -1145,4 +1145,34 @@ Mở rộng hành trang: {18}</value>
   <data name="ItemRegistrationNotAvailable" xml:space="preserve">
     <value>NPC này hiện chưa nhận đăng ký vật phẩm.</value>
   </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>Công Thành bắt đầu sau {0} phút.</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>Đã mở đăng ký bang hội cho Công Thành.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>Đã mở nộp dấu ấn cho Công Thành.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Công Thành đang được chuẩn bị.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>Công Thành đang diễn ra.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>Ta không có nhiệm vụ nào cho ngươi.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>Ta chưa có việc gì cho ngươi. Hãy quay lại khi mạnh hơn.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>Ta không còn việc gì cho ngươi. Ngươi đã làm xong mọi nhiệm vụ của ta.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Cấp độ của ngươi phải từ {0} trở lên</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>Ngươi đã ở trong một bang hội rồi</value>
+  </data>
 </root>
