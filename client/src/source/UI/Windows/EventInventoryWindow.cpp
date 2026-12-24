@@ -196,6 +196,7 @@ void CEventInventoryWindow::BindRmlModel(Rml::DataModelConstructor& c, EventInve
     slotRow.RegisterMember("selected", &RummySlotUiRow::selected);
     slotRow.RegisterMember("occupied", &RummySlotUiRow::occupied);
     slotRow.RegisterMember("label", &RummySlotUiRow::label);
+    slotRow.RegisterMember("art", &RummySlotUiRow::art);
     c.RegisterArray<std::vector<RummySlotUiRow>>();
     c.Bind("slots", &model.slots);
 
@@ -292,7 +293,10 @@ void CEventInventoryWindow::SyncRmlModel()
         const bool occupied = m_HasState && m_State.active && handIdx < m_State.hand.size();
         const bool selected = occupied && std::find(m_SelectedSlots.begin(), m_SelectedSlots.end(), i) != m_SelectedSlots.end();
         Rml::String label = occupied ? FormatCardLabel(m_State.hand[handIdx]) : Rml::String("#" + std::to_string(i));
-        rows.push_back({i, selected, occupied, std::move(label)});
+        // The card's picture in themes that have one: "card-<number> card-<R|B|Y>".
+        Rml::String art = occupied ? "card-" + std::to_string(m_State.hand[handIdx].number) + " card-" + label.substr(0, 1)
+                                   : Rml::String{};
+        rows.push_back({i, selected, occupied, std::move(label), std::move(art)});
     }
     SyncField(binder, &EventInventoryRmlModel::slots, "slots", std::move(rows));
 }

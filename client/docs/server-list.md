@@ -1,6 +1,6 @@
 # Server List
 
-The server groups on the login screen (Valhalla, Helheim, ...), their channels,
+The server groups on the login screen (World 1, World 2, ...), their channels,
 the VIP types of the channels (Gold, Silver, ...), the texts that name a
 channel and the colors of the channel buttons come from
 `Data/Local/ServerList.json`. It replaced the encrypted
@@ -30,10 +30,10 @@ admin panel; to put a server into a second group, give it an ID from 20 to 39.
 
   | PvP | VIP type | Server list button          | Login window                  |
   |-----|----------|-----------------------------|-------------------------------|
-  | on  | none     | `Valhalla-9 (PvP)`          | `[Valhalla-9 (PvP)]`          |
-  | off | none     | `Valhalla-6 (Non-PvP)`      | `[Valhalla-6 (Non-PvP)]`      |
-  | on  | Gold     | `Valhalla-5 (Gold PvP)`     | `[Valhalla-5 (Gold PvP)]`     |
-  | off | Gold     | `Valhalla-1 (Gold Non-PvP)` | `[Valhalla-1 (Gold Non-PvP)]` |
+  | on  | none     | `World 1-9 (PvP)`           | `[World 1-9 (PvP)]`           |
+  | off | none     | `World 1-6 (Non-PvP)`       | `[World 1-6 (Non-PvP)]`       |
+  | on  | Gold     | `World 1-5 (Gold PvP)`      | `[World 1-5 (Gold PvP)]`      |
+  | off | Gold     | `World 1-1 (Gold Non-PvP)`  | `[World 1-1 (Gold Non-PvP)]`  |
 
 - **Load:** the connect server sends each server's load in percent. A *full*
   server (100 to 127) shows the list's full text, `(Full)` with the bundled
@@ -72,12 +72,12 @@ server.
 
 ## Where a channel's name appears
 
-| Place                     | Template        | Example (Valhalla-1, Gold, PvP off)                  |
+| Place                     | Template        | Example (World 1-1, Gold, PvP off)                  |
 |---------------------------|-----------------|------------------------------------------------------|
-| Server list button        | `button`        | `Valhalla-1 (Gold Non-PvP)`                          |
-| Login window title        | `login`         | `[Valhalla-1 (Gold Non-PvP)]`                        |
-| Character info title      | `characterInfo` | `[Valhalla-1 (Gold Non-PvP)]`, fading with the class name |
-| Screenshot message (chat) | `screenshot`    | `Screen(10_31-14_02)-0001.jpg: Screenshot Saved [Valhalla / MaxiDK]` |
+| Server list button        | `button`        | `World 1-1 (Gold Non-PvP)`                          |
+| Login window title        | `login`         | `[World 1-1 (Gold Non-PvP)]`                        |
+| Character info title      | `characterInfo` | `[World 1-1 (Gold Non-PvP)]`, fading with the class name |
+| Screenshot message (chat) | `screenshot`    | `Screen(10_31-14_02)-0001.jpg: Screenshot Saved [World 1 / MaxiDK]` |
 
 The login window and the character info window name the channel picked on the
 server list. The character info window is narrow (190 pixels in the legacy
@@ -106,6 +106,27 @@ is down while the list still shows it, does the message "You are disconnected
 from the server." appear, with **Reconnect** (back to the server list, which
 shows the servers that are up) and **Exit**. The original client showed this
 message with an OK button that closed the game.
+
+## When the connection is lost while playing
+
+The client goes back to the same character by itself: it waits for the server,
+signs in again and enters the world. It keeps trying while the server still has
+the old session, is full or is busy. When the connection is lost again on the
+way, or within 30 seconds of play, it waits 5 seconds and goes on with the tries
+it has left. **Cancel** ends it on the login screen at any time.
+
+It ends there by itself, and the login screen says why:
+
+| What happened | Message |
+| --- | --- |
+| The server stays away, or 12 sign-ins led nowhere | You are disconnected from the server. |
+| The server disconnects the player on purpose | You were disconnected by the host. |
+| The realm changed meanwhile | You are disconnected from the server. Please sign in again. |
+| The server needs a newer client | New version of game is required |
+| A wrong password, a blocked account | That reason; a block that ends by itself asks to try again later |
+
+When the character is blocked or gone, the player is left on the character list
+to pick another one.
 
 ## The file
 
@@ -141,7 +162,7 @@ message with an OK button that closed the game.
   "groups": [
     {
       "id": 0,
-      "name": "Valhalla",
+      "name": "World 1",
       "channels": {
         "1": {"vip": "gold", "pvp": false},
         "5": {"vip": "gold"},
@@ -151,7 +172,7 @@ message with an OK button that closed the game.
     },
     {
       "id": 1,
-      "name": "Helheim",
+      "name": "World 2",
       "description": "PvP everywhere"
     },
     {
@@ -226,7 +247,7 @@ Empty parts take their spaces with them:
   `({vip} {pvp})` becomes `(PvP)` without a VIP type, not `( PvP)`.
 - Brackets, `()` or `[]`, that are left empty are removed together with one
   space next to them: with the `pvp` text set to nothing,
-  `[{name}-{channel} ({vip} {pvp})]` becomes `[Valhalla-9]` on a channel with PvP
+  `[{name}-{channel} ({vip} {pvp})]` becomes `[World 1-9]` on a channel with PvP
   on and no VIP type.
 - Other text stays as written, commas too: `{vip}, {pvp}` becomes `, PvP`
   without a VIP type.

@@ -32,6 +32,7 @@ struct WorldBossesRmlModel
     bool loading = true;
     bool isEmpty = true;
     bool hasOwed = false;
+    Rml::String title;
     Rml::String loadingLabel;
     Rml::String emptyLabel;
     Rml::String owedHead;
@@ -84,6 +85,7 @@ struct TopRacesRmlModel
     bool hasUpcoming = false;
     bool hasHistory = false;
     bool hasOwed = false;
+    Rml::String title;
     Rml::String loadingLabel;
     Rml::String emptyLabel;
     Rml::String upcomingHead;

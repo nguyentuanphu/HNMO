@@ -14,7 +14,11 @@
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/Inventory/ItemCameraTarget.h"
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "GameShop/BalanceRefresh.h"
+#include "GameShop/GiftMode.h"
+#include "GameShop/HostBannerRequest.h"
 #include "GameShop/StorageItemSelection.h"
+#include "UI/RmlBridge/RmlMemoryImage.h"
 
 #include <RmlUi/Core/Types.h>
 
@@ -87,8 +91,9 @@ public:
     void StorageNextPage();
     void UpdateStorageItemList();
 
-    void InitBanner(wchar_t* pszFileName, wchar_t* pszBannerURL);
-    void ReleaseBanner();
+    void OnPointInfoReceived();
+    // The player picked the price of the package to give.
+    void EndGiftMode();
 
 private:
     void Init();
@@ -100,6 +105,16 @@ private:
     void BuyPackage(int index);
     void UseStorageItem();
     void Close();
+    void OpenTopUpPage();
+    void ToggleGiftMode();
+    void OpenPriceOptions(CShopPackage& package, bool giftOnly);
+    void OpenGiftWindow(CShopPackage& package);
+    void RefreshBalance();
+    void OpenBannerLink();
+    // The host's banner: asked for as the shop opens, taken over once its website has answered.
+    void RequestHostBanner();
+    void PollHostBanner();
+    void ShowHostBanner();
     // A previewed shop ($preview igs) sends nothing.
     bool SendsRequests() const;
 
@@ -110,10 +125,9 @@ private:
     int m_SelectedCategory = 0;
     int m_StorageBox = IGS_SAFEKEEPING_LISTBOX;
 
-    // The banner as the document loads it (relative to it), and where a click on it goes.
-    std::string m_BannerSource;
-    bool m_bBannerLink;
-    wchar_t m_szBannerURL[INTERNET_MAX_URL_LENGTH];
+    GameShop::HostBanner m_HostBanner;
+    GameShop::HostBannerRequest m_HostBannerRequest;
+    UI::RmlBridge::MemoryImage m_HostBannerImage;
 
     int m_iStorageTotalItemCnt;
     int m_iStorageCurrentPageItemCnt;
@@ -127,6 +141,8 @@ private:
     GameShop::StorageItemSelection m_StorageItems;
 
     std::vector<std::function<void()>> m_PendingActions;
+    GameShop::BalanceRefresh m_BalanceRefresh;
+    GameShop::GiftMode m_GiftMode;
 
     // The page's packages, live 3D, into #igs_items under the 2-degree camera the shop always drew
     // them with.
@@ -182,7 +198,10 @@ private:
         Rml::String storagePage, storageTotalPages;
         Rml::String buyLabel, useLabel, itemNameLabel, durationLabel;
         Rml::String giftHint, chargeHint, refreshHint, closeHint;
-        Rml::String bannerSrc;
+        bool giftMode = false;
+        bool chargeShown = false;
+        bool refreshLocked = false;
+        Rml::String bannerSrc, bannerRect;
         bool bannerLinked = false;
         Rml::String scriptVersion, bannerVersion;
     };

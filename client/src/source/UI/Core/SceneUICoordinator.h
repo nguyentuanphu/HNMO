@@ -52,6 +52,10 @@ public:
     void Update(double dDeltaTick);
     void Render();
 
+    bool IsLoginScene() const
+    {
+        return m_nScene == UIM_SCENE_LOGIN;
+    }
     bool IsCursorOnUI()
     {
         return m_bCursorOnUI;

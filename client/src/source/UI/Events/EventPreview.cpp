@@ -353,15 +353,13 @@ void SeedHudStatus()
     matchEvent::StartMatchCountDown(TYPE_MATCH_CASTLE_ENTER_CLOSE);
 }
 
-// The script and banner versions shipped under Data/InGameShopScript and Data/InGameShopBanner; the
-// loader deletes a version whose files fail to load, so these must be ones that are there.
+// The script and banner versions shipped under Data/InGameShopScript and Data/InGameShopBanner.
 void SeedCashShop()
 {
     g_InGameShopSystem->SetScriptVersion(512, 2012, 84);
     g_InGameShopSystem->ScriptDownload();
     g_InGameShopSystem->SetBannerVersion(583, 2011, 1);
-    if (g_InGameShopSystem->BannerDownload())
-        g_pInGameShop->InitBanner(g_InGameShopSystem->GetBannerFileName(), g_InGameShopSystem->GetBannerURL());
+    g_InGameShopSystem->BannerDownload();
     g_pInGameShop->OpeningProcess();
 
     // Two pages of storage: W Coin, items and a gift, the rows the server's list would send.

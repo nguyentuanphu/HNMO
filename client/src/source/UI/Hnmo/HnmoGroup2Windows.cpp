@@ -54,6 +54,10 @@ void CHnmoOnboardingWindow::BindModel(Rml::DataModelConstructor& c, OnboardingRm
     stepStruct.RegisterMember("current", &OnboardingStepItem::current);
     c.RegisterArray<std::vector<OnboardingStepItem>>();
 
+    c.Bind("positioned", &model.positioned);
+    c.Bind("root_x", &model.rootX);
+    c.Bind("root_y", &model.rootY);
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("running", &model.running);
     c.Bind("has_owed", &model.hasOwed);
@@ -96,13 +100,14 @@ void CHnmoOnboardingWindow::BindModel(Rml::DataModelConstructor& c, OnboardingRm
 void CHnmoOnboardingWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &OnboardingRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &OnboardingRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phan thuong cho nhan"));
-    SyncField(b, &OnboardingRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &OnboardingRmlModel::stepsHead, "steps_head", Tx("All steps", "Tat ca buoc"));
-    SyncField(b, &OnboardingRmlModel::skipStepLabel, "skip_step_label", Tx("Skip step", "Bo qua buoc"));
-    SyncField(b, &OnboardingRmlModel::skipLabel, "skip_label", Tx("Skip guide", "Bo qua huong dan"));
-    SyncField(b, &OnboardingRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &OnboardingRmlModel::title, "title", Tx("New-player guide", "Hướng dẫn tân thủ"));
+    SyncField(b, &OnboardingRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &OnboardingRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
+    SyncField(b, &OnboardingRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &OnboardingRmlModel::stepsHead, "steps_head", Tx("All steps", "Tất cả các bước"));
+    SyncField(b, &OnboardingRmlModel::skipStepLabel, "skip_step_label", Tx("Skip step", "Bỏ qua bước"));
+    SyncField(b, &OnboardingRmlModel::skipLabel, "skip_label", Tx("Skip guide", "Bỏ qua hướng dẫn"));
+    SyncField(b, &OnboardingRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoOnboardingWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -159,7 +164,7 @@ bool CHnmoOnboardingWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     SyncField(b, &OnboardingRmlModel::progressWidth, "width", Rml::String(pctBuf));
     SyncField(b, &OnboardingRmlModel::rewardText, "reward_text", JsonStr(j, "reward"));
     SyncField(b, &OnboardingRmlModel::statusText, "status_text",
-              active ? Rml::String{} : Tx("Guide complete.", "Da hoan thanh huong dan."));
+              active ? Rml::String{} : Tx("Guide complete.", "Đã hoàn thành hướng dẫn."));
     SyncField(b, &OnboardingRmlModel::canSkipStep, "can_skip_step", JsonBool(j, "canSkipStep", false));
     SyncField(b, &OnboardingRmlModel::hasOwed, "has_owed", !owed.empty());
     SyncField(b, &OnboardingRmlModel::hasSteps, "has_steps", !steps.empty());
@@ -220,6 +225,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     dayStruct.RegisterMember("big", &MissionDayItem::big);
     c.RegisterArray<std::vector<MissionDayItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("streak_claimable", &model.streakClaimable);
@@ -249,6 +255,8 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     c.Bind("invite_text", &model.inviteText);
     c.Bind("invite_code", &model.inviteCode);
     c.Bind("invite_button", &model.inviteButton);
+    c.Bind("invite_input", &model.inviteInput);
+    c.Bind("invite_placeholder", &model.invitePlaceholder);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
     c.Bind("days", &model.days);
@@ -278,18 +286,19 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
 void CHnmoMissionsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MissionsRmlModel::dailyLabel, "daily_label", Tx("Daily", "Hang ngay"));
-    SyncField(b, &MissionsRmlModel::weeklyLabel, "weekly_label", Tx("Weekly", "Hang tuan"));
-    SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", Tx("Coins", "Xu thuong"));
-    SyncField(b, &MissionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &MissionsRmlModel::emptyLabel, "empty_label", Tx("No missions available.", "Chua co nhiem vu."));
-    SyncField(b, &MissionsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &MissionsRmlModel::streakHead, "streak_head", Tx("Daily Streak", "Chuoi ngay"));
-    SyncField(b, &MissionsRmlModel::calendarHead, "calendar_head", Tx("Login Calendar", "Lich dang nhap"));
-    SyncField(b, &MissionsRmlModel::earnedHead, "earned_head", Tx("Earned Coins", "Xu da nhan"));
-    SyncField(b, &MissionsRmlModel::inviteHead, "invite_head", Tx("Invite Friends", "Moi ban"));
-    SyncField(b, &MissionsRmlModel::inviteButton, "invite_button", Tx("Copy Code", "Sao chep ma"));
-    SyncField(b, &MissionsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &MissionsRmlModel::title, "title", Tx("Missions", "Nhiệm vụ"));
+    SyncField(b, &MissionsRmlModel::dailyLabel, "daily_label", Tx("Daily", "Hằng ngày"));
+    SyncField(b, &MissionsRmlModel::weeklyLabel, "weekly_label", Tx("Weekly", "Hằng tuần"));
+    SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", Tx("Coins", "Xu thưởng"));
+    SyncField(b, &MissionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &MissionsRmlModel::emptyLabel, "empty_label", Tx("No missions available.", "Chưa có nhiệm vụ."));
+    SyncField(b, &MissionsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MissionsRmlModel::streakHead, "streak_head", Tx("Daily Streak", "Chuỗi ngày"));
+    SyncField(b, &MissionsRmlModel::calendarHead, "calendar_head", Tx("Login Calendar", "Lịch đăng nhập"));
+    SyncField(b, &MissionsRmlModel::earnedHead, "earned_head", Tx("Earned Coins", "Xu đã nhận"));
+    SyncField(b, &MissionsRmlModel::inviteHead, "invite_head", Tx("Invite Friends", "Mời bạn"));
+    SyncField(b, &MissionsRmlModel::inviteButton, "invite_button", Tx("Copy Code", "Sao chép mã"));
+    SyncField(b, &MissionsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoMissionsWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -323,7 +332,7 @@ bool CHnmoMissionsWindow::HandlePacket(const std::uint8_t* data, std::size_t siz
             row.done = JsonBool(m, "done", false);
             row.claimable = JsonBool(m, "claimable", false);
             row.claimed = JsonBool(m, "claimed", false);
-            row.state = row.claimed ? Tx("Claimed", "Da nhan") : (row.done ? Tx("Ready", "San sang") : Tx("In progress", "Dang lam"));
+            row.state = row.claimed ? Tx("Claimed", "Đã nhận") : (row.done ? Tx("Ready", "Sẵn sàng") : Tx("In progress", "Đang làm"));
             rows.push_back(std::move(row));
         }
     }
@@ -392,21 +401,21 @@ void CHnmoGuideWindow::BindModel(Rml::DataModelConstructor& c, GuideRmlModel& mo
 void CHnmoGuideWindow::SyncContent()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GuideRmlModel::title, "title", Tx("HNMO Player Guide", "Huong dan nguoi choi HNMO"));
-    SyncField(b, &GuideRmlModel::onboardingLabel, "onboarding_label", Tx("New-player guide", "Huong dan tan thu"));
-    SyncField(b, &GuideRmlModel::missionsLabel, "missions_label", Tx("Missions", "Nhiem vu"));
-    SyncField(b, &GuideRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &GuideRmlModel::title, "title", Tx("Player Guide", "Hướng dẫn người chơi"));
+    SyncField(b, &GuideRmlModel::onboardingLabel, "onboarding_label", Tx("New-player guide", "Hướng dẫn tân thủ"));
+    SyncField(b, &GuideRmlModel::missionsLabel, "missions_label", Tx("Missions", "Nhiệm vụ"));
+    SyncField(b, &GuideRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 
     std::vector<GuideSectionItem> sections{
-        {Tx("Controls", "Dieu khien"),
+        {Tx("Controls", "Điều khiển"),
          Tx("M: World Map | I/V: Inventory | C: Character | Z: Auto Play | Alt+U: VIP | F1: Guide",
-            "M: Ban do | I/V: Tui do | C: Nhan vat | Z: Tu dong danh | Alt+U: VIP | F1: Huong dan")},
-        {Tx("Getting Started", "Bat dau choi"),
+            "M: Bản đồ | I/V: Túi đồ | C: Nhân vật | Z: Tự động đánh | Alt+U: VIP | F1: Hướng dẫn")},
+        {Tx("Getting Started", "Bắt đầu chơi"),
          Tx("Equip your starter weapon, talk to Elf Soldier for quests, and follow the New-player guide.",
-            "Trang bi vu khi khoi dau, noi chuyen voi Elf Soldier de nhan nhiem vu va theo huong dan tan thu.")},
-        {Tx("Events & Bosses", "Su kien & Boss"),
+            "Trang bị vũ khí khởi đầu, nói chuyện với Elf Soldier để nhận nhiệm vụ và theo hướng dẫn tân thủ.")},
+        {Tx("Events & Bosses", "Sự kiện & Boss"),
          Tx("Check the Timetable and World Boss windows for live Blood Castle, Chaos Castle, and boss timers.",
-            "Xem lich su kien va Boss the gioi de theo doi Huyet Lau, Hon Nguyen Lau va thoi gian boss.")},
+            "Xem lịch sự kiện và Boss thế giới để theo dõi Huyết Lâu, Hỗn Nguyên Lâu và thời gian boss.")},
     };
     SyncField(b, &GuideRmlModel::sections, "sections", std::move(sections));
 }
