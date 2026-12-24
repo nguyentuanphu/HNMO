@@ -464,13 +464,23 @@ public sealed class BridgeAuditFixesTests
             var (ok, _, error, _, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!File.Exists(logFile) && DateTime.UtcNow < deadline)
+            // The file is there before the program has finished writing it, so it is read until its last line is complete.
+            var observed = string.Empty;
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (!(observed.Contains("ENV=") && observed.EndsWith('\n')) && DateTime.UtcNow < deadline)
             {
+                try
+                {
+                    observed = File.Exists(logFile) ? File.ReadAllText(logFile) : string.Empty;
+                }
+                catch (IOException)
+                {
+                    // The program still writes it.
+                }
+
                 await Task.Delay(25);
             }
 
-            var observed = File.ReadAllText(logFile);
             Assert.That(observed, Does.Not.Contain("--token"));
             Assert.That(observed, Does.Not.Contain("ARGS=" + string.Join(" ", "tunnel", "--no-autoupdate", "run", "--token")));
             Assert.That(observed, Does.Contain("ENV=" + namedTunnelArg));

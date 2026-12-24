@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Launcher.Tests;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
@@ -701,9 +702,7 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-        var connectBase = FindFreePortPairBase(300, 3);
-        var adminBase = FindFreePortPairBase(3, 1);
-        var dbPort = FindFreePortPairBase(0, 5);
+        var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         HostSettingsStore.Save(settingsPath, new HostSettings
         {
@@ -753,9 +752,7 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-        var connectBase = FindFreePortPairBase(300, 3);
-        var adminBase = FindFreePortPairBase(3, 1);
-        var dbPort = FindFreePortPairBase(0, 5);
+        var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         // Disk settings keep Classic disabled, matching the mid-sync failure state where live settings
         // must not block rolling back the realm that was already stopped.
@@ -1252,34 +1249,6 @@ public class I304AdmissionAndSyncTests
         finally
         {
             await launcher.StopAsync(CancellationToken.None);
-        }
-    }
-
-    private static int FindFreePortPairBase(int offset, int minBaseOffset)
-    {
-        for (var attempt = 0; attempt < 50; attempt++)
-        {
-            var candidate = 31000 + (Random.Shared.Next(0, 1000) * 10) + minBaseOffset;
-            if (IsPortFree(candidate) && IsPortFree(candidate + offset))
-            {
-                return candidate;
-            }
-        }
-
-        throw new InvalidOperationException("Could not find a free ephemeral port pair for FakeRealmHost.");
-    }
-
-    private static bool IsPortFree(int port)
-    {
-        try
-        {
-            using var listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
-            return true;
-        }
-        catch (SocketException)
-        {
-            return false;
         }
     }
 

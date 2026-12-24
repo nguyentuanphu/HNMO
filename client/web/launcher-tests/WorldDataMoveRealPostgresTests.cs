@@ -30,8 +30,13 @@ public sealed class WorldDataMoveRealPostgresTests
         using System.Threading;
         class Program {
             static void Event(string line) {
+                // Alone in the file: on Linux two programs may append at the same time, and then one line replaces the other.
+                var bytes = Encoding.UTF8.GetBytes(line + "\n");
                 for (int i = 0; i < 200; i++) {
-                    try { File.AppendAllText("events.log", line + "\n"); return; } catch (IOException) { Thread.Sleep(5); }
+                    try {
+                        using (var file = new FileStream("events.log", FileMode.Append, FileAccess.Write, FileShare.None)) file.Write(bytes, 0, bytes.Length);
+                        return;
+                    } catch (IOException) { Thread.Sleep(5); }
                 }
             }
             static int Main(string[] args) {
