@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 /// A client which doesn't answer is asked once, after half of the idle time of its connection. If it sends nothing at all until the
 /// whole time is over, the connection closes, everything which waits for the client ends, and the player leaves the game.
 /// Unconfirmed: any packet counts as an answer, as the connection does it. <see cref="Player.LastSignOfLife"/> only changes with the
-/// two reports of the client, and the specification names nothing which reads it, so it closes nothing.
+/// two reports of the client; it belongs to the plug-in for lost connections.
 /// </remarks>
 public sealed class PlayerConnection : IAsyncDisposable
 {

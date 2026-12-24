@@ -1,0 +1,19 @@
+// <copyright file="ServerAnnouncementsConfiguration.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns;
+
+/// <summary>The settings for messages which are shown now and then.</summary>
+public class ServerAnnouncementsConfiguration
+{
+    /// <summary>Gets or sets the time between two messages. It's at least 10 seconds.</summary>
+    public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>Gets or sets the messages, which come one after the other.</summary>
+    public ICollection<Announcement> Messages { get; set; } = [];
+
+    /// <summary>Creates the default settings.</summary>
+    /// <returns>The settings.</returns>
+    public static ServerAnnouncementsConfiguration CreateDefault() => new() { Messages = [new() { Text = "Our team will never ask you for your password." }] };
+}

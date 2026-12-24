@@ -53,7 +53,7 @@ internal sealed class LevelPlugInTests : ActionTestBase
     [Test]
     public void DefaultSkills()
     {
-        var skills = ((LearnSkillsByLevelPlugInConfiguration)new LearnSkillsByLevelPlugIn().CreateDefaultConfig()).Skills.Select(x => ((int)x.SkillNumber, x.Level)).ToList();
+        var skills = ((LearnSkillsByLevelPlugInConfiguration)new LearnSkillsByLevelPlugIn().CreateDefaultConfig()).Skills.Select(x => ((int)x.SkillNumber, x.MinimumLevel)).ToList();
         Assert.That(skills, Has.Count.EqualTo(21));
         Assert.That(skills.Take(4), Is.EqualTo(new[] { (700, 80), (701, 150), (702, 220), (704, 80) }));
         Assert.That(skills[^1], Is.EqualTo((726, 220)));

@@ -10,24 +10,12 @@ using HNMO.Core.PlugIns;
 /// <summary>Counts how long the shield of each player was left alone. Without this plug-in it never recovers by itself outside of safe places.</summary>
 [Guid("7B4A9E2D-C1F5-48E3-A6B2-1E7D4C8F3A5B")]
 [PlugIn]
-public class ShieldRecoveryHiatusPlugIn : IPeriodicTaskPlugIn
+public class ShieldRecoveryHiatusPlugIn : PlayerTaskPlugInBase
 {
     /// <inheritdoc />
-    public async ValueTask ExecuteTaskAsync(GameContext gameContext)
+    protected override ValueTask UpdateAsync(Player player)
     {
-        foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
-        {
-            await player.RunLoggedAsync(() =>
-            {
-                player.UpdateShieldRecovery();
-                return default;
-            }).ConfigureAwait(false);
-        }
-    }
-
-    /// <inheritdoc />
-    public void ForceStart()
-    {
-        // There is nothing to start.
+        player.UpdateShieldRecovery();
+        return default;
     }
 }

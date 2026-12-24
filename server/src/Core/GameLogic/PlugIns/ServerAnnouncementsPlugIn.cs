@@ -1,0 +1,61 @@
+// <copyright file="ServerAnnouncementsPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns;
+
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using HNMO.Core.PlugIns;
+
+/// <summary>Shows messages to all players in the world, one after the other.</summary>
+/// <remarks>Unconfirmed: each time one message comes, the first one after the first interval.</remarks>
+[Guid("2D6C9E4A-7B3E-4F8C-9E1D-8A4B6F0C2E7D")]
+[PlugIn]
+public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<ServerAnnouncementsConfiguration>, ISupportDefaultCustomConfiguration
+{
+    private static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(10);
+    private readonly ConditionalWeakTable<GameContext, Turn> _turns = [];
+    private int _forcedMessages;
+
+    /// <inheritdoc />
+    public ServerAnnouncementsConfiguration? Configuration { get; set; }
+
+    /// <inheritdoc />
+    public object CreateDefaultConfig() => ServerAnnouncementsConfiguration.CreateDefault();
+
+    /// <inheritdoc />
+    public async ValueTask ExecuteTaskAsync(GameContext gameContext)
+    {
+        var settings = this.Configuration ??= ServerAnnouncementsConfiguration.CreateDefault();
+        var now = gameContext.Clock.UtcNow;
+        var turn = this._turns.GetValue(gameContext, _ => new() { Last = now });
+        var interval = settings.Interval < MinimumInterval ? MinimumInterval : settings.Interval;
+        if (Interlocked.Exchange(ref this._forcedMessages, 0) == 0 && now - turn.Last < interval)
+        {
+            return;
+        }
+
+        turn.Last = now;
+        List<Announcement> messages = [.. settings.Messages.Where(x => !string.IsNullOrWhiteSpace(x.Text))];
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        var message = messages[turn.Next % messages.Count];
+        turn.Next = (turn.Next + 1) % messages.Count;
+        (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => message.Text, message.Type);
+    }
+
+    /// <inheritdoc />
+    public void ForceStart() => Interlocked.Increment(ref this._forcedMessages);
+
+    private sealed class Turn
+    {
+        public DateTime Last { get; set; }
+
+        public int Next { get; set; }
+    }
+}

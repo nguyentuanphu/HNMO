@@ -14,7 +14,7 @@ public class LearnSkillsByLevelPlugInConfiguration
     /// <returns>The settings.</returns>
     public static LearnSkillsByLevelPlugInConfiguration CreateDefault() => new()
     {
-        Skills = [.. from index in Enumerable.Range(0, 7) from entry in new[] { (0, 80), (1, 150), (2, 220) } select new SkillOfLevel { SkillNumber = (short)(700 + (4 * index) + entry.Item1), Level = entry.Item2 }],
+        Skills = [.. from index in Enumerable.Range(0, 7) from entry in new[] { (0, 80), (1, 150), (2, 220) } select new SkillOfLevel { SkillNumber = (short)(700 + (4 * index) + entry.Item1), MinimumLevel = entry.Item2 }],
     };
 
     /// <summary>A skill which is learned with a level.</summary>
@@ -24,6 +24,6 @@ public class LearnSkillsByLevelPlugInConfiguration
         public short SkillNumber { get; set; }
 
         /// <summary>Gets or sets the level.</summary>
-        public int Level { get; set; }
+        public int MinimumLevel { get; set; }
     }
 }

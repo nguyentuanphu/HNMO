@@ -10,7 +10,7 @@ using HNMO.DataModel.Entities;
 public class PlayerLosesExperienceAfterDeathPlugInConfiguration
 {
     /// <summary>Gets or sets the losses. The entry with the highest level which isn't above the one of the character counts.</summary>
-    public ICollection<LevelLoss> LossesPerLevel { get; set; } = [];
+    public ICollection<LossOfLevel> LossesPerLevel { get; set; } = [];
 
     /// <summary>Creates the default settings.</summary>
     /// <returns>The settings.</returns>
@@ -18,10 +18,10 @@ public class PlayerLosesExperienceAfterDeathPlugInConfiguration
     {
         LossesPerLevel =
         [
-            LevelLoss.Create(11, false, 3),
-            LevelLoss.Create(151, false, 2),
-            LevelLoss.Create(221, false, 1),
-            LevelLoss.Create(0, true, 1),
+            LossOfLevel.Create(11, false, 3),
+            LossOfLevel.Create(151, false, 2),
+            LossOfLevel.Create(221, false, 1),
+            LossOfLevel.Create(0, true, 1),
         ],
     };
 
@@ -37,46 +37,5 @@ public class PlayerLosesExperienceAfterDeathPlugInConfiguration
         var loss = losses?.FirstOrDefault(x => x.State == state)
             ?? (state < HeroState.Normal ? losses?.FirstOrDefault(x => x.State == HeroState.Normal) : null);
         return loss?.ExperienceLossPercentage ?? 0;
-    }
-
-    /// <summary>The losses from a level on.</summary>
-    public class LevelLoss
-    {
-        /// <summary>Gets or sets the lowest level.</summary>
-        public int MinimumLevel { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether it's for master levels.</summary>
-        public bool IsMaster { get; set; }
-
-        /// <summary>Gets or sets the losses of heroes, normal characters and outlaws.</summary>
-        public ICollection<StateLoss> Losses { get; set; } = [];
-
-        /// <summary>Creates an entry with the usual losses of outlaws.</summary>
-        /// <param name="minimumLevel">The lowest level.</param>
-        /// <param name="isMaster">Whether it's for master levels.</param>
-        /// <param name="percentage">What somebody loses who isn't an outlaw.</param>
-        /// <returns>The entry.</returns>
-        internal static LevelLoss Create(int minimumLevel, bool isMaster, double percentage) => new()
-        {
-            MinimumLevel = minimumLevel,
-            IsMaster = isMaster,
-            Losses =
-            [
-                new() { State = HeroState.Normal, ExperienceLossPercentage = percentage },
-                new() { State = HeroState.PlayerKillWarning, ExperienceLossPercentage = 5 },
-                new() { State = HeroState.PlayerKiller1stStage, ExperienceLossPercentage = 10 },
-                new() { State = HeroState.PlayerKiller2ndStage, ExperienceLossPercentage = 20 },
-            ],
-        };
-    }
-
-    /// <summary>The loss of a hero, a normal character or an outlaw.</summary>
-    public class StateLoss
-    {
-        /// <summary>Gets or sets who loses it.</summary>
-        public HeroState State { get; set; }
-
-        /// <summary>Gets or sets the percentage of the experience between the present and the next level.</summary>
-        public double ExperienceLossPercentage { get; set; }
     }
 }

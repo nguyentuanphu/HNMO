@@ -37,7 +37,7 @@ public class LearnSkillsByLevelPlugIn : ICharacterLevelUpPlugIn, IPlayerStateCha
                 }
 
                 var level = attributes[Stats.Level];
-                foreach (var number in settings.Skills.Where(x => x.Level <= level).Select(x => x.SkillNumber))
+                foreach (var number in settings.Skills.Where(x => x.MinimumLevel <= level).Select(x => x.SkillNumber))
                 {
                     if (player.GameContext.Configuration.Skills.FirstOrDefault(x => x.Number == number) is { } skill && skill.QualifiedCharacters.Contains(characterClass))
                     {
