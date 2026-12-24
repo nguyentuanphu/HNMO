@@ -938,4 +938,8 @@
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung một lần các từ khóa quản trị chỉ áp dụng cho tên theo chế độ WholeOrPrefix và Substring trên cơ sở dữ liệu hiện có mà không tự bật lại bộ lọc đã tắt.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Sửa bộ thần Karis và Berserker, thêm chỉ số bộ cho giáp may mắn, sửa phần thưởng nhiệm vụ, số hiển thị của tám kỹ năng Master, vị trí của một kỹ năng Master và tỉ lệ dòng hoàn hảo của cánh cấp 3 (trừ Season 9). Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bộ thần 50 đến 63</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
 </root>

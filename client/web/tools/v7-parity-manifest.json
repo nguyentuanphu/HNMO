@@ -78,7 +78,7 @@
     "petInfoWindow.ts": { "kind": "desktop", "desktopRml": "pet_info.rml" },
     "pwaInstall.ts": { "kind": "web-only", "reason": "Browser PWA install prompt; desktop client is already an installed app" },
     "questWindows.ts": { "kind": "desktop", "desktopRml": "my_quest_info.rml" },
-    "rankingWindow.ts": { "kind": "desktop", "desktopRml": "gens_ranking.rml" },
+    "rankingWindow.ts": { "kind": "desktop", "desktopRml": "ranking_window.rml" },
     "rcssUnits.ts": { "kind": "helper", "note": "RCSS unit conversion helper" },
     "realmStatusBar.ts": { "kind": "planned", "group": 7, "targetRml": "server_select.rml" },
     "reconnectDialog.ts": { "kind": "desktop", "desktopRml": "reconnect_dialog.rml" },

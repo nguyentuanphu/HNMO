@@ -1,10 +1,14 @@
 #pragma once
 
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include "json.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -57,23 +61,59 @@ private:
         {{"Data/Interface/RmlUi/hnmo_gift_codes.rml"}}};
 };
 
+// A command to the jewel bank as the server reads it (HnmoJewelBankCommandHandlerPlugIn).
+struct JewelBankCommand
+{
+    enum Action : std::uint8_t
+    {
+        Request = 1,
+        DepositSlot = 2,
+        DepositAll = 3,
+        Withdraw = 4,
+        ClearMaster = 5,
+    };
+    std::uint8_t action = Request;
+    std::uint8_t slot = 0;
+    std::uint32_t amount = 0;
+    std::string key;
+    bool operator==(const JewelBankCommand&) const = default;
+};
+
 struct JewelBankRowItem
 {
-    Rml::String id;
+    Rml::String key;
+    Rml::String boundKey;
     Rml::String name;
-    int count = 0;
+    Rml::String balance;
+    Rml::String boundBalance;
+    Rml::String depositLabel;
+    int bagSlot = -1; // the jewel in the bag which the next deposit takes; -1: none
+    bool canWithdraw = false;
+    bool canWithdrawBound = false;
     bool operator==(const JewelBankRowItem&) const = default;
 };
 
 struct JewelBankRmlModel
 {
     bool loading = true;
-    bool isEmpty = true;
+    bool ready = false; // the answer was read completely and no command waits for one
+    bool isOff = false;
+    bool hasRows = false;
+    bool canDepositAll = false;
+    bool offersMaster = false;
+    bool canClearMaster = false;
     Rml::String title;
     Rml::String loadingLabel;
-    Rml::String emptyLabel;
-    Rml::String depositLabel;
+    Rml::String offLabel;
+    Rml::String feeText;
+    Rml::String amountLabel;
+    Rml::String amountInput = "1";
+    Rml::String depositAllLabel;
     Rml::String withdrawLabel;
+    Rml::String withdrawBoundLabel;
+    Rml::String masterHead;
+    Rml::String masterText;
+    Rml::String clearMasterLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     Rml::String statusText;
@@ -83,22 +123,49 @@ struct JewelBankRmlModel
 class CHnmoJewelBankWindow
 {
 public:
+    using CommandSender = std::function<void(const JewelBankCommand&)>;
+    static constexpr int kMostAtOnce = 50;
+
     static CHnmoJewelBankWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void Deposit(const std::string& key);
+    void DepositAll();
+    void Withdraw(const std::string& key, bool bound);
+    void ClearMaster();
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeAmountForTesting(const Rml::String& text) { m_View.Binder().GetModel().amountInput = text; }
+    const JewelBankRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
     CHnmoJewelBankWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, JewelBankRmlModel& model);
     void RefreshLabels();
+    void Send(const JewelBankCommand& command);
+    const JewelBankRowItem* FindRow(const std::string& key) const;
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<JewelBankRmlModel> m_View{
         "jewel_bank_window",
         [this](Rml::DataModelConstructor& c, JewelBankRmlModel& m) { BindModel(c, m); },
         {{"Data/Interface/RmlUi/jewel_bank_window.rml"}}};
+};
+
+// A command to the market as the server reads it (HnmoMarketCommandHandlerPlugIn).
+struct MarketCommand
+{
+    HnmoMarketActionType action = HnmoMarketActionType::Request;
+    std::uint8_t slot = 0;
+    std::uint8_t currency = 0;
+    std::uint32_t price = 0;
+    std::string listingId;
+    bool operator==(const MarketCommand&) const = default;
 };
 
 struct MarketRowItem
@@ -106,79 +173,338 @@ struct MarketRowItem
     Rml::String id;
     Rml::String name;
     Rml::String price;
-    Rml::String seller;
+    Rml::String details;
+    Rml::String button;
+    bool enabled = false;
     bool operator==(const MarketRowItem&) const = default;
+};
+
+struct MarketBagRowItem
+{
+    int slot = -1;
+    Rml::String name;
+    bool selected = false;
+    bool operator==(const MarketBagRowItem&) const = default;
 };
 
 struct MarketRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isBrowse = true;
+    bool isSell = false;
+    bool isMine = false;
     bool isEmpty = true;
+    bool hasAccessBar = false;
+    bool offersSelling = false;
+    bool offersBuying = false;
+    bool hasClaim = false;
+    bool confirming = false;
+    bool canList = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String browseTab;
+    Rml::String sellTab;
+    Rml::String mineTab;
     Rml::String emptyLabel;
-    Rml::String buyLabel;
+    Rml::String searchLabel;
+    Rml::String searchInput;
+    Rml::String currencyLabel;
+    Rml::String accessText;
+    Rml::String paySellingLabel;
+    Rml::String payBuyingLabel;
+    Rml::String claimText;
     Rml::String claimLabel;
+    Rml::String confirmText;
+    Rml::String confirmLabel;
+    Rml::String backLabel;
+    Rml::String priceLabel;
+    Rml::String priceInput;
+    Rml::String sellCurrencyLabel;
+    Rml::String previewText;
+    Rml::String listLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<MarketRowItem> rows;
+    std::vector<MarketBagRowItem> bag;
 };
 
 class CHnmoMarketWindow
 {
 public:
+    using CommandSender = std::function<void(const MarketCommand&)>;
+    static constexpr std::int64_t kHighestPrice = 2000000000;
+    enum class Tab
+    {
+        Browse,
+        Sell,
+        Mine,
+    };
+
     static CHnmoMarketWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(Tab tab);
+    void NextFilter();
+    // Buys only after Confirm; an own listing is taken back at once.
+    void Press(const std::string& listingId);
+    void Confirm();
+    void Back();
+    void Claim();
+    void PayAccess(bool selling);
+    void ChooseItem(int slot);
+    void NextSellCurrency();
+    void List();
+    // The text as it is now in the field: the model gets it only after this event.
+    void TextChanged(const Rml::String& field, const Rml::String& text);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeForTesting(const Rml::String& search, const Rml::String& price)
+    {
+        TextChanged("search", search);
+        TextChanged("price", price);
+    }
+    const MarketRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
+    struct Listing
+    {
+        std::string id;
+        std::string name;
+        std::string seller;
+        int currency = 0;
+        std::int64_t price = 0;
+        std::int64_t expiresAt = 0;
+        bool mine = false;
+    };
+    struct BagItem
+    {
+        int slot = -1;
+        std::string name;
+    };
+
     CHnmoMarketWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, MarketRmlModel& model);
     void RefreshLabels();
+    void ShowRows();
+    void Send(const MarketCommand& command);
+    const Listing* FindListing(const std::string& id) const;
+    bool IsReady() const { return m_View.GetModel().ready; }
 
     bool m_Open = false;
+    bool m_CanBuy = false;
+    bool m_CanSell = false;
+    Tab m_Tab = Tab::Browse;
+    int m_Filter = -1; // the currency shown; -1: all
+    int m_SellCurrency = 0;
+    int m_ChosenSlot = -1;
+    double m_FeePercent = 0.0;
+    std::int64_t m_ListingFee = 0;
+    std::string m_BuyingId;
+    std::vector<int> m_Currencies; // those the host allows
+    std::vector<Listing> m_Listings;
+    std::vector<BagItem> m_Bag;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<MarketRmlModel> m_View{
         "market_window",
         [this](Rml::DataModelConstructor& c, MarketRmlModel& m) { BindModel(c, m); },
         {{"Data/Interface/RmlUi/market_window.rml"}}};
 };
 
+// A command to the escrow as the server reads it (EscrowContractsPlugIn): the payload is a JSON object.
+enum class EscrowAction : std::uint8_t
+{
+    Request = 0,
+    Create = 1,
+    Accept = 2,
+    Cancel = 3,
+    Claim = 4,
+};
+
+struct EscrowCommand
+{
+    EscrowAction action = EscrowAction::Request;
+    std::string payload;
+    bool operator==(const EscrowCommand&) const = default;
+};
+
 struct EscrowRowItem
 {
-    Rml::String summary;
-    Rml::String state;
+    Rml::String id;
+    Rml::String goods;
+    Rml::String price;
+    Rml::String details;
+    Rml::String button;
+    bool hasButton = false;
+    bool enabled = false;
     bool operator==(const EscrowRowItem&) const = default;
+};
+
+struct EscrowBagRowItem
+{
+    int slot = -1;
+    Rml::String name;
+    bool selected = false;
+    bool operator==(const EscrowBagRowItem&) const = default;
 };
 
 struct EscrowRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isOpenTab = true;
+    bool isCreate = false;
+    bool isHistory = false;
     bool isEmpty = true;
+    bool needsPin = false;
+    bool hasClaim = false;
+    bool hasWebNote = false;
+    bool confirming = false;
+    bool canCreate = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String openTab;
+    Rml::String createTab;
+    Rml::String historyTab;
     Rml::String emptyLabel;
+    Rml::String webNote;
+    Rml::String searchLabel;
+    Rml::String searchInput;
+    Rml::String pinLabel;
+    Rml::String pinInput;
+    Rml::String claimText;
+    Rml::String claimLabel;
+    Rml::String confirmText;
+    Rml::String confirmLabel;
+    Rml::String backLabel;
+    Rml::String zenLabel;
+    Rml::String zenInput;
+    Rml::String jewelLabel;
+    Rml::String jewelButton;
+    Rml::String jewelInput;
+    Rml::String buyerLabel;
+    Rml::String buyerInput;
+    Rml::String priceLabel;
+    Rml::String priceInput;
+    Rml::String currencyButton;
+    Rml::String hoursLabel;
+    Rml::String hoursInput = "24";
+    Rml::String previewText;
+    Rml::String createLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<EscrowRowItem> rows;
+    std::vector<EscrowBagRowItem> bag;
 };
 
+// Contracts paid inside the game. Those paid in VND are shown without a button: they are handled in the web game.
 class CHnmoEscrowWindow
 {
 public:
+    using CommandSender = std::function<void(const EscrowCommand&)>;
+    static constexpr std::size_t kMostItems = 5; // the server takes no more into one contract
+    // The packet's length is one byte: 255 less the header, the action and the text's end.
+    static constexpr std::size_t kLongestPayload = 249;
+    enum class Tab
+    {
+        Open,
+        Create,
+        History,
+    };
+    struct Typed
+    {
+        Rml::String search, pin, zen, jewels, buyer, price, hours = "24";
+    };
+
     static CHnmoEscrowWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(Tab tab);
+    // Takes an own contract back at once; another's is accepted only after Confirm.
+    void Press(const std::string& contractId);
+    // Asks before the goods are locked.
+    void Create();
+    void Confirm();
+    void Back();
+    void Claim();
+    void ChooseItem(int slot);
+    void NextJewel();
+    void NextCurrency();
+    // The text as it is now in the field: the model gets it only after this event.
+    void TextChanged(const Rml::String& field, const Rml::String& text);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeForTesting(const Typed& typed);
+    const EscrowRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
+    struct Contract
+    {
+        std::string id;
+        std::string goods;
+        std::string seller;
+        std::string buyer;
+        std::string price;
+        std::string pays; // what the buyer pays, with the fee
+        std::string gets; // what the seller gets
+        std::string until;
+        std::string status;
+        bool mine = false;
+        bool inGame = false;
+        bool open = false;
+    };
+    struct BagItem
+    {
+        int slot = -1;
+        std::string name;
+    };
+
     CHnmoEscrowWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& model);
     void RefreshLabels();
+    void ShowRows();
+    void Leave(); // the question
+    void Send(const EscrowCommand& command);
+    void SendOnce(EscrowAction action, nlohmann::json payload);
+    std::string ChosenGoods() const;
+    const Contract* FindContract(const std::string& id) const;
+    bool IsReady() const { return m_View.GetModel().ready; }
 
     bool m_Open = false;
+    bool m_AsksCreate = false;
+    Tab m_Tab = Tab::Open;
+    std::size_t m_Jewel = 0;
+    std::string m_Currency;
+    std::string m_FeePayer;
+    double m_FeePercent = 0.0;
+    std::int64_t m_LowestFee = 0;
+    std::int64_t m_HighestFee = 0;
+    std::string m_AcceptingId;
+    // The same command sent again after a lost answer keeps its id, so the server does it only once.
+    std::string m_UnansweredCommand;
+    std::string m_UnansweredId;
+    bool m_CreateSent = false;
+    std::vector<int> m_ChosenSlots;
+    std::vector<std::string> m_Currencies;
+    std::vector<std::int64_t> m_JewelBalances;
+    std::vector<Contract> m_Contracts;
+    std::vector<Contract> m_History;
+    std::vector<BagItem> m_Bag;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<EscrowRmlModel> m_View{
         "escrow_window",
         [this](Rml::DataModelConstructor& c, EscrowRmlModel& m) { BindModel(c, m); },
@@ -188,20 +514,31 @@ private:
 struct LeftoversRowItem
 {
     Rml::String id;
+    int action = 0;
     Rml::String name;
+    Rml::String needs;
     Rml::String reason;
+    Rml::String button;
+    bool enabled = false;
     bool operator==(const LeftoversRowItem&) const = default;
 };
 
 struct LeftoversRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isCombine = true;
     bool isEmpty = true;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String combineTab;
+    Rml::String exchangeTab;
+    Rml::String capText;
     Rml::String emptyLabel;
-    Rml::String claimLabel;
-    Rml::String claimAllLabel;
+    Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<LeftoversRowItem> rows;
 };
@@ -209,18 +546,39 @@ struct LeftoversRmlModel
 class CHnmoLeftoversWindow
 {
 public:
+    using CommandSender = std::function<void(const IdCommand&)>;
+    // The actions as the server reads them (HnmoLeftoversCommandHandlerPlugIn).
+    enum Action
+    {
+        Request = 0,
+        Combine = 1,
+        Exchange = 2,
+    };
+
     static CHnmoLeftoversWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(bool combine);
+    void Act(int action, const std::string& id);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    const LeftoversRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
     CHnmoLeftoversWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, LeftoversRmlModel& model);
     void RefreshLabels();
+    void Send(const IdCommand& command);
+    void ShowRows();
+
+    std::vector<LeftoversRowItem> m_Rows; // both tabs
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<LeftoversRmlModel> m_View{
         "leftovers_window",
         [this](Rml::DataModelConstructor& c, LeftoversRmlModel& m) { BindModel(c, m); },

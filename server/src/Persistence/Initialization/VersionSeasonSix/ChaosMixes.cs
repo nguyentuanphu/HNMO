@@ -455,6 +455,9 @@ public class ChaosMixes : InitializerBase
         craftingSettings.SuccessPercent = 1;
         craftingSettings.MaximumSuccessPercent = 40;
 
+        // The Season 9 suite has no value of its own; there, the crafting keeps its built-in chances.
+        craftingSettings.ResultItemExcellentOptionChance = HnmoSeasonInstance.IsSeasonNine ? (byte)0 : Updates.SetsQuestsAndMixesUpdatePlugInBase.ThirdWingsExcellentOptionChance;
+
         // Requirements:
         var randomExcItem = this.Context.CreateNew<ItemCraftingRequiredItem>();
         randomExcItem.MinimumAmount = 1;

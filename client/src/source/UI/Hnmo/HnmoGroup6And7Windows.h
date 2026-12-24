@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <chrono>
@@ -59,18 +60,32 @@ private:
 
 struct MountChainRowItem
 {
+    Rml::String id;
     Rml::String name;
     Rml::String state;
+    Rml::String cost;
+    Rml::String bonus;
+    bool canCraft = false;
+    bool canActivate = false;
+    bool canSalvage = false;
     bool operator==(const MountChainRowItem&) const = default;
 };
 
 struct MountChainRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
     Rml::String statusText;
-    Rml::String claimLabel;
+    Rml::String shardsText;
+    Rml::String helpText;
+    Rml::String craftLabel;
+    Rml::String activateLabel;
+    Rml::String salvageLabel;
+    Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<MountChainRowItem> rows;
 };
@@ -78,18 +93,36 @@ struct MountChainRmlModel
 class CHnmoMountChainWindow
 {
 public:
+    using CommandSender = std::function<void(const IdCommand&)>;
+    // The actions as the server reads them (HnmoMountChainCommandHandlerPlugIn).
+    enum Action
+    {
+        Request = 0,
+        Craft = 1,
+        Activate = 2,
+        Salvage = 3,
+    };
+
     static CHnmoMountChainWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void Act(int action, const std::string& id);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    const MountChainRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
     CHnmoMountChainWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, MountChainRmlModel& model);
     void RefreshLabels();
+    void Send(const IdCommand& command);
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<MountChainRmlModel> m_View{
         "mount_chain_window",
         [this](Rml::DataModelConstructor& c, MountChainRmlModel& m) { BindModel(c, m); },
