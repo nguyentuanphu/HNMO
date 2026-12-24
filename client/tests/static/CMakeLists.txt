@@ -258,6 +258,10 @@ add_test(
     COMMAND "${Python3_EXECUTABLE}" "${MU_TESTS}/ui/test_rml_preview.py" "${MU_REPO_ROOT}"
 )
 add_test(
+    NAME hnmo_window_bindings
+    COMMAND "${Python3_EXECUTABLE}" "${MU_TESTS}/ui/test_hnmo_window_bindings.py" "${MU_REPO_ROOT}"
+)
+add_test(
     NAME no_legacy_text_measurement
     COMMAND "${CMAKE_COMMAND}"
         "-DSOURCE_DIR=${MU_SOURCE}"

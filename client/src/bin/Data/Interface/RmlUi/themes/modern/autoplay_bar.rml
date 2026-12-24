@@ -1,0 +1,11 @@
+<template name="autoplay_bar" content="content">
+<!-- The Ultimate Auto Play bar in this theme and the Season 9 theme on top of it: drawn from the game's own
+     pictures, so its sheets are the legacy theme's. See themes/legacy/autoplay_bar.rml. -->
+<head>
+	<link type="text/rcss" href="../legacy/base.rcss"/>
+	<link type="text/rcss" href="../legacy/ultimate_autoplay_window.rcss"/>
+</head>
+<body class="native-text">
+	<div id="content"></div>
+</body>
+</template>

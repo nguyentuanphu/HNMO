@@ -68,8 +68,11 @@ bool S9ItemsFitTheirBoxes();
 
 // The document's markup before it loads, less what the active theme's [S9Static <document>] takes out:
 // <element id>=<attribute> drops that attribute from that element's tag (a binding that would undo the
-// S9 look, e.g. modern's crossfade of the class and server names, which S9 shows side by side).
+// S9 look, e.g. modern's crossfade of the class and server names, which S9 shows side by side). "*" for the
+// id drops it from every tag: a window whose texts leave the native size and follow the frame's scale.
 std::string PrepareS9Markup(const std::string& documentName, std::string markup);
 // `markup` with `attribute` (and its quoted value) removed from the tag of the element whose id is `id`.
 std::string StripElementAttribute(std::string markup, std::string_view id, std::string_view attribute);
+// `markup` with `attribute` (and its quoted value) removed from every tag.
+std::string StripAttributeEverywhere(std::string markup, std::string_view attribute);
 } // namespace UI::RmlBridge

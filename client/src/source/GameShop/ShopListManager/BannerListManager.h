@@ -25,5 +25,5 @@ public:
 private:
     CBannerInfoList* m_BannerInfoList;
 
-    WZResult LoadScript(bool bDonwLoad);
+    WZResult LoadScript() override;
 };

@@ -466,7 +466,7 @@ void CreateLogInScene()
     const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (reconnect.IsActive())
     {
-        if (reconnect.CanDialCachedSession())
+        if (reconnect.ConnectsWithLoginScene() && reconnect.CanDialCachedSession())
         {
             // A refused standby is closed and a fresh game server connection dialled; one of an older Realm session
             // ends the reconnect instead (TakeStandby asks for that), and touches no socket.

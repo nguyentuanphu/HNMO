@@ -56,7 +56,7 @@
 		</div>
 
 		<!-- The Guild tab. -->
-		<div class="gi-page" data-if="!no_guild &amp;&amp; tab == 0">
+		<div class="gi-page" id="gi_page_info" data-if="!no_guild &amp;&amp; tab == 0">
 			<div class="t-edge-top mark-edge-top"></div>
 			<div class="t-edge-bottom mark-edge-bottom"></div>
 			<div class="t-edge-left mark-edge-left"></div>
@@ -112,7 +112,7 @@
 		</div>
 
 		<!-- The Members tab. -->
-		<div class="gi-page" data-if="!no_guild &amp;&amp; tab == 1">
+		<div class="gi-page" id="gi_page_members" data-if="!no_guild &amp;&amp; tab == 1">
 			<div class="fill members-fill"></div>
 			<div class="fill members-head-fill"></div>
 			<div class="t-edge-top members-edge-top"></div>
@@ -159,7 +159,7 @@
 		</div>
 
 		<!-- The Alliance tab, once the hero is in one. -->
-		<div class="gi-page" data-if="!no_guild &amp;&amp; tab == 2 &amp;&amp; union_shown">
+		<div class="gi-page" id="gi_page_union" data-if="!no_guild &amp;&amp; tab == 2 &amp;&amp; union_shown">
 			<div class="fill union-fill"></div>
 			<div class="fill union-head-fill"></div>
 			<div class="t-edge-top union-edge-top"></div>

@@ -47,7 +47,8 @@ public:
         return m_RmlView.Document() != nullptr ? m_RmlView.Document()->GetElementById("panel") : nullptr;
     }
 
-    void Initialize(CShopPackage* pPackage);
+    // `giftOnly`: the player picks the price of a package to give, so the box offers no purchase.
+    void Initialize(CShopPackage* pPackage, bool giftOnly = false);
 
     static CALLBACK_RESULT BuyBtnDown(class CMessageBoxBase* pOwner, const leaf::xstreambuf& xParam);
     static CALLBACK_RESULT PresentBtnDown(class CMessageBoxBase* pOwner, const leaf::xstreambuf& xParam);
@@ -63,7 +64,7 @@ private:
 
     struct OptionRow
     {
-        Rml::String name;
+        Rml::String name, detail;
         bool selected = false;
         bool operator==(const OptionRow&) const = default;
     };
@@ -90,6 +91,7 @@ private:
     WORD m_wItemCode;
     int m_iDescriptionLine;
     bool m_bGiftEnabled = false;
+    bool m_bGiftOnly = false;
 
     wchar_t m_szPackageName[MAX_TEXT_LENGTH];
     wchar_t m_szPrice[MAX_TEXT_LENGTH];

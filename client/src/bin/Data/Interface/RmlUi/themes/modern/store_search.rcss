@@ -1,4 +1,4 @@
-﻿/* Modern theme for store_search. */
+/* Modern theme for store_search. */
 #panel { height: 432px; pointer-events: auto; }
 .sharp-text { display: block; position: relative; white-space: normal; text-align: left; pointer-events: none; }
 .s9-title { position: absolute; left: 0; top: 12px; width: 100%; text-align: center; font-weight: bold; color: token(accent-gold); }

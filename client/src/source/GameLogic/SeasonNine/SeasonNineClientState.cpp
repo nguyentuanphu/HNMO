@@ -94,11 +94,13 @@ SeasonNineClientState& SeasonNineClientState::Instance()
 void SeasonNineClientState::Reset()
 {
     m_requested = false;
+    m_featuresRequested = false;
     m_hasServerFeatures = false;
     m_isSeasonNineRealm = false;
     m_isClassicRealm = false;
     m_minimapMarkers = true;
     m_cashShopEnabled = true;
+    m_paymentsEnabled = false;
     m_muHelperEnabled = true;
     m_masterLevelEnabled = true;
     m_sdShieldEnabled = true;
@@ -118,6 +120,11 @@ bool SeasonNineClientState::IsClassicRealm() const
 bool SeasonNineClientState::CashShopEnabled() const
 {
     return m_hasServerFeatures ? m_cashShopEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::PaymentsEnabled() const
+{
+    return m_hasServerFeatures && m_paymentsEnabled;
 }
 
 bool SeasonNineClientState::MuHelperEnabled() const
@@ -153,12 +160,27 @@ void SeasonNineClientState::RequestAllOnce()
     }
 
     m_requested = true;
-    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+    RequestFeaturesOnce();
     if (!IsClassicRealm())
     {
         SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
         SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
     }
+}
+
+void SeasonNineClientState::RequestFeatures()
+{
+    if (SocketClient == nullptr)
+        return;
+
+    m_featuresRequested = true;
+    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+}
+
+void SeasonNineClientState::RequestFeaturesOnce()
+{
+    if (!m_featuresRequested)
+        RequestFeatures();
 }
 
 bool SeasonNineClientState::HandlePacket(const BYTE* data, int32_t size)
@@ -259,6 +281,7 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     m_isSeasonNineRealm = season.empty() ? !m_isClassicRealm : (season == "s9");
     m_minimapMarkers = parsed.value("minimap", !m_isClassicRealm);
     m_cashShopEnabled = parsed.value("cashShop", !m_isClassicRealm);
+    m_paymentsEnabled = parsed.value("payments", false);
     m_muHelperEnabled = parsed.value("muHelper", !m_isClassicRealm);
     m_masterLevelEnabled = parsed.value("masterLevel", !m_isClassicRealm);
     m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);

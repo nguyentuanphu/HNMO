@@ -21,6 +21,7 @@
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
 #include <memory>
+#include <utility>
 #include <vector>
 #include "Guild/GuildCache.h"
 #include "Guild/GuildTypes.h"
@@ -429,13 +430,17 @@ struct ConnectAttempt
     // The Realm session this attempt was made in. A greeting that comes after the Realm switched belongs to the old
     // session: it must not cache its endpoint under the new generation or start a login.
     std::uint64_t generation = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
+    bool failureReported = false;
 };
 ConnectAttempt s_connectAttempt;
 
-void ReportConnectFailure(const ConnectAttempt& attempt)
+void ReportConnectFailure(ConnectAttempt& attempt)
 {
-    const std::wstring connectError =
-        L"Cannot connect to " + attempt.host + L":" + std::to_wstring(attempt.port) + L". Server may be offline.";
+    if (std::exchange(attempt.failureReported, true))
+    {
+        return;
+    }
+
     // The dialog names the address; the log, which players post, follows Network::DescribeEndpointForLog.
     g_ErrorReport.Write(L"NET: Cannot connect to %hs. Server may be offline.\r\n",
                         Network::DescribeEndpointForLog(mu_wchar_to_utf8(attempt.host.c_str()), attempt.port).c_str());
@@ -450,8 +455,20 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
         if (!connectErrorDisplayed)
         {
             connectErrorDisplayed = true;
-            MessageBoxW(nullptr, connectError.c_str(), L"Connection Error", MB_ICONERROR | MB_OK);
+            wchar_t connectError[512];
+            mu_swprintf_s(connectError, I18N::Game::CannotConnectToTheServerAt, attempt.host.c_str(), attempt.port);
+            MessageBoxW(nullptr, connectError, I18N::Game::ConnectionLost, MB_ICONERROR | MB_OK);
         }
+    }
+}
+
+// Outside the login screen the world is still drawn and sends through SocketClient unchecked until the reconnect tears
+// it down. The connection that failed stays for that: it is closed, and a closed one ignores what is sent.
+void DropFailedConnection()
+{
+    if (SceneFlag == LOG_IN_SCENE)
+    {
+        DeleteSocket();
     }
 }
 } // namespace
@@ -476,8 +493,7 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kin
     if (SocketClient->FailedToOpen())
     {
         ReportConnectFailure(s_connectAttempt);
-        delete SocketClient;
-        SocketClient = nullptr;
+        DropFailedConnection();
         return FALSE;
     }
 
@@ -523,7 +539,7 @@ bool FinishFailedConnect()
 {
     Core::Platform::ClearOneTimeLoginTicket();
     ReportConnectFailure(s_connectAttempt);
-    DeleteSocket();
+    DropFailedConnection();
     if (s_connectAttempt.serverPick && SceneFlag == LOG_IN_SCENE)
     {
         // The connect server still lists a game server that is down.
@@ -800,11 +816,17 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
             Core::Platform::ClearOneTimeLoginTicket();
             g_ErrorReport.Write(L"Connecting error. ");
             g_ErrorReport.WriteCurrentTime();
-            UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST);
+            // Refused before the login (a server that starts or stops): Reconnect leads to the server list. A running
+            // reconnect tries again by itself.
+            if (!ReconnectManager::Instance().IsActive())
+            {
+                LoginSceneReconnect::Instance().OnServerUnreachable(LoginServer::Game);
+            }
         }
         else if (actual < received)
         {
             Core::Platform::ClearOneTimeLoginTicket();
+            ReconnectManager::Instance().NoteClientOutdated();
             UI::LoginScene::HideLoginWindow();
             UI::LoginScene::ShowMessage(MESSAGE_VERSION);
             g_ErrorReport.Write(L"Version dismatch - Join server.\r\n");
@@ -1110,7 +1132,11 @@ void InitGame()
 
     CheckInventory = nullptr;
 
-    SocketClient->ToGameServer()->SendCloseNpcRequest();
+    // On the login screen a server that could not be reached leaves none (FinishFailedConnect).
+    if (SocketClient != nullptr)
+    {
+        SocketClient->ToGameServer()->SendCloseNpcRequest();
+    }
 
     g_iFollowCharacter = -1;
 
@@ -1248,14 +1274,17 @@ void ResetClientToLoginScene()
     App::Control::Events::RecordDisconnected("the game session was torn down");
 
     // Mirror of the in-game logout path (see ReceiveLogOut, case 2): release the
-    // active game session and return to a clean login scene. The auto-reconnect
-    // flow always runs this from MAIN_SCENE, so the teardown is unconditional.
-    CryWolfMVPInit();
-    StopMusic();
-    AllStopSound();
-    UI::Inventory::RestorePickedItem();
-    MUHelper::g_MuHelper.EndSession();
-    ReleaseMainData();
+    // active game session and return to a clean login scene. The world's data is
+    // only there in MAIN_SCENE; a loss on the character list comes here without it.
+    if (SceneFlag == MAIN_SCENE)
+    {
+        CryWolfMVPInit();
+        StopMusic();
+        AllStopSound();
+        UI::Inventory::RestorePickedItem();
+        MUHelper::g_MuHelper.EndSession();
+        ReleaseMainData();
+    }
 
     g_GuildCache.Reset();
     memset(GuildMark[MARK_EDIT].Mark, 0, sizeof(GuildMark[MARK_EDIT].Mark));
@@ -1271,6 +1300,9 @@ void ResetClientToLoginScene()
         SocketClient->Close();
         g_bGameServerConnected = false;
     }
+
+    // Still up when the connection closed before the world was there.
+    HideLoadingSceneOverlay();
 
     // Drop packets received for the session we just tore down so they are not
     // processed against the freed world data on the next frame.
@@ -12838,6 +12870,7 @@ bool ReceiveIGS_CashPoint(const BYTE* pReceiveBuffer)
     g_InGameShopSystem->SetCashCreditCard((double)Data->dCashCredit);
     g_InGameShopSystem->SetCashPrepaid((double)Data->dCashPrepaid);
     g_InGameShopSystem->SetTotalMileage((double)Data->dTotalMileage);
+    UI::Shop::ReportCashShopBalance();
     return true;
 }
 
@@ -13271,7 +13304,6 @@ bool ReceiveIGS_UpdateBanner(const BYTE* pReceiveBuffer)
         return false;
     }
 
-    UI::Shop::SetCashShopBanner(g_InGameShopSystem->GetBannerFileName(), g_InGameShopSystem->GetBannerURL());
 #endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
 
     return true;
@@ -13475,6 +13507,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             if (Data->Value != 0x01 && Data->Value != 0x20)
             {
                 Core::Platform::ClearOneTimeLoginTicket();
+                if (ReconnectManager::Instance().HandleLoginRefusal(Data->Value))
+                {
+                    break;
+                }
             }
             switch (Data->Value)
             {
@@ -13528,6 +13564,9 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                 break;
             case 0x0d:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_PC_TIME2);
+                break;
+            case 0x0e:
+                UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY);
                 break;
             case 0x11:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ONLY_OVER_15);
@@ -14146,15 +14185,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (subcode == 0x2B)
         {
-            // HnmoKickNotice: host/admin disconnected this player; suppress auto-reconnect.
-            ReconnectManager::Instance().ClearSession();
-            extern std::wstring g_strSelectedML;
-            const bool isVi = (g_strSelectedML == L"Vie" || g_strSelectedML == L"VIE" || g_strSelectedML == L"vi");
-            const wchar_t* msg = isVi
-                ? L"Bạn đã bị chủ máy chủ ngắt kết nối."
-                : L"You were disconnected by the host.";
-            mu::ui::window::CreateOkMessageBox(msg);
-            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", msg);
+            // HnmoKickNotice: host/admin disconnected this player; no auto-reconnect. The server closes the connection
+            // next, and the login screen says why (a box in the world would go with the world).
+            ReconnectManager::Instance().NoteKicked();
+            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", static_cast<const wchar_t*>(I18N::Game::DisconnectedByTheHost));
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

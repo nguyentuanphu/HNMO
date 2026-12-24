@@ -171,6 +171,7 @@ internal static class Website
         Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         MapBrandLogo(app, options, clients);
+        CashShopBannerRoutes.Map(app, options, clients, readPolicy);
     }
 
     private static void MapBrandLogo(WebApplication app, PortalOptions options, IHttpClientFactory clients)

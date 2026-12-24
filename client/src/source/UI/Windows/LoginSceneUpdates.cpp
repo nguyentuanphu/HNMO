@@ -6,6 +6,7 @@
 #include "Character/CharSelMainWin.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Network/Server/ServerListManager.h"
+#include "Scenes/SceneCommon.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/CreditWin.h"
 #include "UI/Windows/LoginMainWin.h"
@@ -68,9 +69,20 @@ bool IsServerListShown()
     return g_ServerSelWin.IsVisible();
 }
 
+bool IsLoginScreenUp()
+{
+    return InitLogIn && CSceneUICoordinator::Instance().IsLoginScene();
+}
+
 void ShowMessage(int messageCode)
 {
     CSceneUICoordinator::Instance().PopUpMsgWin(messageCode);
+}
+
+void ShowMessage(int messageCode, std::wstring_view text)
+{
+    std::wstring message(text);
+    CSceneUICoordinator::Instance().PopUpMsgWin(messageCode, message.data());
 }
 
 void CloseMessage()

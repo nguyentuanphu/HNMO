@@ -840,7 +840,8 @@
       "description": {
         "en": "In-game administrator.",
         "vi": "Trạng thái quản trị viên trong game."
-      }
+      },
+      "hidden": true
     },
     {
       "number": 29,

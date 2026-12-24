@@ -59,6 +59,9 @@ struct BoxFit
 };
 BoxFit FitBoundsInBox(float minX, float minY, float maxX, float maxY, float pivotX, float pivotY, float boxX,
                       float boxY, float boxWidth, float boxHeight);
+// The same for an item shown alone in a larger box (the cash shop's): in the middle of the box.
+BoxFit CentreBoundsInBox(float minX, float minY, float maxX, float maxY, float pivotX, float pivotY, float boxX,
+                         float boxY, float boxWidth, float boxHeight);
 
 // Where the pointer holds a dragged item, in cells from its top-left, so a drag keeps its hold
 // across grids of different pitches.

@@ -56,10 +56,10 @@ public class SeasonsPageTests
             Assert.That(cut.Find("#season-classic-status").TextContent, Does.Contain("Disabled"));
         });
 
-        cut.Find("#season-nine-enabled").Change(true);
-        cut.Find("#arena-enabled").Change(true);
-        cut.Find("#classic-enabled").Change(true);
-        cut.Find("#save-seasons-btn").Click();
+        cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
+        cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
+        cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+        cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
 
         Assert.Multiple(() =>
         {
@@ -73,8 +73,8 @@ public class SeasonsPageTests
             Assert.That(cut.FindAll("#season-classic-open"), Has.Count.EqualTo(1));
         });
 
-        cut.Find("#restart-seasons-btn").Click();
-        cut.Find("#confirm-restart-seasons-btn").Click();
+        cut.ClickWhenSteadyAsync("#restart-seasons-btn").GetAwaiter().GetResult();
+        cut.ClickWhenSteadyAsync("#confirm-restart-seasons-btn").GetAwaiter().GetResult();
         Assert.That(fakeRestart.Requested, Is.True);
 
         // Forwarded website requests cannot save or trigger restart.
@@ -171,30 +171,30 @@ public class SeasonsPageTests
             var cut = ctx.Render<SeasonsPage>();
 
             // 1. Turning Arena ON with S6 is allowed when Hub-linked; turning S6 off leaves Arena alone and refuses save.
-            cut.Find("#arena-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#season-six-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.That(fakeService.SavedSettings, Is.Null);
 
             // 2. Enabling S9 while Arena is on (S6 off) clears error; turning S9 off leaves Arena alone and refuses save.
-            cut.Find("#season-nine-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#season-nine-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", false).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.That(fakeService.SavedSettings, Is.Null);
 
             // 3. Turning Arena off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
-            cut.Find("#arena-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#arena-enabled", false).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.That(fakeService.SavedSettings, Is.Null);
 
-            cut.Find("#season-nine-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -339,11 +339,11 @@ public class SeasonsPageTests
             ctx.Services.AddSingleton<NavigationHistory>();
 
             var cut = ctx.Render<SeasonsPage>();
-            cut.Find("#classic-enabled").Change(true);
-            cut.Find("#season-six-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
 
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -353,16 +353,16 @@ public class SeasonsPageTests
             });
 
             // Now disabling Classic as well must fail validation and show error banner.
-            cut.Find("#classic-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", false).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
 
             // i306 (#712): Enabling Arena with Classic-only (S6/S9 off) is allowed when Hub-linked.
-            cut.Find("#classic-enabled").Change(true);
-            cut.Find("#arena-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
 
             // Disabling Classic so no other season remains must still refuse Arena alone.
-            cut.Find("#classic-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", false).GetAwaiter().GetResult();
             var arenaErrors = cut.FindAll("#seasons-errors");
             Assert.That(arenaErrors, Has.Count.EqualTo(1));
             var expectedArenaMsg = cultureName == "vi"
@@ -408,7 +408,7 @@ public class SeasonsPageTests
             });
 
             // Turning S6 off unlocks S9 and Classic while Arena remains disabled unlinked.
-            cut.Find("#season-six-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(cut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.False);
@@ -416,7 +416,7 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#arena-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#classic-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
@@ -424,7 +424,7 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -496,10 +496,10 @@ public class SeasonsPageTests
             ctx.Services.AddSingleton<NavigationHistory>();
 
             var cut = ctx.Render<SeasonsPage>();
-            cut.Find("#season-nine-enabled").Change(true);
-            cut.Find("#arena-enabled").Change(true);
-            cut.Find("#classic-enabled").Change(true);
-            cut.Find("#save-seasons-btn").Click();
+            await cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#arena-enabled", true).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
             cut.WaitForState(() => cut.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
             cut.WaitForAssertion(
                 () =>
@@ -513,8 +513,8 @@ public class SeasonsPageTests
             // The page's switches went back too. A second save of the page which is still open keeps the other change.
             listener.Stop();
             cut.WaitForState(() => !cut.Find("#season-nine-enabled").HasAttribute("checked"), TimeSpan.FromSeconds(10));
-            cut.Find("#classic-enabled").Change(true);
-            cut.Find("#save-seasons-btn").Click();
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
             cut.WaitForAssertion(
                 () =>
                 {
@@ -663,11 +663,11 @@ public class SeasonsPageTests
             cut.WaitForState(() => cut.FindAll("#season-arena-closed-ports").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "nothing changed");
             // The page may still be drawing the launcher's answer; a change is queued behind it, so it has to be awaited.
-            await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others").Select(e => e.TextContent.Trim()), Is.EqualTo(expected is null ? [] : new[] { expected }));
-            await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", false).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "taken back");
-            await cut.Find("#arena-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#arena-enabled", false).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "three to two restarts none");
         }
         finally
@@ -717,16 +717,16 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Null);
                 Assert.That(cut.Find("#seasons-errors").TextContent, Does.Contain("HNMO Hub"));
             });
 
-            cut.Find("#arena-enabled").Change(false);
-            cut.Find("#season-nine-enabled").Change(false);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ChangeWhenSteadyAsync("#arena-enabled", false).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", false).GetAwaiter().GetResult();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -875,8 +875,8 @@ public class SeasonsPageTests
             });
 
             // Simulate link cleared server-side just before sync runs.
-            cut.Find("#classic-enabled").Change(true);
-            await cut.InvokeAsync(() => cut.Find("#save-seasons-btn").Click());
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
 
             cut.WaitForAssertion(() =>
             {
@@ -944,8 +944,8 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#season-nine-enabled").Change(true);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
 
             Assert.Multiple(() =>
             {
