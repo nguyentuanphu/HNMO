@@ -1,0 +1,130 @@
+@* A news post as players see it: on the website, on the login screen of the web game and in its chat. The texts and the
+   order come from NewsStore, which the game server uses too. The rest follows client/web/src/website.ts (renderNews)
+   and client/web/src/ui/newsPanel.ts; PlayerTextsTests checks these files. *@
+@using HNMO.GameLogic.PlugIns.News
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@{
+    var now = DateTime.UtcNow;
+    var post = NewsStore.Complete(this.Draft);
+    var isOut = post is not null && post.PublishAtUtc <= now;
+    var visible = post is null ? [] : NewsStore.Published(this.OtherPosts.Where(other => other.Id != post.Id).Append(post), isOut ? now : post.PublishAtUtc, this.Configuration.MaxVisiblePosts);
+    var place = post is null ? -1 : visible.ToList().IndexOf(post);
+}
+<PlayerPreview Id="news-preview" HiddenReason="_ => this.WhyHidden(post, isOut)" NothingReason="@(_ => post is null ? EventText.L("Players don't see anything yet, because there is no title.", "Người chơi chưa thấy gì vì chưa có tiêu đề.") : null)"
+               Note="@EventText.L("The website uses the letters and colours of your theme, so the look can differ a little. Your sign-in name stands there as the author.", "Website dùng kiểu chữ và màu của giao diện bạn chọn nên có thể trông hơi khác. Tên đăng nhập của bạn đứng ở chỗ tác giả.")">
+    @if (post is not null)
+    {
+        var title = context.L(post.TitleEn, post.TitleVi);
+        var body = context.L(post.BodyEn, post.BodyVi);
+        var time = NewsStore.FormatSydney(post.PublishAtUtc);
+        <h3 class="pp-place">@EventText.L("On the website", "Trên website")</h3>
+        @if (!this.IsActive || !this.Configuration.AllowWebsite)
+        {
+            <p class="small" id="news-preview-website-off">@EventText.L("Players don't see it here, because news on the website is off. They read this:", "Người chơi không thấy bài ở đây vì tin tức trên website đang tắt. Họ đọc thấy:")</p>
+            <div class="pp-box" lang="@context.Culture.Name"><p>@context.L("News feed is switched off on this server.", "Mục tin tức đang tắt trên máy chủ này.")</p></div>
+        }
+        else if (place < 0)
+        {
+            <p class="small" id="news-preview-website-full">@this.TooMany()</p>
+        }
+        else
+        {
+            <div class="pp-box" id="news-preview-website" lang="@context.Culture.Name">
+                <p class="pp-muted">@(post.IsPinned ? context.L("[Pinned] ", "[Ghim] ") : string.Empty)@context.L($"{time} Sydney", $"{time} giờ Sydney") · @context.L("your sign-in name", "tên đăng nhập của bạn")</p>
+                <p class="pp-title">@title</p>
+                <p class="pp-lines">@body</p>
+                @this.Picture(post)
+            </div>
+        }
+
+        <h3 class="pp-place">@EventText.L("On the login screen of the web game", "Màn hình đăng nhập của game trên web")</h3>
+        @if (AdminPanelSeason.Of(this.Services) != HnmoSeasonInstance.SeasonSix)
+        {
+            <p class="small" id="news-preview-login-season">@EventText.L("The login screen shows the news of Season 6.3, so this post isn't there.", "Màn hình đăng nhập hiện tin của Season 6.3 nên bài này không có ở đó.")</p>
+        }
+        else if (!this.IsActive || !this.Configuration.ShowLoginPanel)
+        {
+            <p class="small" id="news-preview-login-off">@EventText.L("Players don't see it here, because news on the login screen is off.", "Người chơi không thấy bài ở đây vì tin tức ở màn hình đăng nhập đang tắt.")</p>
+        }
+        else if (place < 0 || place >= PlayerTexts.NewsOnLoginScreen)
+        {
+            <p class="small" id="news-preview-login-full">@(place < 0 ? this.TooMany() : string.Format(EventText.L("Players don't see it here, because only the first {0} posts are shown and this one comes after them.", "Người chơi không thấy bài ở đây vì chỉ hiện {0} bài đầu và bài này đứng sau."), PlayerTexts.NewsOnLoginScreen))</p>
+        }
+        else
+        {
+            var count = Math.Min(visible.Count, PlayerTexts.NewsOnLoginScreen);
+            <div class="pp-box" id="news-preview-login" lang="@context.Culture.Name">
+                <p class="pp-title">@context.L($"Server news & announcements ({count})", $"Tin tức & Thông báo ({count})")</p>
+                <p class="pp-muted">@if (post.IsPinned) { <span class="pp-badge">@context.L("Pinned", "Ghim")</span> } @($"{time} Sydney")</p>
+                <p><strong>@title</strong></p>
+                <p>@body</p>
+                @this.Picture(post)
+            </div>
+        }
+
+        <h3 class="pp-place">@EventText.L("In the chat of the web game", "Trong khung chat của game trên web")</h3>
+        @if (this.WhyNoChat(post) is { } reason)
+        {
+            <p class="small" id="news-preview-chat-off">@reason</p>
+        }
+        else
+        {
+            <p class="pp-box" id="news-preview-chat" lang="@context.Culture.Name">@PlayerTexts.NewsChatLine(title, body, context)</p>
+        }
+    }
+</PlayerPreview>
+
+@code {
+    /// <summary>Gets or sets the post as it is in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public NewsPost Draft { get; set; } = new();
+
+    /// <summary>Gets or sets the settings as they are in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public NewsConfiguration Configuration { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether the news system is on.</summary>
+    [Parameter]
+    public bool IsActive { get; set; }
+
+    /// <summary>Gets or sets the saved posts; they decide at which place the post stands.</summary>
+    [Parameter]
+    public IReadOnlyList<NewsPost> OtherPosts { get; set; } = [];
+
+    private string? WhyHidden(NewsPost? post, bool isOut)
+    {
+        if (!this.IsActive)
+        {
+            return EventText.L("Players don't see this now, because the news system is off.", "Người chơi hiện không thấy phần này vì hệ thống tin tức đang tắt.");
+        }
+
+        return post is null || isOut ? null : string.Format(EventText.L("Players don't see this now. It appears on {0}, Sydney time.", "Người chơi hiện chưa thấy phần này. Bài sẽ hiện lúc {0}, giờ Sydney."), NewsStore.FormatSydney(post.PublishAtUtc));
+    }
+
+    private string TooMany() =>
+        string.Format(EventText.L("Players don't see it here, because other posts already fill the {0} places.", "Người chơi không thấy bài ở đây vì các bài khác đã chiếm hết {0} chỗ."), Math.Clamp(this.Configuration.MaxVisiblePosts, 1, 100));
+
+    // Saving a post sends the line only when all of this is on (NewsAdminOperations.SavePostAsync).
+    private string? WhyNoChat(NewsPost post) =>
+        !this.IsActive || !this.Configuration.ChatNoticeOnPublish ? EventText.L("No line in the chat, because sending news to the chat is off.", "Không có dòng chat vì gửi tin vào khung chat đang tắt.")
+        : !post.NotifyInChat ? EventText.L("No line in the chat, because it isn't ticked for this post.", "Không có dòng chat vì bài này không được đánh dấu gửi vào chat.")
+        : post.PublishAtUtc > DateTime.UtcNow ? EventText.L("No line in the chat when you save, because the post comes out later.", "Không có dòng chat khi bạn lưu vì bài sẽ đăng sau.")
+        : null;
+
+    // Not loaded here: the address may belong to a stranger's site and is incomplete while it's typed.
+    private RenderFragment Picture(NewsPost post) =>
+        @<text>
+            @if (post.ImageUrl.Length > 0)
+            {
+                <div class="pp-picture">@EventText.L("Your picture stands here:", "Ảnh của bạn nằm ở đây:") @post.ImageUrl</div>
+            }
+            else if (!string.IsNullOrWhiteSpace(this.Draft.ImageUrl))
+            {
+                <div class="pp-picture">@EventText.L("No picture: this address can't be used.", "Không có ảnh: địa chỉ này không dùng được.")</div>
+            }
+        </text>;
+}

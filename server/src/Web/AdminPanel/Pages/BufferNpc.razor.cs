@@ -6,11 +6,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -20,13 +23,15 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class BufferNpc : ComponentBase
 {
-    private readonly HashSet<short> _selectedEffects = [];
     private BufferNpcConfiguration? _configuration;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private string _npcIdsText = "257";
-    private string _extraEffectsText = string.Empty;
+    private GameWords _words = new(null);
+    private IReadOnlyList<(short Number, string Name)> _effects = [];
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -46,18 +51,61 @@ public partial class BufferNpc : ComponentBase
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
 
-    private string L(string en, string vi) => IsVi ? vi : en;
+    private static string L(string en, string vi) => IsVi ? vi : en;
 
-    private void TogglePreset(short effectId, bool enabled)
+    private static bool IsExtra(short effect) => BufferNpcConfiguration.Presets.All(preset => preset.EffectNumber != effect);
+
+    private static void Change(List<short> numbers, int number, bool isAdded)
     {
-        if (enabled)
+        if (!isAdded)
         {
-            this._selectedEffects.Add(effectId);
+            numbers.Remove((short)number);
         }
-        else
+        else if (!numbers.Contains((short)number))
         {
-            this._selectedEffects.Remove(effectId);
+            numbers.Add((short)number);
         }
+    }
+
+    private static string Duration(int seconds) => seconds switch
+    {
+        0 => L("for their normal time", "trong thời gian bình thường của bùa"),
+        _ when seconds % 3600 == 0 => string.Format(L("for {0} hour(s)", "trong {0} giờ"), seconds / 3600),
+        _ when seconds % 60 == 0 => string.Format(L("for {0} minute(s)", "trong {0} phút"), seconds / 60),
+        _ => string.Format(L("for {0} seconds", "trong {0} giây"), seconds),
+    };
+
+    private bool IsKnown(short effect) => this._effects.Any(known => known.Number == effect);
+
+    private string EffectName(short effect) =>
+        this._effects.FirstOrDefault(known => known.Number == effect).Name ?? L("Unknown in this season", "Không có trong mùa này");
+
+    private void AddEffect(string? number)
+    {
+        if (short.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var effect) && this._configuration is { } cfg)
+        {
+            Change(cfg.BuffEffectNumbers, effect, true);
+        }
+    }
+
+    private string Summary(BufferNpcConfiguration cfg)
+    {
+        if (cfg.NpcNumbers.Count == 0)
+        {
+            return L("No NPC is chosen: when you save, the Elf Soldier is taken.", "Chưa chọn NPC: khi lưu sẽ dùng Elf Soldier.");
+        }
+
+        if (cfg.BuffEffectNumbers.Count == 0)
+        {
+            return L("No blessing is chosen yet, so players get nothing.", "Chưa chọn bùa nào nên người chơi không nhận được gì.");
+        }
+
+        var npcs = EventText.Or(cfg.NpcNumbers.Select(number => this._words.Name(GamePictureKind.Npc, 0, number)).ToList());
+        var who = cfg.MaxResets < 0
+            ? string.Format(L("up to level {0}", "đến cấp {0}"), cfg.MaxLevel)
+            : string.Format(L("up to level {0} with at most {1} reset(s)", "đến cấp {0} và tối đa {1} lần reset"), cfg.MaxLevel, cfg.MaxResets);
+        var price = cfg.ZenCost > 0 ? string.Format(L("for {0} Zen", "với giá {0} Zen"), EventText.Amount(cfg.ZenCost)) : L("free of charge", "miễn phí");
+        return string.Format(L("Characters {0} who click on {1} get {2} blessing(s) {3}, {4}.", "Nhân vật {0} bấm vào {1} sẽ nhận {2} bùa {3}, {4}."), who, npcs, cfg.BuffEffectNumbers.Count, Duration(cfg.DurationSeconds), price);
     }
 
     private async Task LoadAsync()
@@ -74,26 +122,18 @@ public partial class BufferNpc : ComponentBase
             cfg = JsonSerializer.Deserialize<BufferNpcConfiguration>(JsonSerializer.Serialize(cfg)) ?? new BufferNpcConfiguration();
             this._configuration = cfg;
 
-            this._npcIdsText = cfg.NpcNumbers is { Count: > 0 }
-                ? string.Join(", ", cfg.NpcNumbers)
-                : "257";
+            cfg.NpcNumbers ??= [];
+            cfg.BuffEffectNumbers ??= [];
 
-            var presetIds = BufferNpcConfiguration.Presets.Select(p => p.EffectNumber).ToHashSet();
-            this._selectedEffects.Clear();
-            var extras = new List<short>();
-            foreach (var id in cfg.BuffEffectNumbers ?? [])
-            {
-                if (presetIds.Contains(id))
-                {
-                    this._selectedEffects.Add(id);
-                }
-                else if (id > 0 && !extras.Contains(id))
-                {
-                    extras.Add(id);
-                }
-            }
-
-            this._extraEffectsText = extras.Count > 0 ? string.Join(", ", extras) : string.Empty;
+            // The game takes only effects which change a value of the character.
+            var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            this._words = new GameWords(game);
+            this._effects = game.MagicEffects
+                .Where(effect => effect.PowerUpDefinitions.Any(powerUp => powerUp.Boost is not null && powerUp.TargetAttribute is not null))
+                .GroupBy(effect => effect.Number)
+                .Select(effects => (effects.Key, Name: effects.First().Name.ToString() ?? string.Empty))
+                .OrderBy(effect => effect.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
         }
         catch (Exception ex)
         {
@@ -121,27 +161,10 @@ public partial class BufferNpc : ComponentBase
             cfg.DurationSeconds = Math.Clamp(cfg.DurationSeconds, 0, 86400);
             cfg.ZenCost = Math.Max(0, cfg.ZenCost);
 
-            var npcs = BufferNpcEngine.ParseShortIdList(this._npcIdsText);
-            cfg.NpcNumbers = npcs.Count > 0 ? npcs : [257];
-
-            var combined = new List<short>();
-            foreach (var preset in BufferNpcConfiguration.Presets)
+            if (cfg.NpcNumbers.Count == 0)
             {
-                if (this._selectedEffects.Contains(preset.EffectNumber))
-                {
-                    combined.Add(preset.EffectNumber);
-                }
+                cfg.NpcNumbers.Add(257);
             }
-
-            foreach (var extra in BufferNpcEngine.ParseShortIdList(this._extraEffectsText))
-            {
-                if (!combined.Contains(extra))
-                {
-                    combined.Add(extra);
-                }
-            }
-
-            cfg.BuffEffectNumbers = combined;
 
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(cfg, null);
@@ -163,7 +186,7 @@ public partial class BufferNpc : ComponentBase
                 }
             }
 
-            this.ToastService.ShowSuccess(this.L("Saved Buffer NPC settings.", "Đã lưu cài đặt NPC Buffer."));
+            this.ToastService.ShowSuccess(L("Saved Buffer NPC settings.", "Đã lưu cài đặt NPC Buffer."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)

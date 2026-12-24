@@ -1,5 +1,6 @@
 // In-game Top-up milestones window ("thưởng mốc nạp"): opened with Alt+T or touch "More" menu.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
@@ -190,7 +191,7 @@ export class TopUpMilestonesWindow {
       const title = document.createElement('strong');
       title.textContent = `${fmt(step.thresholdVnd)} đ — ${vi && step.titleVi ? step.titleVi : step.titleEn}`;
       const rewardParts: string[] = [];
-      if (step.coins > 0) rewardParts.push(`${fmt(step.coins)} ${step.coinType}`);
+      if (step.coins > 0) rewardParts.push(`${fmt(step.coins)} ${coinName(step.coinType)}`);
       if (step.zen > 0) rewardParts.push(`${fmt(step.zen)} Zen`);
       for (const item of step.items) {
         rewardParts.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ''} ×${item.quantity}`);
