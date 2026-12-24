@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Party;
 
+using HNMO.GameLogic.PlugIns;
+
 /// <summary>Answers a player who asked to join the party.</summary>
 public class PartyResponseAction
 {
@@ -28,6 +30,17 @@ public class PartyResponseAction
         if (!accepted || requester is null || requester.IsInDuel || player.IsInDuel)
         {
             return;
+        }
+
+        // Both can have gone somewhere else, or changed, since the question.
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IPartyRequestingPlugIn>() is { } plugIn)
+        {
+            var args = new PartyRequestingArgs(requester, player);
+            await plugIn.PartyRequestingAsync(args).ConfigureAwait(false);
+            if (args.Cancel)
+            {
+                return;
+            }
         }
 
         if (requester.Party is not { } party)

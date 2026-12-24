@@ -59,7 +59,7 @@ internal sealed class TestCombatant : ICombatTarget
 
     public static TestCombatant Monster(TestAttributes? attributes = null) => new(CombatantKind.Monster, attributes);
 
-    public static TestCombatant Pet(TestCombatant owner, TestAttributes? attributes = null) => new(CombatantKind.Pet, attributes) { Owner = owner };
+    public static TestCombatant Pet(ICombatant owner, TestAttributes? attributes = null) => new(CombatantKind.Pet, attributes) { Owner = owner };
 
     public bool HasEffect(short number) => this.Effects.Contains(number);
 

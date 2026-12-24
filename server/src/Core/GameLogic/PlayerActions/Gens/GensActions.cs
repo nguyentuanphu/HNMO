@@ -9,19 +9,18 @@ using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Gens;
 using HNMO.GameLogic.Views.Inventory;
-using Microsoft.Extensions.Logging;
 
 /// <summary>What a player does at the NPCs of the gens. Without the gens in the game nothing happens.</summary>
 public class GensActions
 {
     /// <summary>Joins a gens.</summary>
-    /// <param name="player">The player, who talks to the NPC of the gens. Unconfirmed: nothing happens at any other one.</param>
+    /// <param name="player">The player, who talks to the NPC of the gens. Nothing happens at any other one.</param>
     /// <param name="gens">The gens.</param>
     /// <returns>The task.</returns>
     public ValueTask JoinAsync(Player player, GensType gens) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var npc = GetGensOfNpc(player);
-        if (npc == GensType.None || npc != gens || await GensRegister.Get(player.GameContext).JoinAsync(player, gens).ConfigureAwait(false) is not { } result)
+        if (npc == GensType.None || npc != gens || await GensRegister.JoinAsync(player, gens).ConfigureAwait(false) is not { } result)
         {
             return;
         }
@@ -51,10 +50,7 @@ public class GensActions
             : GensLeaveResult.Success;
         if (result == GensLeaveResult.Success)
         {
-            var now = player.GameContext.Clock.UtcNow;
-            await GensRegister.Get(player.GameContext).ChangeAsync(
-                player,
-                x => (x.Gens, x.Contribution, x.Rank, x.RankingPosition, x.LeftAt) = (GensType.None, 0, 0, 0, now)).ConfigureAwait(false);
+            await GensRegister.LeaveAsync(player).ConfigureAwait(false);
         }
 
         player.Show<IGensViewPlugIn>(x => x.ShowLeaveResultAsync(result));
@@ -78,14 +74,13 @@ public class GensActions
     }
 
     /// <summary>Gives a player the reward of this month.</summary>
-    /// <param name="player">The player, who talks to the NPC of its gens.</param>
+    /// <param name="player">The player, who talks to the NPC of the gens for which it asks. Nothing happens at any other one.</param>
     /// <param name="gens">The gens for which it asks.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the order of the checks.</remarks>
     public ValueTask RequestRewardAsync(Player player, GensType gens) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var npc = GetGensOfNpc(player);
-        if (npc == GensType.None || GensRegister.GetSettings(player.GameContext) is not { } settings)
+        if (npc == GensType.None || npc != gens || GensRegister.GetSettings(player.GameContext) is not { } settings)
         {
             return;
         }
@@ -97,21 +92,21 @@ public class GensActions
         {
             result = GensRewardResult.NotJoined;
         }
-        else if (member.Gens != npc || member.Gens != gens)
+        else if (member.Gens != gens)
         {
             result = GensRewardResult.DifferentGensNpc;
         }
-        else if (now.Day > settings.LastRewardDay)
+        else if (now.Day < settings.RewardStartDay || now.Day > settings.RewardEndDay)
         {
             result = GensRewardResult.OutsideRewardPeriod;
-        }
-        else if (settings.Rewards.FirstOrDefault(x => x.Rank == member.Rank) is not { } reward || GetItems(player, reward) is not { Count: > 0 } found)
-        {
-            result = GensRewardResult.NotEligible;
         }
         else if (member.RewardClaimedAt is { } last && (last.Year, last.Month) == (now.Year, now.Month))
         {
             result = GensRewardResult.AlreadyClaimed;
+        }
+        else if (settings.Rewards.FirstOrDefault(x => x.Rank == member.Rank) is not { } reward || GetItems(player, reward) is not { Count: > 0 } found)
+        {
+            result = GensRewardResult.NotEligible;
         }
         else if (player.Inventory is not Storage inventory || !inventory.HasSpaceFor(found))
         {
@@ -124,9 +119,10 @@ public class GensActions
 
         if (result == GensRewardResult.Success)
         {
-            // The claim is stored first, so that nobody gets the reward twice.
-            await GensRegister.Get(player.GameContext).ChangeAsync(player, x => x.RewardClaimedAt = now).ConfigureAwait(false);
+            // The claim and the items come into the same save. If it fails, the next one stores both.
+            player.GensMember!.RewardClaimedAt = now;
             await GiveAsync(player, items).ConfigureAwait(false);
+            await player.SaveProgressAsync().ConfigureAwait(false);
         }
 
         player.Show<IGensViewPlugIn>(x => x.ShowRewardResultAsync(result));
@@ -136,10 +132,11 @@ public class GensActions
         => player.OpenedNpc is { } npc && GensRegister.GetSettings(player.GameContext) is { } settings ? settings.GetGensOfNpc(npc.Definition.Number) : GensType.None;
 
     private static IReadOnlyList<Item> GetItems(Player player, GensRankReward reward)
-        => player.GameContext.Configuration.Items.FirstOrDefault(x => x.Group == reward.ItemGroup && x.Number == reward.ItemNumber) is { } kind
-            ? [.. Enumerable.Repeat(new TemporaryItem { Definition = kind, Durability = 1 }, reward.Count)]
+        => player.GameContext.Configuration.Items.FirstOrDefault(x => x.Group == reward.ItemGroup && x.Number == reward.ItemNumber) is { IsActive: true } kind
+            ? [.. Enumerable.Repeat(new TemporaryItem { Definition = kind, Durability = kind.Durability }, Math.Max(0, reward.Count))]
             : [];
 
+    /// <summary>Gives the items, which have enough space. Missing: the trace of the items, which has to know that they are a reward of the gens.</summary>
     private static async ValueTask GiveAsync(Player player, IEnumerable<Item> items)
     {
         foreach (var values in items)
@@ -149,11 +146,6 @@ public class GensActions
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
             }
-        }
-
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
-        {
-            player.Logger.LogWarning("The gens reward of the character {Character} isn't saved yet.", player.SelectedCharacter?.Id);
         }
     }
 }

@@ -15,12 +15,6 @@ public interface IQuestRules
     /// <param name="item">The item.</param>
     void MarkReward(Player player, Item item);
 
-    /// <summary>Lets the character join a Gens family.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="family">The family.</param>
-    /// <returns>The task.</returns>
-    ValueTask JoinFamilyAsync(Player player, GensType family);
-
     /// <summary>Lets an NPC give its effects by other rules than its definition.</summary>
     /// <param name="player">The player who asks for them.</param>
     /// <param name="npc">The NPC.</param>

@@ -228,7 +228,7 @@ internal class QuestTests : ActionTestBase
         Assert.That(log[..4], Is.EqualTo(new[] { "money 600", "new 12 x255", "new 13 x255", "new 14 x255" }));
         Assert.That(log[^1], Is.EqualTo("completed 1/1"));
         Assert.That((this.Player.SelectedCharacter!.LevelUpPoints, this.Player.SkillList!.ContainsSkill(77)), Is.EqualTo((20, true)));
-        Assert.That(rules.Log, Is.EqualTo(new[] { "reward 0", "reward 0", "reward 0", "joins Vanert" }));
+        Assert.That(rules.Log, Is.EqualTo(new[] { "reward 0", "reward 0", "reward 0" }));
     }
 
     /// <summary>The experience comes too, and in the first group everybody nearby sees the rewards.</summary>
@@ -588,12 +588,6 @@ internal class QuestTests : ActionTestBase
         public bool IsGiving { get; set; }
 
         public void MarkReward(Player player, Item item) => this.Log.Add($"reward {item.ItemSlot}");
-
-        public ValueTask JoinFamilyAsync(Player player, GensType family)
-        {
-            this.Log.Add($"joins {family}");
-            return default;
-        }
 
         public ValueTask<bool> TryGiveEffectsAsync(Player player, NonPlayerCharacter npc)
         {

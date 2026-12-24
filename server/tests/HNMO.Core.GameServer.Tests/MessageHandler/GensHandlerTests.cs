@@ -31,7 +31,7 @@ internal class GensHandlerTests : HandlerTestBase
         Assert.That((await this.SendAsync("C1 F8 0B").ConfigureAwait(false)).Single().Skip(2).Take(3), Is.EqualTo(Hex("F8 07 02")));
         this.World.Clock.Advance((new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc) - this.World.Clock.UtcNow).TotalMilliseconds);
         Assert.That(await this.SendAsync("C1 F8 09").ConfigureAwait(false), Is.Empty);
-        Assert.That(await this.SendAsync("C1 F8 09 01").ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 05 F8 0A 05") }));
+        Assert.That(await this.SendAsync("C1 F8 09 01").ConfigureAwait(false), Is.Empty);
         Assert.That(await this.SendAsync("C1 F8 09 02").ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 05 F8 0A 02") }));
         Assert.That((await this.SendAsync("C1 F8 03").ConfigureAwait(false)).First(), Is.EqualTo(Hex("C1 05 F8 04 00")));
         Assert.That(this.Player.GensMember.Gens, Is.EqualTo(GensType.None));

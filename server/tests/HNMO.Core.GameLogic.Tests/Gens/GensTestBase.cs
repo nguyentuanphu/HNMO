@@ -63,9 +63,9 @@ internal abstract class GensTestBase : ActionTestBase
 
     protected async Task SetMemberAsync(Player player, GensType gens, int contribution = 100, byte rank = 14)
     {
-        await GensRegister.Get(this.World).JoinAsync(player, gens).ConfigureAwait(false);
-        await GensRegister.Get(this.World).ChangeAsync(player, x => (x.Contribution, x.Rank) = (contribution, rank)).ConfigureAwait(false);
-        Assert.That((player.GensMember?.Gens, player.GensMember?.Contribution), Is.EqualTo((gens, contribution)));
+        await GensRegister.JoinAsync(player, gens).ConfigureAwait(false);
+        (player.GensMember!.Contribution, player.GensMember.Rank) = (contribution, rank);
+        Assert.That((player.GensMember.Gens, player.GensMember.Contribution), Is.EqualTo((gens, contribution)));
     }
 
     protected async Task TalkToAsync(short npcNumber)

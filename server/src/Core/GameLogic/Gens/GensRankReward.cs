@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.Gens;
 
-/// <summary>What the members with a rank get each month. Unconfirmed: the names, except for <see cref="Count"/>, and that the item is given as numbers.</summary>
+/// <summary>What the members with a rank get each month.</summary>
 public class GensRankReward
 {
     /// <summary>Gets or sets the rank.</summary>

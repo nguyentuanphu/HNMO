@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Quest;
@@ -64,7 +65,7 @@ internal static class QuestRewards
                 await GiveItemsAsync(player, reward).ConfigureAwait(false);
                 break;
             case QuestRewardType.GensAttribution:
-                await player.GameContext.QuestRules.JoinFamilyAsync(player, (GensType)reward.Value).ConfigureAwait(false);
+                await GensRegister.AddContributionAsync(player, reward.Value).ConfigureAwait(false);
                 break;
             case QuestRewardType.LevelUpPoints:
                 character.LevelUpPoints += reward.Value;

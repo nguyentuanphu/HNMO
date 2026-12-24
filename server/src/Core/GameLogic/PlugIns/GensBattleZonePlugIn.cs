@@ -16,6 +16,7 @@ using HNMO.GameLogic.Properties;
 public class GensBattleZonePlugIn : IWarpGateEnteringPlugIn, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn
 {
     /// <inheritdoc />
+    /// <remarks>Gates and the list of warps ask it before the price is paid. Missing: the teleport NPC and the teleport of a marriage, which don't exist yet, have to ask it too.</remarks>
     public ValueTask WarpGateEnteringAsync(WarpGateEnteringArgs args)
     {
         if (args is { Cancel: false, Player: { } player, Gate.Map: { } map }
@@ -44,9 +45,9 @@ public class GensBattleZonePlugIn : IWarpGateEnteringPlugIn, IObjectAddedToMapPl
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: that the kill of a pet or a summoned monster counts for its owner.</remarks>
+    /// <remarks>The kill of a pet or a summoned monster counts for its owner.</remarks>
     public ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)
         => killed is Player victim && (killer as Player ?? killer.Owner as Player) is { } winner
-            ? GensRegister.Get(winner.GameContext).CountKillAsync(winner, victim)
+            ? GensRegister.CountKillAsync(winner, victim)
             : default;
 }

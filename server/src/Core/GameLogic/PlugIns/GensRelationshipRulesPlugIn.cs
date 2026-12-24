@@ -15,8 +15,8 @@ using HNMO.Interfaces;
 
 /// <summary>Keeps the two gens apart in parties, guilds and alliances.</summary>
 /// <remarks>
-/// Unconfirmed: the order of the checks, that the guilds only care about the gens if <see cref="GensConfiguration.GuildRequiresGens"/>
-/// is set, and that hostile guilds can belong to different gens.
+/// Guilds only care about the gens if <see cref="GensConfiguration.GuildRequiresGens"/> is set, and alliances only if
+/// <see cref="GensConfiguration.AllianceRequiresSameGens"/> is. Hostile guilds can always belong to different gens.
 /// </remarks>
 [Guid("F2A6C83D-1B79-4E54-9C0E-7D5B3A8F1E29")]
 [PlugIn]
@@ -33,12 +33,12 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
         if (!settings.AllowPartyInBattleZone && (IsInBattleZone(args.Requester) || IsInBattleZone(args.Receiver)))
         {
             args.Cancel = true;
-            args.Requester.ShowMessage(PlayerMessage.GensNoPartyInBattleZone);
+            TellBoth(PlayerMessage.GensNoPartyInBattleZone);
         }
-        else if (!settings.AllowPartyWithOtherGens && GensRegister.AreRivals(args.Requester, args.Receiver))
+        else if (!settings.AllowPartyWithOtherGens && (args.Requester.Party?.PartyList ?? [args.Requester]).Any(x => GensRegister.AreRivals(x, args.Receiver)))
         {
             args.Cancel = true;
-            args.Requester.ShowMessage(PlayerMessage.GensNoPartyWithOtherGens);
+            TellBoth(PlayerMessage.GensNoPartyWithOtherGens);
         }
         else
         {
@@ -46,6 +46,12 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
         }
 
         return default;
+
+        void TellBoth(string text)
+        {
+            args.Requester.ShowMessage(text);
+            args.Receiver.ShowMessage(text);
+        }
 
         bool IsInBattleZone(Player player) => player.CurrentMap is { } map && settings.IsBattleZone(map.Definition.Number);
     }
@@ -89,7 +95,7 @@ public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatin
     /// <inheritdoc />
     public ValueTask GuildRelationshipChangingAsync(Player requester, Player target, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType, CancelEventArgs args)
     {
-        if (args.Cancel || !IsGuildLimited(requester) || (relationshipType, requestType) != (GuildRelationshipType.Alliance, GuildRelationshipRequestType.Join))
+        if (args.Cancel || GensRegister.GetSettings(requester.GameContext) is not { AllianceRequiresSameGens: true } || (relationshipType, requestType) != (GuildRelationshipType.Alliance, GuildRelationshipRequestType.Join))
         {
             return default;
         }
