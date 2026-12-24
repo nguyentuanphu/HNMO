@@ -598,11 +598,16 @@ public class SeasonsPageTests
 
     /// <summary>The page says before saving which running seasons restart, only for a change which does that.</summary>
     /// <param name="cultureName">Target UI culture.</param>
-    /// <param name="expected">The start of the warning.</param>
+    /// <param name="limit">The database's limit as the launcher sends it.</param>
+    /// <param name="arenaPlayers">The players online in the Arena; -1 when it doesn't answer.</param>
+    /// <param name="expected">The warning, or <c>null</c> for none.</param>
     /// <returns>The test task.</returns>
-    [TestCase("en", "Saving this also restarts: Season 6.3, Season 9, Arena.")]
-    [TestCase("vi", "Lưu thay đổi này cũng khởi động lại: Season 6.3, Season 9, Đấu trường (Arena).")]
-    public async Task SaysWhichSeasonsRestartBeforeSavingAsync(string cultureName, string expected)
+    [TestCase("en", "null", -1, "Saving this also restarts: Season 6.3, Season 9, Arena. Players there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", "null", -1, "Lưu thay đổi này cũng khởi động lại: Season 6.3, Season 9, Đấu trường (Arena). Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", "300", 2, "Saving this also restarts: Season 9, Arena. 7 player(s) online there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", "300", 2, "Lưu thay đổi này cũng khởi động lại: Season 9, Đấu trường (Arena). 7 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", "350", 2, null)]
+    public async Task SaysWhichSeasonsRestartBeforeSavingAsync(string cultureName, string limit, int arenaPlayers, string? expected)
     {
         var previous = CultureInfo.CurrentUICulture;
         var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
@@ -621,7 +626,12 @@ public class SeasonsPageTests
                 try
                 {
                     var context = await listener.GetContextAsync().ConfigureAwait(false);
-                    var json = """{"hubLinked":true,"realmStatuses":[{"season":"s6","state":"ready","startedForPrograms":3},{"season":"s9","state":"ready","startedForPrograms":3},{"season":"arena","state":"ready","startedForPrograms":3,"closedPortsEn":"Port 44606 is closed"},{"season":"classic","state":"off","startedForPrograms":0}]}""";
+
+                    // Like the launcher: it asks the seasons for their players only on request.
+                    var asked = context.Request.Url!.Query.Contains("players=1", StringComparison.Ordinal);
+                    var nine = asked ? "\"onlineCount\":5,\"onlineKnown\":true" : "\"onlineCount\":0,\"onlineKnown\":false";
+                    var arena = asked && arenaPlayers >= 0 ? $"\"onlineCount\":{arenaPlayers},\"onlineKnown\":true" : "\"onlineCount\":0,\"onlineKnown\":false";
+                    var json = $$"""{"hubLinked":true,"databaseMaxConnections":{{limit}},"realmStatuses":[{"season":"s6","state":"ready","startedForPrograms":3},{"season":"s9","state":"ready","startedForPrograms":3,{{nine}}},{"season":"arena","state":"ready","startedForPrograms":3,"closedPortsEn":"Port 44606 is closed",{{arena}}},{"season":"classic","state":"off","startedForPrograms":0}]}""";
                     var bytes = System.Text.Encoding.UTF8.GetBytes(json);
                     context.Response.ContentType = "application/json";
                     context.Response.ContentLength64 = bytes.Length;
@@ -654,7 +664,7 @@ public class SeasonsPageTests
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "nothing changed");
             // The page may still be drawing the launcher's answer; a change is queued behind it, so it has to be awaited.
             await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
-            Assert.That(cut.Find("#seasons-restarts-others").TextContent, Does.StartWith(expected));
+            Assert.That(cut.FindAll("#seasons-restarts-others").Select(e => e.TextContent.Trim()), Is.EqualTo(expected is null ? [] : new[] { expected }));
             await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "taken back");
             await cut.Find("#arena-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);

@@ -1414,6 +1414,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>Gets a value indicating whether seasons are being switched on or off: an enabled season that doesn't run yet waits for its turn.</summary>
     internal bool IsSwitchingSeasons => Volatile.Read(ref this._seasonSyncs) > 0;
 
+    /// <summary>Gets the state of every season, as the host windows and the admin panel show it.</summary>
+    /// <param name="onlineCounts">The players online by season, as far as the seasons were asked and answered.</param>
+    /// <returns>The states.</returns>
     internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
@@ -1455,6 +1458,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 state = s6State,
                 waiting = switching && s6Enabled && (s6State is "stopped" or "failed"),
                 onlineCount = s6Online,
+                onlineKnown = !s6Running || onlineCounts?.ContainsKey(HnmoSeasonInstance.SeasonSix) is true,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
                 downReason = !s6Enabled || s6Running ? null : this._downReason,
@@ -1504,6 +1508,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 state,
                 waiting = switching && enabled && (state is "stopped" or "failed"),
                 onlineCount = online,
+                onlineKnown = !running || onlineCounts?.ContainsKey(s.Season) is true,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
@@ -2484,7 +2489,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
                 var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
-                var (_, restartedS6Siblings, s6PoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                var (_, restartedS6Siblings, s6PoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync([normalized], cancellationToken).ConfigureAwait(false);
                 try
                 {
                     if (s6PoolStopFailure is { } psf)
@@ -2530,7 +2535,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             secondary.ZeroExitCount = 0;
             var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
-            var (restartPrimarySibling, restartedSiblings, secPoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(secPoolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+            var (restartPrimarySibling, restartedSiblings, secPoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync([normalized], cancellationToken).ConfigureAwait(false);
             try
             {
                 async Task RestartCapturedSiblingsAsync(int targetPoolCount)
@@ -3387,7 +3392,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var targetPoolCount = this.ResolveRunningProgramCountForPoolsLocked(startS6, toStart);
-            var (restartPrimary, restartedSecondaries, poolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(targetPoolCount, cancellationToken).ConfigureAwait(false);
+            var starting = toStart.Select(s => s.Season).ToList();
+            if (startS6)
+            {
+                starting.Add(HnmoSeasonInstance.SeasonSix);
+            }
+
+            var (restartPrimary, restartedSecondaries, poolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(starting, cancellationToken).ConfigureAwait(false);
             if (restartPrimary)
             {
                 stoppedPrimary = true;
@@ -7240,35 +7251,38 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    /// <summary>Stops the running seasons whose database pools have to become smaller before others start (<see cref="SeasonSwitchRestarts"/>).</summary>
+    /// <param name="starting">The seasons which are about to start.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The stopped seasons, for the caller to start again.</returns>
     internal async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries)> RestartMismatchedPoolProfileRealmsLockedAsync(
-        int targetProgramCount,
-        CancellationToken cancellationToken,
-        string? excludeSeason = null)
+        IReadOnlyCollection<string> starting,
+        CancellationToken cancellationToken)
     {
-        var (restartPrimary, restartedSecondaries, _) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(targetProgramCount, cancellationToken, excludeSeason).ConfigureAwait(false);
+        var (restartPrimary, restartedSecondaries, _) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(starting, cancellationToken).ConfigureAwait(false);
         return (restartPrimary, restartedSecondaries);
     }
 
     private async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries, DetailedLifecycleOutcome? StopFailure)> RestartMismatchedPoolProfileRealmsDetailedLockedAsync(
-        int targetProgramCount,
-        CancellationToken cancellationToken,
-        string? excludeSeason = null)
+        IReadOnlyCollection<string> starting,
+        CancellationToken cancellationToken)
     {
-        var targetCompact = DatabaseConnectionLimits.IsCompactForProgramCount(targetProgramCount);
+        var startedFor = this.StartedForPrograms();
+        var on = startedFor.Keys.Union(starting, StringComparer.Ordinal).ToArray();
+        var keepRunning = startedFor.Keys
+            .Where(s => !(s == HnmoSeasonInstance.SeasonSix ? this.IsSeasonSixEnabled() : this.FindSecondary(s)?.Enabled() is true)
+                || this.CheckSeasonSwitchStartBlocked(s).Blocked)
+            .ToArray();
+        var restarts = SeasonSwitchRestarts.Get(startedFor, on, this._databaseMaxConnections, keepRunning);
         var restartPrimary = false;
         var restartedSecondaries = new List<SecondaryProgram>();
 
-        if (!string.Equals(excludeSeason, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
-            && this.IsSeasonSixEnabled()
-            && this._server is { HasExited: false }
-            && this._primaryLaunchedProgramCount > 0
-            && DatabaseConnectionLimits.IsCompactForProgramCount(this._primaryLaunchedProgramCount) != targetCompact
-            && !this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix).Blocked)
+        if (restarts.Contains(HnmoSeasonInstance.SeasonSix) && this._server is { HasExited: false })
         {
             logger.LogWarning(
-                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting Season 6.3 (was started for {PreviousCount}).",
-                targetProgramCount,
-                targetCompact,
+                "The database pools of {TargetCount} running realms don't fit max_connections={MaxConnections}; restarting Season 6.3 with smaller ones (was started for {PreviousCount}).",
+                on.Length,
+                this._databaseMaxConnections,
                 this._primaryLaunchedProgramCount);
             this._serverRestarting = true;
             var stopRes = await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
@@ -7305,20 +7319,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         foreach (var sec in this._secondary)
         {
-            if (string.Equals(excludeSeason, sec.Season, StringComparison.OrdinalIgnoreCase)
-                || !sec.Enabled()
-                || sec.Process is not { HasExited: false }
-                || sec.LaunchedProgramCount <= 0
-                || DatabaseConnectionLimits.IsCompactForProgramCount(sec.LaunchedProgramCount) == targetCompact
-                || this.CheckSeasonSwitchStartBlocked(sec.Season).Blocked)
+            if (!restarts.Contains(sec.Season) || sec.Process is not { HasExited: false })
             {
                 continue;
             }
 
             logger.LogWarning(
-                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting {Name} (was started for {PreviousCount}).",
-                targetProgramCount,
-                targetCompact,
+                "The database pools of {TargetCount} running realms don't fit max_connections={MaxConnections}; restarting {Name} with smaller ones (was started for {PreviousCount}).",
+                on.Length,
+                this._databaseMaxConnections,
                 sec.Name,
                 sec.LaunchedProgramCount);
             sec.Restarting = true;

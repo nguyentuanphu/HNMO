@@ -395,6 +395,11 @@ internal static class ControlEndpoints
             var hubLinked = launcher?.IsHubAccountLinked()
                 ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
+
+            // The Seasons page asks for the players only when it has to say that seasons restart; it waits 3 seconds in all.
+            var online = ctx.Request.Query["players"] == "1"
+                ? (await ReadRealmSnapshotsAsync(http, options, ResolveEnabledRealmTargets(launcher, options, saveDir).Targets, TimeSpan.FromSeconds(1.5), ctx.RequestAborted).ConfigureAwait(false)).Online
+                : null;
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -406,7 +411,8 @@ internal static class ControlEndpoints
                 hubSeasonSwitchActive = seasonSwitches.Count > 0,
                 seasonSwitches,
                 realms = readiness?.All() ?? [],
-                realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
+                realmStatuses = launcher?.RealmStatusSnapshots(online) ?? [],
+                databaseMaxConnections = launcher?.DatabaseMaxConnections,
                 tailscaleUrl,
                 tailscaleQrSvg,
                 database = dbUp,
@@ -730,55 +736,7 @@ internal static class ControlEndpoints
                 });
 
             var (s6On, s9On, _, classicOn, adminUrls) = ResolveEnabledRealmTargets(launcher, options, saveDir, hostSettings);
-            var snapshots = new List<JsonElement>();
-            var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-            // Ask every realm at once, each for at most 3 seconds, so one starting or stuck realm can't hold the window.
-            var snapshotTasks = adminUrls.Select(async target =>
-            {
-                var (sName, baseUrl) = target;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                try
-                {
-                    using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/snapshot");
-                    if (options.HostSetupToken.Length > 0)
-                    {
-                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                    }
-
-                    using var resp = await http.SendAsync(req, timeout.Token).ConfigureAwait(false);
-                    if (!resp.IsSuccessStatusCode)
-                    {
-                        return ((string Name, JsonElement Doc)?)null;
-                    }
-
-                    await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
-                    return (sName, doc.RootElement.Clone());
-                }
-                catch
-                {
-                    return null;
-                }
-            }).ToList();
-            foreach (var result in await Task.WhenAll(snapshotTasks).ConfigureAwait(false))
-            {
-                if (result is not { } got)
-                {
-                    continue;
-                }
-
-                var clone = got.Doc;
-                snapshots.Add(clone);
-                if (clone.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
-                {
-                    var realmKey = clone.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String
-                        ? rEl.GetString() ?? got.Name
-                        : got.Name;
-                    onlineByRealm[realmKey] = oc;
-                }
-            }
+            var (snapshots, onlineByRealm) = await ReadRealmSnapshotsAsync(http, options, adminUrls, TimeSpan.FromSeconds(3), ctx.RequestAborted).ConfigureAwait(false);
 
             var internetUrl = ResolveInternetPlayUrl(hostSettings, options.WebPort, snapshots, options.OpenBrowserUrl);
 
@@ -923,7 +881,8 @@ internal static class ControlEndpoints
                     launcher?.AdmissionServiceForControl() ?? admission,
                     running(),
                     options.SeasonNineDataAvailable,
-                    startedForPrograms: launcher?.StartedForPrograms()),
+                    startedForPrograms: launcher?.StartedForPrograms(),
+                    maxConnections: launcher?.DatabaseMaxConnections),
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
             });
         });
@@ -2220,7 +2179,7 @@ internal static class ControlEndpoints
         {
             var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
             var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable, startedForPrograms: launcher?.StartedForPrograms());
+            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable, startedForPrograms: launcher?.StartedForPrograms(), maxConnections: launcher?.DatabaseMaxConnections);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
         {
@@ -2500,6 +2459,69 @@ internal static class ControlEndpoints
             : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
         var offset = HnmoSeasonInstance.AdminPortOffsetFor(season);
         return new UriBuilder(options.AdminUrl) { Port = basePort + offset }.Uri.ToString().TrimEnd('/');
+    }
+
+    /// <summary>Asks every season at once for its host window snapshot, each only for a while, so one starting or stuck season can't hold the answer.</summary>
+    /// <param name="http">The client.</param>
+    /// <param name="options">The launcher options.</param>
+    /// <param name="targets">The seasons and their admin addresses.</param>
+    /// <param name="limit">How long one season may take.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The snapshots and the players online, of the seasons which answered.</returns>
+    private static async Task<(List<JsonElement> Snapshots, Dictionary<string, int> Online)> ReadRealmSnapshotsAsync(
+        HttpClient http,
+        LauncherOptions options,
+        IReadOnlyList<(string Season, string Url)> targets,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        var snapshots = new List<JsonElement>();
+        var online = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var tasks = targets.Select(async target =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(limit);
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{target.Url.TrimEnd('/')}/api/internal/host-window/snapshot");
+                if (options.HostSetupToken.Length > 0)
+                {
+                    req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                }
+
+                using var resp = await http.SendAsync(req, timeout.Token).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    return ((string Name, JsonElement Doc)?)null;
+                }
+
+                await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
+                return (target.Season, doc.RootElement.Clone());
+            }
+            catch
+            {
+                return null;
+            }
+        }).ToList();
+        foreach (var result in await Task.WhenAll(tasks).ConfigureAwait(false))
+        {
+            if (result is not { } got)
+            {
+                continue;
+            }
+
+            snapshots.Add(got.Doc);
+            if (got.Doc.TryGetProperty("onlineCount", out var countElement) && countElement.TryGetInt32(out var count))
+            {
+                var season = got.Doc.TryGetProperty("realm", out var realmElement) && realmElement.ValueKind == JsonValueKind.String
+                    ? realmElement.GetString() ?? got.Name
+                    : got.Name;
+                online[season] = count;
+            }
+        }
+
+        return (snapshots, online);
     }
 
     private static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(

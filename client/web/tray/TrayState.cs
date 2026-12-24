@@ -540,9 +540,10 @@ public static class TrayState
 
     /// <summary>What switching one season on or off does to the other running ones, to put behind the question.</summary>
     /// <param name="seasonNames">The names of the seasons which restart for it.</param>
+    /// <param name="playersOnline">Players online in these seasons together, or <c>null</c> when unknown.</param>
     /// <param name="language">UI language.</param>
-    /// <returns>One sentence with a space before it, or nothing.</returns>
-    public static string SwitchRestartsText(IReadOnlyCollection<string> seasonNames, string? language = null)
+    /// <returns>Two sentences with a space before them, or nothing.</returns>
+    public static string SwitchRestartsText(IReadOnlyCollection<string> seasonNames, int? playersOnline, string? language = null)
     {
         if (seasonNames.Count == 0)
         {
@@ -550,10 +551,19 @@ public static class TrayState
         }
 
         var names = string.Join(", ", seasonNames);
-        return " " + L(
-            $"This also restarts: {names}. Players there are saved and disconnected until their season runs again.",
-            $"Việc này cũng khởi động lại: {names}. Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
-            language);
+        var players = playersOnline switch
+        {
+            null => L(
+                "Players there are saved and disconnected until their season runs again.",
+                "Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+            <= 0 => RealmPlayersImpactText(0, language),
+            var n => L(
+                $"{n} player(s) online there are saved and disconnected until their season runs again.",
+                $"{n} người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+        };
+        return " " + L($"This also restarts: {names}.", $"Việc này cũng khởi động lại: {names}.", language) + " " + players;
     }
 
     /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>

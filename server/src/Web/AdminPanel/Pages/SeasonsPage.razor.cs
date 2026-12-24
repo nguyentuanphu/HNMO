@@ -26,7 +26,7 @@ public partial class SeasonsPage : IDisposable
 {
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
-    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0)
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0, int? PlayersOnline = null)
     {
         public bool IsComingUp => this.Waiting || this.State is "starting" or "restarting";
     }
@@ -35,6 +35,7 @@ public partial class SeasonsPage : IDisposable
     private HostSettings? _initialSettingsSnapshot;
     private IReadOnlyList<SeasonPanel> _panels = [];
     private Dictionary<string, RealmLiveStatus> _realmStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private int? _databaseMaxConnections;
     private List<string> _errors = [];
     private string? _statusMessage;
     private bool _initialSeasonSix;
@@ -153,48 +154,58 @@ public partial class SeasonsPage : IDisposable
                             "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
                         : downReason;
 
-    private void OnSeasonSixToggled(bool value)
+    private Task OnSeasonSixToggled(bool value)
     {
         if (this._settings is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         this._settings.SeasonSixEnabled = value;
-        this.ValidateSeasonSelection();
+        return this.SelectionChangedAsync();
     }
 
-    private void OnSeasonNineToggled(bool value)
+    private Task OnSeasonNineToggled(bool value)
     {
         if (this._settings is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         this._settings.SeasonNineEnabled = value;
-        this.ValidateSeasonSelection();
+        return this.SelectionChangedAsync();
     }
 
-    private void OnArenaToggled(bool value)
+    private Task OnArenaToggled(bool value)
     {
         if (this._settings is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         this._settings.ArenaEnabled = value;
-        this.ValidateSeasonSelection();
+        return this.SelectionChangedAsync();
     }
 
-    private void OnClassicToggled(bool value)
+    private Task OnClassicToggled(bool value)
     {
         if (this._settings is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
         this._settings.ClassicEnabled = value;
+        return this.SelectionChangedAsync();
+    }
+
+    /// <summary>Checks the chosen switches; when other seasons restart for them, asks how many players that disconnects.</summary>
+    private async Task SelectionChangedAsync()
+    {
         this.ValidateSeasonSelection();
+        if (this.IsHostComputer && this.RestartingSeasons().Count > 0)
+        {
+            await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+        }
     }
 
     private string StartingRealmBannerText()
@@ -221,32 +232,50 @@ public partial class SeasonsPage : IDisposable
     };
 
     /// <summary>Which running seasons restart when the changed switches are saved.</summary>
-    /// <returns>The warning, or <c>null</c>.</returns>
-    private string? RestartsText()
+    /// <returns>The keys of the seasons.</returns>
+    private IReadOnlyList<string> RestartingSeasons()
     {
         if (this._switching || this._settings is null || this._initialSettingsSnapshot is null || this._errors.Count > 0)
         {
-            return null;
+            return [];
         }
 
         var on = HnmoSeasonInstance.EnabledPlayableSeasons(this._settings);
         if (on.SequenceEqual(HnmoSeasonInstance.EnabledPlayableSeasons(this._initialSettingsSnapshot)))
         {
-            return null;
+            return [];
         }
 
-        var restarts = SeasonSwitchRestarts.Get(
+        return SeasonSwitchRestarts.Get(
             this._realmStatuses.Values.ToDictionary(r => r.Season, r => r.StartedForPrograms, StringComparer.OrdinalIgnoreCase),
-            on.Where(s => s != HnmoSeasonInstance.SeasonNine || this.SeasonNineDataAvailable).ToArray());
+            on.Where(s => s != HnmoSeasonInstance.SeasonNine || this.SeasonNineDataAvailable).ToArray(),
+            this._databaseMaxConnections);
+    }
+
+    /// <summary>Which running seasons restart when the changed switches are saved, and how many players are online there.</summary>
+    /// <returns>The warning, or <c>null</c>.</returns>
+    private string? RestartsText()
+    {
+        var restarts = this.RestartingSeasons();
         if (restarts.Count == 0)
         {
             return null;
         }
 
         var names = string.Join(", ", restarts.Select(SeasonLabel));
-        return L(
-            $"Saving this also restarts: {names}. Players there are saved and disconnected until their season runs again.",
-            $"Lưu thay đổi này cũng khởi động lại: {names}. Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.");
+        var online = restarts.Select(s => this._realmStatuses.GetValueOrDefault(s)?.PlayersOnline).ToArray();
+        int? total = online.All(n => n is not null) ? online.Sum() : null;
+        var players = total switch
+        {
+            null => L(
+                "Players there are saved and disconnected until their season runs again.",
+                "Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại."),
+            <= 0 => L("No players are online there.", "Không có người chơi online ở đó."),
+            var n => L(
+                $"{n} player(s) online there are saved and disconnected until their season runs again.",
+                $"{n} người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại."),
+        };
+        return L($"Saving this also restarts: {names}.", $"Lưu thay đổi này cũng khởi động lại: {names}.") + " " + players;
     }
 
     private void ValidateSeasonSelection()
@@ -690,8 +719,10 @@ public partial class SeasonsPage : IDisposable
 
         try
         {
+            // The launcher has to ask every season for its players, so only when the page is about to name them.
+            var players = this.RestartingSeasons().Count > 0 ? "?players=1" : string.Empty;
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{launcherPort}/api/control/status");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{launcherPort}/api/control/status{players}");
             if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
             {
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
@@ -739,9 +770,12 @@ public partial class SeasonsPage : IDisposable
                 updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError, item.TryGetProperty("waiting", out var wEl) && wEl.ValueKind == JsonValueKind.True,
                     item.TryGetProperty("closedPortsEn", out var cEn) && cEn.ValueKind == JsonValueKind.String ? cEn.GetString() : null,
                     item.TryGetProperty("closedPortsVi", out var cVi) && cVi.ValueKind == JsonValueKind.String ? cVi.GetString() : null,
-                    item.TryGetProperty("startedForPrograms", out var sfEl) && sfEl.ValueKind == JsonValueKind.Number ? sfEl.GetInt32() : 0);
+                    item.TryGetProperty("startedForPrograms", out var sfEl) && sfEl.ValueKind == JsonValueKind.Number ? sfEl.GetInt32() : 0,
+                    item.TryGetProperty("onlineKnown", out var okEl) && okEl.ValueKind == JsonValueKind.True
+                        && item.TryGetProperty("onlineCount", out var onEl) && onEl.ValueKind == JsonValueKind.Number ? onEl.GetInt32() : null);
             }
 
+            this._databaseMaxConnections = doc.RootElement.TryGetProperty("databaseMaxConnections", out var mcEl) && mcEl.ValueKind == JsonValueKind.Number ? mcEl.GetInt32() : null;
             this._realmStatuses = updated;
         }
         catch

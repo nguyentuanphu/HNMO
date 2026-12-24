@@ -116,6 +116,28 @@ public class SeasonSwitchProgressTests
         }
     }
 
+    /// <summary>Switching one of four seasons off restarts none of the others, so the page doesn't warn.</summary>
+    /// <param name="season">The season.</param>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SwitchingOffWarnsOfNoRestartAsync([Values("s6", "s9", "arena", "classic")] string season)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        foreach (var running in Seasons)
+        {
+            this._realms[running] = new { season = running, state = "ready", startedForPrograms = 4, closedPortsEn = "Port 1 is closed" };
+        }
+
+        using var ctx = this.CreateContext();
+        var page = ctx.Render<SeasonsPage>();
+
+        // The launcher's answer has arrived once the closed ports are shown.
+        page.WaitForState(() => page.FindAll("#season-arena-closed-ports").Count > 0, TimeSpan.FromSeconds(10));
+        var id = season switch { "s6" => "#season-six-enabled", "s9" => "#season-nine-enabled", _ => $"#{season}-enabled" };
+        await page.Find(id).ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
+        Assert.That(page.FindAll("#seasons-restarts-others"), Is.Empty);
+    }
+
     /// <summary>The page shows what happens while the launcher still works, and says "saved" only afterwards.</summary>
     [Test]
     public async Task SaveShowsTheProgressUntilTheLauncherIsDoneAsync()

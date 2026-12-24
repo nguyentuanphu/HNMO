@@ -551,9 +551,13 @@ public class TrayStateTests
     public void RealmPlayersImpactText_ReadsNaturallyForZeroAndMore()
     {
         Assert.That(TrayState.RealmPlayersImpactText(0, "en"), Is.EqualTo("No players are online there."));
-        Assert.That(TrayState.SwitchRestartsText([], "en"), Is.Empty);
-        Assert.That(TrayState.SwitchRestartsText(["Season 6.3", "Arena"], "en"), Does.StartWith(" This also restarts: Season 6.3, Arena. "));
-        Assert.That(TrayState.SwitchRestartsText(["Season 6.3"], "vi"), Does.StartWith(" Việc này cũng khởi động lại: Season 6.3. "));
+        Assert.That(TrayState.SwitchRestartsText([], 3, "en"), Is.Empty);
+        Assert.That(TrayState.SwitchRestartsText(["Season 9", "Arena"], 3, "en"), Is.EqualTo(" This also restarts: Season 9, Arena. 3 player(s) online there are saved and disconnected until their season runs again."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 3, "vi"), Is.EqualTo(" Việc này cũng khởi động lại: Season 9. 3 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 0, "en"), Is.EqualTo(" This also restarts: Season 9. No players are online there."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 0, "vi"), Is.EqualTo(" Việc này cũng khởi động lại: Season 9. Không có người chơi online ở đó."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], null, "en"), Is.EqualTo(" This also restarts: Season 9. Players there are saved and disconnected until their season runs again."), "a season didn't answer");
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], null, "vi"), Does.Contain("Người chơi ở đó được lưu"));
         Assert.That(TrayState.RealmPlayersImpactText(0, "vi"), Is.EqualTo("Không có người chơi online ở đó."));
         Assert.That(TrayState.RealmPlayersImpactText(3, "en"), Does.StartWith("3 player(s) online there"));
         foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })

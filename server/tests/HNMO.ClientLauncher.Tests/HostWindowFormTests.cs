@@ -1682,7 +1682,7 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<Control>(form, "_playersRowsPanel").Controls, Is.EqualTo(playerRows), "same rows");
 
             form.ApplySummary(Summary("stopped", null, 0, "port in use"));
-            Assert.That(Texts(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>()), Does.Contain("port in use"), "a new line builds the rows anew");
+            Assert.That(Texts(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>()), Does.Contain(TrayState.DownReasonText("port in use", "en")), "a new line builds the rows anew");
         }
         finally
         {
@@ -1804,6 +1804,49 @@ public class HostWindowFormTests
         """;
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
+    }
+
+    /// <summary>The question before a season's switch names the seasons which restart for it with their players, and nothing when none does.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="arenaKnown">Whether Arena answered how many players it has.</param>
+    /// <param name="expected">The end of the question.</param>
+    [TestCase("en", true, "This also restarts: Season 9, Arena. 7 player(s) online there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", true, "Việc này cũng khởi động lại: Season 9, Đấu trường (Arena). 7 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", false, "This also restarts: Season 9, Arena. Players there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", false, "Việc này cũng khởi động lại: Season 9, Đấu trường (Arena). Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    public void RealmSwitchQuestion_NamesTheRestartingSeasonsAndTheirPlayers(string language, bool arenaKnown, string expected)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var json = $$"""
+            {
+              "running": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 9, "onlineKnown": true },
+                { "season": "s9", "name": "Season 9", "state": "ready", "onlineCount": 5, "onlineKnown": true },
+                { "season": "arena", "name": "Arena", "state": "ready", "onlineCount": {{(arenaKnown ? 2 : 0)}}, "onlineKnown": {{(arenaKnown ? "true" : "false")}} },
+                { "season": "classic", "name": "Classic 0.97d", "state": "off", "onlineCount": 0, "onlineKnown": true }
+              ],
+              "realmSwitches": [
+                { "season": "s6", "enabled": true, "canToggle": true, "restarts": [] },
+                { "season": "classic", "enabled": false, "canToggle": true, "restarts": ["s9", "arena"] }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+
+            Assert.That(form.RealmSwitchQuestion(form.RealmSwitchItems.Single(s => s.Season == "classic")), Does.EndWith(" " + expected));
+            Assert.That(
+                form.RealmSwitchQuestion(form.RealmSwitchItems.Single(s => s.Season == "s6")),
+                Does.Not.Contain("also restarts").And.Not.Contain("cũng khởi động lại"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
     }
 
     [TestCase("en", "Check connection", "disconnected", "replaced")]

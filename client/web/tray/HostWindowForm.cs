@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
@@ -1102,7 +1102,8 @@ internal sealed class HostWindowForm : Form
                 var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
                 var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
                 var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True));
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -2416,12 +2417,7 @@ internal sealed class HostWindowForm : Form
         }
 
         var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
-        var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
-        var question = wanted
-            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
-        question += TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), this.CurrentLanguage);
-        if (!this.ConfirmAction(question, name))
+        if (!this.ConfirmAction(this.RealmSwitchQuestion(sw), name))
         {
             return;
         }
@@ -2432,6 +2428,21 @@ internal sealed class HostWindowForm : Form
             () => this.PostAsync("/api/control/host-window/realm-enabled", new { season = sw.Season, enabled = wanted }),
             wanted ? this.T($"{name} now starts with HNMO.", $"{name} giờ chạy cùng HNMO.") : this.T($"{name} no longer starts with HNMO.", $"{name} không còn chạy cùng HNMO.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>The question before a realm's "Starts with HNMO" switch flips, with the other realms which restart for it.</summary>
+    /// <param name="sw">The switch as it is now.</param>
+    /// <returns>The question.</returns>
+    internal string RealmSwitchQuestion(HostRealmSwitchRow sw)
+    {
+        HostRealmRow? Row(string season) => this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase));
+        var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
+        var question = sw.Enabled
+            ? TurnOffRealmQuestion(name, Row(sw.Season)?.OnlineCount ?? 0, this.CurrentLanguage)
+            : this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.");
+        var restarting = sw.Restarts.Select(Row).ToArray();
+        int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.OnlineCount) : null;
+        return question + TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), players, this.CurrentLanguage);
     }
 
     /// <summary>The question before turning a realm's "Starts with HNMO" switch off (reads naturally with 0 players).</summary>

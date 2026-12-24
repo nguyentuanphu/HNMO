@@ -22,7 +22,7 @@ using NUnit.Framework;
 
 /// <summary>
 /// C7 and U1 tests ensuring <c>HNMO_DB_PROGRAM_COUNT</c> reflects actually running programs,
-/// transitions between standard (1–3 running) and compact (4 running) pools restart-apply across running realms,
+/// a fourth realm restarts only the running realms whose standard pools don't fit beside it, switching off restarts none,
 /// and updater admin port resolution works cleanly in Classic-only mode.
 /// </summary>
 [TestFixture]
@@ -129,13 +129,13 @@ public sealed class ClassicDbPoolSizingTests
     }
 
     /// <summary>
-    /// Turning Classic ON via <c>/api/control/seasons/sync</c> while 3 realms already run (standard 30/20/5/10/5)
-    /// must recompute pools to 4 programs and restart-apply the 3 running realms onto compact pools (20/12/4/7/4)
-    /// instead of leaving 290/300 connections; turning Classic back OFF must restore standard pools across remaining 3.
+    /// Three realms run with standard pools (75 + 80 + 80 = 235 connections). Classic as the fourth restarts Season 9 and
+    /// Arena with compact ones (75 + 3 x 55 = 240 of 247), Season 6.3 runs on. Switching Classic off, and on again,
+    /// restarts none.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
-    public async Task C7_TurningClassicOnWhileThreeRealmsRun_RestartsRunningRealmsWithCompactPools_InsteadOf290ConnectionsAsync()
+    public async Task ThreeToFourToThreeToFour_RestartsOnlyWhatDoesNotFitAsync()
     {
         await using var env = await PoolTestEnv.CreateAsync(
             s6Enabled: true,
@@ -143,59 +143,153 @@ public sealed class ClassicDbPoolSizingTests
             arenaEnabled: true,
             classicEnabled: false,
             s9DataAvailable: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(env.Launcher.DatabaseMaxConnections, Is.EqualTo(300));
+        var three = await ReadPidsAsync(env, "s6", "s9", "arena").ConfigureAwait(false);
+        await AssertCountsAsync(env, three, s6: 3, s9: 3, arena: 3).ConfigureAwait(false);
 
-        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
-        Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done));
-
-        var pidsPhase1 = new Dictionary<string, int>
+        // The host is told before which seasons restart: exactly those get a new process below.
+        Assert.That(SeasonSwitchRestarts.Get(env.Launcher.StartedForPrograms(), ["s6", "s9", "arena", "classic"], 300), Is.EqualTo(new[] { "s9", "arena" }));
+        await SyncAsync(env, classicEnabled: true).ConfigureAwait(false);
+        var four = await ReadPidsAsync(env, "s6", "s9", "arena", "classic").ConfigureAwait(false);
+        Assert.Multiple(() =>
         {
-            ["s6"] = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false),
-            ["s9"] = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false),
-            ["arena"] = await env.ReadCurrentPidAsync("arena").ConfigureAwait(false),
-        };
-        foreach (var (season, pid) in pidsPhase1)
-        {
-            Assert.That(await env.ReadProgramCountForPidAsync(season, pid).ConfigureAwait(false), Is.EqualTo(3), $"{season} initial 3-realm start must use HNMO_DB_PROGRAM_COUNT=3");
-        }
+            Assert.That(four["s6"], Is.EqualTo(three["s6"]), "Season 6.3 runs on");
+            Assert.That(four["s9"], Is.Not.EqualTo(three["s9"]));
+            Assert.That(four["arena"], Is.Not.EqualTo(three["arena"]));
+        });
+        await AssertCountsAsync(env, four, s6: 3, s9: 4, arena: 4, classic: 4).ConfigureAwait(false);
 
-        // The host was told before which seasons restart: exactly those get a new process below.
-        Assert.That(SeasonSwitchRestarts.Get(env.Launcher.StartedForPrograms(), ["s6", "s9", "arena", "classic"]), Is.EqualTo(new[] { "s6", "s9", "arena" }));
-        Assert.That(SeasonSwitchRestarts.Get(env.Launcher.StartedForPrograms(), ["s6", "s9"]), Is.Empty);
+        await SyncAsync(env, classicEnabled: false).ConfigureAwait(false);
+        Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.False);
+        await AssertSamePidsAsync(env, four, "s6", "s9", "arena").ConfigureAwait(false);
 
-        // Enable Classic 0.97d in live HostSettings and sync via /api/control/seasons/sync.
+        await SyncAsync(env, classicEnabled: true).ConfigureAwait(false);
+        await AssertSamePidsAsync(env, four, "s6", "s9", "arena").ConfigureAwait(false);
+        var again = await ReadPidsAsync(env, "classic").ConfigureAwait(false);
+        Assert.That(again["classic"], Is.Not.EqualTo(four["classic"]));
+        await AssertCountsAsync(env, again, classic: 4).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// With three realms running, Arena's own restart gives it standard pools again. Classic then finds two standard
+    /// ones (75 + 80 + 2 x 55 = 265 of 247): only Arena restarts.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task MixedPools_TheFourthRealmRestartsOnlyOneAsync()
+    {
+        await using var env = await PoolTestEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: false,
+            s9DataAvailable: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        await SyncAsync(env, classicEnabled: true).ConfigureAwait(false);
+        await SyncAsync(env, classicEnabled: false).ConfigureAwait(false);
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false), Is.True);
+        var arenaStart = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+        Assert.That(arenaStart.Ok, Is.True, arenaStart.Error);
+        var mixed = await ReadPidsAsync(env, "s6", "s9", "arena").ConfigureAwait(false);
+        await AssertCountsAsync(env, mixed, s6: 3, s9: 4, arena: 3).ConfigureAwait(false);
+
+        await SyncAsync(env, classicEnabled: true).ConfigureAwait(false);
+        await AssertSamePidsAsync(env, mixed, "s6", "s9").ConfigureAwait(false);
+        var four = await ReadPidsAsync(env, "arena", "classic").ConfigureAwait(false);
+        Assert.That(four["arena"], Is.Not.EqualTo(mixed["arena"]));
+        await AssertCountsAsync(env, four, arena: 4, classic: 4).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Arena can't save when it has to make room for Classic: Classic doesn't start, Season 6.3 was never stopped, and
+    /// Season 9 and Arena run again with standard pools, as three programs do.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task FailedStop_StartsNoFourthRealmAndBringsTheOthersBackAsync()
+    {
+        await using var env = await PoolTestEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: false,
+            s9DataAvailable: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var three = await ReadPidsAsync(env, "s6", "s9", "arena").ConfigureAwait(false);
+
+        await File.WriteAllTextAsync(Path.Combine(env.ServerDir, "arena.fail-save-exit"), string.Empty).ConfigureAwait(false);
         env.SaveSettings(s6Enabled: true, s9Enabled: true, arenaEnabled: true, classicEnabled: true);
-        using var enableResp = await env.Http.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
-        var enableBody = await enableResp.Content.ReadAsStringAsync().ConfigureAwait(false);
-        Assert.That(enableResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"4-realm sync failed: {enableBody}");
+        using var response = await env.Http.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
 
-        var pidsPhase2 = new Dictionary<string, int>
+        await AssertSamePidsAsync(env, three, "s6").ConfigureAwait(false);
+        var started = env.Launcher.StartedForPrograms();
+        Assert.Multiple(() =>
         {
-            ["s6"] = await env.WaitForNewPidAsync("s6", pidsPhase1["s6"]).ConfigureAwait(false),
-            ["s9"] = await env.WaitForNewPidAsync("s9", pidsPhase1["s9"]).ConfigureAwait(false),
-            ["arena"] = await env.WaitForNewPidAsync("arena", pidsPhase1["arena"]).ConfigureAwait(false),
-            ["classic"] = await env.ReadCurrentPidAsync("classic").ConfigureAwait(false),
-        };
-        foreach (var (season, pid) in pidsPhase2)
-        {
-            if (season != "classic")
-            {
-                Assert.That(pid, Is.Not.EqualTo(pidsPhase1[season]), $"{season} must restart onto compact pool profile when 4th realm starts");
-            }
+            Assert.That(started.Keys, Is.EquivalentTo(new[] { "s6", "s9", "arena" }));
+            Assert.That(started.Values, Is.All.LessThan(DatabaseConnectionLimits.ProgramsPerServer));
+        });
+    }
 
-            Assert.That(await env.ReadProgramCountForPidAsync(season, pid).ConfigureAwait(false), Is.EqualTo(4), $"{season} must run with compact HNMO_DB_PROGRAM_COUNT=4");
+    /// <summary>The status carries the database's limit, and doesn't pass "0 online" off as known for a season nobody could ask.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task Status_SaysTheLimitAndWhetherThePlayersAreKnownAsync()
+    {
+        await using var env = await PoolTestEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            classicEnabled: true,
+            s9DataAvailable: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        using var status = JsonDocument.Parse(await env.Http.GetStringAsync("/api/control/status").ConfigureAwait(false));
+        Assert.That(status.RootElement.GetProperty("databaseMaxConnections").GetInt32(), Is.EqualTo(300));
+        Assert.That(Known(status.RootElement.GetProperty("realmStatuses").EnumerateArray()), Is.EqualTo(new[] { "s9", "arena" }), "nobody asked the running ones");
+
+        var counted = env.Launcher.RealmStatusSnapshots(new Dictionary<string, int> { ["classic"] = 2 }).Select(s => JsonSerializer.SerializeToElement(s)).ToArray();
+        Assert.That(Known(counted), Is.EqualTo(new[] { "s9", "arena", "classic" }));
+
+        static string?[] Known(IEnumerable<JsonElement> realms) => realms.Where(r => r.GetProperty("onlineKnown").GetBoolean()).Select(r => r.GetProperty("season").GetString()).ToArray();
+    }
+
+    private static async Task SyncAsync(PoolTestEnv env, bool classicEnabled)
+    {
+        env.SaveSettings(s6Enabled: true, s9Enabled: true, arenaEnabled: true, classicEnabled: classicEnabled);
+        using var response = await env.Http.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+    }
+
+    private static async Task<Dictionary<string, int>> ReadPidsAsync(PoolTestEnv env, params string[] seasons)
+    {
+        var pids = new Dictionary<string, int>();
+        foreach (var season in seasons)
+        {
+            pids[season] = await env.ReadCurrentPidAsync(season).ConfigureAwait(false);
         }
 
-        // Disable Classic back to 3 running realms: Classic stops and remaining 3 restore standard pool count (3).
-        env.SaveSettings(s6Enabled: true, s9Enabled: true, arenaEnabled: true, classicEnabled: false);
-        using var disableResp = await env.Http.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);
-        var disableBody = await disableResp.Content.ReadAsStringAsync().ConfigureAwait(false);
-        Assert.That(disableResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"3-realm shrink sync failed: {disableBody}");
+        return pids;
+    }
 
-        foreach (var season in new[] { "s6", "s9", "arena" })
+    private static async Task AssertSamePidsAsync(PoolTestEnv env, Dictionary<string, int> before, params string[] seasons)
+    {
+        foreach (var season in seasons)
         {
-            var pidPhase3 = await env.WaitForNewPidAsync(season, pidsPhase2[season]).ConfigureAwait(false);
-            Assert.That(pidPhase3, Is.Not.EqualTo(pidsPhase2[season]), $"{season} must restart to restore standard pool profile after Classic stops");
-            Assert.That(await env.ReadProgramCountForPidAsync(season, pidPhase3).ConfigureAwait(false), Is.EqualTo(3), $"{season} after Classic stops must run with HNMO_DB_PROGRAM_COUNT=3");
+            Assert.That(env.Launcher.IsRealmRunningForTest(season), Is.True, season);
+            Assert.That(await env.ReadCurrentPidAsync(season).ConfigureAwait(false), Is.EqualTo(before[season]), $"{season} must not restart");
+        }
+    }
+
+    private static async Task AssertCountsAsync(PoolTestEnv env, Dictionary<string, int> pids, int? s6 = null, int? s9 = null, int? arena = null, int? classic = null)
+    {
+        foreach (var (season, expected) in new[] { ("s6", s6), ("s9", s9), ("arena", arena), ("classic", classic) })
+        {
+            if (expected is { } count)
+            {
+                Assert.That(await env.ReadProgramCountForPidAsync(season, pids[season]).ConfigureAwait(false), Is.EqualTo(count), season);
+            }
         }
     }
 
@@ -396,26 +490,6 @@ public sealed class ClassicDbPoolSizingTests
             }
 
             throw new TimeoutException($"Timed out waiting for {season}.pid.");
-        }
-
-        public async Task<int> WaitForNewPidAsync(string season, int previousPid)
-        {
-            var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
-            for (var attempt = 0; attempt < 300; attempt++)
-            {
-                if (File.Exists(pidFile))
-                {
-                    var txt = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
-                    if (txt is not null && int.TryParse(txt.Trim(), out var pid) && pid > 0 && pid != previousPid)
-                    {
-                        return pid;
-                    }
-                }
-
-                await Task.Delay(50).ConfigureAwait(false);
-            }
-
-            throw new TimeoutException($"Timed out waiting for {season}.pid to move off {previousPid}.");
         }
 
         public async Task<int> ReadProgramCountForPidAsync(string season, int pid)

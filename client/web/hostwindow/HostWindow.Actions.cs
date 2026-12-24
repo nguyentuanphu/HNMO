@@ -504,7 +504,9 @@ internal sealed partial class HostWindow
         var question = wanted
             ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
             : this.T($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa.") + " " + TrayState.RealmPlayersImpactText(online, this.Language);
-        question += TrayState.SwitchRestartsText(choice.Restarts.Select(this.SeasonName).ToArray(), this.Language);
+        var restarting = choice.Restarts.Select(s => this._data?.Realms.FirstOrDefault(r => Same(r.Season, s))).ToArray();
+        int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.Online) : null;
+        question += TrayState.SwitchRestartsText(choice.Restarts.Select(this.SeasonName).ToArray(), players, this.Language);
         if (!await this.ConfirmAsync(question, name).ConfigureAwait(true))
         {
             return;

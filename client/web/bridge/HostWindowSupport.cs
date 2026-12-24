@@ -85,6 +85,7 @@ internal static class HostWindowSupport
     /// <param name="seasonNineDataAvailable">Whether Data_S9 ships in this install.</param>
     /// <param name="unknownProbeSeasons">Optional canonical seasons whose pre-1.0.8 database probe failed.</param>
     /// <param name="startedForPrograms">The running seasons with the number of programs each was started for.</param>
+    /// <param name="maxConnections">The <c>max_connections</c> of the database; <c>null</c> if not known.</param>
     /// <returns>One switch per realm.</returns>
     internal static IReadOnlyList<HostWindowRealmSwitch> EvaluateSwitches(
         HostSettings current,
@@ -92,7 +93,8 @@ internal static class HostWindowSupport
         IReadOnlySet<string> running,
         bool seasonNineDataAvailable,
         IReadOnlySet<string>? unknownProbeSeasons = null,
-        IReadOnlyDictionary<string, int>? startedForPrograms = null)
+        IReadOnlyDictionary<string, int>? startedForPrograms = null,
+        int? maxConnections = null)
     {
         var isHubLinked = SafeIsLinked(admission);
         var unknown = unknownProbeSeasons ?? SafeUnknownProbeSeasons(admission, current, isHubLinked);
@@ -103,7 +105,7 @@ internal static class HostWindowSupport
             var proposed = WithSwitch(AdmissionCopy(current), season, !enabled);
             var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, isHubLinked, currentlyBoundPorts: null, checkPorts: false, unknownProbeSeasons: unknown);
             var on = HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Where(s => seasonNineDataAvailable || s != HnmoSeasonInstance.SeasonNine).ToArray();
-            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on) : [];
+            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on, maxConnections) : [];
             list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi, restarts));
         }
 

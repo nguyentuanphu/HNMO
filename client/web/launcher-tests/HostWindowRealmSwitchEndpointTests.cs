@@ -379,8 +379,8 @@ public class HostWindowRealmSwitchEndpointTests
     }
 
     /// <summary>
-    /// The fourth program makes the other three restart, and taking one of four away too. The switch says so before,
-    /// also for a season which was started for four programs while another one has crashed since.
+    /// The fourth program makes two of the other three restart, Season 6.3 only if the database's limit isn't known. The
+    /// switch says so before. Taking one away restarts none.
     /// </summary>
     [Test]
     public void EvaluateSwitches_NamesTheSeasonsWhichRestart()
@@ -390,24 +390,28 @@ public class HostWindowRealmSwitchEndpointTests
         try
         {
             var admission = new HNMO.Integrity.SeasonAdmissionService(root, linkStatusReader: () => new HostHubLinkStatus(true, null, null, [], null, "linked"));
-            IReadOnlyList<string> Restarts(string off, string season, Dictionary<string, int> started, bool nineData = true)
+            IReadOnlyList<string> Restarts(string off, string season, Dictionary<string, int> started, bool nineData = true, int? limit = 300)
             {
                 var current = new HostSettings { SeasonSixEnabled = off != "s6", SeasonNineEnabled = off != "s9", ArenaEnabled = off != "arena", ClassicEnabled = off != "classic" };
-                return HostWindowSupport.EvaluateSwitches(current, admission, started.Keys.ToHashSet(), nineData, startedForPrograms: started).Single(s => s.Season == season).Restarts;
+                return HostWindowSupport.EvaluateSwitches(current, admission, started.Keys.ToHashSet(), nineData, startedForPrograms: started, maxConnections: limit).Single(s => s.Season == season).Restarts;
             }
 
             var four = new Dictionary<string, int> { ["s6"] = 4, ["s9"] = 4, ["arena"] = 4, ["classic"] = 4 };
             foreach (var season in four.Keys)
             {
                 var others = four.Keys.Where(k => k != season).ToArray();
-                Assert.That(Restarts(season, season, others.ToDictionary(k => k, _ => 3)), Is.EqualTo(others), $"{season} on");
-                Assert.That(Restarts("none", season, four), Is.EqualTo(others), $"{season} off");
+                var three = others.ToDictionary(k => k, _ => 3);
+                Assert.That(Restarts(season, season, three), Is.EqualTo(others.Skip(1)), $"{season} on");
+                Assert.That(Restarts(season, season, three, limit: null), Is.EqualTo(others), $"{season} on, limit not known");
+                Assert.That(Restarts(season, season, three, limit: 350), Is.Empty, $"{season} on, room for all");
+                Assert.That(Restarts(season, season, others.ToDictionary(k => k, _ => 4)), Is.Empty, $"{season} on again");
+                Assert.That(Restarts("none", season, four), Is.Empty, $"{season} off");
             }
 
             Assert.Multiple(() =>
             {
                 Assert.That(Restarts("classic", "arena", new() { ["s6"] = 3, ["s9"] = 3, ["arena"] = 3 }), Is.Empty, "three to two");
-                Assert.That(Restarts("none", "classic", new() { ["s6"] = 4, ["s9"] = 4 }), Is.EqualTo(new[] { "s6", "s9" }), "two have crashed");
+                Assert.That(Restarts("none", "classic", new() { ["s6"] = 4, ["s9"] = 4 }), Is.Empty, "two have crashed");
                 Assert.That(Restarts("classic", "classic", new() { ["s6"] = 2, ["arena"] = 2 }, nineData: false), Is.Empty, "Season 9 has no data and doesn't run");
                 Assert.That(Restarts("classic", "classic", []), Is.Empty, "nothing runs");
             });
