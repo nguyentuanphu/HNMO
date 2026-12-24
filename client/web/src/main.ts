@@ -3119,9 +3119,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { market.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F6' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); market.toggle(); }
   });
-  window.addEventListener('hnmo-market-open', () => { market.open(); });
+  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic) market.open(); });
   // HNMO's bigger stacks (F5 50 / 51): counts on every stack kind, Shift + click splits, unlocks from the vault.
   const itemStacks = new ItemStacks({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3166,13 +3167,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
     if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (!escrowEnabled) return;
+      if (!escrowEnabled || realmFeatures().isClassic) return;
       event.preventDefault();
       escrow.toggle();
     }
   });
   window.addEventListener('hnmo-escrow-open', () => {
-    if (!escrowEnabled) return;
+    if (!escrowEnabled || realmFeatures().isClassic) return;
     escrow.open();
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
@@ -3268,9 +3269,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { jewelBank.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F7' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); jewelBank.toggle(); }
   });
-  window.addEventListener('hnmo-jewel-bank-open', () => { jewelBank.open(); });
+  window.addEventListener('hnmo-jewel-bank-open', () => { if (!realmFeatures().isClassic) jewelBank.open(); });
   // HNMO's Season 9 Muun companions (Alt+N): the active Muun, its bonus and its condition; the server decides.
   const muun = new MuunWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),

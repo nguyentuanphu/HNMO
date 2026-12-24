@@ -27,6 +27,12 @@ constexpr HnmoShortcut HnmoShortcutOf(char key, bool alt, bool ctrl)
     }
 }
 
+// Whether a letter's own window may open. Ctrl stays allowed: players hold it to attack others.
+constexpr bool IsPlainLetter(bool alt, bool shift)
+{
+    return !alt && !shift;
+}
+
 // The Arena plays its own characters and answers no window of the home server.
 constexpr bool CanOpenGiftBox(bool arena)
 {

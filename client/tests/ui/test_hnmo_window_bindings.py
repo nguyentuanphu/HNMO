@@ -51,6 +51,16 @@ def bound_names() -> dict[str, set[str]]:
     return result
 
 
+class WindowKeys(unittest.TestCase):
+    def test_a_letter_with_alt_or_shift_does_not_open_the_plain_letters_window(self):
+        code = (ROOT / "src/source/UI/HUD/HotKey.cpp").read_text(encoding="utf-8")
+        keys = code[code.index("CHotKey::UpdateKeyEvent()"):]
+        bare = [line.strip() for line in keys.splitlines()
+                if re.search(r"IsPress\('[A-Z]'\)", line) and "VK_MENU" not in line and "VK_CONTROL" not in line]
+        self.assertEqual(bare, [])
+        self.assertGreaterEqual(len(re.findall(r"PlainLetter\('[A-Z]'\)", keys)), 15)
+
+
 class HnmoWindowBindings(unittest.TestCase):
     def test_every_name_is_bound(self):
         bound = bound_names()

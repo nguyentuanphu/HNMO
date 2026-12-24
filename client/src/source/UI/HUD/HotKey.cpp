@@ -59,6 +59,13 @@ int SeasonNineAltShortcutWindow()
     return -1;
 }
 
+// A letter without Alt or Shift: Alt+M or Shift+U must not open the window of the letter alone.
+bool PlainLetter(int key)
+{
+    return mu::ui::hnmo::IsPlainLetter(mu::ui::window::IsRepeat(VK_MENU), mu::ui::window::IsRepeat(VK_SHIFT))
+        && mu::ui::window::IsPress(key);
+}
+
 // Opens or closes the HNMO window whose key was pressed; false when none was.
 bool RunHnmoShortcut()
 {
@@ -220,7 +227,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
     if (g_isCharacterBuff((&Hero->Object), eBuff_DuelWatch))
     {
-        if (mu::ui::window::IsPress('M') == true)
+        if (PlainLetter('M'))
         {
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MOVEMAP);
             PlayBuffer(SOUND_CLICK01);
@@ -235,7 +242,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
     if (CanUpdateKeyEventRelatedMyInventory() == true)
     {
-        if (mu::ui::window::IsPress('I') || mu::ui::window::IsPress('V'))
+        if (PlainLetter('I') || PlainLetter('V'))
         {
             if (g_pNPCShop->IsSellingItem() == false)
             {
@@ -252,7 +259,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         return true;
     }
 
-    if (mu::ui::window::IsPress('F'))
+    if (PlainLetter('F'))
     {
         if (gMapManager.InChaosCastle() == true)
         {
@@ -276,7 +283,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (mu::ui::window::IsPress('I') || mu::ui::window::IsPress('V'))
+    else if (PlainLetter('I') || PlainLetter('V'))
     {
         if (g_pNPCShop->IsSellingItem() == false)
         {
@@ -285,13 +292,13 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
             return false;
         }
     }
-    else if (mu::ui::window::IsPress('C'))
+    else if (PlainLetter('C'))
     {
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_CHARACTER);
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (mu::ui::window::IsPress('T'))
+    else if (PlainLetter('T'))
     {
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MYQUEST);
         PlayBuffer(SOUND_CLICK01);
@@ -330,17 +337,17 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     {
         return false;
     }
-    else if (mu::ui::window::IsPress('P'))
+    else if (PlainLetter('P'))
     {
         TogglePartyWindow();
         return false;
     }
-    else if (mu::ui::window::IsPress('G'))
+    else if (PlainLetter('G'))
     {
         ToggleGuildWindow();
         return false;
     }
-    else if (mu::ui::window::IsPress('A'))
+    else if (PlainLetter('A'))
     {
         // The Fist Master (CLASS_TEMPLENIGHT) has its master tree too (the window and its data cover it).
         if (GameLogic::SeasonNine::ClientState().MasterLevelEnabled()
@@ -353,13 +360,13 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         return false;
     }
-    else if (mu::ui::window::IsPress('U'))
+    else if (PlainLetter('U'))
     {
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_WINDOW_MENU);
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (gMapManager.InChaosCastle() == false && mu::ui::window::IsPress('D'))
+    else if (gMapManager.InChaosCastle() == false && PlainLetter('D'))
     {
         ToggleCommandWindow();
         return false;
@@ -370,7 +377,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (mu::ui::window::IsPress('J') == true)
+    else if (PlainLetter('J'))
     {
         // Only servers which offer their chat commands have something to show.
         if (GameLogic::Commands::Catalog().IsAvailable())
@@ -381,7 +388,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         return false;
     }
-    else if (mu::ui::window::IsPress('M') == true)
+    else if (PlainLetter('M'))
     {
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MOVEMAP);
         PlayBuffer(SOUND_CLICK01);
@@ -406,7 +413,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         return false;
     }
 #ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
-    else if (mu::ui::window::IsPress('X') == true)
+    else if (PlainLetter('X'))
     {
         if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
             return false;
@@ -441,7 +448,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         return false;
     }
 #endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
-    else if (mu::ui::window::IsPress('B'))
+    else if (PlainLetter('B'))
     {
         if (!GameLogic::SeasonNine::ClientState().GensEnabled())
             return false;
@@ -462,7 +469,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
-    else if (mu::ui::window::IsPress('Z'))
+    else if (PlainLetter('Z'))
     {
         if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
             return false;

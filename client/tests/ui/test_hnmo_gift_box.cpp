@@ -80,6 +80,9 @@ TEST_CASE("Alt+G is the gift box and Alt+U the VIP window and the plain keys and
         CHECK(HnmoShortcutOf(key, false, false) == HnmoShortcut::None);
         CHECK(HnmoShortcutOf(key, true, true) == HnmoShortcut::None); // AltGr
     }
+    static_assert(mu::ui::hnmo::IsPlainLetter(false, false));
+    static_assert(!mu::ui::hnmo::IsPlainLetter(true, false));
+    static_assert(!mu::ui::hnmo::IsPlainLetter(false, true));
     CHECK(HnmoShortcutOf('M', true, false) == HnmoShortcut::None);
     CHECK_FALSE(mu::ui::hnmo::CanOpenGiftBox(true));
 }

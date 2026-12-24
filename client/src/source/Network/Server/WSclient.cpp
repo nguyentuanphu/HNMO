@@ -136,6 +136,7 @@ using namespace mu::ui::window;
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
+#include "Core/Utilities/StringUtils.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
