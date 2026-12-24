@@ -163,6 +163,7 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         this.World.PartyManager.CreateParty(this.Player, member);
         Assert.That(await this.UseAsync(this.Player, 63).ConfigureAwait(false), Is.EqualTo(new[] { "me uses 63 on me!" }));
         await this.WaitAsync(4.5).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog().Where(x => x.Contains("party", StringComparison.Ordinal)).TakeLast(4), Is.EqualTo(new[] { 4, 3, 2, 1 }.Select(x => $"BlueNormal: Your party is called in {x} seconds.")));
         Assert.That(member.Position, Is.EqualTo(new Point(200, 200)));
         switch (obstacle)
         {
@@ -197,6 +198,9 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
             await Task.Delay(30).ConfigureAwait(false);
             Assert.That(views.TakeLog(), Does.Not.Contain("map"));
         }
+
+        var isCancelled = obstacle is "moved" or "hurt" or "away";
+        Assert.That(() => this.Views.TakeLog().Count(x => x == "BlueNormal: Calling the party was broken off."), Is.EqualTo(isCancelled ? 1 : 0));
     }
 
     /// <summary>A hit without a skill is shown to the others, and turns the player.</summary>

@@ -74,6 +74,9 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     /// <summary>Gets a value indicating whether the fight takes place on this server.</summary>
     public bool IsEventServer => this._gameContext is not IGameServerContext server || server.Id == this._settings.GameServerId;
 
+    /// <summary>Gets the number of the server on which the event runs.</summary>
+    public byte EventServerId => this._settings.GameServerId;
+
     /// <summary>Gets who has the fortress.</summary>
     public CrywolfOccupationState Occupation => GetOccupation(this._data, this._gameContext.Clock.UtcNow, this._settings.LongestWar);
 

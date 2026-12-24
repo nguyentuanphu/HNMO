@@ -47,6 +47,19 @@ internal class CastleSiegeBattleTests : CastleSiegeBattleTestBase
         Assert.That(gate.CurrentMap.Terrain.WalkMap[90, 161], Is.True);
     }
 
+    /// <summary>The list shows the health of what stands on the map, not what the settings say.</summary>
+    [Test]
+    public async Task ListOfStandingAsync()
+    {
+        await this.PrepareAsync().ConfigureAwait(false);
+        var gate = this.Battle.Npcs.OfType<CastleSiegeGate>().Single(x => x.Runtime.Definition.InstanceId == 1);
+        gate.Attributes.AddElement(new AttributeSystem.SimpleElement(100_000, AttributeSystem.AggregateType.AddRaw), Stats.MaximumHealth);
+        var (master, views) = await this.ComeAsync("Boss", Owner).ConfigureAwait(false);
+        views.TakeLog();
+        await this.Siege.ShowStructuresAsync(master, 277).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "structures 277/1 0+0 1900000/2000000 True, 277/2 0+0 1900000/1900000 True" }));
+    }
+
     [Test]
     public async Task StoredStateAsync()
     {

@@ -192,7 +192,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         await this.AddTicketAsync(Bag, ticket).ConfigureAwait(false);
         await this.AddAsync(8, this.Kind(worn)).ConfigureAwait(false);
         var log = await this.EnterGameAsync(type, level).ConfigureAwait(false);
-        Assert.That(log, isIn ? Does.EndWith("map, " + type + " Success") : Is.EqualTo("ChaosCastle Failed"));
+        Assert.That(log, isIn ? Does.EndWith("map, " + type + " Success") : Is.EqualTo($"BlueNormal: You can't enter the event while you wear {this.Player.Inventory!.GetItem(8)!.Definition!.Name}., ChaosCastle Failed"));
         Assert.That((this.Player.Money == 50000, this.Player.Inventory!.GetItem(Bag) is null), Is.EqualTo((isIn && type == CC, isIn)));
     }
 
@@ -206,8 +206,10 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         await this.AddAsync(Bag + 1, this.Kind("13:37")).ConfigureAwait(false);
         await this.EnterGameAsync(CC, 6).ConfigureAwait(false);
         await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this.Views.TakeLog();
         await this.MoveAsync(Bag + 1, 8).ConfigureAwait(false);
         Assert.That(this.Player.Inventory!.GetItem(8), Is.Null);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "not moved", "BlueNormal: You can't put on this item during the event." }));
         await this.Player.WarpToAsync(PlayerWorld.Gate(this.World.FirstMap, 60, 60, 60, 60)).ConfigureAwait(false);
         await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         await this.MoveAsync(Bag + 1, 8).ConfigureAwait(false);

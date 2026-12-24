@@ -39,7 +39,7 @@ public class CrywolfChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandAr
         }
         else if (!crywolf.IsEventServer)
         {
-            player.ShowMessage(() => PlayerMessage.CrywolfBattleOnOtherServer);
+            Show(player, () => PlayerMessage.CrywolfRunsOnOtherServer, crywolf.EventServerId);
         }
         else
         {

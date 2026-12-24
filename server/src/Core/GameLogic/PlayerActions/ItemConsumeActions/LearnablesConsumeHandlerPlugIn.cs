@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets a character learn the skill of a scroll or an orb.</summary>
 /// <remarks>
@@ -36,6 +37,7 @@ public class LearnablesConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         }
 
         skills.Learn(skill);
+        player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.SkillLearned, skill.Name));
         return true;
     }
 

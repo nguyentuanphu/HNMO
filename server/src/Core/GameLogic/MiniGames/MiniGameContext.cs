@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameLogic.Properties;
 using HNMO.Pathfinding;
 
 /// <summary>One running mini game with its players.</summary>
@@ -95,8 +96,14 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
     /// <returns>The answer.</returns>
     public ValueTask<EnterResult> TryEnterAsync(Player player)
     {
-        if (player.Account is not { } account || (account.IsBot && !player.GameContext.MiniGameRules.AreBotsAllowed) || player.Inventory?.EquippedItems.All(this.IsItemAllowedToEquip) is not true)
+        if (player.Account is not { } account || (account.IsBot && !player.GameContext.MiniGameRules.AreBotsAllowed) || player.Inventory is not { } inventory)
         {
+            return new(EnterResult.Failed);
+        }
+
+        if (inventory.EquippedItems.FirstOrDefault(x => !this.IsItemAllowedToEquip(x)) is { } refused)
+        {
+            player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.CantEnterEventWithItem, refused.Definition?.Name));
             return new(EnterResult.Failed);
         }
 

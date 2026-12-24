@@ -41,7 +41,7 @@ internal sealed class CrywolfCommandTests : CrywolfTestBase
     /// <param name="realm">The realm.</param>
     /// <param name="expected">What the game master is told.</param>
     /// <returns>The task.</returns>
-    [TestCase(RealmKind.SeasonSix, "The battle for Crywolf takes place on another server.")]
+    [TestCase(RealmKind.SeasonSix, "The event of Crywolf already runs on server 0.")]
     [TestCase(RealmKind.Classic, "Crywolf can't be started now.")]
     public async Task ElsewhereAsync(RealmKind realm, string expected)
     {

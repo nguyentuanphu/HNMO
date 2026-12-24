@@ -166,7 +166,12 @@ public class MoveItemAction
                 return string.Empty;
             }
 
-            if (player.CurrentMiniGame?.IsItemAllowedToEquip(item) is false || !player.CanWear(item))
+            if (player.CurrentMiniGame?.IsItemAllowedToEquip(item) is false)
+            {
+                return PlayerMessage.CantEquipItemDuringEvent;
+            }
+
+            if (!player.CanWear(item))
             {
                 return PlayerMessage.YouCantWearThisItem;
             }

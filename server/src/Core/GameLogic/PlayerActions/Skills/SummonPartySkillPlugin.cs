@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 
 /// <summary>Brings the party members of this server to the player, after some seconds in which nothing may disturb it.</summary>
@@ -15,7 +16,7 @@ using HNMO.GameLogic.Skills;
 [Guid("44e34497-c9e1-4c15-9388-589dfa3fa820")]
 public class SummonPartySkillPlugin : TargetedSkillPluginBase
 {
-    private static readonly TimeSpan CastTime = TimeSpan.FromSeconds(5);
+    private const int CastSeconds = 5;
 
     /// <inheritdoc />
     public override short Key => 63;
@@ -34,16 +35,23 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
         {
             try
             {
-                await player.GameContext.Clock.Delay(CastTime, token).ConfigureAwait(false);
+                for (var left = CastSeconds; left > 0; left--)
+                {
+                    var seconds = left;
+                    player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.SummonPartyCountdownFormat, seconds));
+                    await player.GameContext.Clock.Delay(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {
+                player.ShowMessage(() => PlayerMessage.SummonPartyCanceled);
                 return;
             }
 
             // The time can be over at the same moment in which the player is disturbed.
             if (token.IsCancellationRequested || player.CurrentMap != map || !SkillUse.CanAct(player))
             {
+                player.ShowMessage(() => PlayerMessage.SummonPartyCanceled);
                 return;
             }
 

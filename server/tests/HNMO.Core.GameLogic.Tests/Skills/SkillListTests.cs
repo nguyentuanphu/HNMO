@@ -256,6 +256,7 @@ internal sealed class SkillListTests : ConsumptionTestBase
         var log = await this.UseAsync().ConfigureAwait(false);
         var isUsed = obstacle is null;
         Assert.That((this.At(Bag) is null, log.Contains("skill +5"), log.Contains("not used")), Is.EqualTo((isUsed, isUsed, !isUsed)));
+        Assert.That(log.Count(x => x == $"BlueNormal: You have learned {skill.Name}."), Is.EqualTo(isUsed ? 1 : 0));
         Assert.That(this.Player.SelectedCharacter!.LearnedSkills.Count(x => x.Skill == skill), Is.EqualTo(isUsed || obstacle == "known" ? 1 : 0));
     }
 

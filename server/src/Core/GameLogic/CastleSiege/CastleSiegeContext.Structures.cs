@@ -31,8 +31,9 @@ public partial class CastleSiegeContext
             foreach (var definition in this.Configuration!.NpcDefinitions.Where(x => x.MonsterDefinition?.Number == number).OrderBy(x => x.InstanceId))
             {
                 var state = FindStructure(this._data!, number, definition.InstanceId);
-                var maximum = CastleSiegeRules.GetMaximumHealth(this.Configuration, number, state?.LifeLevel ?? 0);
-                var health = (this.LeadingBattle.Find(number, definition.InstanceId) as CastleSiegeStructure)?.CurrentHealth ?? state?.CurrentHp ?? 0;
+                var placed = this.LeadingBattle.Find(number, definition.InstanceId) as CastleSiegeStructure;
+                var maximum = placed?.MaximumHealth ?? CastleSiegeRules.GetMaximumHealth(this.Configuration, number, state?.LifeLevel ?? 0);
+                var health = placed?.CurrentHealth ?? state?.CurrentHp ?? 0;
                 list.Add(new((uint)number, definition.InstanceId, state?.DefenseLevel ?? 0, state?.RegenLevel ?? 0, maximum, health, definition.SpawnX, definition.SpawnY, health > 0));
             }
         }
