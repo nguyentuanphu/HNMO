@@ -129,16 +129,6 @@ if (HasDirective("fail-early-exit"))
     return ReadIntDirective("early-exit-code", 17);
 }
 
-using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);
-connectListener.Start();
-
-TcpListener? adminListener = null;
-if (adminPort > 0)
-{
-    adminListener = new TcpListener(IPAddress.Loopback, adminPort);
-    adminListener.Start();
-}
-
 void WriteTextAtomic(string path, string content)
 {
     var temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
@@ -174,6 +164,17 @@ AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"),
     $"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}",
     $"PROGRAM_COUNT:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT") ?? "unset"}",
 ]);
+
+// After the lines above: an open port means "started" to the launcher, and a test reads them right after that.
+using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);
+connectListener.Start();
+
+TcpListener? adminListener = null;
+if (adminPort > 0)
+{
+    adminListener = new TcpListener(IPAddress.Loopback, adminPort);
+    adminListener.Start();
+}
 
 using var shutdownCts = new CancellationTokenSource();
 var exitCode = 0;

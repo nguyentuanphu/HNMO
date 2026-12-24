@@ -4,9 +4,11 @@
 
 namespace HNMO.Tests;
 
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic;
@@ -431,6 +433,39 @@ public sealed class LicenceShopTest
         Assert.That(DeveloperHub.IsRequestCheckDue(sent.AddDays(9.5)), Is.False, "the hub's retryAfterSeconds is a minimum");
         DeveloperHub.ChangeState(s => s.Request!.Status = "issued");
         Assert.That(DeveloperHub.IsRequestCheckDue(sent.AddDays(11)), Is.False);
+    }
+
+    /// <summary>Near the end of the licence, a server without a linked account asks its answered request again, so a paid renewal arrives by itself.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnsweredRequestIsAskedAgainForARenewalAsync()
+    {
+        static string Ending(DateTime day) => JsonSerializer.Serialize(new { payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new { id = "L-1", expires = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })) });
+
+        var before = DeveloperHub.LicenceFile;
+        try
+        {
+            var end = DateTime.UtcNow.Date.AddDays(10);
+            DeveloperHub.LicenceFile = Ending(end);
+            DeveloperHub.ChangeState(s => s.Request = new DeveloperHubRequest { Id = "r", Token = "t", SentUtc = end.AddYears(-1), Status = "issued" });
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(-4)), Is.False);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(-2)), Is.True);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(5)), Is.True, "also after the end");
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(31)), Is.False);
+            DeveloperHub.ChangeState(s => s.Request!.LastCheckUtc = end);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddHours(3)), Is.False);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddHours(6)), Is.True);
+
+            using var hub = new StubHub();
+            using var client = new HttpClient(hub);
+            Assert.That((await DeveloperHub.FetchLicenceAsync(client).ConfigureAwait(false)).Status, Is.Null, "10 days before the end nothing is asked");
+            DeveloperHub.LicenceFile = Ending(DateTime.UtcNow.Date.AddDays(1));
+            Assert.That((await DeveloperHub.FetchLicenceAsync(client).ConfigureAwait(false)).Status, Is.Not.Null);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = before;
+        }
     }
 
     /// <summary>The hub gives the automatic error key with the setup report or the licence answer; the server keeps it.</summary>

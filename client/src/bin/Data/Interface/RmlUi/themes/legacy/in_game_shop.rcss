@@ -75,6 +75,8 @@
 /* Each text sits in the middle of the band the box's art leaves for it. */
 .igs-package-name, .igs-package-price { position: absolute; left: 105px; width: 104px; }
 .igs-package-name { top: 34px; height: 17px; color: #ffffff; }
+/* Two lines stand a little lower: the frame's line is right above them, and Vietnamese has marks there. */
+.igs-package-name .fit-wrap { padding-top: 0.22em; }
 .igs-package-price { top: 108px; height: 14px; color: #ffeea1; }
 .igs-buy { left: 162px; top: 126px; }
 

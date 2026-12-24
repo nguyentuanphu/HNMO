@@ -2357,6 +2357,88 @@ public class SignedUpdateTests
         }
     }
 
+    /// <summary>
+    /// An update starts HNMO again, so its stop keeps this folder's place on the computer: the launcher knows it before it stops.
+    /// </summary>
+    /// <param name="byItself">Whether HNMO updates by itself at the quiet time, or the host pressed "Update".</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public async Task AnUpdateTellsTheLauncherThatHnmoStartsAgainBeforeItStopsAsync(bool byItself)
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.5", BaseFiles(), byItself ? key : null);
+        var release = Release.Make("1.0.6", Changed(BaseFiles(), "HNMO.dll", "v2"), key, channel: byItself ? "official" : null);
+        var hub = new Hub(release)
+        {
+            SendSigned = byItself,
+            SendSignature = byItself,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"backup":{"fileName":"hnmo-backup-20261213-010000.zip"},"databaseDump":true}""") }
+                : null,
+        };
+        var webDir = Directory.CreateDirectory(Path.Combine(this._root, "web")).FullName;
+        const string hostToken = "update-stop-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        GameLauncher? launcher = null;
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, new BlockingDownloadFactory(hub, new TaskCompletionSource(), Task.CompletedTask));
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(builder.Services, _ => launcher!);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        var updater = this.Updater(hub, key);
+        HostUpdateService? flow = null;
+        if (byItself)
+        {
+            flow = HostUpdateWiring.Map(app, updater, options, this._save, _ => true, NullLogger.Instance);
+        }
+        else
+        {
+            ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        }
+
+        var mark = typeof(GameLauncher).GetField("_startsAgainAfterStop", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var stopping = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = app.Lifetime.ApplicationStopping.Register(() => stopping.TrySetResult((bool)mark.GetValue(launcher)!));
+        var installers = 0;
+        HnmoUpdater.StartInstallerForTests = () => installers++;
+        try
+        {
+            await app.StartAsync();
+            Assert.That(mark.GetValue(launcher), Is.False, "no update yet");
+            if (flow is not null)
+            {
+                var actions = (IHostUpdateActions)typeof(HostUpdateService).GetField("_actions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(flow)!;
+                Assert.That(await actions.InstallAsync(CancellationToken.None), Is.EqualTo(HostUpdateOutcome.Ok));
+            }
+            else
+            {
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+                using var check = await client.GetAsync("/api/control/update?check");
+                using var start = await client.PostAsync("/api/control/update", null);
+                Assert.That((int)start.StatusCode, Is.EqualTo(200), await start.Content.ReadAsStringAsync());
+            }
+
+            Assert.That(await Task.WhenAny(stopping.Task, Task.Delay(TimeSpan.FromSeconds(30))), Is.SameAs(stopping.Task), "HNMO never stopped: " + (File.Exists(Path.Combine(this._save, "logs", "update.log")) ? File.ReadAllText(Path.Combine(this._save, "logs", "update.log")) : "no update log"));
+            Assert.That(installers, Is.EqualTo(1));
+            Assert.That(await stopping.Task, Is.True, "another folder could take this folder's place during the update");
+        }
+        finally
+        {
+            HnmoUpdater.StartInstallerForTests = null;
+            await app.StopAsync();
+        }
+    }
+
     [Test]
     public async Task RestoreEndpoint_AndExecuteBackupRestore_RefusedWith409WhileUpdateIsInProgress_Async()
     {

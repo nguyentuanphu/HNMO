@@ -33,7 +33,7 @@
 				<div class="igs-package-logo"></div>
 				<div class="igs-package-item"></div>
 				<div class="igs-package-name" data-if="p.shown">
-					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{p.name}}</span></span>
+					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line fit-tight">{{p.name}}</span></span>
 				</div>
 				<div class="igs-package-price" data-if="p.shown">
 					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{p.price}}</span></span>

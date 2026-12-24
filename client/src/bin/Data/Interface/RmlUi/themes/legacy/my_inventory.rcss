@@ -106,7 +106,7 @@
 	left: calc(95px - 95px * var(--root-scale, 1));
 	top: 25px;
 	width: calc(190px * var(--root-scale, 1));
-	--fit-w: 164px;
+	--fit-w: 146px;
 	text-align: center;
 	transform-origin: center top;
 	font-weight: bold;

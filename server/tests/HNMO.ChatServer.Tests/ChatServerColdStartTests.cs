@@ -146,6 +146,9 @@ public class ChatServerColdStartTests
                 Assert.That(roomId, Is.EqualTo(ushort.MaxValue));
                 Assert.That(auth, Is.Null);
             });
+
+            await chatServer.ShutdownAsync().ConfigureAwait(false);
+            Assert.That(Find(port), Is.Null, "a stopped server doesn't wait for its port any more");
         }
         finally
         {
