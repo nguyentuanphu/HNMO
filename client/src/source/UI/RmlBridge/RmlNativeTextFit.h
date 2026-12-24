@@ -14,7 +14,7 @@ class Context;
 // declaring NativeTextSize). Its content box is the text box, its text is one line, and its
 // font-size is inherited from its parent; this pass owns its own font-size and sets it in `em`.
 // Both opt-ins fit by font size, so glyphs are never geometrically stretched. `text-fit` can shrink
-// to 1px; `native-fit` keeps the original minimum font size. A `text-fit fit-line` label stops at three quarters of
+// to 1px; `native-fit` keeps the original minimum font size. A `text-fit fit-line` label stops at seven tenths of
 // its size and breaks into lines when it still doesn't fit.
 namespace UI::RmlBridge
 {

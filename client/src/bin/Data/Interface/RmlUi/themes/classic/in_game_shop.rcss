@@ -50,7 +50,7 @@
 .selected .igs-zone-label, .selected .igs-category-label, .selected .igs-storage-tab-label { color: #ffffff; }
 .igs-zone-label, .igs-category-label { font-weight: bold; }
 /* The widths the one-line texts are kept in (base.rcss, .fit-line). */
-.igs-zone { --fit-w: 54px; }
+.igs-zone { --fit-w: 57px; }
 .igs-category { --fit-w: 65px; }
 .igs-package-name, .igs-package-price { --fit-w: 90px; }
 .igs-btn { --fit-w: 46px; }

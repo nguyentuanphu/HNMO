@@ -219,6 +219,8 @@ struct FitTarget
     float scale = 1.f; // `unit`s per S9 canvas unit
     std::string text; // what it was last fitted for
     float room = -1.f;
+    // The one-line look a button's words had before they were broken into two lines (BreakIntoTwoLines).
+    std::vector<std::pair<Rml::PropertyId, Rml::Property>> oneLine;
 };
 
 std::vector<FitTarget>& FitTargets()
@@ -240,6 +242,9 @@ std::vector<CaptionTarget>& CaptionTargets()
     return targets;
 }
 
+// A caption longer than this doesn't fit a button on one line at a readable size.
+constexpr size_t LongestOneLineCaption = 12;
+
 // A tooltip's words as a button's caption: its first line, without the hotkey in brackets at its end.
 std::string CaptionFromHint(std::string hint)
 {
@@ -255,14 +260,21 @@ std::string CaptionFromHint(std::string hint)
     }
     while (!hint.empty() && hint.back() == ' ')
         hint.pop_back();
+    // "Open personal store": on the button itself its name is enough, and stays readable.
+    for (const std::string_view verb : {"Open ", "M\xE1\xBB\x9F "})
+    {
+        if (hint.size() <= LongestOneLineCaption || !hint.starts_with(verb))
+            continue;
+        hint.erase(0, verb.size());
+        if (hint.front() >= 'a' && hint.front() <= 'z')
+            hint.front() -= 'a' - 'A';
+        break;
+    }
     std::string escaped;
     for (const char c : hint)
         escaped += c == '<' ? "&lt;" : c == '>' ? "&gt;" : c == '&' ? "&amp;" : std::string(1, c);
     return escaped;
 }
-
-// A caption longer than this doesn't fit a button on one line at a readable size.
-constexpr size_t LongestOneLineCaption = 16;
 
 // A long caption's two lines, split at the space nearest to its middle.
 std::optional<std::pair<std::string, std::string>> CaptionLines(const std::string& text)
@@ -307,6 +319,41 @@ bool SetTwoLineCaption(Rml::Element* button, const std::pair<std::string, std::s
     return true;
 }
 
+// Words are not drawn smaller than this share of their field's size when a second line has room.
+constexpr float SmallestOneLineShare = 0.75f;
+
+// Breaks a centred button label which is too long for its field into two lines in the button's height; it keeps its
+// own words, so a data binding goes on writing them. Returns whether that gives larger words than `oneLinePx`.
+bool BreakIntoTwoLines(Rml::Element* element, FitTarget& target, const std::string& text, float oneLinePx)
+{
+    const auto lines = CaptionLines(text);
+    const auto& values = element->GetComputedValues();
+    const Rml::Vector2f box = element->GetBox().GetSize(Rml::BoxArea::Padding);
+    if (!lines || values.text_align() != Rml::Style::TextAlign::Center)
+        return false;
+    constexpr float SideGap = 0.04f;
+    const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, lines->first),
+                                                    Rml::ElementUtilities::GetStringWidth(element, lines->second)));
+    const float sizePx = std::min(box.y * 0.38f, values.font_size() * box.x * (1.f - 2.f * SideGap) / std::max(width, 1.f));
+    if (sizePx <= oneLinePx * 1.1f)
+        return false;
+
+    for (const Rml::PropertyId id : {Rml::PropertyId::Height, Rml::PropertyId::PaddingTop, Rml::PropertyId::PaddingLeft,
+                                     Rml::PropertyId::PaddingRight, Rml::PropertyId::LineHeight, Rml::PropertyId::WhiteSpace})
+    {
+        if (const Rml::Property* own = element->GetLocalProperty(id))
+            target.oneLine.emplace_back(id, *own);
+    }
+    element->SetProperty("height", Number(box.y) + "px");
+    element->SetProperty("padding-top", Number(box.y * 0.08f) + "px");
+    element->SetProperty("padding-left", Number(box.x * SideGap) + "px");
+    element->SetProperty("padding-right", Number(box.x * SideGap) + "px");
+    element->SetProperty("line-height", Number(box.y * 0.42f) + "px");
+    element->SetProperty("white-space", "normal");
+    element->SetProperty("font-size", Number(sizePx) + "px");
+    return true;
+}
+
 // The Flash player's gap between a text field's box and its words, on each side.
 constexpr float TextGutter = 2.f;
 
@@ -338,7 +385,7 @@ void SetTextStyle(Rml::Element* element, const S9Rect& rect, const GameLogic::Se
         element->SetProperty("white-space", "nowrap");
         // HNMO's words can be longer than the S9 script's: FitS9Texts shrinks them to the field.
         if (text.fontHeight > 0.f)
-            FitTargets().push_back({element->GetObserverPtr(), text.fontHeight, unit.name, unit.scale, {}, -1.f});
+            FitTargets().push_back({element->GetObserverPtr(), text.fontHeight, unit.name, unit.scale, {}, -1.f, {}});
     }
 }
 
@@ -968,11 +1015,17 @@ void FitS9Texts(Rml::Context* context)
         const Rml::String hint = element->GetAttribute<Rml::String>("data-hint", "");
         if (hint == caption.hint)
             continue;
+        // A hidden window's button still has the box of its document, not the S9 frame's.
+        if (!element->IsVisible(true))
+            continue;
         caption.hint = hint;
         const std::string text = CaptionFromHint(hint);
         if (text.empty())
             continue;
-        if (const auto lines = CaptionLines(text); !lines)
+        const auto lines = CaptionLines(text);
+        const float oneLineShare = element->GetBox().GetSize(Rml::BoxArea::Content).x /
+                                   static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, text), 1));
+        if (!lines || (element->GetFontFaceHandle() != 0 && oneLineShare >= SmallestOneLineShare))
             element->SetInnerRML(text);
         else if (!SetTwoLineCaption(element, *lines))
             caption.hint.clear(); // again next frame
@@ -1003,6 +1056,17 @@ void FitS9Texts(Rml::Context* context)
         const float room = element->GetBox().GetSize(Rml::BoxArea::Content).x;
         if (!plain || text.empty() || room <= 0.f || (text == target.text && std::abs(room - target.room) < 0.5f))
             continue;
+        if (!target.oneLine.empty())
+        {
+            // Two lines are only for the words they were made for: back to one, measured again next frame.
+            if (text == target.text)
+                continue;
+            for (const auto& [id, value] : target.oneLine)
+                element->SetProperty(id, value);
+            target.oneLine.clear();
+            target.text.clear();
+            continue;
+        }
         target.text = text;
         target.room = room;
         // In the document's own units: a px document (a window) is scaled as a whole, so its 7 px floor
@@ -1018,6 +1082,8 @@ void FitS9Texts(Rml::Context* context)
             continue;
         }
         const float fitted = GameLogic::SeasonNine::FitTextFontSize(fieldPx, currentPx, width, room, 7.f * unitPx);
+        if (fitted < fieldPx * SmallestOneLineShare && BreakIntoTwoLines(element, target, text, fitted))
+            continue;
         if (std::abs(fitted - currentPx) > 0.25f)
             element->SetProperty("font-size", Number(fitted) + "px");
     }

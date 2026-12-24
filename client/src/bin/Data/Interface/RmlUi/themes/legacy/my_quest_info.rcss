@@ -52,6 +52,8 @@
 .tab-btn-quest { left: 0; width: 48px; --fit-w: 44px; }
 .tab-btn-jobchange { left: 48px; width: 48px; --fit-w: 44px; }
 .tab-btn-castletemple { left: 96px; width: 72px; --fit-w: 68px; }
+/* A label broken into two lines stands on the tab's middle, as one line does by its line-height. */
+.tab-btn .fit-wrap { padding-top: 0.45em; }
 .tab-btn-quest.active { decorator: image(myquest-tab-small); }
 .tab-btn-jobchange.active { decorator: image(myquest-tab-small); }
 .tab-btn-castletemple.active { decorator: image(myquest-tab-big); }

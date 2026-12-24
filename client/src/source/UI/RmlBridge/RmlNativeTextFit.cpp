@@ -37,7 +37,7 @@ constexpr float kSmallestTextFitPx = 1.f;
 // neighbours: it breaks into lines instead (class `fit-wrap`, base.rcss).
 const Rml::String kFitLineClass = "fit-line";
 const Rml::String kFitWrapClass = "fit-wrap";
-constexpr float kSmallestFitLineShare = 0.75f;
+constexpr float kSmallestFitLineShare = 0.7f;
 
 // What an element was last fitted for; unchanged inputs skip the measurement.
 struct FitState

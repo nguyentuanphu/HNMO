@@ -209,7 +209,7 @@ TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][
             Rml::Element* label = document->GetElementById("fit");
             CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).x == doctest::Approx(43.f * rootScale));
             const float size = label->GetComputedValues().font_size();
-            // On one line it keeps at least three quarters of its size; the narrow box breaks it into two lines instead.
+            // On one line it keeps at least seven tenths of its size; the narrow box breaks it into two lines instead.
             CHECK(label->IsClassSet("fit-wrap") == (rootScale == 1.f));
             if (rootScale == 1.f)
             {
@@ -218,7 +218,7 @@ TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][
             }
             else
             {
-                CHECK(size >= 12.f);
+                CHECK(size >= 11.f);
                 CHECK(TextWidth(label) <= 43.f * rootScale + 1.f);
             }
             // It stands on the middle of the 49 wide box.
