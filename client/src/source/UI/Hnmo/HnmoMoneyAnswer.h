@@ -3,6 +3,7 @@
 #include "UI/Hnmo/HnmoWindowCommon.h"
 
 #include <charconv>
+#include <cstdio>
 #include <optional>
 
 namespace mu::ui::hnmo
@@ -82,10 +83,32 @@ inline std::optional<std::int64_t> TypedNumber(const std::string& text, std::int
     return value;
 }
 
+// 5 as "5", 2.5 as "2.5".
+inline std::string ShortNumber(double value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", value);
+    return text;
+}
+
 inline Rml::String UnreadableAnswer()
 {
     return Tx("The server's answer could not be read completely, so nothing can be sent from here. Try Refresh.",
               "Không đọc được đầy đủ dữ liệu từ máy chủ, nên không gửi lệnh nào từ đây. Hãy bấm Làm mới.");
+}
+
+// A command of a window whose rows are named by a text id: leftovers and mount chain.
+struct IdCommand
+{
+    std::uint8_t action = 0;
+    std::string id;
+    bool operator==(const IdCommand&) const = default;
+};
+
+// The same for the windows whose answer calls it a notice.
+inline Rml::String NoticeText(const nlohmann::json& answer)
+{
+    return answer.contains("notice") ? JsonBoth(answer["notice"], "message") : std::string();
 }
 
 // What the server says about the last command.

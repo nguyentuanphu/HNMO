@@ -8,6 +8,7 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoMoneyAnswer.h"
 
 #include <functional>
@@ -334,4 +335,108 @@ TEST_CASE("the market sends nothing while a listing isn't completely read [ui][h
 
     refused(Answer("market-off"));
     CHECK(model.isOff);
+}
+
+TEST_CASE("the leftovers window combines and exchanges with the server's numbers [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoLeftoversWindow;
+    using mu::ui::hnmo::IdCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoLeftoversWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoLeftoversWindow, IdCommand> sent(window);
+    const std::string answer = Answer("leftovers");
+    const auto json = nlohmann::json::parse(answer);
+    const std::string offer = json["offers"][0]["id"];
+    const std::string missing = json["offers"][1]["id"];
+
+    window.ShowTab(true);
+    REQUIRE(ShowText(window, 0x41, answer));
+    CHECK(model.ready);
+    CHECK(model.statusText == "Combined.");
+    CHECK(model.capText == "Highest box now: +3");
+    REQUIRE(model.rows.size() == json["recipes"].size());
+    CHECK(model.rows[0].reason == "Materials are missing.");
+    CHECK_FALSE(model.rows[0].enabled);
+    CHECK(model.rows[1].name == "Box +2 x2 + JoL + JoC -> Box +3 (90%)");
+    CHECK(model.rows[1].needs == "Box of Kundun +2 2/2, Jewel of Life 1/1, Jewel of Creation 1/1, 1,000,000 Zen");
+    CHECK(model.rows[1].enabled);
+    CHECK(model.rows[2].reason == "Opens with box +4 of the season.");
+    window.ShowTab(false);
+    CHECK(model.rows.size() == 2);
+    CHECK(model.rows[0].enabled);
+
+    window.Act(1, "box-1-to-2"); // materials are missing
+    window.Act(2, "box-2-to-3"); // not an exchange
+    window.Act(2, missing);
+    CHECK(sent.commands.empty());
+    window.Act(1, "box-2-to-3");
+    window.Act(1, "box-2-to-3"); // waits for the answer
+    REQUIRE(ShowText(window, 0x41, answer));
+    window.Act(2, offer);
+    window.Refresh();
+    CHECK(sent.commands == std::vector<IdCommand>{{1, "box-2-to-3"}, {2, offer}, {0, ""}});
+    sent.commands.clear();
+
+    const auto unreadable = [&](const std::string& text) {
+        REQUIRE(ShowText(window, 0x41, text));
+        CHECK_FALSE(model.ready);
+        CHECK(model.rows.empty());
+        window.Act(1, "box-2-to-3");
+        window.Act(2, offer);
+        CHECK(sent.commands.empty());
+    };
+    WithoutEachField(answer, "/recipes/1"_json_pointer, {"id", "nameEn", "successRatePercent", "zenCost", "inputs", "canCombine"}, unreadable);
+    WithoutEachField(answer, "/recipes/1/inputs/0"_json_pointer, {"nameEn", "have", "count"}, unreadable);
+    WithoutEachField(answer, "/offers/0"_json_pointer, {"id", "nameEn", "enabled", "have", "inputCount", "canExchange"}, unreadable);
+    WithoutEachField(answer, ""_json_pointer, {"enabled", "recipes", "offers"}, unreadable);
+}
+
+TEST_CASE("the mount chain forges, activates and salvages with the server's numbers [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoMountChainWindow;
+    using mu::ui::hnmo::IdCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoMountChainWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoMountChainWindow, IdCommand> sent(window);
+    const std::string answer = Answer("mount-chain");
+    const auto show = [&] { REQUIRE(ShowText(window, 0x43, answer)); };
+
+    show();
+    CHECK(model.ready);
+    CHECK(model.statusText == "Forged.");
+    CHECK(model.shardsText == "Mount shards: 9");
+    REQUIRE(model.rows.size() == 5);
+    CHECK(model.rows[0].state == "in use");
+    CHECK(model.rows[0].bonus == "+5 PvE defence, +2% EXP, +5% Zen, salvage: 2 shards");
+    CHECK(model.rows[1].cost == "Cost: 6 shards, 1x Horn of Uniria, 1,500,000 Zen. In your bag: 0");
+    CHECK(model.rows[1].canCraft);
+
+    window.Act(2, "horn-uniria"); // it is in use already
+    window.Act(1, "fenrir-wolf");
+    window.Act(3, "dinorant");
+    CHECK(sent.commands.empty());
+    window.Act(1, "dinorant");
+    window.Act(1, "dinorant"); // waits for the answer
+    show();
+    window.Act(3, "horn-uniria");
+    window.Refresh();
+    auto other = nlohmann::json::parse(answer);
+    other["activeTierId"] = "";
+    REQUIRE(ShowText(window, 0x43, other.dump()));
+    window.Act(2, "horn-uniria");
+    CHECK(sent.commands == std::vector<IdCommand>{{1, "dinorant"}, {3, "horn-uniria"}, {0, ""}, {2, "horn-uniria"}});
+    sent.commands.clear();
+
+    const auto unreadable = [&](const std::string& text) {
+        REQUIRE(ShowText(window, 0x43, text));
+        CHECK_FALSE(model.ready);
+        CHECK(model.rows.empty());
+        window.Act(1, "dinorant");
+        window.Act(3, "horn-uniria");
+        CHECK(sent.commands.empty());
+    };
+    WithoutEachField(answer, "/tiers/1"_json_pointer, {"id", "nameEn", "shardsRequired", "previousMountsRequired", "zenCost", "shardsOnSalvage", "bagDuplicates", "unlocked", "canCraft"}, unreadable);
+    WithoutEachField(answer, ""_json_pointer, {"enabled", "shards", "tiers"}, unreadable);
 }

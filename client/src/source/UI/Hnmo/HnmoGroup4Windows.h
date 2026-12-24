@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include "json.hpp"
 
@@ -360,20 +361,31 @@ private:
 struct LeftoversRowItem
 {
     Rml::String id;
+    int action = 0;
     Rml::String name;
+    Rml::String needs;
     Rml::String reason;
+    Rml::String button;
+    bool enabled = false;
     bool operator==(const LeftoversRowItem&) const = default;
 };
 
 struct LeftoversRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isCombine = true;
     bool isEmpty = true;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String combineTab;
+    Rml::String exchangeTab;
+    Rml::String capText;
     Rml::String emptyLabel;
-    Rml::String claimLabel;
-    Rml::String claimAllLabel;
+    Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<LeftoversRowItem> rows;
 };
@@ -381,18 +393,39 @@ struct LeftoversRmlModel
 class CHnmoLeftoversWindow
 {
 public:
+    using CommandSender = std::function<void(const IdCommand&)>;
+    // The actions as the server reads them (HnmoLeftoversCommandHandlerPlugIn).
+    enum Action
+    {
+        Request = 0,
+        Combine = 1,
+        Exchange = 2,
+    };
+
     static CHnmoLeftoversWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(bool combine);
+    void Act(int action, const std::string& id);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    const LeftoversRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
     CHnmoLeftoversWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, LeftoversRmlModel& model);
     void RefreshLabels();
+    void Send(const IdCommand& command);
+    void ShowRows();
+
+    std::vector<LeftoversRowItem> m_Rows; // both tabs
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<LeftoversRmlModel> m_View{
         "leftovers_window",
         [this](Rml::DataModelConstructor& c, LeftoversRmlModel& m) { BindModel(c, m); },

@@ -26,7 +26,7 @@ constexpr HnmoWindow Entry(const char* name, const char* document, const char* e
 
 const HnmoWindow kWindows[] = {
     Entry<CHnmoMissionsWindow>("missions", "hnmo_missions", "Missions", "Nhiệm vụ ngày", true, false),
-    Entry<CHnmoMountChainWindow>("mountChain", "mount_chain_window", "Mount chain", "Bộ sưu tập thú cưỡi", false, false, kItems),
+    Entry<CHnmoMountChainWindow>("mountChain", "mount_chain_window", "Mount chain", "Bộ sưu tập thú cưỡi", false, false),
     Entry<CHnmoGiftBoxWindow>("giftBox", "gift_box_window", "Mailbox (Alt+G)", "Hộp thư (Alt+G)", true, false),
     Entry<CHnmoCommunityWindow>("community", "hnmo_community", "Community", "Cộng đồng", true, false),
     Entry<CHnmoGuildLevelsWindow>("guildLevels", "hnmo_guild_levels", "Guild level", "Cấp bang hội", true, false),
@@ -35,7 +35,7 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoMarketWindow>("market", "market_window", "Market", "Chợ", false, false),
     Entry<CHnmoEscrowWindow>("escrow", "escrow_window", "Escrow", "Ký quỹ", false, false, kItems),
     Entry<CHnmoJewelBankWindow>("jewelBank", "jewel_bank_window", "Jewel bank", "Ngân hàng ngọc", false, false),
-    Entry<CHnmoLeftoversWindow>("leftovers", "leftovers_window", "Leftovers", "Đồ thừa", false, false, kItems),
+    Entry<CHnmoLeftoversWindow>("leftovers", "leftovers_window", "Leftovers", "Đồ thừa", false, false),
     Entry<CHnmoGiftCodesWindow>("giftCodes", "hnmo_gift_codes", "Gift code", "Mã quà", true, false),
     Entry<CHnmoVipWindow>("vip", "vip_window", "VIP (Alt+U)", "VIP (Alt+U)", false, false),
     Entry<CHnmoTimetableWindow>("timetable", "timetable_window", "Events", "Sự kiện", true, false),

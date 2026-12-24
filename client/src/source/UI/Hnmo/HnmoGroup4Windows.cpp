@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 
 namespace mu::ui::hnmo
 {
@@ -975,8 +976,7 @@ void CHnmoLeftoversWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoLeftoversCommand(0, u"");
+    Refresh();
 }
 
 void CHnmoLeftoversWindow::Close()
@@ -985,47 +985,96 @@ void CHnmoLeftoversWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoLeftoversWindow::Send(const IdCommand& command)
+{
+    // One command at a time: what the rows say about the bag is old until its answer comes.
+    SyncField(m_View.Binder(), &LeftoversRmlModel::ready, "ready", false);
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(command);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoLeftoversCommand(command.action, Utf8ToU16(command.id).c_str());
+}
+
+void CHnmoLeftoversWindow::Refresh()
+{
+    Send({Request});
+}
+
 void CHnmoLeftoversWindow::BindModel(Rml::DataModelConstructor& c, LeftoversRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<LeftoversRowItem>();
     rowStruct.RegisterMember("id", &LeftoversRowItem::id);
+    rowStruct.RegisterMember("action", &LeftoversRowItem::action);
     rowStruct.RegisterMember("name", &LeftoversRowItem::name);
+    rowStruct.RegisterMember("needs", &LeftoversRowItem::needs);
     rowStruct.RegisterMember("reason", &LeftoversRowItem::reason);
+    rowStruct.RegisterMember("button", &LeftoversRowItem::button);
+    rowStruct.RegisterMember("enabled", &LeftoversRowItem::enabled);
     c.RegisterArray<std::vector<LeftoversRowItem>>();
 
     c.Bind("loading", &model.loading);
+    c.Bind("ready", &model.ready);
+    c.Bind("is_off", &model.isOff);
+    c.Bind("is_combine", &model.isCombine);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("off_label", &model.offLabel);
+    c.Bind("status_text", &model.statusText);
+    c.Bind("combine_tab", &model.combineTab);
+    c.Bind("exchange_tab", &model.exchangeTab);
+    c.Bind("cap_text", &model.capText);
     c.Bind("empty_label", &model.emptyLabel);
-    c.Bind("claim_label", &model.claimLabel);
-    c.Bind("claim_all_label", &model.claimAllLabel);
+    c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
 
-    c.BindEventCallback("lo_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (SocketClient != nullptr && !args.empty())
-        {
-            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
-            SocketClient->ToGameServer()->SendHnmoLeftoversCommand(1, id.c_str());
-        }
+    c.BindEventCallback("lo_act", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.size() == 2)
+            Act(args[0].Get<int>(0), args[1].Get<Rml::String>());
     });
-    c.BindEventCallback("lo_claim_all", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoLeftoversCommand(2, u"");
-    });
+    c.BindEventCallback("lo_combine_tab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(true); });
+    c.BindEventCallback("lo_exchange_tab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(false); });
+    c.BindEventCallback("lo_refresh", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Refresh(); });
     c.BindEventCallback("lo_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
 void CHnmoLeftoversWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &LeftoversRmlModel::title, "title", Tx("Leftovers", "Vật phẩm chờ nhận"));
+    SyncField(b, &LeftoversRmlModel::title, "title", Tx("Leftovers", "Đổi đồ dư"));
     SyncField(b, &LeftoversRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &LeftoversRmlModel::emptyLabel, "empty_label", Tx("No leftover items.", "Không có vật phẩm."));
-    SyncField(b, &LeftoversRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
-    SyncField(b, &LeftoversRmlModel::claimAllLabel, "claim_all_label", Tx("Claim All", "Nhận tất cả"));
+    SyncField(b, &LeftoversRmlModel::offLabel, "off_label", Tx("Combining leftovers is off on this server.", "Đổi đồ dư đang tắt trên máy chủ này."));
+    SyncField(b, &LeftoversRmlModel::combineTab, "combine_tab", Tx("Boxes", "Nâng hộp"));
+    SyncField(b, &LeftoversRmlModel::exchangeTab, "exchange_tab", Tx("Exchange", "Đổi đồ"));
+    SyncField(b, &LeftoversRmlModel::emptyLabel, "empty_label", Tx("Nothing is offered here.", "Chưa có gì để đổi."));
+    SyncField(b, &LeftoversRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &LeftoversRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+void CHnmoLeftoversWindow::Act(int action, const std::string& id)
+{
+    const auto row = std::find_if(m_Rows.begin(), m_Rows.end(),
+                                  [&](const LeftoversRowItem& item) { return item.action == action && item.id == id; });
+    if (m_View.GetModel().ready && row != m_Rows.end() && row->enabled)
+        Send({static_cast<std::uint8_t>(action), id});
+}
+
+void CHnmoLeftoversWindow::ShowTab(bool combine)
+{
+    SyncField(m_View.Binder(), &LeftoversRmlModel::isCombine, "is_combine", combine);
+    ShowRows();
+}
+
+void CHnmoLeftoversWindow::ShowRows()
+{
+    auto& b = m_View.Binder();
+    std::vector<LeftoversRowItem> rows;
+    const int shown = m_View.GetModel().isCombine ? Combine : Exchange;
+    std::copy_if(m_Rows.begin(), m_Rows.end(), std::back_inserter(rows),
+                 [shown](const LeftoversRowItem& item) { return item.action == shown; });
+    SyncField(b, &LeftoversRmlModel::isEmpty, "is_empty", rows.empty());
+    SyncField(b, &LeftoversRmlModel::rows, "rows", std::move(rows));
 }
 
 bool CHnmoLeftoversWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -1036,15 +1085,61 @@ bool CHnmoLeftoversWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    std::vector<LeftoversRowItem> rows;
-    if (j.contains("items") && j["items"].is_array())
+
+    MoneyAnswer read;
+    const bool enabled = read.Flag(j, "enabled");
+    m_Rows.clear();
+    std::string cap;
+    if (enabled)
     {
-        for (const auto& item : j["items"])
-            rows.push_back({JsonStr(item, "id"), JsonStr(item, "name"), JsonStr(item, "reason")});
+        cap = Fill(Tx("Highest box now: +%s", "Hộp cao nhất hiện nay: +%s"), {std::to_string(read.Number(j, "effectiveMaxBoxLevel"))});
+        for (const auto& recipe : read.List(j, "recipes"))
+        {
+            LeftoversRowItem row;
+            row.id = read.Text(recipe, "id");
+            row.action = Combine;
+            row.name = read.Both(recipe, "name") + " (" + std::to_string(read.Number(recipe, "successRatePercent")) + "%)";
+            for (const auto& input : read.List(recipe, "inputs"))
+                row.needs += read.Both(input, "name") + " " + std::to_string(read.Number(input, "have")) + "/"
+                             + std::to_string(read.Number(input, "count", 1)) + ", ";
+            row.needs += Grouped(read.Number(recipe, "zenCost")) + " Zen";
+            row.button = Tx("Combine", "Ghép");
+            row.enabled = read.Flag(recipe, "canCombine");
+            const std::string box = std::to_string(read.Number(recipe, "requiredStageBoxLevel"));
+            const std::string reason = JsonStr(recipe, "playerBlockReason");
+            row.reason = reason == "recipeDisabled" ? Tx("Switched off by the server.", "Máy chủ đang tắt công thức này.")
+                         : reason == "adminCap"     ? Fill(Tx("Box +%s is not allowed on this server.", "Máy chủ chưa cho phép hộp +%s."), {box})
+                         : reason == "seasonCap"    ? Fill(Tx("Opens with box +%s of the season.", "Mở khi mùa tới mốc hộp +%s."), {box})
+                         : reason == "zen"          ? Tx("Not enough Zen.", "Không đủ Zen.")
+                         : reason == "materials"    ? Tx("Materials are missing.", "Thiếu nguyên liệu.")
+                         : reason.empty()           ? std::string()
+                                                    : Tx("Not possible right now.", "Hiện chưa thể ghép.");
+            m_Rows.push_back(std::move(row));
+        }
+        for (const auto& offer : read.List(j, "offers"))
+        {
+            LeftoversRowItem row;
+            row.id = read.Text(offer, "id");
+            row.action = Exchange;
+            row.name = read.Both(offer, "name");
+            row.needs = Fill(Tx("In your bag: %s/%s", "Trong túi: %s/%s"),
+                             {std::to_string(read.Number(offer, "have")), std::to_string(read.Number(offer, "inputCount", 1))});
+            row.button = Tx("Exchange", "Đổi");
+            row.enabled = read.Flag(offer, "canExchange");
+            if (read.Flag(offer, "enabled"))
+                m_Rows.push_back(std::move(row));
+        }
     }
+
+    const bool readable = read.Readable();
+    if (!readable)
+        m_Rows.clear();
     SyncField(b, &LeftoversRmlModel::loading, "loading", false);
-    SyncField(b, &LeftoversRmlModel::isEmpty, "is_empty", rows.empty());
-    SyncField(b, &LeftoversRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &LeftoversRmlModel::ready, "ready", readable && enabled);
+    SyncField(b, &LeftoversRmlModel::isOff, "is_off", readable && !enabled);
+    SyncField(b, &LeftoversRmlModel::capText, "cap_text", Rml::String(cap));
+    SyncField(b, &LeftoversRmlModel::statusText, "status_text", readable ? NoticeText(j) : UnreadableAnswer());
+    ShowRows();
     return true;
 }
 } // namespace mu::ui::hnmo
