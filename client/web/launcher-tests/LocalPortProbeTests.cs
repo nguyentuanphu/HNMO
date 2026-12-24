@@ -50,9 +50,8 @@ public class LocalPortProbeTests
         Assert.That(HNMO.Network.SelfConnection.Reset(socket), Is.False);
     }
 
-    /// <summary>Asks a closed port so often that the system picks the same port for the connection several times.</summary>
+    /// <summary>Asks a closed port so often that the system picks the same port for the connection several times. Takes about a minute.</summary>
     [Test]
-    [Explicit("Takes about a minute.")]
     [Platform("Linux")]
     public async Task AClosedPortNeverLooksOpenAsync()
     {
