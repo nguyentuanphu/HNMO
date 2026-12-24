@@ -29,6 +29,11 @@ internal class ChangeOnlineStateHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < SetFriendOnlineState.Length)
+        {
+            return;
+        }
+
         SetFriendOnlineState message = packet;
         await this._changeAction.SetOnlineStateAsync(player, message.OnlineState).ConfigureAwait(false);
     }

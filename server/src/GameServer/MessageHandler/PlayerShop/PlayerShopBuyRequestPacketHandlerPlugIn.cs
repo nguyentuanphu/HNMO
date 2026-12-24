@@ -36,6 +36,11 @@ internal class PlayerShopBuyRequestPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PlayerShopItemBuyRequest.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(null, ItemBuyResult.NotAvailable, null)).ConfigureAwait(false);

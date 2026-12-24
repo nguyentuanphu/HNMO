@@ -31,6 +31,11 @@ internal class PlayerShopSetItemPricePacketHandlerPlugIn : ISubPacketHandlerPlug
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PlayerShopSetItemPrice.Length)
+        {
+            return;
+        }
+
         PlayerShopSetItemPrice message = packet;
         player.Logger.LogDebug("Player [{0}] sets price of slot {1} to {2}", player.SelectedCharacter?.Name, message.ItemSlot, message.Price);
         await this._setPriceAction.SetPriceAsync(player, message.ItemSlot, (int)message.Price).ConfigureAwait(false);

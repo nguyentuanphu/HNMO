@@ -113,6 +113,9 @@ else
             </div>
         </div>
 
+        <p class="small mb-2">
+            @this.L("Below each right are the commands which need it. A command which isn't listed needs the right to edit characters.", "Dưới mỗi quyền là các lệnh cần quyền đó. Lệnh không có trong danh sách cần quyền chỉnh sửa nhân vật.")
+        </p>
         <div class="row g-2 mb-3">
             @foreach (var perm in PermissionFlags)
             {
@@ -126,6 +129,7 @@ else
                                title="@GmCommandPermissionCatalog.FormatLabel(perm, IsVi)"
                                @onchange="e => this.TogglePermission(perm, e.Value is true)" />
                         <label class="form-check-label" for="@inputId">@GmCommandPermissionCatalog.FormatLabel(perm, IsVi)</label>
+                        <div id="@($"{inputId}_commands")" class="small text-body-secondary text-break">@CommandsOf(perm)</div>
                     </div>
                 </div>
             }

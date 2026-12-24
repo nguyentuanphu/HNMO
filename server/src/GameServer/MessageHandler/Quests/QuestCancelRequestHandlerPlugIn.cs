@@ -30,6 +30,11 @@ public class QuestCancelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < QuestCancelRequest.Length)
+        {
+            return;
+        }
+
         QuestCancelRequest request = packet;
         await this._questCancelAction.CancelQuestAsync(player, (short)request.QuestGroup, (short)request.QuestNumber).ConfigureAwait(false);
     }

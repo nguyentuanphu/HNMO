@@ -1224,4 +1224,22 @@ Inventory Extensions: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
   </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>You don't have the required item in your inventory.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>You have reached the maximum inventory money limit.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>Registered {0}/{1} items.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>Registered {0}/{0} items! Reward claimed.</value>
+  </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Total items registered all-time: {0}.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>Registration for this NPC is not available yet.</value>
+  </data>
 </root>

@@ -1,0 +1,88 @@
+// <copyright file="MuHelperTurnOffTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.Reflection;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.PlayerActions.MuHelper;
+using HNMO.GameLogic.Views.MuHelper;
+using Moq;
+
+/// <summary>
+/// Tests for the helper when the host changes its settings while the players use it.
+/// </summary>
+[TestFixture]
+public class MuHelperTurnOffTests
+{
+    /// <summary>
+    /// A player can stop the running helper after the host turned the feature off, but can't start it again.
+    /// </summary>
+    [Test]
+    public async ValueTask RunningHelperCanBeStoppedWhenTheFeatureIsOffAsync()
+    {
+        var (player, plugIn) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 } }).ConfigureAwait(false);
+        var action = new ChangeMuHelperStateAction();
+        await action.ChangeHelperStateAsync(player, MuHelperStatus.Enabled).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.True);
+
+        plugIn.Configuration = new MuHelperConfiguration { Enabled = false, MinLevel = 0 };
+        await action.ChangeHelperStateAsync(player, MuHelperStatus.Disabled).ConfigureAwait(false);
+
+        Assert.That(IsRunning(player), Is.False);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IMuHelperStatusUpdatePlugIn>()!).Verify(view => view.StopAsync(), Times.Once);
+
+        await action.ChangeHelperStateAsync(player, MuHelperStatus.Enabled).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.False);
+    }
+
+    /// <summary>
+    /// When the host turns the feature off, the running helper stops at the next payment, without taking it.
+    /// </summary>
+    [Test]
+    public async ValueTask RunningHelperStopsWithoutPaymentWhenTheFeatureIsOffAsync()
+    {
+        var (player, plugIn) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromSeconds(1) }).ConfigureAwait(false);
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        var moneyAfterStart = player.Money;
+
+        plugIn.Configuration = new MuHelperConfiguration { Enabled = false };
+
+        Assert.That(() => IsRunning(player), Is.False.After(10_000, 50));
+        Assert.That(player.Money, Is.EqualTo(moneyAfterStart));
+    }
+
+    /// <summary>
+    /// The current settings count at the start, also when the helper of the player was created before the change.
+    /// </summary>
+    [Test]
+    public async ValueTask StartUsesTheCurrentSettingsAsync()
+    {
+        var (player, plugIn) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 } }).ConfigureAwait(false);
+        var helper = player.MuHelper;
+        var money = player.Money;
+
+        plugIn.Configuration = new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 5 } };
+        Assert.That(await helper.TryStartAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(player.Money, Is.EqualTo(money - (5 * player.Level)));
+        await helper.StopAsync().ConfigureAwait(false);
+    }
+
+    private static async ValueTask<(Player Player, MuHelperFeaturePlugIn PlugIn)> CreatePlayerAsync(MuHelperConfiguration configuration)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var plugIn = gameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        plugIn.Configuration = configuration;
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 10;
+        player.Money = 1000;
+        return (player, plugIn);
+    }
+
+    private static bool IsRunning(Player player)
+        => typeof(MuHelper).GetField("_runTask", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(player.MuHelper) is not null;
+}

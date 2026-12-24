@@ -77,6 +77,13 @@ public sealed class GmManagerPageTests
             var cut = ui.Render<GmManager>();
             Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Announce"));
             Assert.That(cut.Markup, Does.Contain("WebGM"));
+
+            // Each right names its commands, so that a host sees what a game master can and can't do with it.
+            foreach (var (command, permission) in GmCommandPermissionCatalog.AllMappings)
+            {
+                Assert.That(cut.Find($"#gmPerm_{permission}_commands").TextContent.Split(", "), Does.Contain(command), command);
+            }
+
             Assert.That(cut.FindAll("button").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");

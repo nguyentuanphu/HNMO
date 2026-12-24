@@ -1224,4 +1224,22 @@ Extensões de inventário: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>O servidor está reiniciando para uma atualização agora. Seu progresso está salvo; entre novamente em alguns minutos.</value>
   </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Total de itens registrados até hoje: {0}.</value>
+  </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>Você não tem o item necessário no inventário.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>O registro com este NPC ainda não está disponível.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>{0}/{1} itens registrados.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>{0}/{0} itens registrados! Recompensa recebida.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>Você atingiu o limite máximo de Zen no inventário.</value>
+  </data>
 </root>

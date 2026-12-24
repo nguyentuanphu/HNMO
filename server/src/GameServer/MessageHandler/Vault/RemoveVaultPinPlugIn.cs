@@ -30,6 +30,12 @@ internal class RemoveVaultPinPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 6)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         RemoveVaultPin message = packet;
         await this._unlockVaultAction.RemovePinAsync(player, message.Password).ConfigureAwait(false);
     }
