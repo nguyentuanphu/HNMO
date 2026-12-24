@@ -1,0 +1,524 @@
+// <copyright file="BotNavigator.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Bots;
+
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.Pathfinding;
+
+/// <summary>Decides where a bot hunts, and brings it there. What it does there is decided by <see cref="OfflinePlayerMuHelper"/>.</summary>
+/// <remarks>
+/// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
+/// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
+/// Missing: events, resets, evolution and equipment, errands in towns, and the way back after a death by another player.
+/// </remarks>
+/// <param name="bot">The bot.</param>
+public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
+{
+    private const int ArrivalDistance = 3;
+    private const int MaximumFailedTravels = 3;
+    private const int PlaceAttempts = 10;
+
+    private static readonly TimeSpan ShortestFirstDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan DecisionInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan MapInterval = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan BarrenTimeout = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan AvoidTime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan YieldCooldown = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan FollowCooldown = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan SpotCooldown = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan TravelCooldown = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan NewWayTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly Dictionary<object, DateTime> _avoided = [];
+    private readonly WarpAction _warp = new();
+    private readonly WarpGateAction _gate = new();
+    private PeriodicWork? _work;
+    private DateTime _nextDecision;
+    private DateTime _nextMapChoice;
+    private DateTime _nextSpotChoice;
+    private DateTime _nextYield;
+    private DateTime _nextFollow;
+    private DateTime _nextTravel;
+    private DateTime _lastContact;
+    private DateTime _lastProgress;
+    private DateTime _lastNewWay;
+    private GameMapDefinition? _targetMap;
+    private EnterGate? _targetGate;
+    private int _failedTravels;
+    private bool _hasArrived;
+    private Point _lastPosition;
+    private Point? _destination;
+    private IReadOnlyList<WalkingStep> _way = [];
+
+    /// <summary>Gets where the bot hunts, or where it goes to hunt.</summary>
+    public HuntingSpot? Spot { get; private set; }
+
+    private DateTime Now => bot.GameContext.Clock.UtcNow;
+
+    private int Range => Math.Max(1, bot.MuHelperSettings?.HuntingRange ?? 1);
+
+    /// <summary>Begins after two to three and a half seconds, so that bots which come together don't search their ways at the same time.</summary>
+    public void Start()
+    {
+        TimeSpan? first = ShortestFirstDelay + TimeSpan.FromMilliseconds(bot.Random.NextInt(0, 1500));
+        this._work ??= new(
+            bot.GameContext.Clock,
+            bot.Logger,
+            () =>
+            {
+                var result = first ?? PollInterval;
+                first = null;
+                return result;
+            },
+            this.PollAsync);
+        this._work.Start();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (this._work is { } work)
+        {
+            work.Stop();
+#pragma warning disable VSTHRD003 // It ends without the caller.
+            await work.End.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+
+        this.SetSpot(null);
+    }
+
+    private static TileArea GetArea(byte x1, byte y1, byte x2, byte y2) => new(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
+
+    private async ValueTask PollAsync()
+    {
+        if (!bot.IsAlive)
+        {
+            this.StopWay();
+            return;
+        }
+
+        if (bot.PlayerState.CurrentState == PlayerState.ChangingMap)
+        {
+            // There is no client which has to load the map.
+            await bot.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            this.StopWay();
+        }
+
+        if (bot.PlayerState.CurrentState != PlayerState.EnteredWorld || bot.CurrentMap is not { } map)
+        {
+            return;
+        }
+
+        if (this.Now >= this._nextDecision)
+        {
+            this._nextDecision = this.Now + DecisionInterval;
+            await this.DecideAsync(map).ConfigureAwait(false);
+        }
+
+        if (this._destination is { } destination && bot.CurrentMap == map)
+        {
+            await this.WalkAsync(map, destination).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask DecideAsync(GameMap map)
+    {
+        if (await this.FollowLeaderAsync(map).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (this.Now >= this._nextMapChoice)
+        {
+            this._nextMapChoice = this.Now + MapInterval;
+            this.ChooseMap(map);
+        }
+
+        if (this._targetMap is { } target && target != map.Definition)
+        {
+            await this.TravelAsync(map, target).ConfigureAwait(false);
+            return;
+        }
+
+        if (this.Spot is not null && !this.IsStillGood(map))
+        {
+            this.LeaveSpot();
+            this._nextSpotChoice = this.Now;
+        }
+
+        if (this.Spot is null && this.Now >= this._nextSpotChoice)
+        {
+            this._nextSpotChoice = this.Now + SpotCooldown;
+            this.ChooseSpot(map);
+        }
+    }
+
+    /// <summary>Stays near the leader of the party.</summary>
+    /// <returns><c>false</c> if there is nobody to follow.</returns>
+    private async ValueTask<bool> FollowLeaderAsync(GameMap map)
+    {
+        if (bot.MuHelperSettings?.SupportParty is not true || bot.Party?.PartyMaster is not { IsConnected: true, CurrentMap: { } leaderMap } leader || leader == bot)
+        {
+            return false;
+        }
+
+        if (leaderMap.Definition != map.Definition && !this.IsMapAllowed(leaderMap.Definition))
+        {
+            return false;
+        }
+
+        this.SetSpot(null);
+        this._targetMap = null;
+        this._nextMapChoice = this.Now;
+        if (leaderMap.Definition != map.Definition)
+        {
+            if (this.Now >= this._nextFollow || this._targetGate is not null)
+            {
+                this._nextFollow = this.Now + FollowCooldown;
+                await this.TravelAsync(map, leaderMap.Definition).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        this._targetGate = null;
+        if (leaderMap != map || MovementHandler.GetDistance(bot.Position, leader.Position) <= this.Range)
+        {
+            if (this._destination is not null)
+            {
+                this.StopWay();
+            }
+
+            bot.MoveHuntingOrigin(leaderMap == map ? leader.Position : bot.Position);
+            return true;
+        }
+
+        if (this.Now >= this._nextFollow && (this._destination is not { } destination || MovementHandler.GetDistance(destination, leader.Position) > ArrivalDistance))
+        {
+            this.GoTo(this.FindPlaceNear(map, leader.Position) ?? leader.Position);
+        }
+
+        return true;
+    }
+
+    private bool IsMapAllowed(GameMapDefinition map) => BotFeaturePlugIn.GetConfiguration(bot.GameContext)?.IsMapForbidden(map) is not true && !this.IsAvoided(map);
+
+    private bool IsAvoided(object what) => this._avoided.TryGetValue(what, out var end) && this.Now < end;
+
+    private void Avoid(object what)
+    {
+        foreach (var old in this._avoided.Where(x => x.Value <= this.Now).Select(x => x.Key).ToList())
+        {
+            this._avoided.Remove(old);
+        }
+
+        this._avoided[what] = this.Now + AvoidTime;
+    }
+
+    private IReadOnlyList<HuntingSpot> FindSpots(GameMapDefinition map) => [.. HuntingSpot.Find(bot, map).Where(x => !this.IsAvoided(x.Area))];
+
+    /// <summary>Selects the map for the next minutes. It stays where it is as long as no other map is much better.</summary>
+    private void ChooseMap(GameMap current)
+    {
+        var steps = MapRoutes.FindFirstSteps(bot, this.IsMapAllowed);
+        var spots = steps.Keys.SelectMany(this.FindSpots).ToList();
+        if (this.IsMapAllowed(current.Definition))
+        {
+            spots.AddRange(this.FindSpots(current.Definition));
+        }
+
+        var maps = HuntingSpot.SelectBest(spots).Select(x => x.Map).Distinct().ToList();
+        this._targetMap = maps.Count == 0 ? null
+            : maps.Contains(current.Definition) ? current.Definition
+            : this._targetMap is { } known && maps.Contains(known) ? known
+            : maps[bot.Random.NextInt(0, maps.Count)];
+        this._failedTravels = 0;
+    }
+
+    /// <summary>Takes the next step to another map.</summary>
+    private async ValueTask TravelAsync(GameMap map, GameMapDefinition target)
+    {
+        this.SetSpot(null);
+        if (this._targetGate is { } gate && map.Definition.EnterGates.Contains(gate))
+        {
+            if (this._destination is not null)
+            {
+                return;
+            }
+
+            this._targetGate = null;
+            await this._gate.EnterGateAsync(bot, gate).ConfigureAwait(false);
+            await this.ArriveAsync(map, target).ConfigureAwait(false);
+            return;
+        }
+
+        this._targetGate = null;
+        if (this.Now < this._nextTravel)
+        {
+            return;
+        }
+
+        this._nextTravel = this.Now + TravelCooldown;
+        this.StopWay();
+        if (!MapRoutes.FindFirstSteps(bot, this.IsMapAllowed).TryGetValue(target, out var step))
+        {
+            this.OnTravelFailed(target);
+        }
+        else if (step.Warp is { } warp)
+        {
+            await this._warp.WarpToAsync(bot, warp).ConfigureAwait(false);
+            await this.ArriveAsync(map, target).ConfigureAwait(false);
+        }
+        else if (step.Gate is { } next && map.Terrain.RandomWalkableCoordinate(GetArea(next.X1, next.Y1, next.X2, next.Y2), bot.Random) is { } place)
+        {
+            this._targetGate = next;
+            this.GoTo(place);
+        }
+        else
+        {
+            this.OnTravelFailed(target);
+        }
+    }
+
+    private async ValueTask ArriveAsync(GameMap before, GameMapDefinition target)
+    {
+        await bot.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        if (bot.CurrentMap == before)
+        {
+            this.OnTravelFailed(target);
+            return;
+        }
+
+        this._failedTravels = 0;
+        this._nextTravel = this.Now;
+        bot.MoveHuntingOrigin(bot.Position);
+    }
+
+    private void OnTravelFailed(GameMapDefinition target)
+    {
+        this.StopWay();
+        if (++this._failedTravels >= MaximumFailedTravels)
+        {
+            this._failedTravels = 0;
+            this.Avoid(target);
+            this._targetMap = null;
+            this._nextMapChoice = this.Now;
+        }
+    }
+
+    private void ChooseSpot(GameMap map)
+    {
+        var occupancy = HuntingSpotOccupancy.For(bot.GameContext);
+        var spots = HuntingSpot.SelectBest(this.FindSpots(map.Definition)).ToList();
+        while (spots.Count > 0)
+        {
+            var weights = spots.Select(x => occupancy.GetWeight(x, bot)).ToList();
+            var draw = bot.Random.NextDouble() * weights.Sum();
+            var index = 0;
+            while (index < spots.Count - 1 && draw >= weights[index])
+            {
+                draw -= weights[index++];
+            }
+
+            var spot = spots[index];
+            spots.RemoveAt(index);
+            if (this.FindPlace(map, spot) is { } place)
+            {
+                this.SetSpot(spot);
+                this._lastContact = this.Now;
+                this._hasArrived = false;
+                bot.MoveHuntingOrigin(place);
+                this.GoTo(place);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Finds a tile of a spot from which the bot can hunt, and where no player hunts.</summary>
+    private Point? FindPlace(GameMap map, HuntingSpot spot)
+    {
+        for (var i = 0; i < PlaceAttempts; i++)
+        {
+            if (map.Terrain.RandomWalkableCoordinate(GetArea(spot.Area.X1, spot.Area.Y1, spot.Area.X2, spot.Area.Y2), bot.Random) is not { } place)
+            {
+                return null;
+            }
+
+            if (!map.Terrain.IsSafe(place) && !this.HasToYield(map, place))
+            {
+                return place;
+            }
+        }
+
+        return null;
+    }
+
+    private Point? FindPlaceNear(GameMap map, Point center)
+        => map.Terrain.RandomWalkableCoordinate(TileArea.Around(center, ArrivalDistance), bot.Random);
+
+    /// <summary>Determines whether a player hunts around a place, to whom bots leave it.</summary>
+    private bool HasToYield(GameMap map, Point place)
+        => BotFairnessRules.ShouldYieldHuntingSpotsToHumans(bot.GameContext)
+            && !map.Terrain.IsSafe(place)
+            && map.GetAttackablesInRange(place, 2 * this.Range).OfType<Player>().Any(x => x is { IsAlive: true, IsTemplatePlayer: false }
+                && !BotFairnessRules.IsBot(x)
+                && !(bot.Party is { } party && party == x.Party)
+                && MovementHandler.GetDistance(place, x.Position) <= this.Range
+                && !map.Terrain.IsSafe(x.Position));
+
+    private bool IsStillGood(GameMap map)
+    {
+        var now = this.Now;
+        if (this.Spot!.Map != map.Definition)
+        {
+            return false;
+        }
+
+        if (this._destination is null && !this._hasArrived)
+        {
+            this._hasArrived = true;
+            this._lastContact = now;
+        }
+
+        if (!this._hasArrived)
+        {
+            return true;
+        }
+
+        if (now >= this._nextYield && this.HasToYield(map, bot.HuntingOrigin))
+        {
+            this._nextYield = now + YieldCooldown;
+            this.Avoid(this.Spot.Area);
+            return false;
+        }
+
+        if (MovementHandler.GetDistance(bot.Position, bot.HuntingOrigin) > 2 * this.Range)
+        {
+            // It has died, or something else has brought it away.
+            this._hasArrived = false;
+            this.GoTo(bot.HuntingOrigin);
+            return true;
+        }
+
+        if (map.GetAttackablesInRange(bot.HuntingOrigin, 2 * this.Range).OfType<Monster>().Any(x => x is { IsAlive: true, Definition.ObjectKind: NpcObjectKind.Monster }
+            && MovementHandler.GetDistance(bot.HuntingOrigin, x.Position) <= this.Range
+            && CombatHandler.IsSafeTarget(bot, x.Definition)))
+        {
+            this._lastContact = now;
+        }
+        else if (now - this._lastContact >= BarrenTimeout)
+        {
+            this.Avoid(this.Spot.Area);
+            return false;
+        }
+
+        return true;
+    }
+
+    private void SetSpot(HuntingSpot? spot)
+    {
+        if (this.Spot != spot)
+        {
+            this.Spot = spot;
+            HuntingSpotOccupancy.For(bot.GameContext).Set(bot, spot);
+        }
+    }
+
+    private void LeaveSpot()
+    {
+        this.SetSpot(null);
+        this.StopWay();
+    }
+
+    private void GoTo(Point place)
+    {
+        this._destination = place;
+        this._way = [];
+        this._lastPosition = bot.Position;
+        this._lastProgress = this._lastNewWay = this.Now;
+    }
+
+    private void StopWay()
+    {
+        this._destination = null;
+        this._way = [];
+    }
+
+    /// <summary>Goes on towards the destination.</summary>
+    private async ValueTask WalkAsync(GameMap map, Point destination)
+    {
+        var now = this.Now;
+        var position = bot.Position;
+        if (position == destination || (this._targetGate is null && MovementHandler.GetDistance(position, destination) <= ArrivalDistance))
+        {
+            this.StopWay();
+            return;
+        }
+
+        if (position != this._lastPosition)
+        {
+            this._lastPosition = position;
+            this._lastProgress = this._lastNewWay = now;
+        }
+        else if (now - this._lastProgress >= StuckTimeout)
+        {
+            this.OnStuck();
+            return;
+        }
+        else if (now - this._lastNewWay >= NewWayTimeout)
+        {
+            this._way = [];
+            this._lastNewWay = now;
+        }
+
+        if (bot.IsWalking)
+        {
+            return;
+        }
+
+        var begin = this._way.TakeWhile(x => x.From != position).Count();
+        if (begin == this._way.Count)
+        {
+            begin = 0;
+            this._way = PathFinderPool.FindWayAcrossMap(map.Terrain, position, destination);
+        }
+
+        var steps = this._way.Skip(begin).Take(Walker.MaximumSteps).ToArray();
+        if (steps.Length == 0)
+        {
+            this.OnStuck();
+            return;
+        }
+
+        await bot.WalkToAsync(steps[^1].To, steps).ConfigureAwait(false);
+    }
+
+    /// <summary>Gives up the destination.</summary>
+    private void OnStuck()
+    {
+        this.StopWay();
+        if (this._targetGate is not null)
+        {
+            this._targetGate = null;
+            this.OnTravelFailed(this._targetMap ?? bot.Party?.PartyMaster?.CurrentMap?.Definition ?? bot.CurrentMap!.Definition);
+        }
+        else if (this.Spot is { } spot)
+        {
+            this.Avoid(spot.Area);
+            this.SetSpot(null);
+        }
+        else
+        {
+            // The leader of the party can't be reached now.
+            this._nextFollow = this.Now + FollowCooldown;
+        }
+    }
+}

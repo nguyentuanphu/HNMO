@@ -110,6 +110,7 @@ public class OfflinePlayer : Player
         this.HuntingOrigin = this.Position;
         this._helper = new(this);
         this._helper.Start();
+        this.OnStarted();
         return true;
     }
 
@@ -119,6 +120,11 @@ public class OfflinePlayer : Player
 
     /// <summary>Is called after too many failures in a row. Nothing plays the character any more.</summary>
     internal virtual void OnHelperFailed() => this.RunInBackground(this.StopAsync);
+
+    /// <summary>Is called when the character has begun to play.</summary>
+    protected virtual void OnStarted()
+    {
+    }
 
     /// <inheritdoc />
     protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => NoViews.Instance;

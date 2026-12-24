@@ -6,9 +6,9 @@ namespace HNMO.GameLogic.Bots;
 
 using System.Collections.Concurrent;
 using HNMO.GameLogic.Offline;
+using HNMO.Pathfinding;
 
 /// <summary>A character which the server plays.</summary>
-/// <remarks>Missing: what it does besides hunting where it stands.</remarks>
 public sealed class BotPlayer : OfflinePlayer
 {
     private readonly ConcurrentQueue<Func<ValueTask>> _pendingActions = new();
@@ -19,10 +19,14 @@ public sealed class BotPlayer : OfflinePlayer
         : base(gameContext)
     {
         this.MuHelperSettings = BotMuHelperSettings.Instance;
+        this.Navigator = new(this);
     }
 
     /// <inheritdoc />
     public override bool RespawnAndContinue => true;
+
+    /// <summary>Gets what decides where it hunts.</summary>
+    public BotNavigator Navigator { get; }
 
     /// <summary>Gets or sets a value indicating whether it has to come anew, because it has become a master.</summary>
     public bool AwaitsMasterRestart { get; set; }
@@ -33,6 +37,17 @@ public sealed class BotPlayer : OfflinePlayer
     /// <summary>Lets the bot do something at the beginning of its next step, so that it can't collide with a fight or with its items.</summary>
     /// <param name="action">What to do. If it fails, that's only logged.</param>
     public void AddPendingAction(Func<ValueTask> action) => this._pendingActions.Enqueue(action);
+
+    /// <inheritdoc />
+    public override async ValueTask StopAsync()
+    {
+        await this.Navigator.DisposeAsync().ConfigureAwait(false);
+        await base.StopAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Lets it hunt around another place.</summary>
+    /// <param name="place">The place.</param>
+    internal void MoveHuntingOrigin(Point place) => this.HuntingOrigin = place;
 
     /// <inheritdoc />
     internal override async ValueTask DoPendingActionsAsync()
@@ -46,4 +61,7 @@ public sealed class BotPlayer : OfflinePlayer
 
     /// <inheritdoc />
     internal override void OnHelperFailed() => this.AwaitsFaultRestart = true;
+
+    /// <inheritdoc />
+    protected override void OnStarted() => this.Navigator.Start();
 }
