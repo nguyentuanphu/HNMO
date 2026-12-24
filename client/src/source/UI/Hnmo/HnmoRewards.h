@@ -12,7 +12,7 @@ namespace mu::ui::hnmo
 {
 inline std::string CoinName(const std::string& type)
 {
-    return type == "GoblinPoints" ? "Goblin Points" : type == "WCoinP" ? "W Coin (P)" : "W Coin (C)";
+    return type == "GoblinPoints" ? Tx("Goblin Points", "Điểm Goblin") : type == "WCoinP" ? "W Coin (P)" : "W Coin (C)";
 }
 
 // A season without a cash shop (Classic) shows no coins.

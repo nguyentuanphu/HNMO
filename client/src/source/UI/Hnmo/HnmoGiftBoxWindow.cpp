@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 
 #include "Network/Server/WSclient.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -316,7 +317,7 @@ bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size
 
     std::vector<GiftBoxRewardItem> rewards;
     if (const auto coins = JsonLong(detail, "coins"); coins > 0)
-        rewards.push_back({Grouped(coins) + " " + JsonStr(detail, "coinType")});
+        rewards.push_back({Grouped(coins) + " " + CoinName(JsonStr(detail, "coinType"))});
     if (const auto zen = JsonLong(detail, "zen"); zen > 0)
         rewards.push_back({Grouped(zen) + " Zen"});
     if (detail.contains("items") && detail["items"].is_array())

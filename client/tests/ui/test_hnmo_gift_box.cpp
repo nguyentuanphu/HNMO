@@ -8,6 +8,7 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoShortcuts.h"
 #include "json.hpp"
 
@@ -120,7 +121,7 @@ TEST_CASE("the gift box shows the server's letters, the chosen one and its gifts
     CHECK(box.Model().detailMessage == "Thank you.\nSee you.");
     CHECK(box.Model().canClaim);
     REQUIRE(box.Model().rewards.size() == 3);
-    CHECK(box.Model().rewards[0].line.find("1,500 ") == 0);
+    CHECK(box.Model().rewards[0].line == "1,500 W Coin (C)");
     CHECK(box.Model().rewards[1].line == "2,000,000 Zen");
     CHECK(box.Model().rewards[2].line == "Short Sword +7 + Luck + Option 2 x2");
 }
@@ -190,4 +191,14 @@ TEST_CASE("the gift box is Vietnamese in the Vietnamese game [ui][hnmo]")
     REQUIRE(box.Reply(Answer("gift-box-letter-vi")));
     CHECK(box.Model().detailTitle == "N\xC4\x83m m\xE1\xBB\x9Bi");
     CHECK(box.Model().claimLabel == "Nh\xE1\xBA\xADn qu\xC3\xA0");
+}
+
+TEST_CASE("coins have one name in every HNMO window [ui][hnmo]")
+{
+    CHECK(mu::ui::hnmo::CoinName("GoblinPoints") == "Goblin Points");
+    CHECK(mu::ui::hnmo::CoinName("WCoinP") == "W Coin (P)");
+    CHECK(mu::ui::hnmo::CoinName("WCoinC") == "W Coin (C)");
+    GameConfig::GetInstance().SetLanguageSelection(L"Vietnamese");
+    CHECK(mu::ui::hnmo::CoinName("GoblinPoints") == "\xC4\x90i\xE1\xBB\x83m Goblin");
+    GameConfig::GetInstance().SetLanguageSelection(L"English");
 }

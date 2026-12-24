@@ -4,6 +4,7 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -85,17 +86,6 @@ std::string FormatUtcSummary(const std::string& iso)
         return out + " UTC";
     }
     return iso;
-}
-
-std::string FormatCoinName(const std::string& raw, bool vi)
-{
-    if (raw == "WCoinC" || raw == "WCOIN_C")
-        return "WCoinC";
-    if (raw == "WCoinP" || raw == "WCOIN_P")
-        return "WCoinP";
-    if (raw == "GoblinPoint" || raw == "GOBLIN_POINT")
-        return vi ? "Điểm Goblin" : "Goblin Points";
-    return raw.empty() ? "WCoinC" : raw;
 }
 
 Rml::String LocalizeVipStatus(const std::string& status, const std::string& rule, bool vi)
@@ -697,7 +687,7 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         const int expPct = JsonInt(a, "experiencePercent", 0);
         const int zenPct = JsonInt(a, "zenPercent", 0);
         const int dailyCoins = JsonInt(a, "dailyCoins", 0);
-        const std::string dailyCoin = FormatCoinName(JsonStr(a, "dailyCoinType"), vi);
+        const std::string dailyCoin = CoinName(JsonStr(a, "dailyCoinType"));
         activePerks = "EXP +" + std::to_string(expPct) + "% | Zen +" + std::to_string(zenPct)
                     + (vi ? "% | Hằng ngày: " : "% | Daily: ")
                     + std::to_string(dailyCoins) + " " + dailyCoin;
@@ -777,9 +767,9 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         row.perks = "EXP +" + std::to_string(dataItem.experiencePercent)
                   + "% | Zen +" + std::to_string(dataItem.zenPercent)
                   + "% | +" + std::to_string(dataItem.dailyCoins) + " "
-                  + FormatCoinName(dataItem.dailyCoinType, vi)
+                  + CoinName(dataItem.dailyCoinType)
                   + (vi ? "/ngày" : "/day");
-        row.priceText = std::to_string(dataItem.price) + " " + FormatCoinName(dataItem.coinType, vi);
+        row.priceText = std::to_string(dataItem.price) + " " + CoinName(dataItem.coinType);
 
         m_Offers.push_back(std::move(dataItem));
         tiers.push_back(std::move(row));
