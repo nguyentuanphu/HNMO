@@ -225,6 +225,8 @@ internal class SkillHandlerTests : HandlerTestBase
         }
 
         await this.SendAsync(WithTarget("C3 DB 00 00 65 6E 01 01 0304 09", near)).ConfigureAwait(false);
+        Assert.That(Lost(near), Is.Zero, "The use had no number, so only hits without one belong to it.");
+        await this.SendAsync(WithTarget("C3 DB 00 00 65 6E 01 01 0304 00", near)).ConfigureAwait(false);
         Assert.That(Lost(near), HasHits(1));
     }
 
