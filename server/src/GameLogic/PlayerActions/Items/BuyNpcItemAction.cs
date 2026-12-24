@@ -72,7 +72,7 @@ public class BuyNpcItemAction
         }
 
         var itemTemplate = purchase.ReplacementItem ?? storeItem;
-        var price = purchase.Price ?? this._priceCalculator.CalculateFinalBuyingPrice(storeItem);
+        var price = Math.Max(0, purchase.Price ?? this._priceCalculator.CalculateFinalBuyingPrice(storeItem)); // nobody is paid for buying
 
         // Inventory Update:
         if (purchase.ReplacementItem is null && storeItem.IsStackable() && player.Inventory!.Items.FirstOrDefault(item => storeItem.CanCompletelyStackOn(item)) is { } targetItem)
@@ -118,6 +118,7 @@ public class BuyNpcItemAction
             newItem.AssignValues(itemTemplate);
             newItem.Serial = null; // the shop item is a template; each purchase is its own item (K4 origin below)
             newItem.ItemSlot = (byte)toSlot;
+            newItem.SetFullDurability();
             await player.InvokeViewPlugInAsync<INpcItemBoughtPlugIn>(p => p.NpcItemBoughtAsync(newItem)).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(newItem).ConfigureAwait(false);
             player.GameContext.PlugInManager.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>()?.ItemBought(player, newItem, storeItem, merchant);

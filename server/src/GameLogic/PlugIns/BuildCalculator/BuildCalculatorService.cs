@@ -130,7 +130,7 @@ public static class BuildCalculatorService
             var spec = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(def, spec))
             {
-                spec = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill && def.Skill is not null);
+                spec = GameMasterItemFactory.KeepValidParts(def, spec);
             }
 
             var item = GameMasterItemFactory.CreateItem(def, spec);

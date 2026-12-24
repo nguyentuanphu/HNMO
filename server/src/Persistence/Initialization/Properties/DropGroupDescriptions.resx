@@ -387,4 +387,7 @@
   <data name="JewelByMonsterLevelJewelOfChaosFrom150" xml:space="preserve">
     <value>Jewel of Chaos from monsters of level 150 and up</value>
   </data>
+  <data name="SocketItemsFromMonsters" xml:space="preserve">
+    <value>Socket items from monsters of level 92 and up</value>
+  </data>
 </root>

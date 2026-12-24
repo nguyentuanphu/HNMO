@@ -1251,4 +1251,13 @@ Extensões de inventário: {18}</value>
   <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
     <value>Você atingiu o limite máximo de Zen no inventário.</value>
   </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Uso: {0} [sua mensagem]</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>Você tem um novo presente: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-lo.</value>
+  </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
+  </data>
 </root>

@@ -18,7 +18,10 @@ using HNMO.GameLogic.Attributes;
 /// </remarks>
 public class ItemPriceCalculator
 {
-    private const long MaximumPrice = 3_000_000_000;
+    /// <summary>
+    /// The highest price. A character carries at most 2,147,483,647 zen, so nobody could pay more.
+    /// </summary>
+    private const long MaximumPrice = 2_000_000_000;
     private const float DestroyedPetPenalty = 2.0f;
     private const float DestroyedItemPenalty = 1.4f;
 

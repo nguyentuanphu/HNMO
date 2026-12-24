@@ -239,7 +239,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             yield break;
         }
 
-        var activeItemOptions = activeItems.SelectMany(i => i.ItemOptions.Select(o => o.ItemOption ?? throw Error.NotInitializedProperty(o, nameof(o.ItemOption)))).ToList();
+        var activeItemOptions = activeItems.SelectMany(i => i.ItemOptions.Select(o => o.ItemOption).OfType<IncreasableItemOption>()).ToList();
         foreach (var combinationBonus in gameConfiguration.ItemOptionCombinationBonuses.Where(c => c.Bonus is { }))
         {
             var remainingOptions = activeItemOptions.ToList<ItemOption>();

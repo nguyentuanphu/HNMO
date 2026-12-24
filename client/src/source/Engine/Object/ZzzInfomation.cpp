@@ -1232,7 +1232,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         }
         Gold += g_SocketItemMgr.CalcSocketBonusItemValue(ip, Gold);
     }
-    Gold = std::min<int64_t>(Gold, 3000000000LL);
+    Gold = std::min<int64_t>(Gold, 2000000000LL);
 
     if (goldType == 2)
     {

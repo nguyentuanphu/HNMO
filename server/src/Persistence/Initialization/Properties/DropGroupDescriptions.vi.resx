@@ -231,4 +231,7 @@
   <data name="JewelByMonsterLevelJewelOfChaosFrom150" xml:space="preserve">
     <value>Ngọc Hỗn Nguyên từ quái level 150 trở lên</value>
   </data>
+  <data name="SocketItemsFromMonsters" xml:space="preserve">
+    <value>Đồ có lỗ socket từ quái level 92 trở lên</value>
+  </data>
 </root>

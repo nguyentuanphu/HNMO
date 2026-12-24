@@ -114,7 +114,12 @@ public static class GiftBoxStateWriter
 
     private static string Clip(string text, int length) => text.Length <= length ? text : text[..length];
 
-    private static async ValueTask<GiftBoxReceipt?> ReadProofAsync(IPlayerContext context, Account account, Guid letter)
+    /// <summary>Reads the proof that the account has collected a letter.</summary>
+    /// <param name="context">A context of the player data.</param>
+    /// <param name="account">The account which owns the letter.</param>
+    /// <param name="letter">The identifier of the letter.</param>
+    /// <returns>The receipt, or null when the gift is still waiting.</returns>
+    internal static async ValueTask<GiftBoxReceipt?> ReadProofAsync(IPlayerContext context, Account account, Guid letter)
     {
         if (GiftBoxCollection.IsUnconfirmed(context, letter))
         {
