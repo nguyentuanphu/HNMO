@@ -316,16 +316,18 @@ internal sealed class PlayerFight : IDisposable
     public void SetNearbyMembers(int count) => this._nearbyMembers.Value = count;
 
     /// <summary>The player is at another place now.</summary>
-    /// <param name="isInSafezone">Whether the place is safe.</param>
-    public void OnMoved(bool isInSafezone)
+    public void OnMoved()
     {
         this._shieldRecovery.OnMoved(
             this._attributes[Stats.IsShieldRecoveryActive],
             this.CombatAttributes[CombatAttribute.CurrentShield],
             this.CombatAttributes[CombatAttribute.MaximumShield]);
         this._hiatus.Value = this._shieldRecovery.Hiatus;
-        this._isInSafezone.Value = isInSafezone ? 1 : 0;
     }
+
+    /// <summary>Notes whether the place of the player is safe.</summary>
+    /// <param name="value"><c>true</c>, if it is.</param>
+    public void SetIsInSafezone(bool value) => this._isInSafezone.Value = value ? 1 : 0;
 
     /// <summary>Fills up all values after a new level. The dead stay dead.</summary>
     public void FillUp()

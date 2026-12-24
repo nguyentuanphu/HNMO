@@ -13,7 +13,6 @@ using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 
 /// <summary>What follows when players fight each other: the right of self-defense and the penalty for a kill.</summary>
-/// <remarks>Not here yet: maps without a penalty.</remarks>
 internal static class PlayerKilling
 {
     /// <summary>Notes a hit. The victim may defend then: the player who was hit, or the owner of a summoned monster which was hit.</summary>
@@ -23,7 +22,8 @@ internal static class PlayerKilling
     public static void OnHit(ICombatant target, ICombatant attacker, HitInfo hit)
     {
         if ((attacker as Player ?? attacker.Owner as Player) is not { } aggressor
-            || (target as Player ?? target.Owner as Player) is not { } victim)
+            || (target as Player ?? target.Owner as Player) is not { } victim
+            || PlugIns.SelfDefensePlugIn.GetTimeout(victim.GameContext) is not { } timeout)
         {
             return;
         }
@@ -34,7 +34,8 @@ internal static class PlayerKilling
             GetSituation(aggressor, victim),
             hit.HealthDamage,
             hit.ShieldDamage,
-            (hit.Attributes & DamageAttributes.Reflected) != 0);
+            (hit.Attributes & DamageAttributes.Reflected) != 0,
+            timeout);
         if (notice is not null)
         {
             Tell(notice);
@@ -89,7 +90,20 @@ internal static class PlayerKilling
         {
             AreRivalGuilds = aggressor.IsGuildRival(victim),
             IsGensBattleZone = victim.CurrentMap is { } map && GensRegister.IsBattleZone(victim.GameContext, map.Definition.Number),
+            IsMapWithoutPenalty = IsExempted(aggressor, victim),
         };
+
+    private static bool IsExempted(Player aggressor, Player victim)
+    {
+        if (victim.GameContext.PlugInManager.GetPlugInPoint<PlugIns.IPlayerKillPenaltyExemptionPlugIn>() is not { } exemptions)
+        {
+            return false;
+        }
+
+        var args = new PlugIns.PlayerKillPenaltyExemptionArgs(aggressor, victim);
+        exemptions.CheckExemption(args);
+        return args.IsExempted;
+    }
 
     private static PvpParticipant GetParticipant(Player player) => new(GetState(player))
     {

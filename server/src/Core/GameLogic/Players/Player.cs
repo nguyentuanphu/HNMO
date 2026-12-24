@@ -87,6 +87,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
         this.MuHelper = new(this);
+        this.PlayerState.StateChanging += (_, e) => this.AskBeforeStateChange(e);
         this.PlayerState.StateChanged += (_, e) => _ = this.RunLoggedAsync(
             () => gameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangedPlugIn>()?.PlayerStateChangedAsync(this, e.Previous, e.Current) ?? default);
     }
@@ -205,7 +206,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             if (isMoved)
             {
                 this.Disturb();
-                this._loaded?.Fight.OnMoved(this.IsInSafezone);
+                this.OnMoved();
             }
         }
     }
@@ -638,6 +639,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Counts the time without a disturbance of the shield. Call it once per second.</summary>
     public void UpdateShieldRecovery() => this._loaded?.Fight.UpdateShieldRecovery();
+
+    /// <summary>Notes whether the place of the player is safe.</summary>
+    public void UpdateIsInSafezone() => this._loaded?.Fight.SetIsInSafezone(this.IsInSafezone);
 
     /// <inheritdoc />
     public virtual async ValueTask DisposeAsync()
@@ -1486,12 +1490,41 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         loaded.Attributes.Dispose();
     }
 
+    private void AskBeforeStateChange(StateChangingEventArgs e)
+    {
+        try
+        {
+            this.GameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangingPlugIn>()?.PlayerStateChanging(this, e);
+        }
+#pragma warning disable CA1031 // A plug-in which fails must not keep the player from leaving.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(ex, "A plug-in failed before a change of the state.");
+        }
+    }
+
+    /// <summary>The player is at another place. It's called under the lock.</summary>
+    private void OnMoved()
+    {
+        if (this._loaded is not { } loaded)
+        {
+            return;
+        }
+
+        loaded.Fight.OnMoved();
+        if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableMovedPlugIn>() is { } plugIn)
+        {
+            _ = this.RunLoggedAsync(() => plugIn.AttackableMovedAsync(this));
+        }
+    }
+
     /// <summary>Puts the player on a map. The caller holds the lock, and shows it without the lock.</summary>
     private Func<ValueTask> ComeTo(GameMap map)
     {
         var coming = map.Add(this);
         this._currentMap = map;
-        this._loaded?.Fight.OnMoved(this.IsInSafezone);
+        this.OnMoved();
         return coming;
     }
 

@@ -79,7 +79,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.FeaturePlugIns = new(plugInManager);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
-        this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.UpdateEachSecondAsync);
+        this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
     }
 
     /// <summary>Is raised after somebody logged in, or after somebody who was logged in has left.</summary>
@@ -610,28 +610,6 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private TimeSpan GetRecoveryInterval()
         => TimeSpan.FromMilliseconds(this.Configuration.RecoveryInterval > 0 ? this.Configuration.RecoveryInterval : DefaultRecoveryInterval);
-
-    private ValueTask UpdateEachSecondAsync()
-    {
-        foreach (var player in this.Players)
-        {
-            try
-            {
-                player.UpdateShieldRecovery();
-            }
-            catch (Exception exception)
-            {
-                this._logger.LogError(exception, "The shield of a player couldn't be updated.");
-            }
-        }
-
-        foreach (var notice in this.SelfDefense.RemoveExpired())
-        {
-            PlayerKilling.Tell(notice);
-        }
-
-        return this.PartyManager.UpdateAsync();
-    }
 
     private async ValueTask RecoverAsync()
     {

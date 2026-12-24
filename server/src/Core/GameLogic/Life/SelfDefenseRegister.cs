@@ -43,8 +43,9 @@ public sealed class SelfDefenseRegister<TPlayer>
     /// <param name="healthDamage">The lost health.</param>
     /// <param name="shieldDamage">The lost shield.</param>
     /// <param name="isReflected">Whether the damage was reflected.</param>
+    /// <param name="timeout">How long a new self-defense lasts, if it isn't the usual time.</param>
     /// <returns>The message to send, if the entry is new.</returns>
-    public SelfDefenseNotice<TPlayer>? OnHit(Combatant<TPlayer> attacker, Combatant<TPlayer> target, PvpSituation situation, uint healthDamage, uint shieldDamage, bool isReflected)
+    public SelfDefenseNotice<TPlayer>? OnHit(Combatant<TPlayer> attacker, Combatant<TPlayer> target, PvpSituation situation, uint healthDamage, uint shieldDamage, bool isReflected, TimeSpan? timeout = null)
     {
         if (isReflected
             || (healthDamage == 0 && shieldDamage == 0)
@@ -64,7 +65,7 @@ public sealed class SelfDefenseRegister<TPlayer>
             }
 
             var isNew = !this._ends.ContainsKey((aggressor, victim));
-            this._ends[(aggressor, victim)] = this._clock.UtcNow + this._timeout;
+            this._ends[(aggressor, victim)] = this._clock.UtcNow + (timeout ?? this._timeout);
             return isNew ? new SelfDefenseNotice<TPlayer>(true, aggressor, victim) : null;
         }
     }

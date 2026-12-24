@@ -41,6 +41,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
         this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
+        this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPeriodicTaskPlugIn>(new GameLogic.PlugIns.SelfDefensePlugIn());
+        this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPeriodicTaskPlugIn>(new GameLogic.PlugIns.ShieldRecoveryHiatusPlugIn());
+        this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IAttackableMovedPlugIn>(new GameLogic.PlugIns.UpdateIsInSafezoneAfterPlayerMoved());
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
         this.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, Bridge.ModelBuilder.Stored(Attributes.Stats.MoneyAmountRate)) { Id = Guid.NewGuid() });
         this.FirstMap = this.AddMap(0);
