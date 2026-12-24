@@ -338,5 +338,7 @@ internal class PlayerRaceTests
         public HeroStatus AddMonsterKill(HeroStatus status, int monsterLevel, bool isSummoned = false) => throw new NotSupportedException();
 
         public HeroStatus Elapse(HeroStatus status, int seconds) => throw new NotSupportedException();
+
+        public int GetPointsOfCommand(HeroState state) => 0;
     }
 }

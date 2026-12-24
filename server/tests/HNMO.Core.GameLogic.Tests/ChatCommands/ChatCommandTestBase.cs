@@ -46,10 +46,10 @@ internal abstract class ChatCommandTestBase
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
-    /// <summary>Takes what the client of a player was told.</summary>
+    /// <summary>Takes what the client of a player was told, except for who goes away.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The lines, separated by |.</returns>
-    protected static string Log(Player player) => string.Join('|', ((PlayerViews)player.ViewPlugIns).TakeLog());
+    protected static string Log(Player player) => string.Join('|', ((PlayerViews)player.ViewPlugIns).TakeLog().Where(x => !x.EndsWith(" gone", StringComparison.Ordinal)));
 
     /// <summary>Prepares the world before somebody comes.</summary>
     protected virtual void Prepare()

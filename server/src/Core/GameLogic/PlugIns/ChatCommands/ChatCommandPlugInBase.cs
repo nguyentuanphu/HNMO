@@ -71,6 +71,11 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
         return target;
     }
 
+    /// <summary>Checks whether a game master has the permission for what only game masters can do with a command for everybody. If not, it is told.</summary>
+    /// <param name="player">The game master.</param>
+    /// <returns><c>false</c> if it isn't allowed.</returns>
+    protected ValueTask<bool> IsGameMasterAllowedAsync(Player player) => player.GameContext.ChatRules.MayUseAsync(player, this, this.Key);
+
     /// <summary>Does what the player wants.</summary>
     /// <param name="player">The player.</param>
     /// <param name="arguments">The values.</param>

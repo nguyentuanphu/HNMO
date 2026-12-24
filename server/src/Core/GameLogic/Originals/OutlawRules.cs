@@ -88,6 +88,16 @@ public sealed class OutlawRules : IOutlawRules
             ? this.WithPoints(status, status.RemainingSeconds - seconds)
             : status;
 
+    /// <inheritdoc />
+    public int GetPointsOfCommand(HeroState state) => (state, this._isSeasonNine) switch
+    {
+        (HeroState.PlayerKillWarning, true) => SeasonNineWarning,
+        (HeroState.PlayerKiller1stStage, true) => SeasonNineFirstStage + SeasonNineWarning,
+        (HeroState.PlayerKiller2ndStage, true) => SeasonNineSecondStage + SeasonNineFurtherKill,
+        (> HeroState.Normal, _) => (state - HeroState.Normal) * FormerStage,
+        _ => 0,
+    };
+
     private HeroStatus WithPoints(HeroStatus status, int points)
         => this.GetState(points) is var state && state == HeroState.Normal
             ? new HeroStatus(HeroState.Normal)

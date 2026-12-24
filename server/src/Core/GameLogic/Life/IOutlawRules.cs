@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>The rules for the points of an outlaw.</summary>
 public interface IOutlawRules
 {
@@ -24,4 +26,9 @@ public interface IOutlawRules
     /// <param name="seconds">The whole seconds, see <see cref="WholeSecondCounter"/>.</param>
     /// <returns>The new status.</returns>
     HeroStatus Elapse(HeroStatus status, int seconds);
+
+    /// <summary>Gets the points which somebody gets when a game master makes it an outlaw.</summary>
+    /// <param name="state">The new state.</param>
+    /// <returns>The points.</returns>
+    int GetPointsOfCommand(HeroState state);
 }

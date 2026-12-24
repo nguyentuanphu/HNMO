@@ -1,0 +1,17 @@
+// <copyright file="CoordinatesCommandArgs.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+
+/// <summary>A place on the map.</summary>
+public class CoordinatesCommandArgs : ArgumentsBase
+{
+    /// <summary>Gets or sets the x-coordinate.</summary>
+    [Argument("x")]
+    public byte X { get; set; }
+
+    /// <summary>Gets or sets the y-coordinate.</summary>
+    [Argument("y")]
+    public byte Y { get; set; }
+}
