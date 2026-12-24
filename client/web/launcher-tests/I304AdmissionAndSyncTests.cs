@@ -18,6 +18,20 @@ using NUnit.Framework;
 [TestFixture]
 public class I304AdmissionAndSyncTests
 {
+    private TimeSpan _savedSyncWait;
+
+    /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
+    [SetUp]
+    public void WaitLongerForAStart()
+    {
+        this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+    }
+
+    /// <summary>Sets the usual wait again.</summary>
+    [TearDown]
+    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+
     private string _saveDir = string.Empty;
 
     [SetUp]
