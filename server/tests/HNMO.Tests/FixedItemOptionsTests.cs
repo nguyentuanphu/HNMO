@@ -65,6 +65,35 @@ public class FixedItemOptionsTests
         Assert.That(item.ItemOptions.Count(o => Equals(o.ItemOption?.OptionType, ItemOptionTypes.Excellent)), Is.EqualTo(2));
     }
 
+    /// <summary>Each bit of the mask forces exactly the option with its number: the options are numbered 1 to 6, not 1, 2, 4.</summary>
+    /// <param name="bits">The bitmask of the rule.</param>
+    /// <param name="expected">The numbers of the options which the item gets.</param>
+    [TestCase(0, new int[0])]
+    [TestCase(1, new[] { 1 })]
+    [TestCase(2, new[] { 2 })]
+    [TestCase(4, new[] { 3 })]
+    [TestCase(8, new[] { 4 })]
+    [TestCase(16, new[] { 5 })]
+    [TestCase(32, new[] { 6 })]
+    [TestCase(1 | 8 | 32, new[] { 1, 4, 6 })]
+    [TestCase(63, new[] { 1, 2, 3, 4, 5, 6 })]
+    public void ForcesExactlyTheChosenExcellentOptions(int bits, int[] expected)
+    {
+        var item = new TemporaryItem { Definition = BuildSwordDefinition() };
+        var config = new FixedItemOptionsConfiguration
+        {
+            Enabled = true,
+            Rules = [new() { Id = "bits", Enabled = true, ItemGroup = 0, ItemNumber = 5, SourceFilter = "all", MapNumber = -1, ForcedExcellentBits = bits }],
+        };
+
+        FixedItemOptionsEngine.ApplyRules(item, config, plugInActive: true, "drop", 0);
+        FixedItemOptionsEngine.ApplyRules(item, config, plugInActive: true, "drop", 0);
+
+        Assert.That(
+            item.ItemOptions.Where(o => Equals(o.ItemOption?.OptionType, ItemOptionTypes.Excellent)).Select(o => o.ItemOption!.Number),
+            Is.EquivalentTo(expected));
+    }
+
     /// <summary>Verifies <see cref="FixedItemOptionsEngine.Matches"/> respects group, number, and map filters.</summary>
     [Test]
     public void RespectsGroupNumberAndMapFilters()
@@ -100,9 +129,10 @@ public class FixedItemOptionsTests
         normalOpt.PossibleOptions.Add(normalChoice);
 
         var excOpt = new BasicModel.ItemOptionDefinition { Id = Guid.NewGuid(), MaximumOptionsPerItem = 6 };
-        excOpt.PossibleOptions.Add(new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Excellent, Number = 1 });
-        excOpt.PossibleOptions.Add(new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Excellent, Number = 2 });
-        excOpt.PossibleOptions.Add(new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Excellent, Number = 4 });
+        for (var number = 1; number <= 6; number++)
+        {
+            excOpt.PossibleOptions.Add(new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Excellent, Number = number });
+        }
 
         var def = new BasicModel.ItemDefinition
         {

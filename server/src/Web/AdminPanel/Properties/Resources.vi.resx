@@ -646,7 +646,7 @@
     <value>Đăng nhập với tên</value>
   </data>
   <data name="RememberMe" xml:space="preserve">
-    <value>Ghi nhớ đăng nhập</value>
+    <value>Giữ đăng nhập 7 ngày</value>
   </data>
   <data name="InvalidCredentials" xml:space="preserve">
     <value>Tên đăng nhập hoặc mật khẩu không đúng.</value>
@@ -5105,7 +5105,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
   <data name="PageHelpTextFixedOptions" xml:space="preserve">
-    <value>Chọn những dòng mà vật phẩm mới luôn có: may mắn, kỹ năng, cấp hoặc dòng hoàn hảo.</value>
+    <value>Quy tắc bảo đảm vật phẩm mới từ quái, hộp và sự kiện luôn có dòng nhất định: kỹ năng, may mắn, cấp, tùy chọn cộng thêm hoặc dòng hoàn hảo. Đồ người chơi đang có không thay đổi.</value>
   </data>
   <data name="PageHelpTextGameplayRules" xml:space="preserve">
     <value>Quản lý luật riêng từng bản đồ (PK, rơi đồ, giới hạn cấp), lịch giờ vàng tăng EXP/tỉ lệ rơi theo giờ Sydney và giới hạn chiến đấu/AFK.</value>

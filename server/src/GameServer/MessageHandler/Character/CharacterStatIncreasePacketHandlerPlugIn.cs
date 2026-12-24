@@ -31,7 +31,17 @@ internal class CharacterStatIncreasePacketHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < IncreaseCharacterStatPoint.Length)
+        {
+            return;
+        }
+
         IncreaseCharacterStatPoint message = packet;
+        if (!Enum.IsDefined(message.StatType))
+        {
+            return;
+        }
+
         await this._increaseStatsAction.IncreaseStatsAsync(player, message.StatType.GetAttributeDefinition()).ConfigureAwait(false);
     }
 }

@@ -33,6 +33,11 @@ internal class TradeAcceptHandlerPlugIn : IPacketHandlerPlugIn
     /// <summary>The packet looks like: 0xC1, 0x04, 0x37, 0x01.</summary>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < TradeRequestResponse.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             if (player.PlayerState.CurrentState == PlayerState.TradeRequested)

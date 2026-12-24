@@ -267,7 +267,8 @@ public static class ControlOperations
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
     /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
     /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
-    /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
+    /// over a held one stopped half-way), unfinished files and the copies kept of damaged ones
+    /// (<see cref="SharedStateFile.DamagedCopyExtension"/>; the hub state's belongs to its own server only). The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
     /// holds secrets and has to be kept private.
     /// </summary>
@@ -298,7 +299,8 @@ public static class ControlOperations
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
-            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -1094,6 +1096,18 @@ public static class ControlOperations
                 continue;
             }
 
+            if (PathComparer.Equals(rel, HostAgreementLog.FileName))
+            {
+                // The evidence of the host agreement: a restore adds to it and never replaces it. Another folder's
+                // evidence comes only together with that folder's identity.
+                if (takeIdentity)
+                {
+                    AddHostAgreements(fullSaveDir, entry);
+                }
+
+                continue;
+            }
+
             if (IdentityFileNames.Contains(rel, PathComparer))
             {
                 // Written last, below, together (or not at all when the host keeps this folder's identity).
@@ -1521,6 +1535,20 @@ public static class ControlOperations
         return memory.ToArray();
     }
 
+    /// <summary>Adds the host agreement's acceptances of a backup to the ones here.</summary>
+    private static void AddHostAgreements(string fullSaveDir, ZipArchiveEntry entry)
+    {
+        EnsureNoReparsePointAlongPath(fullSaveDir, HostAgreementLog.PathIn(fullSaveDir));
+        try
+        {
+            HostAgreementLog.AddMissing(fullSaveDir, ReadAll(entry));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // What is here stays as it is, and the host is asked again if nothing is: no reason to stop a restore half-way.
+        }
+    }
+
     /// <summary>Writes a file whole: a temporary file beside it, flushed to the disk, then renamed over it.</summary>
     private static void WriteWhole(string path, byte[] bytes, Action<string>? restrictFile = null)
     {
@@ -1777,11 +1805,9 @@ public static class ControlOperations
 
     private static byte[] MergePreservedLiveCredentials(byte[] restoredBytes, string liveSettingsPath)
     {
-        if (!File.Exists(liveSettingsPath))
-        {
-            return restoredBytes;
-        }
-
+        // The credentials are the live file's. When it is damaged or gone, HNMO still knows the ones it last read.
+        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+        var hasLiveFile = File.Exists(liveSettingsPath);
         JsonObject restoredObj;
         try
         {
@@ -1793,10 +1819,23 @@ public static class ControlOperations
             throw new InvalidDataException("Backup hnmo-settings.json is malformed JSON; refusing to overwrite live settings.", ex);
         }
 
-        byte[] liveBytes;
+        if (!HostSettingsStore.IsReadable(Encoding.UTF8.GetString(restoredBytes)))
+        {
+            throw new InvalidDataException("The settings in this backup (hnmo-settings.json) are damaged; refusing to overwrite live settings. Choose another backup. / Cài đặt trong bản sao lưu này (hnmo-settings.json) bị hỏng nên không ghi đè cài đặt hiện tại. Hãy chọn bản sao lưu khác.");
+        }
+
+        if (!hasLiveFile && lastRead is null)
+        {
+            return restoredBytes;
+        }
+
+        byte[] liveBytes = [];
         try
         {
-            liveBytes = File.ReadAllBytes(liveSettingsPath);
+            if (hasLiveFile)
+            {
+                liveBytes = File.ReadAllBytes(liveSettingsPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1807,7 +1846,7 @@ public static class ControlOperations
         JsonException? damage = null;
         try
         {
-            liveObj = JsonNode.Parse(liveBytes) as JsonObject;
+            liveObj = hasLiveFile ? JsonNode.Parse(liveBytes) as JsonObject : null;
         }
         catch (JsonException ex)
         {
@@ -1820,7 +1859,6 @@ public static class ControlOperations
 
         // A damaged file is what the host repairs with this restore. It can also be a JSON object in which a value has the
         // wrong type: what it still tells counts, the rest comes from what HNMO last read.
-        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
         var liveIsReadable = liveObj is not null && !HostSettingsStore.IsUnreadable(liveSettingsPath);
         if (!liveIsReadable && lastRead is null)
         {

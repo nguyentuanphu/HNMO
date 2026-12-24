@@ -241,6 +241,8 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
             this.CancelStartRetryCore();
             if (this._serverState != ServerState.Started)
             {
+                // It may have waited for its port until now: nobody opens it any more, so it isn't shown as closed either.
+                this.ClearFailedListeners();
                 return;
             }
 

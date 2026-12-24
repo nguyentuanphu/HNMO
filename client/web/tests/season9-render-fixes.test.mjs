@@ -79,3 +79,8 @@ test('a catalog that fails to load leaves the base clothes and does not stop the
     console.warn = warn;
   }
 });
+
+test("Crywolf's fire, smoke and mist markers are never drawn (GMCrywolf1st.cpp, RenderCryWolf1stObjectMesh)", () => {
+  // 81 is the statue's shine, which the desktop draws only while the Crywolf war runs.
+  assert.deepEqual([...HIDDEN_OBJECTS[34]].sort((a, b) => a - b), [57, 71, 72, 73, 74, 77, 78, 81, 82, 83, 84]);
+});

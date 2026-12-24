@@ -439,7 +439,21 @@ public partial class AccountSecurity : IAsyncDisposable
             return;
         }
 
-        var (ticket, claims) = this.LoginService.IssueSessionTicket(user, usedSecondFactor);
+        // A session that began with Google keeps its 30 days.
+        var usedGoogle = false;
+        try
+        {
+            var provider = this.ServiceProvider.GetService<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider>() ?? this.AuthenticationStateProvider;
+            usedGoogle = (await provider.GetAuthenticationStateAsync().ConfigureAwait(true)).User.HasClaim(
+                AdminAuthenticationDefaults.AuthenticationMethodClaimType,
+                AdminAuthenticationDefaults.GoogleAuthenticationMethod);
+        }
+        catch (InvalidOperationException)
+        {
+            // Nobody is known as signed in yet: the shorter time applies.
+        }
+
+        var (ticket, claims) = this.LoginService.IssueSessionTicket(user, usedSecondFactor, usedGoogle);
         if (await module.InvokeAsync<bool>("signIn", ticket).ConfigureAwait(true))
         {
             this.AuthenticationStateProvider.NotifySignedIn(claims);

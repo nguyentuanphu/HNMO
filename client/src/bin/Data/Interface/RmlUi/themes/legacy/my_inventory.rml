@@ -76,10 +76,10 @@
 
 		<!-- Set/Socket option header: one centred line with both labels at the same size (the native
 		     client shrank each label into its own narrow box, so a long label came out smaller -- not
-		     reproduced). Hover areas stay the former native half-width split, as empty boxes. -->
+		     reproduced); a line wider than the window is drawn smaller as a whole. Hover areas stay the former native half-width split, as empty boxes. -->
 		<div class="option-labels native-text counter-scaled" data-style-font-size="text_px + 'px'">
-			<span class="option-label" data-class-active="set_option_active">{{set_option_label}}</span>
-			<span class="option-label" data-class-active="socket_option_active">{{socket_option_label}}</span>
+			<span class="text-fit fit-line"><span class="option-label" data-class-active="set_option_active">{{set_option_label}}</span>
+			<span class="option-label" data-class-active="socket_option_active">{{socket_option_label}}</span></span>
 		</div>
 		<div id="set_option_label" class="option-hover option-hover-set"
 		     data-event-mouseover="my_inventory_set_option_hover" data-event-mouseout="my_inventory_set_option_unhover"></div>

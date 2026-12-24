@@ -192,6 +192,7 @@ public sealed class ItemExchangeApiTests : System.IDisposable
         builder.Services.AddSingleton<IAdminUserRepository>(users);
         builder.Services.AddSingleton(Mock.Of<IModalService>());
         builder.Services.AddSingleton(Mock.Of<IToastService>());
+        builder.Services.AddSingleton(HostAgreementTestSettings.Accepted());
         builder.Services.AddAdminPanelAuth(builder.Configuration);
         builder.Services.AddScoped<ItemExchangeOperations>();
         builder.Services.AddControllers(options => options.Filters.Add<AdminOperationExceptionFilter>())

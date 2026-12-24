@@ -196,14 +196,14 @@ public class BridgeListenerHostTest
             Assert.That(off.Error, Is.Null);
         }
 
-        var invalid = ProxyHeader.ParseOffset("-5");
+        var invalid = ProxyHeader.ParseOffset("70000");
         ProxyHeader.BridgePortOffset = invalid.Offset;
         ProxyHeader.BridgePortOffsetError = invalid.Error;
         using (var wrong = new BridgeListenerHost(44405, Create, NullLogger.Instance))
         {
             wrong.Start();
             Assert.That(wrong.State, Is.EqualTo(EndpointBindState.ConfigError));
-            Assert.That(wrong.Error, Does.Contain("negative"));
+            Assert.That(wrong.Error, Does.Contain("not between"));
         }
 
         using (var tooHigh = new BridgeListenerHost(60000, Create, NullLogger.Instance, offset: 10_000))

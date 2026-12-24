@@ -65,6 +65,9 @@ public partial class GmManager
     /// <inheritdoc />
     public void Dispose() => this._disposed = true;
 
+    private static string CommandsOf(GmPermission permission) =>
+        string.Join(", ", GmCommandPermissionCatalog.AllMappings.Where(entry => entry.Value == permission).Select(entry => entry.Key).Order(StringComparer.Ordinal));
+
     private static string FormatSydney(DateTime utc)
     {
         var safeUtc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);

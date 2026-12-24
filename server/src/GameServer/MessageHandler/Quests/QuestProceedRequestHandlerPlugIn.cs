@@ -31,6 +31,11 @@ public class QuestProceedRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < QuestProceedRequest.Length)
+        {
+            return;
+        }
+
         QuestProceedRequest request = packet;
         var questGroup = (short)request.QuestGroup;
         var questNumber = (short)request.QuestNumber;

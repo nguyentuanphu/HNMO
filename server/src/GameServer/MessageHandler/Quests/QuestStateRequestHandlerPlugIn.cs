@@ -30,6 +30,11 @@ internal class QuestStateRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < QuestStateRequest.Length)
+        {
+            return;
+        }
+
         QuestStateRequest request = packet;
         var questState = player.GetQuestState((short)request.QuestGroup, (short)request.QuestNumber);
         if (questState is null)

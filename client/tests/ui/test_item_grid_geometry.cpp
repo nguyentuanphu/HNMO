@@ -117,3 +117,21 @@ TEST_CASE("an item model is fitted inside its box: smaller when bigger, then mov
     CHECK(inside.dy == doctest::Approx(0.f));
     CHECK(UI::Items::FitBoundsInBox(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 100.f, 200.f, 26.f, 26.f).scale == doctest::Approx(1.f));
 }
+
+TEST_CASE("an item shown alone stands in the middle of its box")
+{
+    // A small item drawn low and right in a large box: moved to the middle, not scaled.
+    const auto small = UI::Items::CentreBoundsInBox(150.f, 270.f, 170.f, 290.f, 160.f, 285.f, 100.f, 200.f, 100.f, 60.f);
+    CHECK(small.scale == doctest::Approx(1.f));
+    CHECK(small.dx == doctest::Approx(-10.f));
+    CHECK(small.dy == doctest::Approx(-50.f));
+    // Taller than the box: scaled about its pivot to the box's height, then in the middle.
+    const auto tall = UI::Items::CentreBoundsInBox(140.f, 200.f, 160.f, 320.f, 150.f, 320.f, 100.f, 200.f, 100.f, 60.f);
+    CHECK(tall.scale == doctest::Approx(0.5f));
+    CHECK(tall.dx == doctest::Approx(0.f));
+    CHECK(tall.dy == doctest::Approx(-60.f));
+    // Nothing measured: as drawn.
+    const auto none = UI::Items::CentreBoundsInBox(0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 100.f, 200.f, 100.f, 60.f);
+    CHECK(none.dx == doctest::Approx(0.f));
+    CHECK(none.dy == doctest::Approx(0.f));
+}

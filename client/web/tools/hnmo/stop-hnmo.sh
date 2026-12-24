@@ -243,6 +243,24 @@ pid_ownership_state() {
   printf 'foreign\n'
 }
 
+# A process that is just exiting has no readable command line any more, but is not gone or a zombie yet, so it looks
+# unverified for a moment. Ask again for the same PID for a short limited time. This only waits: a PID that stays
+# unverified is still reported as unverified, never as dead.
+settled_ownership_state() {
+  local pid="$1" state="" tries=0
+  state="$(pid_ownership_state "$pid")"
+  while [ "$state" = "unverified" ] && [ "$tries" -lt 10 ]; do
+    sleep "$poll_interval"
+    tries=$((tries + 1))
+    if pid_live_check "$pid"; then
+      state="$(pid_ownership_state "$pid")"
+    else
+      state="dead"
+    fi
+  done
+  printf '%s\n' "$state"
+}
+
 pid_belongs_to_hnmo() {
   [ "$(pid_ownership_state "$1")" = "owned" ]
 }
@@ -445,7 +463,7 @@ for pidfile in ${pidfiles[@]+"${pidfiles[@]}"}; do
   fi
 
   if pid_live_check "$pid"; then
-    ownership="$(pid_ownership_state "$pid")"
+    ownership="$(settled_ownership_state "$pid")"
     if [ "$ownership" = "dead" ]; then
       stale_pidfiles+=("$pidfile")
       continue
@@ -499,13 +517,16 @@ if [ "$force" = 1 ]; then
     [ -f "$db_dir/postmaster.pid" ] || continue
     if ! postmaster_alive "$db_dir"; then
       pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-      if pid_live_check "$pg_pid"; then
+      if ! pid_live_check "$pg_pid" || [ "$(settled_ownership_state "$pg_pid")" = "dead" ]; then
+        stale_pidfiles+=("$db_dir/postmaster.pid")
+        continue
+      fi
+      # The PID may have become verifiable while waiting; then it is stopped with pg_ctl below.
+      if ! postmaster_alive "$db_dir"; then
         stop_failed=1
         echo "PostgreSQL PID $pg_pid in $db_dir/postmaster.pid is alive but not verified as HNMO in $ROOT_PHYSICAL; preserving $db_dir/postmaster.pid." >&2
-      else
-        stale_pidfiles+=("$db_dir/postmaster.pid")
+        continue
       fi
-      continue
     fi
     pg_ctl_bin="$(find_pg_ctl || true)"
     if [ -n "$pg_ctl_bin" ]; then
@@ -528,7 +549,7 @@ else
   for db_dir in save/database save/db; do
     [ -f "$db_dir/postmaster.pid" ] || continue
     pg_pid="$(pid_from_file "$db_dir/postmaster.pid" || true)"
-    if pid_live_check "$pg_pid" && [ "$(pid_ownership_state "$pg_pid")" = "unverified" ]; then
+    if pid_live_check "$pg_pid" && [ "$(settled_ownership_state "$pg_pid")" = "unverified" ]; then
       stop_failed=1
       echo "Warning: live PostgreSQL PID $pg_pid in $db_dir/postmaster.pid could not be verified under $ROOT_PHYSICAL; left running and preserving $db_dir/postmaster.pid." >&2
     fi

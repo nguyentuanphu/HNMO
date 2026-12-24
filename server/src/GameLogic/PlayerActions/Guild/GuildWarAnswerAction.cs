@@ -23,7 +23,24 @@ public class GuildWarAnswerAction
         if (player.GuildWarContext is not { } guildWarContext
             || guildWarContext.Requester is not { } requester)
         {
-            await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.GuildNotFound)).ConfigureAwait(false);
+            if (isWarAccepted)
+            {
+                await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.GuildNotFound)).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (requester.GuildWarContext is not { } requesterGuildWarContext
+            || requesterGuildWarContext.Score != guildWarContext.Score)
+        {
+            // The requester is not part of this war anymore, e.g. because it requested another one in the meantime.
+            player.GuildWarContext = null;
+            if (isWarAccepted)
+            {
+                await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.Failed)).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -41,9 +58,7 @@ public class GuildWarAnswerAction
             await player.InvokeViewPlugInAsync<IShowShowGuildWarRequestResultPlugIn>(p => p.ShowResultAsync(GuildWarRequestResult.Failed)).ConfigureAwait(false);
         }
 
-        if (!isWarAccepted
-            || requester.GuildWarContext is not { } requesterGuildWarContext
-            || soccerInitFailed)
+        if (!isWarAccepted || soccerInitFailed)
         {
             player.GuildWarContext = null;
             requester.GuildWarContext = null;

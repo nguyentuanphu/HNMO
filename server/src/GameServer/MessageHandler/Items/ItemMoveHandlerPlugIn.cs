@@ -47,6 +47,11 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
         ItemMoveRequest message = packet;
 
         var toStorage = (ItemStorageKind)packet.Span[5 + itemSize];
+        if (!System.Enum.IsDefined(message.FromStorage) || !System.Enum.IsDefined(toStorage))
+        {
+            return;
+        }
+
         byte toSlot = packet.Span[6 + itemSize];
 
         await this._moveAction.MoveItemAsync(player, message.FromSlot, message.FromStorage.Convert(), toSlot, toStorage.Convert()).ConfigureAwait(false);

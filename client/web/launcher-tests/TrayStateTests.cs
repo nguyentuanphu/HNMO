@@ -17,6 +17,18 @@ using NUnit.Framework;
 public class TrayStateTests
 {
     [Test]
+    public void TheReadyNoticeNamesSeasonsWithAClosedPort()
+    {
+        Assert.That(TrayState.ReadyNotice([], "en"), Is.EqualTo("HNMO is ready."));
+        Assert.That(TrayState.ReadyNotice([], "vi"), Is.EqualTo("HNMO đã sẵn sàng."));
+        Assert.That(TrayState.ReadyNotice(["Season 9", "Arena"], "en"), Does.Contain("Season 9, Arena").And.Not.Contain("ready"));
+        Assert.That(TrayState.ReadyNotice(["Arena"], "vi"), Does.Contain("Arena").And.Not.Contain("sẵn sàng"));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 1, "en"), Does.Not.Contain("ready").And.Length.LessThan(64));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 1, "vi"), Does.Not.Contain("sẵn sàng").And.Length.LessThan(64));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 0, "vi"), Is.EqualTo("HNMO đã sẵn sàng"));
+    }
+
+    [Test]
     public void ReadsConfiguredPortsAndFallsBackOnMissingOrInvalidSettings()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-test-" + Guid.NewGuid().ToString("N"));
@@ -78,6 +90,17 @@ public class TrayStateTests
     {
         Assert.That(TrayState.FormatOrDash(null), Is.EqualTo("—"));
         Assert.That(TrayState.FormatOrDash("  "), Is.EqualTo("—"));
+        Assert.That(TrayState.TimeZoneText("Australia/Sydney"), Is.EqualTo("(Australia/Sydney)"));
+        Assert.That(TrayState.TimeZoneText("(UTC+10:00) Sydney"), Is.EqualTo("(UTC+10:00) Sydney"));
+        Assert.That(TrayState.DownReasonText("stopped", "vi"), Is.Null);
+        Assert.That(TrayState.DownReasonText("restarting", "vi"), Is.Null);
+        Assert.That(TrayState.DownReasonText("port-in-use", "vi"), Does.Contain("cổng"));
+        Assert.That(TrayState.DownReasonText("missing-data", "en"), Does.Contain("game files"));
+        Assert.That(TrayState.DownReasonText("some-new-reason", "en"), Is.EqualTo("The season doesn't run. The log says why."), "never a raw code");
+        Assert.That(TrayState.DownReasonText("some-new-reason", "vi"), Is.EqualTo("Season này không chạy. Xem lý do trong nhật ký."));
+        Assert.That(TrayState.BackupResult("a.zip", true, "en"), Is.EqualTo((true, "Backup created (a.zip) with the players' data.")));
+        Assert.That(TrayState.BackupResult("a.zip", false, "en").Ok, Is.False, "settings only is no success");
+        Assert.That(TrayState.BackupResult("a.zip", false, "vi").Text, Does.StartWith("Dữ liệu người chơi chưa được lưu"));
         Assert.That(TrayState.FormatOrDash(42), Is.EqualTo("42"));
         Assert.That(TrayState.FormatDuration(null), Is.EqualTo("—"));
         Assert.That(TrayState.FormatDuration(65), Is.EqualTo("1m 05s"));
@@ -528,6 +551,13 @@ public class TrayStateTests
     public void RealmPlayersImpactText_ReadsNaturallyForZeroAndMore()
     {
         Assert.That(TrayState.RealmPlayersImpactText(0, "en"), Is.EqualTo("No players are online there."));
+        Assert.That(TrayState.SwitchRestartsText([], 3, "en"), Is.Empty);
+        Assert.That(TrayState.SwitchRestartsText(["Season 9", "Arena"], 3, "en"), Is.EqualTo(" This also restarts: Season 9, Arena. 3 player(s) online there are saved and disconnected until their season runs again."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 3, "vi"), Is.EqualTo(" Việc này cũng khởi động lại: Season 9. 3 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 0, "en"), Is.EqualTo(" This also restarts: Season 9. No players are online there."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], 0, "vi"), Is.EqualTo(" Việc này cũng khởi động lại: Season 9. Không có người chơi online ở đó."));
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], null, "en"), Is.EqualTo(" This also restarts: Season 9. Players there are saved and disconnected until their season runs again."), "a season didn't answer");
+        Assert.That(TrayState.SwitchRestartsText(["Season 9"], null, "vi"), Does.Contain("Người chơi ở đó được lưu"));
         Assert.That(TrayState.RealmPlayersImpactText(0, "vi"), Is.EqualTo("Không có người chơi online ở đó."));
         Assert.That(TrayState.RealmPlayersImpactText(3, "en"), Does.StartWith("3 player(s) online there"));
         foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })

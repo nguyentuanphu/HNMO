@@ -195,6 +195,11 @@ public static class HostSetupEndpoints
                         return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
                     }
 
+                    if (context.Request.Headers.ContainsKey(AdminPanelEdgeProtection.StartsAgainHeader))
+                    {
+                        HNMO.GameLogic.FolderSeat.KeepForRestart();
+                    }
+
                     lifetime.StopApplication();
                     return Results.Ok(new { ok = true, saved });
                 })
@@ -650,10 +655,11 @@ public static class HostSetupEndpoints
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        if (!request.DisclaimerAccepted)
+        var isVi = HNMO.Interfaces.HostAgreement.LanguageOf(request.Language) == HNMO.Interfaces.HostAgreement.Vietnamese;
+        if (AgreementRefusal(HNMO.Interfaces.HostAgreement.Check(request.DisclaimerAccepted, request.DisclaimerVersion, request.Language), isVi) is { } refusal)
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest);
+            return refusal;
         }
 
         var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
@@ -669,7 +675,13 @@ public static class HostSetupEndpoints
             return Results.Json(new { status = "InvalidGameAddressRefresh" }, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(
+            request.Name,
+            request.Email,
+            request.Password,
+            request.Confirmation,
+            context.RequestAborted,
+            new HostAgreementRecording(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.CommandLine, isOpened: false, LoggerOf(context))).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-store";
         if (created.Status == HostAccountStatus.Done)
         {
@@ -688,9 +700,7 @@ public static class HostSetupEndpoints
                 }
             }
 
-            settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
-                ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
-                : request.DisclaimerVersion.Trim();
+            settings.HostDisclaimerVersion = HNMO.Interfaces.HostAgreement.Version;
             if (gameAddress.Length > 0)
             {
                 settings.GameAddress = gameAddress;
@@ -737,7 +747,7 @@ public static class HostSetupEndpoints
         var signInToken = created.Status == HostAccountStatus.Done && !string.IsNullOrWhiteSpace(request.Name)
             ? service.CreateOneTimeSignInToken(request.Name.Trim())
             : null;
-        return ToResult(created.Status, created.WebsiteKey, signInToken);
+        return ToResult(created.Status, created.WebsiteKey, signInToken, isVi);
     }
 
     internal static async Task<IResult> HandleBrowserFirstAccountAsync(
@@ -802,12 +812,13 @@ public static class HostSetupEndpoints
             || (string.IsNullOrWhiteSpace(request.Language)
                 && context.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase));
 
-        var logger = context.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) is Microsoft.Extensions.Logging.ILoggerFactory lf
-            ? lf.CreateLogger(nameof(HostSetupEndpoints))
-            : null;
+        var logger = LoggerOf(context);
+        if (AgreementRefusal(HNMO.Interfaces.HostAgreement.Check(request.DisclaimerAccepted, request.DisclaimerVersion, request.Language), isVi) is { } refusal)
+        {
+            return refusal;
+        }
 
         if (!ValidateOptionalSetupFields(
-                request.DisclaimerAccepted,
                 request.GameAddress,
                 request.GameAddressRefreshSeconds,
                 request.BrandName,
@@ -841,7 +852,13 @@ public static class HostSetupEndpoints
         var brandDesc = request.BrandDescription?.Trim() ?? string.Empty;
         var brandAccent = request.BrandAccent?.Trim() ?? string.Empty;
 
-        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(
+            request.Name,
+            request.Email,
+            request.Password,
+            request.Confirmation,
+            context.RequestAborted,
+            new HostAgreementRecording(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.Offline, request.Opened, logger)).ConfigureAwait(false);
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
@@ -850,7 +867,7 @@ public static class HostSetupEndpoints
 
         if (created.Status != HostAccountStatus.Done)
         {
-            return ToResult(created.Status);
+            return ToResult(created.Status, isVi: isVi);
         }
 
         var trimmedName = request.Name?.Trim() ?? string.Empty;
@@ -864,7 +881,6 @@ public static class HostSetupEndpoints
             saveDir,
             trimmedName,
             createdUser?.Id,
-            request.DisclaimerVersion,
             request.HostName,
             request.HostContact,
             request.HeardFrom,
@@ -902,8 +918,20 @@ public static class HostSetupEndpoints
         });
     }
 
+    /// <summary>Gets the answer to an acceptance that doesn't count.</summary>
+    /// <param name="check">What the acceptance is worth.</param>
+    /// <param name="isVi">Whether to answer in Vietnamese.</param>
+    /// <returns>The answer; <c>null</c>, when the current agreement was accepted.</returns>
+    internal static IResult? AgreementRefusal(HNMO.Interfaces.HostAgreementCheck check, bool isVi) => check switch
+    {
+        HNMO.Interfaces.HostAgreementCheck.Accepted => null,
+        HNMO.Interfaces.HostAgreementCheck.Outdated => Results.Json(
+            new { status = "DisclaimerOutdated", message = HostAgreementService.OutdatedMessage(isVi) },
+            statusCode: StatusCodes.Status400BadRequest),
+        _ => Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest),
+    };
+
     internal static bool ValidateOptionalSetupFields(
-        bool disclaimerAccepted,
         string? rawGameAddress,
         int? gameAddressRefreshSeconds,
         string? rawBrandName,
@@ -921,12 +949,6 @@ public static class HostSetupEndpoints
         errorMessage = null;
         errors = null;
         hasBrand = false;
-
-        if (!disclaimerAccepted)
-        {
-            errorStatus = "DisclaimerRequired";
-            return false;
-        }
 
         var gameAddress = rawGameAddress?.Trim() ?? string.Empty;
         if (!HNMO.Interfaces.HostSettingsValidator.IsValidGameAddress(gameAddress))
@@ -976,7 +998,6 @@ public static class HostSetupEndpoints
         string saveDir,
         string loginName,
         Guid? hostAdminUserId,
-        string? disclaimerVersion,
         string? rawHostName,
         string? rawHostContact,
         string? rawHeardFrom,
@@ -998,9 +1019,7 @@ public static class HostSetupEndpoints
             settings.HostAdminUserId = pinnedId.ToString();
         }
 
-        settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(disclaimerVersion)
-            ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
-            : disclaimerVersion.Trim();
+        settings.HostDisclaimerVersion = HNMO.Interfaces.HostAgreement.Version;
         if (gameAddress.Length > 0)
         {
             settings.GameAddress = gameAddress;
@@ -1114,7 +1133,10 @@ public static class HostSetupEndpoints
         return string.IsNullOrWhiteSpace(path) ? null : path;
     }
 
-    private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null)
+    private static Microsoft.Extensions.Logging.ILogger? LoggerOf(HttpContext context)
+        => (context.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) as Microsoft.Extensions.Logging.ILoggerFactory)?.CreateLogger(nameof(HostSetupEndpoints));
+
+    private static IResult ToResult(HostAccountStatus status, string? websiteKey = null, string? signInToken = null, bool isVi = false)
     {
         var code = status switch
         {
@@ -1122,12 +1144,17 @@ public static class HostSetupEndpoints
             HostAccountStatus.NotAllowed => StatusCodes.Status409Conflict,
             HostAccountStatus.DatabaseNotReady => StatusCodes.Status503ServiceUnavailable,
             HostAccountStatus.RateLimited => StatusCodes.Status429TooManyRequests,
-            HostAccountStatus.Failed => StatusCodes.Status500InternalServerError,
+            HostAccountStatus.Failed or HostAccountStatus.AgreementNotSaved => StatusCodes.Status500InternalServerError,
             _ => StatusCodes.Status400BadRequest,
         };
         if (websiteKey is not null || signInToken is not null)
         {
             return Results.Json(new { status = status.ToString(), websiteKey, signInToken }, statusCode: code);
+        }
+
+        if (status == HostAccountStatus.AgreementNotSaved)
+        {
+            return Results.Json(new { status = status.ToString(), message = HostAgreementService.NotSavedMessage(isVi) }, statusCode: code);
         }
 
         return Results.Json(new { status = status.ToString() }, statusCode: code);
@@ -1138,13 +1165,14 @@ public static class HostSetupEndpoints
     /// <param name="Email">The private e-mail address.</param>
     /// <param name="Password">The password.</param>
     /// <param name="Confirmation">The password again.</param>
-    /// <param name="DisclaimerAccepted">Whether the host read and accepted the developer disclaimer.</param>
-    /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
+    /// <param name="DisclaimerAccepted">Whether the host read and accepted the host agreement.</param>
+    /// <param name="DisclaimerVersion">The version of the agreement that was shown; only the current one is taken.</param>
     /// <param name="HostName">Optional host name saved for developer hub reports.</param>
     /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
     /// <param name="HeardFrom">Optional allow-listed source tag saved for the first-setup report.</param>
     /// <param name="GameAddress">Optional public host address (<c>public</c>, DNS name, or IPv4) for gateway hosting.</param>
     /// <param name="GameAddressRefreshSeconds">Optional lookup refresh interval in seconds (0 or 30..86400).</param>
+    /// <param name="Language">The language the agreement was shown in (<c>en</c> or <c>vi</c>).</param>
     public sealed record FirstAccountRequest(
         string? Name,
         string? Email,
@@ -1156,15 +1184,16 @@ public static class HostSetupEndpoints
         string? HostContact = null,
         string? HeardFrom = null,
         string? GameAddress = null,
-        int? GameAddressRefreshSeconds = null);
+        int? GameAddressRefreshSeconds = null,
+        string? Language = null);
 
     /// <summary>The browser first-run account creation request body.</summary>
     /// <param name="Name">The login name.</param>
     /// <param name="Email">The private e-mail address.</param>
     /// <param name="Password">The password.</param>
     /// <param name="Confirmation">The password again.</param>
-    /// <param name="DisclaimerAccepted">Whether the host read and accepted the developer disclaimer.</param>
-    /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
+    /// <param name="DisclaimerAccepted">Whether the host read and accepted the host agreement.</param>
+    /// <param name="DisclaimerVersion">The version of the agreement that was shown; only the current one is taken.</param>
     /// <param name="HostName">Optional host name saved for developer hub reports.</param>
     /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
     /// <param name="HeardFrom">Optional allow-listed source tag saved for the first-setup report.</param>
@@ -1173,7 +1202,8 @@ public static class HostSetupEndpoints
     /// <param name="BrandName">Optional initial server brand name.</param>
     /// <param name="BrandDescription">Optional initial server brand short description.</param>
     /// <param name="BrandAccent">Optional initial server brand accent hex color.</param>
-    /// <param name="Language">Preferred UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="Language">The language the agreement was shown in (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="Opened">Whether the host opened the text of the agreement before the tick.</param>
     public sealed record BrowserFirstAccountRequest(
         string? Name,
         string? Email,
@@ -1189,7 +1219,8 @@ public static class HostSetupEndpoints
         string? BrandName = null,
         string? BrandDescription = null,
         string? BrandAccent = null,
-        string? Language = null);
+        string? Language = null,
+        bool Opened = false);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

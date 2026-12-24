@@ -43,11 +43,24 @@ public sealed class SeasonAdmissionIntegrationTests
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private const string TestPassword = "launcher-test-pw";
 
+    private TimeSpan _savedEndpointWaitWindow;
+
     [SetUp]
-    public void SetUp() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+    public void SetUp()
+    {
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
+        // On a slow computer a stop takes longer than the usual 250 ms, and the answer would be 202 instead of the result.
+        this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+    }
 
     [TearDown]
-    public void TearDown() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+    public void TearDown()
+    {
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+        GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+    }
 
     /// <summary>
     /// Truthful <c>/api/control</c> replies: unknown season key returns 400 (never mapped to s6),
@@ -849,6 +862,9 @@ public sealed class SeasonAdmissionIntegrationTests
             // StartGameCoreAsync (fails at missing server binary / launch after ApplyUnpermittedBootDownReasons):
             _ = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
             Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+
+            // It is on and should run: it is named at the end of a start, and in the host window.
+            Assert.That((await launcher.FindClosedSeasonsAsync(CancellationToken.None).ConfigureAwait(false)).Select(c => c.Name), Does.Contain("Season 6.3"));
 
             // RestartGameCoreAsync (returns serverProgramMissing right after ApplyUnpermittedBootDownReasons):
             var restartOutcome = await launcher.RestartGameOutcomeAsync().ConfigureAwait(false);

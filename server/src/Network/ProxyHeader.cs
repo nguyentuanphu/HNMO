@@ -26,8 +26,15 @@ public static class ProxyHeader
     /// <summary>The longest line of version 1 of the proxy protocol, with its CR LF.</summary>
     public const int MaximumLength = 107;
 
-    /// <summary>The default distance of a bridge listener's port from its game port.</summary>
-    public const int DefaultBridgePortOffset = 10_000;
+    /// <summary>
+    /// The default distance of a bridge listener's port from its game port: below it, so that the bridge ports of HNMO's
+    /// game ports (44405 to 46299) are 30405 to 32299. Windows takes the ports of outgoing connections from 49152 on and
+    /// Linux from 32768 on; a bridge port in there can be taken by any other program, and web players can't enter then.
+    /// </summary>
+    public const int DefaultBridgePortOffset = -14_000;
+
+    /// <summary>The distance used instead of the default one for a game port which is too low for it.</summary>
+    public const int LowPortBridgePortOffset = 10_000;
 
     /// <summary>The environment variable which sets <see cref="BridgePortOffset"/> (0 turns the bridge listeners off).</summary>
     public const string BridgePortOffsetVariable = "HNMO_BRIDGE_PORT_OFFSET";
@@ -41,10 +48,10 @@ public static class ProxyHeader
     private static readonly OffsetSetting InitialSetting = ParseOffset(Environment.GetEnvironmentVariable(BridgePortOffsetVariable));
 
     /// <summary>
-    /// Gets or sets how far a bridge listener's port is from its game port; 0 or less: no bridge listeners.
+    /// Gets or sets how far a bridge listener's port is from its game port (negative: below it); 0: no bridge listeners.
     /// </summary>
     /// <remarks>
-    /// An invalid <see cref="BridgePortOffsetVariable"/> (not a number, negative, too large) gives 0 here and its reason
+    /// An invalid <see cref="BridgePortOffsetVariable"/> (not a number, too large) gives 0 here and its reason
     /// in <see cref="BridgePortOffsetError"/>: the bridge listeners stay off and every readiness check says why, instead
     /// of a silent fall back to the default (which a relay with another value would miss).
     /// </remarks>
@@ -97,20 +104,26 @@ public static class ProxyHeader
     public static int? BridgePortFor(int port, int? offset = null)
     {
         var distance = offset ?? BridgePortOffset;
-        if (distance <= 0 || port <= 0 || port > IPEndPoint.MaxPort)
+        if (distance == 0 || port <= 0 || port > IPEndPoint.MaxPort)
         {
             return null;
         }
 
+        // The bridge ports stay above the ports other services commonly use.
+        if (distance == DefaultBridgePortOffset && port + distance <= LowPortBridgePortOffset)
+        {
+            distance = LowPortBridgePortOffset;
+        }
+
         // In 64 bits: an offset near int.MaxValue can't wrap around to a small (wrong) port.
         var bridgePort = (long)port + distance;
-        return bridgePort <= IPEndPoint.MaxPort ? (int)bridgePort : null;
+        return bridgePort is > 0 and <= IPEndPoint.MaxPort ? (int)bridgePort : null;
     }
 
     /// <summary>
     /// Reads a value of <see cref="BridgePortOffsetVariable"/>: not set or empty gives <see cref="DefaultBridgePortOffset"/>,
-    /// "0" turns the bridge listeners off on purpose, 1 to <see cref="MaximumBridgePortOffset"/> is used as it is. Anything
-    /// else (not a whole number, negative, too large) gives offset 0 with the reason in <see cref="OffsetSetting.Error"/>.
+    /// "0" turns the bridge listeners off on purpose, up to <see cref="MaximumBridgePortOffset"/> in both directions is used
+    /// as it is. Anything else (not a whole number, too large) gives offset 0 with the reason in <see cref="OffsetSetting.Error"/>.
     /// </summary>
     /// <param name="text">The value of the environment variable.</param>
     /// <returns>The offset and, for an invalid value, why it was refused.</returns>
@@ -127,14 +140,9 @@ public static class ProxyHeader
             return new OffsetSetting(0, $"{BridgePortOffsetVariable}='{Shorten(trimmed)}' is not a whole number; the web bridge listeners are off.");
         }
 
-        if (value < 0)
+        if (value is > MaximumBridgePortOffset or < -MaximumBridgePortOffset)
         {
-            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is negative; the web bridge listeners are off (0 turns them off on purpose).");
-        }
-
-        if (value > MaximumBridgePortOffset)
-        {
-            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is larger than {MaximumBridgePortOffset}; the web bridge listeners are off.");
+            return new OffsetSetting(0, $"{BridgePortOffsetVariable}={value} is not between -{MaximumBridgePortOffset} and {MaximumBridgePortOffset}; the web bridge listeners are off.");
         }
 
         return new OffsetSetting((int)value, null);
@@ -325,6 +333,6 @@ public static class ProxyHeader
     public readonly record struct OffsetSetting(int Offset, string? Error)
     {
         /// <summary>Gets a value indicating whether bridge listeners are used.</summary>
-        public bool Enabled => this.Offset > 0;
+        public bool Enabled => this.Offset != 0;
     }
 }

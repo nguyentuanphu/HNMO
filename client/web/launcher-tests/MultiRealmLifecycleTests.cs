@@ -846,9 +846,17 @@ public class MultiRealmLifecycleTests
                 var nextClassicStartIdx = Array.FindIndex(events, oldClassicSaveIdx + 1, l => l.StartsWith("started|classic|", StringComparison.Ordinal));
                 Assert.That(nextClassicStartIdx, Is.GreaterThan(oldClassicSaveIdx), "Replacement Classic process must only start AFTER old Classic saved & exited.");
 
+                // Every one of these stops told the server that it starts again, so that the folder keeps its place on the computer.
+                foreach (var saved in events.Where(l => l.StartsWith("saved|", StringComparison.Ordinal)))
+                {
+                    Assert.That(events, Does.Contain("again|" + saved["saved|".Length..]));
+                }
+
                 // 3. Stopping a single realm keeps PG up; if PG crashed externally while siblings stay up, starting a realm recovers PG via DatabaseRunningAsync!
                 var arenaCountBeforeStop = CountStarted(eventsLogPath, HnmoSeasonInstance.Arena);
+                var stoppedArenaPid = LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Arena);
                 var stopArena = await launcher.StopRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+                Assert.That(ReadEventLines(eventsLogPath), Does.Contain($"saved|arena|{stoppedArenaPid}").And.Not.Contain($"again|arena|{stoppedArenaPid}"), "a real stop gives the place back");
                 Assert.That(stopArena.State, Is.EqualTo(RealmOperationState.Done), stopArena.MessageEn);
                 Assert.That(File.Exists(Path.Combine(dbDir, "pg_running.flag")), Is.True, "Stopping Arena must NOT stop PG while S6/S9/Classic run.");
 
@@ -1070,7 +1078,7 @@ public class MultiRealmLifecycleTests
 
     private static string EnsureFakeProcessHostBuilt()
     {
-        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin");
+        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-2");
         var exe = Path.Combine(outDir, OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost");
         if (File.Exists(exe) && File.Exists(Path.Combine(outDir, "FakeRealmHost.dll")))
         {
@@ -1226,6 +1234,11 @@ public class MultiRealmLifecycleTests
                             }
 
                             File.WriteAllText(Path.Combine(cwd, $"saved-{season}-{Environment.ProcessId}.flag"), "ok");
+                            if (ctx.Request.Headers["X-HNMO-Starts-Again"] is not null)
+                            {
+                                AppendEvent(eventsLockPath, $"again|{season}|{Environment.ProcessId}");
+                            }
+
                             AppendEvent(eventsLockPath, $"saved|{season}|{Environment.ProcessId}");
                             ctx.Response.StatusCode = 200;
                             ctx.Response.Close();

@@ -139,7 +139,8 @@ public class I312GrandfatherProtectionTests
     public void CorruptSealFileFailsClosed()
     {
         _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this._saveDir, _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
-        var sealFile = Directory.GetFiles(this._sealDir)[0];
+        // On Linux and macOS the secret and the lock files are in the same directory.
+        var sealFile = Directory.GetFiles(this._sealDir).Single(file => Path.GetExtension(file) is ".bin" or ".json");
         File.WriteAllBytes(sealFile, [0x01, 0x02, 0x03, 0x04]);
 
         var afterCorrupt = GrandfatherSealStore.EvaluateOrRecordFirstStart(

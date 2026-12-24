@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.Data.Common;
 using System.IO;
 using System.Net.Sockets;
-using System.Reflection;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -114,27 +113,16 @@ public class I304ReviewFollowUpsTests
         });
     }
 
-    /// <summary>Verifies <see cref="NativeSecurityBridge"/> omits only the root base-directory probe when requested.</summary>
+    /// <summary>The library is only ever looked for by its full path inside the program's folder, right beside the program first.</summary>
     [Test]
-    public void NativeSecurityBridgeGetDefaultCandidatePathsCanExcludeBaseDirectory()
+    public void NativeSecurityBridgeLooksBesideTheProgramFirst()
     {
-        var method = typeof(NativeSecurityBridge).GetMethod(
-            "GetDefaultCandidatePaths",
-            BindingFlags.Static | BindingFlags.NonPublic,
-            binder: null,
-            types: [typeof(bool)],
-            modifiers: null);
-        Assert.That(method, Is.Not.Null);
-
-        var all = (IReadOnlyList<string>)method!.Invoke(null, [true])!;
-        var withoutBase = (IReadOnlyList<string>)method.Invoke(null, [false])!;
-
+        var paths = NativeSecurityBridge.GetDefaultCandidatePaths();
         Assert.Multiple(() =>
         {
-            Assert.That(all.Count, Is.EqualTo(4));
-            Assert.That(withoutBase.Count, Is.EqualTo(3));
-            Assert.That(withoutBase, Does.Not.Contain(all[0]));
-            Assert.That(withoutBase, Is.EqualTo(all.Skip(1)));
+            Assert.That(paths, Has.Count.EqualTo(4));
+            Assert.That(Path.GetDirectoryName(paths[0]), Is.EqualTo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)));
+            Assert.That(paths, Has.All.StartsWith(AppContext.BaseDirectory));
         });
     }
 

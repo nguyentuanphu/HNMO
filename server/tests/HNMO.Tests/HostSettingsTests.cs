@@ -491,4 +491,24 @@ public class HostSettingsTests
             System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
         }
     }
+
+    /// <summary>
+    /// Verifies default values and lease-duration validation bounds for UPnP host settings.
+    /// </summary>
+    [Test]
+    public void UpnpDefaultsAndLeaseBoundsAreValidated()
+    {
+        var defaults = new HostSettings();
+        Assert.That(defaults.UpnpEnabled, Is.False);
+        Assert.That(defaults.UpnpIncludeWebPort, Is.False, "the web game only when the host asks for it");
+        Assert.That(defaults.UpnpIncludeGamePorts, Is.True);
+        Assert.That(defaults.UpnpLeaseDurationSeconds, Is.EqualTo(3600));
+        Assert.That(HostSettingsValidator.Validate(defaults), Is.Empty);
+
+        var tooShort = new HostSettings { UpnpLeaseDurationSeconds = 299 };
+        Assert.That(HostSettingsValidator.Validate(tooShort), Has.Some.Contains("UpnpLeaseDurationSeconds"));
+
+        var tooLong = new HostSettings { UpnpLeaseDurationSeconds = 86401 };
+        Assert.That(HostSettingsValidator.Validate(tooLong), Has.Some.Contains("UpnpLeaseDurationSeconds"));
+    }
 }

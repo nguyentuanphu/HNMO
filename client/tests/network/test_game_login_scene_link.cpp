@@ -914,6 +914,8 @@ TEST_SUITE("Game login scene link")
             void SendServerListRequest() override {}
             void ShowConnecting() override {}
             void ShowFailure() override {}
+            void ShowNotice(LossNotice) override {}
+            bool IsScreenReady() const override { return true; }
             bool IsFailureShown() const override { return false; }
             void HideFailure() override {}
             double NowMs() const override { return now; }

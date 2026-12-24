@@ -33,6 +33,11 @@ internal class TargetedSkillHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public virtual async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < TargetedSkill.Length)
+        {
+            return;
+        }
+
         TargetedSkill message = packet;
 
         await this.HandleAsync(player, message.SkillId, message.TargetId).ConfigureAwait(false);

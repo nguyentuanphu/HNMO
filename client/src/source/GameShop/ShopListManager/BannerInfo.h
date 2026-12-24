@@ -9,7 +9,7 @@ public:
     CBannerInfo();
     virtual ~CBannerInfo();
 
-    bool SetBanner(std::wstring strdata, std::wstring strDirPath, bool bDonwLoad);
+    bool SetBanner(std::wstring strdata, std::wstring strDirPath);
 
 public:
     int BannerSeq;                                   //  1. ��� �׷� ����
