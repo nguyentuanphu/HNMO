@@ -259,6 +259,7 @@ div { display: block; }
 #panel[data-panel="260"] { width: 260dp; margin-left: -130dp; top: 60dp; }
 #panel[data-panel="300"] { width: 300dp; margin-left: -150dp; }
 #panel[data-panel="390"] { width: 390dp; margin-left: -195dp; }
+#panel[data-panel="440"] { width: 440dp; margin-left: -220dp; }
 #panel[data-panel="side"] { width: 250dp; margin-left: 0; left: auto; right: 8dp; top: 96dp; }
 #panel[data-panel="tabs"] .hnmo-scroll { max-height: calc(100vh - 236dp); min-height: 16dp; }
 /* Windows with more above and below the list: their buttons stay over the bar at the foot of the screen. */
@@ -312,6 +313,17 @@ div { display: block; }
 }
 .hnmo-tab:hover { color: token(text-primary); }
 .hnmo-tab.selected { color: token(accent-gold); decorator: image(hnmo-tab-on); }
+
+/* The rankings: a table of up to six columns, the name as wide as the rest allows. */
+.hnmo-rank-row { display: flex; padding: 2dp 0; }
+.hnmo-rank-row span { display: block; box-sizing: border-box; padding-right: 4dp; white-space: nowrap; overflow: hidden; }
+.hnmo-rank-number { flex: 0 0 auto; width: 22dp; }
+.hnmo-rank-name { flex: 1 1 0; }
+.hnmo-rank-class { flex: 0 0 auto; width: 82dp; }
+.hnmo-rank-count { flex: 0 0 auto; width: 36dp; }
+.hnmo-rank-count.score { width: 70dp; }
+.hnmo-rank-level { flex: 0 0 auto; width: 54dp; }
+.hnmo-rank-last { flex: 0 0 auto; width: 84dp; }
 
 .hnmo-days { display: flex; flex-wrap: wrap; justify-content: center; margin: 3dp 0; }
 .hnmo-day {

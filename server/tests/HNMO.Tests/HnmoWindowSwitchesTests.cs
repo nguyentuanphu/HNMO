@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.Linq;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 
 /// <summary>
@@ -28,6 +29,24 @@ public sealed class HnmoWindowSwitchesTests
         Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("missions"));
         game.PlugInManager.DeactivatePlugIn<MissionsPlugIn>();
         Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("missions"));
+    }
+
+    /// <summary>The host can switch the rankings off and keep the plug-in for the stat points window.</summary>
+    [Test]
+    public void TheRankingsFollowTheirOwnSwitch()
+    {
+        var game = GameContextTestHelper.CreateGameContext();
+        if (PlayerRankingPlugIn.Get(game) is null)
+        {
+            game.FeaturePlugIns.AddPlugIn(new PlayerRankingPlugIn(), true);
+        }
+
+        var plugIn = PlayerRankingPlugIn.Get(game)!;
+        plugIn.Configuration = new PlayerRankingConfiguration();
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("rankings"));
+        Assert.That(HnmoWindowSwitches.Off(game, true), Does.Not.Contain("rankings"));
+        plugIn.Configuration.EnableRankings = false;
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("rankings"));
     }
 
     /// <summary>Classic doesn't have these windows, whatever the host switched on.</summary>

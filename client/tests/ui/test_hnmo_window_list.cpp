@@ -92,7 +92,7 @@ TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
     const std::set<std::string> all{"missions", "giftBox", "community", "guildLevels", "partyOptions", "marriage",
                                     "giftCodes", "vip", "timetable", "worldBosses", "luckyNumber", "topRaces",
                                     "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport", "jewelBank", "market",
-                                    "leftovers", "mountChain", "escrow"};
+                                    "leftovers", "mountChain", "escrow", "rankings"};
     CHECK(Offered(RealmKey::SeasonSix) == all);
     CHECK(Offered(RealmKey::SeasonNine) == all);
     std::set<std::string> classic = all;
