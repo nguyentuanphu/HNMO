@@ -68,7 +68,7 @@ public sealed class LiveViewPlugIn :
         => LiveAlertPushQueue.Shared.Add(store, subscription, alert, EventAlertsPlugIn.GetSettings(context), context.LoggerFactory.CreateLogger<LiveViewPlugIn>());
 
     /// <summary>Gets or sets what runs the work with files and the database, for which the game must not wait; tests replace it.</summary>
-    internal Action<Action> RunInBackground { get; set; } = static work => Task.Run(work);
+    internal Action<Action> RunInBackground { get; set; } = static work => _ = Task.Run(work);
 
     /// <summary>
     /// Gets the active plug-in of a game context.
