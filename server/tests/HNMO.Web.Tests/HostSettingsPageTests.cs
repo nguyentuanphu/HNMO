@@ -135,8 +135,8 @@ public class HostSettingsPageTests
 
     /// <summary>
     /// Through the website's admin path (a forwarded request), the page shows no settings and saves nothing: only
-    /// the host computer changes ports, folders and the database password (audit 2.5). License upload/paste moved to
-    /// Server plan, so Host settings shows the link card instead.
+    /// the host computer changes ports, folders and the database password (audit 2.5). The plan is on the
+    /// Server plan page, so Host settings shows the link card instead.
     /// </summary>
     [Test]
     public void ThroughTheWebsiteNothingIsShownOrSaved()
@@ -166,43 +166,6 @@ public class HostSettingsPageTests
             Assert.That(cut.FindAll("#settings-paused-features"), Is.Empty);
             Assert.That(fakeService.SavedSettings, Is.Null);
         });
-    }
-
-    /// <summary>
-    /// A pasted license is checked on the Server plan page before it is saved: a bad one is refused and nothing is
-    /// written; a good one is saved and used at once, and the page shows whom it is for and how many players it allows.
-    /// </summary>
-    /// <param name="forwarded">Whether the page is opened through the website.</param>
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ALicenseIsCheckedBeforeItIsSavedAndUsedAtOnce(bool forwarded)
-    {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-        var auth = ctx.AddAuthorization();
-        auth.SetAuthorized("admin");
-        auth.SetRoles(HNMO.Persistence.AdminAuth.AdminRoles.Administrator);
-        auth.SetPolicies(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator);
-        ctx.Services.AddScoped<HNMO.Web.AdminPanel.Auth.AdminPolicyGuard>();
-        ctx.Services.AddSingleton(Moq.Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>());
-        ctx.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
-        var fakeService = new FakeHostSettingsService();
-        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded));
-        var cut = ctx.Render<Licence>();
-        Assert.That(cut.Find("#machine-id").TextContent, Is.EqualTo("TEST-MACHINE"));
-
-        cut.Find("#license-text").Change("not a license");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.Null, "a bad license is not written");
-        Assert.That(cut.Markup, Does.Contain("This plan file can").And.Contain("Nothing was changed").And.Not.Contain("broken"));
-
-        cut.Find("#license-text").Change("GOOD");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.EqualTo("GOOD"u8.ToArray()));
-        Assert.That(fakeService.Applied, Is.True);
-        Assert.That(cut.Find("#license-status").TextContent, Does.Contain("Friends server").And.Contain("50"));
     }
 
     /// <summary>

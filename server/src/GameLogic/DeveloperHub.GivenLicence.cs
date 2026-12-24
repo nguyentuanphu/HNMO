@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 using HNMO.Integrity;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The licence the developer gave this server, fetched without a request (owner, 2026-12-24: what is given on the hub
@@ -61,6 +62,28 @@ public static partial class DeveloperHub
 
         return licence;
     }
+
+    /// <summary>Whether the licence in use stays although the hub holds another one nobody asked for here.</summary>
+    /// <param name="current">The licence in use.</param>
+    /// <param name="given">The licence of the hub.</param>
+    /// <param name="licence">The hub's licence file.</param>
+    /// <returns>Whether the running, not withdrawn licence with another id gives something the hub's one doesn't.</returns>
+    public static bool KeepsLicenceInUse(LicenseStatusInfo current, LicenseStatusInfo given, string licence) =>
+        current.IsValid
+        && !IsWithdrawn(LicenceFile)
+        && LicenceIdOf(LicenceFile) != LicenceIdOf(licence)
+        && GivesLess(current, given);
+
+    /// <summary>Whether a licence takes something away that the one in use gives.</summary>
+    /// <param name="current">The licence in use.</param>
+    /// <param name="next">The other licence.</param>
+    /// <returns>Whether players, days, folders, a season or a feature would be lost.</returns>
+    internal static bool GivesLess(LicenseStatusInfo current, LicenseStatusInfo next) =>
+        next.MaximumPlayers < current.MaximumPlayers
+        || (next.Expires is { } end && (current.Expires is not { } currentEnd || end < currentEnd))
+        || next.Folders < current.Folders
+        || (next.Seasons is { Count: > 0 } seasons && (current.Seasons is not { Count: > 0 } currentSeasons || currentSeasons.Except(seasons, StringComparer.OrdinalIgnoreCase).Any()))
+        || (current.Features ?? []).Except(next.Features ?? [], StringComparer.OrdinalIgnoreCase).Any();
 
     /// <summary>Whether this server should ask for its licence now.</summary>
     /// <param name="nowUtc">The time now.</param>

@@ -34,11 +34,7 @@ internal static class HubLicenceInstaller
 
         var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
         var current = licences.GetStatus(settings?.LicenseFilePath);
-        if (keepBetter
-            && current.IsValid
-            && !HNMO.GameLogic.DeveloperHub.IsWithdrawn(HNMO.GameLogic.DeveloperHub.LicenceFile)
-            && HNMO.GameLogic.DeveloperHub.LicenceIdOf(HNMO.GameLogic.DeveloperHub.LicenceFile) != HNMO.GameLogic.DeveloperHub.LicenceIdOf(licence)
-            && GivesLess(current, check))
+        if (keepBetter && HNMO.GameLogic.DeveloperHub.KeepsLicenceInUse(current, check, licence))
         {
             logger.LogInformation("HNMO developer hub: the licence in use gives more than the one on the hub, so it stays.");
             return null;
@@ -76,15 +72,4 @@ internal static class HubLicenceInstaller
         logger.LogInformation("HNMO developer hub: the licence for {Licensee} arrived and is in use (up to {Players} players).", applied.Licensee, applied.MaximumPlayers);
         return applied;
     }
-
-    /// <summary>Whether a licence takes something away that the one in use gives.</summary>
-    /// <param name="current">The licence in use.</param>
-    /// <param name="next">The other licence.</param>
-    /// <returns>Whether players, days, folders, a season or a feature would be lost.</returns>
-    internal static bool GivesLess(LicenseStatusInfo current, LicenseStatusInfo next) =>
-        next.MaximumPlayers < current.MaximumPlayers
-        || (next.Expires is { } end && (current.Expires is not { } currentEnd || end < currentEnd))
-        || next.Folders < current.Folders
-        || (next.Seasons is { Count: > 0 } seasons && (current.Seasons is not { Count: > 0 } currentSeasons || currentSeasons.Except(seasons, StringComparer.OrdinalIgnoreCase).Any()))
-        || (current.Features ?? []).Except(next.Features ?? [], StringComparer.OrdinalIgnoreCase).Any();
 }

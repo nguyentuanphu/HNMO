@@ -138,7 +138,7 @@ public sealed class LicencePickupServiceTests
             season is null ? null : [season],
             folders,
             [feature]);
-        Assert.That(HubLicenceInstaller.GivesLess(current, next), Is.EqualTo(less));
+        Assert.That(GameLogic.DeveloperHub.GivesLess(current, next), Is.EqualTo(less));
     }
 
     /// <summary>

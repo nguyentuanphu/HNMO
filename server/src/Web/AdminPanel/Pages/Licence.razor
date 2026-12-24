@@ -115,77 +115,38 @@
                         }
                     </div>
                 }
-                <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <span>@L("This computer's id (the HNMO developer needs it for a plan tied to this computer):", "Mã máy này (nhà phát triển HNMO cần mã này cho gói gắn với máy này):")</span>
-                    <code id="machine-id">@license.MachineId</code>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="copy-machine-id" title="@L("Copies this computer's id", "Chép mã máy này")" @onclick="this.CopyMachineIdAsync">@(this._copied ? L("Copied", "Đã copy") : L("Copy", "Copy"))</button>
-                </div>
+                <small class="text-muted">@L("This computer's id", "Mã máy này"): <code id="machine-id">@license.MachineId</code></small>
             </div>
         }
-        <div class="col-md-6">
-            <label class="form-label" for="license-upload">@L("Upload a plan file (.hnmo)", "Tải tệp gói lên (.hnmo)")</label>
-            <Microsoft.AspNetCore.Components.Forms.InputFile id="license-upload" class="form-control" accept=".hnmo" title="@L("Choose a .hnmo plan file to check and activate", "Chọn tệp gói .hnmo để kiểm tra và kích hoạt")" OnChange="this.OnLicenseUploadAsync" />
-        </div>
-        <div class="col-md-6">
-            <label class="form-label" for="license-text">@L("…or paste its content", "…hoặc dán nội dung file")</label>
-            <textarea id="license-text" class="form-control" rows="2" @bind="this._licenseText" placeholder='{"payload": "...", "signature": "..."}'></textarea>
-            <button type="button" class="btn btn-sm btn-primary mt-2" id="license-paste-save" title="@L("Checks the pasted plan file and uses it at once if it is good", "Kiểm tra tệp gói vừa dán và dùng ngay nếu hợp lệ")" @onclick="this.SaveLicenseTextAsync">@L("Check and use this plan", "Kiểm tra và dùng gói này")</button>
-        </div>
-        <div class="col-12">
-            <small class="text-muted">@L("A plan file is checked before it is saved; a good one is used at once (no restart). It is kept in the HNMO folder, so the server works offline.", "Tệp gói được kiểm tra trước khi lưu; tệp đúng được dùng ngay (không cần khởi động lại). Tệp được giữ trong thư mục HNMO, nên server vẫn chạy offline.")</small>
-        </div>
-        <div class="col-12">
-            <details id="license-request" class="border rounded p-2">
-                <summary class="fw-semibold">@L("Ask the HNMO developer for a plan", "Xin gói từ nhà phát triển HNMO")</summary>
-                @if (this._hub.Request is { } request)
-                {
-                    <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="license-request-status">
-                        <span>@L($"Last request: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.", $"Yêu cầu gần nhất: {HNMO.Interfaces.HostSettings.ConvertFromUtc(request.SentUtc):yyyy-MM-dd HH:mm}, {request.Status}.")</span>
-                        @if (request.Status == "open")
-                        {
-                            <button type="button" id="license-request-check" class="btn btn-sm btn-outline-secondary" title="@L("Ask the HNMO hub whether your requested plan has been issued", "Kiểm tra với hub HNMO xem gói bạn xin đã được cấp chưa")" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>
-                        }
-                    </div>
-                }
-                <div class="row g-2 mt-1">
-                    <div class="col-md-4"><input id="license-request-name" class="form-control" title="@L("Your name or server name", "Tên bạn hoặc tên server")" placeholder="@L("Your name or server name", "Tên bạn hoặc tên server")" @bind="this._requestName" /></div>
-                    <div class="col-md-4"><input id="license-request-contact" class="form-control" title="@L("How the developer can reach you", "Cách nhà phát triển liên hệ với bạn")" placeholder="@L("How to reach you (Zalo, Facebook, e-mail)", "Cách liên lạc (Zalo, Facebook, email)")" @bind="this._requestContact" /></div>
-                    <div class="col-md-4"><input id="license-request-players" type="number" min="1" class="form-control" title="@L("Target concurrent player capacity", "Số người chơi cùng lúc mong muốn")" placeholder="@L("Players at once", "Số người chơi cùng lúc")" @bind="this._requestPlayers" /></div>
-                    <div class="col-12"><textarea id="license-request-message" class="form-control" rows="2" placeholder="@L("A note (optional)", "Ghi chú (không bắt buộc)")" @bind="this._requestMessage"></textarea></div>
-                    <div class="col-12 d-flex gap-2 align-items-center">
-                        <button type="button" id="license-request-send" title="@L("Sends the plan request to the HNMO developer", "Gửi yêu cầu gói tới nhà phát triển HNMO")" class="btn btn-sm btn-outline-primary" disabled="@this._requestSending" @onclick="this.RequestLicenseAsync">@L("Send the request", "Gửi yêu cầu")</button>
-                        <small class="text-muted">@L("It carries this computer's id and the HNMO version. The plan the developer issues comes here by itself (checked every hour).", "Yêu cầu gửi kèm mã máy này và phiên bản HNMO. Gói nhà phát triển cấp sẽ tự về đây (kiểm tra mỗi giờ).")</small>
-                    </div>
-                </div>
-            </details>
-        </div>
-        @if (this._settings is not null)
-        {
-            if (this.IsHostComputer)
+        <div class="col-12" id="license-request">
+            @if (HubOff)
             {
-                <div class="col-md-6">
-                    <label class="form-label" for="license-path" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")">@L("Plan file path (advanced)", "Đường dẫn tệp gói (nâng cao)")</label>
-                    <details id="license-path-details">
-                        <summary>@L("Show details", "Hiện chi tiết")</summary>
-                        <div class="input-group mt-2">
-                            <input id="license-path" type="text" class="form-control" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")" @bind="this._settings.LicenseFilePath" />
-                            <button type="button" class="btn btn-outline-secondary" id="license-path-save" title="@L("Save the plan file path", "Lưu đường dẫn tệp gói")" @onclick="this.SaveLicensePathAsync">@HNMO.Web.AdminPanel.Properties.Resources.Save</button>
-                        </div>
-                    </details>
-                </div>
+                <p class="text-muted mb-0" id="license-request-off">@L("This server doesn't talk to the HNMO Hub (it is turned off), so a plan can't be asked for here. A plan already in use goes on.", "Server này không liên lạc với HNMO Hub (đã tắt), nên không xin gói ở đây được. Gói đang dùng vẫn chạy tiếp.")</p>
+            }
+            else if (!this._hubLinkStatus.IsLinked)
+            {
+                <p class="mb-2">@L("A plan belongs to your Google or e-mail account. Sign in once on this computer; after that you ask with one button and the plan arrives here by itself.", "Gói gắn với tài khoản Google hoặc email của bạn. Chỉ cần đăng nhập một lần trên máy này; sau đó bấm một nút để xin và gói tự về đây.")</p>
+                <a class="btn btn-primary" id="license-request-signin" href="login" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in with Google or e-mail", "Đăng nhập bằng Google hoặc email")</a>
             }
             else
             {
-                var planFileName = string.IsNullOrWhiteSpace(this._settings.LicenseFilePath)
-                    ? HNMO.Integrity.PlayerLicense.FileName
-                    : FolderSeatStatus.DisplayNameOf(this._settings.LicenseFilePath);
-                <div class="col-md-6" id="license-path-remote">
-                    <label class="form-label" for="license-file-name" title="@L("Name of the plan file", "Tên tệp gói")">@L("Plan file (advanced)", "Tệp gói (nâng cao)")</label>
-                    <input id="license-file-name" type="text" class="form-control" readonly title="@L("Edit the full path on the host computer.", "Chỉnh sửa đường dẫn đầy đủ trên máy chủ.")" value="@planFileName" />
-                    <small class="text-muted">@L("Edit the full path on the host computer.", "Chỉnh sửa đường dẫn đầy đủ trên máy chủ.")</small>
+                <p class="mb-2" id="license-request-account">@L("Account", "Tài khoản"): <strong>@(this._hubLinkStatus.MaskedEmail ?? L("linked", "đã liên kết"))</strong></p>
+                @if (this._hub.Request is { } request)
+                {
+                    <p class="mb-2" id="license-request-status">@RequestText(request)</p>
+                }
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if (this._hub.Request?.Status != "open")
+                    {
+                        <button type="button" id="license-request-send" class="btn btn-primary" title="@L("Sends the request to the HNMO developer with your account", "Gửi yêu cầu tới nhà phát triển HNMO bằng tài khoản của bạn")" disabled="@this._requestSending" @onclick="this.RequestLicenseAsync">@L("Ask for a plan", "Xin gói")</button>
+                    }
+
+                    <button type="button" id="license-request-check" class="btn btn-outline-secondary" title="@L("Asks the HNMO Hub now whether there is a new or changed plan for this server", "Hỏi HNMO Hub ngay xem server này có gói mới hoặc gói vừa đổi không")" disabled="@this._requestSending" @onclick="this.CheckRequestAsync">@L("Check now", "Kiểm tra ngay")</button>
                 </div>
+                <small class="text-muted d-block mt-2">@L("A plan the HNMO developer gives or changes arrives here by itself within about an hour and is used at once, without a restart.", "Gói nhà phát triển HNMO cấp hoặc đổi sẽ tự về đây trong khoảng một giờ và được dùng ngay, không cần khởi động lại.")</small>
             }
-        }
+        </div>
     </div>
 </section>
 
@@ -196,7 +157,7 @@
 
 @if (HubOff)
 {
-    <div class="alert alert-secondary" id="licence-hub-off">@L("This server doesn't talk to the HNMO developer's hub (it is turned off), so plans can't be bought here. Ask the HNMO developer for a plan file and upload or paste it above.", "Server này không liên lạc với hub của nhà phát triển HNMO (đã tắt), nên không mua gói ở đây được. Hãy xin nhà phát triển HNMO tệp gói rồi tải lên hoặc dán ở trên.")</div>
+    <div class="alert alert-secondary" id="licence-hub-off">@L("This server doesn't talk to the HNMO developer's hub (it is turned off), so plans can't be bought here. The plan in use goes on.", "Server này không liên lạc với hub của nhà phát triển HNMO (đã tắt), nên không mua gói ở đây được. Gói đang dùng vẫn chạy tiếp.")</div>
 }
 else
 {
