@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { formatSydneyTime, giftBoxText, statusMessage, type GiftBoxStateView } from './giftBoxTexts.js';
 
 export interface AccountGiftBoxOptions {
@@ -251,7 +252,7 @@ export class AccountGiftBox {
     rewards.style.paddingLeft = '18px';
     if (detail.coins > 0) {
       const li = document.createElement('li');
-      li.textContent = `${giftBoxText(lang, 'coins')}: ${detail.coins.toLocaleString()} ${detail.coinType}`;
+      li.textContent = `${giftBoxText(lang, 'coins')}: ${detail.coins.toLocaleString()} ${coinName(detail.coinType)}`;
       rewards.append(li);
     }
     if (detail.zen > 0) {

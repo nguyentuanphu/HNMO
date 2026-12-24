@@ -1,6 +1,7 @@
 // HNMO Daily Lucky Number window (L key, touch "more" menu).
 // Displays active draw countdown (Sydney + local time), odds & prizes, number picker, owed jewels Take, and recent draw winners.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -11,7 +12,7 @@ import { loadingLine, refusedInArena } from './serverAnswer.js';
 /** A prize's coins and jewels; no coins on a season without a cash shop (classic play). */
 function prizeText(prize: { coins: number; coinType: string; jewelCount: number; jewelName: string }): string {
   const parts: string[] = [];
-  if (prize.coins > 0 && coinRewardsShown()) parts.push(`${prize.coins} ${prize.coinType}`);
+  if (prize.coins > 0 && coinRewardsShown()) parts.push(`${prize.coins} ${coinName(prize.coinType)}`);
   if (prize.jewelCount > 0) parts.push(`${prize.jewelCount}x ${prize.jewelName}`);
   return parts.join(' + ') || '-';
 }
