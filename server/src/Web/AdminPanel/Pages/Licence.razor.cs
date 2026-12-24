@@ -466,6 +466,9 @@ public partial class Licence : ComponentBase, IDisposable
         }
     }
 
+    /// <summary>Gets a value indicating whether the server is linked, but the hub gave it no sign-in of its own.</summary>
+    private bool SignInMissing => this._hubLinkStatus.IsLinked && DeveloperHub.IsAccountSignInMissing(this._hub);
+
     private static string RequestText(DeveloperHubRequest request)
     {
         var sent = HostSettings.ConvertFromUtc(request.SentUtc).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
@@ -517,7 +520,8 @@ public partial class Licence : ComponentBase, IDisposable
             }
 
             // A purchase waits for its own plan: another one installed meanwhile would leave it waiting for good.
-            var answer = this.Waiting ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
+            // Without a sign-in only the answer to a request can be fetched; the page says so.
+            var answer = this.Waiting || this.SignInMissing ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
             if (answer?.Licence is { } given)
             {
                 var content = System.Text.Encoding.UTF8.GetBytes(given);

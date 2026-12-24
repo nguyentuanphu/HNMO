@@ -858,16 +858,24 @@ public static partial class DeveloperHub
 
     /// <summary>
     /// Asks the developer for a licence with the linked hub account (owner, 2026-12-24: digital only, one button).
-    /// The hub takes who asks and how to reach them from the account.
+    /// The hub takes who asks and how to reach them from the account. A linked server that has no sign-in of its own
+    /// (<see cref="IsAccountSignInMissing"/>) asks without it, with the name and contact it has.
     /// </summary>
     /// <param name="client">The HTTP client (tests).</param>
     /// <returns>Whether the hub took it, and its EN/VI answer.</returns>
     public static async Task<(bool Ok, string En, string Vi)> RequestLicenceForAccountAsync(HttpClient? client = null)
     {
         var state = ReadState();
-        if (string.IsNullOrWhiteSpace(state.HostAccountToken) || !IsSecureOrLoopbackHubUrl(Url))
+        if ((state.HostAccountRefusedUtc is not null && string.IsNullOrWhiteSpace(state.HostAccountToken)) || !IsSecureOrLoopbackHubUrl(Url))
         {
             return (false, SignInAgainEn, SignInAgainVi);
+        }
+
+        if (IsAccountSignInMissing(state))
+        {
+            var (sent, _, textEn, textVi) = await SendLicenceRequestAsync(
+                string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim(), state.HostContact?.Trim() ?? string.Empty, 0, string.Empty, client).ConfigureAwait(false);
+            return (sent, textEn, textVi);
         }
 
         var name = string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim();
@@ -897,6 +905,7 @@ public static partial class DeveloperHub
             ["message"] = message,
             ["token"] = token,
         };
+        AddFolder(request);
         var (ok, status, answer, en, vi, _) = await PostWithStatusAndDateAsync("api/request", request, client, accountToken: accountToken).ConfigureAwait(false);
         if (!ok || answer?["request"]?.GetValue<string>() is not { Length: > 0 } id)
         {
