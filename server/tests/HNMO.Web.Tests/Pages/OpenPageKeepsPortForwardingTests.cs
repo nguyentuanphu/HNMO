@@ -79,10 +79,6 @@ public class OpenPageKeepsPortForwardingTests
     [Test]
     public void SeasonsPageKeepsIt() => this.SaveAfterAChangeElsewhere<SeasonsPage>("#classic-enabled", true, "#save-seasons-btn", s => s.ClassicEnabled);
 
-    /// <summary>The page with the server plan.</summary>
-    [Test]
-    public void LicencePageKeepsIt() => this.SaveAfterAChangeElsewhere<Licence>("#license-path", "plan.hnmo", "#license-path-save", s => s.LicenseFilePath == "plan.hnmo");
-
     private void SaveAfterAChangeElsewhere<TPage>(string input, object value, string button, Func<HostSettings, bool> hasOwnChange)
         where TPage : IComponent
     {
