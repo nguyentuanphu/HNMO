@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tests the wrapper around the contexts with a real database.</summary>
@@ -17,6 +18,7 @@ public class SavingTests
 {
     private readonly TestRepositories _repositories = new();
     private readonly List<string> _published = [];
+    private readonly List<(object? Parent, string? List)> _owners = [];
     private TestDatabase _database = null!;
     private ItemDefinition _definition = null!;
 
@@ -44,7 +46,11 @@ public class SavingTests
 
     /// <summary>Forgets what the last test published.</summary>
     [SetUp]
-    public void Forget() => this._published.Clear();
+    public void Forget()
+    {
+        this._published.Clear();
+        this._owners.Clear();
+    }
 
     /// <summary>Objects are created, with an identifier which is given or generated.</summary>
     /// <returns>The task.</returns>
@@ -254,7 +260,11 @@ public class SavingTests
     {
         var interceptor = new FailingInterceptor(failures, () => new InvalidOperationException("text"));
         using var context = this.OpenAccounts(interceptor);
-        await using var edit = isEdit ? await context.BeginConfigurationEditAsync().ConfigureAwait(false) : null;
+        if (isEdit)
+        {
+            await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
         context.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         if (isSaved)
@@ -331,38 +341,62 @@ public class SavingTests
         pause.Dispose();
         Assert.That(this._published, Is.Empty);
 
-        await using (var edit = await context.BeginConfigurationEditAsync().ConfigureAwait(false))
-        {
-            Assert.That(async () => await context.BeginConfigurationEditAsync().ConfigureAwait(false), Throws.InvalidOperationException);
-            await context.DeleteAsync(skill).ConfigureAwait(false);
-            await context.SaveChangesAsync().ConfigureAwait(false);
-            Assert.That(this._published, Is.Empty);
-            Assert.That(await this.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false), Is.EqualTo(1));
-            await edit.CommitAsync().ConfigureAwait(false);
-        }
+        // The save ends the edit, and the servers are told after that.
+        await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(async () => await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false), Throws.InvalidOperationException);
+        skill.Number = 6;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(this._published, Is.EqualTo(new[] { $"changed Skill {id} True" }));
+        Assert.That(await this.CountAsync<Skill>(x => x.Id == id && x.Number == 6).ConfigureAwait(false), Is.EqualTo(1));
 
+        this._published.Clear();
+        await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+        await context.DeleteAsync(skill).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
         Assert.That(this._published, Is.EqualTo(new[] { $"removed Skill {id}" }));
         Assert.That(await this.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false), Is.Zero);
     }
 
-    /// <summary>An edit which isn't committed leaves nothing, and another one can begin.</summary>
+    /// <summary>An edit which isn't saved leaves nothing, also if the context of the database isn't disposed with it.</summary>
+    /// <param name="isOwner">Whether the wrapper owns the context of the database.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task EditIsTakenBackAsync()
+    public async Task EditIsTakenBackAsync([Values] bool isOwner)
     {
-        using var context = this.OpenAll();
-        Guid id;
-        await using (await context.BeginConfigurationEditAsync().ConfigureAwait(false))
+        await using var database = new EntityDataContext(this._database.Options);
+        var id = Guid.NewGuid();
+        using (var context = new EntityFrameworkContext(database, this._repositories, NullLogger<EntityFrameworkContext>.Instance, new Listener(this), isOwner))
         {
-            id = context.CreateNew<HNMO.DataModel.Configuration.Skill>().GetId();
-            await context.SaveChangesAsync().ConfigureAwait(false);
+            await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.Database.ExecuteSqlAsync($"INSERT INTO data.\"ItemStorage\" (\"Id\", \"Money\") VALUES ({id}, 1)").ConfigureAwait(false);
         }
 
-        Assert.That(this._published, Is.Empty);
-        Assert.That(await this.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false), Is.Zero);
-        await using var edit = await context.BeginConfigurationEditAsync().ConfigureAwait(false);
-        await edit.CommitAsync().ConfigureAwait(false);
-        Assert.That(this._published, Is.Empty);
+        Assert.That(await this.CountAsync<ItemStorage>(x => x.Id == id).ConfigureAwait(false), Is.Zero);
+        Assert.That(() => database.Database.CurrentTransaction, isOwner ? Throws.InstanceOf<ObjectDisposedException>() : Is.Null);
+    }
+
+    /// <summary>The listener gets the object which has the changed one in a list.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ListenerGetsTheOwnerAsync()
+    {
+        using var context = this.OpenAll();
+        var skill = (Skill)context.CreateNew<HNMO.DataModel.Configuration.Skill>();
+        var attribute = context.CreateNew<AttributeDefinition>();
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(this._owners, Is.EqualTo(new (object?, string?)[] { (null, null), (null, null) }));
+
+        this._owners.Clear();
+        var requirement = context.CreateNew<AttributeRequirement>();
+        requirement.RawAttribute = attribute;
+        skill.RawConsumeRequirements.Add(requirement);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        requirement.MinimumValue = 2;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        skill.RawConsumeRequirements.Remove(requirement);
+        await context.DeleteAsync(requirement).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(this._owners, Is.EqualTo(new (object?, string?)[] { (skill, "RawConsumeRequirements"), (skill, null), (skill, "RawConsumeRequirements") }));
     }
 
     /// <summary>The context of the database is only disposed by its owner.</summary>
@@ -419,17 +453,21 @@ public class SavingTests
     /// <summary>Writes down what it is told, and whether the database has it already.</summary>
     private sealed class Listener(SavingTests owner) : IConfigurationChangeListener
     {
-        public ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration) => this.AddAsync("added", type, id);
+        public ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration, object? parent, INavigationBase? parentCollectionNavigation) => this.AddAsync("added", type, id, parent, parentCollectionNavigation);
 
-        public ValueTask ConfigurationChangedAsync(Type type, Guid id, object configuration) => this.AddAsync("changed", type, id);
+        public ValueTask ConfigurationChangedAsync(Type type, Guid id, object configuration, object? parent) => this.AddAsync("changed", type, id, parent, null);
 
-        public ValueTask ConfigurationRemovedAsync(Type type, Guid id)
+        public ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, INavigationBase? parentCollectionNavigation)
         {
+            owner._owners.Add((parent, parentCollectionNavigation?.Name));
             owner._published.Add($"removed {type.Name} {id}");
             return ValueTask.CompletedTask;
         }
 
-        private async ValueTask AddAsync(string kind, Type type, Guid id)
-            => owner._published.Add($"{kind} {type.Name} {id} {await owner.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false) == 1}");
+        private async ValueTask AddAsync(string kind, Type type, Guid id, object? parent, INavigationBase? list)
+        {
+            owner._owners.Add((parent, list?.Name));
+            owner._published.Add($"{kind} {type.Name} {id} {await owner.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false) == 1}");
+        }
     }
 }

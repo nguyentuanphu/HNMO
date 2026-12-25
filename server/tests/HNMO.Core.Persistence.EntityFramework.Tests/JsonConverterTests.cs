@@ -47,8 +47,7 @@ public class JsonConverterTests
     {
         Assert.That(JsonSerializer.Deserialize<byte[]>("\"\\\\xCAFEBABE\"", Options), Is.EqualTo(new byte[] { 0xCA, 0xFE, 0xBA, 0xBE }));
         Assert.That(JsonSerializer.Deserialize<byte[]>("\"\\u005cx01\"", Options), Is.EqualTo(new byte[] { 1 }));
-        Assert.That(JsonSerializer.Deserialize<byte[]>("\"\\\\x01f\"", Options), Is.EqualTo(new byte[] { 1 }));
-        foreach (var json in new[] { "\"\\\\x0G\"", "\"\"", "\"01\"", "5" })
+        foreach (var json in new[] { "\"\\\\x0G\"", "\"\\\\x01f\"", "\"\"", "\"01\"", "5" })
         {
             Assert.That(() => JsonSerializer.Deserialize<byte[]>(json, Options), Throws.InstanceOf<JsonException>(), json);
         }
@@ -71,10 +70,14 @@ public class JsonConverterTests
     [TestCase("-1 days +02:03:04", "-21:56:56")]
     [TestCase("-1 days -02:03:04", "-1.02:03:04")]
     [TestCase("100:00:00.000001", "4.04:00:00.0000010")]
+    [TestCase("1.02:03:04", "1.02:03:04")]
+    [TestCase("-1.02:03:04.5", "-1.02:03:04.5000000")]
+    [TestCase("5", "5.00:00:00")]
     public void IntervalsAreRead(string text, string expected)
     {
         var value = JsonSerializer.Deserialize<TimeSpan>($"\"{text}\"", Options);
         Assert.That(value, Is.EqualTo(TimeSpan.Parse(expected, System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.That(JsonSerializer.Serialize(value, Options), Is.EqualTo($"\"{expected}\""));
         Assert.That(JsonSerializer.Deserialize<TimeSpan?>(JsonSerializer.Serialize((TimeSpan?)value, Options), Options), Is.EqualTo(value));
         Assert.That(JsonSerializer.Deserialize<TimeSpan?>("null", Options), Is.Null);
     }
@@ -82,9 +85,8 @@ public class JsonConverterTests
     /// <summary>JSON-08.</summary>
     /// <param name="json">The JSON.</param>
     [TestCase("\"5 fortnights\"")]
-    [TestCase("\"5\"")]
     [TestCase("\"\"")]
-    [TestCase("\"01:02\"")]
+    [TestCase("\"01:02:03:04:05\"")]
     [TestCase("\"x days\"")]
     [TestCase("\"9999999 years\"")]
     [TestCase("\"2000000000 days\"")]

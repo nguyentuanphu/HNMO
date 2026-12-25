@@ -368,10 +368,10 @@ public class RepositoryTests
         var publisher = new TestPublisher(() => []);
         var listener = new ConfigurationChangeListener(provider, publisher);
         var skill = new Skill { Id = Guid.NewGuid() };
-        await listener.ConfigurationAddedAsync(typeof(Skill), skill.Id, skill).ConfigureAwait(false);
-        Assert.That(async () => await listener.ConfigurationRemovedAsync(typeof(Skill), skill.Id).ConfigureAwait(false), Throws.InvalidOperationException);
+        await listener.ConfigurationAddedAsync(typeof(Skill), skill.Id, skill, null, null).ConfigureAwait(false);
+        Assert.That(async () => await listener.ConfigurationRemovedAsync(typeof(Skill), skill.Id, null, null).ConfigureAwait(false), Throws.InvalidOperationException);
         Assert.That(publisher.Log, Is.Empty);
-        await listener.ConfigurationChangedAsync(typeof(Skill), skill.Id, skill).ConfigureAwait(false);
+        await listener.ConfigurationChangedAsync(typeof(Skill), skill.Id, skill, null).ConfigureAwait(false);
         Assert.That(publisher.Log.Single().Kind, Is.EqualTo("changed"));
         Assert.That(await provider.GetRepository<Skill>()!.GetAllAsync().ConfigureAwait(false), Is.Empty);
     }

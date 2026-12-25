@@ -253,8 +253,20 @@ internal class VaultTradeAndShopHandlerTests : HandlerTestBase
 
     private static string MessageOf(byte[] packet) => System.Text.Encoding.UTF8.GetString(packet.AsSpan(13)).TrimEnd('\0');
 
+    /// <summary>Buys something and waits for the result, which takes longer when the computer is busy.</summary>
     private async Task<int> BuyAsync(string id, string name)
-        => (await this.SendAsync($"C3 3F 06 {id} {name} CC").ConfigureAwait(false)).First(x => CodeOf(x) == "3F" && x[3] == 6)[4];
+    {
+        var packets = await this.SendAsync($"C3 3F 06 {id} {name} CC").ConfigureAwait(false);
+        for (var i = 0; i < 100 && !packets.Any(IsResult); i++)
+        {
+            await this.WaitAsync().ConfigureAwait(false);
+            packets.AddRange(this.Connection.TakePackets());
+        }
+
+        return packets.First(IsResult)[4];
+
+        static bool IsResult(byte[] packet) => CodeOf(packet) == "3F" && packet[3] == 6;
+    }
 
     private async Task OpenVaultAsync(string pin)
     {

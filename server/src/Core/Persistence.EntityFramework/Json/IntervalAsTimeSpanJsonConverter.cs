@@ -9,7 +9,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>Reads the time spans of the database, for example <c>2 mons 3 days 00:00:10</c>.</summary>
-/// <remarks>A year has 365 days and a month 30. Unconfirmed: a time span is written with days and a time.</remarks>
+/// <remarks>
+/// A year has 365 days and a month 30. The settings of the plugins have the usual form of .NET, for example <c>1.02:03:04</c>.
+/// Unconfirmed: this converter writes the usual form of .NET, too.
+/// </remarks>
 public class IntervalAsTimeSpanJsonConverter : JsonConverter<TimeSpan>
 {
     /// <inheritdoc />
@@ -18,7 +21,7 @@ public class IntervalAsTimeSpanJsonConverter : JsonConverter<TimeSpan>
         var text = reader.TokenType is JsonTokenType.String ? reader.GetString()! : throw new JsonException($"A time span was expected, but there is {reader.TokenType}.");
         try
         {
-            return Parse(text);
+            return TimeSpan.TryParseExact(text, "c", CultureInfo.InvariantCulture, out var result) ? result : Parse(text);
         }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentOutOfRangeException)
         {
@@ -29,8 +32,7 @@ public class IntervalAsTimeSpanJsonConverter : JsonConverter<TimeSpan>
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, TimeSpan value, JsonSerializerOptions options)
     {
-        var time = value - TimeSpan.FromDays(value.Days);
-        writer.WriteStringValue(string.Create(CultureInfo.InvariantCulture, $"{value.Days} days {(time < TimeSpan.Zero ? "-" : string.Empty)}{time:hh\\:mm\\:ss\\.ffffff}"));
+        writer.WriteStringValue(value.ToString("c", CultureInfo.InvariantCulture));
     }
 
     private static TimeSpan Parse(string text)

@@ -33,7 +33,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     private readonly bool _isOwner;
     private volatile bool _savesBlocked;
     private int _suspensions;
-    private ConfigurationEdit? _edit;
+    private IDbContextTransaction? _edit;
 
     /// <summary>Initializes a new instance of the <see cref="EntityFrameworkContextBase"/> class.</summary>
     /// <param name="context">The context of the database.</param>
@@ -107,8 +107,9 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
             if (this._edit is { } edit)
             {
-                edit.Changes.AddRange(changes);
-                return true;
+                await edit.CommitAsync(cancellationToken).ConfigureAwait(false);
+                this._edit = null;
+                await edit.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
@@ -122,7 +123,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException">There is already an edit.</exception>
-    public async ValueTask<IConfigurationEdit> BeginConfigurationEditAsync(CancellationToken cancellationToken = default)
+    public async ValueTask BeginConfigurationEditAsync(CancellationToken cancellationToken)
     {
         await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -132,7 +133,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 throw new InvalidOperationException("The context has already begun an edit of the configuration.");
             }
 
-            return this._edit = new(this, await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false));
+            this._edit = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -141,7 +142,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: that the pause means the changes of the configuration, and that they aren't told later.</remarks>
+    /// <remarks>What is saved during the pause isn't told later.</remarks>
     public IDisposable SuspendChangeNotifications()
     {
         Interlocked.Increment(ref this._suspensions);
@@ -272,7 +273,15 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     /// <param name="disposing">If set to <c>true</c>, the context is disposed by its owner.</param>
     protected virtual void Dispose(bool disposing)
     {
-        if (disposing && this._isOwner)
+        if (!disposing)
+        {
+            return;
+        }
+
+        // Without a save before, the database takes everything back.
+        this._edit?.Dispose();
+        this._edit = null;
+        if (this._isOwner)
         {
             this.Context.Dispose();
         }
@@ -344,25 +353,41 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         [
             .. this.Context.ChangeTracker.Entries()
                 .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && x.Entity is IIdentifiable && x.Metadata.ClrType.IsConfigurationType())
-                .Select(x => new ConfigurationChange(x.State, x.Metadata.ClrType, x.Entity)),
+                .Select(x => new ConfigurationChange(x.State, x.Metadata.ClrType, x.Entity, this.FindOwner(x))),
         ];
+    }
+
+    /// <summary>Finds the object which has a changed one in a list, if the context knows it.</summary>
+    private (object Parent, INavigationBase List)? FindOwner(EntityEntry entry)
+    {
+        foreach (var list in entry.Metadata.GetForeignKeys().Select(x => x.PrincipalToDependent).OfType<INavigation>().Where(x => x.IsCollection))
+        {
+            var key = entry.Property(list.ForeignKey.Properties[0].Name);
+            if ((entry.State is EntityState.Deleted ? key.OriginalValue : key.CurrentValue) is Guid id
+                && this.Context.ChangeTracker.Entries().FirstOrDefault(x => x.Metadata == list.DeclaringEntityType && x.Entity.GetId() == id) is { } parent)
+            {
+                return (parent.Entity, list);
+            }
+        }
+
+        return null;
     }
 
     private async ValueTask PublishAsync(List<ConfigurationChange> changes)
     {
-        foreach (var (state, type, item) in changes)
+        foreach (var (state, type, item, owner) in changes)
         {
             var id = item.GetId();
             await (state switch
             {
-                EntityState.Added => this._changeListener!.ConfigurationAddedAsync(type, id, item),
-                EntityState.Deleted => this._changeListener!.ConfigurationRemovedAsync(type, id),
-                _ => this._changeListener!.ConfigurationChangedAsync(type, id, item),
+                EntityState.Added => this._changeListener!.ConfigurationAddedAsync(type, id, item, owner?.Parent, owner?.List),
+                EntityState.Deleted => this._changeListener!.ConfigurationRemovedAsync(type, id, owner?.Parent, owner?.List),
+                _ => this._changeListener!.ConfigurationChangedAsync(type, id, item, owner?.Parent),
             }).ConfigureAwait(false);
         }
     }
 
-    private sealed record ConfigurationChange(EntityState State, Type Type, object Item);
+    private sealed record ConfigurationChange(EntityState State, Type Type, object Item, (object Parent, INavigationBase List)? Owner);
 
     private sealed class Suspension(EntityFrameworkContextBase owner) : IDisposable
     {
@@ -373,53 +398,6 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             if (Interlocked.Exchange(ref this._isDisposed, 1) == 0)
             {
                 Interlocked.Decrement(ref owner._suspensions);
-            }
-        }
-    }
-
-    private sealed class ConfigurationEdit(EntityFrameworkContextBase owner, IDbContextTransaction transaction) : IConfigurationEdit
-    {
-        private bool _isDisposed;
-
-        public List<ConfigurationChange> Changes { get; } = [];
-
-        public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
-        {
-            await owner._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-                await this.EndAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                owner._lock.Release();
-            }
-
-            await owner.PublishAsync(this.Changes).ConfigureAwait(false);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await owner._lock.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                await this.EndAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                owner._lock.Release();
-            }
-        }
-
-        /// <summary>Without a commit before, the database takes everything back.</summary>
-        private async ValueTask EndAsync()
-        {
-            if (!this._isDisposed)
-            {
-                this._isDisposed = true;
-                owner._edit = null;
-                await transaction.DisposeAsync().ConfigureAwait(false);
             }
         }
     }

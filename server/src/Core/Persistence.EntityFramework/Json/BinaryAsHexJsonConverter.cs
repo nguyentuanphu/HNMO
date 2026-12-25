@@ -9,7 +9,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>Reads and writes bytes as the database does, for example <c>\x01ff</c>.</summary>
-/// <remarks>A single character at the end is left out, as before. A text without the prefix is an error of the JSON (BUG-EF-07).</remarks>
 public class BinaryAsHexJsonConverter : JsonConverter<byte[]?>
 {
     private const string Prefix = "\\x";
@@ -39,12 +38,11 @@ public class BinaryAsHexJsonConverter : JsonConverter<byte[]?>
                 throw new JsonException("The bytes don't begin with \\x.");
             }
 
-            var digits = text[Prefix.Length..];
-            return Convert.FromHexString(digits[..(digits.Length / 2 * 2)]);
+            return Convert.FromHexString(text[Prefix.Length..]);
         }
         catch (FormatException ex)
         {
-            throw new JsonException("The bytes have other characters than hexadecimal digits.", ex);
+            throw new JsonException("The bytes aren't pairs of hexadecimal digits.", ex);
         }
         finally
         {

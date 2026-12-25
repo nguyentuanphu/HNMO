@@ -6,12 +6,11 @@ namespace HNMO.Persistence;
 
 using System.Threading;
 
-/// <summary>A context which can save the configuration in several steps, of which all or none are stored.</summary>
-/// <remarks>Unconfirmed: the parameter and the result. The spec has only the names.</remarks>
+/// <summary>A context which can read and save the configuration in one step, so that nobody else changes it in between.</summary>
 public interface IConfigurationEditContext
 {
-    /// <summary>Begins an edit. The later saves are only stored when it's committed.</summary>
+    /// <summary>Begins an edit, before anything is read. The next save ends it. If the context is disposed before, nothing is stored.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The edit. If it's disposed before the commit, nothing of it is stored, and the context shouldn't be used anymore.</returns>
-    ValueTask<IConfigurationEdit> BeginConfigurationEditAsync(CancellationToken cancellationToken = default);
+    /// <returns>The task.</returns>
+    ValueTask BeginConfigurationEditAsync(CancellationToken cancellationToken);
 }
