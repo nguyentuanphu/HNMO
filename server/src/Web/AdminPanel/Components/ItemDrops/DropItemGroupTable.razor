@@ -10,162 +10,128 @@
     return;
 }
 
-<div class="table-responsive">
-<table class="table table-sm table-hover align-middle drop-group-table">
-    <thead>
-    <tr>
-        <th class="description-column">@Resources.Description</th>
-        <th>@Resources.ItemType</th>
-        <th title="@Resources.ChanceHint">@Resources.ChancePercent</th>
-        @if (this.IsItemBoxDrop)
-        {
-            <th title="@Resources.SourceItemLevelHint">@Resources.SourceItemLevel</th>
-            <th>@Resources.MinimumItemLevel</th>
-            <th>@Resources.MaximumItemLevel</th>
-            <th>@Resources.MoneyAmount</th>
-            <th>@Resources.RequiredCharacterLevel</th>
-            <th>@Resources.DropEffect</th>
-        }
-        else
-        {
-            <th title="@Resources.ItemLevelHint">@Resources.ItemLevel</th>
-            <th>@Resources.MinimumMonsterLevel</th>
-            <th>@Resources.MaximumMonsterLevel</th>
-        }
-        @if (this.UsageProvider is not null)
-        {
-            <th>@Resources.UsedBy</th>
-        }
-        <th></th>
-    </tr>
-    </thead>
-    <tbody>
+<div class="edit-rows mb-2">
     @foreach (var group in this.Groups)
     {
-        var isExpanded = this._expandedGroups.Contains(group);
         var boxGroup = group as ItemDropItemGroup;
-        <tr @key="group" class="group-row">
-            <td class="description-column">
-                <div class="d-flex align-items-center gap-2">
-                    <input type="text" class="form-control form-control-sm" value="@group.Description.ValueInNeutralLanguage"
-                           @onchange="@(e => SetDescription(group, e.Value?.ToString()))" />
-                    @if (this.WarnWhenUnassigned && this.GetAssignedMaps(group).Count == 0)
-                    {
-                        <span class="badge text-bg-warning text-nowrap" title="@Resources.MapDropItemGroupsDescription">@Resources.NotAssignedToAnyMap</span>
-                    }
-                </div>
-            </td>
-            <td>
-                <select class="form-select form-select-sm type-select" @bind="group.ItemType">
-                    @foreach (var itemType in Enum.GetValues<SpecialItemType>())
-                    {
-                        <option value="@itemType">@itemType</option>
-                    }
-                </select>
-            </td>
-            <td>
-                <input type="number" class="form-control form-control-sm number-input" step="any" min="0" max="100"
-                       @bind:get="ToPercent(group.Chance)" @bind:set="@(value => group.Chance = FromPercent(value))" />
-            </td>
-            @if (this.IsItemBoxDrop && boxGroup is not null)
-            {
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="15" @bind="boxGroup.SourceItemLevel" /></td>
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="15" @bind="boxGroup.MinimumLevel" /></td>
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="15" @bind="boxGroup.MaximumLevel" /></td>
-                <td><input type="number" class="form-control form-control-sm money-input" min="0" @bind="boxGroup.MoneyAmount" disabled="@(boxGroup.ItemType != SpecialItemType.Money)" /></td>
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" @bind="boxGroup.RequiredCharacterLevel" /></td>
-                <td>
-                    <select class="form-select form-select-sm type-select" @bind="boxGroup.DropEffect">
-                        @foreach (var effect in Enum.GetValues<ItemDropEffect>())
-                        {
-                            <option value="@effect">@effect</option>
-                        }
-                    </select>
-                </td>
-            }
-            else
-            {
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="15" @bind="group.ItemLevel" /></td>
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="255" @bind="group.MinimumMonsterLevel" /></td>
-                <td><input type="number" class="form-control form-control-sm number-input" min="0" max="255" @bind="group.MaximumMonsterLevel" /></td>
-            }
-            @if (this.UsageProvider is not null)
-            {
-                <td class="small">@this.UsageProvider(group)</td>
-            }
-            <td class="text-nowrap">
-                <button type="button" class="btn btn-sm btn-outline-secondary" title="@Resources.EditDetails" @onclick="() => this.ToggleExpanded(group)">
-                    <span class="oi @(isExpanded ? "oi-chevron-top" : "oi-chevron-bottom")" aria-hidden="true"></span>
-                </button>
+        var isUnassigned = this.WarnWhenUnassigned && this.GetAssignedMaps(group).Count == 0;
+        var usage = this.UsageProvider?.Invoke(group);
+        <EditRow @key="group" CssClass="drop-group" IsLazy="true" Title="@group.Description.ToString()" Detail="@(this.Sentence(group) + (string.IsNullOrEmpty(usage) ? null : $" {Resources.UsedBy}: {usage}."))">
+            <Picture>
+                @foreach (var item in group.PossibleItems.Take(1))
+                {
+                    <GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="40" />
+                }
+            </Picture>
+            <Buttons>
+                @if (isUnassigned)
+                {
+                    <span class="badge text-bg-warning" title="@Resources.MapDropItemGroupsDescription">@Resources.NotAssignedToAnyMap</span>
+                }
                 @if (this.OnRemove.HasDelegate)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-danger" title="@(this.RemoveTitle ?? Resources.Delete)" @onclick="() => this.OnRemove.InvokeAsync(group)">
+                    <button type="button" class="btn btn-sm btn-outline-danger" title="@(this.RemoveTitle ?? Resources.Delete)" aria-label="@(this.RemoveTitle ?? Resources.Delete)" @onclick="() => this.OnRemove.InvokeAsync(group)">
                         <span class="oi oi-trash" aria-hidden="true"></span>
                     </button>
                 }
-            </td>
-        </tr>
-        <tr @key="(group, nameof(group.PossibleItems))" class="items-row">
-            <td colspan="@this.ColumnCount">
-                <span class="text-muted">@Resources.PossibleItems:</span> @GetItemsSummary(group)
-            </td>
-        </tr>
-        @if (isExpanded)
-        {
-            var possibleItems = this.GetPossibleItems(group);
-            var assignedMaps = this.Maps is null ? null : this.GetAssignedMaps(group);
-            <tr @key="(group, true)" class="details-row">
-                <td colspan="@this.ColumnCount">
-                    <CascadingValue Value="this.GetEditContext(group)" IsFixed="true">
-                        <div class="row">
-                            <div class="col-lg-6">
-                                <label class="form-label fw-semibold">@Resources.PossibleItems</label>
-                                <MultiLookupField TObject="ItemDefinition"
-                                                  Value="@possibleItems"
-                                                  ValueExpression="@(() => possibleItems)"
-                                                  ValueChanged="@(_ => this.StateHasChanged())" />
-                                <small class="text-muted">@Resources.PossibleItemsHint</small>
-                            </div>
-                            @if (assignedMaps is not null)
+            </Buttons>
+            <ChildContent>
+                <CascadingValue Value="this.GetEditContext(group)" IsFixed="true">
+                <div class="event-fields mb-3">
+                    <div class="event-fields__wide">
+                        <label class="form-label">@EventText.L("Name of this group", "Tên nhóm này")
+                        <input type="text" class="form-control form-control-sm drop-name" value="@group.Description.ValueInNeutralLanguage" @onchange="@(e => SetDescription(group, e.Value?.ToString()))" /></label>
+                    </div>
+                    <AmountField TValue="double" Label="@EventText.L("Chance", "Tỉ lệ")" Hint="@Resources.ChanceHint" Unit="%" Step="any" Min="0d" Max="100d" Value="@ToPercent(group.Chance)" ValueChanged="@(value => group.Chance = FromPercent(value))" />
+                    <div>
+                        <label class="form-label">@EventText.L("What drops", "Thứ rơi ra")
+                        <select class="form-select form-select-sm drop-type" @bind="group.ItemType">
+                            @foreach (var itemType in Enum.GetValues<SpecialItemType>())
                             {
-                                <div class="col-lg-6">
-                                    <label class="form-label fw-semibold">@Resources.AssignedMaps</label>
-                                    <MultiLookupField TObject="GameMapDefinition"
-                                                      Value="@assignedMaps"
-                                                      ValueExpression="@(() => assignedMaps)"
-                                                      ValueChanged="@(_ => this.OnMapsChanged.InvokeAsync())" />
-                                    <button title="@HelpResources.PageHelpHintAssignMaps" type="button" class="btn btn-sm btn-outline-secondary me-1" @onclick="() => this.AssignToAllMapsAsync(group)">@Resources.AssignToAllMaps</button>
-                                    <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => this.RemoveFromAllMapsAsync(group)">@Resources.RemoveFromAllMaps</button>
-                                </div>
+                                <option value="@itemType">@TypeName(itemType)</option>
                             }
-                            @if (this.ShowMonsterRestriction && !this.IsItemBoxDrop)
-                            {
-                                <div class="col-lg-6">
-                                    <label class="form-label fw-semibold">@Resources.OnlyForMonster</label>
-                                    <LookupField TObject="MonsterDefinition"
-                                                 Value="@group.Monster"
-                                                 ValueExpression="@(() => group.Monster)"
-                                                 ValueChanged="@(monster => group.Monster = monster)" />
-                                </div>
-                            }
-                            @if (group.ItemType == SpecialItemType.Excellent)
-                            {
-                                <div class="col-lg-6">
-                                    <label class="form-label fw-semibold">@Resources.ExcellentOptionsChance</label>
-                                    <input type="number" class="form-control form-control-sm" step="any" min="0" max="100"
-                                           @bind:get="ToPercent(group.ExcellentOptionsAddChance)" @bind:set="@(value => group.ExcellentOptionsAddChance = FromPercent(value))" />
-                                    <label class="form-label fw-semibold mt-2">@Resources.ExcellentOptionsMaximumOptionsPerItem</label>
-                                    <input type="number" class="form-control form-control-sm" min="0" max="20"
-                                           @bind="group.ExcellentOptionsMaximumOptionsPerItem" />
-                                    <small class="text-muted d-block">@Resources.ExcellentOptionsHint</small>
-                                </div>
-                            }
+                        </select></label>
+                    </div>
+                    @if (this.IsItemBoxDrop && boxGroup is not null)
+                    {
+                        <AmountField TValue="byte" Label="@EventText.L("Level of the box", "Cấp của hộp")" Hint="@Resources.SourceItemLevelHint" Unit="+" Min="(byte)0" Max="(byte)15" @bind-Value="boxGroup.SourceItemLevel" />
+                        @if (boxGroup.ItemType == SpecialItemType.Money)
+                        {
+                            <AmountField TValue="int" Label="@EventText.L("Zen", "Số Zen")" Unit="Zen" Min="0" @bind-Value="boxGroup.MoneyAmount" />
+                        }
+                        else
+                        {
+                            <AmountField TValue="byte" Label="@EventText.L("Item level from", "Cấp vật phẩm từ")" Unit="+" Min="(byte)0" Max="(byte)15" @bind-Value="boxGroup.MinimumLevel" />
+                            <AmountField TValue="byte" Label="@EventText.L("Item level up to", "Cấp vật phẩm đến")" Unit="+" Min="(byte)0" Max="(byte)15" @bind-Value="boxGroup.MaximumLevel" />
+                        }
+                        <AmountField TValue="short" Label="@EventText.L("Player level needed", "Cấp nhân vật cần có")" Min="(short)0" @bind-Value="boxGroup.RequiredCharacterLevel" />
+                        <div>
+                            <label class="form-label">@EventText.L("Effect", "Hiệu ứng")
+                            <select class="form-select form-select-sm drop-effect" @bind="boxGroup.DropEffect">
+                                @foreach (var effect in Enum.GetValues<ItemDropEffect>())
+                                {
+                                    <option value="@effect">@EffectName(effect)</option>
+                                }
+                            </select></label>
                         </div>
-                    </CascadingValue>
-                </td>
-            </tr>
-        }
+                    }
+                    else
+                    {
+                        <div><label class="form-label" title="@Resources.ItemLevelHint">@EventText.L("Level of the chosen items (empty: +0)", "Cấp của vật phẩm đã chọn (trống: +0)")<input type="number" class="form-control form-control-sm drop-level" min="0" max="15" @bind="group.ItemLevel" /></label></div>
+                        <div><label class="form-label">@EventText.L("Monster level from (empty: any)", "Cấp quái từ (trống: mọi cấp)")<input type="number" class="form-control form-control-sm drop-min" min="0" max="255" @bind="group.MinimumMonsterLevel" /></label></div>
+                        <div><label class="form-label">@EventText.L("Monster level up to (empty: any)", "Cấp quái đến (trống: mọi cấp)")<input type="number" class="form-control form-control-sm drop-max" min="0" max="255" @bind="group.MaximumMonsterLevel" /></label></div>
+                    }
+                </div>
+                @{
+                    var possibleItems = this.GetPossibleItems(group);
+                    var assignedMaps = this.Maps is null ? null : this.GetAssignedMaps(group);
+                }
+                <div class="row">
+                    <div class="col-lg-6">
+                        <label class="form-label fw-semibold">@Resources.PossibleItems</label>
+                        <MultiLookupField TObject="ItemDefinition"
+                                          Value="@possibleItems"
+                                          ValueExpression="@(() => possibleItems)"
+                                          ValueChanged="@(_ => this.StateHasChanged())" />
+                        <small class="text-muted">@Resources.PossibleItemsHint</small>
+                    </div>
+                    @if (assignedMaps is not null)
+                    {
+                        <div class="col-lg-6">
+                            <label class="form-label fw-semibold">@Resources.AssignedMaps</label>
+                            <MultiLookupField TObject="GameMapDefinition"
+                                              Value="@assignedMaps"
+                                              ValueExpression="@(() => assignedMaps)"
+                                              ValueChanged="@(_ => this.OnMapsChanged.InvokeAsync())" />
+                            <button title="@HelpResources.PageHelpHintAssignMaps" type="button" class="btn btn-sm btn-outline-secondary me-1" @onclick="() => this.AssignToAllMapsAsync(group)">@Resources.AssignToAllMaps</button>
+                            <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => this.RemoveFromAllMapsAsync(group)">@Resources.RemoveFromAllMaps</button>
+                        </div>
+                    }
+                    @if (this.ShowMonsterRestriction && !this.IsItemBoxDrop)
+                    {
+                        <div class="col-lg-6">
+                            <label class="form-label fw-semibold">@Resources.OnlyForMonster</label>
+                            <LookupField TObject="MonsterDefinition"
+                                         Value="@group.Monster"
+                                         ValueExpression="@(() => group.Monster)"
+                                         ValueChanged="@(monster => group.Monster = monster)" />
+                        </div>
+                    }
+                    @if (group.ItemType == SpecialItemType.Excellent)
+                    {
+                        <div class="col-lg-6">
+                            <label class="form-label fw-semibold">@Resources.ExcellentOptionsChance</label>
+                            <input type="number" class="form-control form-control-sm" step="any" min="0" max="100"
+                                   @bind:get="ToPercent(group.ExcellentOptionsAddChance)" @bind:set="@(value => group.ExcellentOptionsAddChance = FromPercent(value))" />
+                            <label class="form-label fw-semibold mt-2">@Resources.ExcellentOptionsMaximumOptionsPerItem</label>
+                            <input type="number" class="form-control form-control-sm" min="0" max="20"
+                                   @bind="group.ExcellentOptionsMaximumOptionsPerItem" />
+                            <small class="text-muted d-block">@Resources.ExcellentOptionsHint</small>
+                        </div>
+                    }
+                </div>
+                </CascadingValue>
+            </ChildContent>
+        </EditRow>
     }
-    </tbody>
-</table>
 </div>

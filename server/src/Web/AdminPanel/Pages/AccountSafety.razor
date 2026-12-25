@@ -119,9 +119,7 @@ else
         </div>
     </section>
 
-    <p>
-        <button title="@HelpResources.PageHelpHintSave" class="btn btn-primary" id="safety-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@T("Save", "Lưu")</button>
-    </p>
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.AccountSafety.AccountSafetyPlugIn)]" Id="safety-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <section class="card mb-3" id="safety-account">
         <div class="card-body">

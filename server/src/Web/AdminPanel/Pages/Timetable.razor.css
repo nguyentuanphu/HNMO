@@ -1,0 +1,3 @@
+.timetable-next { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.timetable-next li { display: grid; grid-template-columns: 36px 1fr auto; gap: .6rem; align-items: center; }
+.timetable-next span { min-width: 0; overflow-wrap: anywhere; }

@@ -62,32 +62,38 @@ public static class WebsiteServerGuideProjection
     {
         foreach (var package in configuration.CashShopConfiguration?.Packages ?? [])
         {
-            if (!package.IsForSale || !Enum.IsDefined(package.CoinType))
+            if (!IsOffered(package))
             {
                 continue;
             }
 
-            var eligible = package.Products.Where(product => product.ItemDefinition is { IsActive: true }
-                && (canDeliver?.Invoke(product) ?? true));
-            if (package.IsBundle)
+            foreach (var product in OfferedProducts(package, canDeliver))
             {
-                var bundle = eligible.ToArray();
-                if (package.Price >= 0 && bundle.Length == package.Products.Count)
-                {
-                    foreach (var product in bundle)
-                    {
-                        yield return (package, product);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var product in eligible.Where(product => product.Price >= 0))
-                {
-                    yield return (package, product);
-                }
+                yield return (package, product);
             }
         }
+    }
+
+    /// <summary>Tells whether the website may list a package at all.</summary>
+    /// <param name="package">The package.</param>
+    /// <returns><c>true</c>, when it's for sale for a known coin.</returns>
+    internal static bool IsOffered(CashShopPackage package) => package.IsForSale && Enum.IsDefined(package.CoinType);
+
+    /// <summary>Gets the products of a package which the website lists; all or none of a bundle.</summary>
+    /// <param name="package">The package.</param>
+    /// <param name="canDeliver">The delivery check, if there is one.</param>
+    /// <returns>The products.</returns>
+    internal static IEnumerable<CashShopProduct> OfferedProducts(CashShopPackage package, Func<CashShopProduct, bool>? canDeliver)
+    {
+        var eligible = package.Products
+            .Where(product => product.ItemDefinition is { IsActive: true } && (canDeliver?.Invoke(product) ?? true))
+            .ToArray();
+        if (package.IsBundle)
+        {
+            return package.Price >= 0 && eligible.Length == package.Products.Count ? eligible : [];
+        }
+
+        return eligible.Where(product => product.Price >= 0);
     }
 
     private static object[] Classes(GameConfiguration configuration)

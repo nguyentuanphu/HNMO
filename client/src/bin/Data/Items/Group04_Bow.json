@@ -9,7 +9,8 @@
         "de": "Kurzbogen",
         "es": "Arco Corto",
         "pl": "Krótki łuk",
-        "pt": "Arco curto"
+        "pt": "Arco curto",
+        "vi": "Cung ngắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -40,7 +41,8 @@
         "de": "Bogen",
         "es": "Arco",
         "pl": "Łuk",
-        "pt": "Arco"
+        "pt": "Arco",
+        "vi": "Cung"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -71,7 +73,8 @@
         "de": "Elfenbogen",
         "es": "Arco de los Elfos",
         "pl": "Elfi łuk",
-        "pt": "Arco élfico"
+        "pt": "Arco élfico",
+        "vi": "Cung yêu tinh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -102,7 +105,8 @@
         "de": "Kampfbogen",
         "es": "Arco de Batalla",
         "pl": "Łuk bojowy",
-        "pt": "Arco de batalha"
+        "pt": "Arco de batalha",
+        "vi": "Cung chiến"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -133,7 +137,8 @@
         "de": "Tigerbogen",
         "es": "Arco Tigre",
         "pl": "Tygrysi łuk",
-        "pt": "Arco do tigre"
+        "pt": "Arco do tigre",
+        "vi": "Cung hổ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -164,7 +169,8 @@
         "de": "Silberbogen",
         "es": "Arco Plateado",
         "pl": "Srebrny łuk",
-        "pt": "Arco de prata"
+        "pt": "Arco de prata",
+        "vi": "Cung bạc"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -195,7 +201,8 @@
         "de": "Chaos-Naturbogen",
         "es": "Arco Naturaleza del Caos",
         "pl": "Łuk Natury Chaosu",
-        "pt": "Arco da natureza do caos"
+        "pt": "Arco da natureza do caos",
+        "vi": "Mai Hoa Cung"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -226,7 +233,8 @@
         "de": "Bolzen",
         "es": "Rayo",
         "pl": "Bełty",
-        "pt": "Dardo"
+        "pt": "Dardo",
+        "vi": "Mũi tên nỏ"
       },
       "tags": ["ammunition"],
       "description": [
@@ -262,7 +270,8 @@
         "de": "Armbrust",
         "es": "Ballesta",
         "pl": "Kusza",
-        "pt": "Besta"
+        "pt": "Besta",
+        "vi": "Nỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -293,7 +302,8 @@
         "de": "Goldene Armbrust",
         "es": "Ballesta Dorada",
         "pl": "Złota kusza",
-        "pt": "Besta dourada"
+        "pt": "Besta dourada",
+        "vi": "Nỏ vàng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -324,7 +334,8 @@
         "de": "Arkebuse",
         "es": "Arcabuz",
         "pl": "Arkebuz",
-        "pt": "Arquebus"
+        "pt": "Arquebus",
+        "vi": "Nỏ Arquebus"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -355,7 +366,8 @@
         "de": "Leichte Armbrust",
         "es": "Ballesta de Luz",
         "pl": "Lekka kusza",
-        "pt": "Besta leve"
+        "pt": "Besta leve",
+        "vi": "Nỏ nhẹ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -386,7 +398,8 @@
         "de": "Schlangenarmbrust",
         "es": "Ballesta Serpiente",
         "pl": "Wężowa kusza",
-        "pt": "Besta da serpente"
+        "pt": "Besta da serpente",
+        "vi": "Nỏ Rắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -417,7 +430,8 @@
         "de": "Blauschwingen-Armbrust",
         "es": "Ballesta Ala Azul",
         "pl": "Kusza Błękitnego Skrzydła",
-        "pt": "Besta Bluewing"
+        "pt": "Besta Bluewing",
+        "vi": "Nỏ cánh xanh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -448,7 +462,8 @@
         "de": "Aquagold-Armbrust",
         "es": "Ballesta Acuadorada",
         "pl": "Kusza Wodnego Złota",
-        "pt": "Besta Aquagold"
+        "pt": "Besta Aquagold",
+        "vi": "Nỏ Aquagold"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -479,7 +494,8 @@
         "de": "Pfeil",
         "es": "Flecha",
         "pl": "Strzały",
-        "pt": "Flecha"
+        "pt": "Flecha",
+        "vi": "Mũi tên"
       },
       "tags": ["ammunition"],
       "description": [
@@ -515,7 +531,8 @@
         "de": "Heilige Armbrust",
         "es": "Ballesta de Santo",
         "pl": "Święta kusza",
-        "pt": "Besta do santo"
+        "pt": "Besta do santo",
+        "vi": "Thánh Nỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -546,7 +563,8 @@
         "de": "Himmlischer Bogen",
         "es": "Arco Celestial",
         "pl": "Niebiański łuk",
-        "pt": "Arco celestial"
+        "pt": "Arco celestial",
+        "vi": "Cung Thiên Giới"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -577,7 +595,8 @@
         "de": "Göttliche Armbrust des Erzengels",
         "es": "Ballesta Divina de Arcángel",
         "pl": "Boska Kusza Archanioła",
-        "pt": "Besta divina do arcanjo"
+        "pt": "Besta divina do arcanjo",
+        "vi": "Nỏ Thần Tổng Thiên Sứ"
       },
       "tags": ["divineArchangelWeapon", "valuable"],
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -623,7 +642,8 @@
         "de": "Großartige Herrschaftsarmbrust",
         "es": "Ballesta del Gran Reino",
         "pl": "Kusza Wielkich Rządów",
-        "pt": "Grande besta do Império"
+        "pt": "Grande besta do Império",
+        "vi": "Nỏ Đại Thống Trị"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -654,7 +674,8 @@
         "de": "Pfeilvipernbogen",
         "es": "Arco Flecha Víbora",
         "pl": "Łuk Żmii",
-        "pt": "Arco víbora de flecha"
+        "pt": "Arco víbora de flecha",
+        "vi": "Cung Rắn Độc"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -685,7 +706,8 @@
         "de": "Sylphenwindbogen",
         "es": "Arco Viento Sílfide",
         "pl": "Łuk Wiatru Sylfy",
-        "pt": "Arco vento da silfe"
+        "pt": "Arco vento da silfe",
+        "vi": "Cung gió Sylph"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -717,7 +739,8 @@
         "de": "Albatrosbogen",
         "es": "Arco Albatros",
         "pl": "Łuk Albatrosa",
-        "pt": "Arco do albatroz"
+        "pt": "Arco do albatroz",
+        "vi": "Cung hải âu"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -747,7 +770,8 @@
         "de": "Dunkler Stachel",
         "es": "Punzón Oscuro",
         "pl": "Mroczne Żądło",
-        "pt": "Golpeador negro"
+        "pt": "Golpeador negro",
+        "vi": "Cung Stinger"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -779,7 +803,8 @@
         "de": "Aileen-Bogen",
         "es": "Arco Aileen",
         "pl": "Łuk Aileen",
-        "pt": "Arco do Aileen"
+        "pt": "Arco do Aileen",
+        "vi": "Air Lyn Bow"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

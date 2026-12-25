@@ -41,6 +41,17 @@ public class LetterSendAction
             return;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog keeps a backup of the money, which comes back when it's cancelled.
+            var vietnamese = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(vietnamese
+                ? "Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi gửi thư."
+                : "Close the trade or crafting window before sending a letter.").ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.TryAgain, letterId)).ConfigureAwait(false);
+            return;
+        }
+
         LetterHeader? letter;
         var isPaid = false;
         var isSaved = false;
