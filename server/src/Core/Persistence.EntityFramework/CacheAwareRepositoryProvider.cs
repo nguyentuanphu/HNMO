@@ -46,8 +46,8 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
             if (this._loadedConfiguration is null)
             {
                 await using var context = createConfigurationContext();
-                var configurations = await this.ConfigurationLoader.LoadAllObjectsAsync<GameConfiguration>(context, new CachingReferenceHandler(), cancellationToken: cancellationToken).ConfigureAwait(false);
-                if (configurations.FirstOrDefault() is { } configuration)
+                var configurations = await GameConfigurationRepository.LoadAllAsync(context, this.ConfigurationLoader, cancellationToken).ConfigureAwait(false);
+                if (configurations.Count > 0 && configurations[0] is { } configuration)
                 {
                     this._resolver.AddConfiguration(configuration);
                     this._loadedConfiguration = configuration;

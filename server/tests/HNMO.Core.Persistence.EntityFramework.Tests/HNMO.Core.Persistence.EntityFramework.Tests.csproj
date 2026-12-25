@@ -43,6 +43,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\Persistence.EntityFramework\HNMO.Core.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\..\src\Core\Persistence.EntityFramework.DesignTime\HNMO.Core.Persistence.EntityFramework.DesignTime.csproj" />
     <ProjectReference Include="..\..\src\Core\Persistence.SourceGenerator\HNMO.Core.Persistence.SourceGenerator.csproj" />
   </ItemGroup>
 

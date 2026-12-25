@@ -46,7 +46,7 @@ public class NonCachingRepositoryProvider(Func<DbContext> createContext) : BaseR
     /// <param name="type">The stored type.</param>
     /// <returns>The repository.</returns>
     protected virtual IRepository CreateRepository(Type type)
-        => type == typeof(GameConfiguration) ? new GenericRepository<GameConfiguration>(this, this.ConfigurationLoader)
+        => type == typeof(GameConfiguration) ? new GameConfigurationRepository(this, this.ConfigurationLoader)
             : type == typeof(Account) ? new AccountRepository(this, this.Loader)
             : type == typeof(LetterBody) ? new LetterBodyRepository(this, this.Loader)
             : type == typeof(GameServerDefinition) ? new GameServerDefinitionRepository(this, this.Loader)

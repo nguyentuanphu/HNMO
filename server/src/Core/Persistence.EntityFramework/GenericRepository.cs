@@ -34,6 +34,17 @@ public class GenericRepository<T>(NonCachingRepositoryProvider provider, JsonObj
     /// <returns>The task.</returns>
     protected virtual ValueTask CompleteAsync(IReadOnlyList<T> items, CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
+    /// <summary>Reads objects from the database.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="graph">Knows the objects which are there already.</param>
+    /// <param name="id">The identifier, or <c>null</c> for all objects.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The objects.</returns>
+    private protected virtual async ValueTask<List<T>> ReadAsync(DbContext context, ObjectGraph graph, Guid? id, CancellationToken cancellationToken)
+        => id is null ? await loader.LoadAllObjectsAsync<T>(context, graph, graph.FindComplete<T>, cancellationToken).ConfigureAwait(false)
+            : await loader.LoadObjectAsync<T>(context, id.Value, graph, cancellationToken).ConfigureAwait(false) is { } item ? [item]
+            : [];
+
     private async ValueTask<List<T>> LoadAsync(Guid? id, CancellationToken cancellationToken)
     {
         var current = this.CurrentContext;
@@ -42,20 +53,12 @@ public class GenericRepository<T>(NonCachingRepositoryProvider provider, JsonObj
         var isTracking = current is not null && context.ChangeTracker.QueryTrackingBehavior is QueryTrackingBehavior.TrackAll && context.Model.FindEntityType(typeof(T)) is not null;
         var findShared = await this.Provider.GetSharedObjectsAsync(current, cancellationToken).ConfigureAwait(false);
         var graph = new ObjectGraph(context, isTracking, findShared);
-        List<T> result;
-        if (id is null)
-        {
-            result = await loader.LoadAllObjectsAsync<T>(context, graph, graph.FindComplete<T>, cancellationToken).ConfigureAwait(false);
-        }
-        else if (graph.FindComplete<T>(id.Value) is { } known)
+        if (id is not null && graph.FindComplete<T>(id.Value) is { } known)
         {
             return [known];
         }
-        else
-        {
-            result = await loader.LoadObjectAsync<T>(context, id.Value, graph, cancellationToken).ConfigureAwait(false) is { } item ? [item] : [];
-        }
 
+        var result = await this.ReadAsync(context, graph, id, cancellationToken).ConfigureAwait(false);
         await graph.AttachAsync(result, cancellationToken).ConfigureAwait(false);
         await this.CompleteAsync(result, cancellationToken).ConfigureAwait(false);
         return result;
