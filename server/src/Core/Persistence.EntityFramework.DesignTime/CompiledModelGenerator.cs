@@ -10,12 +10,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Scaffolding;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Design.Internal;
 
 /// <summary>Writes the models as code, so that a server doesn't have to build them when it starts (section 2.7 of the persistence-ef spec).</summary>
 public static partial class CompiledModelGenerator
@@ -52,14 +50,7 @@ public static partial class CompiledModelGenerator
     public static IReadOnlyList<string> Write(DbContext context, string folder)
     {
         var type = context.GetType();
-        var services = new ServiceCollection();
-        services.AddEntityFrameworkDesignTimeServices();
-        services.AddDbContextDesignTimeServices(context);
-#pragma warning disable EF1001 // The provider has no public way to add its services.
-        new NpgsqlDesignTimeServices().ConfigureDesignTimeServices(services);
-#pragma warning restore EF1001
-        new DesignTimeServices().ConfigureDesignTimeServices(services);
-        using var provider = services.BuildServiceProvider();
+        using var provider = DesignTimeServices.CreateProvider(context);
         var files = provider.GetRequiredService<ICompiledModelScaffolder>().ScaffoldModel(
             context.GetService<IDesignTimeModel>().Model,
             Path.Combine(folder, type.Name),

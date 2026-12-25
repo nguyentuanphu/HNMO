@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -79,9 +80,19 @@ public static class ConnectionConfigurator
     public static DbContextOptions GetOptions(Type contextType)
     {
         var setting = Provider.GetConnectionSetting(GetSettingType(contextType));
-        return setting.DatabaseEngine is DatabaseEngine.Npgsql
-            ? new DbContextOptionsBuilder().UseNpgsql(ResolveConnectionString(contextType)).Options
-            : throw new NotImplementedException($"The database engine {setting.DatabaseEngine} isn't supported.");
+        if (setting.DatabaseEngine is not DatabaseEngine.Npgsql)
+        {
+            throw new NotImplementedException($"The database engine {setting.DatabaseEngine} isn't supported.");
+        }
+
+        var builder = new DbContextOptionsBuilder().UseNpgsql(ResolveConnectionString(contextType));
+        if (contextType == typeof(EntityDataContext))
+        {
+            // Only the owner of the database creates tables, and with them the logins of the other roles.
+            builder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
+        }
+
+        return builder.Options;
     }
 
     /// <summary>Gets the connection string of a context with everything which the host hasn't set.</summary>

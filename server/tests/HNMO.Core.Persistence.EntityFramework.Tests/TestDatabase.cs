@@ -18,9 +18,12 @@ internal sealed class TestDatabase : IAsyncDisposable
     /// <summary>Gets the options for the contexts.</summary>
     public DbContextOptions Options => new DbContextOptionsBuilder().UseNpgsql(this._connectionString).Options;
 
-    /// <summary>Creates a database with all tables of a game.</summary>
+    /// <summary>Gets the connection string.</summary>
+    public string ConnectionString => this._connectionString;
+
+    /// <summary>Gets a database which doesn't exist yet.</summary>
     /// <returns>The database.</returns>
-    public static async Task<TestDatabase> CreateAsync()
+    public static TestDatabase Create()
     {
         if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") is not { Length: > 0 } server)
         {
@@ -28,8 +31,14 @@ internal sealed class TestDatabase : IAsyncDisposable
             throw new InvalidOperationException();
         }
 
-        var builder = new NpgsqlConnectionStringBuilder(server) { Database = $"hnmo_test_{Guid.NewGuid():N}", Pooling = false };
-        var database = new TestDatabase(builder.ConnectionString);
+        return new(new NpgsqlConnectionStringBuilder(server) { Database = $"hnmo_test_{Guid.NewGuid():N}", Pooling = false }.ConnectionString);
+    }
+
+    /// <summary>Creates a database with all tables of a game.</summary>
+    /// <returns>The database.</returns>
+    public static async Task<TestDatabase> CreateAsync()
+    {
+        var database = Create();
         await using var context = new EntityDataContext(database.Options);
         await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
         return database;
