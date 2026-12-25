@@ -155,6 +155,60 @@ public class SeasonNineNpcTalkTest
     private static async Task TalkAsync(Player player, short number)
         => await new TalkNpcAction().TalkToNpcAsync(player, new NonPlayerCharacter(null!, new BasicModel.MonsterDefinition { Number = number, Designation = "NPC" }, null!)).ConfigureAwait(false);
 
+    /// <summary>Talking to the Private Store Bulletin Board (651) opens the Personal Store search window.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BulletinBoardOpensStoreSearchWindowAsync()
+    {
+        var player = await CreatePlayerAsync().ConfigureAwait(false);
+        string? capturedJson = null;
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoS9ServerFeaturesViewPlugIn>()!)
+            .Setup(p => p.ShowStoreSearchResultAsync(It.IsAny<string>()))
+            .Callback((string json) => capturedJson = json)
+            .Returns(ValueTask.CompletedTask);
+
+        await TalkAsync(player, 651).ConfigureAwait(false);
+
+        Assert.That(capturedJson, Is.Not.Null);
+        using var doc = JsonDocument.Parse(capturedJson!);
+        Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+        Assert.That(doc.RootElement.GetProperty("query").GetString(), Is.EqualTo(string.Empty));
+    }
+
+    /// <summary>SeasonNineIdleNpcsUpdatePlugIn removes default 643 Mait spawns on Loren Market (79) while keeping host-moved ones.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task IdleNpcsUpdateRemovesDefault643MaitAndKeepsHostMovedOnesAsync()
+    {
+        var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+        var lorenMarket = context.CreateNew<GameMapDefinition>();
+        lorenMarket.Number = 79;
+        config.Maps.Add(lorenMarket);
+        var mait = context.CreateNew<MonsterDefinition>();
+        mait.Number = 643;
+        mait.NpcWindow = NpcWindow.Undefined;
+        config.Monsters.Add(mait);
+
+        foreach (var (x, y) in new (byte X, byte Y)[] { (113, 127), (113, 132), (113, 119), (120, 120) })
+        {
+            var spawn = context.CreateNew<MonsterSpawnArea>();
+            spawn.GameMap = lorenMarket;
+            spawn.MonsterDefinition = mait;
+            spawn.X1 = x;
+            spawn.X2 = x;
+            spawn.Y1 = y;
+            spawn.Y2 = y;
+            lorenMarket.MonsterSpawns.Add(spawn);
+        }
+
+        await new HNMO.Persistence.Initialization.Updates.SeasonNine.SeasonNineIdleNpcsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        Assert.That(lorenMarket.MonsterSpawns, Has.Count.EqualTo(1));
+        Assert.That(lorenMarket.MonsterSpawns.Single().X1, Is.EqualTo(120));
+    }
+
     private static List<string> Messages(Player player)
     {
         var messages = new List<string>();

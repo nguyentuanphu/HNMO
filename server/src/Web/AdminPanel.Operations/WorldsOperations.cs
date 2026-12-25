@@ -215,7 +215,7 @@ public sealed class WorldsOperations(
             definition.ExperienceRate = experience;
         }
 
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
         var rates = GameServerRateStore.OpenDefault();
         foreach (var definition in own)
         {

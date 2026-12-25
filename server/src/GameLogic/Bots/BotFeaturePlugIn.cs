@@ -311,7 +311,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 // server does it - see BotServerPartition.IsGenerator; the others find the accounts once
                 // they exist and retry the spawns of their own share meanwhile.
                 var profile = BotStartupProfile.For(configuration.StartAsFreshCharacters);
-                var created = await generator.EnsureBotsAsync(configuration.NumberOfAccounts, charactersPerAccount, profile).ConfigureAwait(false);
+                var created = await generator.EnsureBotsAsync(BotLimit.GetAccounts(configuration.NumberOfAccounts, charactersPerAccount), charactersPerAccount, profile).ConfigureAwait(false);
                 if (created > 0)
                 {
                     logger.LogInformation("Generated {Created} new bot account(s).", created);
@@ -353,7 +353,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         // The proof-of-concept accounts remain an optional extra hook to animate existing (non-bot)
         // accounts. They are not part of the partitioned population, so only one server animates them.
-        if (partition.IsGenerator)
+        // A host without a linked account can't use them, else they would go around the limit.
+        if (partition.IsGenerator && !BotLimit.IsLimited)
         {
             foreach (var loginName in configuration.ParseProofOfConceptAccounts())
             {

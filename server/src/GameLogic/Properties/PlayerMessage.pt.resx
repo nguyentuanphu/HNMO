@@ -738,6 +738,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>O argumento {0} recebeu um tipo inválido; o valor deve ser do tipo {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>O argumento {0} deve estar entre {1} e {2}.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>O comando precisa de {0} argumentos, mas recebeu {1}.</value>
   </data>
@@ -1298,6 +1301,9 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="GiftBoxGiftsWaiting" xml:space="preserve">
     <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
+  </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Sua mochila está cheia. Seu prêmio está no chão ao seu lado: pegue-o antes de sair.</value>
   </data>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Sua conta atingiu o número máximo de personagens.</value>

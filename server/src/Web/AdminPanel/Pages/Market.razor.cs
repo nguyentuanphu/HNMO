@@ -36,6 +36,7 @@ public partial class Market : ComponentBase
     private HashSet<string> _payoutBeingClaimed = new(StringComparer.Ordinal);
     private string _confirmReturnId = string.Empty;
     private string _confirmReturnLogin = string.Empty;
+    private Dictionary<Guid, string> _holderLogins = new();
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -209,6 +210,7 @@ public partial class Market : ComponentBase
             this._listings = snapshot.Item1;
             this._audit = snapshot.Item2;
             this._stuck = snapshot.Item3;
+            this._holderLogins = await this.ResolveHolderLoginsAsync(this._stuck).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -219,6 +221,32 @@ public partial class Market : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    private string HolderLabel(Guid accountId) =>
+        accountId == Guid.Empty
+            ? "-"
+            : this._holderLogins.TryGetValue(accountId, out var login) ? login : accountId.ToString();
+
+    private async Task<Dictionary<Guid, string>> ResolveHolderLoginsAsync(IEnumerable<MarketPendingDelivery> stuck)
+    {
+        var map = new Dictionary<Guid, string>();
+        foreach (var accountId in stuck.Select(s => s.Item.HeldByAccountId).Where(id => id != Guid.Empty).Distinct())
+        {
+            try
+            {
+                if (await BoundItemAdmin.FindHolderLoginAsync(this.PersistenceContextProvider, this.GameConfigurationSource, accountId).ConfigureAwait(true) is { } login)
+                {
+                    map[accountId] = login;
+                }
+            }
+            catch
+            {
+                // Fall back to the account GUID if the player context cannot be opened.
+            }
+        }
+
+        return map;
     }
 
     private async Task CancelListingAsync(string listingId)

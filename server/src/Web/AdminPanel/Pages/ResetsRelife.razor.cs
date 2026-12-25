@@ -492,7 +492,11 @@ public partial class ResetsRelife : ComponentBase
             grant.Value = value;
             grant.ValidUntil = DateTime.UtcNow.AddDays(days);
             account.AttributeGrants.Add(grant);
-            await context.SaveChangesAsync().ConfigureAwait(true);
+            if (!await context.SaveChangesAsync().ConfigureAwait(true))
+            {
+                this._vipMessage = T("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
+                return;
+            }
             this.Logger.LogInformation("Resets: gave VIP {Value} for {Days} days to {Login}.", value, days, login);
             this._vipMessage = T($"{account.LoginName} is VIP {value} until {this.Sydney(grant.ValidUntil.Value)} (Sydney time).", $"{account.LoginName} là VIP {value} đến {this.Sydney(grant.ValidUntil.Value)} (giờ Sydney).");
         }

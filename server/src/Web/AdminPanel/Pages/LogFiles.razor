@@ -45,7 +45,7 @@
                         var isSelected = this._selectedFile?.FullName == entry.FullName;
                         <tr class="@(isSelected ? "table-info" : "")">
                             <td>
-                                <button type="button" class="btn btn-link p-0 text-start font-monospace text-decoration-none fw-bold text-truncate" style="max-width: @(this._selectedFile != null ? "140px" : "100%");" @onclick="() => this.SelectFile(entry)" title="@entry.Name">
+                                <button type="button" class="btn btn-link p-0 text-start font-monospace text-decoration-none fw-bold text-break" style="max-width: 100%;" @onclick="() => this.SelectFile(entry)" title="@entry.Name">
                                     <span class="oi oi-terminal me-1 @(isSelected ? "text-primary" : "text-muted")"></span>@entry.Name
                                 </button>
                                 @if (this._selectedFile != null)
@@ -77,10 +77,10 @@
         <div class="col-lg-9 col-md-8">
             <div class="card border-secondary shadow-lg mb-4">
                 <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 px-3">
-                    <div class="d-flex align-items-center text-truncate me-2">
+                    <div class="d-flex align-items-center min-w-0 me-2">
                         <span class="oi oi-terminal text-info me-2" aria-hidden="true"></span>
                         <span class="me-2 d-none d-sm-inline">@Resources.LogViewer:</span>
-                        <span class="badge bg-secondary font-monospace text-truncate" style="max-width: 250px;">@this._selectedFile.Name</span>
+                        <span class="badge bg-secondary font-monospace text-break text-wrap">@this._selectedFile.Name</span>
                     </div>
                     <div class="d-flex align-items-center gap-2 gap-sm-3 flex-shrink-0">
                         <div class="form-check form-switch m-0 d-flex align-items-center gap-2">

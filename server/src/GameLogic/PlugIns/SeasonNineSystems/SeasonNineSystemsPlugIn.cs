@@ -257,11 +257,17 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <inheritdoc />
     /// <remarks>A pentagram or an errtel, with the chances of the settings.</remarks>
     public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
-        => this.RollPentagramDrop(gameContext, monster, max => randomizer.NextInt(0, max));
+        => this.RollPentagramDrops(gameContext, monster, max => randomizer.NextInt(0, max)).FirstOrDefault();
+
+    /// <inheritdoc />
+    /// <remarks>A pentagram or an errtel, and materials of the pentagram mixes.</remarks>
+    public IEnumerable<Item> RollExtraDrops(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollPentagramDrops(gameContext, monster, max => randomizer.NextInt(0, max));
 
     /// <summary>
-    /// Drops a pentagram or an errtel from a killed monster (<see cref="PentagramDrops"/>). A pentagram gets
-    /// a random element; an errtel a random kind and element, with one option of rank 1 at level 0.
+    /// Drops a pentagram or an errtel and the materials of the pentagram mixes from a killed monster
+    /// (<see cref="PentagramDrops"/>). A pentagram gets a random element; an errtel a random kind and element, with one
+    /// option of rank 1 at level 0.
     /// </summary>
     /// <param name="killed">The killed object.</param>
     /// <param name="killer">The killer.</param>
@@ -273,17 +279,17 @@ public sealed class SeasonNineSystemsPlugIn :
             return;
         }
 
-        if (this.RollPentagramDrop(player.GameContext, monster.Definition, PentagramActions.NextRandom) is { } item)
+        foreach (var item in this.RollPentagramDrops(player.GameContext, monster.Definition, PentagramActions.NextRandom))
         {
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(item, monster.Position, map, null, owners)).ConfigureAwait(false);
         }
     }
 
-    private Item? RollPentagramDrop(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
+    private IReadOnlyList<Item> RollPentagramDrops(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
         => this.IsActive()
            && this.Configuration is { PentagramEnabled: true } cfg
            && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
-            ? PentagramDrops.Roll(gameContext, cfg, monster.Number, nextRandom)
-            : null;
+            ? PentagramDrops.RollAll(gameContext, cfg, monster.Number, nextRandom)
+            : [];
 }

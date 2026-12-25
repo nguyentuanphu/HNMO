@@ -6448,5 +6448,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Spell of Pursuit skill plug-in description.</summary>
         public static string SpellOfPursuitSkillPlugIn_Description => ResourceManager.GetString("SpellOfPursuitSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Private Store Bulletin Board talk plug-in name.</summary>
+        public static string BulletinBoardTalkPlugIn_Name => ResourceManager.GetString("BulletinBoardTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Private Store Bulletin Board talk plug-in description.</summary>
+        public static string BulletinBoardTalkPlugIn_Description => ResourceManager.GetString("BulletinBoardTalkPlugIn_Description", resourceCulture)!;
     }
 }

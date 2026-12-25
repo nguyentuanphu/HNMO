@@ -69,7 +69,10 @@ else
                     <div class="input-group input-group-sm">
                         <input type="number" class="form-control" min="1" max="7" @bind="this._configuration.MaxLifeOptionLevel" />
                         <button type="button" class="btn btn-outline-secondary" title="@L("Standard cap (+16)", "Chuẩn (+16)")" @onclick="() => this._configuration.MaxLifeOptionLevel = 4">+16</button>
-                        <button type="button" class="btn btn-outline-secondary" title="@L("Extended cap (+28)", "Mở rộng (+28)")" @onclick="() => this._configuration.MaxLifeOptionLevel = 7">+28</button>
+                        @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" title="@L("Extended cap (+28)", "Mở rộng (+28)")" @onclick="() => this._configuration.MaxLifeOptionLevel = 7">+28</button>
+                        }
                     </div>
                 </div>
 
@@ -107,7 +110,11 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var entry in this._configuration.ClassDamageRates)
+                    @foreach (var entry in this._configuration.ClassDamageRates.Where(e =>
+                        !HNMO.Interfaces.HnmoSeasonInstance.IsClassic
+                        || (!e.NameEn.Contains("Dark Lord", StringComparison.OrdinalIgnoreCase)
+                            && !e.NameEn.Contains("Summoner", StringComparison.OrdinalIgnoreCase)
+                            && !e.NameEn.Contains("Rage Fighter", StringComparison.OrdinalIgnoreCase))))
                     {
                         <tr>
                             <td>@(IsVi ? entry.NameVi : entry.NameEn)</td>

@@ -422,6 +422,16 @@
   <data name="GoldenLizardKing" xml:space="preserve"><value>Vua thằn lằn vàng</value></data>
   <data name="GoldenVepar" xml:space="preserve"><value>Vepar Vàng</value></data>
   <data name="GoldenDragon" xml:space="preserve"><value>Rồng Vàng</value></data>
+  <data name="GoldenDarkKnight" xml:space="preserve"><value>Golden Dark Knight</value></data>
+  <data name="GoldenDevil" xml:space="preserve"><value>Golden Devil</value></data>
+  <data name="GoldenStoneGolem" xml:space="preserve"><value>Golden Stone Golem</value></data>
+  <data name="GoldenCrust" xml:space="preserve"><value>Golden Crust</value></data>
+  <data name="GoldenSatyros" xml:space="preserve"><value>Golden Satyros</value></data>
+  <data name="GoldenTwinTail" xml:space="preserve"><value>Golden Twin Tail</value></data>
+  <data name="GoldenIronKnight" xml:space="preserve"><value>Golden Iron Knight</value></data>
+  <data name="GoldenNapin" xml:space="preserve"><value>Golden Napin</value></data>
+  <data name="GreatGoldenDragon" xml:space="preserve"><value>Great Golden Dragon</value></data>
+  <data name="GoldenRabbit" xml:space="preserve"><value>Golden Rabbit</value></data>
   <data name="GoldenGoblin" xml:space="preserve"><value>Yêu tinh vàng</value></data>
   <data name="CapturedStoneStatue10" xml:space="preserve"><value>Tượng Đá Bị Chiếm (10)</value></data>
   <data name="CapturedStoneStatue9" xml:space="preserve"><value>Tượng Đá Bị Chiếm (9)</value></data>
