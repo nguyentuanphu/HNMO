@@ -28,16 +28,29 @@ internal class SeasonNineMarketShopsPostgreSqlTests : PlayerPostgreSqlTestBase
         using (var updateContext = this.ContextProvider.CreateNewContext())
         {
             var config = (await updateContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            if (!config.Items.Any(def => def.Group == 14 && def.Number == 35))
+            {
+                var sdPotion = updateContext.CreateNew<ItemDefinition>();
+                sdPotion.Group = 14;
+                sdPotion.Number = 35;
+                sdPotion.Name = "Small SD Potion";
+                sdPotion.Value = 2000;
+                sdPotion.Durability = 3;
+                sdPotion.Width = 1;
+                sdPotion.Height = 1;
+                sdPotion.SetGuid(14, 35);
+                config.Items.Add(sdPotion);
+            }
+
             await new SeasonNineMonstersUpdatePlugIn(() => true).ApplyUpdateAsync(updateContext, config).ConfigureAwait(false);
             await new SeasonNineMarketShopsUpdatePlugIn(() => true).ApplyUpdateAsync(updateContext, config).ConfigureAwait(false);
             Assert.That(await updateContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
         }
 
-        // Apply to this.Configuration in memory as well so LoadAsync("test1")'s GameContext has the updated definitions.
-        using (var memContext = this.ContextProvider.CreateNewContext())
+        // Reload this.Configuration from PostgreSQL so LoadAsync("test1")'s GameContext uses the persisted Season 9 definitions.
+        using (var reloadContext = this.ContextProvider.CreateNewContext())
         {
-            await new SeasonNineMonstersUpdatePlugIn(() => true).ApplyUpdateAsync(memContext, this.Configuration).ConfigureAwait(false);
-            await new SeasonNineMarketShopsUpdatePlugIn(() => true).ApplyUpdateAsync(memContext, this.Configuration).ConfigureAwait(false);
+            this.Configuration = (await reloadContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         }
 
         var player = await this.LoadAsync("test1").ConfigureAwait(false);
