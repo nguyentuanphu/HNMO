@@ -22,10 +22,17 @@ struct ServerState
 {
     ServerState()
     {
+        // The checks read the English texts; without a settings file the game starts in Vietnamese.
+        GameConfig::GetInstance().SetUILocale(L"en");
         const auto packet = UI::Tests::AnswerPacket(0x5C, UI::Tests::Answer("pentagram"));
         REQUIRE(ClientState().HandlePacket(packet.data(), static_cast<int32_t>(packet.size())));
     }
-    ~ServerState() { ClientState().Reset(); }
+    ~ServerState()
+    {
+        ClientState().Reset();
+        GameConfig::GetInstance().SetLanguageSelection(language);
+    }
+    const std::wstring language = GameConfig::GetInstance().GetLanguageSelection();
     PentagramStateData state() const { return ClientState().Pentagram(); }
 };
 
