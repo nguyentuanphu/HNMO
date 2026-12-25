@@ -69,6 +69,32 @@ public sealed class LuckyNumberEngineTest
         Assert.That(engine.Pick("alice", "AliceDK", 27, afterDrawUtc, "game"), Is.EqualTo(LuckyNumberPickResult.Success));
     }
 
+    /// <summary>
+    /// "Draw now" draws today's round and the missed ones before it, all of them with their winners, and never the round of
+    /// tomorrow, for which players pick after the daily draw.
+    /// </summary>
+    [Test]
+    public void DrawNowLeavesTheRoundOfTomorrowOpen()
+    {
+        var cfg = new LuckyNumberConfiguration { FileName = this._stateFile, TimeZoneId = "Australia/Sydney", DrawTime = "20:00", ExactMatchCoins = 200 };
+        var engine = new LuckyNumberEngine(cfg, LuckyNumberStore.Open(this._stateFile), enabled: true);
+        var morning = new DateTime(2026, 11, 16, 0, 0, 0, DateTimeKind.Utc);
+        Assert.That(engine.Pick("first", "First", 42, morning, "game"), Is.EqualTo(LuckyNumberPickResult.Success));
+        Assert.That(engine.Pick("second", "Second", 42, morning.AddDays(1), "game"), Is.EqualTo(LuckyNumberPickResult.Success));
+
+        // The server was off at 20:00 on the 16th.
+        var outcomes = engine.DrawNow(morning.AddDays(1).AddHours(1), overrideWinningNumber: 42);
+        Assert.That(outcomes.Select(o => (o.DateKey, o.Winners.Single().LoginName)), Is.EqualTo(new[] { ("2026-11-16", "first"), ("2026-11-17", "second") }));
+        Assert.That(engine.Pick("third", "Third", 42, morning.AddDays(1).AddHours(2), "game"), Is.EqualTo(LuckyNumberPickResult.AlreadyDrawn));
+        Assert.That(engine.DrawNow(morning.AddDays(1).AddHours(2)), Is.Empty);
+
+        // 21:00: players pick for the 18th.
+        var evening = morning.AddDays(1).AddHours(10);
+        Assert.That(engine.Pick("third", "Third", 42, evening, "game"), Is.EqualTo(LuckyNumberPickResult.Success));
+        Assert.That(engine.DrawNow(evening, overrideWinningNumber: 42), Is.Empty);
+        Assert.That(engine.Pick("third", "Third", 43, evening, "game"), Is.Not.EqualTo(LuckyNumberPickResult.AlreadyDrawn));
+    }
+
     /// <summary>Exact and last-digit matches produce winner records, owed jewels, and persist across store reopen.</summary>
     [Test]
     public void DrawDueRoundsMatchesExactAndLastDigitWinnersAndQueuesJewels()

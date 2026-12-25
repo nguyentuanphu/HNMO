@@ -1060,7 +1060,7 @@
     <value>玛雅合成税率</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>个人商店税率</value>
+    <value>NPC商店税率</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>魔炼之地入场费</value>

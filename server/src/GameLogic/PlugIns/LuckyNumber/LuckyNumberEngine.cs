@@ -25,6 +25,9 @@ public enum LuckyNumberPickResult
 
     /// <summary>The account already picked that exact number for this round.</summary>
     DuplicateNumber,
+
+    /// <summary>The host drew today's number before its time; the next round opens at the time of the daily draw.</summary>
+    AlreadyDrawn,
 }
 
 /// <summary>
@@ -155,7 +158,7 @@ public sealed class LuckyNumberEngine
 
             if (round.DrawnNumber.HasValue)
             {
-                return (false, LuckyNumberPickResult.DailyLimitReached);
+                return (false, LuckyNumberPickResult.AlreadyDrawn);
             }
 
             var myPicks = round.Picks.Where(p => string.Equals(p.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -189,12 +192,15 @@ public sealed class LuckyNumberEngine
     public IReadOnlyList<LuckyNumberDrawOutcome> DrawDueRounds(DateTime utcNow, int? overrideWinningNumber = null) =>
         this.DrawDueRoundsInternal(utcNow, forceCurrentRound: false, overrideWinningNumber);
 
-    /// <summary>Draws the active round immediately (for admin test/trigger).</summary>
+    /// <summary>
+    /// Draws today's round now, and older ones which were missed. The round of tomorrow, for which players pick after the daily
+    /// draw, stays open.
+    /// </summary>
     /// <param name="utcNow">Current UTC time.</param>
     /// <param name="overrideWinningNumber">Optional fixed winning number.</param>
-    /// <returns>The draw outcome, if not already drawn.</returns>
-    public LuckyNumberDrawOutcome? DrawNow(DateTime utcNow, int? overrideWinningNumber = null) =>
-        this.DrawDueRoundsInternal(utcNow, forceCurrentRound: true, overrideWinningNumber).FirstOrDefault();
+    /// <returns>All rounds which were drawn, today's last; each has winners to pay. Empty when today's is already drawn.</returns>
+    public IReadOnlyList<LuckyNumberDrawOutcome> DrawNow(DateTime utcNow, int? overrideWinningNumber = null) =>
+        this.DrawDueRoundsInternal(utcNow, forceCurrentRound: true, overrideWinningNumber);
 
     /// <summary>Marks a winner's coin grant as paid once saved to the database.</summary>
     /// <param name="dateKey">The round date key.</param>
@@ -301,8 +307,7 @@ public sealed class LuckyNumberEngine
                     continue;
                 }
 
-                var dueUtc = ToUtc(roundDate, drawWallTime, tz);
-                if (!forceCurrentRound && utcNow < dueUtc)
+                if (forceCurrentRound ? roundDate > localToday : utcNow < ToUtc(roundDate, drawWallTime, tz))
                 {
                     continue;
                 }

@@ -97,6 +97,9 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
     /// <summary>Gets the database.</summary>
     public InMemoryPersistenceContextProvider Persistence { get; } = new();
 
+    /// <summary>Gets the source of the game configuration.</summary>
+    public IDataSource<GameConfiguration> Source => this._source;
+
     /// <summary>Gets the last saves of the pages.</summary>
     public PanelSaveHistory History { get; } = new();
 

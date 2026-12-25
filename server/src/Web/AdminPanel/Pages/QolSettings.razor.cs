@@ -112,7 +112,7 @@ public partial class QolSettings : ComponentBase
 
         if (c.MiningEnabled)
         {
-            commands.Add("/mine");
+            commands.Add("/qolmine");
         }
 
         return commands.Count == 0

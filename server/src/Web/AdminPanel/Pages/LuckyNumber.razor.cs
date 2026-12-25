@@ -160,8 +160,8 @@ public partial class LuckyNumber
     private async Task DrawNowAsync()
     {
         var engine = new LuckyNumberEngine(this._configuration, LuckyNumberStore.Open(this._configuration.FileName), this._isActive);
-        var outcome = engine.DrawNow(DateTime.UtcNow);
-        if (outcome is null)
+        var outcomes = engine.DrawNow(DateTime.UtcNow);
+        if (outcomes.Count == 0)
         {
             this.ToastService.ShowInfo(L("Today's round is already drawn or disabled.", "Kỳ hôm nay đã quay rồi hoặc đang tắt."));
         }
@@ -175,10 +175,16 @@ public partial class LuckyNumber
                     .Select(s => s.Context)
                     .Cast<HNMO.GameLogic.IGameContext>()
                     .ToList();
-                await LuckyNumberPlugIn.PayAndAnnounceAsync(this.PersistenceContextProvider, config, contexts, engine, outcome).ConfigureAwait(true);
+                foreach (var outcome in outcomes)
+                {
+                    await LuckyNumberPlugIn.PayAndAnnounceAsync(this.PersistenceContextProvider, config, contexts, engine, outcome).ConfigureAwait(true);
+                }
             }
 
-            this.ToastService.ShowSuccess(L($"Drew number {outcome.DrawnNumber:00} ({outcome.Winners.Count} winners)!", $"Đã quay số {outcome.DrawnNumber:00} ({outcome.Winners.Count} người thắng)!"));
+            foreach (var outcome in outcomes)
+            {
+                this.ToastService.ShowSuccess(L($"{outcome.DateKey}: drew number {outcome.DrawnNumber:00} ({outcome.Winners.Count} winners)!", $"{outcome.DateKey}: đã quay số {outcome.DrawnNumber:00} ({outcome.Winners.Count} người thắng)!"));
+            }
         }
 
         await this.LoadAsync().ConfigureAwait(true);

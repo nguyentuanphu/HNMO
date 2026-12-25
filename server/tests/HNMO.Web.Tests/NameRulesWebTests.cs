@@ -387,16 +387,13 @@ public class NameRulesWebTests
         using var verifyCtx = provider.CreateNewContext();
         var savedJson = (await verifyCtx.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
             .First(r => r.TypeId == typeof(BannedWordsPlugIn).GUID).CustomConfiguration!;
-        using (var doc = JsonDocument.Parse(savedJson))
-        {
-            Assert.That(doc.RootElement.GetProperty("Migrated").GetBoolean(), Is.True);
-            var savedEn = doc.RootElement.GetProperty("EnglishWords").EnumerateArray().Select(e => e.GetString()).ToArray();
-            var savedReservedEn = doc.RootElement.GetProperty("ReservedEnglishWords").EnumerateArray().Select(e => e.GetString()).ToArray();
-            var savedReservedVi = doc.RootElement.GetProperty("ReservedVietnameseWords").EnumerateArray().Select(e => e.GetString()).ToArray();
-            Assert.That(savedEn, Does.Contain("fuck").And.Not.Contain("admin").And.Not.Contain("gm").And.Not.Contain("server").And.Not.Contain("support").And.Not.Contain("hnmo"));
-            Assert.That(savedReservedEn, Does.Contain("admin").And.Contain("gm").And.Contain("hnmo").And.Contain("server").And.Contain("support"));
-            Assert.That(savedReservedVi, Does.Contain("hotro").And.Contain("quantrivien"));
-        }
+        // What nobody changed isn't in the text: it is read with its default.
+        var saved = PlugInSettings.Parse<BannedWordsConfiguration>(savedJson)!;
+        Assert.That(saved.Migrated, Is.True);
+        var (savedEn, savedReservedEn, savedReservedVi) = (saved.EnglishWords, saved.ReservedEnglishWords, saved.ReservedVietnameseWords);
+        Assert.That(savedEn, Does.Contain("fuck").And.Not.Contain("admin").And.Not.Contain("gm").And.Not.Contain("server").And.Not.Contain("support").And.Not.Contain("hnmo"));
+        Assert.That(savedReservedEn, Does.Contain("admin").And.Contain("gm").And.Contain("hnmo").And.Contain("server").And.Contain("support"));
+        Assert.That(savedReservedVi, Does.Contain("hotro").And.Contain("quantrivien"));
 
         // Dismissing the one-time notice hides it cleanly.
         cut.Find("#bw-dismiss-notice").Click();

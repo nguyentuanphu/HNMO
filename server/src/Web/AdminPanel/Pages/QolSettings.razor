@@ -13,7 +13,7 @@
     <ul class="mb-0 mt-1">
         <li>@L("/requests off refuses trades, parties and duels for a player by itself; /requests on allows them again.", "/requests off tự động từ chối giao dịch, tổ đội và thách đấu; /requests on cho phép lại.")</li>
         <li>@L("/srvinfo shows the player the EXP, drop and Zen rates and the coins of the account.", "/srvinfo cho người chơi xem tỷ lệ EXP, rơi đồ, Zen và số coin của tài khoản.")</li>
-        <li>@L("/mine digs for Zen and jewels.", "/mine đào Zen và ngọc.")</li>
+        <li>@L("/qolmine digs for Zen and jewels.", "/qolmine đào Zen và ngọc.")</li>
     </ul>
 </PageHelp>
 
@@ -39,7 +39,7 @@ else
     </EventCard>
 
     <div class="mt-3">
-        <EventCard Id="qol-mine" Title="@L("Mining (/mine)", "Đào khoáng (/mine)")" About="@L("Players write /mine and find something by chance.", "Người chơi gõ /mine và nhận phần thưởng ngẫu nhiên.")" @bind-IsOn="c.MiningEnabled" Summary="@this.MiningSummary(c)">
+        <EventCard Id="qol-mine" Title="@L("Mining (/qolmine)", "Đào khoáng (/qolmine)")" About="@L("Players write /qolmine and find something by chance.", "Người chơi gõ /qolmine và nhận phần thưởng ngẫu nhiên.")" @bind-IsOn="c.MiningEnabled" Summary="@this.MiningSummary(c)">
             <ChildContent>
                 <div class="event-fields">
                     <AmountField Id="qol-wait" TValue="int" Label="@L("Wait between two tries", "Chờ giữa hai lần đào")" Unit="@L("seconds", "giây")" Min="1" Max="3600" @bind-Value="c.MiningCooldownSeconds" />

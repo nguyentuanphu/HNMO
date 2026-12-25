@@ -87,7 +87,7 @@ public static class AdminNavHints
         ["anti-cheat"] = ("Speed and packet checks", "Kiểm tra tốc độ, gói tin"),
         ["login-limits"] = ("Windows per IP and PC", "Cửa sổ mỗi IP và máy"),
         ["test-tools"] = ("Bulk test accounts and bots", "Tài khoản thử và bot"),
-        ["qol-settings"] = ("/requests, /srvinfo, /mine", "/requests, /srvinfo, /mine"),
+        ["qol-settings"] = ("/requests, /srvinfo, /qolmine", "/requests, /srvinfo, /qolmine"),
         ["buffer-npc"] = ("Free starter buffs", "Buff miễn phí tân thủ"),
         ["teleport-npc"] = ("Warp gates and costs", "Cổng dịch chuyển, phí"),
         ["rankings-settings"] = ("Rankings, quick stats", "Bảng xếp hạng, cộng điểm"),

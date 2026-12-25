@@ -139,7 +139,7 @@ else
 
         @if (this.Shows(this._mining, GamePictureKind.Item, 0, PandoraPickNumber))
         {
-            <EventCard Id="s6-mining" Title="@L("Mining", "Đào Khoáng")" About="@L("Players dig for jewels with the Pandora Pick, with /mine.", "Người chơi dùng Cuốc Pandora đào ngọc bằng /mine.")"
+            <EventCard Id="s6-mining" Title="@L("Mining", "Đào Khoáng")" About="@L("Players talk to a mine and dig for jewels with the Pandora Pick.", "Người chơi nói chuyện với mỏ và đào ngọc bằng Cuốc Pandora.")"
                        @bind-IsOn="this._mining.IsOn" Summary="@this.MiningSummary">
                 <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="56" /></Picture>
                 <ChildContent>

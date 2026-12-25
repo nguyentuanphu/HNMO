@@ -501,8 +501,11 @@ public sealed class AdminGoogleUiTests
             // Clearing secret requires re-auth and audits admin_host_google_secret_cleared
             localCut.Find("#admin-google-clear-secret-btn").Click();
             Assert.That(fakeSettings.SavedSettings.AdminGoogleProtectedClientSecret, Is.Not.Empty, "Must require password or 2FA before clearing.");
+            fakeSettings.SettingsToReturn = new HostSettings { AdminGoogleProtectedClientSecret = fakeSettings.SavedSettings.AdminGoogleProtectedClientSecret, WebPort = 8088 };
+            localCut.Find("#admin-google-client-id").Change("typed-but-not-saved");
             localCut.Find("#admin-google-clear-secret-reauth").Change("a-very-long-test-password");
             localCut.Find("#admin-google-clear-secret-btn").Click();
+            Assert.That((fakeSettings.SavedSettings.WebPort, fakeSettings.SavedSettings.AdminGoogleClientId), Is.EqualTo((8088, string.Empty)), "clearing the secret saves nothing else");
             Assert.That(fakeSettings.SavedSettings.AdminGoogleProtectedClientSecret, Is.Empty);
             var (auditItems, _) = await audits.ReadAsync(0, 50).ConfigureAwait(false);
             Assert.That(auditItems.Any(a => a.Operation == "admin_host_google_secret_cleared" && a.Outcome == "Succeeded"), Is.True);
