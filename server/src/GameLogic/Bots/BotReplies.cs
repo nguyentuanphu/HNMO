@@ -49,7 +49,7 @@ internal static class BotReplies
     [
         (Topic.AreYouABot, ["bot", "bots", "robot", "npc", "auto", "are you real", "real person", "real player", "human", "nguoi that", "nguoi hay may", "may ha", "phai nguoi"]),
         (Topic.Party, ["party", "pt", "group", "team", "nhom", "to doi", "di chung", "farm chung", "train chung"]),
-        (Topic.Trade, ["trade", "buy", "sell", "wts", "wtb", "price", "zen", "give me", "mua", "ban do", "giao dich", "trao doi", "gd", "bao nhieu", "xin zen", "xin do", "xin it", "xin ngoc", "cho minh", "cho em", "cho anh"]),
+        (Topic.Trade, ["trade", "buy", "sell", "wts", "wtb", "price", "zen", "give me", "mua", "ban do", "giao dich", "trao doi", "gd", "bao nhieu", "xin zen", "xin do", "xin it", "xin ngoc", "cho xin", "cho minh xin", "cho em xin", "cho minh it", "cho em it", "cho minh mon", "cho em mon"]),
         (Topic.Duel, ["duel", "pvp", "1v1", "fight", "pk", "solo", "dau khong", "dau ko", "dau voi", "dau di", "danh nhau"]),
         (Topic.Friend, ["friend", "add me", "ket ban", "lam quen"]),
         (Topic.Thanks, ["thanks", "thank you", "thx", "ty", "cam on", "cam un", "tks"]),
