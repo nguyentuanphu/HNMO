@@ -177,7 +177,7 @@ public sealed class BotTestRunPanelTests
         Assert.That(panel.Find("#bot-levels-start").HasAttribute("disabled"), Is.True, "nothing to reach");
         panel.Find("#bot-levels-target").Input("31");
         panel.Find("#bot-levels-count").Input("1");
-        panel.Find("#bot-levels-speed").Input("30");
+        panel.Find("#bot-levels-speed").Input("10");
         panel.Find("#bot-levels-minutes").Input("5");
         panel.Find("#bot-levels-start").Click();
         panel.WaitForState(() => panel.FindAll("#bot-levels-table tbody tr").Count == 1, TimeSpan.FromSeconds(60));

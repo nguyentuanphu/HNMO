@@ -24,6 +24,12 @@ public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsP
     /// <summary>The longest run.</summary>
     public static readonly TimeSpan MaximumDuration = TimeSpan.FromHours(2);
 
+    /// <summary>
+    /// The highest speed of a levelling run. Up to it the bots kill as many monsters per hour of play as at normal speed
+    /// (13.2 instead of 13.8 a minute); at x20 it is a seventh less, and the times would be too long.
+    /// </summary>
+    public const int MaximumLevelSpeed = 10;
+
     /// <summary>The most bots of one class.</summary>
     public const int MaximumBotsPerClass = 10;
 

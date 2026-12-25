@@ -50,8 +50,8 @@
                     <input id="bot-levels-count" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumBotsPerClass" @bind="this._count" @bind:event="oninput" disabled="@this.IsLocked" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label" for="bot-levels-speed">@L("Speed (x1 to x100)", "Tốc độ (x1 đến x100)")</label>
-                    <input id="bot-levels-speed" type="number" class="form-control" min="1" max="@BotTestWorld.MaximumSpeed" @bind="this._speed" @bind:event="oninput" disabled="@this.IsLocked" />
+                    <label class="form-label" for="bot-levels-speed">@L($"Speed (x1 to x{BotTestSettings.MaximumLevelSpeed})", $"Tốc độ (x1 đến x{BotTestSettings.MaximumLevelSpeed})")</label>
+                    <input id="bot-levels-speed" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumLevelSpeed" @bind="this._speed" @bind:event="oninput" disabled="@this.IsLocked" />
                 </div>
                 <div class="col-md-2">
                     <label class="form-label" for="bot-levels-minutes">@L("At most minutes (1 to 120)", "Tối đa số phút (1 đến 120)")</label>
@@ -59,8 +59,8 @@
                 </div>
             </div>
             <p class="form-text">
-                @L("The times in the table are players' time: at speed x20 one minute counts 20. Buffs, poison and skills with a waiting time of their own keep normal time, so a very fast run is a little harder than normal play.",
-                   "Thời gian trong bảng là thời gian chơi thật: ở tốc độ x20, một phút tính là 20 phút. Hiệu ứng tăng sức mạnh, độc và kỹ năng có thời gian chờ riêng vẫn theo giờ thường, nên chạy quá nhanh sẽ khó hơn chơi thường một chút.")
+                @L("The times in the table are players' time: at speed x10 one minute counts 10. Up to x10 the bots kill monsters as fast as at normal speed; above it the times would be too long.",
+                   "Thời gian trong bảng là thời gian chơi thật: ở tốc độ x10, một phút tính là 10 phút. Đến x10, bot diệt quái nhanh như ở tốc độ thường; nhanh hơn nữa thì thời gian sẽ dài hơn thật.")
             </p>
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-primary" id="bot-levels-start" title="@L("Start levelling", "Bắt đầu lên cấp")" disabled="@(!this.CanStart)" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>

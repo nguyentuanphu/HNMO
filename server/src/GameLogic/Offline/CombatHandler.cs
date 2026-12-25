@@ -294,7 +294,7 @@ public sealed class CombatHandler
         {
             if (!ReferenceEquals(previousTarget, this._currentTarget))
             {
-                this._engageAtUtc = DateTime.UtcNow.AddMilliseconds(Rand.NextInt(250, 900));
+                this._engageAtUtc = DateTime.UtcNow + this.ShortenForTestRun(TimeSpan.FromMilliseconds(Rand.NextInt(250, 900)));
             }
 
             if (DateTime.UtcNow < this._engageAtUtc)
@@ -318,7 +318,7 @@ public sealed class CombatHandler
                 // across a wall or river. Blacklist it briefly and drop it, so the bot picks another
                 // target (or moves on) instead of standing in front of the obstacle forever.
                 this._unreachableTargetId = this._currentTarget.Id;
-                this._unreachableTargetUntilUtc = DateTime.UtcNow + UnreachableTargetBlacklistDuration;
+                this._unreachableTargetUntilUtc = DateTime.UtcNow + this.ShortenForTestRun(UnreachableTargetBlacklistDuration);
                 this._currentTarget = null;
                 this._approachFailures = 0;
             }
@@ -973,7 +973,7 @@ public sealed class CombatHandler
             }
 
             var secondsSinceLastUse = (DateTime.UtcNow - slot.LastUseTime).TotalSeconds;
-            if (secondsSinceLastUse >= slot.TimerIntervalSeconds)
+            if (secondsSinceLastUse >= this.ShortenForTestRun(TimeSpan.FromSeconds(slot.TimerIntervalSeconds)).TotalSeconds)
             {
                 slot.LastUseTime = DateTime.UtcNow;
                 return this._player.SkillList?.GetSkill((ushort)slot.SkillId);
@@ -1102,6 +1102,9 @@ public sealed class CombatHandler
 
         return ids;
     }
+
+    /// <summary>A bot of a fast test run waits shorter, as it walks and strikes faster; everybody else waits the normal time.</summary>
+    private TimeSpan ShortenForTestRun(TimeSpan normal) => Bots.TestRuns.BotTestClock.Shorten(normal, Bots.TestRuns.BotTestWorld.GetSpeed(this._player));
 
     private byte GetEffectiveAttackRange()
     {

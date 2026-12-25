@@ -26,7 +26,7 @@ public partial class BotTestLevelsPanel : ComponentBase, IDisposable
     private int _level = 1;
     private int _target = 100;
     private int _count = 2;
-    private int _speed = 20;
+    private int _speed = BotTestSettings.MaximumLevelSpeed;
     private int _minutes = 60;
     private bool _isStarting;
     private bool _wasRunning;
@@ -128,7 +128,7 @@ public partial class BotTestLevelsPanel : ComponentBase, IDisposable
         {
             var settings = new BotTestSettings([.. this._chosenClasses.Order()], this._count, this._level, null, TimeSpan.FromMinutes(Math.Clamp(this._minutes, 1, 120)), BotTestParts.LevelRun) { TargetLevel = this._target };
 
-            if (!await service.TryStartAsync(settings, this._speed).ConfigureAwait(true))
+            if (!await service.TryStartAsync(settings, Math.Clamp(this._speed, 1, BotTestSettings.MaximumLevelSpeed)).ConfigureAwait(true))
             {
                 this._message = L("Another test run goes on, here or in another season.", "Đang có một lượt thử khác, ở đây hoặc ở mùa khác.");
             }

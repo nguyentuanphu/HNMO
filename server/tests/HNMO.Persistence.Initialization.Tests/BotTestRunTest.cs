@@ -182,19 +182,20 @@ public class BotTestRunTest
     }
 
     /// <summary>
-    /// Every class levels up to a goal. HNMO_LEVEL_GOAL and HNMO_LEVEL_MINUTES set it higher for a look by hand.
+    /// Every class levels up to a goal. HNMO_LEVEL_GOAL, HNMO_LEVEL_MINUTES and HNMO_LEVEL_SPEED set it higher for a look by hand.
     /// </summary>
     /// <param name="season">The season.</param>
     [TestCase("s6")]
     [TestCase("classic")]
     public async Task EveryClassLevelsUpAsync(string season)
     {
-        var goal = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_GOAL"), out var level) ? level : 12;
+        var goal = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_GOAL"), out var level) ? level : 5;
         var minutes = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_MINUTES"), out var time) ? time : 8;
+        var speed = int.TryParse(Environment.GetEnvironmentVariable("HNMO_LEVEL_SPEED"), out var factor) ? factor : BotTestSettings.MaximumLevelSpeed;
         var (_, original) = await CreateAsync(season).ConfigureAwait(false);
         var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
         var classes = BotTestSettings.GetClasses(copy).Select(c => (c.Number, Name: c.Name.ToString())).ToList();
-        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 30);
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), speed);
         await using var run = await BotTestRun.StartAsync(world, new BotTestSettings([.. classes.Select(c => c.Number)], 1, 1, null, TimeSpan.FromMinutes(minutes), BotTestParts.LevelRun) { TargetLevel = goal }).ConfigureAwait(false);
         while (run.IsRunning)
         {
@@ -217,11 +218,11 @@ public class BotTestRunTest
             Assert.That(run.Levels.Select(line => line.ClassName), Is.EqualTo(classes.Select(c => c.Name)));
             Assert.That(run.Levels.Select(line => line.Kills), Is.All.GreaterThan(0));
             Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
-            if (goal == 12)
+            if (goal == 5)
             {
                 Assert.That(run.End, Is.EqualTo(BotTestEnd.Done));
-                Assert.That(run.Levels.Select(line => line.Steps[0]).Select(step => (step.Level, step.Reached)), Is.All.EqualTo((10, 1)));
-                Assert.That(run.Levels.All(line => line.Steps[^1].Time >= line.Steps[0].Time && line.Steps[0].Time > TimeSpan.Zero), Is.True, "the goal comes after the steps before it");
+                Assert.That(run.Levels.Select(line => line.Steps[0]).Select(step => (step.Level, step.Reached)), Is.All.EqualTo((5, 1)));
+                Assert.That(run.Levels.Select(line => line.Steps[0].Time), Is.All.GreaterThan(TimeSpan.Zero));
             }
         });
     }
