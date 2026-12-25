@@ -1392,6 +1392,8 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Khi bật, bot tự nhận cánh ở mốc cấp 180, 280 và 400 (giới hạn theo Cấp cường hóa trang bị tối đa).</value>
   </data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bot trả lời người chơi</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bot trả lời tin nhắn riêng và lời mời giao dịch, đấu tay đôi hoặc kết bạn bằng một tin nhắn riêng ngắn.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Tính bot vào chỉ số tải server</value>
   </data>

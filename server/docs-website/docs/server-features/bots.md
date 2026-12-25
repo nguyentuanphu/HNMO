@@ -30,7 +30,8 @@ character, and reloaded on every start — a bot's progress belongs to the
 server's data, not to a process. Every bot animates one character in its own
 persistence context, so the characters of one account can play at the same time.
 Names mix the styles players pick — fantasy names, compound names like
-"DarkBlade" and short handles like "xRavenx" — so the bots don't stand out as
+"DarkBlade", short handles like "xRavenx" and Vietnamese names like
+"Minhtuan" — so the bots don't stand out as
 one family. Names which look nearly the same, like "Hex" and "Hexx" or "Brodan"
 and "Broaedan", are drawn again: they would read like one player's alts.
 
@@ -315,6 +316,10 @@ already flagged as a killer. It can therefore never be provoked into becoming an
 outlaw that players could farm for free. It remembers who hit it, and a killed
 bot walks back to its killer — waiting for a legal opening rather than taking
 one.
+
+A bot answers a private message after a few seconds, in Vietnamese or English, and tells a player
+with a short private message why nothing comes of a letter, a trade, a duel or a friendship. A player gets at
+most five answers from the same bot within ten minutes. The host can switch the answers off.
 
 Over the day, the presence rotation logs bots in and out: fewest in the early
 morning, most in the evening, one at a time and at irregular intervals, so the

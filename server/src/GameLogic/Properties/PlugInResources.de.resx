@@ -1473,6 +1473,8 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Wenn aktiviert, erhalten Bots ab Stufe 180, 280 und 400 automatisch Meilenstein-Flügel (begrenzt durch die max. Ausrüstungsstufe).</value>
   </data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots antworten Spielern</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots antworten auf private Nachrichten und auf Anfragen zu Handel, Duell oder Freundschaft mit einer kurzen privaten Nachricht.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Bots in Auslastungsanzeigen zählen</value>
   </data>

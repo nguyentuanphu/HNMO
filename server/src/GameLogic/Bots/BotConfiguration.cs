@@ -179,6 +179,13 @@ public class BotConfiguration
     public bool IncludeBotsInLoadIndicators { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots answer private messages and requests for a trade, a duel or a
+    /// friendship with a short private message (see <see cref="BotReplies"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AnswerPlayers_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AnswerPlayers_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool AnswerPlayers { get; set; } = true;
+
+    /// <summary>
     /// Returns the effective maximum item upgrade level allowed for bots, clamped to <c>0..15</c>.
     /// </summary>
     /// <returns>The clamped maximum item upgrade level.</returns>

@@ -43,6 +43,11 @@ public class TradeRequestAction
             || (partner is Player partnerBot && Bots.BotFairnessRules.IsBot(partnerBot)))
         {
             player.Logger.LogWarning("This or the requested player is template/bot player, cannot trade.");
+            if (player is Player requestingPlayer)
+            {
+                _ = Bots.BotReplies.DeclineAsync(requestingPlayer, partner as Player, Bots.BotReplies.Topic.Trade);
+            }
+
             return false;
         }
 

@@ -1411,6 +1411,8 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>启用后，机器人在180/280/400级自动获得里程碑翅膀（受最高装备等级限制）。</value>
   </data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>负载指示计入机器人</value>
   </data>

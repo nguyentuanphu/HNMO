@@ -134,6 +134,39 @@ internal sealed class BotNameGenerator
         "Tofu", "Waffle",
     };
 
+    /// <summary>
+    /// The first parts of Vietnamese names, written without accents as the character name rules demand.
+    /// </summary>
+    private static readonly string[] VietnameseMiddles =
+    {
+        "Anh", "Minh", "Hoang", "Quoc", "Thanh", "Duc", "Ngoc", "Thu", "Bao", "Gia",
+        "Huu", "Kim", "Xuan", "Tuan", "Quang", "Trung", "Hong", "Phuong", "Khanh", "Hai",
+        "Nhat", "Viet", "Cong", "Dinh", "Thien", "Manh", "Tien", "Hoai", "Diem", "Tuyet",
+    };
+
+    /// <summary>
+    /// The given names of Vietnamese names.
+    /// </summary>
+    private static readonly string[] VietnameseNames =
+    {
+        "Long", "Nam", "Hung", "Khoa", "Phuc", "Dung", "Linh", "Trang", "Huong", "Lan",
+        "Mai", "Vy", "Nhi", "Thao", "Tu", "Kien", "Son", "Tam", "Quan", "Dat",
+        "Nga", "Binh", "Cuong", "Duy", "Giang", "Hieu", "Huy", "Khang", "Loc", "Ly",
+        "My", "Nghia", "Nhung", "Phong", "Sang", "Tai", "Thang", "Thinh", "Toan", "Tri",
+        "Uyen", "Van", "Vinh", "Yen", "Hanh", "Hoa", "Loan", "Tung", "Vu", "Dao",
+    };
+
+    /// <summary>
+    /// Nicknames which Vietnamese players like.
+    /// </summary>
+    private static readonly string[] VietnameseHandles =
+    {
+        "KiemKhach", "SatThu", "LangTu", "HacLong", "BachHo", "ThienSu", "ChienThan", "HiepSi", "PhapSu", "CungThu",
+        "CuTeo", "BeHeo", "BeNa", "BeBong", "TraDa", "CaPhe", "BanhMi", "PhoBo", "MeoCon", "GauCon",
+        "SoiHoang", "RongDen", "HoaTuyet", "MuaThu", "GioLanh", "DemTrang", "SaoBang", "BienXanh", "VoDanh", "CoDon",
+        "AnhHai", "ChuTu", "OngTrum", "TieuYeu", "TieuLong", "HacDe", "BaTuoc", "NuVuong", "ThoSan", "XeOm",
+    };
+
     private readonly IRandomizer _randomizer;
 
     /// <summary>
@@ -198,6 +231,11 @@ internal sealed class BotNameGenerator
         /// A short handle or first name, optionally decorated, e.g. "Raven", "xKirax" or "TheHugo".
         /// </summary>
         Handle,
+
+        /// <summary>
+        /// A Vietnamese name or nickname, e.g. "Minhtuan" or "SatThu".
+        /// </summary>
+        Vietnamese,
     }
 
     /// <summary>
@@ -295,12 +333,13 @@ internal sealed class BotNameGenerator
         {
             NameStyle.Compound => this.BuildCompoundName(),
             NameStyle.Handle => this.BuildHandleName(),
+            NameStyle.Vietnamese => this.BuildVietnameseName(),
             _ => this.BuildFantasyName(),
         };
     }
 
     /// <summary>
-    /// Picks the style of the next name: 40 % fantasy, 30 % compound, 30 % handle.
+    /// Picks the style of the next name: 25 % fantasy, 20 % compound, 20 % handle, 35 % Vietnamese.
     /// </summary>
     /// <returns>The picked style.</returns>
     internal NameStyle PickStyle()
@@ -308,9 +347,10 @@ internal sealed class BotNameGenerator
         var roll = this._randomizer.NextInt(0, 100);
         return roll switch
         {
-            < 40 => NameStyle.Fantasy,
-            < 70 => NameStyle.Compound,
-            _ => NameStyle.Handle,
+            < 25 => NameStyle.Fantasy,
+            < 45 => NameStyle.Compound,
+            < 65 => NameStyle.Handle,
+            _ => NameStyle.Vietnamese,
         };
     }
 
@@ -440,6 +480,19 @@ internal sealed class BotNameGenerator
         // Only suffixes which keep the name within the limit, so no word gets cut in half.
         var fitting = CompoundSuffixes.Where(s => prefix.Length + s.Length <= MaxNameLength && s != prefix).ToArray();
         return prefix + this.Pick(fitting);
+    }
+
+    private string BuildVietnameseName()
+    {
+        if (this._randomizer.NextInt(0, 100) < 30)
+        {
+            return this.Pick(VietnameseHandles);
+        }
+
+        // One capital letter: the similarity rule for words would allow each part of a name just once.
+        var middle = this.Pick(VietnameseMiddles);
+        var fitting = VietnameseNames.Where(n => n != middle && middle.Length + n.Length <= MaxNameLength).ToArray();
+        return Capitalize(middle + this.Pick(fitting));
     }
 
     private string BuildHandleName()
