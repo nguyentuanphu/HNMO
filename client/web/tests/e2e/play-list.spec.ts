@@ -251,6 +251,9 @@ for (const realm of selectedRealms()) {
         await b.click('.confirm-dialog .confirm-ok', { timeout: 30_000 });
         await expect.poll(() => a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(true);
         await a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.cancel());
+        // The server's answer closes the trade window and the bag with it; a bag opened before that would go, too.
+        await expect.poll(() => a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
+        await expect(a.locator('.rml-my_inventory #panel')).toBeHidden({ timeout: 10_000 });
 
         // 16. Personal store: open inventory (I) first (CMyInventory::UpdateKeyEvent requires bag open), then press S
         const levelA = await a.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
