@@ -40,7 +40,7 @@ test('every quest of the server has its script and texts', () => {
   const { quests, texts: all, without } = load();
   assert.ok(quests.length > 400, `${quests.length} quests`);
   assert.deepEqual(without, []);
-  assert.equal(all.size, 617);
+  assert.equal(all.size, 704);
 });
 
 const file = JSON.parse(readFileSync(new URL('../../src/bin/Data/Local/QuestWords_vi.json', import.meta.url), 'utf8'));

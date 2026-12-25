@@ -1,4 +1,4 @@
-// The texts of the quests which the server gives out, each with its place, and a check of a translation of them.
+// The texts of the quests which the server gives out and of the NPCs who offer them, each with its place, and a check of a translation of them.
 //   node tools/lang/quest-texts.mjs                    how many there are
 //   node tools/lang/quest-texts.mjs list               one line each: places, role, text (tabs between)
 //   node tools/lang/quest-texts.mjs check <file.json>  { "English": "translation", … }: what is missing or damaged
@@ -13,6 +13,9 @@ const QUEST_FILES = ['VersionSeasonSix/Quests.cs', 'Updates/EpisodeQuestsUpdateP
 const DATA_FOLDERS = ['client/src/bin/Data', 'client/src/bin/Data_S9'];
 const BUX = [0xfc, 0xcf, 0xab];
 const PROGRESS_RECORD = 41;
+const DIALOGUE_RECORD = 88;
+/** The list of an NPC's quests: "Select a quest.", "There is no available quest." and the way back. */
+const LIST_WORDS = [1501, 1502, 1007];
 
 const bux = (bytes) => bytes.map((value, i) => value ^ BUX[i % 3]);
 
@@ -83,6 +86,21 @@ export function readProgress(file) {
   return steps;
 }
 
+/** Adds what the NPCs say before a quest is chosen (NPCDialogue.bmd: words, then ten pairs of answer and result). */
+export function collectDialogues(file, words, texts = new Map()) {
+  const add = (place, id) => {
+    const text = words.get(id);
+    if (text?.trim()) texts.set(text, (texts.get(text) ?? new Set()).add(place));
+  };
+  for (let at = 0; at + DIALOGUE_RECORD <= file.length; at += DIALOGUE_RECORD) {
+    const view = new DataView(bux(file.slice(at, at + DIALOGUE_RECORD)).buffer), place = `${view.getUint16(2, true)}:${view.getUint16(0, true)}`;
+    add(`${place} npc`, view.getInt32(4, true));
+    for (let i = 0; i < 10; i++) add(`${place} answer ${i + 1}`, view.getInt32(8 + i * 8, true));
+  }
+  LIST_WORDS.forEach((id) => add(`list ${id}`, id));
+  return texts;
+}
+
 /** Adds each text of the quests to `texts` (text -> places) and gives the steps which have no script. */
 export function collect(quests, steps, words, texts = new Map()) {
   const without = [];
@@ -144,7 +162,10 @@ export function load(repository = REPOSITORY) {
     if (!existsSync(words)) continue;
     const own = path.join(local, 'QuestProgress.bmd');
     const progress = existsSync(own) ? own : path.join(repository, DATA_FOLDERS[0], 'Local/QuestProgress.bmd');
-    without.push(...collect(quests, readProgress(new Uint8Array(readFileSync(progress))), readWords(new Uint8Array(readFileSync(words))), texts));
+    const script = readWords(new Uint8Array(readFileSync(words)));
+    without.push(...collect(quests, readProgress(new Uint8Array(readFileSync(progress))), script, texts));
+    const dialogue = path.join(local, 'NPCDialogue.bmd');
+    collectDialogues(new Uint8Array(readFileSync(existsSync(dialogue) ? dialogue : path.join(repository, DATA_FOLDERS[0], 'Local/NPCDialogue.bmd'))), script, texts);
   }
   return { quests, texts, without, kills, monsterNames };
 }

@@ -197,7 +197,7 @@ class NpcDialogueWindow {
   /** SetCurNPCWords */
   private setNpcWords(questListCount = 0): void {
     const text = this.questListMode ? this.log.words(questListCount > 0 ? 1501 : 1502) : this.log.npcDialogueWords(this.dialogueState);
-    const lines = divideStringByPixel(text, ND_WRAP, 35);
+    const lines = divideStringByPixel(localText(text ?? ''), ND_WRAP, 35);
     this.npcLines = lines;
     if (lines.length < 1) return;
     this.maxNpcPage = Math.floor((lines.length - 1) / ND_NPC_LINES_PER_PAGE);
