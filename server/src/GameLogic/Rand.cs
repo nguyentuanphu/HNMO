@@ -14,7 +14,23 @@ public static class Rand
     [ThreadStatic]
     private static Random? _randomInstance;
 
-    private static Random RandomInstance => _randomInstance ??= new Random();
+    [ThreadStatic]
+    private static Random? _overrideRandomInstance;
+
+    private static Random RandomInstance => _overrideRandomInstance ?? (_randomInstance ??= new Random());
+
+    /// <summary>
+    /// Temporarily overrides the thread-local <see cref="Random"/> instance for deterministic unit tests.
+    /// </summary>
+    /// <param name="random">The deterministic random source to use on the current thread.</param>
+    /// <returns>A scope that restores the previous override when disposed.</returns>
+    internal static IDisposable UseRandomForTests(Random random)
+    {
+        ArgumentNullException.ThrowIfNull(random);
+        var previous = _overrideRandomInstance;
+        _overrideRandomInstance = random;
+        return new RandomOverrideScope(previous);
+    }
 
     /// <summary>
     /// Gets the default Randomizer which is implementing the interface <see cref="IRandomizer"/>.
@@ -42,18 +58,18 @@ public static class Rand
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool(int percent)
     {
-        if (percent == 0)
+        if (percent <= 0)
         {
             return false;
         }
 
-        if (percent == 100)
+        if (percent >= 100)
         {
             return true;
         }
 
         int a = RandomInstance.Next(0, 100);
-        return a <= percent;
+        return a < percent;
     }
 
     /// <summary>
@@ -80,8 +96,18 @@ public static class Rand
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool(int chance, int basis)
     {
+        if (basis <= 0 || chance <= 0)
+        {
+            return false;
+        }
+
+        if (chance >= basis)
+        {
+            return true;
+        }
+
         int a = RandomInstance.Next(0, basis);
-        return a <= chance;
+        return a < chance;
     }
 
     /// <summary>
@@ -166,6 +192,14 @@ public static class Rand
         double IRandomizer.NextDouble()
         {
             return Rand.NextDouble();
+        }
+    }
+
+    private sealed class RandomOverrideScope(Random? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            _overrideRandomInstance = previous;
         }
     }
 }

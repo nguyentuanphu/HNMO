@@ -182,6 +182,49 @@ public sealed class PrimarySeasonAddressTests
         Assert.That(Server(), Is.EqualTo("s6"));
     }
 
+    /// <summary>
+    /// The shared program keeps its own fixed ports whatever season the launcher has written down; only the season which
+    /// is shown first (its game port on the website) follows the file.
+    /// </summary>
+    /// <param name="second">The season which runs beside Season 6.3.</param>
+    /// <param name="offset">Its port offset.</param>
+    [TestCase("s9", 100)]
+    [TestCase("classic", 300)]
+    public void TheSharedProgramKeepsItsPortsWithTheLaunchersFile(string second, int offset)
+    {
+        var options = this.CreateOptions(second, $"s6,{second}", true);
+        var save = Path.Combine(this._folder, "save");
+        var stored = HostSettingsStore.TryLoad(options.SettingsFilePath!)!;
+        stored.StandaloneSharedHostMode = true;
+        HostSettingsStore.Save(options.SettingsFilePath!, stored);
+        HostSettings Server()
+        {
+            var settings = HostSettingsStore.TryLoad(options.SettingsFilePath!)!;
+            settings.HubLinkCheck = () => true;
+            settings.LaunchedPrimaryCheck = () => PrimarySeasonFile.Read(save)?.Season;
+            return settings;
+        }
+
+        foreach (var written in new[] { null, second, "s6" })
+        {
+            PrimarySeasonFile.Delete(save);
+            if (written is not null)
+            {
+                PrimarySeasonFile.Write(save, written, AdminPort);
+            }
+
+            var settings = Server();
+            Assert.Multiple(() =>
+            {
+                Assert.That(settings.GetPrimarySeason(), Is.EqualTo(written ?? "s6"), "season");
+                Assert.That(HnmoSeasonInstance.PortOffsetFor(settings.GetPrimarySeason()), Is.EqualTo(written == second ? offset : 0));
+                Assert.That(settings.GetPrimaryAdminPort(), Is.EqualTo(AdminPort));
+                Assert.That(settings.GetPrimaryConnectServerPort(), Is.EqualTo(GamePort));
+                Assert.That(settings.GetAdminPanelHostSeason(), Is.EqualTo("shared"));
+            });
+        }
+    }
+
     private LauncherOptions CreateOptions(string old, string on, bool hasSeasonNineData)
     {
         var seasons = on.Split(',');

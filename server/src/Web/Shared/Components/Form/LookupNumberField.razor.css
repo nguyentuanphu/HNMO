@@ -1,0 +1,16 @@
+.lookup-number { min-width: 0; }
+.lookup-number__value { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 58px; padding: .3rem .7rem .3rem .4rem; text-align: left; color: var(--omu-text, inherit); background: var(--omu-surface-2, transparent); border: 1px solid var(--omu-border, #c5cedf); border-radius: 8px; }
+.lookup-number__value:hover:not(:disabled), .lookup-number__value:focus-visible { border-color: var(--omu-link, #3b6fd4); }
+.lookup-number__name { flex: 1 1 auto; min-width: 0; padding-left: .3rem; overflow-wrap: anywhere; line-height: 1.25; }
+.lookup-number__change { flex: 0 0 auto; font-size: .85rem; color: var(--omu-link, #3b6fd4); }
+.lookup-number__backdrop { position: fixed; inset: 0; z-index: 1060; background: rgba(0, 0, 0, .5); }
+.lookup-number__dialog { position: fixed; z-index: 1061; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; width: min(880px, calc(100vw - 1.5rem)); height: min(720px, calc(100dvh - 1.5rem)); padding: 1rem; color: var(--omu-text, inherit); background: var(--omu-surface, var(--bs-body-bg, #fff)); border: 1px solid var(--omu-border, #c5cedf); border-radius: 12px; box-shadow: 0 1rem 3rem rgba(0, 0, 0, .35); }
+.lookup-number__search { flex: 1 1 14rem; }
+.lookup-number__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.lookup-number__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: .5rem; }
+.lookup-number__choice { display: flex; align-items: center; gap: .7rem; min-width: 0; min-height: 84px; padding: .35rem .5rem; text-align: left; color: inherit; background: transparent; border: 1px solid var(--omu-border, #c5cedf); border-radius: 8px; }
+.lookup-number__choice:hover, .lookup-number__choice:focus-visible { background: var(--omu-surface-hover, #f0f3f7); border-color: var(--omu-link, #3b6fd4); }
+.lookup-number__choice--current { border-color: var(--omu-link, #3b6fd4); box-shadow: inset 0 0 0 1px var(--omu-link, #3b6fd4); }
+.lookup-number__choice span { min-width: 0; }
+.lookup-number__choice strong, .lookup-number__choice small { display: block; overflow-wrap: anywhere; }
+.lookup-number__choice small { opacity: .75; }

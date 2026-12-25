@@ -1,3 +1,4 @@
+import { coinName } from "./coinNames.js";
 import { serverNumber } from "./websiteServerName.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
@@ -6,6 +7,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
@@ -42,6 +44,7 @@ const copy = {
     newOffline: "The new-player guide is unavailable: the server didn't answer.",
     newOff: "The new-player guide and starter kit are switched off on this server.",
     newLevel: "Characters up to level %d count as new too.",
+    newGiftsPerAccount: "Each account gets the gifts of the guide once.",
     bossesNav: "World bosses",
     bossesTitle: "World bosses",
     bossesHint: "Strong bosses appear on a schedule (Sydney time; your own time in brackets). Everyone who deals damage shares the rewards by rank: the top 3, the top 10, everyone with enough damage, and the last hit. No damage, no reward. Kills give boss-hunt points for the weekly ranking.",
@@ -514,6 +517,7 @@ const copy = {
     newOffline: "Không xem được hướng dẫn tân thủ: máy chủ không trả lời.",
     newOff: "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.",
     newLevel: "Nhân vật tới cấp %d cũng được tính là mới.",
+    newGiftsPerAccount: "Mỗi tài khoản nhận quà của hướng dẫn một lần.",
     bossesNav: "Boss thế giới",
     bossesTitle: "Boss thế giới",
     bossesHint: "Các boss mạnh xuất hiện theo lịch (giờ Sydney; giờ của bạn trong ngoặc). Mọi người gây sát thương đều được chia thưởng theo hạng: top 3, top 10, người đủ sát thương và đòn cuối. Không gây sát thương thì không có thưởng. Hạ boss được điểm săn boss cho bảng xếp hạng tuần.",
@@ -1234,7 +1238,7 @@ function render(): void {
   for (const lang of ["en", "vi"])
     element(lang).setAttribute("aria-pressed", String(language === lang));
   element("connection").textContent = t(snapshot ? "online" : "offline");
-  element("notice").textContent = snapshot ? "" : t("unavailable");
+  element("notice").textContent = movingData !== null ? movingDataText(movingData, language === "vi") : snapshot ? "" : t("unavailable");
   const worldsContainer = clear("worlds-group");
   const select = element("server") as HTMLSelectElement;
   select.replaceChildren();
@@ -1374,6 +1378,17 @@ async function refreshItemHistoryLink(): Promise<void> {
   }
 }
 
+/** The percent of the host's data move while every game is closed for it, or null (see net/realmDiscovery.ts). */
+let movingData: number | null = null;
+async function readMovingData(): Promise<number | null> {
+  try {
+    const response = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return response.ok ? parseMovingData(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
@@ -1434,6 +1449,7 @@ async function refresh(): Promise<void> {
   } catch {
     snapshot = null;
   } // Clear old numbers rather than present them as live.
+  movingData = await readMovingData();
   render();
   if (selected !== previousSelected && details) renderDetails();
   await itemHistoryStatus;
@@ -1631,15 +1647,12 @@ interface PublicMission { id: string; period: "daily" | "weekly"; kind: string; 
 interface PublicMissions { missions: PublicMission[]; nextDaily?: number; streak?: { bonusDay: number; bonus: PublicReward }; earnedDailyCap?: number }
 let missions: PublicMissions | null = null;
 
-function coinLabel(type: string): string {
-  return type === "GoblinPoints" ? "Goblin Points" : type === "WCoinP" ? "W Coin (P)" : "W Coin (C)";
-}
 
 function rewardLine(reward: PublicReward): string {
   const parts: string[] = [];
   const format = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   if (reward.zen > 0) parts.push(`${format(reward.zen)} Zen`);
-  if (reward.coins > 0) parts.push(`${format(reward.coins)} ${coinLabel(reward.coinType)}`);
+  if (reward.coins > 0) parts.push(`${format(reward.coins)} ${coinName(reward.coinType)}`);
   for (const item of reward.items) parts.push(`${item.name ? localized(item.name) : `${item.group}/${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} x${item.count}`);
   return parts.join(" · ");
 }
@@ -1693,7 +1706,7 @@ setInterval(() => {
 interface PublicKitItem { group: number; number: number; level: number; count: number; durability: number; skill: boolean; luck: boolean; optionLevel: number; excellent: number; classNumber: number; className?: string | null; name?: string | null }
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
-  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
+  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; giftsPerAccount?: boolean; steps?: PublicStep[] | null; final?: PublicReward | null;
   kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
@@ -1756,6 +1769,7 @@ function renderOnboarding(): void {
   const extra: string[] = [];
   const final = onboarding.final ? rewardLine(onboarding.final) : "";
   if (steps.length && final) extra.push(`${t("newFinal")}: ${final}.`);
+  if (steps.length && onboarding.giftsPerAccount) extra.push(t("newGiftsPerAccount"));
   if (onboarding.newCharacterMaxLevel) extra.push(t("newLevel").replace("%d", String(onboarding.newCharacterMaxLevel)));
   element("newplayers-extra").textContent = extra.join(" ");
 }
@@ -1833,7 +1847,7 @@ function rankList(lines: RankLine[], withCoins: boolean): HTMLElement {
   if (!lines.length) return node("p", t("bossesNoEntries"), "muted");
   const format = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   for (const line of lines) {
-    const coins = withCoins && line.coins ? ` · ${format(line.coins)} ${coinLabel(line.coinType ?? "GoblinPoints")}` : "";
+    const coins = withCoins && line.coins ? ` · ${format(line.coins)} ${coinName(line.coinType ?? "GoblinPoints")}` : "";
     list.append(node("li", `${line.name} — ${format(line.points)} ${t("bossesPoints").toLowerCase()}${coins}`));
   }
   return list;
@@ -1896,7 +1910,7 @@ function renderBosses(): void {
       column.append(node("h4", t(label)));
       column.append(rankList(rankings?.[key] ?? [], withCoins));
       if (!withCoins && prize?.enabled && prize.ranks.length) {
-        column.append(node("p", `${t("bossesPrizes")}: ${prize.ranks.map((r) => `${r.rank}. ${format(r.coins)}`).join(", ")} ${coinLabel(prize.coinType)}`, "muted"));
+        column.append(node("p", `${t("bossesPrizes")}: ${prize.ranks.map((r) => `${r.rank}. ${format(r.coins)}`).join(", ")} ${coinName(prize.coinType)}`, "muted"));
       }
       box.append(column);
     }
@@ -1984,7 +1998,7 @@ function renderGuilds(): void {
   const last = on ? data?.lastWeek : null;
   element("guilds-last-week-of").textContent = last ? `${t("guildsWeekOf")} ${last.week}` : "";
   table("guilds-last-week", [["#", false], [t("guildsGuild"), false], [t("guildsPoints"), true], [t("guildsCoins"), true]],
-    (last?.lines ?? []).map((l) => [l.rank, l.name, format(l.xp), l.coins > 0 ? `${format(l.coins)} ${coinLabel(l.coinType)}` : "—"]), on ? t("noRanking") : "");
+    (last?.lines ?? []).map((l) => [l.rank, l.name, format(l.xp), l.coins > 0 ? `${format(l.coins)} ${coinName(l.coinType)}` : "—"]), on ? t("noRanking") : "");
   table("guilds-all", [["#", false], [t("guildsGuild"), false], [t("guildsLevel"), true], [t("guildsMembers"), true], [t("guildsXp"), true]],
     on ? (data?.guilds ?? []).map((g, index) => [index + 1, g.name, g.level, members(g.members), format(g.xp)]) : [], on ? t("guildsNone") : "");
   const sieges = clear("guilds-sieges");
@@ -2041,8 +2055,8 @@ function renderCommunity(): void {
   element("social-notice").textContent = !data ? t("communityOffline") : !data.enabled ? t("communityOff") : "";
   const on = !!data?.enabled;
   const coins = clear("social-coins");
-  if (on && data?.discord?.on) coins.append(node("li", t("communityDiscordHow").replace("%s", `${format(data.discord.coins)} ${coinLabel(data.discord.coinType)}`)));
-  if (on && data?.zalo?.on) coins.append(node("li", t("communityZaloHow").replace("%s", `${format(data.zalo.coins)} ${coinLabel(data.zalo.coinType)}`)));
+  if (on && data?.discord?.on) coins.append(node("li", t("communityDiscordHow").replace("%s", `${format(data.discord.coins)} ${coinName(data.discord.coinType)}`)));
+  if (on && data?.zalo?.on) coins.append(node("li", t("communityZaloHow").replace("%s", `${format(data.zalo.coins)} ${coinName(data.zalo.coinType)}`)));
   if (on && (data?.events ?? []).some((e) => e.hasCode)) coins.append(node("li", t("communityCodeHow")));
   const events = clear("social-events");
   for (const event of on ? data?.events ?? [] : []) {
@@ -2297,7 +2311,7 @@ function resetCost(zen: number, coins: number, coinType: string, timesReset = fa
   const n = (value: number) => value.toLocaleString(language === "vi" ? "vi-VN" : "en-AU");
   const parts: string[] = [];
   if (zen > 0) parts.push(`${n(zen)} zen${timesReset ? " × n" : ""}`);
-  if (coins > 0) parts.push(`${n(coins)} ${coinType === "WCoinC" ? "W Coin (C)" : coinType === "WCoinP" ? "W Coin (P)" : "Goblin Points"}`);
+  if (coins > 0) parts.push(`${n(coins)} ${coinName(coinType)}`);
   return parts.length ? parts.join(" + ") : t("resetsFree");
 }
 
@@ -2399,7 +2413,7 @@ function renderPublicMilestones(): void {
     const h3 = document.createElement("h3");
     h3.textContent = `${step.thresholdVnd.toLocaleString(vi ? "vi-VN" : "en-AU")} VND — ${vi && step.titleVi ? step.titleVi : step.titleEn}`;
     const rewards: string[] = [];
-    if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${step.coinType}`);
+    if (step.coins > 0) rewards.push(`${step.coins.toLocaleString(vi ? "vi-VN" : "en-AU")} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewards.push(`${step.zen.toLocaleString(vi ? "vi-VN" : "en-AU")} Zen`);
     for (const item of step.items) {
       rewards.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ""} ×${item.quantity}`);
@@ -2599,7 +2613,7 @@ function renderLuckyNumber(): void {
   }
 
   notice.textContent = "";
-  const exactPrize = `${luckyData.prizes.exact.coins} ${luckyData.prizes.exact.coinType}` +
+  const exactPrize = `${luckyData.prizes.exact.coins} ${coinName(luckyData.prizes.exact.coinType)}` +
     (luckyData.prizes.exact.jewelCount > 0 ? ` + ${luckyData.prizes.exact.jewelCount}x ${luckyData.prizes.exact.jewelName}` : "");
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
   summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact · ${exactPrize}`;
@@ -2751,8 +2765,8 @@ function renderMarket(): void {
   const rules = data?.enabled ? data.rules : undefined;
   element("market-fees").textContent = rules && typeof rules.accessFee === "number"
     ? t("marketFees")
-      .replace("{buy}", `${(rules.buyerAccessFee ?? 0).toLocaleString()} ${rules.accessCoin ?? "WCoinC"}`)
-      .replace("{sell}", `${rules.accessFee.toLocaleString()} ${rules.accessCoin ?? "WCoinC"}`)
+      .replace("{buy}", `${(rules.buyerAccessFee ?? 0).toLocaleString()} ${coinName(rules.accessCoin ?? "WCoinC")}`)
+      .replace("{sell}", `${rules.accessFee.toLocaleString()} ${coinName(rules.accessCoin ?? "WCoinC")}`)
       .replace("{tax}", String(rules.feePercent ?? 0))
     : "";
   const fmt = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-AU", { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: getHostTimeZone() });
@@ -2761,7 +2775,7 @@ function renderMarket(): void {
     return [
       l.item.Level > 0 ? `${nm} +${l.item.Level}` : nm,
       l.sellerName,
-      `${l.price.toLocaleString()} ${l.currency}`,
+      `${l.price.toLocaleString()} ${coinName(l.currency)}`,
       fmt.format(l.expiresAt),
     ];
   });

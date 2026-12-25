@@ -419,6 +419,17 @@ public sealed class ArenaGuildWar
 
             if (running is not null)
             {
+                List<(Player Player, int Side)> fighting;
+                lock (this._gate)
+                {
+                    fighting = running.Sides.Select(e => (e.Key, e.Value)).ToList();
+                }
+
+                foreach (var (player, side) in fighting)
+                {
+                    await ArenaRules.BringBackAsync(player, this._configuration.TeamMapNumber, this.GateOf(gameContext, side)).ConfigureAwait(false);
+                }
+
                 await this.KeepFlagsAsync(running, now).ConfigureAwait(false);
             }
 

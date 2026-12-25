@@ -21,6 +21,7 @@
 }
 else if (this._configuration is { } cfg)
 {
+    <SharedSettings Route="event-alerts">
     <div class="card mb-3">
         <div class="card-header fw-semibold">@L("Web Push (VAPID) & Discord Settings", "Cài Đặt Web Push (VAPID) & Discord")</div>
         <div class="card-body">
@@ -92,21 +93,21 @@ else if (this._configuration is { } cfg)
                 </div>
             </div>
 
-            <div class="mt-3 d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-primary btn-sm"
-                        disabled="@this._isSaving"
-                        title="@L("Save Event Alerts settings.", "Lưu cài đặt Thông Báo Sự Kiện.")"
-                        @onclick="this.SaveAsync">
-                    @L("Save Settings", "Lưu Cài Đặt")
-                </button>
-                <button type="button" class="btn btn-outline-success btn-sm"
-                        disabled="@this._isSendingTest"
-                        title="@L("Send a sample test notification to active Web Push subscribers and Discord webhook.", "Gửi thông báo thử tới trình duyệt đã đăng ký và kênh Discord.")"
-                        @onclick="this.SendTestAlertAsync">
-                    @L("Send Test Alert", "Gửi Thông Báo Thử")
-                </button>
+            <div class="mt-3">
+                <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.EventAlerts.EventAlertsPlugIn)]" Id="event-alerts-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
             </div>
         </div>
+    </div>
+
+    </SharedSettings>
+    <SeasonData Id="event-alerts-in-seasons" Route="event-alerts" Text="@L("The browsers of the players and the sent alerts are kept by each season. Open a season to see them or to send a test alert:", "Trình duyệt của người chơi và các thông báo đã gửi do từng mùa giữ. Hãy mở một mùa để xem hoặc gửi thông báo thử:")">
+    <div class="mb-3">
+        <button type="button" class="btn btn-outline-success btn-sm"
+                disabled="@this._isSendingTest"
+                title="@L("Send a sample test notification to active Web Push subscribers and Discord webhook.", "Gửi thông báo thử tới trình duyệt đã đăng ký và kênh Discord.")"
+                @onclick="this.SendTestAlertAsync">
+            @L("Send Test Alert", "Gửi Thông Báo Thử")
+        </button>
     </div>
 
     <div class="card">
@@ -145,4 +146,5 @@ else if (this._configuration is { } cfg)
             </div>
         }
     </div>
+    </SeasonData>
 }

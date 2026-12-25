@@ -495,6 +495,50 @@ public sealed class C5LoginLimitsAndTestToolsTests
         }
     }
 
+    /// <summary>With the accounts in a shared database, test accounts are made and deleted there too, and other accounts stay.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TestAccountsAreInTheSharedAccountListTooAsync()
+    {
+        var registryFile = Path.Combine(Path.GetTempPath(), $"hnmo-c5-shared-{Guid.NewGuid():N}.json");
+        TestAccountRegistry.RegistryPathForTests = () => registryFile;
+        try
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
+            var season = new InMemoryPersistenceContextProvider();
+            var accounts = new InMemoryPersistenceContextProvider();
+            using (var seed = accounts.CreateNewPlayerContext(gameConfig))
+            {
+                seed.CreateNew<Account>().LoginName = "qatest1";
+                await seed.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var service = new TestToolsService(season, gameConfig, registryFile, sharedPersistence: new SharedAccounts(accounts));
+            var created = await service.CreateTestAccountsAsync("qatest", 3, TestAccountPreset.Lv1Empty).ConfigureAwait(false);
+            created = [.. created, .. await service.CreateGmAccountsAsync("qagm", 1, TestGmRights.GameMaster).ConfigureAwait(false)];
+
+            using (var context = accounts.CreateNewPlayerContext(gameConfig))
+            {
+                var all = (await context.GetAsync<Account>().ConfigureAwait(false)).ToList();
+                Assert.That(all.Select(a => a.LoginName), Is.EquivalentTo(created.Select(a => a.LoginName).Append("qatest1")), "a login of another season is never taken");
+                foreach (var account in created)
+                {
+                    Assert.That(BCrypt.Net.BCrypt.Verify(account.Password, all.Single(a => a.LoginName == account.LoginName).PasswordHash), Is.True);
+                }
+            }
+
+            Assert.That(await service.DeleteAllTestDataAsync().ConfigureAwait(false), Is.EqualTo(4));
+            using var verify = accounts.CreateNewPlayerContext(gameConfig);
+            Assert.That((await verify.GetAsync<Account>().ConfigureAwait(false)).Select(a => a.LoginName), Is.EqualTo(new[] { "qatest1" }));
+        }
+        finally
+        {
+            TestAccountRegistry.Clear(registryFile);
+            TestAccountRegistry.RegistryPathForTests = null;
+        }
+    }
+
     [Test]
     public void TestToolsRefusesWhenTestModeIsOff()
     {
@@ -513,5 +557,10 @@ public sealed class C5LoginLimitsAndTestToolsTests
         context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
         var page = context.Render<TestTools>();
         Assert.That(page.FindAll("#test-tools-disabled"), Has.Count.EqualTo(1));
+    }
+
+    private sealed class SharedAccounts(InMemoryPersistenceContextProvider inner) : HNMO.Persistence.ISharedPersistenceContextProvider
+    {
+        public HNMO.Persistence.IPlayerContext CreateNewPlayerContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
     }
 }

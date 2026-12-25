@@ -79,6 +79,27 @@ public class LetterPostageTest
         VerifyResult(player, LetterSendSuccess.NotEnoughMoney);
     }
 
+    /// <summary>No letter is sent while the money has a backup (an open trade or crafting dialog); it works when it's closed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoLetterIsSentWhileTheMoneyHasABackupAsync()
+    {
+        var playerContext = CreateLetterContext();
+        var player = await CreatePlayerAsync(playerContext).ConfigureAwait(false);
+        player.Money = 5_000;
+        playerContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+        await new LetterSendAction().SendLetterAsync(player, "Receiver", "Hello", "Hi", 0, 0, 7).ConfigureAwait(false);
+        playerContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(player.Money, Is.EqualTo(5_000));
+        VerifyResult(player, LetterSendSuccess.TryAgain);
+
+        player.BackupInventory = null;
+        await new LetterSendAction().SendLetterAsync(player, "Receiver", "Hello", "Hi", 0, 0, 8).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(5_000 - Postage));
+    }
+
     private static void VerifyResult(Player player, LetterSendSuccess expected)
     {
         var view = Mock.Get(player.ViewPlugIns.GetPlugIn<ILetterSendResultPlugIn>()!);

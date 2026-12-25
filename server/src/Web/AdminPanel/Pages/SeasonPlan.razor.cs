@@ -7,9 +7,11 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
+using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -20,9 +22,10 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class SeasonPlan : ComponentBase
 {
-    private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
+    private const string DateFormat = "yyyy-MM-ddTHH:mm";
     private SeasonPlanConfiguration? _configuration;
-    private readonly List<StageRow> _rows = [];
+    private IReadOnlyList<WorldBossDefinition> _bosses = [];
+    private SeasonStageDefinition? _new;
     private Dictionary<string, DateTime> _unlocked = new(StringComparer.OrdinalIgnoreCase);
     private bool _isActive;
     private bool _isLoading = true;
@@ -46,20 +49,109 @@ public partial class SeasonPlan : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static string SydneyTime(DateTime utc) =>
-        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
-            .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    private static string GateName(SeasonFeatureGate gate) => gate switch
+    {
+        SeasonFeatureGate.ItemPlus10To15 => L("Items from +10 to +15", "Ép đồ từ +10 đến +15"),
+        SeasonFeatureGate.MasterLevels => L("Master levels", "Cấp Master"),
+        SeasonFeatureGate.Harmony => L("Jewel of Harmony", "Đá Tạo Hóa (Harmony)"),
+        SeasonFeatureGate.Wing2 => L("Second wings", "Cánh cấp 2"),
+        SeasonFeatureGate.Fenrir => L("Fenrir", "Sói Tinh (Fenrir)"),
+        SeasonFeatureGate.Items380 => L("Options for level 380 items", "Dòng tím cho đồ 380"),
+        SeasonFeatureGate.Wing3 => L("Third wings", "Cánh cấp 3"),
+        _ => gate.ToString(),
+    };
 
-    private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
+    private static void ChangeGate(SeasonStageDefinition stage, SeasonFeatureGate gate, bool isAdded)
+    {
+        stage.Unlocks.Remove(gate);
+        if (isAdded)
+        {
+            stage.Unlocks.Add(gate);
+        }
+    }
+
+    private TimeZoneInfo Zone() =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(this._configuration?.TimeZone ?? string.Empty, out var zone) ? zone : TimeZoneInfo.Utc;
+
+    private string LocalTime(DateTime utc, string format = "yyyy-MM-dd HH:mm") =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), this.Zone()).ToString(format, CultureInfo.InvariantCulture);
+
+    private string DateValue(SeasonStageDefinition stage) => stage.UnlockAtUtc is { } utc ? this.LocalTime(utc, DateFormat) : string.Empty;
+
+    private void ChangeDate(SeasonStageDefinition stage, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            stage.UnlockAtUtc = null;
+        }
+        else if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            // An hour which the change to summer time leaves out counts as the hour after it.
+            var zone = this.Zone();
+            local = DateTime.SpecifyKind(zone.IsInvalidTime(local) ? local.AddHours(1) : local, DateTimeKind.Unspecified);
+            stage.UnlockAtUtc = TimeZoneInfo.ConvertTimeToUtc(local, zone);
+        }
+    }
+
+    private string BossName(string id) =>
+        this._bosses.FirstOrDefault(boss => string.Equals(boss.Id, id.Trim(), StringComparison.OrdinalIgnoreCase)) is { } boss
+            ? L(boss.NameEn, boss.NameVi)
+            : string.Format(L("{0} (not in the list of world bosses)", "{0} (không có trong danh sách boss thế giới)"), id);
+
+    private string Rules(SeasonStageDefinition stage)
+    {
+        var when = new List<string>();
+        if (stage.UnlockAtUtc is { } utc)
+        {
+            when.Add(string.Format(L("on {0}", "ngày {0}"), this.LocalTime(utc)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(stage.RequiredBossId))
+        {
+            when.Add(string.Format(L("after {0} was defeated {1} time(s)", "sau khi hạ {0} {1} lần"), this.BossName(stage.RequiredBossId), Math.Max(1, stage.RequiredBossKills)));
+        }
+
+        if (stage.RequiredPlayerLevel > 0 && stage.RequiredPlayersCount > 0)
+        {
+            when.Add(string.Format(L("when {0} player(s) have level {1}", "khi {0} người chơi đạt cấp {1}"), stage.RequiredPlayersCount, stage.RequiredPlayerLevel));
+        }
+
+        var opens = stage.Unlocks.Count == 0
+            ? L("Opens nothing new.", "Không mở nội dung mới.")
+            : string.Format(L("Opens: {0}.", "Mở: {0}."), EventText.And(stage.Unlocks.Select(GateName).ToList()));
+        return when.Count == 0
+            ? opens + " " + L("Begins only when you open it.", "Chỉ bắt đầu khi bạn tự mở.")
+            : opens + " " + string.Format(L("Begins {0}.", "Bắt đầu {0}."), EventText.Or(when));
+    }
+
+    private string Summary()
+    {
+        var stages = this._configuration?.Stages ?? [];
+        var closed = stages.Where(stage => !this._unlocked.ContainsKey(stage.Id)).ToList();
+        var gates = closed.SelectMany(stage => stage.Unlocks).Distinct()
+            .Where(gate => !stages.Any(stage => stage.Unlocks.Contains(gate) && this._unlocked.ContainsKey(stage.Id)))
+            .Order().Select(GateName).ToList();
+        var count = string.Format(L("{0} of {1} stage(s) are open.", "Đã mở {0} trên {1} giai đoạn."), stages.Count - closed.Count, stages.Count);
+        return gates.Count == 0
+            ? count + " " + L("Nothing is closed for players.", "Không có gì bị khóa với người chơi.")
+            : count + " " + string.Format(L("Closed for players while the plan is on: {0}.", "Bị khóa với người chơi khi lộ trình bật: {0}."), EventText.And(gates));
+    }
 
     private void AddStage()
     {
-        this._rows.Add(new StageRow(new SeasonStageDefinition
+        if (this._configuration is not { } cfg)
         {
-            Id = $"stage-{this._rows.Count + 1}",
-            NameEn = $"Stage {this._rows.Count + 1}",
-            NameVi = $"Giai đoạn {this._rows.Count + 1}",
-        }));
+            return;
+        }
+
+        var next = cfg.Stages.Count + 1;
+        while (cfg.Stages.Any(stage => string.Equals(stage.Id, $"stage-{next}", StringComparison.OrdinalIgnoreCase)))
+        {
+            next++;
+        }
+
+        this._new = new SeasonStageDefinition { Id = $"stage-{next}", NameEn = $"Stage {next}", NameVi = $"Giai đoạn {next}" };
+        cfg.Stages.Add(this._new);
     }
 
     private async Task LoadAsync()
@@ -76,11 +168,11 @@ public partial class SeasonPlan : ComponentBase
             var cfg = saved ?? new SeasonPlanConfiguration();
             cfg = JsonSerializer.Deserialize<SeasonPlanConfiguration>(JsonSerializer.Serialize(cfg)) ?? new SeasonPlanConfiguration();
             this._configuration = cfg;
-            this._rows.Clear();
-            this._rows.AddRange(cfg.Stages.Select(s => new StageRow(s)));
+            this._new = null;
+            this.ReadUnlocked(cfg);
 
-            var store = SeasonPlanStore.Open(cfg.FileName);
-            this._unlocked = store.Read(d => new Dictionary<string, DateTime>(d.UnlockedStages, StringComparer.OrdinalIgnoreCase));
+            var (_, _, bosses) = await PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default).ConfigureAwait(true);
+            this._bosses = (bosses ?? new WorldBossesConfiguration()).Bosses.Where(boss => !string.IsNullOrWhiteSpace(boss.Id)).ToList();
         }
         catch (Exception ex)
         {
@@ -93,17 +185,30 @@ public partial class SeasonPlan : ComponentBase
         }
     }
 
-    private async Task ToggleUnlockAsync(string stageId, bool unlock)
+    private void ReadUnlocked(SeasonPlanConfiguration cfg) =>
+        this._unlocked = SeasonPlanStore.Open(cfg.FileName).Read(d => new Dictionary<string, DateTime>(d.UnlockedStages, StringComparer.OrdinalIgnoreCase));
+
+    private void ToggleUnlock(string stageId, bool unlock)
     {
         if (this._configuration is not { } cfg)
         {
             return;
         }
 
-        var engine = new SeasonPlanEngine(cfg, SeasonPlanStore.Open(cfg.FileName), enabled: true);
-        engine.SetStageUnlocked(stageId, unlock, DateTime.UtcNow);
-        this.ToastService.ShowSuccess(unlock ? L("Stage unlocked.", "Đã mở khóa giai đoạn.") : L("Stage locked.", "Đã khóa giai đoạn."));
-        await this.LoadAsync().ConfigureAwait(true);
+        try
+        {
+            var engine = new SeasonPlanEngine(cfg, SeasonPlanStore.Open(cfg.FileName), enabled: true);
+            engine.SetStageUnlocked(stageId, unlock, DateTime.UtcNow);
+
+            // Only what is open is read again, so that changes which aren't saved yet stay on the page.
+            this.ReadUnlocked(cfg);
+            this.ToastService.ShowSuccess(unlock ? L("The stage is open.", "Đã mở giai đoạn.") : L("The stage is closed.", "Đã khóa giai đoạn."));
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error changing a stage of the Season Plan.");
+            this.ToastService.ShowError(ex.Message);
+        }
     }
 
     private async Task SaveAsync()
@@ -113,11 +218,12 @@ public partial class SeasonPlan : ComponentBase
             return;
         }
 
-        cfg.Stages = this._rows.Select(r =>
+        if (cfg.Stages.Any(stage => string.IsNullOrWhiteSpace(stage.Id))
+            || cfg.Stages.DistinctBy(stage => stage.Id, StringComparer.OrdinalIgnoreCase).Count() != cfg.Stages.Count)
         {
-            r.Apply();
-            return r.Stage;
-        }).Where(s => !string.IsNullOrWhiteSpace(s.Id)).ToList();
+            this.ToastService.ShowError(L("Nothing was saved: every stage needs an inner name of its own.", "Chưa lưu: mỗi giai đoạn cần một tên nội bộ riêng."));
+            return;
+        }
 
         this._isSaving = true;
         try
@@ -157,43 +263,6 @@ public partial class SeasonPlan : ComponentBase
         finally
         {
             this._isSaving = false;
-        }
-    }
-
-    private sealed class StageRow
-    {
-        public StageRow(SeasonStageDefinition stage)
-        {
-            this.Stage = stage;
-            this.DateText = stage.UnlockAtUtc is { } u
-                ? DateTime.SpecifyKind(u, DateTimeKind.Utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-                : string.Empty;
-            this.GatesText = string.Join(", ", stage.Unlocks.Select(g => g.ToString()));
-        }
-
-        public SeasonStageDefinition Stage { get; }
-
-        public string DateText { get; set; }
-
-        public string GatesText { get; set; }
-
-        public void Apply()
-        {
-            this.Stage.UnlockAtUtc = DateTime.TryParseExact(
-                this.DateText?.Trim(),
-                ["yyyy-MM-dd HH:mm", "yyyy-MM-dd"],
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out var dt)
-                ? dt
-                : null;
-
-            this.Stage.Unlocks = (this.GatesText ?? string.Empty)
-                .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(s => Enum.TryParse<SeasonFeatureGate>(s, ignoreCase: true, out var g) ? (SeasonFeatureGate?)g : null)
-                .OfType<SeasonFeatureGate>()
-                .Distinct()
-                .ToList();
         }
     }
 }

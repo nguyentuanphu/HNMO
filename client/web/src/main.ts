@@ -10,8 +10,9 @@ import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
-import { drawsGround, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
+import { drawsGround, objectMatrix, restingBones, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
+import { ObjectGlows, objectGlows, glowBoneTypes } from './game/objectGlows.js';
 import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
 import { createPlayerCharacter, createMonsterCharacter, setPlayerAnimationSpeeds, cellCenter, createItemModel } from './game/characters.js';
 import { GuildStatus } from './game/guild.js';
@@ -156,7 +157,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection, ConnectionError } from './net/connection.js';
-import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { gaveUpLines, LOSS_TEXTS, refusalOf } from './net/connectionLoss.js';
@@ -279,6 +280,8 @@ export interface GameState {
   objectFires?: ObjectFire[];
   /** The fog, smoke, fire and sparkles of the Season 9 maps' effect markers (game/markerEffects.ts). */
   markerEffects?: MarkerEffects;
+  /** The lights on the map's lamps, crystals and machines (game/objectGlows.ts). */
+  objectGlows?: ObjectGlows;
   hero: Character | null;
   online: OnlineWorld | null;
   /** The chat log, system log and input box (game/chat.ts). */
@@ -607,6 +610,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
+  const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
   world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
   FOG.color.copy(skyColor(mapNumber));
@@ -639,6 +643,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
     return new THREE.Vector3(r, g, b);
   });
   state.markerEffects = new MarkerEffects(markerEmitters(mapNumber, data.objects));
+  state.objectGlows = new ObjectGlows(objectGlows(mapNumber, data.objects, (type) => glowBones.get(type), objectMatrix));
   state.mapNumber = mapNumber;
   root.add(world.group);
 }
@@ -1910,6 +1915,11 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const discovery = realmDiscovery();
   await refreshInitialDiscovery(discovery);
   await languageReady;
+  // The host's first start after an update may move the game data: every game opens when that's done.
+  if (discovery.movingData() !== null) {
+    await discovery.whenDataMoved((percent) => { setStatus(movingDataText(percent, currentLanguage() === 'vi'), percent / 100); });
+    setStatus('Asking the connect server for game servers…');
+  }
   const s6View = discovery.seasonSixView();
   const s6Disabled = s6View.state === 'disabled';
   const effectiveConnect = effectiveSeasonSixConnect(s6View, connectServer);
@@ -2387,9 +2397,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // The map's lamps, torches and bonfires burn every tick near the hero (CreateFire in the objects' animation).
   effects.schedule((tick) => {
     if (state.objectFires?.length && state.hero) tickObjectFires(effects, state.objectFires, state.hero.position.x, state.hero.position.y);
-    // The Season 9 maps' fog, smoke and fire boxes give off theirs near the hero, within the effects budget.
+    // The maps' fog, smoke, fire and water boxes give off theirs near the hero, within the effects budget.
     if (state.markerEffects && state.hero) {
       state.markerEffects.tick(effects, state.hero.position.x, state.hero.position.y, tick,
+        performanceFlags().reducedEffects ? REDUCED_BUDGET : FULL_BUDGET);
+    }
+    if (state.objectGlows && state.hero) {
+      state.objectGlows.tick(effects, state.hero.position.x, state.hero.position.y, tick,
         performanceFlags().reducedEffects ? REDUCED_BUDGET : FULL_BUDGET);
     }
     return true;

@@ -18,6 +18,7 @@
 }
 else
 {
+    <SharedSettings Route="bank-topups">
     @if (this._isAdministrator && this._config is not null)
     {
         <div class="card mb-4" id="bank-settings">
@@ -136,6 +137,7 @@ else
                             <div class="text-danger small mt-2">@error</div>
                         }
                         <button type="button" class="btn btn-primary mt-3" id="bank-save" disabled="@this._saving" title="@L("Save the bank top-up settings", "Lưu cài đặt nạp qua ngân hàng")" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+                        <div class="mt-3"><SettingsTools DefaultsOf="[typeof(BankTopUpPlugIn)]" /></div>
                     </div>
                     <div class="col-lg-5 text-center" id="bank-preview">
                         @if (this._previewSvg is not null)
@@ -175,6 +177,10 @@ else
                     <th class="text-end">@L("Amount", "Số tiền")</th>
                     <th class="text-end">@L("Coins", "Coin")</th>
                     <th>@L("To", "Vào")</th>
+                    @if (this.ShowSeason)
+                    {
+                        <th>@L("Season", "Mùa")</th>
+                    }
                     <th>@L("Asked (Sydney)", "Lúc tạo (Sydney)")</th>
                     <th>@L("Status", "Trạng thái")</th>
                     <th></th>
@@ -190,6 +196,25 @@ else
                         <td class="text-end">@topUp.AmountVnd.ToString("N0") đ</td>
                         <td class="text-end">@topUp.Coins.ToString("N0")</td>
                         <td class="small">@VietnameseBanks.NameOf(topUp.Bin) · @topUp.Number</td>
+                        @if (this.ShowSeason)
+                        {
+                            <td class="small bank-season">
+                                @if (topUp.Season == BankTopUpOutbox.UnknownSeason)
+                                {
+                                    <select class="form-select form-select-sm bank-pick-season" title="@L("The season whose milestones count this payment", "Mùa tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(topUp.Id)" @onchange="e => this.SetSeason(topUp.Id, e.Value?.ToString())">
+                                        <option value="">@L("Pick a season", "Chọn mùa")</option>
+                                        @foreach (var season in new[] { HNMO.Interfaces.HnmoSeasonInstance.SeasonSix }.Concat(HNMO.Interfaces.HnmoSeasonInstance.SecondarySeasons.Select(s => s.Key)))
+                                        {
+                                            <option value="@season">@HNMO.Web.AdminPanel.Services.SeasonPanels.NameOf(season)</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    @HNMO.Web.AdminPanel.Services.SeasonPanels.NameOf(BankTopUpOutbox.SeasonOf(topUp.Season))
+                                }
+                            </td>
+                        }
                         <td class="small">@Sydney(topUp.CreatedUtc)</td>
                         <td class="small bank-status">@StateLabel(state)@(topUp.DoneBy.Length > 0 ? $" · {topUp.DoneBy} {Sydney(topUp.DoneUtc)}" : string.Empty)</td>
                         <td class="text-nowrap">
@@ -253,6 +278,16 @@ else
                                         @if (p.Status == BankTopUpParkedStatus.NeedsReview)
                                         {
                                             <input class="form-control form-control-sm bank-parked-login" maxlength="10" placeholder="@L("Login", "Tên TK")" value="@this.GetParkedLogin(p.Id)" @onchange="e => this.SetParkedLogin(p.Id, e.Value?.ToString())" />
+                                            @if (SharedHost)
+                                            {
+                                                <select class="form-select form-select-sm mt-1 bank-parked-season" title="@L("The season whose milestones count this payment", "Mùa tính khoản nạp này vào mốc nạp")" value="@this.GetSeason(p.Id)" @onchange="e => this.SetSeason(p.Id, e.Value?.ToString())">
+                                                    <option value="">@(this.SeasonHint(p))</option>
+                                                    @foreach (var season in new[] { HNMO.Interfaces.HnmoSeasonInstance.SeasonSix }.Concat(HNMO.Interfaces.HnmoSeasonInstance.SecondarySeasons.Select(s => s.Key)))
+                                                    {
+                                                        <option value="@season">@HNMO.Web.AdminPanel.Services.SeasonPanels.NameOf(season)</option>
+                                                    }
+                                                </select>
+                                            }
                                         }
                                         else
                                         {
@@ -275,4 +310,5 @@ else
             </div>
         </div>
     }
+    </SharedSettings>
 }

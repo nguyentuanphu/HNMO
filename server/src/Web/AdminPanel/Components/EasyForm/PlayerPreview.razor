@@ -1,0 +1,73 @@
+@* The frame "How players see it": what players will see of the fields as they are right now. The page gives the content;
+   the host picks the screen and the language of the player. It only shows: it sends and saves nothing. *@
+@using System.Globalization
+@{
+    var view = new PlayerPreviewView(this._readsVietnamese, this._isPhone);
+    var nothing = this.NothingReason?.Invoke(view);
+    var hidden = nothing ?? this.HiddenReason?.Invoke(view);
+}
+<section class="card player-preview mt-3 mb-3" id="@this.Id" aria-labelledby="@($"{this.Id}-heading")">
+    <div class="card-body">
+        <h2 class="h5 mb-1" id="@($"{this.Id}-heading")">@EventText.L("How players see it", "Người chơi sẽ thấy")</h2>
+        <p class="small text-muted mb-2">@EventText.L("It follows the fields while you type. Nothing is sent or saved here.", "Phần này đổi theo khi bạn nhập. Ở đây không gửi và không lưu gì.")</p>
+        <div class="player-preview__choices">
+            <fieldset>
+                <legend>@EventText.L("Screen", "Màn hình")</legend>
+                <label title="@EventText.L("Show it as wide as this page", "Hiện rộng bằng trang này")"><input type="radio" class="form-check-input" name="@($"{this.Id}-screen")" id="@($"{this.Id}-computer")" checked="@(!this._isPhone)" @onchange="() => this._isPhone = false" /> @EventText.L("Computer", "Máy tính")</label>
+                <label title="@EventText.L("Show it as narrow as a phone", "Hiện hẹp như điện thoại")"><input type="radio" class="form-check-input" name="@($"{this.Id}-screen")" id="@($"{this.Id}-phone")" checked="@this._isPhone" @onchange="() => this._isPhone = true" /> @EventText.L("Phone", "Điện thoại")</label>
+            </fieldset>
+            <fieldset>
+                <legend>@EventText.L("The player reads", "Người chơi đọc")</legend>
+                <label title="@EventText.L("Show what players with English see", "Hiện phần người chơi dùng tiếng Anh thấy")"><input type="radio" class="form-check-input" name="@($"{this.Id}-reads")" id="@($"{this.Id}-en")" checked="@(!this._readsVietnamese)" @onchange="() => this._readsVietnamese = false" /> English</label>
+                <label title="@EventText.L("Show what players with Vietnamese see", "Hiện phần người chơi dùng tiếng Việt thấy")"><input type="radio" class="form-check-input" name="@($"{this.Id}-reads")" id="@($"{this.Id}-vi")" checked="@this._readsVietnamese" @onchange="() => this._readsVietnamese = true" /> Tiếng Việt</label>
+            </fieldset>
+        </div>
+        <div role="status">
+            @if (hidden is not null)
+            {
+                <p class="alert alert-secondary small py-2 mb-2" id="@($"{this.Id}-hidden")">@hidden</p>
+            }
+        </div>
+        @if (nothing is null)
+        {
+            @if (hidden is not null)
+            {
+                <p class="small text-muted mb-1">@EventText.L("It would look like this:", "Khi đó sẽ trông như thế này:")</p>
+            }
+            <div class="player-preview__screen@(this._isPhone ? " player-preview__screen--phone" : string.Empty)" id="@($"{this.Id}-view")">
+                @this.ChildContent(view)
+            </div>
+            @if (!string.IsNullOrEmpty(this.Note))
+            {
+                <p class="small text-muted mt-2 mb-0" id="@($"{this.Id}-note")">@this.Note</p>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private bool _isPhone;
+    private bool _readsVietnamese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+
+    /// <summary>Gets or sets the id of the card; its parts use it as prefix.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what the players see, for the chosen screen and language.</summary>
+    [Parameter]
+    [EditorRequired]
+    public RenderFragment<PlayerPreviewView> ChildContent { get; set; } = null!;
+
+    /// <summary>Gets or sets one short sentence about what can look a little different, in the language of the panel.</summary>
+    [Parameter]
+    public string? Note { get; set; }
+
+    /// <summary>Gets or sets what tells why players don't see it now; the content is still shown under it.</summary>
+    [Parameter]
+    public Func<PlayerPreviewView, string?>? HiddenReason { get; set; }
+
+    /// <summary>Gets or sets what tells why there is nothing to show at all.</summary>
+    [Parameter]
+    public Func<PlayerPreviewView, string?>? NothingReason { get; set; }
+}

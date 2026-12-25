@@ -33,6 +33,95 @@ internal static class HostUpdateWiring
         return (HostUpdatePlanner.QuietTimeOrDefault(settings?.HostUpdateQuietTime), HostSettings.ResolveTimeZone(settings?.TimeZoneId));
     }
 
+    /// <summary>
+    /// Resolves all AdminPanel URLs for host update operations, putting the pinned Shared Host (or floating primary) first
+    /// followed by enabled playable realms (split s6 at +4, s9 at +1, arena at +2, classic at +3 in Shared Host mode).
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveAdminUrls(
+        LauncherOptions options,
+        HostSettings? live,
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
+    {
+        var topology = ResolveTopology(options, live, standaloneSharedHostOverride, primarySeason);
+        string AtPort(int port) => new UriBuilder(options.AdminUrl) { Port = port }.Uri.ToString().TrimEnd('/');
+
+        var urls = new List<string>(5);
+        if (topology.StandaloneSharedHostMode)
+        {
+            urls.Add(AtPort(topology.PrimaryAdminPort));
+            foreach (var realm in topology.Realms)
+            {
+                urls.Add(AtPort(realm.AdminPort));
+            }
+        }
+        else
+        {
+            if (topology.Realms.Count > 0)
+            {
+                var ordered = topology.Realms
+                    .OrderBy(r => r.AdminPort == topology.PrimaryAdminPort ? 0 : 1)
+                    .ToArray();
+                foreach (var realm in ordered)
+                {
+                    urls.Add(AtPort(realm.AdminPort));
+                }
+            }
+        }
+
+        return urls;
+    }
+
+    /// <summary>
+    /// Resolves playable realm AdminPanel URLs in safe player-save/notice order (Arena first, then Classic, S9, S6).
+    /// Returns empty in 0-season Shared Host mode.
+    /// </summary>
+    internal static IReadOnlyList<string> ResolveRealmNoticeUrls(
+        LauncherOptions options,
+        HostSettings? live,
+        bool? standaloneSharedHostOverride = null)
+    {
+        var topology = ResolveTopology(options, live, standaloneSharedHostOverride);
+        string AtPort(int port) => new UriBuilder(options.AdminUrl) { Port = port }.Uri.ToString().TrimEnd('/');
+        return UpdateApplier.OrderRealmsForStop(topology.Realms)
+            .Select(r => AtPort(r.AdminPort))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Resolves the primary/Shared Host AdminPanel URL for host update activity log recording.
+    /// </summary>
+    internal static string ResolvePrimaryLogAdminUrl(
+        LauncherOptions options,
+        HostSettings? live,
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
+    {
+        var topology = ResolveTopology(options, live, standaloneSharedHostOverride, primarySeason);
+        return new UriBuilder(options.AdminUrl) { Port = topology.PrimaryAdminPort }.Uri.ToString().TrimEnd('/');
+    }
+
+    internal static UpdateApplier.HostPortTopology ResolveTopology(
+        LauncherOptions options,
+        HostSettings? live,
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
+    {
+        var fallbackAdminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) && u.Port > 0 ? u.Port : 8095;
+        var effective = live ?? new HostSettings
+        {
+            AdminPort = fallbackAdminPort,
+            ConnectServerPort = options.ConnectServerPort,
+            DatabasePort = options.DatabasePort,
+            StandaloneSharedHostMode = options.StandaloneSharedHostMode,
+            SeasonSixEnabled = options.SeasonSixEnabled,
+            SeasonNineEnabled = options.SeasonNineEnabled,
+            ArenaEnabled = options.ArenaEnabled,
+            ClassicEnabled = options.ClassicEnabled,
+        };
+        return UpdateApplier.ResolveHostPortTopology(effective, fallbackAdminPort, standaloneSharedHostOverride, seasonNineDataAvailable: options.SeasonNineDataAvailable, primarySeason: primarySeason);
+    }
+
     /// <summary>Creates the service and maps its endpoints; it starts once the web app runs.</summary>
     /// <param name="app">The web app.</param>
     /// <param name="updater">The updater.</param>
@@ -47,40 +136,11 @@ internal static class HostUpdateWiring
         var clients = app.Services.GetRequiredService<IHttpClientFactory>();
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
 
-        IReadOnlyList<string> AdminUrls()
-        {
-            var live = HostSettingsStore.TryLoad(settingsPath);
-            var port = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-            string At(int offset) => new UriBuilder(options.AdminUrl) { Port = port + offset }.Uri.ToString().TrimEnd('/');
-            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
-            var s9 = (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
-            var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
-            var urls = new List<string>();
-            if (s6)
-            {
-                urls.Add(At(0));
-            }
-
-            if (s9)
-            {
-                urls.Add(At(1));
-            }
-
-            if ((live?.ArenaEnabled ?? options.ArenaEnabled)
-                && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
-            {
-                urls.Add(At(2));
-            }
-
-            if (classic)
-            {
-                urls.Add(At(HNMO.Interfaces.HnmoSeasonInstance.AdminPortOffsetFor(HNMO.Interfaces.HnmoSeasonInstance.Classic)));
-            }
-
-            // The primary season's panel first: the update's lines go into its activity log.
-            var primary = At(HnmoSeasonInstance.AdminPortOffsetFor(app.Services.GetService<GameLauncher>()?.PrimarySeason ?? options.PrimarySeason(live)));
-            return [.. urls.OrderByDescending(url => url == primary)];
-        }
+        // The launcher knows which season runs; a season can be on and stay off.
+        string? PrimarySeason() => app.Services.GetService<GameLauncher>()?.PrimarySeason;
+        IReadOnlyList<string> AdminUrls() => ResolveAdminUrls(options, HostSettingsStore.TryLoad(settingsPath), primarySeason: PrimarySeason());
+        IReadOnlyList<string> RealmNoticeUrls() => ResolveRealmNoticeUrls(options, HostSettingsStore.TryLoad(settingsPath));
+        string PrimaryLogUrl() => ResolvePrimaryLogAdminUrl(options, HostSettingsStore.TryLoad(settingsPath), primarySeason: PrimarySeason());
 
         var trust = UpdateTrust.Embedded;
         TimeProvider time = TimeProvider.System;
@@ -120,7 +180,9 @@ internal static class HostUpdateWiring
                 return Task.CompletedTask;
             }),
             () => ReadSettings(settingsPath).Zone,
-            logger);
+            logger,
+            RealmNoticeUrls,
+            PrimaryLogUrl);
 #if DEBUG
         if (Environment.GetEnvironmentVariable(TestUpdaterVariable) is { Length: > 0 } stub && actions is LauncherHostUpdateActions real)
         {
@@ -136,7 +198,12 @@ internal static class HostUpdateWiring
                 : Task.FromResult<(LatestRelease?, string?)>((null, "update checks are off on this server")),
             () => ReadSettings(settingsPath),
             time,
-            logger);
+            logger,
+            () =>
+            {
+                var topology = ResolveTopology(options, HostSettingsStore.TryLoad(settingsPath));
+                return (topology.StandaloneSharedHostMode, topology.Realms.Count > 0);
+            });
 
         app.MapGet("/api/control/host-update", (HttpContext ctx) => hasHostToken(ctx) ? Results.Ok(service.View()) : Results.StatusCode(StatusCodes.Status403Forbidden));
         app.MapPost("/api/control/host-update/popup-shown", async (HttpContext ctx, HostUpdatePopupRequest request) =>

@@ -50,21 +50,17 @@ else if (this._configuration is { } cfg)
                     </div>
                 </div>
                 <div class="col-md-3 text-md-end">
-                    <button type="button" class="btn btn-primary btn-sm"
-                            disabled="@this._isSaving"
-                            title="@L("Save custom rank settings and tiers.", "Lưu cấu hình và danh sách danh hiệu.")"
-                            @onclick="this.SaveAsync">
-                        @L("Save Settings", "Lưu Cài Đặt")
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm ms-1"
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="custom-ranks-starter"
                             title="@L("Restore starter rank tier presets.", "Khôi phục danh hiệu mẫu mặc định.")"
                             @onclick="this.RestoreDefaults">
-                        @L("Defaults", "Mặc Định")
+                        @L("Load the starter tiers", "Nạp danh hiệu mẫu")
                     </button>
                 </div>
             </div>
         </div>
     </div>
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CustomRanks.CustomRanksPlugIn)]" Id="custom-ranks-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <div class="card mb-3">
         <div class="card-header d-flex align-items-center justify-content-between">
@@ -75,57 +71,80 @@ else if (this._configuration is { } cfg)
                 + @L("Add Tier", "Thêm Danh Hiệu")
             </button>
         </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-striped align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th title="@L("Enable tier", "Bật cấp")">@L("On", "Bật")</th>
-                        <th title="@L("Unique identifier used in /title <id>", "Mã cấp dùng với lệnh /title <id>")">@L("Id", "Mã")</th>
-                        <th title="@L("Higher priority wins when qualifying for multiple ranks.", "Ưu tiên cao hơn hiển thị trước nếu đạt nhiều điều kiện.")">@L("Priority", "Ưu tiên")</th>
-                        <th>@L("Title (EN)", "Tên (EN)")</th>
-                        <th>@L("Title (VI)", "Tên (VI)")</th>
-                        <th title="@L("CSS Hex badge color (e.g. #ffd166).", "Mã màu CSS Hex (vd #ffd166).")">@L("Color", "Màu")</th>
-                        <th>@L("Min Lv", "Cấp")</th>
-                        <th>@L("Master Lv", "Master")</th>
-                        <th>@L("Resets", "Reset")</th>
-                        <th>@L("VIP", "VIP")</th>
-                        <th title="@L("Minimum claimed daily/weekly missions or milestones.", "Số nhiệm vụ/mốc đã nhận thưởng tối thiểu.")">@L("Achiev.", "Thành tựu")</th>
-                        <th title="@L("Optional granted achievement key required (e.g. castle_winner).", "Mã thành tựu đặc biệt cần được trao (để trống nếu không yêu cầu).")">@L("Special Key", "Mã Đặc Biệt")</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (var i = 0; i < cfg.Tiers.Count; i++)
-                    {
-                        var tier = cfg.Tiers[i];
-                        var idx = i;
-                        <tr>
-                            <td><input type="checkbox" class="form-check-input" @bind="tier.Enabled" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:95px" @bind="tier.Id" /></td>
-                            <td><input type="number" class="form-control form-control-sm" style="width:72px" @bind="tier.Priority" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:115px" @bind="tier.TitleEn" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:115px" @bind="tier.TitleVi" /></td>
-                            <td>
-                                <div class="d-flex align-items-center gap-1">
-                                    <span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #888;background:@tier.ColorHex"></span>
-                                    <input type="text" class="form-control form-control-sm" style="width:82px" @bind="tier.ColorHex" />
-                                </div>
-                            </td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:72px" @bind="tier.MinLevel" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:72px" @bind="tier.MinMasterLevel" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:70px" @bind="tier.MinResets" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:65px" @bind="tier.MinVipLevel" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:72px" @bind="tier.MinMissionsClaimed" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:110px" @bind="tier.RequiredAchievementKey" /></td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                        title="@L("Remove this rank tier.", "Xóa cấp danh hiệu này.")"
-                                        @onclick="() => this.RemoveTier(idx)">×</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+        <div class="card-body d-flex flex-column gap-3">
+            @for (var i = 0; i < cfg.Tiers.Count; i++)
+            {
+                var tier = cfg.Tiers[i];
+                var idx = i;
+                <div class="border rounded p-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div class="d-flex flex-wrap align-items-center gap-3">
+                            <div class="form-check form-switch mb-0">
+                                <input type="checkbox" class="form-check-input" id="@($"crTierEnabled-{idx}")" @bind="tier.Enabled" />
+                                <label class="form-check-label fw-semibold" for="@($"crTierEnabled-{idx}")">@L("On", "Bật")</label>
+                            </div>
+                            @{
+                                var tierHeading = L(
+                                    string.IsNullOrWhiteSpace(tier.TitleEn) ? (string.IsNullOrWhiteSpace(tier.TitleVi) ? $"#{idx + 1}" : tier.TitleVi) : tier.TitleEn,
+                                    string.IsNullOrWhiteSpace(tier.TitleVi) ? (string.IsNullOrWhiteSpace(tier.TitleEn) ? $"#{idx + 1}" : tier.TitleEn) : tier.TitleVi);
+                            }
+                            <div class="d-flex align-items-center gap-2">
+                                <span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #888;background:@tier.ColorHex"></span>
+                                <span class="fw-semibold">@tierHeading</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                title="@L("Remove this rank tier.", "Xóa cấp danh hiệu này.")"
+                                @onclick="() => this.RemoveTier(idx)">×</button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1" title="@L("Unique identifier used in /title <id>", "Mã cấp dùng với lệnh /title <id>")">@L("Id", "Mã")</label>
+                            <input type="text" class="form-control form-control-sm" @bind="tier.Id" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1" title="@L("Higher priority wins when qualifying for multiple ranks.", "Ưu tiên cao hơn hiển thị trước nếu đạt nhiều điều kiện.")">@L("Priority", "Ưu tiên")</label>
+                            <input type="number" class="form-control form-control-sm" @bind="tier.Priority" />
+                        </div>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">@L("Title (EN)", "Tên (EN)")</label>
+                            <input type="text" class="form-control form-control-sm" @bind="tier.TitleEn" />
+                        </div>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">@L("Title (VI)", "Tên (VI)")</label>
+                            <input type="text" class="form-control form-control-sm" @bind="tier.TitleVi" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1" title="@L("CSS Hex badge color (e.g. #ffd166).", "Mã màu CSS Hex (vd #ffd166).")">@L("Color", "Màu")</label>
+                            <input type="text" class="form-control form-control-sm" @bind="tier.ColorHex" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1">@L("Min Lv", "Cấp")</label>
+                            <input type="number" min="0" class="form-control form-control-sm" @bind="tier.MinLevel" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1">@L("Master Lv", "Master")</label>
+                            <input type="number" min="0" class="form-control form-control-sm" @bind="tier.MinMasterLevel" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1">@L("Resets", "Reset")</label>
+                            <input type="number" min="0" class="form-control form-control-sm" @bind="tier.MinResets" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1">@L("VIP", "VIP")</label>
+                            <input type="number" min="0" class="form-control form-control-sm" @bind="tier.MinVipLevel" />
+                        </div>
+                        <div class="col-6 col-sm-4 col-md-2">
+                            <label class="form-label small mb-1" title="@L("Minimum claimed daily/weekly missions or milestones.", "Số nhiệm vụ/mốc đã nhận thưởng tối thiểu.")">@L("Achiev.", "Thành tựu")</label>
+                            <input type="number" min="0" class="form-control form-control-sm" @bind="tier.MinMissionsClaimed" />
+                        </div>
+                        <div class="col-12 col-sm-8 col-md-2">
+                            <label class="form-label small mb-1" title="@L("Optional granted achievement key required (e.g. castle_winner).", "Mã thành tựu đặc biệt cần được trao (để trống nếu không yêu cầu).")">@L("Special Key", "Mã Đặc Biệt")</label>
+                            <input type="text" class="form-control form-control-sm" @bind="tier.RequiredAchievementKey" />
+                        </div>
+                    </div>
+                </div>
+            }
         </div>
     </div>
 

@@ -8,8 +8,10 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -24,6 +26,8 @@ using HNMO.PlugIns;
 public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, ISupportCustomConfiguration<ArenaConfiguration>, ISupportDefaultCustomConfiguration
 {
     private const byte FirstBagSlot = 12;
+
+    private const short PartySummonSkillNumber = 63;
 
     /// <summary>The attribute systems the class balance was put on already (once per entry; map changes enter the world again).</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> Balanced = new();
@@ -245,6 +249,13 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var gameConfiguration = player.GameContext.Configuration;
         this.ApplyLevelAndStats(character, gameConfiguration.MaximumLevel, player.GameContext.ExperienceTable);
 
+        LearnSkills(player, character, characterClass, gameConfiguration);
+
+        // Murderers from before the Arena knew no exemption couldn't play ranked duels.
+        character.State = HeroState.Normal;
+        character.StateRemainingSeconds = 0;
+        character.PlayerKillCount = 0;
+
         if (character.Inventory is { } inventory)
         {
             // The gear is made again on every entry: whatever the character had in the arena goes.
@@ -321,6 +332,36 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         if (character.Attributes.FirstOrDefault(a => a.Definition?.Id == definition.Id) is { } attribute)
         {
             attribute.Value = value;
+        }
+    }
+
+    /// <summary>
+    /// Teaches every skill which an orb or a scroll teaches the class and whose requirements the character meets; nothing
+    /// drops or is sold for it in the Arena.
+    /// </summary>
+    private static void LearnSkills(Player player, Character character, CharacterClass characterClass, GameConfiguration gameConfiguration)
+    {
+        float? ValueOf(AttributeDefinition attribute) =>
+            BotProgression.TotalToBaseStat(attribute) is { } stat ? character.Attributes.FirstOrDefault(a => a.Definition == stat)?.Value : null;
+
+        bool Complies(IEnumerable<AttributeRequirement> requirements) =>
+            requirements.All(r => r.Attribute is not { } attribute || ValueOf(attribute) >= r.MinimumValue);
+
+        foreach (var item in gameConfiguration.Items)
+        {
+            // The party summon would bring outsiders into a battle.
+            if (item.Group is not (12 or 15) || item.Skill is not { } skill || skill.Number == PartySummonSkillNumber
+                || !item.QualifiedCharacters.Contains(characterClass) || !skill.QualifiedCharacters.Contains(characterClass)
+                || character.LearnedSkills.Any(s => s.Skill?.Number == skill.Number)
+                || !Complies(item.Requirements) || !Complies(skill.Requirements))
+            {
+                continue;
+            }
+
+            var entry = player.PersistenceContext.CreateNew<SkillEntry>();
+            entry.Skill = skill;
+            entry.Level = 0;
+            character.LearnedSkills.Add(entry);
         }
     }
 
