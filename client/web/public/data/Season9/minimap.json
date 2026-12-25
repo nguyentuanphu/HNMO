@@ -71,16 +71,6 @@
       "battleCore": false
     },
     {
-      "id": 10,
-      "kind": 2,
-      "npcIndex": 669,
-      "x": 113,
-      "y": 132,
-      "syncType": 1,
-      "name": "Ellin",
-      "battleCore": false
-    },
-    {
       "id": 0,
       "kind": 2,
       "npcIndex": 643,
@@ -1150,16 +1140,6 @@
     }
   ],
   "91": [
-    {
-      "id": 0,
-      "kind": 2,
-      "npcIndex": 581,
-      "x": 29,
-      "y": 210,
-      "syncType": 1,
-      "name": "Acheron Quest Deruvish",
-      "battleCore": false
-    },
     {
       "id": 1,
       "kind": 2,

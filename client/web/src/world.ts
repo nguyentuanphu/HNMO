@@ -230,7 +230,8 @@ export async function loadWorldData(mapNumber: number): Promise<WorldData> {
   };
 }
 
-function objectMatrix(object: WorldObject): THREE.Matrix4 {
+/** An object's matrix in the world. */
+export function objectMatrix(object: WorldObject): THREE.Matrix4 {
   const [x, y, z] = object.position;
   const rotation = new THREE.Euler(object.angle[0] * DEGREES, object.angle[1] * DEGREES, object.angle[2] * DEGREES, 'ZYX');
   return new THREE.Matrix4().compose(
@@ -249,6 +250,20 @@ function objectMatrix(object: WorldObject): THREE.Matrix4 {
  */
 export function objectTextureFolders(objectDir: string): string[] {
   return [objectDir, 'Item', 'Player', 'NPC', 'Monster', 'Skill'];
+}
+
+/** The bones of a map's object types in the pose the world draws them (their first), for the lights that sit on them. */
+export async function restingBones(data: Pick<WorldData, 'worldNumber' | 'dir'>, types: readonly number[]): Promise<Map<number, THREE.Matrix4[]>> {
+  const files = worldModelFiles(data.worldNumber);
+  const bones = new Map<number, THREE.Matrix4[]>();
+  await Promise.all(types.map(async (type) => {
+    const file = files.get(type);
+    if (!file) return;
+    // A missing model is told by the world's own building.
+    const model = await loadModel(`Object${data.worldNumber}`, file).catch(() => null);
+    if (model) bones.set(type, computeBoneMatrices(model, 0, 0));
+  }));
+  return bones;
 }
 
 // One instanced mesh per model mesh, so the 2,000+ objects of a map draw in a few hundred calls.

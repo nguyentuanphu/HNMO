@@ -9,6 +9,7 @@
 import type { Connection } from '../net/connection.js';
 import { decodeServerMessage } from '../net/session.js';
 import type { Character } from './characters.js';
+import { currentLanguage } from '../i18n.js';
 import { facingPlayer } from './party.js';
 
 /** The hero's and other players' place in a guild (GUILD_STATUS). */
@@ -18,6 +19,14 @@ export const MARK_CELLS = 64;
 
 /** A guild's name, alliance and 8 x 8 mark (palette indexes 0..15), as GuildCache keeps them. */
 export interface GuildMark { id: number; name: string; allianceName: string; cells: number[] }
+
+export interface GuildWarState {
+  enemyGuild: string;
+  type: number;
+  team: number;
+  ownScore: number;
+  enemyScore: number;
+}
 
 export interface GuildMember {
   name: string;
@@ -79,6 +88,87 @@ const RELATIONSHIP_FAILED: Record<number, string> = {
   0xa2: 'The guild master has not joined the gens.', 0xa3: 'You are with a different gens than the alliance master.',
 };
 
+const WAR_REQUEST_RESULTS_EN: Record<number, string> = {
+  0: 'That guild does not exist.',
+  1: 'You have declared a guild war.',
+  2: 'The opposing guild master is not in the game.',
+  3: 'That guild does not exist.',
+  4: 'You can not declare a guild war now.',
+  5: 'Only guild masters can declare a guild war.',
+  6: 'Your request for a guild war is refused.',
+};
+
+const WAR_REQUEST_RESULTS_VI: Record<number, string> = {
+  0: 'Bang hội đó không tồn tại.',
+  1: 'Bạn đã tuyên chiến bang hội.',
+  2: 'Chủ hội đối phương không có trong trò chơi.',
+  3: 'Bang hội đó không tồn tại.',
+  4: 'Hiện tại không thể tuyên chiến bang hội.',
+  5: 'Chỉ chủ hội mới có thể tuyên chiến bang hội.',
+  6: 'Lời tuyên chiến bang hội của bạn đã bị từ chối.',
+};
+
+const WAR_END_RESULTS_EN: Record<number, string> = {
+  0: 'You have lost the guild war.',
+  1: 'You have won the guild war.',
+  2: 'You have won the guild war as the opposing guild master has left.',
+  3: 'You have lost the guild war as the guild master has left.',
+  4: 'You have won the guild war as the opposing guild has been disbanded.',
+  5: 'You have lost the guild war as the guild has been disbanded.',
+  6: 'The guild war ended in a tie.',
+};
+
+const WAR_END_RESULTS_VI: Record<number, string> = {
+  0: 'Bạn đã thua trong chiến tranh bang hội.',
+  1: 'Bạn đã thắng trong chiến tranh bang hội.',
+  2: 'Bạn đã thắng vì chủ hội đối phương đã rời trò chơi.',
+  3: 'Bạn đã thua vì chủ hội đã rời trò chơi.',
+  4: 'Bạn đã thắng vì bang hội đối phương đã giải tán.',
+  5: 'Bạn đã thua vì bang hội đã giải tán.',
+  6: 'Chiến tranh bang hội kết thúc hòa.',
+};
+
+export function guildWarPromptText(enemyGuild: string, type: number, language = currentLanguage()): string {
+  if (language === 'vi') {
+    return type === 1
+      ? `Bang hội ${enemyGuild} thách đấu bạn\ntrận Bóng Đá Bang Hội.`
+      : `Bang hội ${enemyGuild} thách đấu bạn\ntrong Chiến Tranh Bang Hội.`;
+  }
+  return type === 1
+    ? `${enemyGuild} guild challenges you\nYou have been challenged to a Battle Soccer.`
+    : `${enemyGuild} guild challenges you\nto a guild war.`;
+}
+
+export function guildWarStartedText(enemyGuild: string, type: number, language = currentLanguage()): string {
+  if (language === 'vi') {
+    return type === 1
+      ? `Trận Bóng Đá Bang Hội với bang ${enemyGuild} đã bắt đầu.`
+      : `Chiến tranh bang hội với bang ${enemyGuild} đã bắt đầu.`;
+  }
+  return type === 1
+    ? `A Battle Soccer has started with ${enemyGuild} guild.`
+    : `A guild war against ${enemyGuild} guild has started.`;
+}
+
+export function guildWarRequestResultText(result: number, language = currentLanguage()): string | undefined {
+  return (language === 'vi' ? WAR_REQUEST_RESULTS_VI : WAR_REQUEST_RESULTS_EN)[result];
+}
+
+export function guildWarEndedText(result: number, language = currentLanguage()): string | undefined {
+  return (language === 'vi' ? WAR_END_RESULTS_VI : WAR_END_RESULTS_EN)[result];
+}
+
+export function guildWarDeclareUsageText(battleSoccer: boolean, language = currentLanguage()): string {
+  if (language === 'vi') {
+    return battleSoccer
+      ? 'Hãy nhập tên bang hội: /battlesoccer <tên bang>'
+      : 'Hãy nhập tên bang hội: /war <tên bang>';
+  }
+  return battleSoccer
+    ? 'Enter a guild name: /battlesoccer <guild>'
+    : 'Enter a guild name: /war <guild>';
+}
+
 const ID_MASK = 0x7fff;
 const decoder = new TextDecoder();
 
@@ -139,6 +229,7 @@ export class Guild {
   readonly marks = new Map<number, GuildMark>();
   /** Guild data of the players in view, by object id (the hero's own too). */
   readonly players = new Map<number, PlayerGuild>();
+  war: GuildWarState | null = null;
   private readonly requested = new Set<number>();
   private readonly listeners = new Set<(what: GuildEvent) => void>();
 
@@ -160,6 +251,15 @@ export class Guild {
 
   /** The hero's guild (its name and mark), once the server has told it. */
   get heroMark(): GuildMark | null { return this.guildId === null ? null : this.marks.get(this.guildId) ?? null; }
+
+  /** Finds a cached guild mark by guild name (CBattleSoccerScore::FindGuildMark). */
+  markOfGuildName(name: string): GuildMark | null {
+    if (!name) return null;
+    for (const mark of this.marks.values()) {
+      if (mark.name === name) return mark;
+    }
+    return null;
+  }
 
   /** A player's guild and its mark, when known. */
   guildOf(id: number): { player: PlayerGuild; mark: GuildMark } | null {
@@ -203,9 +303,57 @@ export class Guild {
         if (bytes.length < 5) return;
         const id = ((bytes[3] & 0x7f) << 8) | bytes[4];
         this.players.delete(id);
-        if (id === (this.actions.heroId() & ID_MASK)) { this.status = GuildStatus.NONE; this.guildId = null; }
+        if (id === (this.actions.heroId() & ID_MASK)) {
+          this.status = GuildStatus.NONE;
+          this.guildId = null;
+          if (this.war) { this.war = null; this.changed('war'); }
+        }
         this.memberCount = -1;
         this.changed('left');
+        return;
+      }
+      case 0x60: { // ReceiveDeclareWarResult
+        if (bytes.length < 4) return;
+        const message = guildWarRequestResultText(bytes[3]);
+        if (message) this.actions.message(message);
+        return;
+      }
+      case 0x61: { // ReceiveDeclareWar
+        if (bytes.length < 12) return;
+        const enemyGuild = text(bytes, 3, 8);
+        const warType = bytes[11];
+        void this.actions.confirm(guildWarPromptText(enemyGuild, warType)).then((accepted) => {
+          this.connection.send('ClientToServer', 'GuildWarResponse', { Accepted: accepted });
+        });
+        return;
+      }
+      case 0x62: { // ReceiveGuildBeginWar
+        if (bytes.length < 13) return;
+        const enemyGuild = text(bytes, 3, 8);
+        const warType = bytes[11];
+        const team = bytes[12];
+        this.war = { enemyGuild, type: warType, team, ownScore: 0, enemyScore: 0 };
+        this.actions.message(guildWarStartedText(enemyGuild, warType));
+        this.changed('war');
+        return;
+      }
+      case 0x63: { // ReceiveGuildEndWar
+        if (bytes.length < 12) return;
+        const message = guildWarEndedText(bytes[3]);
+        if (message) this.actions.message(message);
+        this.war = null;
+        this.changed('war');
+        return;
+      }
+      case 0x64: { // ReceiveGuildWarScore
+        if (bytes.length < 5) return;
+        const ownScore = bytes[3];
+        const enemyScore = bytes[4];
+        const warType = bytes.length >= 6 ? bytes[5] : (this.war?.type ?? 0);
+        this.war = this.war
+          ? { ...this.war, ownScore, enemyScore }
+          : { enemyGuild: '', type: warType, team: 0, ownScore, enemyScore };
+        this.changed('war');
         return;
       }
       case 0x66: this.information(bytes); return;
@@ -373,6 +521,7 @@ export class Guild {
       this.guildId = null;
       this.memberCount = -1;
       this.members = [];
+      if (this.war) { this.war = null; this.changed('war'); }
       this.changed('left');
     } else if (result === 5) {
       this.requestList();
@@ -413,8 +562,28 @@ export class Guild {
     this.connection.send('ClientToServer', 'GuildCreateRequest', { GuildName: name, GuildEmblem: packMark(cells) });
   }
 
+  /** Validates and formats a `/war` / `/guildwar` / `/battlesoccer` command like the desktop client. */
+  declareWarCommand(targetGuild: string, battleSoccer = false): string | null {
+    const trimmed = targetGuild.trim();
+    if (!trimmed) {
+      this.actions.message(guildWarDeclareUsageText(battleSoccer));
+      return null;
+    }
+    if (this.status !== GuildStatus.MASTER) {
+      const msg = guildWarRequestResultText(5);
+      if (msg) this.actions.message(msg);
+      return null;
+    }
+    if (this.war !== null) {
+      const msg = guildWarRequestResultText(4);
+      if (msg) this.actions.message(msg);
+      return null;
+    }
+    return `${battleSoccer ? '/battlesoccer' : '/war'} ${trimmed}`;
+  }
+
   /** The member list's position of the hero (GetGuildMemberIndex). */
   memberNamed(name: string): GuildMember | undefined { return this.members.find((member) => member.name === name); }
 }
 
-export type GuildEvent = 'masterDialog' | 'created' | 'left' | 'members' | 'players' | 'notice' | 'alliances';
+export type GuildEvent = 'masterDialog' | 'created' | 'left' | 'members' | 'players' | 'notice' | 'alliances' | 'war';

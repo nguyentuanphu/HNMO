@@ -75,6 +75,8 @@ export interface PentagramState {
   items: PentagramBagItem[];
   costs?: { levelUpZenPerLevel: number; rankUpZen: number; extractZen: number; mixNpc: number };
   result?: string | null;
+  /** An NPC opens the window. */
+  open?: boolean;
 }
 
 /** The pentagram slot of the inventory's item storage (after the personal store). */
