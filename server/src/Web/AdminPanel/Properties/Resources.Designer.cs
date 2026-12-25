@@ -10372,6 +10372,14 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to The gifts of the guide once per account (not again for each new character).
+        /// </summary>
+        public static string OnboardingGiftsPerAccount {
+            get {
+                return ResourceManager.GetString("OnboardingGiftsPerAccount", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to New up to level.
         /// </summary>
         public static string OnboardingNewMaxLevel {

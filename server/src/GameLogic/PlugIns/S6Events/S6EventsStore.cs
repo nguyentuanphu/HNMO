@@ -107,6 +107,27 @@ public sealed class S6EventsStore
             }
 
             state.LastTriggeredSlotKey = slotKey;
+            state.MissedSlots.Remove("lms");
+            this._stateStore.WriteSection(SectionKey, state, JsonOptions);
+            return true;
+        }
+    }
+
+    /// <summary>Writes down that an event didn't take place because its channel was off.</summary>
+    /// <param name="eventKey">The key of the event.</param>
+    /// <param name="slotKey">The time of the event.</param>
+    /// <returns><see langword="true"/> if it wasn't written down before.</returns>
+    public bool RecordMissedSlot(string eventKey, string slotKey)
+    {
+        lock (this._stateStore.SyncRoot)
+        {
+            var state = this._stateStore.ReadSection<S6EventsState>(SectionKey, JsonOptions) ?? new S6EventsState();
+            if (state.MissedSlots.GetValueOrDefault(eventKey) == slotKey)
+            {
+                return false;
+            }
+
+            state.MissedSlots[eventKey] = slotKey;
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
             return true;
         }
@@ -152,6 +173,7 @@ public sealed class S6EventsStore
             }
 
             state.LastLorenTriggeredSlotKey = slotKey;
+            state.MissedSlots.Remove("loren");
             this._stateStore.WriteSection(SectionKey, state, JsonOptions);
             return true;
         }
@@ -164,7 +186,21 @@ public sealed class S6EventsStore
     /// <param name="nextAvailableUtc">Outputs earliest next UTC claim time when cooling down.</param>
     /// <returns><see langword="true"/> if claim is allowed and recorded.</returns>
     public bool TryClaimXMasGift(string characterName, int cooldownMinutes, DateTime utcNow, out DateTime nextAvailableUtc)
+        => this.TryClaimXMasGift(characterName, cooldownMinutes, utcNow, string.Empty, string.Empty, 0, out nextAvailableUtc, out _);
+
+    /// <summary>Checks the cooldown of the character and the daily limit of the account, and records the Christmas gift.</summary>
+    /// <param name="characterName">Character name.</param>
+    /// <param name="cooldownMinutes">Required cooldown in minutes.</param>
+    /// <param name="utcNow">Current UTC time.</param>
+    /// <param name="loginName">The account of the character.</param>
+    /// <param name="day">The day of the host, as yyyy-MM-dd.</param>
+    /// <param name="giftsPerDay">The gifts of an account per day; 0 is no limit.</param>
+    /// <param name="nextAvailableUtc">Outputs earliest next UTC claim time when cooling down.</param>
+    /// <param name="limitReached">Whether the account had all its gifts of the day.</param>
+    /// <returns><see langword="true"/> if claim is allowed and recorded.</returns>
+    public bool TryClaimXMasGift(string characterName, int cooldownMinutes, DateTime utcNow, string loginName, string day, int giftsPerDay, out DateTime nextAvailableUtc, out bool limitReached)
     {
+        limitReached = false;
         nextAvailableUtc = utcNow;
         if (string.IsNullOrWhiteSpace(characterName))
         {
@@ -180,6 +216,24 @@ public sealed class S6EventsStore
             {
                 nextAvailableUtc = prev.AddMinutes(cooldownMinutes);
                 return false;
+            }
+
+            if (giftsPerDay > 0)
+            {
+                if (!string.Equals(state.XMasGiftDay, day, StringComparison.Ordinal))
+                {
+                    state.XMasGiftDay = day;
+                    state.XMasGiftsOfDayByAccount.Clear();
+                }
+
+                var count = state.XMasGiftsOfDayByAccount.GetValueOrDefault(loginName);
+                if (count >= giftsPerDay)
+                {
+                    limitReached = true;
+                    return false;
+                }
+
+                state.XMasGiftsOfDayByAccount[loginName] = count + 1;
             }
 
             state.LastXMasGiftUtcByCharacter[characterName] = utcNow;
