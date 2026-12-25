@@ -122,6 +122,7 @@ import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
+import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -3926,6 +3927,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
+  installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },

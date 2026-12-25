@@ -83,7 +83,7 @@ const slot = (state: '' | '-on' = '') => `decorator: ninepatch(touch-slot${state
 
 const BUTTONS = `:is(
   .mh-top-btn, .mh-round-btn, .mh-circle-btn, .mh-power, .mh-macro-btn, .mh-chat-tab, .mh-sheet-btn, .mh-menu-group, .mh-menu-item,
-  #touchBar button, #touchMore button, #touchRotate button, #touchInstall button, #touchFight button, #hnmoTouchAssign button, .mh-quest-tracker.collapsed .mh-quest-collapse
+  #touchBar button, #touchMore button, #touchRotate button, #touchInstall button, #touchFight button, #hnmoTouchAssign button, #windowFold, .mh-quest-tracker.collapsed .mh-quest-collapse
 )`;
 const PRESSED = ':is(:active, .on, .active, .mh-new, .hnmo-skill-selected, [aria-pressed="true"])';
 

@@ -1065,6 +1065,8 @@ export class ItemWindows {
       }
     });
     window.addEventListener('resize', () => this.placeAll());
+    // The windows are put away on a phone (windowFold.ts): an item on the cursor goes back, else a tap on the ground would drop it.
+    window.addEventListener('hnmo-windows-folded', () => { this.picked.drop(); this.tooltip.hide(); this.refresh(); });
     // A click outside the windows with an inventory item on the cursor drops it on the ground there, as
     // on the desktop; a vault item goes back.
     window.addEventListener('pointerdown', (event) => {

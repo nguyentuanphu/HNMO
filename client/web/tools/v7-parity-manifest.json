@@ -105,6 +105,7 @@
     "vaultPages.ts": { "kind": "helper", "note": "Shared vault pagination helper" },
     "touchArt.ts": { "kind": "helper", "note": "The pictures of mobileHud.ts and touchControls.ts" },
     "vipWindow.ts": { "kind": "planned", "group": 6, "targetRml": "vip_window.rml" },
+    "windowFold.ts": { "kind": "helper", "note": "Puts the open windows of the touch HUD away and brings them back" },
     "worldBossWindow.ts": { "kind": "planned", "group": 3, "targetRml": "world_boss_window.rml" }
   }
 }

@@ -422,7 +422,7 @@ body.hnmo-modern-hud .rml-mu_helper_bar { display: none !important; }
 
 /* The status line ("entered the world", …) as a one-line toast, top centre under the top row. */
 body.hnmo-modern-hud #loading {
-  top: max(52px, calc(env(safe-area-inset-top, 0px) + 50px));
+  top: calc(var(--mh-top) + 48px);
   bottom: auto;
   width: auto;
   max-width: min(360px, 46vw);
@@ -624,6 +624,8 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 #mobileHud:has(.mh-hero.mh-expanded) .mh-targetbar { left: calc(max(8px, env(safe-area-inset-left, 0px)) + 196px); }
 /* With the row open the bar stands under it. */
 #mobileHud:not(.mh-row-folded) .mh-targetbar { top: calc(var(--mh-top) + 50px); right: calc(var(--mh-right) + var(--mh-map) + 6px); }
+/* The short line of text (a map's name, how to walk) has its place below the bar in both. */
+body.hnmo-modern-hud:has(#mobileHud:not(.mh-row-folded)) #loading { top: calc(var(--mh-top) + 98px); }
 .mh-targetbar[hidden] { display: none; }
 .mh-targetbar-row { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
 .mh-targetbar-icon[hidden] { display: none; }
