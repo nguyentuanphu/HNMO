@@ -16,6 +16,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Creates accounts and changes offline accounts without exposing credentials.</summary>
 /// <param name="persistence">The persistence provider.</param>
@@ -24,13 +25,15 @@ using HNMO.Web.AdminPanel.Services;
 /// <param name="executor">The authorization and audit service.</param>
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 /// <param name="finalDeletion">Optional final deletion over the databases of all seasons.</param>
+/// <param name="logger">Optional logger.</param>
 public sealed class AccountWriteOperations(
     IPersistenceContextProvider? persistence,
     IDataSource<GameConfiguration>? configurations,
     ILoginServer login,
     AdminOperationExecutor executor,
     ISharedPersistenceContextProvider? sharedPersistence = null,
-    IFinalAccountDeletion? finalDeletion = null)
+    IFinalAccountDeletion? finalDeletion = null,
+    ILogger<AccountWriteOperations>? logger = null)
 {
     private static readonly SemaphoreSlim[] RegistrationLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
@@ -506,7 +509,8 @@ public sealed class AccountWriteOperations(
                 var (_, _, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
-                if (account is not null)
+                var leftoversDeleted = true;
+                if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                 {
                     if (IsOldNoteOfTheCleanUp(record))
                     {
@@ -524,12 +528,34 @@ public sealed class AccountWriteOperations(
                         throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
                     }
 
+                    var accountId = account.GetId();
+                    var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                    var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                    record.DeletedAccountId = accountId;
+                    record.DeletedCharacterIds = charIds;
+                    record.DeletedCharacterNames = charNames;
+                    AccountDeletionStore.Upsert(record);
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    leftoversDeleted = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
                 }
 
                 AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
-                AccountDeletionStore.Remove(record.LoginName);
+                if (leftoversDeleted)
+                {
+                    AccountDeletionStore.Remove(record.LoginName);
+                }
+
                 return AdminReadResult.From(new { loginName = record.LoginName, status = "permanently_deleted" });
             },
             cancellationToken);
@@ -566,7 +592,7 @@ public sealed class AccountWriteOperations(
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
-                    if (account is not null)
+                    if (account is not null && (record.DeletedAccountId is null || account.GetId() == record.DeletedAccountId.Value))
                     {
                         if (IsOldNoteOfTheCleanUp(record))
                         {
@@ -586,7 +612,38 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
+                        var accountId = account.GetId();
+                        var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                        var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
+                        record.DeletedAccountId = accountId;
+                        record.DeletedCharacterIds = charIds;
+                        record.DeletedCharacterNames = charNames;
+                        AccountDeletionStore.Upsert(record);
+
                         await context.DeleteAsync(account).ConfigureAwait(false);
+                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        var leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+
+                        AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                        if (leftoversDeleted)
+                        {
+                            AccountDeletionStore.Remove(record.LoginName);
+                        }
+
+                        purged.Add(record.LoginName);
+                        continue;
+                    }
+
+                    var retryOk = await this.TryDeleteLeftoversAsync(
+                        record.LoginName,
+                        record.DeletedAccountId ?? Guid.Empty,
+                        record.DeletedCharacterIds ?? [],
+                        record.DeletedCharacterNames ?? [],
+                        cancellationToken).ConfigureAwait(false);
+                    AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                    if (retryOk)
+                    {
+                        AccountDeletionStore.Remove(record.LoginName);
                     }
 
                     purged.Add(record.LoginName);
@@ -595,11 +652,6 @@ public sealed class AccountWriteOperations(
                 if (purged.Count > 0)
                 {
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
-                    foreach (var name in purged)
-                    {
-                        AccountDeletionStore.RecordPurgedTombstone(name, now);
-                        AccountDeletionStore.Remove(name);
-                    }
                 }
 
                 return AdminReadResult.From(new { purged, kept, postponed });
@@ -758,6 +810,31 @@ public sealed class AccountWriteOperations(
         AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
         AccountDeletionStore.Remove(record.LoginName);
         return null;
+    }
+
+    private async ValueTask<bool> TryDeleteLeftoversAsync(
+        string loginName,
+        Guid accountId,
+        IReadOnlyList<Guid> characterIds,
+        IReadOnlyList<string> characterNames,
+        CancellationToken cancellationToken)
+    {
+        if (finalDeletion is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await finalDeletion.DeleteLeftoversAsync(loginName, accountId, characterIds, characterNames, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Final account leftover cleanup failed for {LoginName}; tombstone recorded and cleanup remains retryable.", loginName);
+            System.Diagnostics.Trace.TraceWarning($"Final account leftover cleanup failed for '{loginName}': {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>Validates that permanent account purge is allowed in the current hosting topology.</summary>
