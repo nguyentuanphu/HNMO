@@ -27,5 +27,5 @@ test('website omits unavailable realm values and the guide remains bilingual', a
   await expect(page.getByRole('link', { name: 'Xem hướng dẫn máy chủ để biết yêu cầu lập bang hội.' }))
     .toHaveAttribute('href', '/home.html#realm-rules');
   await expect(page.locator('body')).not.toContainText('mặc định cấp 150');
-  await expect(page.locator('body')).toContainText('Cưỡi Sói Tinh (Horn of Fenrir) yêu cầu cấp chuyển chức lần 2 trở lên.');
+  await expect(page.locator('body')).toContainText('Cưỡi Sói Tinh (Horn of Fenrir) yêu cầu đã chuyển chức lần 2 trở lên.');
 });
