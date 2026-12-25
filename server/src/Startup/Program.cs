@@ -700,6 +700,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!isDemo)
         {
             this.StartFolderSeat();
+            if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
+            {
+                HostRulesStart.Apply(saveDir, DateTimeOffset.UtcNow);
+            }
         }
     }
 

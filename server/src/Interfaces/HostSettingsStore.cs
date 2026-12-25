@@ -818,7 +818,7 @@ public static class HostSettingsStore
         loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
         loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
         loaded.LaunchedPrimaryCheck = FollowsLauncher ? () => PrimarySeasonFile.Read(dir)?.Season : null;
-        if (verifiedSeasons.Length > 1)
+        if (verifiedSeasons.Length > 1 && !HostRulesNotice.IsOver(dir, DateTime.UtcNow))
         {
             loaded.GrandfatheredMultiSeason = true;
             loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
@@ -839,7 +839,7 @@ public static class HostSettingsStore
         }
 
         var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(directory);
-        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
+        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason || HostRulesNotice.IsOver(directory, DateTime.UtcNow))
         {
             ClearGrandfather(settings);
             return;

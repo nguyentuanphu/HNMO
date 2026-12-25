@@ -32,7 +32,7 @@ else
             @if (BotLimit.IsLimited)
             {
                 <div class="alert alert-info" id="bots-limit" role="status">
-                    @string.Format(L("Without a linked HNMO account, a host can have up to {0} bots. A higher number you saved before is kept and counts again after linking.", "Chưa liên kết tài khoản HNMO thì chỉ có tối đa {0} bot. Số lớn hơn đã lưu trước đây vẫn được giữ và có tác dụng lại sau khi liên kết."), BotLimit.MaximumWithoutAccount)
+                    @string.Format(L("This server can have up to {0} bots at once in a season. With a linked HNMO account there is no such limit. A higher number you saved before is kept.", "Máy chủ này có tối đa {0} bot cùng lúc trong một season. Liên kết tài khoản HNMO thì không còn giới hạn này. Số lớn hơn đã lưu trước đây vẫn được giữ."), BotLimit.Maximum)
                     <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a>
                 </div>
             }
