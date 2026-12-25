@@ -10884,7 +10884,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces..
+        ///   Looks up a localized string similar to Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces..
         /// </summary>
         public static string OnboardingErrorKitItem {
             get {

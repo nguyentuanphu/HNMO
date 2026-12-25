@@ -1,0 +1,86 @@
+@* Places on a map, each chosen on its picture; the settings keep their "x,y; x,y" text. *@
+@using System.Globalization
+<div class="spots-field" id="@this.Id">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    @if (this._spots is not { } spots)
+    {
+        <input class="form-control form-control-sm is-invalid" value="@this.Value" @onchange="args => this.ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)" aria-label="@this.Label" />
+        <small class="text-danger">@EventText.L("This text can't be read. Correct or empty it.", "Không đọc được nội dung này. Hãy sửa hoặc xóa.")</small>
+    }
+    else
+    {
+        <div class="spots-field__list">
+            @for (var i = 0; i < spots.Count; i++)
+            {
+                var index = i;
+                <div class="spots-field__item">
+                    <MapPlaceField Id="@($"{this.Id}-{index}")" Label="@string.Format(EventText.L("Place {0}", "Vị trí {0}"), index + 1)" AllowSafeZone="false" MapNumber="this.MapNumber" X="spots[index].X" Y="spots[index].Y" Chosen="place => this.ChangeAsync(index, place)" />
+                    <button type="button" class="btn btn-sm btn-link spots-field__remove" title="@EventText.L("Remove this place", "Bỏ vị trí này")" aria-label="@EventText.L("Remove this place", "Bỏ vị trí này")" @onclick="() => this.StoreAsync(spots.Where((_, other) => other != index))">&times;</button>
+                </div>
+            }
+        </div>
+        <MapPlaceField Id="@($"{this.Id}-add")" ButtonText="@($"+ {EventText.L("Add a place", "Thêm vị trí")}")" Hint="@EventText.L("Choose one more place on the map", "Chọn thêm một vị trí trên bản đồ")" AllowSafeZone="false" MapNumber="this.MapNumber" Chosen="place => this.StoreAsync(spots.Append((place.X, place.Y)))" />
+    }
+</div>
+
+@code {
+    private List<(byte X, byte Y)>? _spots = [];
+
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the number of the map on which the places are.</summary>
+    [Parameter]
+    public int MapNumber { get; set; }
+
+    /// <summary>Gets or sets the stored text.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a new text.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => this._spots = Parse(this.Value);
+
+    private static List<(byte X, byte Y)>? Parse(string? text)
+    {
+        var spots = new List<(byte X, byte Y)>();
+        foreach (var part in (text ?? string.Empty).Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var xy = part.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+            if (xy.Length != 2 || !byte.TryParse(xy[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x) || !byte.TryParse(xy[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            {
+                return null;
+            }
+
+            spots.Add((x, y));
+        }
+
+        return spots;
+    }
+
+    private Task ChangeAsync(int index, MapPlace place)
+    {
+        var spots = this._spots!.ToList();
+        spots[index] = (place.X, place.Y);
+        return this.StoreAsync(spots);
+    }
+
+    private Task StoreAsync(IEnumerable<(byte X, byte Y)> spots)
+    {
+        this.Value = string.Join("; ", spots.Select(spot => string.Create(CultureInfo.InvariantCulture, $"{spot.X},{spot.Y}")));
+        this.OnParametersSet();
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+}

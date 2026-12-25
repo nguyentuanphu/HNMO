@@ -5,6 +5,7 @@
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.SeasonNineEvents
 @using HNMO.Web.AdminPanel.Auth
+@using System.Globalization
 
 <AdminPageTitle>@HNMO.Web.AdminPanel.Properties.Resources.S9EventsTitle</AdminPageTitle>
 
@@ -22,239 +23,127 @@
 
 @if (this._isLoading || this._configuration is null)
 {
-    <p>@this.T("Loading...", "Đang tải...", "Wird geladen...", "正在加载...")</p>
+    <p>@L("Loading...", "Đang tải...")</p>
 }
 else
 {
     <div class="card mb-3">
-        <div class="card-header">@this.T("Global Controls", "Điều Khiển Chung", "Globale Steuerung", "全局控制")</div>
-        <div class="card-body row g-3 align-items-end">
-            <div class="col-md-6 d-flex flex-wrap gap-3">
-                <div class="form-check form-switch">
-                    <input id="s9Active" class="form-check-input" type="checkbox" @bind="this._isActive" />
-                    <label class="form-check-label" for="s9Active">@this.T("Plug-in Active", "Kích hoạt Plug-in", "Plugin aktiv", "启用插件")</label>
-                </div>
-                <div class="form-check form-switch">
-                    <input id="s9Enabled" class="form-check-input" type="checkbox" @bind="this._configuration.Enabled" />
-                    <label class="form-check-label" for="s9Enabled">@this.T("Events Enabled", "Bật sự kiện", "Events aktiv", "启用活动")</label>
-                </div>
-                <div class="form-check form-switch">
-                    <input id="s9SeasonOnly" class="form-check-input" type="checkbox" @bind="this._configuration.SeasonNineOnly" />
-                    <label class="form-check-label" for="s9SeasonOnly">@this.T("Season 9 Only", "Chỉ chạy ở Season 9", "Nur Season 9", "仅第 9 赛季生效")</label>
-                </div>
+        <div class="card-body event-fields">
+            <div class="form-check form-switch event-fields__wide">
+                <input id="s9SeasonOnly" class="form-check-input" type="checkbox" role="switch" @bind="this._configuration.SeasonNineOnly" />
+                <label class="form-check-label" for="s9SeasonOnly">@L("Only in Season 9", "Chỉ trong Season 9")</label>
+                <small class="d-block text-muted">@L("These events need maps and monsters of Season 9. Leave this on unless you added them to another season.", "Các sự kiện này cần bản đồ và quái của Season 9. Hãy để bật, trừ khi bạn đã thêm chúng vào mùa khác.")</small>
             </div>
-            <div class="col-md-4">
-                <label class="form-label">@this.T("Schedule Timezone", "Múi giờ lịch", "Zeitzone", "时区")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._configuration.TimeZone" />
-            </div>
-            <div class="col-md-2 text-end">
-                <button type="button" class="btn btn-primary btn-sm" title="@this.T("Save every setting on this page.", "Lưu mọi thiết lập trên trang này.", "Alle Einstellungen dieser Seite speichern.", "保存此页面的所有设置。")" disabled="@this._isSaving" @onclick="this.SaveAsync">
-                    @(this._isSaving ? this.T("Saving...", "Đang lưu...", "Speichern...", "保存中...") : this.T("Save All", "Lưu tất cả", "Alles speichern", "保存全部"))
-                </button>
+            <div class="event-fields__wide">
+                <ZoneField Id="s9Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
             </div>
         </div>
     </div>
 
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@this.T("1. Acheron Guardian (/acheron)", "1. Hộ Vệ Acheron (/acheron)", "1. Acheron Guardian (/acheron)", "1. 阿卡伦守护者 (/acheron)")</span>
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.", "Dieses Ereignis sofort starten, ohne auf seine Zeit zu warten.", "立即开始此活动，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync("acheron")'>@this.T("Trigger Now", "Chạy ngay", "Jetzt starten", "立即触发")</button>
-        </div>
-        <div class="card-body row g-2">
-            <div class="col-md-2 form-check ms-2">
-                <input id="acheronEn" class="form-check-input" type="checkbox" @bind="this._configuration.AcheronGuardianEnabled" />
-                <label class="form-check-label" for="acheronEn">@this.T("Enabled", "Bật", "Aktiv", "启用")</label>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Active Days", "Ngày chạy", "Aktive Tage", "开启星期")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._configuration.AcheronGuardianActiveDays" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Daily Times (HH:mm)", "Giờ chạy (HH:mm)", "Uhrzeiten (HH:mm)", "每日时间 (HH:mm)")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._acheronTimesText" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Duration (min)", "Thời lượng (phút)", "Dauer (Min.)", "时长(分钟)")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="120" @bind="this._configuration.AcheronGuardianDurationMinutes" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Reward Coins", "Thưởng Coin", "Belohnung Coins", "奖励代币")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.AcheronGuardianRewardCoins" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Reward Zen", "Thưởng Zen", "Belohnung Zen", "奖励 Zen")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.AcheronGuardianRewardZen" />
-            </div>
-        </div>
-    </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@this.T("2. Arca Battle & Trophy Mix (/arcabattle)", "2. Chiến Trường Arca (/arcabattle)", "2. Arca Battle (/arcabattle)", "2. 阿卡战争 (/arcabattle)")</span>
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.", "Dieses Ereignis sofort starten, ohne auf seine Zeit zu warten.", "立即开始此活动，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync("arca")'>@this.T("Trigger Now", "Chạy ngay", "Jetzt starten", "立即触发")</button>
-        </div>
-        <div class="card-body row g-2">
-            <div class="col-md-2 form-check ms-2">
-                <input id="arcaEn" class="form-check-input" type="checkbox" @bind="this._configuration.ArcaBattleEnabled" />
-                <label class="form-check-label" for="arcaEn">@this.T("Enabled", "Bật", "Aktiv", "启用")</label>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Active Days", "Ngày chạy", "Aktive Tage", "开启星期")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._configuration.ArcaBattleActiveDays" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Daily Times", "Giờ chạy", "Uhrzeiten", "每日时间")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._arcaTimesText" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Min Guild Members", "TV Bang tối thiểu", "Min. Gildenmitglieder", "最少战盟成员")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="80" @bind="this._configuration.ArcaBattleMinGuildMembers" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Duration (min)", "Thời lượng (phút)", "Dauer (Min.)", "时长(分钟)")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="120" @bind="this._configuration.ArcaBattleDurationMinutes" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Trophy Mix +%/ea", "Tỷ lệ +%/Chiến Lợi", "Trophy-Mix +%/Stk", "战利品每件加成%")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="20" @bind="this._configuration.ArcaBattleTrophyMixAddRate" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Winner Coins", "Coin thắng", "Sieger-Coins", "胜者代币")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.ArcaBattleWinnerCoins" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Winner Zen", "Zen thắng", "Sieger-Zen", "胜者 Zen")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.ArcaBattleWinnerZen" />
-            </div>
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@this.T("3. Chaos Castle Survival (/ccs)", "3. Hỗn Nguyên Lâu Sinh Tồn (/ccs)", "3. Chaos Castle Survival (/ccs)", "3. 生存赤色要塞 (/ccs)")</span>
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.", "Dieses Ereignis sofort starten, ohne auf seine Zeit zu warten.", "立即开始此活动，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync("ccs")'>@this.T("Trigger Now", "Chạy ngay", "Jetzt starten", "立即触发")</button>
-        </div>
-        <div class="card-body row g-2">
-            <div class="col-md-2 form-check ms-2">
-                <input id="ccsEn" class="form-check-input" type="checkbox" @bind="this._configuration.ChaosCastleSurvivalEnabled" />
-                <label class="form-check-label" for="ccsEn">@this.T("Enabled", "Bật", "Aktiv", "启用")</label>
-            </div>
-            <div class="col-md-5">
-                <label class="form-label">@this.T("Daily Slots (HH:mm CSV)", "Khung giờ hàng ngày", "Tägliche Zeiten (CSV)", "每日场次 (CSV)")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._ccsTimesText" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Min Level", "Cấp tối thiểu", "Min. Level", "最低等级")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="1000" @bind="this._configuration.ChaosCastleSurvivalMinLevel" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Min Players", "Số người tối thiểu", "Min. Spieler", "最少人数")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="100" @bind="this._configuration.ChaosCastleSurvivalMinPlayers" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Elim Days", "Ngày vòng loại", "Elim.-Tage", "淘汰赛日期")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._configuration.ChaosCastleSurvivalEliminationDays" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Semi Days", "Ngày bán kết", "Halbfinal-Tage", "半决赛日期")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._configuration.ChaosCastleSurvivalSemiFinalDays" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Final Day", "Ngày chung kết", "Finaltag", "决赛日期")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="31" @bind="this._configuration.ChaosCastleSurvivalFinalDay" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Winner Coins", "Coin thắng", "Sieger-Coins", "冠军代币")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.ChaosCastleSurvivalWinnerCoins" />
-            </div>
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@this.T("4. Tormented Square (/tsquare)", "4. Quảng Trường Đau Khổ (/tsquare)", "4. Tormented Square (/tsquare)", "4. 苦痛广场 (/tsquare)")</span>
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.", "Dieses Ereignis sofort starten, ohne auf seine Zeit zu warten.", "立即开始此活动，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync("tsquare")'>@this.T("Trigger Now", "Chạy ngay", "Jetzt starten", "立即触发")</button>
-        </div>
-        <div class="card-body row g-2">
-            <div class="col-md-2 form-check ms-2">
-                <input id="tsEn" class="form-check-input" type="checkbox" @bind="this._configuration.TormentedSquareEnabled" />
-                <label class="form-check-label" for="tsEn">@this.T("Enabled", "Bật", "Aktiv", "启用")</label>
-            </div>
-            <div class="col-md-4">
-                <label class="form-label">@this.T("Daily Times (HH:mm)", "Giờ chạy (HH:mm)", "Uhrzeiten (HH:mm)", "每日时间 (HH:mm)")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._tsTimesText" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Rounds (1..15)", "Số hiệp (1..15)", "Runden (1..15)", "回合数 (1..15)")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="15" @bind="this._configuration.TormentedSquareRoundsCount" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Round (min)", "Phút/hiệp", "Min./Runde", "每回合分钟")</label>
-                <input type="number" class="form-control form-control-sm" min="1" max="15" @bind="this._configuration.TormentedSquareRoundMinutes" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Winner Coins", "Coin thắng", "Sieger-Coins", "胜者代币")</label>
-                <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.TormentedSquareWinnerCoins" />
-            </div>
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@this.T("5. Invasion Manager (674-694, 726-729) & Uruk Mountain (673, 678-680)", "5. Trình Quản Lý Xâm Lăng & Núi Uruk (673, 678-680)", "5. Invasion Manager & Berg Uruk (673, 678-680)", "5. 入侵管理器与乌鲁克山 (673, 678-680)")</span>
-            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Call the Uruk Mountain guards now, without waiting for their time.", "Triệu hồi hộ vệ núi Uruk ngay, không chờ đến giờ.", "Die Wachen des Uruk-Bergs sofort rufen, ohne auf ihre Zeit zu warten.", "立即召唤乌鲁克山护卫，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync("uruk")'>@this.T("Spawn Uruk Guards", "Triệu hồi hộ vệ Uruk", "Uruk-Wachen rufen", "召唤乌鲁克护卫")</button>
-        </div>
-        <div class="card-body">
-            <div class="row g-2 mb-3">
-                <div class="col-md-3 form-check ms-2">
-                    <input id="invEn" class="form-check-input" type="checkbox" @bind="this._configuration.InvasionManagerEnabled" />
-                    <label class="form-check-label" for="invEn">@this.T("Invasion Manager Enabled", "Bật Trình Xâm Lăng", "Invasion Manager aktiv", "启用入侵管理器")</label>
+    <div class="event-grid">
+        <EventCard Id="s9-acheron" Title="@L("Acheron Guardian", "Hộ Vệ Acheron")" About="@L("Players defend the obelisks together. They join with /acheron.", "Người chơi cùng bảo vệ các tháp. Tham gia bằng /acheron.")" @bind-IsOn="this._acheron.IsOn" OnStart='() => this.TriggerEventNowAsync("acheron")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.AcheronSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.AcheronGuardianRewardItemGroup" Number="this._configuration.AcheronGuardianRewardItemNumber" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all"><DaysField Label="@L("On these days", "Vào các ngày")" @bind-Value="this._configuration.AcheronGuardianActiveDays" /></div>
+                    <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.AcheronGuardianDailyTimes" Changed="this.StateHasChanged" /></div>
+                    <AmountField Label="@L("Lasts at most", "Kéo dài tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="this._configuration.AcheronGuardianDurationMinutes" />
+                    <div class="event-fields__all"><RewardFields Label="@L("Every defender gets after a victory", "Mỗi người bảo vệ nhận khi thắng")" @bind-Coins="this._configuration.AcheronGuardianRewardCoins" @bind-CoinType="this._configuration.AcheronGuardianRewardCoinType" @bind-Zen="this._configuration.AcheronGuardianRewardZen" @bind-ItemGroup="this._configuration.AcheronGuardianRewardItemGroup" @bind-ItemNumber="this._configuration.AcheronGuardianRewardItemNumber" /></div>
                 </div>
-                <div class="col-md-3 form-check">
-                    <input id="urukEn" class="form-check-input" type="checkbox" @bind="this._configuration.UrukMountainBossGuardsEnabled" />
-                    <label class="form-check-label" for="urukEn">@this.T("Lord Silvester Guards (678-680)", "Hộ Vệ Silvester (678-680)", "Silvester-Wachen (678-680)", "西尔维斯特护卫 (678-680)")</label>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label">@this.T("Uruk Kill Coins", "Coin hạ Silvester", "Silvester-Coins", "击杀代币")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" @bind="this._configuration.UrukMountainBossRewardCoins" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label">@this.T("Guard Cooldown (s)", "Hồi chiêu hộ vệ (s)", "Wachen-Cooldown (s)", "护卫冷却(秒)")</label>
-                    <input type="number" class="form-control form-control-sm" min="10" @bind="this._configuration.UrukMountainGuardCooldownSeconds" />
-                </div>
-            </div>
+            </ChildContent>
+        </EventCard>
 
-            <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>@this.T("On", "Bật", "An", "启用")</th>
-                            <th>@this.T("Invasion", "Xâm lăng", "Invasion", "入侵名称")</th>
-                            <th>@this.T("Mob #", "Mã quái", "Mob-Nr.", "怪物编号")</th>
-                            <th>@this.T("Count", "Số lượng", "Anzahl", "数量")</th>
-                            <th>@this.T("Maps", "Bản đồ", "Karten", "地图")</th>
-                            <th>@this.T("Daily Times", "Khung giờ", "Uhrzeiten", "每日时间")</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var row in this._invasionRows)
-                        {
-                            <tr>
-                                <td><input class="form-check-input" type="checkbox" @bind="row.Entry.Enabled" /></td>
-                                <td>@(IsVi ? row.Entry.NameVi : row.Entry.NameEn)</td>
-                                <td><input type="number" class="form-control form-control-sm" style="width:80px" @bind="row.Entry.MonsterNumber" /></td>
-                                <td><input type="number" class="form-control form-control-sm" style="width:75px" @bind="row.Entry.MobCount" /></td>
-                                <td><input type="text" class="form-control form-control-sm" @bind="row.MapsText" /></td>
-                                <td><input type="text" class="form-control form-control-sm" @bind="row.TimesText" /></td>
-                                <td>
-                                    <button type="button" class="btn btn-xs btn-outline-secondary" title="@this.T("Start this invasion now, without waiting for its time.", "Bắt đầu cuộc xâm lăng này ngay, không chờ đến giờ.", "Diese Invasion sofort starten, ohne auf ihre Zeit zu warten.", "立即开始此入侵，无需等待时间。")" @onclick='() => this.TriggerEventNowAsync($"invasion:{row.Entry.Id}")'>@this.T("Run", "Chạy", "Start", "运行")</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        <EventCard Id="s9-arca" Title="@L("Arca Battle", "Chiến Trường Arca")" About="@L("Guilds fight for the obelisks. They join with /arcabattle.", "Các bang hội tranh tháp. Tham gia bằng /arcabattle.")" @bind-IsOn="this._arca.IsOn" OnStart='() => this.TriggerEventNowAsync("arca")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.ArcaSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Map" Number="92" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all"><DaysField Label="@L("On these days", "Vào các ngày")" @bind-Value="this._configuration.ArcaBattleActiveDays" /></div>
+                    <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.ArcaBattleDailyTimes" Changed="this.StateHasChanged" /></div>
+                    <AmountField Label="@L("Lasts at most", "Kéo dài tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="this._configuration.ArcaBattleDurationMinutes" />
+                    <AmountField Label="@L("Trophy mix, per extra trophy", "Ghép chiến lợi phẩm, mỗi cúp thêm")" Hint="@L("Each trophy more in the mix raises the chance of success by this much.", "Mỗi cúp thêm vào khi ghép tăng tỉ lệ thành công chừng này.")" Unit="+ %" Min="1" Max="20" @bind-Value="this._configuration.ArcaBattleTrophyMixAddRate" />
+                    <div class="event-fields__all"><RewardFields Label="@L("Every winner gets", "Mỗi người thắng nhận")" @bind-Coins="this._configuration.ArcaBattleWinnerCoins" @bind-CoinType="this._configuration.ArcaBattleWinnerCoinType" @bind-Zen="this._configuration.ArcaBattleWinnerZen" /></div>
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="s9-ccs" Title="@L("Chaos Castle Survival", "Hỗn Nguyên Lâu Sinh Tồn")" About="@L("The last survivor wins; a tournament runs through the month. Players join with /ccs.", "Người sống sót cuối cùng thắng; giải đấu diễn ra trong tháng. Tham gia bằng /ccs.")" @bind-IsOn="this._ccs.IsOn" OnStart='() => this.TriggerEventNowAsync("ccs")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.CcsSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.ChaosCastleSurvivalFinalAwardItemGroup" Number="this._configuration.ChaosCastleSurvivalFinalAwardItemNumber" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.ChaosCastleSurvivalDailyTimes" Changed="this.StateHasChanged" /></div>
+                    <AmountField Label="@L("From character level", "Từ cấp nhân vật")" Min="1" Max="1000" @bind-Value="this._configuration.ChaosCastleSurvivalMinLevel" />
+                    <AmountField Label="@L("Fight lasts at most", "Đấu tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="60" @bind-Value="this._configuration.ChaosCastleSurvivalDurationMinutes" />
+                    <div class="event-fields__all"><DaysField IsMonth="true" Label="@L("Elimination on these days of the month", "Vòng loại vào các ngày trong tháng")" @bind-Value="this._configuration.ChaosCastleSurvivalEliminationDays" /></div>
+                    <div class="event-fields__all"><DaysField IsMonth="true" Label="@L("Semi-final on these days", "Bán kết vào các ngày")" @bind-Value="this._configuration.ChaosCastleSurvivalSemiFinalDays" /></div>
+                    <div class="event-fields__all"><DaysField IsMonth="true" IsSingle="true" Label="@L("Final on this day", "Chung kết vào ngày")" Value="@this._configuration.ChaosCastleSurvivalFinalDay.ToString(CultureInfo.InvariantCulture)" ValueChanged="day => this._configuration.ChaosCastleSurvivalFinalDay = int.Parse(day, CultureInfo.InvariantCulture)" /></div>
+                    <div class="event-fields__all"><RewardFields Label="@L("The winner gets; the item only in the final", "Người thắng nhận; vật phẩm chỉ có ở chung kết")" @bind-Coins="this._configuration.ChaosCastleSurvivalWinnerCoins" @bind-CoinType="this._configuration.ChaosCastleSurvivalWinnerCoinType" @bind-Zen="this._configuration.ChaosCastleSurvivalWinnerZen" @bind-ItemGroup="this._configuration.ChaosCastleSurvivalFinalAwardItemGroup" @bind-ItemNumber="this._configuration.ChaosCastleSurvivalFinalAwardItemNumber" /></div>
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="s9-tsquare" Title="@L("Tormented Square", "Quảng Trường Đau Khổ")" About="@L("Players fight waves of monsters; the best score wins. They join with /tsquare.", "Người chơi đấu các đợt quái; điểm cao nhất thắng. Tham gia bằng /tsquare.")" @bind-IsOn="this._square.IsOn" OnStart='() => this.TriggerEventNowAsync("tsquare")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.SquareSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Map" Number="9" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.TormentedSquareDailyTimes" Changed="this.StateHasChanged" /></div>
+                    <AmountField Label="@L("Waves of monsters", "Số đợt quái")" Min="1" Max="15" @bind-Value="this._configuration.TormentedSquareRoundsCount" />
+                    <AmountField Label="@L("Each wave lasts", "Mỗi đợt kéo dài")" Unit="@L("minutes", "phút")" Min="1" Max="15" @bind-Value="this._configuration.TormentedSquareRoundMinutes" />
+                    <AmountField Label="@L("From character level", "Từ cấp nhân vật")" Min="1" Max="1000" @bind-Value="this._configuration.TormentedSquareMinLevel" />
+                    <div class="event-fields__all"><RewardFields Label="@L("The best score gets", "Điểm cao nhất nhận")" @bind-Coins="this._configuration.TormentedSquareWinnerCoins" @bind-CoinType="this._configuration.TormentedSquareWinnerCoinType" @bind-Zen="this._configuration.TormentedSquareWinnerZen" /></div>
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="s9-uruk" Title="@L("Uruk Mountain: Lord Silvester", "Núi Uruk: Chúa Tể Silvester")" About="@L("The lord of the mountain calls elemental guards when he is attacked.", "Chúa tể ngọn núi gọi hộ vệ nguyên tố khi bị tấn công.")" @bind-IsOn="this._uruk.IsOn" OnStart='() => this.TriggerEventNowAsync("uruk")' StartHint="@L("Start this event now, without waiting for its time.", "Bắt đầu sự kiện này ngay, không chờ đến giờ.")" Summary="@this.UrukSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Monster" Number="673" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all uruk-guards">@foreach (var guard in SeasonNineEventsEngine.UrukMountainGuardMonsterIds) { <span><GamePicture Kind="GamePictureKind.Monster" Number="guard" Size="56" /> @this.Name(GamePictureKind.Monster, 0, guard)</span> }</div>
+                    <AmountField Label="@L("Strength of the wave", "Độ mạnh của đợt hộ vệ")" Hint="@L("The sentence above says how many guards come.", "Câu ở trên cho biết có bao nhiêu hộ vệ xuất hiện.")" Min="1" Max="15" @bind-Value="this._configuration.UrukMountainGuardSpawnCount" />
+                    <AmountField Label="@L("Next wave earliest after", "Đợt kế tiếp sớm nhất sau")" Unit="@L("seconds", "giây")" Min="10" Max="86400" @bind-Value="this._configuration.UrukMountainGuardCooldownSeconds" />
+                    <div class="event-fields__all"><RewardFields Label="@L("Whoever defeats him gets", "Người hạ được hắn nhận")" @bind-Coins="this._configuration.UrukMountainBossRewardCoins" @bind-CoinType="this._configuration.UrukMountainBossRewardCoinType" @bind-Zen="this._configuration.UrukMountainBossRewardZen" /></div>
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        @foreach (var row in this._invasions)
+        {
+            var entry = row.Entry;
+            <EventCard @key="entry" Id="@("s9-invasion-" + entry.Id)" Title="@L(entry.NameEn, string.IsNullOrWhiteSpace(entry.NameVi) ? entry.NameEn : entry.NameVi)" About="@L("Monsters appear on several maps at the same time.", "Quái xuất hiện cùng lúc trên nhiều bản đồ.")" @bind-IsOn="row.Switch.IsOn"
+                       OnStart='() => this.TriggerEventNowAsync($"invasion:{entry.Id}")' StartHint="@L("Start this invasion now, without waiting for its time.", "Bắt đầu cuộc xâm lăng này ngay, không chờ đến giờ.")" Summary="@this.InvasionSummary(entry)">
+                <Picture><GamePicture Kind="GamePictureKind.Monster" Number="entry.MonsterNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__all"><LookupNumberField Kind="GamePictureKind.Monster" Label="@L("Monster", "Quái vật")" PictureSize="64" Number="entry.MonsterNumber" NumberChanged="number => entry.MonsterNumber = (short)number" /></div>
+                        <AmountField Label="@L("How many on each map", "Số lượng mỗi bản đồ")" Min="(ushort)1" Max="(ushort)200" @bind-Value="entry.MobCount" />
+                        <AmountField Label="@L("They stay", "Ở lại trong")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="entry.DurationMinutes" />
+                        <div>
+                            <label class="form-label" for="@("day-" + entry.Id)">@L("On", "Vào")</label>
+                            <select id="@("day-" + entry.Id)" class="form-select form-select-sm" @bind="entry.DayOfWeek">
+                                <option value="-1">@L("Every day", "Mỗi ngày")</option>
+                                @foreach (var day in EventText.Week)
+                                {
+                                    <option value="@((int)day)">@EventText.DayName(day)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="event-fields__all"><MapsField Label="@L("On these maps", "Trên các bản đồ")" Maps="entry.MapNumbers" Changed="this.StateHasChanged" /></div>
+                        <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="entry.DailyTimes" Changed="this.StateHasChanged" /></div>
+                        <div>
+                            <label class="form-label" for="@("en-" + entry.Id)" title="@L("The name players see in the announcement.", "Tên người chơi thấy trong thông báo.")">@L("Name in English", "Tên tiếng Anh")</label>
+                            <input id="@("en-" + entry.Id)" class="form-control form-control-sm" @bind="entry.NameEn" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="@("vi-" + entry.Id)" title="@L("The name players see in the announcement.", "Tên người chơi thấy trong thông báo.")">@L("Name in Vietnamese", "Tên tiếng Việt")</label>
+                            <input id="@("vi-" + entry.Id)" class="form-control form-control-sm" @bind="entry.NameVi" />
+                        </div>
+                    </div>
+                </ChildContent>
+            </EventCard>
+        }
     </div>
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }
