@@ -74,4 +74,5 @@
   <data name="SilverBoxExcellentItems" xml:space="preserve"><value>Hộp Bạc - Vật Phẩm Tuyệt Vời</value></data>
   <data name="SilverBoxJewels" xml:space="preserve"><value>Hộp Bạc - Trang Sức</value></data>
   <data name="SilverBoxMoney" xml:space="preserve"><value>Hộp Bạc - Tiền</value></data>
+  <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>Hộp Hoa Anh Đào - Tiền</value></data>
 </root>

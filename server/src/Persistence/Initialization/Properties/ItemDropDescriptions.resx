@@ -226,4 +226,5 @@
   <data name="SilverBoxMoney" xml:space="preserve">
     <value>Silver Box - Money</value>
   </data>
+  <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>Cherry Blossom Play-Box - Money</value></data>
 </root>

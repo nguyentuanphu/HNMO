@@ -226,4 +226,5 @@
   <data name="SilverBoxMoney" xml:space="preserve">
     <value>银箱：金币</value>
   </data>
+  <data name="CherryBlossomPlayBoxMoney" xml:space="preserve"><value>樱花游戏箱 - 金钱</value></data>
 </root>

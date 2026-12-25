@@ -1030,4 +1030,6 @@
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Die zehn goldenen Monster 493 bis 502 kommen mit der Goldenen Invasion, jedes auf seiner Karte, und lassen eine Box von Kundun fallen. Der goldene Soldat, der goldene Vepar und das goldene Rad erhalten die Box des anderen goldenen Monsters ihrer Karte. Beute und Einstellungen des Betreibers bleiben erhalten.</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Der goldene Soldat lässt eine Box fallen</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat lässt dieselbe Box von Kundun fallen wie der goldene Titan. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Kirschblüten-Spielbox mit Chancen</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Die Kirschblüten-Spielbox gibt in 10 % der Fälle einen Gegenstand, am häufigsten einen goldenen Kirschblütenzweig, sonst 30.000 Zen. Eine vom Betreiber geänderte Box bleibt erhalten.</value></data>
 </root>

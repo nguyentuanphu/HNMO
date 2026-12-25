@@ -557,4 +557,6 @@
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
 </root>

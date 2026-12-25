@@ -1344,5 +1344,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized GoldenSoldierBoxUpdatePlugInClassic_Description text.</summary>
         public static string GoldenSoldierBoxUpdatePlugInClassic_Description => ResourceManager.GetString("GoldenSoldierBoxUpdatePlugInClassic_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CherryBlossomPlayBoxUpdatePlugIn_Name text.</summary>
+        public static string CherryBlossomPlayBoxUpdatePlugIn_Name => ResourceManager.GetString("CherryBlossomPlayBoxUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CherryBlossomPlayBoxUpdatePlugIn_Description text.</summary>
+        public static string CherryBlossomPlayBoxUpdatePlugIn_Description => ResourceManager.GetString("CherryBlossomPlayBoxUpdatePlugIn_Description", resourceCulture)!;
     }
 }

@@ -112,6 +112,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets CherryBlossomPlayBoxMoney from the configuration name resources.</summary>
+        public static string CherryBlossomPlayBoxMoney {
+            get {
+                return ResourceManager.GetString("CherryBlossomPlayBoxMoney", resourceCulture);
+            }
+        }
+
         /// <summary>Gets BoxOfKundunPlus5 from the configuration name resources.</summary>
         public static string BoxOfKundunPlus5 {
             get {
