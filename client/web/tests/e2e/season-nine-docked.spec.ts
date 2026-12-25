@@ -377,3 +377,58 @@ for (const season of ['s6', 'arena', 'classic']) {
     expect(res).toEqual({ isS9: false, outOfScreen: false, rows: 2, kickBtns: 2 });
   });
 }
+
+async function openGuild(page: Page, docName: 'guild_info' | 'guild_make', season: string, language: string): Promise<{ isS9: boolean; outOfScreen: boolean }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ docName, season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const { Guild } = await load('game/guild');
+    const guild = new Guild(connection);
+    guild.inGuild = true;
+    guild.name = 'HNMO';
+    guild.score = 120;
+    guild.notice = 'Welcome!';
+    guild.members = [
+      { name: 'MasterHN', number: 1, server: 0, status: 128 },
+      { name: 'MemberHN', number: 2, server: 0, status: 0 },
+    ];
+    const gw = await load('ui/guildWindows');
+    const win = docName === 'guild_info'
+      ? new gw.GuildInfoWindow({ connection, guild, heroName: 'MasterHN', hero: () => ({ level: 400, leadership: 100, darkLord: true }), parent: document.body })
+      : new gw.GuildMakeWindow({ connection, guild, parent: document.body });
+    await win.open();
+    const panel = (win as any).doc.$('#panel') as HTMLElement;
+    const r = panel.getBoundingClientRect();
+    return {
+      isS9: panel.classList.contains('s9-frame') && panel.classList.contains(`s9w-${docName}`),
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+    };
+  }, { docName, season, language });
+}
+
+for (const docName of ['guild_info', 'guild_make'] as const) {
+  for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+    for (const language of ['en', 'vi'] as const) {
+      test(`${docName} stands in S9 frame (${label}, ${language})`, async ({ page }) => {
+        await page.setViewportSize(vp);
+        const res = await openGuild(page, docName, 's9', language);
+        expect(res).toEqual({ isS9: true, outOfScreen: false });
+      });
+    }
+  }
+  for (const season of ['s6', 'arena', 'classic']) {
+    test(`another season keeps its own ${docName} (${season})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const res = await openGuild(page, docName, season, 'vi');
+      expect(res).toEqual({ isS9: false, outOfScreen: false });
+    });
+  }
+}

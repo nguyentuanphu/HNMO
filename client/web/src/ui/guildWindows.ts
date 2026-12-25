@@ -11,7 +11,8 @@ import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from '
 import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
-import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { fitTextPx, measureText, nativeTextPx, uiScale, dockTop, fittedPanelScale, framedTop } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190;
 
@@ -137,6 +138,24 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
+    const frame = this.doc.seasonNine;
+    if (frame) {
+      const unit = SEASON_NINE_UNIT;
+      const width = frame.width * unit;
+      const height = frame.height * unit;
+      const scale = fittedPanelScale(width, height);
+      this.doc.setScale(scale * unit);
+      Object.assign(panel.style, {
+        left: `${window.innerWidth - width * scale}px`,
+        top: `${framedTop(frame.top * unit, height, scale)}px`,
+        transform: `scale(${scale * unit})`,
+        transformOrigin: 'left top',
+      });
+      this.scale = scale * unit;
+      this.model.text_px = nativePx(scale * unit);
+      this.refresh();
+      return;
+    }
     const scale = uiScale();
     this.doc.setScale(scale);
     Object.assign(panel.style, {
