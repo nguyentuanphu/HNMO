@@ -1061,7 +1061,7 @@ public sealed class AdminGoogleUiTests
 
         public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Free", "TEST-MACHINE", string.Empty, false);
 
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult(string.Empty);
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeRestartService : IServerRestartService

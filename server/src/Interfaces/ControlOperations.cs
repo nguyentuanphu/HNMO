@@ -331,7 +331,8 @@ public static class ControlOperations
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
-            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase))
+            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(FolderLicenceFiles.CopyExtension, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -1219,7 +1220,7 @@ public static class ControlOperations
                 var hubBytes = ReadAll(hubState);
                 try
                 {
-                    WriteWhole(hubDest, hubBytes);
+                    WriteWhole(hubDest, FolderLicenceFiles.KeepLicenceOf(hubDest, hubBytes));
                 }
                 finally
                 {

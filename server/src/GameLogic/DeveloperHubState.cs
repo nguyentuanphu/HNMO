@@ -60,6 +60,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
 
+    /// <summary>Gets or sets the licence of this folder, as it was signed (<see cref="FolderLicence"/>).</summary>
+    public string? Licence { get; set; }
+
+    /// <summary>Gets or sets the mark of the licence file of an earlier version which was taken over last (SHA-256).</summary>
+    public string? TakenLicenceFile { get; set; }
+
     /// <summary>Gets or sets the last genuine licence file this folder used; it counts while the file itself can't be read.</summary>
     public string? LastLicenceFile { get; set; }
 
