@@ -7,6 +7,7 @@ namespace HNMO.Persistence.Initialization.Updates;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
 using HNMO.PlugIns;
 
@@ -16,15 +17,10 @@ using HNMO.PlugIns;
 /// Season 9 keeps +1 (5), Classic 0.97d has no master skills, and host-customized ranges are preserved.
 /// </summary>
 [PlugIn]
-[Display(Name = PlugInName, Description = PlugInDescription)]
+[Display(Name = nameof(PlugInResources.DarkSideMasteryRangeUpdatePlugIn_Name), Description = nameof(PlugInResources.DarkSideMasteryRangeUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F1A83D27-6C4E-4B9A-9D15-3E8C7A2B4F01")]
 public class DarkSideMasteryRangeUpdatePlugIn : UpdatePlugInBase
 {
-    /// <summary>The plug-in name.</summary>
-    internal const string PlugInName = "Dark Side Mastery range (Season 6.3 / Arena)";
-
-    /// <summary>The plug-in description.</summary>
-    internal const string PlugInDescription = "Updates Dark Side Mastery (563) range from 5 to 6 in Season 6.3 and Arena while preserving customized values and keeping Season 9 at 5.";
 
     private readonly Func<bool> _isSeasonNine;
 
@@ -42,10 +38,10 @@ public class DarkSideMasteryRangeUpdatePlugIn : UpdatePlugInBase
     }
 
     /// <inheritdoc />
-    public override string Name => PlugInName;
+    public override string Name => PlugInResources.DarkSideMasteryRangeUpdatePlugIn_Name;
 
     /// <inheritdoc />
-    public override string Description => PlugInDescription;
+    public override string Description => PlugInResources.DarkSideMasteryRangeUpdatePlugIn_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => VersionSeasonSix.DataInitialization.Id;
@@ -57,7 +53,7 @@ public class DarkSideMasteryRangeUpdatePlugIn : UpdatePlugInBase
     public override bool RunsOnNewDatabase => false;
 
     /// <inheritdoc />
-    public override DateTime CreatedAt => new(2026, 12, 25, 17, 35, 0, DateTimeKind.Utc);
+    public override DateTime CreatedAt => new(2026, 12, 25, 6, 35, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)

@@ -1034,4 +1034,6 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren-Markt-Händler (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark-Side-Mastery-Reichweite (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Aktualisiert die Reichweite von Dark Side Mastery (563) in Season 6.3 und Arena von 5 auf 6, behält angepasste Werte bei und lässt Season 9 auf 5.</value></data>
 </root>
