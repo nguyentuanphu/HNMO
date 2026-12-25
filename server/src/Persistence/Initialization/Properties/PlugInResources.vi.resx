@@ -872,6 +872,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Cho các bản đồ nền đất đúng như game Season 9 vẽ, ví dụ Stadium, Noria, Lorencia, Devias và Dungeon. Cổng và quái sẽ đứng trong tường được dời sang chỗ trống gần nhất. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: trứng và hộp thưởng ở lại trong túi</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Trứng, Reward Jar và hộp Evomon không giao dịch được, nên cũng không vứt xuống đất được.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>

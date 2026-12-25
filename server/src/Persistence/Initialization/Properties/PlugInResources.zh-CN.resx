@@ -485,6 +485,8 @@
   <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>角色可以在游戏显示为空地的地方行走，服务器也会封闭游戏中的墙壁：Elvenland、Lorencia、Devias、Tarkan 和另外十张地图。已编辑过地面的地图保持不变。</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：地图的可行走地面</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>使地图的地面与第九季游戏中显示的一致，例如 Stadium、Noria、Lorencia、Devias 和 Dungeon。会落在墙里的传送门和怪物移到最近的空地。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：蛋和奖励箱留在背包中</value></data>
+  <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>蛋、奖励罐和Evomon箱不能交易，因此也不能丢到地上。</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
