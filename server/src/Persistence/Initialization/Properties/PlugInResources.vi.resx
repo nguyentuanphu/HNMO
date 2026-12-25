@@ -726,6 +726,14 @@
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve">
     <value>Lính gác ở cầu của bản đồ Công thành chiến mở cửa sổ đăng ký, và lính gác ở lối vào Land of Trials thành NPC thụ động mở hộp thoại Land of Trials.</value>
   </data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Kháng sét của quái vật (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Kháng sét của 47 quái vật bị lưu thành kháng nước, nên kỹ năng sét bỏ qua nó. Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic không có kỹ năng mới hơn</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Đấu Sĩ mới không còn nhận Mana Rays, và nhân vật không còn tự học kỹ năng riêng của HNMO theo cấp: cả hai đều mới hơn Classic. Kỹ năng đã biết được giữ nguyên; chủ máy có thể bật lại hai plug-in này.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Quái vàng ở Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Yêu tinh vàng, Vua thằn lằn vàng, Vepar vàng, Tantallos vàng và Bánh xe vàng xuất hiện trong cuộc xâm lăng vàng của Classic.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Thời gian hồi sinh quái ở Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon và Phượng hoàng bóng tối hồi sinh sau 150 giây. Thời gian bạn đã đổi thì giữ nguyên.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Thêm hồ sơ chỉ số vật phẩm</value>
   </data>
