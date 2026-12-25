@@ -52,7 +52,7 @@ public class PlugInTextSettingsTests
         Assert.That(JsonNode.Parse(json)!["Text"]!.GetValue<string>(), Is.EqualTo(text.Value));
     }
 
-    /// <summary>An empty text stays empty, further properties don't matter, and an object which is no text is refused.</summary>
+    /// <summary>An empty text stays empty, further properties don't matter, an object without a text gives an empty one, and a number is refused.</summary>
     [Test]
     public void OnlyATextIsRead()
     {
@@ -60,8 +60,10 @@ public class PlugInTextSettingsTests
         {
             Assert.That(JsonSerializer.Deserialize<LocalizedString>("""{"Value":null,"ValueInNeutralLanguage":""}""").Value, Is.Null);
             Assert.That(JsonSerializer.Deserialize<LocalizedString>("""{"More":{"Value":"no"},"Value":"yes","List":[1,{}]}""").Value, Is.EqualTo("yes"));
-            Assert.That(() => JsonSerializer.Deserialize<LocalizedString>("""{"Other":"text"}"""), Throws.InstanceOf<JsonException>());
-            Assert.That(() => JsonSerializer.Deserialize<LocalizedString>("""{"Value":5}"""), Throws.InstanceOf<JsonException>());
+            Assert.That(JsonSerializer.Deserialize<LocalizedString>("""{"value":"small letters"}""").Value, Is.EqualTo("small letters"));
+            Assert.That(JsonSerializer.Deserialize<LocalizedString>("""{"Other":"text"}""").Value, Is.Null);
+            Assert.That(JsonSerializer.Deserialize<LocalizedString>("""{"Value":5}""").Value, Is.Null);
+            Assert.That(JsonSerializer.Deserialize<LocalizedString[]>("""[{},"next"]""")!.Select(text => text.Value), Is.EqualTo(new[] { null, "next" }));
             Assert.That(() => JsonSerializer.Deserialize<LocalizedString>("5"), Throws.InstanceOf<JsonException>());
         });
     }

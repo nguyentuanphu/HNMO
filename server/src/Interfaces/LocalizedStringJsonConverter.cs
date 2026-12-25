@@ -46,15 +46,13 @@ public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
     private static LocalizedString ReadObject(ref Utf8JsonReader reader)
     {
         string? value = null;
-        var hasValue = false;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
-            var isValue = reader.ValueTextEquals(nameof(LocalizedString.Value));
+            var isValue = reader.ValueTextEquals("Value") || reader.ValueTextEquals("value");
             reader.Read();
-            if (isValue && reader.TokenType is (JsonTokenType.String or JsonTokenType.Null))
+            if (isValue && reader.TokenType == JsonTokenType.String)
             {
                 value = reader.GetString();
-                hasValue = true;
             }
             else
             {
@@ -62,6 +60,7 @@ public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
             }
         }
 
-        return hasValue ? new LocalizedString(value) : throw new JsonException("The object is no text: it has no value.");
+        // An object without a text gives an empty one. Refusing it would cost the host all other settings of the plug-in.
+        return new LocalizedString(value);
     }
 }
