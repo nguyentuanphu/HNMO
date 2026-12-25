@@ -326,12 +326,22 @@ public static class AttackableExtensions
 
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
 
-        // Season 9: the elemental damage of the attacker's pentagram and errtels (none outside Season 9 realms).
+        // Season 9: the elemental damage of the attacker's pentagram/errtels or elemental monster (none outside Season 9 realms).
         var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp, dmg);
-        if (elemental > 0 && attacker is Player elementalAttacker && PlugIns.SeasonNineSystems.Pentagram.Worn(elementalAttacker) is { } worn)
+        if (elemental > 0)
         {
             dmg += elemental;
-            await elementalAttacker.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowElementalHitAsync(defender.Id, elemental, worn.PentagramElement)).ConfigureAwait(false);
+            if (attacker is Player elementalAttacker && PlugIns.SeasonNineSystems.Pentagram.Worn(elementalAttacker) is { } worn)
+            {
+                await elementalAttacker.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowElementalHitAsync(defender.Id, elemental, worn.PentagramElement)).ConfigureAwait(false);
+            }
+            else if (attacker is NPC.Monster attackingMonster && defender is Player defendingPlayer)
+            {
+                var monsterElement = (byte)PlugIns.SeasonNineSystems.Pentagram.ResolveMonsterElement(
+                    PlugIns.SeasonNineSystems.SeasonNineSystemsPlugIn.Get(defendingPlayer.GameContext)?.Configuration,
+                    attackingMonster);
+                await defendingPlayer.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowElementalHitAsync(defendingPlayer.Id, elemental, monsterElement)).ConfigureAwait(false);
+            }
         }
 
         if (isPvp && attacker is not AttackerSurrogate)

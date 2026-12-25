@@ -127,8 +127,11 @@ public partial class S9Systems : ComponentBase
                 : SeasonNineSystemsCatalog.MuunOptions;
             this._muunOptions = options.Select(EditableMuunOption.FromSpec).ToList();
 
-            this._monsterElements = (this._configuration.MonsterElements ?? [])
-                .Select(m => new PentagramMonsterElement { MonsterNumber = m.MonsterNumber, Element = m.Element })
+            var elements = this._configuration.MonsterElements is { Count: > 0 } savedElements
+                ? savedElements
+                : SeasonNineSystemsCatalog.MonsterElements;
+            this._monsterElements = elements
+                .Select(CloneMonsterElement)
                 .ToList();
 
             this._pentagramGrades = (this._configuration.PentagramGrades is { Count: > 0 } grades
@@ -219,6 +222,24 @@ public partial class S9Systems : ComponentBase
         this._monsterElements.Add(new PentagramMonsterElement { MonsterNumber = 0, Element = PentagramElement.Fire });
     }
 
+    private void ResetMonsterElementsToDefault()
+    {
+        this._monsterElements = SeasonNineSystemsCatalog.MonsterElements
+            .Select(CloneMonsterElement)
+            .ToList();
+    }
+
+    private static PentagramMonsterElement CloneMonsterElement(PentagramMonsterElement source) => new()
+    {
+        MonsterNumber = source.MonsterNumber,
+        Element = source.Element,
+        DamageMin = source.DamageMin,
+        DamageMax = source.DamageMax,
+        AttackRate = source.AttackRate,
+        DefenseRate = source.DefenseRate,
+        Defense = source.Defense,
+    };
+
     private void AddPentagramGrade()
     {
         this._pentagramGrades.Add(new PentagramGradeSetting { PentagramNumber = 200, Grade = 1 });
@@ -288,6 +309,7 @@ public partial class S9Systems : ComponentBase
         PentagramElement.Earth => EventText.L("Earth", "Đất"),
         PentagramElement.Wind => EventText.L("Wind", "Gió"),
         PentagramElement.Darkness => EventText.L("Darkness", "Bóng tối"),
+        PentagramElement.Random => EventText.L("Random (1-5)", "Ngẫu nhiên (1-5)"),
         _ => EventText.L("None", "Không có"),
     };
 
@@ -425,10 +447,15 @@ public partial class S9Systems : ComponentBase
             cfg.MuunPets = pets.SequenceEqual(SeasonNineSystemsCatalog.Muuns) ? null : pets;
             cfg.MuunOptions = options.SequenceEqual(SeasonNineSystemsCatalog.MuunOptions) ? null : options;
 
-            cfg.MonsterElements = this._monsterElements
+            var currentElements = this._monsterElements
                 .Where(m => m.MonsterNumber > 0)
-                .Select(m => new PentagramMonsterElement { MonsterNumber = m.MonsterNumber, Element = m.Element })
+                .Select(CloneMonsterElement)
                 .ToList();
+            var defaultElementJson = JsonSerializer.Serialize(SeasonNineSystemsCatalog.MonsterElements);
+            var currentElementJson = JsonSerializer.Serialize(currentElements);
+            cfg.MonsterElements = string.Equals(currentElementJson, defaultElementJson, StringComparison.Ordinal)
+                ? []
+                : currentElements;
 
             var defaultGrades = SeasonNineSystemsCatalog.Pentagrams
                 .Select(p => (p.ItemNumber, p.Grade))
