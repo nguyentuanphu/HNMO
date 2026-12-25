@@ -38,6 +38,29 @@ def number_tokens(text):
     return NUMBERS.findall(masked)
 
 
+# The client compares what the player types, and the names in the map list, with these texts themselves.
+COMPARED = {'Atlans', 'Icarus', 'Vulcanus'}
+COMMAND = re.compile(r'/\w+(?: \w+)*')
+
+
+def check_game_texts(errors):
+    """The game's own texts are translated in part; what is translated must fit its English text."""
+    total = 0
+    for group in ['Game', 'Dialog']:
+        english = read(CATALOGS / f'{group}.en.resx', allow_duplicates=True)
+        for key, translated in read(CATALOGS / f'{group}.vi.resx').items():
+            total += 1
+            if key not in english:
+                errors.append(f'{group}: no English text: {key}')
+                continue
+            original = english[key]
+            if format_tokens(original) != format_tokens(translated):
+                errors.append(f'{group}: formatting placeholders changed: {key}')
+            if (original in COMPARED or COMMAND.fullmatch(original)) and translated != original:
+                errors.append(f'{group}: the client compares this text, it must stay as it is: {key}')
+    return total
+
+
 def check():
     errors = []
     total = 0
@@ -59,6 +82,7 @@ def check():
                 errors.append(f'{group}: hidden widget ID changed: {key}')
             if 'ZXQ' in translated:
                 errors.append(f'{group}: unresolved translation marker: {key}')
+    total += check_game_texts(errors)
     print(f'Checked {total} Vietnamese editor/metadata entries; {len(errors)} errors.')
     for error in errors:
         print(error, file=sys.stderr)
