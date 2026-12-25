@@ -335,10 +335,11 @@ public class NameRulesWebTests
 
         using var bunit = new BunitContext();
         bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        var toast = Mock.Of<IToastService>();
         bunit.Services.AddSingleton<IPersistenceContextProvider>(provider);
         bunit.Services.AddSingleton(source.Object);
         bunit.Services.AddSingleton(writes);
-        bunit.Services.AddSingleton(Mock.Of<IToastService>());
+        bunit.Services.AddSingleton(toast);
         bunit.Services.AddSingleton<ILogger<BannedWords>>(NullLogger<BannedWords>.Instance);
         bunit.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
 
@@ -384,6 +385,7 @@ public class NameRulesWebTests
 
         // Save preserves Migrated=true and separates EnglishWords from ReservedEnglishWords/ReservedVietnameseWords.
         cut.Find("#bw-save").Click();
+        cut.WaitForAssertion(() => Mock.Get(toast).Verify(t => t.ShowSuccess(It.IsAny<string>(), null), Times.Once), TimeSpan.FromSeconds(5));
         using var verifyCtx = provider.CreateNewContext();
         var savedJson = (await verifyCtx.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
             .First(r => r.TypeId == typeof(BannedWordsPlugIn).GUID).CustomConfiguration!;
@@ -400,7 +402,7 @@ public class NameRulesWebTests
 
         // Dismissing the one-time notice hides it cleanly.
         cut.Find("#bw-dismiss-notice").Click();
-        Assert.That(cut.FindAll("#bw-migration-notice"), Is.Empty);
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#bw-migration-notice"), Is.Empty), TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Dashboard Overview shows the one-time 1.0.8 BannedWords notice to Administrators until dismissed.</summary>
