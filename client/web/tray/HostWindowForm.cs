@@ -567,18 +567,36 @@ internal sealed class HostWindowForm : Form
             Cursor = Cursors.IBeam,
             UseMnemonic = false,
         };
+        var cueHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            TabStop = false,
+            Cursor = Cursors.IBeam,
+        };
+        cueHost.Controls.Add(this._playersSearchPlaceholder);
         void syncSearchPlaceholder()
         {
             var showCue = string.IsNullOrEmpty(this._playersSearchBox.Text) && !this._playersSearchBox.Focused;
-            this._playersSearchPlaceholder.Visible = showCue;
-            this._playersSearchBox.Visible = !showCue;
+            cueHost.Visible = showCue;
+            if (showCue)
+            {
+                this._playersSearchBox.Dock = DockStyle.None;
+                this._playersSearchBox.Size = Size.Empty;
+            }
+            else
+            {
+                this._playersSearchBox.Dock = DockStyle.Fill;
+            }
         }
-        this._playersSearchPlaceholder.Click += (_, _) =>
+        void focusSearch()
         {
-            this._playersSearchPlaceholder.Visible = false;
-            this._playersSearchBox.Visible = true;
+            cueHost.Visible = false;
+            this._playersSearchBox.Dock = DockStyle.Fill;
             this._playersSearchBox.Focus();
-        };
+        }
+        cueHost.Click += (_, _) => focusSearch();
+        this._playersSearchPlaceholder.Click += (_, _) => focusSearch();
         this._playersSearchBox.TextChanged += (_, _) => { syncSearchPlaceholder(); this.RenderPlayers(); };
         this._playersSearchBox.GotFocus += (_, _) => syncSearchPlaceholder();
         this._playersSearchBox.LostFocus += (_, _) => syncSearchPlaceholder();
@@ -596,9 +614,9 @@ internal sealed class HostWindowForm : Form
             using var pen = new Pen(BorderLine, 1f);
             e.Graphics.DrawRectangle(pen, 0, 0, searchWrap.Width - 1, searchWrap.Height - 1);
         };
-        searchWrap.Controls.Add(this._playersSearchPlaceholder);
         searchWrap.Controls.Add(this._playersSearchBox);
-        this._playersSearchPlaceholder.BringToFront();
+        searchWrap.Controls.Add(cueHost);
+        cueHost.BringToFront();
         var msgAllBtn = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Primary);
         msgAllBtn.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
         playersTools.Controls.AddRange([searchWrap, msgAllBtn]);
