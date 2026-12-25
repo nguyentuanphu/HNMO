@@ -11,6 +11,9 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 95px;
@@ -610,12 +613,12 @@ footer {
 .season-picker button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 
 @media (max-width: 767.98px) {
-  button,
-  a.primary,
-  a.secondary,
-  a.small-button,
-  .languages button,
-  .season-picker button {
+  button:not([hidden]),
+  a.primary:not([hidden]),
+  a.secondary:not([hidden]),
+  a.small-button:not([hidden]),
+  .languages button:not([hidden]),
+  .season-picker button:not([hidden]) {
     min-height: 40px;
     min-width: 40px;
     display: inline-flex;
