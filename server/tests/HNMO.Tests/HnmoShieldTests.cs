@@ -16,6 +16,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Views.Character;
@@ -441,6 +442,9 @@ public class HnmoShieldTests
         var tradeAcceptPartner = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         await tradeAcceptPlayer.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
         await tradeAcceptPartner.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        var tradeAcceptSession = new TradeSession(tradeAcceptPartner, tradeAcceptPlayer);
+        tradeAcceptPlayer.TradeSession = tradeAcceptSession;
+        tradeAcceptPartner.TradeSession = tradeAcceptSession;
         tradeAcceptPlayer.TradingPartner = tradeAcceptPartner;
         tradeAcceptPartner.TradingPartner = tradeAcceptPlayer;
         var tradeAcceptHandler = new TradeAcceptHandlerPlugIn();

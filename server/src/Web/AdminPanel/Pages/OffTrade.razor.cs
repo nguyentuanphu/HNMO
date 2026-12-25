@@ -27,10 +27,10 @@ public partial class OffTrade : ComponentBase
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyTimeZone();
     private readonly List<ActiveOffTradeRow> _activeShops = [];
     private OfflineTradeConfiguration? _configuration;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string _allowedMapsText = string.Empty;
 
     [Inject]
@@ -48,12 +48,11 @@ public partial class OffTrade : ComponentBase
     [Inject]
     private ILogger<OffTrade> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
     private static TimeZoneInfo ResolveSydneyTimeZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
@@ -61,9 +60,7 @@ public partial class OffTrade : ComponentBase
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadAsync()
     {
@@ -74,6 +71,7 @@ public partial class OffTrade : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(OfflineTradePlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(OfflineTradePlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new OfflineTradeConfiguration();
             cfg = JsonSerializer.Deserialize<OfflineTradeConfiguration>(JsonSerializer.Serialize(cfg)) ?? new OfflineTradeConfiguration();
@@ -149,29 +147,7 @@ public partial class OffTrade : ComponentBase
             cfg.MinimumLevel = Math.Clamp(cfg.MinimumLevel, 1, 1000);
             cfg.AllowedMapNumbers = BufferNpcEngine.ParseShortIdList(this._allowedMapsText);
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(OfflineTradePlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<OfflineTradeConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(OfflineTradePlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Saved Off-Trade settings.", "Đã lưu cài đặt Treo cửa hàng Offline."));
             await this.LoadAsync().ConfigureAwait(true);

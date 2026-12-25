@@ -322,6 +322,14 @@ public class MissionEngineTest
         var engine = new MissionEngine(new MissionsConfiguration(), new MissionStore());
         engine.AddProgress(Hero, MissionKind.KillMonsters, 12, null, SundayMorning);
         var json = MissionBoardWriter.WriteBoard(engine, Hero, Login, SundayMorning, new MissionBoardEvent("finished", "Ok", ["daily-kill"]));
+        using (var answer = JsonDocument.Parse(json))
+        {
+            // The invite code is a new one in every run.
+            var code = answer.RootElement.GetProperty("invite").GetProperty("code").GetString()!;
+            DesktopAnswerFiles.Check("missions", json, code);
+            DesktopAnswerFiles.Check("missions-bag-full", MissionBoardWriter.WriteBoard(engine, Hero, Login, SundayMorning, new MissionBoardEvent("claim", "BagFull", ["daily-kill"])), code);
+        }
+
         Assert.That(json.All(c => c < 128), Is.True);
         using var document = JsonDocument.Parse(json);
         var missions = document.RootElement.GetProperty("missions");

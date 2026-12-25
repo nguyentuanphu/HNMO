@@ -11,7 +11,13 @@ public static class LauncherLocalization
 {
     private static readonly Dictionary<string, (string En, string Vi)> Strings = new(StringComparer.Ordinal)
     {
-        ["AppTitle"] = ("HNMO Launcher", "HNMO Launcher"),
+        ["AppTitle"] = ("HenryN Mu Online", "HenryN Mu Online"),
+        ["CreditAndDisclaimer"] = (
+            "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.",
+            "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
+        ["HostDisclaimerSuffix"] = (
+            " · HNMO Developments only develops the software; this server is run by its host.",
+            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
         ["Servers"] = ("Servers", "Máy chủ"),
         ["FoundOnNetwork"] = ("Found on your network", "Tìm thấy trong mạng LAN"),
         ["AddServer"] = ("+ Add server by URL", "+ Thêm máy chủ bằng URL"),
@@ -55,7 +61,7 @@ public static class LauncherLocalization
         ["Medium"] = ("Medium", "Trung bình"),
         ["High"] = ("High", "Cao"),
         ["Language"] = ("Language:", "Ngôn ngữ:"),
-        ["EnterServerUrl"] = ("Enter server website URL (e.g. https://play.example.com or http://192.168.1.10:8080):", "Nhập URL trang web máy chủ (ví dụ https://play.example.com hoặc http://192.168.1.10:8080):"),
+        ["EnterServerUrl"] = ("Enter server website URL (e.g. https://play.example.com or http://localhost:8080 on this PC):", "Nhập URL trang web máy chủ (ví dụ https://play.example.com hoặc http://localhost:8080 trên máy này):"),
         ["NoServersYet"] = ("No server selected. Add a server by URL or click Play on desktop on a server's website.", "Chưa chọn máy chủ. Hãy thêm máy chủ bằng URL hoặc bấm Chơi trên máy tính trên trang web máy chủ."),
         ["ReportFolder"] = ("Folder:", "Thư mục:"),
         ["ReportFile"] = ("File:", "Tệp:"),
@@ -87,6 +93,14 @@ public static class LauncherLocalization
         ["ServerListActionsTitle"] = ("Server list", "Danh sách máy chủ"),
         ["AddServerShort"] = ("Add server", "Thêm máy chủ"),
         ["AddServerDetail"] = ("Save a server web address", "Lưu địa chỉ máy chủ của bạn bè"),
+        ["EditServerShort"] = ("Edit server", "Sửa máy chủ"),
+        ["EditServerDetail"] = ("Change name or URL of {0}", "Đổi tên hoặc URL của {0}"),
+        ["RemoveServerShort"] = ("Remove server", "Xóa máy chủ"),
+        ["RemoveServerDetail"] = ("Remove {0} from saved servers", "Xóa {0} khỏi danh sách đã lưu"),
+        ["ServerNameLabel"] = ("Server name:", "Tên máy chủ:"),
+        ["ServerUrlLabel"] = ("Server website URL:", "URL trang web máy chủ:"),
+        ["InvalidServerUrlError"] = ("Please enter a valid http:// or https:// server URL.", "Vui lòng nhập URL máy chủ http:// hoặc https:// hợp lệ."),
+        ["RemoveServerConfirm"] = ("Remove \"{0}\" from saved servers?", "Xóa \"{0}\" khỏi danh sách máy chủ đã lưu?"),
         ["ScanLan"] = ("Scan LAN", "Dò mạng LAN"),
         ["RescanLan"] = ("Scan LAN again", "Dò lại mạng LAN"),
         ["ScanLanDetail"] = ("Find servers on your local network", "Tìm máy chủ cùng mạng nội bộ"),

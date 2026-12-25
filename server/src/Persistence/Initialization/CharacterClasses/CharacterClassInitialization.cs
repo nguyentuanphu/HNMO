@@ -19,20 +19,24 @@ internal partial class CharacterClassInitialization : InitializerBase
     private const int NoriaMapId = 3;
     private const int ElvenlandMapId = 51;
 
+    private readonly bool _useClassicPvp;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CharacterClassInitialization" /> class.
     /// </summary>
     /// <param name="context">The persistence context.</param>
     /// <param name="gameConfiguration">The game configuration.</param>
-    public CharacterClassInitialization(IContext context, GameConfiguration gameConfiguration)
+    /// <param name="useClassicPvp">Whether to use classic PvP rules (no SD shield).</param>
+    public CharacterClassInitialization(IContext context, GameConfiguration gameConfiguration, bool useClassicPvp = false)
         : base(context, gameConfiguration)
     {
+        this._useClassicPvp = useClassicPvp;
     }
 
     /// <summary>
     /// Gets a value indicating whether to use classic PVP, which uses no shield stats and the same attack/defense rate as PvM.
     /// </summary>
-    protected virtual bool UseClassicPvp => false;
+    protected virtual bool UseClassicPvp => this._useClassicPvp;
 
     /// <summary>
     /// Creates the character classes.

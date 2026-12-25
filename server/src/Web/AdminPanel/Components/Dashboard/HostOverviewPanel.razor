@@ -25,7 +25,7 @@ else
     @if (o.ArenaDisabledByRuleNotice)
     {
         <div class="alert alert-warning" role="alert" id="host-arena-rule-notice">
-            @L("Legacy 1.0.7 settings had Arena enabled while Season 6.3 or Season 9 was off. Per the 1.0.8 rule (\"Arena requires both Season 6.3 and Season 9 to be enabled.\"), Arena is held off until you enable both seasons or save Host Settings.", "Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi Season 6.3 hoặc Season 9 đang tắt. Theo quy tắc 1.0.8 (\"Đấu trường yêu cầu bật cả Season 6.3 và Season 9.\"), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật cả hai hoặc lưu lại Cài đặt máy chủ.")
+            @L("Legacy 1.0.7 settings had Arena enabled while no other season (Season 6.3, Season 9 or Classic) was on. Per the 1.0.8 rule (\"Arena needs one other season on: Season 6.3, Season 9 or Classic.\"), Arena is held off until you enable another season, or save Host Settings.", "Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi không có season nào khác (Season 6.3, Season 9 hoặc Classic) đang bật. Theo quy tắc 1.0.8 (\"Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic.\"), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật thêm một season khác, hoặc lưu lại Cài đặt máy chủ.")
         </div>
     }
     @if (o.SharedAccountOutage is { } outage)
@@ -72,7 +72,7 @@ else
                 <h2 class="h5" id="host-addresses-title">@L("Addresses", "Địa chỉ")</h2>
                 <dl class="mb-0">
                     <dt>@L("Play", "Chơi")</dt><dd><a href="@o.Addresses.PlayUrl" target="_blank" rel="noopener" id="host-play-url">@o.Addresses.PlayUrl</a></dd>
-                    <dt>@L("Control (this computer only)", "Điều khiển (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
+                    <dt>@L("Server control (this computer only)", "Điều khiển máy chủ (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
                     <dt>@L("Admin panel (this computer only)", "Trang quản trị (chỉ trên máy này)")</dt><dd><code id="host-admin-url">@o.Addresses.AdminUrl</code></dd>
                     <dt>@L("Public address", "Địa chỉ công khai")</dt><dd><code id="host-public-address">@o.Addresses.PublicAddress</code></dd>
                     <dt>@L("Game clients connect to", "Địa chỉ client game kết nối")</dt>
@@ -115,15 +115,19 @@ else
                 }
                 else
                 {
-                    <p class="mb-1">@L($"Current plan: Free (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Miễn phí (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
+                    <p class="mb-1">@L($"Current plan: Community (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Cộng đồng (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
-                @if (o.FolderSeat.Enforced)
+                @if (o.DeveloperMachineExempt)
+                {
+                    <p class="mb-1" id="host-folders">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</p>
+                }
+                else if (o.FolderSeat.Enforced)
                 {
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }
 
-                <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@(o.Licence is { IsValid: true } ? L("Plan details", "Chi tiết gói") : L("See plans", "Xem các gói"))</a>
+                <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@L("Plan details", "Chi tiết gói")</a>
             </div></div>
         </section>
 
@@ -143,9 +147,10 @@ else
                             <span class="badge text-bg-success">@L("up to date", "đã mới nhất")</span>
                         }
                     </p>
+                    @* The download page asks for the sign-in first, so never the file's own address. *@
                     @if (latest.DownloadUrl.StartsWith("https://", StringComparison.Ordinal))
                     {
-                        <a href="@latest.DownloadUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
+                        <a href="https://hnmo.au/download" id="host-version-download" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
                     }
                 }
                 else
@@ -172,7 +177,7 @@ else
                     <p class="mb-1 text-warning-emphasis" id="host-backup-none">@L("No backup found yet.", "Chưa có bản sao lưu nào.")</p>
                 }
 
-                <a href="server-control" class="btn btn-sm btn-outline-primary">@L("Back up now (control page)", "Sao lưu ngay (trang điều khiển)")</a>
+                <a href="server-control" class="btn btn-sm btn-outline-primary">@L("Back up now", "Sao lưu ngay")</a>
                 <a href="state-retention" class="btn btn-sm btn-outline-secondary">@L("Schedule and recovery", "Lịch và khôi phục")</a>
             </div></div>
         </section>
@@ -214,6 +219,26 @@ else
                                 {
                                     <span>— @string.Join("; ", issue.Samples.Select(s => $"{s.LoweredName}: {string.Join("/", s.Variants)}"))</span>
                                 }
+                            </li>
+                        }
+                    </ul>
+                </div></div>
+            </section>
+        }
+
+        @if (o.StorageOverflows is { Count: > 0 } storageOverflows)
+        {
+            <section class="col-12" id="host-storage-overflows" aria-labelledby="host-storage-overflows-title">
+                <div class="card border-warning"><div class="card-body">
+                    <h2 class="h5 text-warning-emphasis" id="host-storage-overflows-title">@L("Storage overflow recovery notices", "Thông báo xử lý tràn kho đồ")</h2>
+                    <p class="mb-2">@L("Items that no longer fit into a character inventory, vault, or merchant grid were moved or skipped safely without blocking login or map startup.", "Các vật phẩm không còn vừa túi đồ, rương đồ hoặc cửa hàng NPC đã được chuyển hoặc bỏ qua an toàn mà không chặn đăng nhập hay tải bản đồ.")</p>
+                    <ul class="mb-0" id="host-storage-overflows-list">
+                        @foreach (var notice in storageOverflows)
+                        {
+                            <li>
+                                <strong>[@notice.Realm]</strong>
+                                <code>@notice.AccountLogin</code>@if (!string.IsNullOrWhiteSpace(notice.CharacterName)) { <span> / <code>@notice.CharacterName</code></span> }
+                                — @LocalizeStorageToken(notice.SourceStorage) &rarr; <strong>@LocalizeStorageToken(notice.Destination)</strong> (@notice.ItemCount @L("item(s)", "vật phẩm")): @notice.ItemSummary
                             </li>
                         }
                     </ul>

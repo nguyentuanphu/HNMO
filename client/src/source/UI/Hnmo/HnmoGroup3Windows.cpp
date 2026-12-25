@@ -2,11 +2,12 @@
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 
 #include "Network/Server/WSclient.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
-#include <cstdlib>
+#include <charconv>
 
 namespace mu::ui::hnmo
 {
@@ -17,6 +18,145 @@ void RegisterLineItem(Rml::DataModelConstructor& c)
     auto lineStruct = c.RegisterStruct<HnmoLineItem>();
     lineStruct.RegisterMember("line", &HnmoLineItem::line);
     c.RegisterArray<std::vector<HnmoLineItem>>();
+}
+
+std::string TierName(const std::string& tier)
+{
+    if (tier == "top1")
+        return Tx("Rank 1", "Hạng 1");
+    if (tier == "top2")
+        return Tx("Rank 2", "Hạng 2");
+    if (tier == "top3")
+        return Tx("Rank 3", "Hạng 3");
+    if (tier == "top10")
+        return Tx("Ranks 4 to 10", "Hạng 4 đến 10");
+    if (tier == "participation")
+        return Tx("Participation", "Tham gia");
+    return Tx("Last hit", "Đòn cuối");
+}
+
+std::string ClassName(int characterClass)
+{
+    switch (characterClass)
+    {
+    case 0: return Tx("Dark Wizard", "Phù Thủy");
+    case 1: return Tx("Dark Knight", "Chiến Binh");
+    case 2: return Tx("Fairy Elf", "Tiên Nữ");
+    case 3: return Tx("Magic Gladiator", "Đấu Sĩ");
+    case 4: return Tx("Dark Lord", "Chúa Tể");
+    case 5: return Tx("Summoner", "Thuật Sĩ");
+    case 6: return Tx("Rage Fighter", "Thiết Binh");
+    default: return {};
+    }
+}
+
+// What a race counts.
+std::string KindText(const std::string& kind, const std::string& event)
+{
+    if (kind == "ResetsGained")
+        return Tx("Resets done", "Số lần reset");
+    if (kind == "LevelsGained")
+        return Tx("Levels gained", "Số cấp tăng");
+    if (kind == "LevelReached")
+        return Tx("Highest level reached", "Cấp cao nhất đạt được");
+    if (kind == "BossHuntPoints")
+        return Tx("Boss-hunt points", "Điểm săn boss");
+    if (kind == "PkKills")
+        return Tx("Players defeated (PK)", "Số lần hạ người chơi (PK)");
+    if (kind == "GuildPoints")
+        return Tx("Guild points", "Điểm bang hội");
+    if (kind == "MonsterKills")
+        return Tx("Monsters defeated", "Số quái bị hạ");
+    if (kind == "EventWins")
+    {
+        if (event == "BloodCastle")
+            return Tx("Blood Castle wins", "Số lần thắng Huyết Lâu");
+        if (event == "DevilSquare")
+            return Tx("Devil Square wins", "Số lần thắng Quảng Trường Quỷ");
+        if (event == "ChaosCastle")
+            return Tx("Chaos Castle wins", "Số lần thắng Hỗn Nguyên Lâu");
+        return Tx("Event wins", "Số lần thắng sự kiện");
+    }
+    return Tx("Minutes in the game", "Số phút trong trò chơi");
+}
+
+// A value with its unit: "12 resets", "level 380".
+std::string ValueText(const std::string& kind, std::int64_t value)
+{
+    std::string text = Tx("%s min", "%s phút");
+    if (kind == "ResetsGained")
+        text = Tx("%s resets", "%s lần reset");
+    else if (kind == "LevelsGained")
+        text = Tx("%s levels", "%s cấp");
+    else if (kind == "LevelReached")
+        text = Tx("level %s", "cấp %s");
+    else if (kind == "BossHuntPoints" || kind == "GuildPoints")
+        text = Tx("%s points", "%s điểm");
+    else if (kind == "PkKills")
+        text = Tx("%s players", "%s người chơi");
+    else if (kind == "EventWins")
+        text = Tx("%s wins", "%s lần thắng");
+    else if (kind == "MonsterKills")
+        text = Tx("%s monsters", "%s quái");
+    return Fill(text, {Grouped(value)});
+}
+
+std::string PeriodText(const std::string& period)
+{
+    if (period == "Daily")
+        return Tx("daily", "hằng ngày");
+    if (period == "Weekly")
+        return Tx("weekly", "hằng tuần");
+    if (period == "Monthly")
+        return Tx("monthly", "hằng tháng");
+    return Tx("special dates", "ngày đặc biệt");
+}
+
+// Who takes part.
+std::string ScopeText(const nlohmann::json& race)
+{
+    if (JsonStr(race, "kind") == "GuildPoints")
+        return Tx("guilds (every member gets the prize)", "bang hội (mọi thành viên đều nhận thưởng)");
+    const std::string scope = JsonStr(race, "scope");
+    if (scope == "OneClass")
+        return Fill(Tx("only %s", "chỉ %s"), {ClassName(JsonInt(race, "cls"))});
+    if (scope == "PerClass")
+        return Tx("a table per class", "mỗi lớp một bảng");
+    return Tx("all classes", "mọi lớp nhân vật");
+}
+
+std::vector<HnmoLineItem> PrizeLines(const nlohmann::json& race)
+{
+    std::vector<HnmoLineItem> lines;
+    for (const auto& prize : JsonList(race, "prizes"))
+    {
+        const std::string reward = RewardText(prize, true);
+        if (reward.empty())
+            continue;
+        const int from = JsonInt(prize, "from");
+        const int to = JsonInt(prize, "to");
+        const std::string ranks =
+            to > from ? Fill(Tx("Ranks %s-%s", "Hạng %s-%s"), {std::to_string(from), std::to_string(to)})
+                      : Fill(Tx("Rank %s", "Hạng %s"), {std::to_string(from)});
+        lines.push_back({ranks + ": " + reward});
+    }
+    if (const auto minimum = JsonLong(race, "minimum"); minimum > 1)
+        lines.push_back({Fill(Tx("At least %s for a prize.", "Cần ít nhất %s để nhận thưởng."),
+                              {ValueText(JsonStr(race, "kind"), minimum)})});
+    return lines;
+}
+
+// What the server answered to "Take"; empty for any other state it sends.
+std::string ClaimAnswer(const nlohmann::json& state)
+{
+    if (!state.contains("event") || JsonStr(state["event"], "type") != "claim")
+        return {};
+    const std::string result = JsonStr(state["event"], "result");
+    if (result == "Ok")
+        return Tx("Rewards received.", "Đã nhận phần thưởng.");
+    if (result == "BagFull")
+        return Tx("Your bag is full: make room, then take them again.", "Túi của bạn đã đầy: hãy dọn chỗ rồi nhận lại.");
+    return Tx("No rewards are waiting.", "Không có phần thưởng nào đang chờ.");
 }
 } // namespace
 
@@ -64,6 +204,7 @@ void CHnmoWorldBossWindow::BindModel(Rml::DataModelConstructor& c, WorldBossesRm
     rowStruct.RegisterMember("top", &WorldBossRowItem::top);
     c.RegisterArray<std::vector<WorldBossRowItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("has_owed", &model.hasOwed);
@@ -87,11 +228,13 @@ void CHnmoWorldBossWindow::BindModel(Rml::DataModelConstructor& c, WorldBossesRm
 void CHnmoWorldBossWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &WorldBossesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &WorldBossesRmlModel::emptyLabel, "empty_label", Tx("No world bosses active.", "Chua co boss."));
-    SyncField(b, &WorldBossesRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phan thuong cho nhan"));
-    SyncField(b, &WorldBossesRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &WorldBossesRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &WorldBossesRmlModel::title, "title", Tx("World bosses", "Boss thế giới"));
+    SyncField(b, &WorldBossesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &WorldBossesRmlModel::emptyLabel, "empty_label", Tx("No world bosses right now.", "Hiện chưa có boss thế giới nào."));
+    SyncField(b, &WorldBossesRmlModel::owedHead, "owed_head",
+              Tx("Rewards waiting for room in your bag", "Phần thưởng đang chờ chỗ trống trong túi"));
+    SyncField(b, &WorldBossesRmlModel::claimLabel, "claim_label", Tx("Take", "Nhận"));
+    SyncField(b, &WorldBossesRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoWorldBossWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -102,23 +245,72 @@ bool CHnmoWorldBossWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
+    const std::int64_t now = JsonLong(j, "now");
 
     std::vector<WorldBossRowItem> rows;
-    if (j.contains("bosses") && j["bosses"].is_array())
+    for (const auto& boss : JsonList(j, "bosses"))
     {
-        for (const auto& boss : j["bosses"])
+        WorldBossRowItem row;
+        row.id = JsonStr(boss, "id");
+        row.name = JsonBoth(boss, "name");
+        row.map = JsonStr(boss, "mapName");
+        row.alive = boss.contains("alive") && boss["alive"].is_object();
+        if (row.alive)
         {
-            WorldBossRowItem row;
-            row.id = JsonStr(boss, "id");
-            row.name = JsonStr(boss, vi ? "nameVi" : "nameEn", JsonStr(boss, "nameEn"));
-            row.map = JsonStr(boss, "mapName");
-            row.alive = boss.contains("alive") && boss["alive"].is_object();
-            row.status = row.alive ? Tx("Alive", "Dang song") : Tx("Waiting", "Cho xuat hien");
-            rows.push_back(std::move(row));
+            const auto& fight = boss["alive"];
+            const std::int64_t leaves = JsonLong(fight, "despawnAt");
+            row.status = Fill(Tx("On the map now at %s, %s: leaves in %s", "Đang ở trên bản đồ tại %s, %s: rời đi sau %s"),
+                              {std::to_string(JsonInt(fight, "x")), std::to_string(JsonInt(fight, "y")),
+                               TimeLeft(leaves - now)});
+            row.when = LocalTimeOf(leaves);
+            if (const int rank = JsonInt(fight, "myRank"); rank > 0)
+                row.mine = Fill(Tx("Your damage: %s (rank %s of %s)", "Sát thương của bạn: %s (hạng %s trên %s)"),
+                                {Grouped(JsonLong(fight, "myDamage")), std::to_string(rank),
+                                 std::to_string(JsonInt(fight, "fighters"))});
+            else
+                row.mine = Tx("You haven't hit it yet.", "Bạn chưa đánh trúng boss.");
+            for (const auto& line : JsonList(fight, "top"))
+                row.top.push_back({std::to_string(JsonInt(line, "rank")) + ". " + JsonStr(line, "name") + " - " +
+                                   Grouped(JsonLong(line, "damage"))});
         }
+        else if (const std::int64_t next = JsonLong(boss, "nextSpawn"); next > 0)
+        {
+            row.status = Fill(Tx("Next: in %s", "Lần tới: sau %s"), {TimeLeft(next - now)});
+            row.when = LocalTimeOf(next);
+        }
+        else
+        {
+            row.status = Tx("No spawn planned.", "Chưa có lịch xuất hiện.");
+        }
+        rows.push_back(std::move(row));
     }
 
+    std::vector<HnmoLineItem> owed;
+    for (const auto& entry : JsonList(j, "owed"))
+    {
+        const nlohmann::json reward = entry.contains("reward") ? entry["reward"] : nlohmann::json::object();
+        owed.push_back({JsonBoth(entry, "boss") + " - " + TierName(JsonStr(entry, "tier")) + ": " +
+                        RewardText(reward, !JsonBool(reward, "coinsGiven"))});
+    }
+
+    const int rank = JsonInt(j, "huntRank");
+    const std::string points = Grouped(JsonLong(j, "huntPoints"));
+    const std::string weekEnds = TimeLeft(JsonLong(j, "weekEnds") - now);
+    SyncField(b, &WorldBossesRmlModel::pointsText, "points_text",
+              Rml::String(rank > 0 ? Fill(Tx("Boss-hunt points this week: %s (rank %s). The week ends in %s.",
+                                             "Điểm săn boss tuần này: %s (hạng %s). Tuần kết thúc sau %s."),
+                                          {points, std::to_string(rank), weekEnds})
+                                   : Fill(Tx("Boss-hunt points this week: %s. The week ends in %s.",
+                                             "Điểm săn boss tuần này: %s. Tuần kết thúc sau %s."),
+                                          {points, weekEnds})));
+    const std::string claimed = ClaimAnswer(j);
+    SyncField(b, &WorldBossesRmlModel::hintText, "hint_text",
+              Rml::String(!claimed.empty() ? claimed
+                                           : std::string(Tx("Rewards go by the damage you deal; no damage, no reward.",
+                                                            "Phần thưởng tính theo sát thương bạn gây ra; không gây sát "
+                                                            "thương thì không có thưởng."))));
+    SyncField(b, &WorldBossesRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &WorldBossesRmlModel::owed, "owed", std::move(owed));
     SyncField(b, &WorldBossesRmlModel::loading, "loading", false);
     SyncField(b, &WorldBossesRmlModel::isEmpty, "is_empty", rows.empty());
     SyncField(b, &WorldBossesRmlModel::rows, "rows", std::move(rows));
@@ -169,6 +361,7 @@ void CHnmoTopRacesWindow::BindModel(Rml::DataModelConstructor& c, TopRacesRmlMod
     rowStruct.RegisterMember("prizes", &TopRaceRowItem::prizes);
     c.RegisterArray<std::vector<TopRaceRowItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("has_upcoming", &model.hasUpcoming);
@@ -197,13 +390,15 @@ void CHnmoTopRacesWindow::BindModel(Rml::DataModelConstructor& c, TopRacesRmlMod
 void CHnmoTopRacesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &TopRacesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &TopRacesRmlModel::emptyLabel, "empty_label", Tx("No active races.", "Chua co dua top."));
-    SyncField(b, &TopRacesRmlModel::upcomingHead, "upcoming_head", Tx("Upcoming", "Sap dien ra"));
-    SyncField(b, &TopRacesRmlModel::historyHead, "history_head", Tx("History", "Lich su"));
-    SyncField(b, &TopRacesRmlModel::owedHead, "owed_head", Tx("Pending prizes", "Phan thuong cho nhan"));
-    SyncField(b, &TopRacesRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &TopRacesRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &TopRacesRmlModel::title, "title", Tx("Top races", "Đua top"));
+    SyncField(b, &TopRacesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &TopRacesRmlModel::emptyLabel, "empty_label", Tx("No top race is running right now.", "Hiện không có cuộc đua top nào."));
+    SyncField(b, &TopRacesRmlModel::upcomingHead, "upcoming_head", Tx("Coming races", "Cuộc đua sắp tới"));
+    SyncField(b, &TopRacesRmlModel::historyHead, "history_head", Tx("Past winners", "Người thắng trước đây"));
+    SyncField(b, &TopRacesRmlModel::owedHead, "owed_head",
+              Tx("Prizes waiting for room in your bag", "Phần thưởng đang chờ túi còn chỗ"));
+    SyncField(b, &TopRacesRmlModel::claimLabel, "claim_label", Tx("Take", "Nhận"));
+    SyncField(b, &TopRacesRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoTopRacesWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -214,22 +409,89 @@ bool CHnmoTopRacesWindow::HandlePacket(const std::uint8_t* data, std::size_t siz
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
+    const std::int64_t now = JsonLong(j, "now");
+    const nlohmann::json none = nlohmann::json::object();
 
     std::vector<TopRaceRowItem> rows;
-    if (j.contains("races") && j["races"].is_array())
+    for (const auto& entry : JsonList(j, "races"))
     {
-        for (const auto& entry : j["races"])
-        {
-            TopRaceRowItem row;
-            const auto& race = entry.contains("race") ? entry["race"] : entry;
-            row.id = JsonStr(race, "id");
-            row.title = JsonStr(race, vi ? "titleVi" : "titleEn", JsonStr(race, "titleEn"));
-            row.about = JsonStr(race, "kind");
-            rows.push_back(std::move(row));
-        }
+        const auto& race = entry.contains("race") ? entry["race"] : none;
+        const std::string kind = JsonStr(race, "kind");
+        TopRaceRowItem row;
+        row.id = JsonStr(race, "id");
+        row.title = JsonBoth(race, "title");
+        row.about = KindText(kind, JsonStr(race, "event")) + " - " + PeriodText(JsonStr(race, "period")) + " - " +
+                    ScopeText(race);
+        if (const int table = JsonInt(entry, "table", -1); table >= 0 && JsonStr(race, "scope") == "PerClass")
+            row.about += " (" + ClassName(table) + ")";
+        const std::int64_t end = JsonLong(entry, "end");
+        row.time = Fill(Tx("Ends in %s", "Kết thúc sau %s"), {TimeLeft(end - now)});
+        row.when = LocalTimeOf(end);
+        if (!JsonBool(entry, "eligible"))
+            row.mine = kind == "GuildPoints"
+                           ? std::string(Tx("Join a guild to take part.", "Hãy vào một bang hội để tham gia."))
+                           : Fill(Tx("Only for %s.", "Chỉ dành cho %s."), {ClassName(JsonInt(race, "cls"))});
+        else if (const int rank = JsonInt(entry, "myRank"); rank > 0)
+            row.mine = Fill(Tx("Your rank: %s (%s)", "Hạng của bạn: %s (%s)"),
+                            {std::to_string(rank), ValueText(kind, JsonLong(entry, "myValue"))});
+        else
+            row.mine = Tx("You are not ranked yet.", "Bạn chưa có hạng.");
+        for (const auto& line : JsonList(entry, "top"))
+            row.top.push_back({std::to_string(JsonInt(line, "rank")) + ". " + JsonStr(line, "name") + " - " +
+                               ValueText(kind, JsonLong(line, "value"))});
+        row.prizes = PrizeLines(race);
+        rows.push_back(std::move(row));
     }
 
+    std::vector<HnmoLineItem> upcoming;
+    for (const auto& entry : JsonList(j, "upcoming"))
+    {
+        const auto& race = entry.contains("race") ? entry["race"] : none;
+        const std::int64_t start = JsonLong(entry, "start");
+        upcoming.push_back({JsonBoth(race, "title") + " - " + KindText(JsonStr(race, "kind"), JsonStr(race, "event")) +
+                            " - " + Fill(Tx("starts in %s", "bắt đầu sau %s"), {TimeLeft(start - now)}) + " (" +
+                            LocalTimeOf(start) + ")"});
+    }
+
+    std::vector<HnmoLineItem> history;
+    for (const auto& result : JsonList(j, "history"))
+    {
+        std::string winners;
+        for (const auto& table : JsonList(result, "tables"))
+        {
+            const auto& lines = JsonList(table, "lines");
+            if (lines.empty())
+                continue;
+            const std::string characterClass = ClassName(JsonInt(table, "cls", -1));
+            winners += (winners.empty() ? "" : ", ") + (characterClass.empty() ? "" : characterClass + ": ") +
+                       JsonStr(lines[0], "name") + " (" +
+                       ValueText(JsonStr(result, "kind"), JsonLong(lines[0], "value")) + ")";
+        }
+        if (winners.empty())
+            winners = Tx("nobody took part", "không có ai tham gia");
+        history.push_back({JsonBoth(result, "title") + " - " + LocalTimeOf(JsonLong(result, "end")) + " - " + winners});
+    }
+
+    std::vector<HnmoLineItem> owed;
+    for (const auto& entry : JsonList(j, "owed"))
+        owed.push_back({JsonBoth(entry, "title") + " - " +
+                        Fill(Tx("Rank %s", "Hạng %s"), {std::to_string(JsonInt(entry, "rank"))}) + ": " +
+                        RewardText(entry.contains("reward") ? entry["reward"] : none, false)});
+
+    const std::string claimed = ClaimAnswer(j);
+    SyncField(b, &TopRacesRmlModel::hintText, "hint_text",
+              Rml::String(!claimed.empty()
+                              ? claimed
+                              : std::string(Tx("Prizes are paid once when a race ends: coins to your account, zen and "
+                                               "items to the character.",
+                                               "Phần thưởng được trả một lần khi cuộc đua kết thúc: xu vào tài khoản, "
+                                               "zen và vật phẩm cho nhân vật."))));
+    SyncField(b, &TopRacesRmlModel::hasUpcoming, "has_upcoming", !upcoming.empty());
+    SyncField(b, &TopRacesRmlModel::upcoming, "upcoming", std::move(upcoming));
+    SyncField(b, &TopRacesRmlModel::hasHistory, "has_history", !history.empty());
+    SyncField(b, &TopRacesRmlModel::history, "history", std::move(history));
+    SyncField(b, &TopRacesRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &TopRacesRmlModel::owed, "owed", std::move(owed));
     SyncField(b, &TopRacesRmlModel::loading, "loading", false);
     SyncField(b, &TopRacesRmlModel::isEmpty, "is_empty", rows.empty());
     SyncField(b, &TopRacesRmlModel::rows, "rows", std::move(rows));
@@ -272,6 +534,9 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
     rowStruct.RegisterMember("name", &TimetableRowItem::name);
     rowStruct.RegisterMember("time", &TimetableRowItem::time);
     rowStruct.RegisterMember("status", &TimetableRowItem::status);
+    rowStruct.RegisterMember("maps", &TimetableRowItem::maps);
+    rowStruct.RegisterMember("drops", &TimetableRowItem::drops);
+    rowStruct.RegisterMember("active", &TimetableRowItem::active);
     c.RegisterArray<std::vector<TimetableRowItem>>();
 
     c.Bind("loading", &model.loading);
@@ -293,11 +558,11 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
 void CHnmoTimetableWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &TimetableRmlModel::title, "title", Tx("Event Timetable", "Lich su kien"));
-    SyncField(b, &TimetableRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label", Tx("No scheduled events.", "Chua co su kien."));
-    SyncField(b, &TimetableRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &TimetableRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &TimetableRmlModel::title, "title", Tx("Event Timetable", "Lịch sự kiện"));
+    SyncField(b, &TimetableRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label", Tx("No scheduled events.", "Chưa có sự kiện."));
+    SyncField(b, &TimetableRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &TimetableRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -308,19 +573,38 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
 
+    // "now" is the server's clock: this computer's may be wrong.
+    const std::int64_t now = JsonLong(j, "now");
     std::vector<TimetableRowItem> rows;
-    if (j.contains("events") && j["events"].is_array())
+    if (j.contains("entries") && j["entries"].is_array())
     {
-        for (const auto& ev : j["events"])
+        for (const auto& entry : j["entries"])
         {
             TimetableRowItem row;
-            row.name = JsonStr(ev, vi ? "nameVi" : "nameEn", JsonStr(ev, "nameEn"));
-            row.time = JsonStr(ev, "nextTimeText", JsonStr(ev, "scheduleText"));
-            row.status = JsonBool(ev, "openNow", false) ? Tx("Open now", "Dang mo") : Tx("Scheduled", "Theo lich");
+            row.name = JsonBoth(entry, "name");
+            row.active = JsonBool(entry, "active");
+            const std::int64_t start = JsonLong(entry, "nextStart");
+            const std::int64_t end = JsonLong(entry, "endsAt");
+            if (start > 0)
+                row.time = Tx("Next: ", "Lần tới: ") + LocalTimeOf(start);
+            if (row.active)
+                row.status = end > now ? Tx("Open, ", "Đang mở, còn ") + TimeLeft(end - now) + Tx(" left", "")
+                                       : std::string(Tx("Open now", "Đang mở"));
+            else if (start > 0)
+                row.status = Tx("In ", "Còn ") + TimeLeft(start - now);
+            if (const std::string maps = JsonBoth(entry, "maps"); !maps.empty())
+                row.maps = Tx("Map: ", "Bản đồ: ") + maps;
+            if (const std::string drops = JsonBoth(entry, "drops"); !drops.empty())
+                row.drops = Tx("Drops: ", "Rơi đồ: ") + drops;
             rows.push_back(std::move(row));
         }
+    }
+    if (JsonBool(j, "off"))
+    {
+        rows.clear();
+        SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label",
+                  Tx("The host has switched the timetable off.", "Máy chủ đang tắt lịch sự kiện."));
     }
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);
@@ -361,7 +645,18 @@ void CHnmoLuckyNumberWindow::Toggle()
 
 void CHnmoLuckyNumberWindow::BindModel(Rml::DataModelConstructor& c, LuckyNumberRmlModel& model)
 {
+    RegisterLineItem(c);
     c.Bind("loading", &model.loading);
+    c.Bind("is_off", &model.isOff);
+    c.Bind("can_pick", &model.canPick);
+    c.Bind("has_owed", &model.hasOwed);
+    c.Bind("has_draws", &model.hasDraws);
+    c.Bind("off_label", &model.offLabel);
+    c.Bind("owed_head", &model.owedHead);
+    c.Bind("draws_head", &model.drawsHead);
+    c.Bind("prizes", &model.prizes);
+    c.Bind("owed", &model.owed);
+    c.Bind("draws", &model.draws);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
     c.Bind("round_text", &model.roundText);
@@ -374,11 +669,18 @@ void CHnmoLuckyNumberWindow::BindModel(Rml::DataModelConstructor& c, LuckyNumber
     c.Bind("close_label", &model.closeLabel);
 
     c.BindEventCallback("ln_buy", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
+        auto& binder = m_View.Binder();
+        const int number = PickOf(binder.GetModel().pickInput, m_Lowest, m_Highest);
+        if (number < 0)
         {
-            const std::uint32_t num = static_cast<std::uint32_t>(std::strtoul(m_View.Binder().GetModel().pickInput.c_str(), nullptr, 10));
-            SocketClient->ToGameServer()->SendHnmoLuckyNumberCommand(HnmoLuckyNumberActionType::Pick, num);
+            SyncField(binder, &LuckyNumberRmlModel::statusText, "status_text",
+                      Rml::String(Fill(Tx("Type a number from %s to %s.", "Hãy nhập một số từ %s đến %s."),
+                                       {std::to_string(m_Lowest), std::to_string(m_Highest)})));
+            return;
         }
+        if (SocketClient != nullptr)
+            SocketClient->ToGameServer()->SendHnmoLuckyNumberCommand(HnmoLuckyNumberActionType::Pick,
+                                                                     static_cast<std::uint32_t>(number));
     });
     c.BindEventCallback("ln_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
@@ -387,14 +689,27 @@ void CHnmoLuckyNumberWindow::BindModel(Rml::DataModelConstructor& c, LuckyNumber
     c.BindEventCallback("ln_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
+int CHnmoLuckyNumberWindow::PickOf(const std::string& typed, int lowest, int highest)
+{
+    int number = 0;
+    const char* end = typed.data() + typed.size();
+    const auto [read, error] = std::from_chars(typed.data(), end, number);
+    return error == std::errc{} && read == end && number >= lowest && number <= highest && number >= 0 ? number : -1;
+}
+
 void CHnmoLuckyNumberWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &LuckyNumberRmlModel::title, "title", Tx("Lucky Number", "So may man"));
-    SyncField(b, &LuckyNumberRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &LuckyNumberRmlModel::buyLabel, "buy_label", Tx("Pick", "Chon so"));
-    SyncField(b, &LuckyNumberRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan thuong"));
-    SyncField(b, &LuckyNumberRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &LuckyNumberRmlModel::offLabel, "off_label",
+              Tx("The host has switched the lucky number off.", "Máy chủ đang tắt con số may mắn."));
+    SyncField(b, &LuckyNumberRmlModel::owedHead, "owed_head",
+              Tx("Jewels waiting for room in your bag", "Ngọc đang chờ chỗ trống trong túi"));
+    SyncField(b, &LuckyNumberRmlModel::drawsHead, "draws_head", Tx("Recent draws", "Kết quả quay gần đây"));
+    SyncField(b, &LuckyNumberRmlModel::title, "title", Tx("Lucky Number", "Số may mắn"));
+    SyncField(b, &LuckyNumberRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &LuckyNumberRmlModel::buyLabel, "buy_label", Tx("Pick", "Chọn số"));
+    SyncField(b, &LuckyNumberRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận thưởng"));
+    SyncField(b, &LuckyNumberRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoLuckyNumberWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -406,11 +721,80 @@ bool CHnmoLuckyNumberWindow::HandlePacket(const std::uint8_t* data, std::size_t 
     RefreshLabels();
     auto& b = m_View.Binder();
 
+    const std::int64_t now = JsonLong(j, "now");
+    const nlohmann::json none = nlohmann::json::object();
+    const auto field = [&none](const nlohmann::json& of, const char* key) -> const nlohmann::json& {
+        return of.contains(key) && of[key].is_object() ? of[key] : none;
+    };
+    m_Lowest = JsonInt(j, "minNumber", 0);
+    m_Highest = JsonInt(j, "maxNumber", -1);
+    const bool off = !JsonBool(j, "enabled");
+
+    const auto prizeText = [](const nlohmann::json& prize) {
+        std::string text;
+        if (const auto coins = JsonLong(prize, "coins"); coins > 0 && ShowsCoins())
+            text = Grouped(coins) + " " + CoinName(JsonStr(prize, "coinType"));
+        if (const int jewels = JsonInt(prize, "jewelCount"); jewels > 0)
+            text += (text.empty() ? "" : " + ") + JsonStr(prize, "jewelName") + " x" + std::to_string(jewels);
+        return text;
+    };
+    const auto& prizes = field(j, "prizes");
+    // A prize of coins only is none in a season without a cash shop.
+    std::vector<HnmoLineItem> prizeLines;
+    if (const std::string prize = prizeText(field(prizes, "exact")); !prize.empty())
+        prizeLines.push_back({Tx("The whole number: ", "Trúng cả số: ") + prize});
+    if (const auto& lastDigit = field(prizes, "lastDigit"); JsonBool(lastDigit, "enabled"))
+    {
+        if (const std::string prize = prizeText(lastDigit); !prize.empty())
+            prizeLines.push_back({Tx("The last digit: ", "Trúng số cuối: ") + prize});
+    }
+
+    const auto& picks = JsonList(j, "myPicks");
+    const int mostPicks = JsonInt(j, "maxPicksPerDay");
+    std::string mine = Fill(Tx("Your picks (%s of %s)", "Số bạn đã chọn (%s trên %s)"),
+                            {std::to_string(picks.size()), std::to_string(mostPicks)});
+    for (std::size_t i = 0; i < picks.size(); ++i)
+        mine += (i == 0 ? ": " : ", ") + std::to_string(JsonInt(picks[i], "number"));
+
+    std::vector<HnmoLineItem> owed;
+    for (const auto& entry : JsonList(j, "owed"))
+        owed.push_back({JsonStr(entry, "name") + " x" + std::to_string(JsonInt(entry, "count")) + " (" +
+                        JsonStr(entry, "dateKey") + ")"});
+
+    std::vector<HnmoLineItem> draws;
+    for (const auto& draw : JsonList(j, "recentDraws"))
+    {
+        std::string winners;
+        for (const auto& winner : JsonList(draw, "winners"))
+            winners += (winners.empty() ? "" : ", ") + JsonStr(winner, "name");
+        if (winners.empty())
+            winners = Tx("no winners", "chưa có người trúng");
+        draws.push_back({JsonStr(draw, "dateKey") + ": " + std::to_string(JsonInt(draw, "winningNumber")) + " - " +
+                         winners});
+        if (draws.size() == 5)
+            break;
+    }
+
+    const std::int64_t drawAt = JsonLong(j, "nextDrawAt");
     SyncField(b, &LuckyNumberRmlModel::loading, "loading", false);
-    SyncField(b, &LuckyNumberRmlModel::roundText, "round_text", JsonStr(j, "roundText", Tx("Active round", "Vong hien tai")));
-    SyncField(b, &LuckyNumberRmlModel::poolText, "pool_text", JsonStr(j, "poolText"));
-    SyncField(b, &LuckyNumberRmlModel::myPicksText, "my_picks_text", JsonStr(j, "myPicksText"));
-    SyncField(b, &LuckyNumberRmlModel::statusText, "status_text", JsonStr(j, "message"));
+    SyncField(b, &LuckyNumberRmlModel::isOff, "is_off", off);
+    SyncField(b, &LuckyNumberRmlModel::canPick, "can_pick",
+              !off && m_Highest >= m_Lowest && static_cast<int>(picks.size()) < mostPicks);
+    SyncField(b, &LuckyNumberRmlModel::roundText, "round_text",
+              Rml::String(Fill(Tx("Next draw in %s (%s)", "Lần quay tới sau %s (%s)"),
+                               {TimeLeft(drawAt - now), LocalTimeOf(drawAt)})));
+    std::string pool = Fill(Tx("Numbers %s to %s.", "Các số từ %s đến %s."),
+                            {std::to_string(m_Lowest), std::to_string(m_Highest)});
+    if (const auto zen = JsonLong(j, "entryCostZen"); zen > 0)
+        pool += Fill(Tx(" A pick costs %s Zen.", " Mỗi lần chọn tốn %s Zen."), {Grouped(zen)});
+    SyncField(b, &LuckyNumberRmlModel::poolText, "pool_text", Rml::String(pool));
+    SyncField(b, &LuckyNumberRmlModel::myPicksText, "my_picks_text", Rml::String(mine));
+    SyncField(b, &LuckyNumberRmlModel::statusText, "status_text", Rml::String(JsonBoth(field(j, "event"), "text")));
+    SyncField(b, &LuckyNumberRmlModel::prizes, "prizes", std::move(prizeLines));
+    SyncField(b, &LuckyNumberRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &LuckyNumberRmlModel::owed, "owed", std::move(owed));
+    SyncField(b, &LuckyNumberRmlModel::hasDraws, "has_draws", !draws.empty());
+    SyncField(b, &LuckyNumberRmlModel::draws, "draws", std::move(draws));
     return true;
 }
 } // namespace mu::ui::hnmo

@@ -161,6 +161,7 @@ public sealed class CastleSiegeAdministration
             if (ownershipChanged)
             {
                 await context.SaveOwnerAsync().ConfigureAwait(false);
+                await CastleSiegeGuildSelector.UpdateAfterOwnerChangeAsync(context).ConfigureAwait(false);
             }
         }
         finally

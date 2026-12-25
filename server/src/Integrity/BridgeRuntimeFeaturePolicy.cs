@@ -129,7 +129,7 @@ public static class BridgeRuntimeFeaturePolicy
         {
             if (LastValidPolicyByFile.TryGetValue(fullPath, out var cachedOnMissing))
             {
-                return cachedOnMissing;
+                return cachedOnMissing with { FolderLimitEnforced = null, DeveloperMachine = null };
             }
 
             return SignedFeaturePolicyEvaluator.EvaluateEffective(
@@ -140,6 +140,10 @@ public static class BridgeRuntimeFeaturePolicy
                 legacyMachineId: legacyMachineId,
                 overridePublicKeyPem: overridePublicKeyPem);
         }
+
+        IReadOnlyList<SeasonSwitchEntry>? cachedSwitches = LastValidPolicyByFile.TryGetValue(fullPath, out var priorValid)
+            ? priorValid.SeasonSwitches
+            : null;
 
         JsonObject? root;
         try
@@ -158,14 +162,15 @@ public static class BridgeRuntimeFeaturePolicy
                     0,
                     null,
                     null,
-                    stateCorrupt: true);
+                    stateCorrupt: true,
+                    lastVerifiedSeasonSwitches: cachedSwitches);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (LastValidPolicyByFile.TryGetValue(fullPath, out var retained))
             {
-                return retained;
+                return retained with { FolderLimitEnforced = null, DeveloperMachine = null };
             }
 
             return new EffectiveFeaturePolicyState(
@@ -202,7 +207,8 @@ public static class BridgeRuntimeFeaturePolicy
                 prevRev,
                 prevGlobal,
                 prevDisabled,
-                stateCorrupt: true);
+                stateCorrupt: true,
+                lastVerifiedSeasonSwitches: cachedSwitches);
         }
 
         var policyNode = root["FeaturePolicy"] ?? root["featurePolicy"];
@@ -210,6 +216,8 @@ public static class BridgeRuntimeFeaturePolicy
         var clockHw = TryParseIsoUtc((root["FeaturePolicyClockHighWaterUtc"] ?? root["featurePolicyClockHighWaterUtc"])?.GetValue<string?>());
         var lastGlobal = ReadStringArray(root["LastVerifiedGlobalDisable"] ?? root["lastVerifiedGlobalDisable"]);
         var lastDisabled = ReadStringArray(root["LastVerifiedDisabledFeatures"] ?? root["lastVerifiedDisabledFeatures"]);
+        var persistedSwitches = ReadSeasonSwitches(root["LastVerifiedSeasonSwitches"] ?? root["lastVerifiedSeasonSwitches"]);
+        var mergedSwitches = MergeSeasonSwitches(cachedSwitches, persistedSwitches);
 
         var evaluated = SignedFeaturePolicyEvaluator.EvaluateEffective(
             policyNode,
@@ -221,7 +229,8 @@ public static class BridgeRuntimeFeaturePolicy
             rev,
             lastGlobal,
             lastDisabled,
-            stateCorrupt: false);
+            stateCorrupt: false,
+            lastVerifiedSeasonSwitches: mergedSwitches);
 
         if (evaluated.IsVerified || evaluated.Status == FeaturePolicyStatus.Expired)
         {
@@ -256,25 +265,9 @@ public static class BridgeRuntimeFeaturePolicy
 
     private static bool IsPausedInSingleFile(string path, string canonicalFeatureId, string normalizedRealm)
     {
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
         try
         {
-            var raw = File.ReadAllBytes(path);
-            if (raw.Length == 0)
-            {
-                return false;
-            }
-
-            using var doc = JsonDocument.Parse(raw);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("sections", out var sections)
-                || sections.ValueKind != JsonValueKind.Object
-                || !sections.TryGetProperty(HostPauseSection, out var pauseSection)
-                || pauseSection.ValueKind != JsonValueKind.Object)
+            if (LastGoodStateSection.Read(path, HostPauseSection) is not { ValueKind: JsonValueKind.Object } pauseSection)
             {
                 return false;
             }
@@ -391,5 +384,68 @@ public static class BridgeRuntimeFeaturePolicy
         }
 
         return result;
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> ReadSeasonSwitches(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<SeasonSwitchEntry>>(
+                array.ToJsonString(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<SeasonSwitchEntry>? preferred,
+        IReadOnlyList<SeasonSwitchEntry>? fallback)
+    {
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (fallback is not null)
+        {
+            foreach (var entry in fallback)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        if (preferred is not null)
+        {
+            foreach (var entry in preferred)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        var ordered = new List<SeasonSwitchEntry>(bySeason.Count);
+        foreach (var season in SeasonSwitchEntry.CanonicalSeasons)
+        {
+            if (bySeason.TryGetValue(season, out var entry))
+            {
+                ordered.Add(entry);
+            }
+        }
+
+        return ordered;
     }
 }

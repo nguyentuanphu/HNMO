@@ -27,6 +27,7 @@ public class ChatServerListener
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
+    private string? _primaryError;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatServerListener" /> class.
@@ -65,21 +66,67 @@ public class ChatServerListener
     public event AsyncEventHandler<CancelEventArgs>? ClientAccepting;
 
     /// <summary>
+    /// Gets a value indicating whether the primary TCP listener is currently bound.
+    /// </summary>
+    public bool IsPrimaryBound => this._chatClientListener?.IsBound ?? false;
+
+    /// <summary>
+    /// Gets the last primary bind error message, if binding failed.
+    /// </summary>
+    public string? PrimaryError => this._primaryError;
+
+    /// <summary>
     /// Starts the tcp listener of this instance.
     /// </summary>
     public void Start()
     {
-        this._chatClientListener = new Listener(this._endpoint.NetworkPort, this.CreateDecryptor, _ => null, this._loggerFactory, this._idleTimeout);
+        var port = this._endpoint.NetworkPort;
+        var variant = $"{this._endpoint.ClientVersion.Season}.{this._endpoint.ClientVersion.Episode} {this._endpoint.ClientVersion.Language}";
+        this._primaryError = null;
+        this._chatClientListener = new Listener(port, this.CreateDecryptor, _ => null, this._loggerFactory, this._idleTimeout);
         this._chatClientListener.ClientAccepted += this.OnListenerClientAcceptedAsync;
         this._chatClientListener.ClientAccepting += async args => await this.ClientAccepting.SafeInvokeAsync(args).ConfigureAwait(false);
         this._chatClientListener.ClientEndpointAccepting += this.OnClientEndpointAcceptingAsync;
-        this._chatClientListener.Start();
+        try
+        {
+            this._chatClientListener.Start();
+        }
+        catch (Exception ex)
+        {
+            var error = $"bind 0.0.0.0:{port} failed: {ex.Message}";
+            this._primaryError = error;
+            this._logger.LogError(ex, "ChatServer listener failed to bind port {Port}.", port);
+            this._chatClientListener.Stop();
+            this._bridgeListener?.Stop();
+            this._bridgeListener = null;
+
+            var failedBridgePort = ProxyHeader.BridgePortFor(port, ProxyHeader.BridgePortOffset);
+            var failedBridgeState = ProxyHeader.BridgePortOffset == 0 ? EndpointBindState.Off : EndpointBindState.Stopped;
+            this._registration?.Dispose();
+            this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+                "ChatServer",
+                null,
+                variant,
+                "0.0.0.0",
+                port,
+                EndpointBindState.Stopped,
+                null,
+                port,
+                "127.0.0.1",
+                failedBridgePort,
+                failedBridgeState,
+                error,
+                0,
+                null,
+                error));
+            throw;
+        }
 
         // The web bridge's listener (see ProxyHeader): its connections carry the browser's address first. A failed bind
         // is tried again (BridgeListenerHost) and shows in the endpoint snapshot.
         this._bridgeListener?.Stop();
         var bridge = new BridgeListenerHost(
-            this._endpoint.NetworkPort,
+            port,
             bridgePort =>
             {
                 var listener = new Listener(bridgePort, this.CreateDecryptor, _ => null, this._loggerFactory, bridge: true, idleTimeout: this._idleTimeout);
@@ -93,8 +140,6 @@ public class ChatServerListener
         this._bridgeListener = bridge;
 
         var primary = this._chatClientListener;
-        var port = this._endpoint.NetworkPort;
-        var variant = $"{this._endpoint.ClientVersion.Season}.{this._endpoint.ClientVersion.Episode} {this._endpoint.ClientVersion.Language}";
         this._registration?.Dispose();
         this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
             "ChatServer",
@@ -110,7 +155,8 @@ public class ChatServerListener
             bridge.State,
             bridge.Error,
             bridge.Attempts,
-            bridge.BoundUtc));
+            bridge.BoundUtc,
+            this._primaryError));
     }
 
     /// <summary>

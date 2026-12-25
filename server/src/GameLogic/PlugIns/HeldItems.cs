@@ -162,12 +162,24 @@ public static class HeldItems
     /// <param name="storageId">The id of the storage holding the item.</param>
     /// <param name="heldByAccountId">The account which put the item in; empty when not known (entries made before).</param>
     /// <returns>What happened.</returns>
-    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId, Guid heldByAccountId)
+    public static async ValueTask<GiveResult> GiveAsync(Player player, Guid storageId, Guid heldByAccountId) =>
+        (await GiveWithItemAsync(player, storageId, heldByAccountId).ConfigureAwait(false)).Result;
+
+    /// <summary>
+    /// Gives the held item of <paramref name="storageId"/> into the player's bag and saves it there, unless it is bound
+    /// now and the player isn't of <paramref name="heldByAccountId"/>, the account which put it in (K3), returning
+    /// the resolved item when given or blocked as bound.
+    /// </summary>
+    /// <param name="player">The receiving player.</param>
+    /// <param name="storageId">The id of the storage holding the item.</param>
+    /// <param name="heldByAccountId">The account which put the item in; empty when not known (entries made before).</param>
+    /// <returns>Result plus the resolved item when available.</returns>
+    public static async ValueTask<(GiveResult Result, Item? Item)> GiveWithItemAsync(Player player, Guid storageId, Guid heldByAccountId)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (player.Inventory is not { } inventory || storageId == Guid.Empty)
         {
-            return GiveResult.Failed;
+            return (GiveResult.Failed, null);
         }
 
         ItemStorage? storage;
@@ -178,12 +190,12 @@ public static class HeldItems
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Held items: the storage {StorageId} couldn't be read.", storageId);
-            return GiveResult.Failed;
+            return (GiveResult.Failed, null);
         }
 
         if (storage is null || storage.Items.FirstOrDefault() is not { } item)
         {
-            return GiveResult.Gone;
+            return (GiveResult.Gone, null);
         }
 
         // K3: checked again when the item moves: an item can't be listed bound, but it may have been bound meanwhile (the
@@ -193,19 +205,19 @@ public static class HeldItems
             && HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
         {
             player.Logger.LogError("Held items: the item of storage {StorageId} is bound now; it isn't given to {Name}, of another account, and stays held.", storageId, player.Name);
-            return GiveResult.Bound;
+            return (GiveResult.Bound, item);
         }
 
         if (inventory.CheckInvSpace(item) is not { } slot)
         {
-            return GiveResult.NoRoom;
+            return (GiveResult.NoRoom, null);
         }
 
         storage.Items.Remove(item);
         if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
         {
             storage.Items.Add(item);
-            return GiveResult.NoRoom;
+            return (GiveResult.NoRoom, null);
         }
 
         if (!await player.SaveProgressAsync().ConfigureAwait(false))
@@ -215,7 +227,7 @@ public static class HeldItems
             item.ItemSlot = 0;
             storage.Items.Add(item);
             player.Logger.LogError("Held items: the item of storage {StorageId} couldn't be saved into the bag of {Name}; it stays held.", storageId, player.Name);
-            return GiveResult.Failed;
+            return (GiveResult.Failed, null);
         }
 
         // The empty storage goes with the player's next save; left over, it's an empty row and harmless.
@@ -225,7 +237,7 @@ public static class HeldItems
         }
 
         await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
-        return GiveResult.Given;
+        return (GiveResult.Given, item);
     }
 
     /// <summary>An item moved out of a bag by <see cref="HoldAsync"/>.</summary>

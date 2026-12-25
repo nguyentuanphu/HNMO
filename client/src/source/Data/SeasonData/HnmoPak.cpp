@@ -249,36 +249,8 @@ std::optional<HnmoPak> HnmoPak::Open(
         return std::nullopt;
     }
 
-    std::string sigText(reinterpret_cast<const char*>(sigBytes.data()), sigBytes.size());
-    std::string b64Sig = sigText;
-    if (!sigText.empty() && sigText.front() == '{')
+    if (!VerifySignedManifest(SignDomain, manifestBytes, sigBytes, publicKeyPem, errorOut))
     {
-        try
-        {
-            auto parsed = nlohmann::json::parse(sigText);
-            b64Sig = parsed.value("signature", std::string{});
-        }
-        catch (...)
-        {
-            errorOut = "Data files failed verification (invalid signature format). Please run Repair files in HNMO Launcher.";
-            return std::nullopt;
-        }
-    }
-
-    std::vector<uint8_t> rawSig;
-    if (!Base64Decode(b64Sig, rawSig))
-    {
-        errorOut = "Data files failed verification (bad signature encoding). Please run Repair files in HNMO Launcher.";
-        return std::nullopt;
-    }
-
-    std::vector<uint8_t> signedPayload;
-    signedPayload.reserve(SignDomain.size() + manifestBytes.size());
-    signedPayload.insert(signedPayload.end(), SignDomain.begin(), SignDomain.end());
-    signedPayload.insert(signedPayload.end(), manifestBytes.begin(), manifestBytes.end());
-    if (!VerifyEd25519(publicKeyPem, signedPayload, rawSig))
-    {
-        errorOut = "Data files failed verification (signature check failed). Please run Repair files in HNMO Launcher.";
         return std::nullopt;
     }
 
@@ -624,5 +596,98 @@ bool HnmoPak::ReadEntry(
     }
 
     return true;
+}
+
+bool HnmoPak::VerifySignedManifest(
+    std::string_view domain,
+    const std::vector<uint8_t>& manifestBytes,
+    const std::vector<uint8_t>& sigBytes,
+    std::string_view publicKeyPem,
+    std::string& errorOut,
+    std::string_view label)
+{
+    if (sigBytes.empty())
+    {
+        errorOut = std::string(label) + " failed verification (missing signature). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    std::string sigText(reinterpret_cast<const char*>(sigBytes.data()), sigBytes.size());
+    std::string b64Sig = sigText;
+    if (!sigText.empty() && sigText.front() == '{')
+    {
+        try
+        {
+            auto parsed = nlohmann::json::parse(sigText);
+            b64Sig = parsed.value("signature", std::string{});
+        }
+        catch (...)
+        {
+            errorOut = std::string(label) + " failed verification (invalid signature format). Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+
+    std::vector<uint8_t> rawSig;
+    if (!Base64Decode(b64Sig, rawSig))
+    {
+        errorOut = std::string(label) + " failed verification (bad signature encoding). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    std::vector<uint8_t> signedPayload;
+    signedPayload.reserve(domain.size() + manifestBytes.size());
+    signedPayload.insert(signedPayload.end(), domain.begin(), domain.end());
+    signedPayload.insert(signedPayload.end(), manifestBytes.begin(), manifestBytes.end());
+    if (!VerifyEd25519(publicKeyPem, signedPayload, rawSig))
+    {
+        errorOut = std::string(label) + " failed verification (signature check failed). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    return true;
+}
+
+std::string HnmoPak::ComputeFileSha256Hex(const std::filesystem::path& filePath, bool& ok)
+{
+    std::ifstream in(filePath, std::ios::binary);
+    if (!in)
+    {
+        ok = false;
+        return {};
+    }
+
+    SHA256_CTX ctx{};
+    if (SHA256_Init(&ctx) != 1)
+    {
+        ok = false;
+        return {};
+    }
+
+    char buf[65536];
+    while (in.read(buf, sizeof(buf)) || in.gcount() > 0)
+    {
+        if (SHA256_Update(&ctx, buf, static_cast<std::size_t>(in.gcount())) != 1)
+        {
+            ok = false;
+            return {};
+        }
+    }
+
+    if (in.bad())
+    {
+        ok = false;
+        return {};
+    }
+
+    uint8_t digest[SHA256_DIGEST_LENGTH]{};
+    if (SHA256_Final(digest, &ctx) != 1)
+    {
+        ok = false;
+        return {};
+    }
+
+    ok = true;
+    return ToLowerHex(digest, SHA256_DIGEST_LENGTH);
 }
 } // namespace Data::SeasonData

@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.Network;
 using HNMO.Network.Packets;
@@ -177,7 +178,9 @@ public static class QuestStructExtensions
         out ushort requirementId)
     {
         requiredCount = (uint)itemRequirement.MinimumNumber;
-        currentCount = (uint)player.Inventory.GetMatchingItems(itemRequirement).Count();
+
+        // Locked items are counted here: the client then lets the player complete the quest, and the refusal tells why.
+        currentCount = (uint)ItemCosts.Count(player.Inventory?.Items ?? [], itemRequirement.MatchesItem, null);
         requirementId = itemRequirement.Item!.GetItemType();
         var temporaryItem = new TemporaryItem
         {

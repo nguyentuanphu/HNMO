@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.Timetable;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -35,6 +36,16 @@ public static class S6EventsEngine
             .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0)
             .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
     }
+
+    /// <summary>Counts the units like <see cref="CountStackedItems"/>, but without items which are locked by the account safety or frozen.</summary>
+    /// <param name="player">Player whose inventory is counted.</param>
+    /// <param name="group">Target item group.</param>
+    /// <param name="number">Target item number.</param>
+    /// <returns>The units which can be used up.</returns>
+    public static int CountUsableStackedItems(Player player, int group, short number) =>
+        player.Inventory?.Items
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
+            .Sum(i => (int)Math.Ceiling(i.Durability)) ?? 0;
 
     /// <summary>Resolves the best matching <see cref="S6ExchangeTier"/> (explicit required count if passed, else highest affordable tier).</summary>
     /// <param name="tiers">Configured exchange tiers.</param>
@@ -140,14 +151,15 @@ public static class S6EventsEngine
             return (false, null);
         }
 
-        var available = CountStackedItems(inventory, group, number);
+        var available = CountUsableStackedItems(player, group, number);
         if (available < requiredCount)
         {
+            await ItemCosts.TellLockedAsync(player, i => i.Definition is { } definition && definition.Group == group && definition.Number == number).ConfigureAwait(false);
             return (false, null);
         }
 
         var matching = inventory.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0)
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
             .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
             .ThenBy(i => i.Durability)
             .ToList();
@@ -198,6 +210,13 @@ public static class S6EventsEngine
             return false;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return false;
+        }
+
         var added = new List<Item>();
         async ValueTask RollbackAsync()
         {
@@ -212,7 +231,7 @@ public static class S6EventsEngine
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(
                 d => d.Group == reward.ItemGroup && d.Number == reward.ItemNumber);
-            if (definition is not null)
+            if (definition is { IsActive: true })
             {
                 var level = Math.Min(reward.ItemLevel, definition.MaximumItemLevel);
                 var count = Math.Clamp(reward.ItemCount, 1, 20);

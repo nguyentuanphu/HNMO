@@ -50,7 +50,7 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        if (!this.IsChatServerStartAllowed())
+        if (!this.ShouldStartForCurrentSeason())
         {
             this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
             return;
@@ -64,6 +64,12 @@ public class ChatServerContainer : ServerContainerBase
             if (this._servers is not null && !this._servers.Contains(this._chatServer))
             {
                 this._servers.Add(this._chatServer);
+            }
+
+            await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (this._chatServer.ServerState != ServerState.Started)
+            {
+                this._logger.LogError("ChatServer failed to enter Started state (current state: {State}).", this._chatServer.ServerState);
             }
         }
         else
@@ -82,15 +88,25 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        if (!this.IsChatServerStartAllowed())
+        if (!this.ShouldStartForCurrentSeason())
         {
             return;
         }
 
-        // listeners are started after database initialization or via Program.InitializeAsync autoStart.
+        if (!this._chatServer.IsInitialized)
+        {
+            this._logger.LogWarning("Skipping ChatServer listener start because ChatServer has not been initialized.");
+            return;
+        }
+
+        // listeners are always started...
         await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
+        if (this._chatServer.ServerState != ServerState.Started)
+        {
+            this._logger.LogError("ChatServer failed to enter Started state when starting listeners (current state: {State}).", this._chatServer.ServerState);
+        }
     }
 
-    private bool IsChatServerStartAllowed() =>
+    private bool ShouldStartForCurrentSeason() =>
         this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
 }

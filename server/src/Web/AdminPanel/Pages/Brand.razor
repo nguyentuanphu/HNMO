@@ -1,0 +1,299 @@
+@page "/brand"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Interfaces
+
+<AdminPageTitle>@L("Brand & Identity", "Thương hiệu & Nhận diện")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Brand & Identity", "Thương hiệu & Nhận diện")" />
+<h1>@L("Brand & Identity", "Thương hiệu & Nhận diện")</h1>
+<PageHelp Text="@L("Here you give your server its name, its logo, its colors and the links to your pages. They are the same for all seasons and are shown in the admin panel, on the website, in the web game, in the launcher and in the host window. Season 6.3, Season 9, Arena, and 0.97d keep their own season names. The logo must be a PNG, JPEG, or WebP picture which doesn't move; every picture is checked before it is used. Your logo and settings are saved and included in backups automatically.", "Tại đây bạn đặt tên, logo, màu sắc và các liên kết cho máy chủ của mình. Chúng dùng chung cho mọi mùa và hiển thị ở trang quản trị, website, game trên web, launcher và cửa sổ máy chủ. Season 6.3, Season 9, Arena và 0.97d vẫn giữ tên mùa riêng. Logo phải là ảnh tĩnh PNG, JPEG hoặc WebP; mọi ảnh đều được kiểm tra trước khi dùng. Logo và cài đặt của bạn đã lưu và được gộp vào bản sao lưu.")" />
+
+@if (this._isLoading)
+{
+    <p id="brand-loading">@L("Loading…", "Đang tải…")</p>
+}
+else if (!this.IsWhiteLabelAllowed)
+{
+    <div class="alert alert-warning" id="brand-feature-disabled" role="status">
+        @this.WhiteLabelDisabledMessage
+        @if (this.IsWhiteLabelHostPaused)
+        {
+            <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+        }
+    </div>
+}
+else
+{
+    <div class="hn-brand-status-strip mb-3">
+        <span class="badge text-bg-success" id="brand-backup-badge">
+            @L("Saved and included in backups", "Đã lưu và được gộp vào bản sao lưu")
+        </span>
+        @if (this._migratedBanner)
+        {
+            <span class="badge text-bg-info" id="brand-migrated-badge">
+                @L("Imported automatically from Season 6.3", "Đã tự động chuyển từ Season 6.3")
+            </span>
+        }
+        <span class="text-body-secondary small">
+            @L("Each season keeps its own name: Season 6.3 · Season 9 · Arena · 0.97d", "Mỗi mùa giữ tên riêng: Season 6.3 · Season 9 · Arena · 0.97d")
+        </span>
+    </div>
+
+    <SaveBar IsSaving="this._saving" OnSave="this.SaveAsync" />
+
+    <p class="hn-brand-summary" id="brand-summary" aria-live="polite">@this.Summary</p>
+
+    <div class="row g-3 align-items-start">
+        <section class="col-12 col-xl-6" id="brand-editor" aria-labelledby="brand-editor-title">
+            <div class="card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3" id="brand-editor-title">@L("Your server", "Máy chủ của bạn")</h2>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="brand-name">@L("Server name", "Tên máy chủ")</label>
+                        <input id="brand-name" class="form-control" maxlength="60" placeholder="@HostBrandSettings.DefaultName" @bind="this._brand.Name" @bind:event="oninput" />
+                        <div class="form-text">
+                            @L("Up to 60 characters. The signs <, > and \\ are not allowed. Players see this name everywhere.", "Tối đa 60 ký tự. Không dùng các dấu <, > và \\. Người chơi thấy tên này ở mọi nơi.")
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold" for="brand-description">@L("Short description", "Mô tả ngắn")</label>
+                        <textarea id="brand-description" class="form-control" rows="2" maxlength="200" placeholder="@L("Classic and modern MU for friends.", "Máy chủ MU dành cho cộng đồng.")" @bind="this._brand.ShortDescription" @bind:event="oninput"></textarea>
+                        <div class="form-text">@L("One or two sentences, up to 200 characters.", "Một hoặc hai câu, tối đa 200 ký tự.")</div>
+                    </div>
+
+                    <div class="card bg-body-tertiary border mb-3">
+                        <div class="card-body">
+                            <h3 class="h6 mb-2">@L("Logo", "Logo máy chủ")</h3>
+                            <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                                <div class="hn-brand-logo-preview" style="--pv-accent:@this.PreviewAccent;--pv-bg:@this.PreviewBackground;--pv-text:@this.PreviewText">
+                                    @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                                    {
+                                        <img src="@this.EffectivePreviewLogoUrl" alt="@this.PreviewDisplayName" referrerpolicy="no-referrer" />
+                                    }
+                                    else
+                                    {
+                                        <span>@this.PreviewMonogram</span>
+                                    }
+                                </div>
+                                <div class="flex-grow-1 min-w-0">
+                                    <label class="form-label small fw-semibold mb-1" for="brand-logo-input">@L("Choose a picture: PNG, JPEG, or WebP, up to 2 MB", "Chọn ảnh: PNG, JPEG hoặc WebP, tối đa 2 MB")</label>
+                                    <Microsoft.AspNetCore.Components.Forms.InputFile id="brand-logo-input" class="form-control form-control-sm" OnChange="this.OnLogoSelectedAsync" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" />
+                                    <div class="form-text mb-0">
+                                        @L("The picture must not move. Every picture is checked first, and hidden information in it (for example where a photo was taken) is removed. Large PNG pictures are made smaller, to at most 256×256.", "Ảnh phải là ảnh tĩnh. Mọi ảnh đều được kiểm tra trước, và thông tin ẩn trong ảnh (ví dụ nơi chụp) được xóa. Ảnh PNG lớn được thu nhỏ còn tối đa 256×256.")
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(this._logoInfoNote))
+                                    {
+                                        <div class="small text-success mt-1" id="brand-logo-note">@this._logoInfoNote</div>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
+                                <span class="small text-body-secondary">@L("Without a logo, the first letter of the name is shown.", "Khi không có logo, chữ cái đầu của tên sẽ hiển thị.")</span>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="brand-logo-remove" title="@this.RemoveLogoTitle" @onclick="this.ClearLogo" disabled="@this.IsRemoveLogoDisabled">
+                                    @L("Remove logo", "Xóa logo")
+                                </button>
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(this._logoError))
+                            {
+                                <div class="text-danger small mt-2" id="brand-logo-error" role="alert">@this._logoError</div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="form-label fw-semibold mb-0">@L("Colors", "Màu sắc")</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="brand-reset-colors" title="@this.ResetColorsTitle" @onclick="this.ResetColors">
+                                @L("Reset colors", "Đặt lại màu")
+                            </button>
+                        </div>
+                        <div class="form-text mt-0 mb-2">@L("Click a colored box to choose a color. An empty field uses the color of the website theme.", "Bấm vào ô màu để chọn màu. Ô trống dùng màu của giao diện website.")</div>
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label small mb-1" for="brand-accent">@L("Buttons and highlights", "Nút và điểm nhấn")</label>
+                                <div class="input-group input-group-sm">
+                                    <input id="brand-accent-picker" type="color" class="form-control form-control-color" value="@this.PreviewAccent" @onchange="this.OnAccentPickerChanged" title="@this.AccentPickerTitle" />
+                                    <input id="brand-accent" class="form-control font-monospace" maxlength="7" title="@this.ColorCodeTitle" placeholder="#C89B3C" @bind="this._brand.AccentColor" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label small mb-1" for="brand-bg">@L("Background", "Màu nền")</label>
+                                <div class="input-group input-group-sm">
+                                    <input id="brand-bg-picker" type="color" class="form-control form-control-color" value="@this.PreviewBackground" @onchange="this.OnBackgroundPickerChanged" title="@this.BgPickerTitle" />
+                                    <input id="brand-bg" class="form-control font-monospace" maxlength="7" title="@this.ColorCodeTitle" placeholder="#101218" @bind="this._brand.BackgroundColor" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label small mb-1" for="brand-panel">@L("Boxes", "Màu khung")</label>
+                                <div class="input-group input-group-sm">
+                                    <input id="brand-panel-picker" type="color" class="form-control form-control-color" value="@this.PreviewPanel" @onchange="this.OnPanelPickerChanged" title="@this.PanelPickerTitle" />
+                                    <input id="brand-panel" class="form-control font-monospace" maxlength="7" title="@this.ColorCodeTitle" placeholder="#191E2A" @bind="this._brand.PanelColor" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label class="form-label small mb-1" for="brand-text">@L("Text", "Màu chữ")</label>
+                                <div class="input-group input-group-sm">
+                                    <input id="brand-text-picker" type="color" class="form-control form-control-color" value="@this.PreviewText" @onchange="this.OnTextPickerChanged" title="@this.TextPickerTitle" />
+                                    <input id="brand-text" class="form-control font-monospace" maxlength="7" title="@this.ColorCodeTitle" placeholder="@("#EEF2FF")" @bind="this._brand.TextColor" @bind:event="oninput" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-12">
+                            <span class="form-label fw-semibold mb-0">@L("Links to your pages", "Liên kết tới trang của bạn")</span>
+                            <div class="form-text mt-0">@L("Each link starts with https://. Leave a field empty if you have no such page.", "Mỗi liên kết bắt đầu bằng https://. Để trống nếu bạn không có trang đó.")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="brand-website">@L("Your website", "Website của bạn")</label>
+                            <input id="brand-website" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="this._brand.WebsiteLink" @bind:event="oninput" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="brand-discord">@L("Discord invite", "Lời mời Discord")</label>
+                            <input id="brand-discord" class="form-control form-control-sm" type="url" maxlength="200" placeholder="@("https://discord.gg/...")" @bind="this._brand.DiscordLink" @bind:event="oninput" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="brand-zalo">@L("Zalo group", "Nhóm Zalo")</label>
+                            <input id="brand-zalo" class="form-control form-control-sm" type="url" maxlength="200" placeholder="@("https://zalo.me/...")" @bind="this._brand.ZaloLink" @bind:event="oninput" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="brand-facebook">@L("Facebook page", "Trang Facebook")</label>
+                            <input id="brand-facebook" class="form-control form-control-sm" type="url" maxlength="200" placeholder="@("https://facebook.com/...")" @bind="this._brand.FacebookLink" @bind:event="oninput" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="col-12 col-xl-6" id="brand-live-preview" aria-labelledby="brand-preview-title">
+            <div class="card hn-preview-shell" style="--pv-accent:@this.PreviewAccent;--pv-bg:@this.PreviewBackground;--pv-panel:@this.PreviewPanel;--pv-text:@this.PreviewText">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h2 class="h5 mb-0" id="brand-preview-title">@L("This is how it will look", "Xem trước")</h2>
+                        <span class="badge text-bg-dark">@L("All 4 seasons", "Cả 4 mùa")</span>
+                    </div>
+
+                    <div class="hn-surface-grid">
+                        <article class="hn-surface-card" id="preview-admin">
+                            <header class="hn-surface-head">
+                                <strong>@L("Admin", "Quản trị")</strong>
+                                <span class="hn-pill-realms">@L("Season 6.3 · Season 9 · Arena · Classic 0.97d", "Season 6.3 · Season 9 · Đấu trường · Classic 0.97d")</span>
+                            </header>
+                            <div class="hn-mini-row">
+                                <span class="hn-mini-mark">
+                                    @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                                    {
+                                        <img src="@this.EffectivePreviewLogoUrl" alt="" />
+                                    }
+                                    else
+                                    {
+                                        @this.PreviewMonogram
+                                    }
+                                </span>
+                                <span class="fw-bold">@this.PreviewDisplayName</span>
+                            </div>
+                        </article>
+
+                        <article class="hn-surface-card" id="preview-web-game">
+                            <header class="hn-surface-head">
+                                <strong>@L("Web Game", "Game trên Web")</strong>
+                                <span>@L("In the browser", "Trong trình duyệt")</span>
+                            </header>
+                            <div class="hn-mini-row">
+                                <span class="hn-mini-mark">
+                                    @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                                    {
+                                        <img src="@this.EffectivePreviewLogoUrl" alt="" />
+                                    }
+                                    else
+                                    {
+                                        @this.PreviewMonogram
+                                    }
+                                </span>
+                                <div class="fw-bold min-w-0 text-truncate">@this.PreviewDisplayName</div>
+                                <span class="hn-mini-sub ms-auto flex-shrink-0">Season 6.3 · Season 9</span>
+                            </div>
+                        </article>
+
+                        <article class="hn-surface-card" id="preview-launcher">
+                            <header class="hn-surface-head">
+                                <strong>@L("Launcher", "Launcher PC")</strong>
+                                <span>@L("Desktop App", "Ứng dụng PC")</span>
+                            </header>
+                            <div class="hn-mini-row mb-2">
+                                <span class="hn-mini-mark">
+                                    @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                                    {
+                                        <img src="@this.EffectivePreviewLogoUrl" alt="" />
+                                    }
+                                    else
+                                    {
+                                        @this.PreviewMonogram
+                                    }
+                                </span>
+                                <div class="fw-bold min-w-0 text-truncate">@this.PreviewDisplayName</div>
+                                <span class="hn-mini-cta ms-auto">@L("PLAY", "CHƠI")</span>
+                            </div>
+                            <div class="hn-realm-chips">
+                                <span>@("Season 6.3")</span>
+                                <span>@("Season 9")</span>
+                                <span>@L("Arena", "Đấu trường")</span>
+                                <span>@("Classic 0.97d")</span>
+                            </div>
+                        </article>
+
+                        <article class="hn-surface-card hn-surface-wide" id="preview-host-window">
+                            <header class="hn-surface-head">
+                                <strong>@L("Host Window", "Cửa sổ máy chủ")</strong>
+                                <span class="text-success fw-semibold">● @L("Ready", "Sẵn sàng")</span>
+                            </header>
+                            <div class="hn-mini-row">
+                                <span class="hn-mini-mark">
+                                    @if (!string.IsNullOrWhiteSpace(this.EffectivePreviewLogoUrl))
+                                    {
+                                        <img src="@this.EffectivePreviewLogoUrl" alt="" />
+                                    }
+                                    else
+                                    {
+                                        @this.PreviewMonogram
+                                    }
+                                </span>
+                                <span class="fw-bold">@this.PreviewDisplayName</span>
+                                <span class="hn-mini-sub ms-auto">@L("Season 6.3 · Season 9 · Arena · 0.97d", "Season 6.3 · Season 9 · Đấu trường · 0.97d")</span>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="hn-credit-lock mt-3" id="brand-credit-preview">
+                        <div class="small fw-semibold">@L("Always shown, everywhere:", "Luôn hiển thị ở mọi nơi:")</div>
+                        <div class="small mt-1">@HostBrandSettings.CreditText(this.IsVi)</div>
+                        <div class="small opacity-75">@HostBrandSettings.DisclaimerText(this.IsVi)</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <WebsiteBannerPreview Brand="this._brand" LogoUrl="@this.EffectivePreviewLogoUrl" Palette="this._palette" PictureUrl="@this._pictureUrl" />
+
+    @if (this._errors.Count > 0)
+    {
+        <ul class="text-danger small mt-3 mb-0" id="brand-errors" role="alert">
+            @foreach (var err in this._errors)
+            {
+                <li>@err</li>
+            }
+        </ul>
+    }
+
+    <div class="mt-3">
+        <SaveBar DefaultsOf="[]" Id="brand-save" IsSaving="this._saving" OnSave="this.SaveAsync">
+            <a class="btn btn-sm btn-outline-secondary" href="host-profile">@L("Email, address & QR", "Email, địa chỉ & QR")</a>
+            <a class="btn btn-sm btn-outline-secondary" href="website-appearance">@L("Website theme", "Giao diện website")</a>
+        </SaveBar>
+    </div>
+}

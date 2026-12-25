@@ -96,15 +96,84 @@ void CServerListManager::SetServerList(const Data::ServerList::ServerListData& l
     FollowSelectedChannel();
 }
 
+std::string CServerListManager::ResolveGroupNameUtf8(int groupId, const Data::ServerList::ServerGroup* group) const
+{
+    const auto hostIt = m_hostGroupNames.find(groupId);
+    if (hostIt != m_hostGroupNames.end())
+    {
+        if (hostIt->second.empty())
+        {
+            return std::string(Data::ServerList::DefaultServerGroupName);
+        }
+        std::string resolved = hostIt->second;
+        Core::Text::CutToUtf16Length(resolved, Data::ServerList::MaxServerGroupNameLength);
+        return resolved.empty() ? std::string(Data::ServerList::DefaultServerGroupName) : resolved;
+    }
+
+    if (group == nullptr || group->name.empty())
+    {
+        return std::string(Data::ServerList::DefaultServerGroupName);
+    }
+    return group->name;
+}
+
+void CServerListManager::ApplyHostGroupNamesToGroups()
+{
+    for (auto& [sequence, pServerGroup] : m_mapServerGroup)
+    {
+        (void)sequence;
+        if (pServerGroup == nullptr)
+        {
+            continue;
+        }
+        int unusedSeq = 0;
+        const Data::ServerList::ServerGroup* listGroup = FindListGroup(pServerGroup->m_iServerIndex, unusedSeq);
+        const std::wstring name = Core::Text::FromUtf8(ResolveGroupNameUtf8(pServerGroup->m_iServerIndex, listGroup));
+        wcsncpy_s(pServerGroup->m_szName, name.c_str(), _TRUNCATE);
+    }
+    FollowSelectedChannel();
+    ++m_titleVersion;
+}
+
+void CServerListManager::SetHostWorldNames(std::map<int, std::string> groupNamesByGroupId)
+{
+    if (m_hostGroupNames == groupNamesByGroupId)
+    {
+        return;
+    }
+    m_hostGroupNames = std::move(groupNamesByGroupId);
+    ApplyHostGroupNamesToGroups();
+}
+
+void CServerListManager::ClearHostWorldNames()
+{
+    if (m_hostGroupNames.empty())
+    {
+        return;
+    }
+    m_hostGroupNames.clear();
+    ApplyHostGroupNamesToGroups();
+}
+
 void CServerListManager::FollowSelectedChannel()
 {
     int sequence = 0;
     const Data::ServerList::ServerGroup* group =
         m_iSelectServerGroupId >= 0 ? FindListGroup(m_iSelectServerGroupId, sequence) : nullptr;
     if (group == nullptr || m_iSelectServerIndex < 1 || m_iSelectServerIndex > MAX_SERVER_PER_GROUP)
+    {
+        if (m_iSelectServerGroupId >= 0 && m_hostGroupNames.contains(m_iSelectServerGroupId))
+        {
+            const std::wstring hostName =
+                Core::Text::FromUtf8(ResolveGroupNameUtf8(m_iSelectServerGroupId, nullptr));
+            wcsncpy_s(m_szSelectServerName, hostName.c_str(), _TRUNCATE);
+        }
         return;
+    }
 
-    wcsncpy_s(m_szSelectServerName, Core::Text::FromUtf8(group->name).c_str(), _TRUNCATE);
+    const std::wstring resolvedName =
+        Core::Text::FromUtf8(ResolveGroupNameUtf8(m_iSelectServerGroupId, group));
+    wcsncpy_s(m_szSelectServerName, resolvedName.c_str(), _TRUNCATE);
     m_selectChannel = group->channels[static_cast<size_t>(m_iSelectServerIndex - 1)];
 }
 
@@ -309,8 +378,7 @@ bool CServerListManager::MakeServerGroup(IN int iServerGroupIndex, OUT CServerGr
         return false;
 
     const Data::ServerList::ServerGroup& group = *listGroup;
-    const std::string resolvedName = group.name.empty() ? std::string(Data::ServerList::DefaultServerGroupName) : group.name;
-    const std::wstring name = Core::Text::FromUtf8(resolvedName);
+    const std::wstring name = Core::Text::FromUtf8(ResolveGroupNameUtf8(iServerGroupIndex, &group));
     const std::wstring description = Core::Text::FromUtf8(group.description);
     wcsncpy_s(pServerGroup->m_szName, name.c_str(), _TRUNCATE);
     wcsncpy_s(pServerGroup->m_szDescription, description.c_str(), _TRUNCATE);
@@ -365,8 +433,10 @@ std::string CServerListManager::GetServerButtonName(const CServerGroup& group, i
 
 std::string CServerListManager::GetSharedServerButtonName(const CServerGroup& group, const CServerInfo& server) const
 {
+    // The metadata only points at the name, so it has to outlive it.
+    const std::string name = Core::Text::ToUtf8(group.m_szName);
     Data::ServerList::SharedChannelMetadata meta;
-    meta.groupName = Core::Text::ToUtf8(group.m_szName);
+    meta.groupName = name;
     meta.channel = server.m_iIndex;
     meta.vip = !server.m_channel.vip.empty();
     meta.pvp = server.m_channel.pvp;

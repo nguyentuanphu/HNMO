@@ -265,3 +265,10 @@ version exists (no hub function call); the update itself still goes through the 
   version, only when the storage names a newer one (else exit 11), printed as a warning.
 - The release job does not run these yet: `docs/release/latest-file-workflow.patch` adds the step after the hub step
   (`git apply docs/release/latest-file-workflow.patch`). Its failure is a warning in the summary, not a failed release.
+
+## Client folder integrity (`client-integrity`, Commit 4)
+
+- `sign-client` in `.github/workflows/hnmo-package.yml` calls `package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --client-dir pak-sign-stage/HNMO-client --version "$version" --commit "$GITHUB_SHA"` to write and verify `Data/hnmo.client.integrity.json` and `Data/hnmo.client.integrity.json.sig` inside `HNMO-client.zip`.
+- Signing uses kind `client-integrity` through `POST {HUB_URL}/api/release-sign`, over the domain-separated payload `HNMO-CLIENT-INTEGRITY-V1\n` + exact bytes of `Data/hnmo.client.integrity.json` (`CLIENT_INTEGRITY_SIGN_DOMAIN` in `package-signing.py`). The hub must accept `kind = "client-integrity"` and verify the prefix (matching how `latest` and `pak-manifest` were deployed) before a `main` release workflow run.
+- Both `HNMO.exe` (`PakRepairAndUpdater` / `MainForm`) and `HNMO-game.exe` (`VerifyClientIntegrity` / `VerifyPreConnectCreditState`) verify the detached signature with the embedded Ed25519 key; credit/theme/RML asset tampering refuses launch/connection even without a valid `.pak` mismatch.
+- The `release` job runs `client/web/tools/hnmo/verify-release-keys.py` against `HNMO-Integrity.dll`, `HNMO.exe`, and `HNMO-game.exe` to fail release if any built binary embeds a non-production public key (cross-checking `integrity-pub.pem`, `HNMO_CLIENT_PUBLIC_KEY`, and `GET {HUB_URL}/api/release-key`).

@@ -97,6 +97,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private Character? _selectedCharacter;
 
+    private GuildWarContext? _guildWarContext;
+
     private ICustomPlugInContainer<IViewPlugIn>? _viewPlugIns;
 
     private DateTime _lastRegenerate = DateTime.UtcNow;
@@ -136,6 +138,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// read by the auto-play combat (long range counter attack), so it is replaced as a whole.
     /// </summary>
     private volatile MonsterHit? _lastMonsterHit;
+
+    /// <summary>
+    /// The first hit which took the last health, until its death is handled (see <see cref="OnDeathAsync"/>).
+    /// </summary>
+    private FatalHit? _fatalHit;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Player" /> class.
@@ -360,7 +367,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
 
-    // TODO: TradeContext-object?
+    /// <summary>
+    /// Gets or sets the current trade session.
+    /// </summary>
+    public TradeSession? TradeSession { get; set; }
 
     /// <inheritdoc/>
     public ITrader? TradingPartner { get; set; }
@@ -423,14 +433,30 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public Player? LastGuildRequester { get; set; }
 
     /// <summary>
+    /// Gets or sets when <see cref="LastGuildRequester"/> asked (UTC), and the id under which this player saw it. The id
+    /// of a player changes with the map, but the answer still names the old one.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) LastGuildRequestDetails { get; set; }
+
+    /// <summary>
     /// Gets or sets the player who sent a pending alliance request to this player.
     /// </summary>
     public (Player? Player, GuildRelationshipType RelationshipType, GuildRelationshipRequestType RequestType) PendingAllianceRequest { get; set; }
 
     /// <summary>
-    /// Gets or sets the guild war context.
+    /// Gets or sets when the player of <see cref="PendingAllianceRequest"/> asked (UTC), and the id under which this player saw it.
     /// </summary>
-    public GuildWarContext? GuildWarContext { get; set; }
+    public (DateTime AskedAt, ushort RequesterId) PendingAllianceRequestDetails { get; set; }
+
+    /// <summary>
+    /// Gets or sets the guild war context. A request which nobody answered in time is void, so it's not returned anymore
+    /// and neither of both guild masters is kept busy by it.
+    /// </summary>
+    public GuildWarContext? GuildWarContext
+    {
+        get => this._guildWarContext is { IsExpiredRequest: false } context ? context : null;
+        set => this._guildWarContext = value;
+    }
 
     /// <summary>
     /// Gets the skill list.
@@ -594,6 +620,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     /// <inheritdoc/>
     public Bucket<ILocateable>? OldBucket { get; set; }
+
+    /// <inheritdoc/>
+    public MapEntry? MapEntry { get; set; }
 
     /// <summary>
     /// Gets or sets the mini-game, which the player has currently entered.
@@ -823,6 +852,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             this.DuelRoom = null;
 
+            // Unanswered requests belong to the character. If they were kept, they would block the requests to the
+            // next character of this connection.
+            this.PendingAllianceRequest = default;
+            this.LastGuildRequester = null;
+            this.LastPartyRequester = null;
+
             this._selectedCharacter = null;
         }
         else
@@ -855,11 +890,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             throw new InvalidOperationException("AttributeSystem not set.");
         }
 
-        var hitInfo = new HitInfo((uint)this.Attributes[Stats.CurrentHealth], (uint)this.Attributes[Stats.CurrentShield], DamageAttributes.Undefined);
-        this.Attributes[Stats.CurrentHealth] = 0;
+        var health = this.Attributes.Update(Stats.CurrentHealth, _ => 0);
+        var hitInfo = new HitInfo((uint)Math.Max(0, health.Previous), (uint)this.Attributes[Stats.CurrentShield], DamageAttributes.Undefined);
 
-        this.LastDeath = new DeathInformation(0, string.Empty, hitInfo, 0);
-        await this.OnDeathAsync(null).ConfigureAwait(false);
+        this.RegisterFatalHit(null, new DeathInformation(0, string.Empty, hitInfo, 0));
+        await this.OnDeathAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -922,7 +957,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         var manaFullyRecovered = Rand.NextRandomBool(this.Attributes[Stats.FullyRecoverManaAfterHitChance]);
         if (hitInfo.ManaToll > 0 || manaFullyRecovered)
         {
-            this.Attributes[Stats.CurrentMana] = (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : this.Attributes[Stats.CurrentMana]) - hitInfo.ManaToll;
+            var manaToll = hitInfo.ManaToll;
+            this.Attributes.Update(Stats.CurrentMana, mana => (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : mana) - manaToll);
         }
 
         if (Rand.NextRandomBool(this.Attributes[Stats.FullyRecoverShieldAfterHitChance]))
@@ -961,7 +997,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <param name="damageType">The damage type.</param>
     public async ValueTask AfterHitTargetAsync(float targetDefense, DamageType? damageType)
     {
-        this.Attributes![Stats.CurrentHealth] = Math.Max(this.Attributes[Stats.CurrentHealth] - this.Attributes[Stats.HealthLossAfterHit], 1);
+        var healthLoss = this.Attributes![Stats.HealthLossAfterHit];
+        this.Attributes.Update(Stats.CurrentHealth, health => health < 1 ? health : Math.Max(health - healthLoss, 1));
 
         await this.DecreaseWeaponDurabilityAfterHitAsync(targetDefense, damageType ?? DamageType.Physical).ConfigureAwait(false);
     }
@@ -1022,7 +1059,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         foreach (var recoverAfterMonsterKill in Stats.AfterMonsterKillRegenerationAttributes)
         {
             var additionalValue = (uint)((this.Attributes![recoverAfterMonsterKill.RegenerationMultiplier] * this.Attributes[recoverAfterMonsterKill.MaximumAttribute]) + this.Attributes[recoverAfterMonsterKill.AbsoluteAttribute]);
-            this.Attributes[recoverAfterMonsterKill.CurrentAttribute] = (uint)Math.Min(this.Attributes[recoverAfterMonsterKill.MaximumAttribute], this.Attributes[recoverAfterMonsterKill.CurrentAttribute] + additionalValue);
+            this.Attributes.Update(recoverAfterMonsterKill.CurrentAttribute, value => (uint)Math.Min(this.Attributes[recoverAfterMonsterKill.MaximumAttribute], value + additionalValue));
         }
     }
 
@@ -1167,10 +1204,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
                 factor += (float)((now - this._lastRegenerate) / interval);
 
-                attributes[r.CurrentAttribute] = Math.Min(
-                    attributes[r.CurrentAttribute] +
-                        (((attributes[r.MaximumAttribute] * attributes[r.RegenerationMultiplier]) + attributes[r.AbsoluteAttribute]) * factor),
-                    attributes[r.MaximumAttribute]);
+                attributes.Restore(
+                    r.CurrentAttribute,
+                    r.MaximumAttribute,
+                    ((attributes[r.MaximumAttribute] * attributes[r.RegenerationMultiplier]) + attributes[r.AbsoluteAttribute]) * factor);
 
                 // this.Logger.LogDebug($"Regenerated {r.CurrentAttribute} with elapsed time {now - this._lastRegenerate} and factor {factor}");
             }
@@ -1297,8 +1334,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         using var l = await this.ObserverLock.WriterLockAsync().ConfigureAwait(false);
-        this.Observers.Add(observer);
-        if (this.Party is not null
+        if (this.Observers.Add(observer)
+            && this.Party is not null
             && observer is Player observingPlayer
             && observingPlayer.Party == this.Party
             && observingPlayer.Attributes is { } attributes)
@@ -1311,8 +1348,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public async ValueTask RemoveObserverAsync(IWorldObserver observer)
     {
         using var l = await this.ObserverLock.WriterLockAsync().ConfigureAwait(false);
-        this.Observers.Remove(observer);
-        if (this.Party is not null
+        if (this.Observers.Remove(observer)
+            && this.Party is not null
             && observer is Player observingPlayer
             && observingPlayer.Party == this.Party
             && observingPlayer.Attributes is { } attributes)
@@ -1379,7 +1416,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 foreach (var requirement in skill.ConsumeRequirements)
                 {
-                    this.Attributes![requirement.Attribute] -= this.GetRequiredValue(requirement, skillEntry);
+                    this.Attributes!.Update(requirement.Attribute!, value => value - this.GetRequiredValue(requirement, skillEntry));
                 }
             },
             DateTime.UtcNow);
@@ -1469,8 +1506,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         if (item.Durability == 0.0)
         {
-            var minimumExp = item.Definition!.GetExperienceOfPetLevel(item.Level, item.Definition!.MaximumItemLevel);
-            item.PetExperience = (int)Math.Max((int)(item.PetExperience * 0.9), minimumExp);
+            item.PetExperience = item.GetPetExperienceAfterLoss();
             await this.ResetPetBehaviorAsync().ConfigureAwait(false);
         }
     }
@@ -1507,9 +1543,26 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     public async ValueTask RemoveFromGameAsync()
     {
+        try
+        {
+            await this.CloseTradeIfNeededAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error while closing trade during removal of player {Player} from game; continuing.", this);
+        }
+
         if (this.Party is { } party)
         {
-            await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
+            if (this.GameContext.PlugInManager.IsPlugInActive(typeof(PartyAutoRejoinPlugIn)))
+            {
+                await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
+            }
+            else
+            {
+                // Nobody would take the kept place again, so it would stay occupied as long as the party exists.
+                await party.KickMySelfAsync(this).ConfigureAwait(false);
+            }
         }
 
         await this.HandleMoveToNextSafezoneAsync().ConfigureAwait(false);
@@ -1581,6 +1634,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
+    /// <summary>Turns this player's saves off without disconnecting (for deterministic save-failure tests).</summary>
+    /// <returns><c>true</c> if saves were enabled before.</returns>
+    internal bool DisableSaves() => this._persistence.DisableSaves();
+
     /// <summary>
     /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
     /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
@@ -1604,6 +1661,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return await this.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> together with feature-state row mutations in one transaction when supported.
+    /// </summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or failed.</returns>
+    internal async ValueTask<bool> SaveOwnContextAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesWithFeatureStatesAsync(upserts, deletes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2128,36 +2206,37 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             this._lastMonsterHit = new MonsterHit(monsterAttacker, DateTime.UtcNow);
         }
 
-        var healthDamage = hitInfo.HealthDamage;
-        int oversd = (int)(this.Attributes![Stats.CurrentShield] - hitInfo.ShieldDamage);
-        if (oversd < 0)
-        {
-            healthDamage += (uint)(oversd * (-1));
-
-            if (this.Attributes[Stats.CurrentShield] > 0
-                && this.CurrentMiniGame?.Definition.Type != MiniGameType.ChaosCastle
-                && healthDamage > this.Attributes[Stats.MaximumHealth] * this.Attributes[Stats.OverShieldBurstDamageRatio])
-            {
-                await this.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(this, IShowEffectPlugIn.EffectType.ShieldBurst), true).ConfigureAwait(false);
-            }
-
-            this.Attributes[Stats.CurrentShield] = 0;
-        }
-        else
-        {
-            this.Attributes[Stats.CurrentShield] = oversd;
-        }
-
-        this.Attributes[Stats.CurrentHealth] -= healthDamage;
+        // Other hits, potions and the recovery change the same values at the same time. So this hit only goes by the
+        // values it found and left itself, and what it does to them is done before anything is awaited.
+        var attributes = this.Attributes!;
+        var shieldDamage = (float)hitInfo.ShieldDamage;
+        var shield = attributes.Update(Stats.CurrentShield, value => (int)Math.Max(0, value - shieldDamage));
+        var excessDamage = (uint)Math.Max(0, shieldDamage - shield.Previous);
+        var healthDamage = hitInfo.HealthDamage + excessDamage;
+        var health = attributes.Update(Stats.CurrentHealth, value => value - healthDamage);
+        var isFatal = health.Current < 1;
 
         if (isFinalStreakHit.HasValue)
         {
             hitInfo.Attributes |= DamageAttributes.RageFighterStreakHit;
 
-            if (isFinalStreakHit.Value || this.Attributes[Stats.CurrentHealth] < 1)
+            if (isFinalStreakHit.Value || isFatal)
             {
                 hitInfo.Attributes |= DamageAttributes.RageFighterStreakFinalHit;
             }
+        }
+
+        if (isFatal)
+        {
+            this.RegisterFatalHit(attacker, new DeathInformation(attacker.Id, attacker.GetName(), hitInfo, skill?.Number ?? 0));
+        }
+
+        if (excessDamage > 0
+            && shield.Previous > 0
+            && this.CurrentMiniGame?.Definition.Type != MiniGameType.ChaosCastle
+            && healthDamage > attributes[Stats.MaximumHealth] * attributes[Stats.OverShieldBurstDamageRatio])
+        {
+            await this.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(this, IShowEffectPlugIn.EffectType.ShieldBurst), true).ConfigureAwait(false);
         }
 
         await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
@@ -2168,10 +2247,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>()?.AttackableGotHit(this, attacker, hitInfo);
 
-        if (this.Attributes[Stats.CurrentHealth] < 1)
+        if (isFatal)
         {
-            this.LastDeath = new DeathInformation(attacker.Id, attacker.GetName(), hitInfo, skill?.Number ?? 0);
-            await this.OnDeathAsync(attacker).ConfigureAwait(false);
+            await this.OnDeathAsync().ConfigureAwait(false);
         }
 
         if (hitInfo.Attributes.HasFlag(DamageAttributes.Poison))
@@ -2190,7 +2268,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             var attackableAttacker = attacker is AttackerSurrogate surrogate ? surrogate.Owner : (IAttackable)attacker;
 
-            var reflectPercentage = this.Attributes[Stats.DamageReflection];
+            var reflectPercentage = attributes[Stats.DamageReflection];
             if (reflectPercentage > 0)
             {
                 var reflectedDamage = hitInfo.TotalDamage * reflectPercentage;
@@ -2200,7 +2278,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             if (attacker is not AttackerSurrogate)
             {
                 // Raven does not cause full reflect.
-                var fullReflectPercentage = this.Attributes[Stats.FullyReflectDamageAfterHitChance];
+                var fullReflectPercentage = attributes[Stats.FullyReflectDamageAfterHitChance];
                 if (fullReflectPercentage > 0 && Rand.NextRandomBool(fullReflectPercentage))
                 {
                     var reflectedDamage = attackableAttacker is Player
@@ -2229,13 +2307,40 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
     }
 
-    private async ValueTask OnDeathAsync(IAttacker? killer)
+    /// <summary>
+    /// Remembers the hit which took the last health of this player, unless an earlier hit did it already or its death
+    /// is handled.
+    /// </summary>
+    /// <param name="attacker">The attacker, if there is one.</param>
+    /// <param name="deathInformation">The information about the death.</param>
+    private void RegisterFatalHit(IAttacker? attacker, DeathInformation deathInformation)
     {
-        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false))
+        if (this.PlayerState.CurrentState != GameLogic.PlayerState.Dead)
+        {
+            Interlocked.CompareExchange(ref this._fatalHit, new FatalHit(attacker, deathInformation), null);
+        }
+    }
+
+    /// <summary>
+    /// Handles the death by the registered fatal hit. Every hit at the dying player calls it, and the change to
+    /// <see cref="GameLogic.PlayerState.Dead"/> lets one of them through. It always counts as the kill of the first fatal hit.
+    /// </summary>
+    private async ValueTask OnDeathAsync()
+    {
+        if (Volatile.Read(ref this._fatalHit) is not { } fatalHit)
         {
             return;
         }
 
+        var isDead = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
+        Interlocked.CompareExchange(ref this._fatalHit, null, fatalHit);
+        if (!isDead)
+        {
+            return;
+        }
+
+        var (killer, deathInformation) = fatalHit;
+        this.LastDeath = deathInformation;
         await this._movement.StopWalkingAsync().ConfigureAwait(false);
         this.IsAlive = false;
         this._respawnAfterDeathCts = new CancellationTokenSource();
@@ -2271,6 +2376,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 await this._summon.RemoveAsync().ConfigureAwait(false);
 
                 await this.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
+                Volatile.Write(ref this._fatalHit, null);
                 this.SetReclaimableAttributesToMaximum();
                 await this.RespawnAtAsync(await this._mapTransitions.GetSpawnGateOfCurrentMapAsync().ConfigureAwait(false)).ConfigureAwait(false);
                 await this.RespawnOfDuelPartnerIfInDuelAsync().ConfigureAwait(false);
@@ -2292,10 +2398,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await plugInPoint.AttackableGotKilledAsync(this, killer).ConfigureAwait(false);
         }
 
-        if (this.LastDeath is { } deathInformation)
-        {
-            this.Died?.Invoke(this, deathInformation);
-        }
+        this.Died?.Invoke(this, deathInformation);
     }
 
     /// <summary>
@@ -2311,6 +2414,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             && duelRoom.GetSpawnGate(duelPartner) is { } partnerSpawnGate)
         {
             duelPartner.IsAlive = false; // Avoid ending the duel...
+            Volatile.Write(ref duelPartner._fatalHit, null);
             duelPartner.SetReclaimableAttributesToMaximum();
             await duelPartner.RespawnAtAsync(partnerSpawnGate).ConfigureAwait(false);
         }
@@ -2555,6 +2659,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.LogInvalidInventoryItems();
 
         this._storages.CreateForCharacter(selectedCharacter);
+        await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(this, this.Inventory!, this.ShopStorage!).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
         if (refundedPoints > 0 || unlearnableSkills.Count > 0)
@@ -2621,6 +2726,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             this._timedEffectsLoadedFor = selectedCharacter;
         }).ConfigureAwait(false);
 
+        // Settle any pending/uncertain coin personal-store sales before restoring the store.
+        await PlayerShopCurrencies.PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(this).ConfigureAwait(false);
+
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();
         await openStoreAction.RestoreAfterEnterWorldAsync(this, this.IsPlayerStoreOpeningAfterEnterSupported).ConfigureAwait(false);
@@ -2658,13 +2766,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return 0;
         }
 
-        var burned = PlugIns.SeasonNineSystems.SeasonNineSystemsEngine.CalculateShieldBurnReduction((int)attributes[Stats.CurrentShield], percent);
+        var shield = attributes.Update(
+            Stats.CurrentShield,
+            value => value - PlugIns.SeasonNineSystems.SeasonNineSystemsEngine.CalculateShieldBurnReduction((int)value, percent));
+        var burned = (int)MathF.Round(shield.Previous - shield.Current);
         if (burned <= 0)
         {
             return 0;
         }
 
-        attributes[Stats.CurrentShield] -= burned;
         var hitInfo = new HitInfo(0, (uint)burned, DamageAttributes.Undefined);
         await this.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
         await attacker.InvokeViewPlugInAsync<IShowHitPlugIn>(p => p.ShowHitAsync(this, hitInfo)).ConfigureAwait(false);
@@ -2734,7 +2844,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             if (attribute.Definition == maximumDefinition && attribute.Value < this.Attributes![currentDefinition])
             {
-                this.Attributes![currentDefinition] = attribute.Value;
+                this.Attributes.Update(currentDefinition, value => Math.Min(value, attribute.Value));
                 return true;
             }
 
@@ -2921,8 +3031,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             if (identifier == ItemConstants.DarkHorse)
             {
-                var minimumExp = pet.Definition!.GetExperienceOfPetLevel(pet.Level, pet.Definition.MaximumItemLevel);
-                pet.PetExperience = (int)Math.Max((int)(pet.PetExperience * 0.9), minimumExp);
+                pet.PetExperience = pet.GetPetExperienceAfterLoss();
             }
             else
             {
@@ -3034,12 +3143,24 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     private async ValueTask CloseTradeIfNeededAsync()
     {
         if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
-            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened)
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested)
         {
             var cancelAction = new TradeCancelAction();
             await cancelAction.CancelTradeAsync(this).ConfigureAwait(false);
         }
+        else if (this.TradeSession is { } session)
+        {
+            session.TryClose();
+            if (ReferenceEquals(this.TradeSession, session))
+            {
+                this.TradeSession = null;
+                this.TradingPartner = null;
+            }
+        }
     }
 
     private sealed record MonsterHit(Monster Monster, DateTime AtUtc);
+
+    private sealed record FatalHit(IAttacker? Attacker, DeathInformation DeathInformation);
 }

@@ -495,6 +495,9 @@
   <data name="ItemUnknown" xml:space="preserve">
     <value>Vật phẩm không rõ</value>
   </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Không đủ ô trống cho món đồ mới và phần còn lại của chồng. Hãy dọn bớt hành trang trước.</value>
+  </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Hành trang đã đầy</value>
   </data>
@@ -961,6 +964,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>Trận chiến pháo đài Crywolf diễn ra ở máy chủ khác.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>Trận Công thành chiến diễn ra trên game server {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>Sự kiện Crywolf chạy trên game server {0}.</value>
   </data>
@@ -1054,6 +1060,9 @@ Mở rộng hành trang: {18}</value>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Mã liên kết Discord của bạn là {0}. Trong Discord, chọn lệnh /link của bot trong danh sách và nhập mã trong vòng {1} phút.</value>
   </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Vui lòng chờ {0} giây trước khi yêu cầu mã liên kết Discord mới.</value>
+  </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Tài khoản của bạn đã liên kết với người dùng Discord {0}, hiển thị là {1}. Dùng /discord unlink để gỡ liên kết.</value>
   </data>
@@ -1087,6 +1096,12 @@ Mở rộng hành trang: {18}</value>
   <data name="SkillLearned" xml:space="preserve">
     <value>Bạn đã học {0}.</value>
   </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Bạn có {0} món quà đang chờ. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>Bạn có quà mới: {0}. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} đang ngoại tuyến: tin nhắn của bạn sẽ được gửi khi họ đăng nhập.</value>
   </data>
@@ -1111,5 +1126,62 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
+  </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>Vật phẩm này không thể nhận tùy chọn từ viên ngọc này. Viên ngọc không bị mất.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>Đã giữ lại {0} vật phẩm được bảo vệ (bị khóa, bị tạm giữ vì nghi nhân bản, bị ràng buộc hoặc được mật khẩu cấp 2 bảo vệ).</value>
+  </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>Bạn không có vật phẩm cần thiết trong túi đồ.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>Bạn đã đạt giới hạn Zen tối đa trong túi đồ.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>Đã đăng ký {0}/{1} vật phẩm.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>Đã đăng ký {0}/{0} vật phẩm! Đã nhận phần thưởng.</value>
+  </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Tổng số vật phẩm đã đăng ký từ trước đến nay: {0}.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>NPC này hiện chưa nhận đăng ký vật phẩm.</value>
+  </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>Công Thành bắt đầu sau {0} phút.</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>Đã mở đăng ký bang hội cho Công Thành.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>Đã mở nộp dấu ấn cho Công Thành.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Công Thành đang được chuẩn bị.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>Công Thành đang diễn ra.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>Ta không có nhiệm vụ nào cho ngươi.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>Ta chưa có việc gì cho ngươi. Hãy quay lại khi mạnh hơn.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>Ta không còn việc gì cho ngươi. Ngươi đã làm xong mọi nhiệm vụ của ta.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Cấp độ của ngươi phải từ {0} trở lên</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>Ngươi đã ở trong một bang hội rồi</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Cách dùng: {0} [nội dung tin nhắn]</value>
   </data>
 </root>

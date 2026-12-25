@@ -240,6 +240,63 @@ public class OnboardingEngineTest
     }
 
     /// <summary>
+    /// The server stopped after the kit was handed over and before its file was saved: the next login finds the claim
+    /// taken, and still tells the second character nothing of zen and coins. Points which were refused at the creation
+    /// aren't told either.
+    /// </summary>
+    [Test]
+    public void AfterAStopInBetweenTheKitIsToldAsItWasGiven()
+    {
+        var configuration = Configuration();
+        configuration.StarterKit.Zen = 50_000;
+        configuration.StarterKit.Coins = 20;
+        configuration.StarterKit.PointsEnabled = true;
+        configuration.StarterKit.LevelUpPoints = 15;
+        var engine = CreateEngine(configuration);
+        engine.See("first", "acc", "F", Now, 1, Now);
+        engine.TakeStarterKit("first", "acc", 0, Now);
+        configuration.StarterKit.Enabled = false;
+        Assert.That(engine.CharacterCreated("second", "acc", "S", Now), Is.Zero);
+        configuration.StarterKit.Enabled = true;
+        engine.TakeStarterKit("second", "acc", 0, Now);
+
+        var state = engine.Store.Data.Characters["second"];
+        state.KitGiven = false;
+        state.KitWithoutMoney = false;
+        Assert.That(engine.TakeStarterKit("second", "acc", 0, Now), Is.Null, "Once only.");
+        Assert.That(ToldKit(engine, "second"), Is.EqualTo((0, 0, 0)));
+    }
+
+    /// <summary>
+    /// The welcome line names what this character got: the zen and the coins of the account's first character aren't
+    /// told to the second one, and the website says that they come once per account.
+    /// </summary>
+    [Test]
+    public void TheSecondCharacterIsToldOnlyWhatItGot()
+    {
+        var configuration = Configuration();
+        configuration.StarterKit.Zen = 50_000;
+        configuration.StarterKit.Coins = 20;
+        configuration.StarterKit.PointsEnabled = true;
+        configuration.StarterKit.LevelUpPoints = 15;
+        var engine = CreateEngine(configuration);
+        engine.CharacterCreated("first", "acc", "F", Now);
+        engine.See("first", "acc", "F", Now, 1, Now);
+        engine.TakeStarterKit("first", "acc", 0, Now);
+        engine.See("second", "acc", "S", Now, 1, Now);
+        engine.TakeStarterKit("second", "acc", 0, Now);
+
+        Assert.That(ToldKit(engine, "first"), Is.EqualTo((50_000, 20, 15)));
+        Assert.That(ToldKit(engine, "second"), Is.EqualTo((0, 0, 0)), "No zen or coins again; not created here, so no points.");
+
+        using var publicList = JsonDocument.Parse(OnboardingStateWriter.WritePublic(configuration));
+        Assert.That(publicList.RootElement.GetProperty("kit").GetProperty("moneyPerAccount").GetBoolean(), Is.True);
+        configuration.StarterKit.PerAccount = true;
+        using var perAccount = JsonDocument.Parse(OnboardingStateWriter.WritePublic(configuration));
+        Assert.That(perAccount.RootElement.GetProperty("kit").GetProperty("moneyPerAccount").GetBoolean(), Is.False, "The whole kit is once per account.");
+    }
+
+    /// <summary>
     /// Per account, only the account's first new character gets the kit; its stat points are given when it's created.
     /// </summary>
     [Test]
@@ -314,6 +371,7 @@ public class OnboardingEngineTest
         engine.See("a", "acc", "A", Now, 1, Now);
         engine.TakeStarterKit("a", "acc", 4, Now);
         var json = OnboardingStateWriter.WriteState(engine, "a", null, new OnboardingTarget(0, 127, 86, "Potion Girl Amy"), true, 4, new OnboardingBoardEvent("kit", "Ok"));
+        DesktopAnswerFiles.Check("onboarding", json);
         Assert.That(json, Is.Not.Empty);
         Assert.That(json.All(c => c < 128), Is.True, "Plain ASCII.");
         using var document = JsonDocument.Parse(json);
@@ -333,6 +391,13 @@ public class OnboardingEngineTest
         Assert.That(kit.GetProperty("items")[0].GetProperty("name").GetString(), Is.EqualTo("Small Healing Potion"));
         Assert.That(kit.GetProperty("items")[4].GetProperty("className").GetString(), Is.EqualTo("Dark Knight"));
         Assert.That(publicDocument.RootElement.GetProperty("steps")[0].GetProperty("titleVi").GetString(), Is.EqualTo("Nói chuyện với một thương nhân"));
+    }
+
+    private static (int Zen, int Coins, int Points) ToldKit(OnboardingEngine engine, string characterId)
+    {
+        using var document = JsonDocument.Parse(OnboardingStateWriter.WriteState(engine, characterId, null, null, true, 0, null));
+        var kit = document.RootElement.GetProperty("kit");
+        return (kit.GetProperty("zen").GetInt32(), kit.GetProperty("coins").GetInt32(), kit.GetProperty("points").GetInt32());
     }
 
     private static OnboardingEngine CreateEngine(OnboardingConfiguration configuration) => new(configuration, new OnboardingStore(null, Activated));

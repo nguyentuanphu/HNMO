@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.GuildWar;
 
+using HNMO.GameLogic.PlayerActions.Guild;
+
 /// <summary>
 /// Holds the information about an ongoing guild war.
 /// </summary>
@@ -48,6 +50,18 @@ public class GuildWarContext
     /// Gets or sets the state.
     /// </summary>
     public GuildWarState State { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the war was requested (UTC).
+    /// </summary>
+    public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Gets a value indicating whether the request wasn't answered within the <see cref="GuildRequestAction.AnswerTimeLimit"/>.
+    /// It's void then. A war which was started doesn't expire.
+    /// </summary>
+    public bool IsExpiredRequest => this.State == GuildWarState.Requested
+        && DateTime.UtcNow - this.RequestedAt >= GuildRequestAction.AnswerTimeLimit;
 
     /// <summary>
     /// Gets the name of the enemy team.

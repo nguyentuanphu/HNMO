@@ -7,6 +7,8 @@
 
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <string>
+
 namespace Rml { class ElementDocument; }
 
 // The login dialog: RmlUi (login.rml) renders everything, username/password entry included -- the

@@ -36,6 +36,12 @@ internal class CashShopStorageListRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 9)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         CashShopStorageListRequest message = packet;
         var pageNumber = (int)Math.Min(message.PageIndex, int.MaxValue);
         var isGiftStorage = message.InventoryType == GiftStorageInventoryType;

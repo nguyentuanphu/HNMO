@@ -1,26 +1,44 @@
 <rml>
 <head>
 	<title>HNMO Party Options</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="party_options_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="party_options_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="po_close">×</div>
+<body template="hnmo_window" data-model="party_options_window">
+	<div class="hnmo-close" data-event-click="po_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
+		<div class="hnmo-note" data-if="answer_text != ''" data-no-i18n="">{{answer_text}}</div>
+		<div class="hnmo-input-row" data-if="can_password">
+			<input type="text" class="text-field" maxlength="20" data-value="password_input" data-attr-placeholder="password_placeholder"/>
+			<div class="hnmo-btn hnmo-btn-primary" data-event-click="po_password">{{password_label}}</div>
 		</div>
-		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-		<div class="hnmo-scroll" data-if="loading == false">
-			<div class="hnmo-section">{{status_text}}</div>
-			<div class="hnmo-footer">
-				<div class="hnmo-btn" data-event-click="po_toggle_auto">{{auto_accept_label}}</div>
-				<div class="hnmo-btn" data-event-click="po_refresh">{{refresh_label}}</div>
+		<div data-if="is_leader">
+			<div class="hnmo-input-row">
+				<input type="text" class="text-field" maxlength="30" data-value="spot_input" data-attr-placeholder="spot_placeholder"/>
+			</div>
+			<div class="hnmo-input-row">
+				<input type="text" class="text-field" maxlength="20" data-value="ad_password_input" data-attr-placeholder="ad_password_placeholder"/>
+			</div>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-event-click="po_advertise">{{advertise_label}}</div>
+				<div class="hnmo-btn" data-if="has_own_ad" data-event-click="po_stop">{{stop_label}}</div>
 			</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="po_close">{{close_label}}</div>
+		<div data-if="on">
+			<span class="hnmo-section-head hnmo-gap">{{ads_head}}</span>
+			<div class="hnmo-note" data-if="no_ads">{{no_ads_label}}</div>
+			<div class="hnmo-row" data-for="a : ads">
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title" data-no-i18n="">{{a.spot}}</span>
+					<span class="hnmo-line hnmo-muted" data-no-i18n="">{{a.detail}}</span>
+				</div>
+				<div class="hnmo-row-side"><div class="hnmo-btn" data-if="a.can_join" data-event-click="po_join(a.leader)">{{join_label}}</div></div>
+			</div>
 		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-if="on" data-event-click="po_refresh">{{refresh_label}}</div>
+		<div class="hnmo-btn" data-event-click="po_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

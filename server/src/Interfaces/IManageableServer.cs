@@ -38,6 +38,11 @@ public interface IManageableServer : INotifyPropertyChanged, IHostedService
     ServerState ServerState { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the server isn't started, because something else has its port, and goes on trying until it is stopped.
+    /// </summary>
+    bool WaitsForPort => false;
+
+    /// <summary>
     /// Gets the maximum number of connections the server can handle.
     /// </summary>
     int MaximumConnections { get; }

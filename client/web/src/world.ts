@@ -72,7 +72,7 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   [[30], [0, 11, 37, 41, ...range(42, 48), ...range(52, 54), 66, 67, 68, 69, ...range(71, 76), 88]],
   [[31], [1, 3, 42, 44, 45, 53]],            // Land of Trials
   [[33, 54], [56, 57, 58, 59, 60, 62, 63, 67, 70]], // Aida, the character scene
-  [[34], [82, 83, 84]],                      // Crywolf
+  [[34], [57, 71, 72, 73, 74, 77, 78, 81, 82, 83, 84]], // Crywolf (81, the statue's shine: only while the war runs)
   [[35], [2, 3, 5, 6]],                      // Crywolf's second map
   [[37, 40], [37, 59, 60, 61, 62, 81, 82, 83, 97, 107, 108]], // Kanturu, the GM area
   [[38], [...range(45, 56), 65]],            // Kanturu Relics
@@ -241,13 +241,14 @@ function objectMatrix(object: WorldObject): THREE.Matrix4 {
 }
 
 /**
- * The folders a world object's textures are looked for in: its own, then Item. The weapons and shields on display
- * (Devias's racks, Object3: sword14, hound_shield1, shield05, ...) name item textures their folder lacks; the desktop
- * finds them because it keeps every loaded texture by name, and the items loaded them first. Drawn without, they
- * were grey (map check 2026-11-20).
+ * The folders a world object's textures are looked for in: its own, then those of the models the desktop loads first. It
+ * keeps every loaded texture by name, so an object finds one its own folder lacks: the weapons and shields on display
+ * (Devias's racks, Object3: sword14, hound_shield1, shield05, ...) in Item, the armoured statues of map 102 in Player and
+ * NPC, the bones in the grass (Object35 and others: bons) in Monster. Drawn without, they were grey (map check
+ * 2026-11-20, i385).
  */
 export function objectTextureFolders(objectDir: string): string[] {
-  return [objectDir, 'Item'];
+  return [objectDir, 'Item', 'Player', 'NPC', 'Monster', 'Skill'];
 }
 
 // One instanced mesh per model mesh, so the 2,000+ objects of a map draw in a few hundred calls.
@@ -298,6 +299,18 @@ export const ILLUSION_TEMPLE_MAPS: readonly number[] = [45, 46, 47, 48, 49, 50, 
 /** The terrain tile drawn as a hole on a map (createTerrain's holeTile), or -1: Illusion Temple's tile 4. */
 export function terrainHoleTile(mapNumber: number): number {
   return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
+}
+
+const ICARUS = 10;
+
+/** Whether a map's ground is drawn: not in Icarus, where the ways float in the sky (MainScene.cpp, WD_10HEAVEN). */
+export function drawsGround(mapNumber: number): boolean {
+  return mapNumber !== ICARUS;
+}
+
+/** The colour behind a map (SceneManager.cpp SetWorldClearColor): Icarus's blue, elsewhere the web's own dark one. */
+export function skyColor(mapNumber: number): THREE.Color {
+  return mapNumber === ICARUS ? new THREE.Color(3 / 256, 25 / 256, 44 / 256) : new THREE.Color(0x0a0d14);
 }
 
 export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?: (progress: number) => void): Promise<World> {

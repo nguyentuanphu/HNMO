@@ -164,7 +164,17 @@ public sealed class HnmoSaveFolder
             return log;
         }
 
-        WriteMarker(marker, nowUtc, taken);
+        try
+        {
+            WriteMarker(marker, nowUtc, taken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Everything is taken; taking it again repeats nothing.
+            log.Add($"Couldn't write {marker} ({ex.Message}); the next start tries again.");
+            return log;
+        }
+
         log.Add($"The copies in the server folder ({string.Join(", ", taken.Select(t => t.Source))}) are no longer used; they stay there for an older version. Marker: {marker}.");
         return log;
     }
@@ -175,7 +185,7 @@ public sealed class HnmoSaveFolder
     public string MarkerPath(string season) => Path.Combine(
         this.Directory,
         OldDirectoryName,
-        season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena ? $"server-moved-{season}.json" : "server-moved.json");
+        HnmoSeasonInstance.Describe(season).IsSecondary ? $"server-moved-{HnmoSeasonInstance.Parse(season)}.json" : "server-moved.json");
 
     private static HnmoSaveFolder CreateDefault()
     {
@@ -264,7 +274,7 @@ public sealed class HnmoSaveFolder
 
     private IEnumerable<(string Source, string Relative, bool IsArchive)> FindOldFiles(string program, string season)
     {
-        var secondary = season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena;
+        var secondary = HnmoSeasonInstance.Describe(season).IsSecondary;
         string[] programFolderFiles = secondary
             ? [Path.Combine(season, HnmoStateStore.StateFileName)]
             : [HnmoStateStore.StateFileName, WorldsFileName];

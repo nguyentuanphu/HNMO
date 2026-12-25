@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views;
@@ -157,7 +158,7 @@ public class MapDiscriminatorRemoteViewTests
     /// Creates a remote player, which entered the world on map 0 or on a map with the number of Devil Square and
     /// the specified discriminator, with the plugins of the original and the extended client.
     /// </summary>
-    private static async ValueTask<(RemotePlayer Player, MemoryStream Output, GameMapDefinition Stage)> CreatePlayerInWorldAsync(ClientVersion clientVersion, int discriminator, bool enterOnStage)
+    internal static async ValueTask<(RemotePlayer Player, MemoryStream Output, GameMapDefinition Stage)> CreatePlayerInWorldAsync(ClientVersion clientVersion, int discriminator, bool enterOnStage, Action<Character>? prepareCharacter = null)
     {
         var configuration = PlayerTestHelper.CreateGameConfiguration();
 
@@ -172,7 +173,9 @@ public class MapDiscriminatorRemoteViewTests
         plugInManager.RegisterPlugIn<IViewPlugIn, MapChangeExtendedPlugIn>();
         plugInManager.RegisterPlugIn<IViewPlugIn, TeleportPlugIn>();
         plugInManager.RegisterPlugIn<IViewPlugIn, TeleportExtendedPlugIn>();
+        plugInManager.RegisterPlugIn<IViewPlugIn, UpdateCharacterStatsPlugIn>();
         plugInManager.RegisterPlugIn<IViewPlugIn, UpdateCharacterStatsExtendedPlugIn>();
+        plugInManager.RegisterPlugIn<IViewPlugIn, UpdateCharacterBaseStatsExtendedPlugIn>();
 
         var mapInitializer = new MapInitializer(configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
         var gameServerContext = new GameServerContext(
@@ -203,6 +206,8 @@ public class MapDiscriminatorRemoteViewTests
             character.CurrentMap = stage;
         }
 
+        prepareCharacter?.Invoke(character);
+
         var output = new MemoryStream();
         var connection = new Mock<IConnection>();
         connection.SetupGet(c => c.Connected).Returns(true);
@@ -216,7 +221,7 @@ public class MapDiscriminatorRemoteViewTests
     /// <summary>
     /// Splits what was written to the connection into its packets, by the length in their headers.
     /// </summary>
-    private static List<byte[]> ReadPackets(MemoryStream output)
+    internal static List<byte[]> ReadPackets(MemoryStream output)
     {
         var data = output.ToArray();
         var packets = new List<byte[]>();

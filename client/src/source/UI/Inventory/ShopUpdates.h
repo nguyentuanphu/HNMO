@@ -72,5 +72,6 @@ void SetCashShopStoragePage(int totalItems, int pageItems, int totalPages, int p
 void AddCashShopStorageItem(const CashShopStorageItem& item);
 void RefreshCashShopStorage();
 void ReloadCashShopZones();
-void SetCashShopBanner(std::wstring_view fileName, std::wstring_view url);
+// The balance came: the refresh button tells when it was what the player asked for.
+void ReportCashShopBalance();
 }

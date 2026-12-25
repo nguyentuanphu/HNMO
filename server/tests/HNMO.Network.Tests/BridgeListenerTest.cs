@@ -174,6 +174,21 @@ public class BridgeListenerTest
     }
 
     /// <summary>
+    /// Source port 0 (a player behind a reverse proxy or tunnel on the host's computer: X-Forwarded-For has no port) is
+    /// a valid line, over a real socket too, and the relay's own line for such a player is read back.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SourcePortZeroIsReadAsync()
+    {
+        using var pair = await SocketPair.CreateAsync(IPAddress.Loopback).ConfigureAwait(false);
+        await pair.Client.GetStream().WriteAsync(ProxyHeader.Line(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 0), new IPEndPoint(IPAddress.Loopback, 44406))).ConfigureAwait(false);
+        var (source, failure) = await ProxyHeader.ReadRequiredAsync(pair.Server, Timeout).WaitAsync(Timeout).ConfigureAwait(false);
+        Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.None));
+        Assert.That(source, Is.EqualTo(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 0)));
+    }
+
+    /// <summary>
     /// Bytes which don't start with "PROXY " are refused at once, long before the deadline.
     /// </summary>
     /// <param name="text">What the client sends.</param>
@@ -220,7 +235,6 @@ public class BridgeListenerTest
     [TestCase("PROXY UDP4 203.0.113.7 127.0.0.1 1 2")]
     [TestCase("PROXY TCP4 nope 127.0.0.1 1 2")]
     [TestCase("PROXY TCP4 203.0.113.7 nope 1 2")]
-    [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 0 2")]
     [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 1 0")]
     [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 65536 2")]
     [TestCase("PROXY TCP4 203.0.113.7 127.0.0.1 1 65536")]

@@ -1,0 +1,92 @@
+{
+  "v": 1,
+  "now": 1794790800000,
+  "inGuild": true,
+  "guildName": "Alpha",
+  "level": 3,
+  "maxLevel": 10,
+  "xp": 6500,
+  "levelXp": 6000,
+  "nextXp": 12000,
+  "weekXp": 6500,
+  "rank": 1,
+  "myWeekXp": 6500,
+  "today": 0,
+  "dailyCap": 0,
+  "weekEnds": 1795352400000,
+  "buffNameEn": "Guild blessing",
+  "buffNameVi": "Ph\u00FAc l\u00E0nh",
+  "buff": {
+    "level": 3,
+    "exp": 2,
+    "zen": 2,
+    "defense": 0
+  },
+  "nextBuff": {
+    "level": 4,
+    "exp": 2,
+    "zen": 3,
+    "defense": 5
+  },
+  "ladderOn": true,
+  "ladder": [
+    {
+      "rank": 1,
+      "name": "Alpha",
+      "xp": 6500,
+      "level": 3
+    },
+    {
+      "rank": 2,
+      "name": "Beta",
+      "xp": 10,
+      "level": 1
+    }
+  ],
+  "rewards": [
+    {
+      "from": 1,
+      "to": 1,
+      "coins": 150,
+      "masterBonus": 100,
+      "coinType": "GoblinPoints",
+      "zen": 0,
+      "items": []
+    },
+    {
+      "from": 2,
+      "to": 2,
+      "coins": 100,
+      "masterBonus": 50,
+      "coinType": "GoblinPoints",
+      "zen": 0,
+      "items": []
+    },
+    {
+      "from": 3,
+      "to": 3,
+      "coins": 60,
+      "masterBonus": 30,
+      "coinType": "GoblinPoints",
+      "zen": 0,
+      "items": []
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "coins": 30,
+      "masterBonus": 0,
+      "coinType": "GoblinPoints",
+      "zen": 0,
+      "items": []
+    }
+  ],
+  "owed": [],
+  "event": {
+    "type": "levelup",
+    "level": 3,
+    "rank": 0,
+    "coins": 0,
+    "inGame": false
+  }
+}

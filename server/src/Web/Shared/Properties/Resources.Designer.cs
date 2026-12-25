@@ -195,6 +195,12 @@ namespace HNMO.Web.Shared.Properties {
             }
         }
 
+        public static string AccountCreatedWithoutWelcomeCoins {
+            get {
+                return ResourceManager.GetString("AccountCreatedWithoutWelcomeCoins", resourceCulture);
+            }
+        }
+
         public static string NameRestrictedByRule {
             get {
                 return ResourceManager.GetString("NameRestrictedByRule", resourceCulture);

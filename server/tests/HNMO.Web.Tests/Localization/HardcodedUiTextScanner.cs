@@ -25,7 +25,7 @@ internal static partial class HardcodedUiTextScanner
     internal static readonly IReadOnlySet<string> AllowedWords = new HashSet<string>(StringComparer.Ordinal)
     {
         // Product, brand, protocols, units and formats.
-        "HNMO", "PostgreSQL", "Discord", "UTC", "VND", "KB", "MB", "CSV", "QR", "2FA", "ID", "URL", "Ctrl+K",
+        "HNMO", "PostgreSQL", "Discord", "PayOS", "UTC", "VND", "KB", "MB", "CSV", "QR", "2FA", "ID", "URL", "Ctrl+K",
         "ftp", "https", "http", "Sydney", "EN", "VI", "English",
 
         // Game terms which the Vietnamese texts keep as they are.
@@ -52,9 +52,9 @@ internal static partial class HardcodedUiTextScanner
         "/images/banner.jpg", "https://", "https://discord.gg/…", "https://discord.com/api/webhooks/...", "mailto:admin@hnmo.local",
         "{\"payload\": \"...\", \"signature\": \"...\"}",
 
-        // Chat commands, a logging package, technical fields and the folder name of a world.
+        // Chat commands, a logging package, technical fields, realm editions kept verbatim, and the folder name of a world.
         "/discord link", "/link code", "ftp://", "/guildchat create", "/guildchat bind", "Serilog.Settings.Configuration", "SendId: | Digest:",
-        "World",
+        "World", "Classic 0.97d",
     };
 
     private const string VietnameseLetters = "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";

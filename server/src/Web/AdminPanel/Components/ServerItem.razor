@@ -5,8 +5,13 @@
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Operations
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.DependencyInjection
 @inject ServerWriteOperations Operations
 @inject IToastService ToastService
+@inject IServiceProvider ServiceProvider
 @implements IDisposable
 
 @if (this._isDeleted)
@@ -28,13 +33,41 @@
         @switch (this.Server.Type)
         {
             case ServerType.GameServer:
-                <NavLink href="@("edit-config/" + typeof(GameServerDefinition).FullName + "/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
+                <AuthorizeView Policy="@AdminPolicies.Administrator">
+                    <Authorized>
+                        @if (this._showAdvancedTools)
+                        {
+                            <NavLink href="@("edit-config/" + typeof(GameServerDefinition).FullName + "/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
+                        }
+                        else
+                        {
+                            @this.Server.Description
+                        }
+                    </Authorized>
+                    <NotAuthorized>
+                        @this.Server.Description
+                    </NotAuthorized>
+                </AuthorizeView>
                 break;
             case ServerType.ConnectServer:
                 <NavLink href="@("edit-connectionServer/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
                 break;
             case ServerType.ChatServer:
-                <NavLink href="@("edit-config/" + typeof(ChatServerDefinition).FullName + "/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
+                <AuthorizeView Policy="@AdminPolicies.Administrator">
+                    <Authorized>
+                        @if (this._showAdvancedTools)
+                        {
+                            <NavLink href="@("edit-config/" + typeof(ChatServerDefinition).FullName + "/" + this.Server.ConfigurationId)">@this.Server.Description</NavLink>
+                        }
+                        else
+                        {
+                            @this.Server.Description
+                        }
+                    </Authorized>
+                    <NotAuthorized>
+                        @this.Server.Description
+                    </NotAuthorized>
+                </AuthorizeView>
                 break;
             default:
                 @this.Server.Description
@@ -67,9 +100,18 @@
         <button type="button" class="btn btn-success btn-sm" title="@Resources.Start" @onclick="this.OnStartClickAsync">
           <span class="oi oi-media-play"></span>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
-          <span class="oi oi-media-pause"></span>
-        </button>
+        @if (this.Server.WaitsForPort)
+        {
+          <button type="button" class="btn btn-warning btn-sm" title="@Resources.Stop" @onclick="this.OnPauseClickAsync">
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
+        else
+        {
+          <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
         @if (this.Server.Type is ServerType.GameServer or ServerType.ConnectServer)
         {
           <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -91,9 +133,18 @@
         <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Start" disabled>
           <span class="oi oi-media-play"></span>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
-          <span class="oi oi-media-pause"></span>
-        </button>
+        @if (this.Server.ServerState == ServerState.Starting)
+        {
+          <button type="button" class="btn btn-warning btn-sm" title="@Resources.Stop" @onclick="this.OnPauseClickAsync">
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
+        else
+        {
+          <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
         @if (this.Server.Type is ServerType.GameServer or ServerType.ConnectServer)
         {
           <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Remove" disabled>
@@ -107,8 +158,18 @@
 </tr>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
 
     private bool _isDeleted;
+    private bool _isDisposed;
+    private bool _isAdministrator;
+    private bool _showAdvancedTools;
+    private string? _currentUserKey;
+    private AdminUserUiPreferencesService? _uiPrefs;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     /// <summary>
     /// Gets or sets the server which is shown in this component.
@@ -155,6 +216,12 @@
     /// <inheritdoc />
     public void Dispose()
     {
+        this._isDisposed = true;
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+
         this.Server.PropertyChanged -= this.OnServerPropertyChanged;
     }
 
@@ -163,13 +230,54 @@
     {
         base.OnInitialized();
         this.Server.PropertyChanged += this.OnServerPropertyChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
     }
 
     /// <inheritdoc />
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-      base.OnParametersSet();
-      this._isDeleted = false;
+        await base.OnParametersSetAsync().ConfigureAwait(true);
+        this._isDeleted = false;
+        var authTask = this.AuthenticationStateTask
+            ?? this.ServiceProvider.GetService<AuthenticationStateProvider>()?.GetAuthenticationStateAsync();
+        if (authTask is not null)
+        {
+            var state = await authTask.ConfigureAwait(true);
+            var authorization = this.ServiceProvider.GetService<IAuthorizationService>();
+            this._isAdministrator = state.User.Identity?.IsAuthenticated is true
+                && authorization is not null
+                && (await authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+            this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
+            this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
+        }
+        else
+        {
+            this._isAdministrator = false;
+            this._currentUserKey = null;
+            this._showAdvancedTools = false;
+        }
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
@@ -177,7 +285,7 @@
     {
         try
         {
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
         }
         catch
         {

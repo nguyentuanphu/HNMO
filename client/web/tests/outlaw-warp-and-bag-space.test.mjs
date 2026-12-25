@@ -57,6 +57,12 @@ test('warpCost: the zen the server takes (base, 50x for outlaws, 2x for outlaws 
   assert.equal(warpsMod.warpCost(vulcanus, true), 30000);
 });
 
+test('offeredWarps: Classic offers only the maps it has, the other realms the whole list', () => {
+  const list = [1, 2, 21, 23, 25, 31, 42, 46].map((index) => ({ index, mapName: '', subName: '', level: 10, maxLevel: 400, zen: 2000, gate: 0 }));
+  assert.deepEqual(warpsMod.offeredWarps(list, true).map((warp) => warp.index), [1, 2, 21, 23]);
+  assert.deepEqual(warpsMod.offeredWarps(list, false), list);
+});
+
 test('Inventory.countFreeBagCells counts base bag plus unlocked inventory extensions', () => {
   const fakeConnection = { onPacket: () => () => {} };
   const inv = new invMod.Inventory(fakeConnection);

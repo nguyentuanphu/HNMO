@@ -514,56 +514,64 @@ TEST_CASE("ServerListJson: a translation in a language the game does not have is
 
 TEST_CASE("ServerListJson: a name or description that is too long is cut")
 {
-    const std::string longName(40, 'x');
+    const std::string longName(80, 'x');
     const std::string longDescription(300, 'y');
     const ReadResult read =
         Read(GroupFile(R"({ "id": 0, "name": ")" + longName + R"(", "description": ")" + longDescription + R"(" })"));
 
     CHECK_FALSE(HasFatal(read.issues));
-    CHECK(HasIssueAbout(read.issues, "groups[0].name", "longer than 32 characters"));
+    CHECK(HasIssueAbout(read.issues, "groups[0].name", "longer than 64 characters"));
     CHECK(HasIssueAbout(read.issues, "groups[0].description", "longer than 254 characters"));
     REQUIRE(read.list.groups.size() == 1);
-    CHECK(read.list.groups[0].name == std::string(32, 'x'));
+    CHECK(read.list.groups[0].name == std::string(64, 'x'));
     CHECK(read.list.groups[0].description.size() == 254);
+
+    // Vietnamese world names longer than the old 32-unit cap are preserved cleanly under the raised limit.
+    const std::string vietnameseWorldName = "Th\xE1\xBA\xBF gi\xE1\xBB\x9Bi 1 \xE2\x80\x94 Kh\xE1\xBB\x9Fi Nguy\xC3\xAAn (C\xE1\xBB\x95 \xC4\x91i\xE1\xBB\x83n 0.97d)";
+    const ReadResult viRead = Read(GroupFile(R"({ "id": 0, "name": ")" + vietnameseWorldName + R"(" })"));
+    CHECK_FALSE(HasFatal(viRead.issues));
+    CHECK_FALSE(HasWarnings(viRead.issues));
+    REQUIRE(viRead.list.groups.size() == 1);
+    CHECK(viRead.list.groups[0].name == vietnameseWorldName);
 }
 
 TEST_CASE("ServerListJson: names are counted in UTF-16 units, not bytes")
 {
-    // 32 two-byte characters fit; the cut never splits one.
+    // 64 two-byte characters fit; the cut never splits one.
     std::string name;
-    for (int i = 0; i < 33; ++i)
+    for (int i = 0; i < 65; ++i)
     {
         name += "\xC3\xA4"; // a-umlaut
     }
     const ReadResult read = Read(GroupFile(R"({ "id": 0, "name": ")" + name + R"(" })"));
 
     REQUIRE(read.list.groups.size() == 1);
-    CHECK(read.list.groups[0].name == name.substr(0, 64));
+    CHECK(read.list.groups[0].name == name.substr(0, 128));
 }
 
 TEST_CASE("ServerListJson: an emoji counts as two UTF-16 units")
 {
     const std::string emoji = "\xF0\x9F\x98\x80"; // U+1F600, a surrogate pair in UTF-16
     std::string emojis;
-    for (int i = 0; i < 17; ++i)
+    for (int i = 0; i < 33; ++i)
     {
         emojis += emoji;
     }
     const ReadResult onlyEmoji = Read(GroupFile(R"({ "id": 0, "name": ")" + emojis + R"(" })"));
     REQUIRE(onlyEmoji.list.groups.size() == 1);
-    CHECK(onlyEmoji.list.groups[0].name == emojis.substr(0, 16 * emoji.size()));
+    CHECK(onlyEmoji.list.groups[0].name == emojis.substr(0, 32 * emoji.size()));
 
-    // 31 letters and an emoji are 33 units: the emoji goes, whole.
-    const std::string mixed = std::string(31, 'x') + emoji;
+    // 63 letters and an emoji are 65 units: the emoji goes, whole.
+    const std::string mixed = std::string(63, 'x') + emoji;
     const ReadResult cut = Read(GroupFile(R"({ "id": 0, "name": ")" + mixed + R"(" })"));
     REQUIRE(cut.list.groups.size() == 1);
-    CHECK(cut.list.groups[0].name == std::string(31, 'x'));
+    CHECK(cut.list.groups[0].name == std::string(63, 'x'));
     CHECK(HasIssueAbout(cut.issues, "groups[0].name", "an emoji counts as two"));
 
-    // 30 letters and an emoji are exactly 32.
-    std::string fits = std::string(30, 'x') + emoji;
+    // 62 letters and an emoji are exactly 64.
+    std::string fits = std::string(62, 'x') + emoji;
     CHECK_FALSE(Core::Text::CutToUtf16Length(fits, Data::ServerList::MaxServerGroupNameLength));
-    CHECK(fits == std::string(30, 'x') + emoji);
+    CHECK(fits == std::string(62, 'x') + emoji);
 }
 
 TEST_CASE("ServerListJson: unknown fields and a second test server are warnings")
@@ -707,9 +715,9 @@ TEST_CASE("ServerListJson: the shipped file reads without problems and is writte
     CHECK_MESSAGE(loaded.issues.empty(), Messages(loaded.issues));
     CHECK(loaded.complete);
     REQUIRE(loaded.list.groups.size() == 3);
-    CHECK(loaded.list.groups[0].name == "Valhalla");
-    CHECK(loaded.list.groups[1].name == "Helheim");
-    CHECK(loaded.list.groups[2].name == "Midgard");
+    CHECK(loaded.list.groups[0].name == "World 1");
+    CHECK(loaded.list.groups[1].name == "World 2");
+    CHECK(loaded.list.groups[2].name == "World 3");
     // Channels 1 to 4 Gold with PvP off, 5 Gold with PvP, 6 to 8 PvP off, the rest PvP.
     for (const ServerGroup& group : loaded.list.groups)
     {

@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
@@ -32,7 +33,7 @@ using HNMO.PlugIns;
 [Display(Name = nameof(PlugInResources.CrywolfPlugIn_Name), Description = nameof(PlugInResources.CrywolfPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3E8B5C27-9D41-4A6F-B2C8-7F1D6E0A9B34")]
 public sealed class CrywolfPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCustomConfiguration<CrywolfEventDefinition>, ISupportDefaultCustomConfiguration,
-    IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, IPlayerStateChangedPlugIn, IMonsterItemDropPlugIn, IDisposable
+    IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, IPlayerStateChangedPlugIn, IMonsterItemDropPlugIn, IItemDropRule, IDisposable
 {
     private readonly ConcurrentDictionary<IGameContext, CrywolfContext> _contexts = new();
     private readonly ConcurrentDictionary<IGameContext, int> _runningTicks = new();
@@ -78,6 +79,14 @@ public sealed class CrywolfPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISuppor
         var plugIn = gameContext.FeaturePlugIns.GetPlugIn<CrywolfPlugIn>();
         return plugIn is not null && plugIn._contexts.TryGetValue(gameContext, out var context) ? context : null;
     }
+
+    /// <summary>
+    /// Gets the multiplier of the experience of the players (1 when no penalty applies).
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The multiplier.</returns>
+    internal static float GetExperienceMultiplier(IGameContext gameContext)
+        => gameContext.FeaturePlugIns.GetPlugIn<CrywolfPlugIn>()?._experienceMultiplier.Value ?? 1;
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
@@ -195,15 +204,19 @@ public sealed class CrywolfPlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISuppor
     /// <inheritdoc />
     public void ItemDropping(AttackableNpcBase monster, Player killer, Item item, CancelEventArgs eventArgs)
     {
-        if (item.Definition is { } definition
-            && this._contexts.TryGetValue(killer.GameContext, out var context)
-            && context.ArePenaltiesApplied
-            && context.Definition.PenaltyJewels.Any(jewel => jewel.Matches(definition))
-            && Rand.NextInt(0, 100) >= context.Definition.JewelDropPenaltyPercentage)
+        if (this.IsDropCancelled(killer.GameContext, item, Rand.GetRandomizer()))
         {
             eventArgs.Cancel = true;
         }
     }
+
+    /// <inheritdoc />
+    public bool IsDropCancelled(IGameContext gameContext, Item item, IRandomizer randomizer)
+        => item.Definition is { } definition
+           && this._contexts.TryGetValue(gameContext, out var context)
+           && context.ArePenaltiesApplied
+           && context.Definition.PenaltyJewels.Any(jewel => jewel.Matches(definition))
+           && randomizer.NextInt(0, 100) >= context.Definition.JewelDropPenaltyPercentage;
 
     /// <inheritdoc />
     public void Dispose()

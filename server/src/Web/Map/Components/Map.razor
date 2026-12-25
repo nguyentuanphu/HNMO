@@ -23,7 +23,7 @@
             </div>
             <MapMonsterFilter ServerId="@this.Server.Id" MapId="@this.MapId" OnSelectObject="@SelectPlayerAsync"/>
             <div>
-                <MapPlayerList MapController="@this._controller" ServerId="@this.Server.Id" FollowedPlayerName="@FollowedPlayerName" OnFollowPlayer="@OnFollowPlayer" OnSelectPlayer="@SelectPlayerAsync"/>
+                <MapPlayerList MapController="@this._controller" ServerId="@this.Server.Id" FollowedPlayerName="@FollowedPlayerName" OnFollowPlayer="@OnFollowPlayer" OnDisconnectPlayer="@OnDisconnectPlayer" OnBanPlayer="@OnBanPlayer" OnSelectPlayer="@SelectPlayerAsync"/>
             </div>
         </div>
     }
@@ -60,6 +60,18 @@
     /// </summary>
     [Parameter]
     public EventCallback<string?> OnFollowPlayer { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callback invoked with the login name when the disconnect button is clicked.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnDisconnectPlayer { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callback invoked with the character name when the ban button is clicked.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnBanPlayer { get; set; }
 
     /// <summary>
     /// Gets or sets the JS runtime.

@@ -35,9 +35,10 @@
 					<!-- Was a ::CRadioButton carried on every row; the indicator is the theme's now. -->
 					<div class="igs-option-radio"></div>
 					<span class="igs-option-label">{{o.name}}</span>
+					<span class="igs-option-detail">{{o.detail}}</span>
 				</div>
 			</div>
-			<span id="igs_price" class="sharp-text sharp-right" data-style-font-size="text_px + 'px'">{{price}}</span>
+			<span id="igs_price" class="sharp-text sharp-right sharp-middle" data-style-font-size="text_px + 'px'">{{price}}</span>
 			<div class="igs-dialog-buttons">
 				<div class="igs-btn" data-for="b, i : buttons" data-class-disabled="!b.enabled" data-event-click="igs_dialog_button(i)">
 					<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'">{{b.label}}</span>

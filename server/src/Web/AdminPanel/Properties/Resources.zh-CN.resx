@@ -579,6 +579,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>备份导入失败。</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>备份中的条目 {0} 已损坏：{1} 导入已在此处停止，在导入可用的备份之前，数据库不完整。</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>备份中的条目 {0} 过大，每个条目最多 {1:N0} MB。数据库未被更改。</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>文件过大，最多允许 {0:N0} MB。数据库未被更改。</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>备份中的条目过多，最多允许 {0:N0} 个。数据库未被更改。</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>解压后的备份过大，最多允许 {0:N0} MB。数据库未被更改。</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>选择要恢复的 .zip 备份文件</value>
   </data>
@@ -2249,6 +2264,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>“{0}”不是有效的 Discord ID。</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>{0} 的 Discord Webhook URL 必须使用 discord.com、discordapp.com、ptb.discord.com 或 canary.discord.com 上的 https://，且路径为 /api/webhooks/&lt;id&gt;/&lt;token&gt;。</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>此项由环境变量或其他配置来源设置，其优先级高于本页面。</value>
   </data>
@@ -2954,7 +2972,7 @@
     <value>跨赛季共享：账号、代币、网站、新闻、封禁、管理员与主机设置。</value>
   </data>
   <data name="HostSettingsHostOnly" xml:space="preserve">
-    <value>主机设置只能在服务器本机修改（例如 http://localhost:8095）。</value>
+    <value>主机设置只能在服务器本机修改（例如 http://127.0.0.1:8095）。</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>竞技场 (Arena)</value>
@@ -2978,7 +2996,7 @@
     <value>Season 6.3 始终作为主大区运行，负责共享账号、代币和网站设置。可在此处启用或停用 Season 9 与 Arena，保存后重启 HNMO 即可生效。</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>只能在主机本机（如 http://localhost:8095/seasons）保存赛季开关。当前为只读模式。</value>
+    <value>只能在主机本机（如 http://127.0.0.1:8095/seasons）保存赛季开关。当前为只读模式。</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>主大区（始终开启）</value>
@@ -3115,15 +3133,6 @@
   <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
     <value>如果无法连接 HNMO Hub 或处于离线状态，请在下方使用管理员用户名和密码登录。</value>
   </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>经典 0.97d</value>
-  </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>经典4职业进阶（0.97d）</value>
-  </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>经典 0.97d 已关闭</value>
-  </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>关闭 Season 6.3 后，仅在后台运行管理面板和共享服务（游戏端口关闭）。</value>
   </data>
@@ -3149,6 +3158,6 @@
     <value>未关联限制：请先关闭其他已启用的赛季，或关联您的 HNMO Hub (Google) 账号以免费解锁全部 4 个赛季。</value>
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
-    <value>Arena 需要同时启用 Season 6.3 和 Season 9。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
+    <value>Arena 需要同时启用另一个赛季：Season 6.3、Season 9 或 Classic。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
   </data>
 </root>

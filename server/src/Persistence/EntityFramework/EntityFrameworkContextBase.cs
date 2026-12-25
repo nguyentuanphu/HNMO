@@ -12,6 +12,7 @@ using System.Threading;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
+using HNMO.PlugIns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -82,6 +83,51 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
     /// <inheritdoc />
     public bool HasChanges => this.Context.ChangeTracker.HasChanges();
+
+    /// <inheritdoc />
+    public IReadOnlyList<PendingEntityChange> GetPendingChanges()
+    {
+        using var l = this._lock.Lock();
+        this.Context.ChangeTracker.DetectChanges();
+        var changes = new List<PendingEntityChange>();
+        foreach (var entry in this.Context.ChangeTracker.Entries())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached)
+            {
+                continue;
+            }
+
+            var properties = new List<PendingPropertyChange>();
+            IEnumerable<PropertyEntry> candidateProperties = entry.State == EntityState.Modified
+                ? entry.Properties.Where(p => p.IsModified)
+                : entry.Properties;
+            foreach (var property in candidateProperties)
+            {
+                var isSecret = property.Metadata.PropertyInfo is { } propertyInfo
+                    && Attribute.IsDefined(propertyInfo, typeof(SecretAttribute), inherit: true);
+                var before = entry.State == EntityState.Added ? null : property.OriginalValue;
+                var after = entry.State == EntityState.Deleted ? null : property.CurrentValue;
+                properties.Add(new PendingPropertyChange(
+                    property.Metadata.Name,
+                    isSecret ? null : before,
+                    isSecret ? null : after,
+                    isSecret));
+            }
+
+            if (entry.State == EntityState.Modified && properties.Count == 0)
+            {
+                continue;
+            }
+
+            changes.Add(new PendingEntityChange(
+                entry.Metadata.ClrType.Name,
+                ResolveEntityId(entry),
+                entry.State.ToString(),
+                properties));
+        }
+
+        return changes;
+    }
 
     /// <inheritdoc />
     public bool SavesBlocked => this._savesBlocked;
@@ -287,6 +333,31 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
     {
         using var l = this._lock.Lock();
         this.AttachWithoutParentInternal(item);
+    }
+
+    /// <inheritdoc />
+    public void TakeOver(object item, IContext previousContext)
+    {
+        if (ReferenceEquals(previousContext, this))
+        {
+            return;
+        }
+
+        if (previousContext is not EntityFrameworkContextBase previous)
+        {
+            previousContext.Detach(item);
+            this.AttachWithoutParent(item);
+            return;
+        }
+
+        // The locks are taken one after the other, so two contexts which take over items from each other can't deadlock.
+        var states = previous.DetachKeepingStates(item);
+        using var l = this._lock.Lock();
+        foreach (var (entity, state) in states)
+        {
+            // Entry.State only tracks this entity, like in AttachWithoutParentInternal.
+            this.Context.Entry(entity).State = state;
+        }
     }
 
     /// <inheritdoc />
@@ -605,6 +676,29 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         return this._lock.LockAsync(cancellationToken);
     }
 
+    private static string? ResolveEntityId(EntityEntry entry)
+    {
+        var id = entry.Entity.GetId();
+        if (id != Guid.Empty)
+        {
+            return id.ToString("D");
+        }
+
+        var keyProperties = entry.Metadata.FindPrimaryKey()?.Properties;
+        if (keyProperties is null || keyProperties.Count == 0)
+        {
+            return null;
+        }
+
+        var keyValues = keyProperties
+            .Select(p => entry.Property(p.Name))
+            .Select(p => p.CurrentValue ?? p.OriginalValue)
+            .Where(v => v is not null)
+            .Select(v => v is Guid g ? g.ToString("D") : v!.ToString())
+            .ToList();
+        return keyValues.Count == 0 ? null : string.Join(",", keyValues);
+    }
+
     private static bool IsRejectedSave(Exception exception)
     {
         // Npgsql may wrap server rejections in both an execution-strategy exception and a DbUpdateException.
@@ -770,6 +864,40 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
         this.ForEachAggregate(item, this.DetachSingle, stopAtSharedConfiguration: false);
 
         return previousState != EntityState.Added;
+    }
+
+    /// <summary>
+    /// Detaches the item and its aggregate members, and returns the states with which another context goes on.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The item and its aggregate members with their states.</returns>
+    private List<(object Entity, EntityState State)> DetachKeepingStates(object item)
+    {
+        using var l = this._lock.Lock();
+        var states = new List<(object Entity, EntityState State)>();
+
+        // The item comes first: getting its entry detects its changes, so that e.g. a new option of it is tracked as new.
+        AddState(item);
+        this.ForEachAggregate(item, AddState, stopAtSharedConfiguration: false);
+        foreach (var (entity, _) in states)
+        {
+            this.Context.Entry(entity).State = EntityState.Detached;
+        }
+
+        return states;
+
+        void AddState(object entity)
+        {
+            var entry = this.Context.Entry(entity);
+            var state = entry.State;
+            if (state == EntityState.Detached)
+            {
+                // Nobody knows what changed: without a key it was never saved, otherwise it's written completely.
+                state = entry.IsKeySet ? EntityState.Modified : EntityState.Added;
+            }
+
+            states.Add((entity, state));
+        }
     }
 
     private void DetachSingle(object item)

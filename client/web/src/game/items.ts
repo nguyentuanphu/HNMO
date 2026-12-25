@@ -2,9 +2,11 @@
 // docs/item-data.md): an item is a group (0-15) and a number, and its model entry
 // names the .bmd file and the folders of its textures.
 
-import { loadItemLooks } from './itemLooks.js';
+import { loadItemLooks, type ItemPlace, type LookItem } from './itemLooks.js';
+import { drawnItemModel } from './itemVariants.js';
 import { currentLanguage } from '../i18n.js';
 import { currentSeason, onSeasonChange, type SeasonKey } from '../dataRoot.js';
+import { appendSeasonToUrl } from '../launchSeason.js';
 
 const GROUP_FILES = ['Group00_Sword', 'Group01_Axe', 'Group02_Mace', 'Group03_Spear', 'Group04_Bow', 'Group05_Staff',
   'Group06_Shield', 'Group07_Helm', 'Group08_Armor', 'Group09_Pants', 'Group10_Gloves', 'Group11_Boots', 'Group12_Wing',
@@ -57,6 +59,8 @@ export interface ItemGlowData {
   shineHiddenMesh?: number;
   glowAgainInWhite?: number;
   shineBelowPlus3?: string;
+  /** How often the metal pass draws the meshes (one without it). */
+  metalDraws?: number;
 }
 
 /** The parts of a model entry that name a .bmd file. */
@@ -159,8 +163,10 @@ export interface ItemModelSource {
   dir: string;
   fileName: string;
   textureDir: string[];
+  /** It stands on the character's skeleton instead of its own bones (the window armour of game/itemVariants.ts). */
+  onCharacterSkeleton?: boolean;
   /** Its look: the item effect and render style that say how its meshes are drawn (game/itemLooks.ts). */
-  look: { itemEffect?: string; itemEffectValues?: Record<string, unknown>; renderStyle?: string; renderStyleValues?: Record<string, unknown> };
+  look: Omit<LookItem, 'level'>;
   glow: ItemGlowData;
   inventory: InventoryDisplay | null;
   /** How it lies on the ground. */
@@ -277,7 +283,7 @@ async function buildItemCatalog(season: SeasonKey): Promise<{ built: ItemCatalog
     }
   }
   // The admin panel's overrides are the same for every season (one game configuration for all worlds): last, on top.
-  const overridesResponse = await fetch('/website/items').catch(() => null);
+  const overridesResponse = await fetch(appendSeasonToUrl('/website/items', season)).catch(() => null);
   if (overridesResponse?.ok) {
     const payload = await overridesResponse.json().catch(() => null) as { items?: WebsiteItemOverride[] } | null;
     if (Array.isArray(payload?.items) && payload.items.length > 0) {
@@ -350,26 +356,12 @@ export function applyItemOverrides(targetCatalog: ItemCatalog, overrides: Websit
   }
 }
 
-export function itemModel(group: number, number: number, level = 0): ItemModelSource | null {
-  if (group === 13 && number === 20 && level >= 1 && level <= 3) {
-    // Ring of Warrior (levels 1..3 of Wizard's Ring, ItemDisplay.cpp:91 & 286).
-    return {
-      dir: 'Item',
-      fileName: 'RingOfLordEvent00.bmd',
-      textureDir: ['Item'],
-      look: {},
-      glow: {},
-      inventory: { rotation: [255, 160, 0], scale: 0.0028 },
-      ground: null,
-    };
-  }
-  if (group === 13 && number === 19) {
-    // Absolute Weapon of Archangel (ItemDropModel.cpp:73-84): level 0 Staff, 1 Sword, 2 Crossbow.
-    if (level === 0) return catalog?.models.get('5:10') ?? catalog?.models.get('13:19') ?? null;
-    if (level === 1) return catalog?.models.get('0:19') ?? catalog?.models.get('13:19') ?? null;
-    if (level === 2) return catalog?.models.get('4:18') ?? catalog?.models.get('13:19') ?? null;
-  }
-  return catalog?.models.get(`${group}:${number}`) ?? null;
+/**
+ * The model an item is drawn with. In a window and on the ground it can depend on the item's level (game/itemVariants.ts);
+ * null: there is none, or nothing is drawn at that level.
+ */
+export function itemModel(group: number, number: number, level = 0, place: ItemPlace = 'worn'): ItemModelSource | null {
+  return drawnItemModel(`${group}:${number}`, level, place, (key) => catalog?.models.get(key) ?? null);
 }
 
 // The item's definition (Data/Items/GroupNN_*.json): size in cells, slot, requirements, …

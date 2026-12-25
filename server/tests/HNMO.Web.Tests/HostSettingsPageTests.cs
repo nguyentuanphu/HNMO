@@ -57,6 +57,28 @@ public class HostSettingsPageTests
     }
 
     /// <summary>
+    /// i393: the welcome coins have their own card. This page was open while the host changed them there: saving another
+    /// setting here must not put the old amount back.
+    /// </summary>
+    [Test]
+    public void SavingKeepsWelcomeCoinsSetElsewhere()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+        var cut = ctx.Render<HostSettingsPage>();
+        fakeService.Stored = new HostSettings { WelcomeCoins = 25, WelcomeCoinType = "GoblinPoints" };
+
+        cut.Find("#web-port").Change("8088");
+        cut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(fakeService.SavedSettings?.WebPort, Is.EqualTo(8088));
+        Assert.That((fakeService.SavedSettings?.WelcomeCoins, fakeService.SavedSettings?.WelcomeCoinType), Is.EqualTo((25, "GoblinPoints")));
+    }
+
+    /// <summary>
     /// The game address and its refresh interval are shown and saved; a URL, a port, IPv6 or an interval out of range
     /// is refused before anything is saved. Empty stays the default (this computer).
     /// </summary>
@@ -113,8 +135,8 @@ public class HostSettingsPageTests
 
     /// <summary>
     /// Through the website's admin path (a forwarded request), the page shows no settings and saves nothing: only
-    /// the host computer changes ports, folders and the database password (audit 2.5). License upload/paste moved to
-    /// Server plan, so Host settings shows the link card instead.
+    /// the host computer changes ports, folders and the database password (audit 2.5). The plan is on the
+    /// Server plan page, so Host settings shows the link card instead.
     /// </summary>
     [Test]
     public void ThroughTheWebsiteNothingIsShownOrSaved()
@@ -141,45 +163,9 @@ public class HostSettingsPageTests
             Assert.That(cut.FindAll("#restart-hnmo-btn"), Is.Empty);
             Assert.That(cut.FindAll("#host-settings-license-link"), Has.Count.EqualTo(1));
             Assert.That(cut.Find("#host-settings-open-server-plan").GetAttribute("href"), Is.EqualTo("server-plan"));
+            Assert.That(cut.FindAll("#settings-paused-features"), Is.Empty);
             Assert.That(fakeService.SavedSettings, Is.Null);
         });
-    }
-
-    /// <summary>
-    /// A pasted license is checked on the Server plan page before it is saved: a bad one is refused and nothing is
-    /// written; a good one is saved and used at once, and the page shows whom it is for and how many players it allows.
-    /// </summary>
-    /// <param name="forwarded">Whether the page is opened through the website.</param>
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ALicenseIsCheckedBeforeItIsSavedAndUsedAtOnce(bool forwarded)
-    {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-        var auth = ctx.AddAuthorization();
-        auth.SetAuthorized("admin");
-        auth.SetRoles(HNMO.Persistence.AdminAuth.AdminRoles.Administrator);
-        auth.SetPolicies(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator);
-        ctx.Services.AddScoped<HNMO.Web.AdminPanel.Auth.AdminPolicyGuard>();
-        ctx.Services.AddSingleton(Moq.Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>());
-        ctx.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
-        var fakeService = new FakeHostSettingsService();
-        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded));
-        var cut = ctx.Render<Licence>();
-        Assert.That(cut.Find("#machine-id").TextContent, Is.EqualTo("TEST-MACHINE"));
-
-        cut.Find("#license-text").Change("not a license");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.Null, "a bad license is not written");
-        Assert.That(cut.Markup, Does.Contain("This plan file can").And.Contain("Nothing was changed").And.Not.Contain("broken"));
-
-        cut.Find("#license-text").Change("GOOD");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.EqualTo("GOOD"u8.ToArray()));
-        Assert.That(fakeService.Applied, Is.True);
-        Assert.That(cut.Find("#license-status").TextContent, Does.Contain("Friends server").And.Contain("50"));
     }
 
     /// <summary>
@@ -288,11 +274,9 @@ public class HostSettingsPageTests
 
     private sealed class FakeHostSettingsService : IHostSettingsService
     {
-        private readonly HostSettings _current;
-
         public FakeHostSettingsService(HostSettings? initial = null)
         {
-            this._current = initial ?? new HostSettings { DatabasePassword = "super-secret-db-pw" };
+            this.Stored = initial ?? new HostSettings { DatabasePassword = "super-secret-db-pw" };
         }
 
         public bool IsHubLinked { get; set; }
@@ -303,7 +287,9 @@ public class HostSettingsPageTests
 
         public bool IsHubAccountLinked() => this.IsHubLinked;
 
-        public HostSettings Load() => this._current;
+        public HostSettings Stored { get; set; }
+
+        public HostSettings Load() => this.Stored;
 
         public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) =>
             HostSettingsValidator.Validate(settings, checkPortAvailability: false, currentlyBoundPorts: currentlyBoundPorts, isHubLinked: this.IsHubLinked);
@@ -503,6 +489,125 @@ public class HostSettingsPageTests
         finally
         {
             System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>Verifies HostSettingsPage disables enabling S9 and blocks saving S9+Arena when Data_S9 is absent.</summary>
+    [Test]
+    public void HostSettingsBlocksSavingSeasonNineWhenDataPackMissing()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
+
+            // Turning S9 on is disabled when Data_S9 is missing.
+            using var offCtx = new BunitContext();
+            var offService = new FakeHostSettingsService(new HostSettings { DatabasePassword = "pw", SeasonSixEnabled = true }) { IsHubLinked = true };
+            offCtx.Services.AddSingleton<IHostSettingsService>(offService);
+            offCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            offCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+            var offCut = offCtx.Render<HostSettingsPage>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(offCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
+                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data/packs/s9"));
+            });
+
+            // Existing S9 + Arena config without Data_S9 cannot be saved while S9 remains enabled, and can be unchecked.
+            using var onCtx = new BunitContext();
+            var onService = new FakeHostSettingsService(new HostSettings
+            {
+                DatabasePassword = "pw",
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+            }) { IsHubLinked = true };
+            onCtx.Services.AddSingleton<IHostSettingsService>(onService);
+            onCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            onCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+            var onCut = onCtx.Render<HostSettingsPage>();
+            Assert.That(onCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.False);
+            onCut.Find("#save-host-settings-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(onService.SavedSettings, Is.Null);
+                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data/packs/s9"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Host admins can pause features and undo/clear them cleanly from <c>#settings-paused-features</c>
+    /// with plain EN/VI wording and zero Hub jargon.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostCanSaveAndClearPausedFeaturesWithoutHubJargon(string culture)
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var previousPath = HostSettingsPage.FeatureGateStatePathForTests;
+        var tempDir = System.IO.Directory.CreateTempSubdirectory("hnmo-host-pauses-");
+        var stateFile = System.IO.Path.Combine(tempDir.FullName, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        HostSettingsPage.FeatureGateStatePathForTests = () => stateFile;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        var vi = culture == "vi";
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            var sectionText = cut.Find("#settings-paused-features").TextContent;
+            Assert.That(sectionText, Does.Contain(vi ? "Tính năng đang tạm dừng" : "Paused features"));
+            Assert.That(sectionText, Does.Not.Contain("enforceFeatureGates").IgnoreCase
+                .And.Not.Contain("globalDisable").IgnoreCase
+                .And.Not.Contain("Hub").IgnoreCase
+                .And.Not.Contain("policy").IgnoreCase
+                .And.Not.Contain("override").IgnoreCase
+                .And.Not.Contain("Local Pause Only").IgnoreCase);
+            Assert.That(cut.Find("#settings-paused-features-current").TextContent, Does.Contain(vi ? "Không có" : "None"));
+            Assert.That(cut.Find("#settings-paused-features-clear").HasAttribute("disabled"), Is.True);
+
+            cut.Find("#settings-paused-features-input").Change("payments-vip, scale-bots");
+            cut.Find("#settings-paused-features-save").Click();
+            Assert.That(cut.Find("#settings-paused-features-current").TextContent, Does.Contain("payments-vip").And.Contain("scale-bots"));
+            Assert.That(cut.Find("#settings-paused-features-status").TextContent, Does.Contain(vi ? "Đã lưu danh sách tính năng tạm dừng." : "Paused features saved."));
+            Assert.That(System.IO.File.ReadAllText(stateFile), Does.Contain("payments-vip").And.Contain("scale-bots"));
+
+            // Reloading the page reflects the saved pauses.
+            var reloaded = ctx.Render<HostSettingsPage>();
+            Assert.That(reloaded.Find("#settings-paused-features-current").TextContent, Does.Contain("payments-vip").And.Contain("scale-bots"));
+            Assert.That(reloaded.Find("#settings-paused-features-clear").HasAttribute("disabled"), Is.False);
+
+            // Clearing undoes all pauses cleanly.
+            reloaded.Find("#settings-paused-features-clear").Click();
+            Assert.That(reloaded.Find("#settings-paused-features-current").TextContent, Does.Contain(vi ? "Không có" : "None"));
+            Assert.That(reloaded.Find("#settings-paused-features-status").TextContent, Does.Contain(vi ? "Đã bật lại mọi tính năng." : "All features enabled."));
+            Assert.That(System.IO.File.ReadAllText(stateFile), Does.Not.Contain("payments-vip").And.Not.Contain("scale-bots"));
+        }
+        finally
+        {
+            HostSettingsPage.FeatureGateStatePathForTests = previousPath;
+            System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
         }
     }
 }

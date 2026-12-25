@@ -13,17 +13,13 @@ using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
-/// Admin Panel page displaying Crash Watch incidents, admin notices, and <c>/control</c> auto-restart policy settings.
+/// Admin Panel page displaying Crash Watch incidents, admin notices, and launcher auto-restart policy settings.
 /// </summary>
 public partial class CrashWatch : ComponentBase
 {
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
-    private string _latestSummary = string.Empty;
-    private string _newWebhookUrl = string.Empty;
-    private bool _hasExistingWebhook;
-    private bool _isVi;
 
     [Inject]
     private IHostSettingsService HostSettingsService { get; set; } = null!;
@@ -34,12 +30,22 @@ public partial class CrashWatch : ComponentBase
     [Inject]
     private AdminPolicyGuard PolicyGuard { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override void OnInitialized()
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private string LatestSummary
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this.Refresh();
+        get
+        {
+            var unread = this._incidents.FirstOrDefault(i => !i.Acknowledged);
+            return unread is null
+                ? string.Empty
+                : $"{unread.OccurredAtSydney} — {(IsVi ? unread.SummaryVi : unread.SummaryEn)}";
+        }
     }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => this.Refresh();
 
     private string SaveDir => Path.GetDirectoryName(this.HostSettingsService.SettingsFilePath) ?? AppContext.BaseDirectory;
 
@@ -54,18 +60,11 @@ public partial class CrashWatch : ComponentBase
         return false;
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi)
-    {
-        this._isVi = vi;
-        this.UpdateBannerSummary();
-    }
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void Refresh()
     {
         var loaded = MaintenanceSettings.Load(this.SaveDir);
-        this._hasExistingWebhook = !string.IsNullOrWhiteSpace(loaded.CrashDiscordWebhookUrl);
         this._settings = new MaintenanceSettings
         {
             MaxLogDays = loaded.MaxLogDays,
@@ -82,19 +81,9 @@ public partial class CrashWatch : ComponentBase
             AutoRestartOnCrash = loaded.AutoRestartOnCrash,
             MaxCrashRestartsPerHour = loaded.MaxCrashRestartsPerHour,
             CrashRestartDelaySeconds = loaded.CrashRestartDelaySeconds,
-            CrashDiscordWebhookUrl = loaded.CrashDiscordWebhookUrl,
         };
         this._incidents = CrashWatchStore.ListIncidents(this.SaveDir);
         this._unacknowledgedCount = this._incidents.Count(i => !i.Acknowledged);
-        this.UpdateBannerSummary();
-    }
-
-    private void UpdateBannerSummary()
-    {
-        var unread = this._incidents.FirstOrDefault(i => !i.Acknowledged);
-        this._latestSummary = unread is null
-            ? string.Empty
-            : $"{unread.OccurredAtSydney} — {(this._isVi ? unread.SummaryVi : unread.SummaryEn)}";
     }
 
     private async Task AcknowledgeAllAsync()
@@ -116,13 +105,7 @@ public partial class CrashWatch : ComponentBase
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(this._newWebhookUrl))
-        {
-            this._settings.CrashDiscordWebhookUrl = this._newWebhookUrl.Trim();
-        }
-
         MaintenanceSettings.Save(this.SaveDir, this._settings);
-        this._newWebhookUrl = string.Empty;
         this.Refresh();
         this.ToastService.ShowSuccess(this.L("Crash watch policy saved.", "Đã lưu chính sách Giám sát sự cố."));
     }

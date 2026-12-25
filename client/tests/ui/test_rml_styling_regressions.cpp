@@ -583,16 +583,7 @@ std::string LoadTextMarkup(const std::string& text, const char* classes)
 
 ChannelList LoadChannelList(UI::Tests::RmlLayoutFixture& fixture, const char* theme, const ChannelListTexts& texts)
 {
-    std::string markup = UI::Tests::AssetMarkup(theme, "server_select");
-    if (std::string(theme) == "classic")
-    {
-        // Classic builds on legacy (its theme.ini's Base): the game gives it legacy's base.rcss.
-        const std::string root = std::filesystem::path(MU_RMLUI_DIR).generic_string();
-        const std::string shared = "href=\"" + root + "/base.rcss\"";
-        const size_t link = markup.find(shared);
-        REQUIRE(link != std::string::npos);
-        markup.replace(link, shared.size(), "href=\"" + root + "/themes/legacy/base.rcss\"");
-    }
+    const std::string markup = UI::Tests::AssetMarkup(theme, "server_select");
     ChannelList list;
     list.document = fixture.LoadMarkup(markup);
     REQUIRE(list.document);
@@ -890,6 +881,101 @@ TEST_CASE("a style that reads a custom property follows a later change of that p
     fixture.Refresh();
 }
 
+TEST_CASE("modern top-right button panel collapses the cash shop gap when cash shop is hidden [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({640, 480}, 100);
+    auto* document = fixture.Load("modern", "main_frame_top");
+    REQUIRE(document);
+    fixture.Refresh();
+
+    Rml::Element& panel = Required(*document, "#buttons_top");
+    Rml::Element& cshop = Required(*document, "#btn_cshop_top");
+    Rml::Element& chainfo = Required(*document, "#btn_chainfo_top");
+    Rml::Element& windowBtn = Required(*document, "#btn_window_top");
+
+    CHECK(panel.GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(258.f));
+
+    cshop.SetProperty("display", "none");
+    fixture.Refresh();
+
+    const float panelLeft = panel.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float panelWidth = panel.GetBox().GetSize(Rml::BoxArea::Border).x;
+    const float chainfoLeft = chainfo.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float windowRight =
+        windowBtn.GetAbsoluteOffset(Rml::BoxArea::Border).x + windowBtn.GetBox().GetSize(Rml::BoxArea::Border).x;
+    CHECK(panelWidth == doctest::Approx(208.f));
+    CHECK(chainfoLeft - panelLeft == doctest::Approx(4.f));
+    CHECK(windowRight <= panelLeft + panelWidth + 0.01f);
+
+    fixture.Configure({1024, 768}, 100);
+    fixture.Refresh();
+    const float scaledLeft = panel.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float scaledWidth = panel.GetBox().GetSize(Rml::BoxArea::Border).x;
+    const float scaledChainfoLeft = chainfo.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    CHECK(scaledWidth < 360.f);
+    CHECK(scaledChainfoLeft - scaledLeft < 10.f);
+
+    cshop.RemoveProperty("display");
+    fixture.Configure({640, 480}, 100);
+    fixture.Refresh();
+    CHECK(panel.GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(258.f));
+
+    document->Close();
+    fixture.Refresh();
+}
+
+TEST_CASE("window menu compact class shrinks panel and hides fifth separator when Gens is absent [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const std::string theme : {"classic", "legacy", "modern"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "window_menu");
+        REQUIRE(document);
+        fixture.Refresh();
+
+        Rml::Element& panel = Required(*document, "#panel");
+        const float defaultHeight = panel.GetBox().GetSize(Rml::BoxArea::Content).y;
+        const float defaultTop = panel.GetOffsetTop();
+        CHECK(defaultHeight == doctest::Approx(146.f));
+        CHECK(defaultTop == doctest::Approx(284.f));
+
+        panel.SetClass("compact", true);
+        fixture.Refresh();
+
+        CHECK(panel.GetBox().GetSize(Rml::BoxArea::Content).y == doctest::Approx(126.f));
+        CHECK(panel.GetOffsetTop() == doctest::Approx(304.f));
+
+        if (theme == "classic" || theme == "legacy")
+        {
+            Rml::Element& back = Required(*document, "#back");
+            CHECK(back.GetBox().GetSize(Rml::BoxArea::Border).y <= 126.f + 0.01f);
+        }
+        if (theme == "legacy" || theme == "modern")
+        {
+            Rml::ElementList lines;
+            document->QuerySelectorAll(lines, ".lines .line");
+            REQUIRE(lines.size() == 5);
+            CHECK(lines[3]->IsVisible(false));
+            CHECK_FALSE(lines[4]->IsVisible(false));
+        }
+        if (theme == "legacy")
+        {
+            Rml::ElementList middles;
+            document->QuerySelectorAll(middles, ".frame-middles .frame-middle");
+            REQUIRE(middles.size() == 4);
+            CHECK_FALSE(middles[3]->IsVisible(false));
+            Rml::Element& frameDown = Required(*document, "#frame_down");
+            CHECK(frameDown.GetOffsetTop() == doctest::Approx(81.f));
+        }
+
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
 TEST_CASE("login main bar keeps its credit frame and captions inside the window across sizes and scales [ui][styling]")
 {
     UI::Tests::RmlLayoutFixture fixture;
@@ -930,16 +1016,7 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
             CAPTURE(std::string(vc.label));
             fixture.Configure({vc.width, vc.height}, vc.uiScalePercent, vc.contentScale);
 
-            std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
-            if (isClassic || isS9)
-            {
-                const std::string shared = "href=\"" + root + "/base.rcss\"";
-                const size_t link = markup.find(shared);
-                REQUIRE(link != std::string::npos);
-                markup.replace(link, shared.size(),
-                               isClassic ? ("href=\"" + root + "/themes/legacy/base.rcss\"")
-                                         : ("href=\"" + root + "/themes/modern/base.rcss\""));
-            }
+            const std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
             Rml::ElementDocument* document = fixture.LoadMarkup(markup);
             REQUIRE(document != nullptr);
 
@@ -1151,11 +1228,7 @@ TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game
     CHECK(s9LoginRcss.find("text-narrative") == std::string::npos);
 
     // Load the s9 login dialog with its inherited modern base stylesheet and verify dp sprite box sizes.
-    std::string loginMarkup = UI::Tests::AssetMarkup("s9", "login");
-    const std::string shared = "href=\"" + root.generic_string() + "/base.rcss\"";
-    const size_t link = loginMarkup.find(shared);
-    REQUIRE(link != std::string::npos);
-    loginMarkup.replace(link, shared.size(), "href=\"" + root.generic_string() + "/themes/modern/base.rcss\"");
+    const std::string loginMarkup = UI::Tests::AssetMarkup("s9", "login");
     Rml::ElementDocument* loginDoc = fixture.LoadMarkup(loginMarkup);
     REQUIRE(loginDoc != nullptr);
     const auto panelBox = LaidOut(Required(*loginDoc, "#panel"), Rml::BoxArea::Border);

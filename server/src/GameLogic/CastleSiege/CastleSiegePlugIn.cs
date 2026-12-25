@@ -11,6 +11,8 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
 
@@ -21,22 +23,39 @@ using HNMO.PlugIns;
 /// During the battle, the attacks and kills between players of opposing sides are exempted from the player killer penalty.
 /// During the battle, players of the same side can't damage each other.
 /// Players can't teleport over a closed gate with a skill.
+/// There is one siege for all game servers of a season: the game server of <see cref="CastleSiegeServerConfiguration.GameServerId"/>
+/// runs it, and the registrations, taxes, structures and the treasury of the players of all other game servers go to it.
 /// </remarks>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.CastleSiegePlugIn_Name), Description = nameof(PlugInResources.CastleSiegePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B7F62FA9-59E6-49E9-B499-0358A14957CF")]
-public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, IPlayerStateChangedPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerKillPenaltyExemptionPlugIn, IPlayerTeleportRestrictionPlugIn, IPlayerAttackRestrictionPlugIn
+public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn, IPlayerStateChangedPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerKillPenaltyExemptionPlugIn, IPlayerTeleportRestrictionPlugIn, IPlayerAttackRestrictionPlugIn,
+    ISupportCustomConfiguration<CastleSiegeServerConfiguration>, ISupportDefaultCustomConfiguration
 {
     private static readonly TimeSpan EconomySaveInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan NpcSaveInterval = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ParticipantUpdateInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MiniMapUpdateInterval = TimeSpan.FromSeconds(3);
 
-    private readonly ConditionalWeakTable<IGameContext, CastleSiegeContext> _contexts = new();
+    /// <summary>The time after which a game server which doesn't tick (anymore) loses the siege to another one.</summary>
+    private static readonly TimeSpan MaximumTickGap = TimeSpan.FromMinutes(1);
+
+    /// <summary>The game contexts of all game servers of the season, with the time of their last tick.</summary>
+    private readonly ConditionalWeakTable<IGameContext, StrongBox<DateTime>> _gameContexts = new();
+    private readonly SemaphoreSlim _siegeChangeLock = new(1, 1);
     private readonly TimeProvider _timeProvider;
 
+    /// <summary>The one siege of the season.</summary>
+    private volatile CastleSiegeContext? _siege;
+
+    private DateTime? _firstTickUtc;
     private int _forceRequestVersion;
     private int _forcedState = (int)CastleSiegeState.Start;
+
+    /// <summary>Gets or sets a test override of the "this program is the Arena" check (<c>null</c> = read <see cref="HnmoSeasonInstance.IsArena"/>).</summary>
+    internal static bool? ArenaOverride { get; set; }
+
+    private static bool IsArenaProgram => ArenaOverride ?? HnmoSeasonInstance.IsArena;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CastleSiegePlugIn"/> class.
@@ -56,6 +75,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     }
 
     /// <inheritdoc />
+    public CastleSiegeServerConfiguration? Configuration { get; set; }
+
+    /// <inheritdoc />
+    public object CreateDefaultConfig() => new CastleSiegeServerConfiguration();
+
+    /// <inheritdoc />
     public ValueTask ExecuteTaskAsync(GameContext gameContext) => this.ExecuteTaskAsync((IGameContext)gameContext);
 
     /// <inheritdoc />
@@ -64,8 +89,18 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     /// <inheritdoc />
     public async ValueTask ObjectAddedToMapAsync(GameMap map, ILocateable addedObject)
     {
-        if (addedObject is not Player player || !this._contexts.TryGetValue(player.GameContext, out var context))
+        if (addedObject is not Player player || this._siege is not { } context)
         {
+            return;
+        }
+
+        if (!context.IsRunningOn(player.GameContext))
+        {
+            if (context.IsInitialized)
+            {
+                await SynchronizePlayerOfOtherServerAsync(player, map, context).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -87,7 +122,8 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         }
 
         if (removedObject is not Player player
-            || !this._contexts.TryGetValue(player.GameContext, out var context))
+            || this._siege is not { } context
+            || !context.IsRunningOn(player.GameContext))
         {
             return;
         }
@@ -114,6 +150,16 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         var context = this.GetContext(player.GameContext);
         if (context is null)
         {
+            return;
+        }
+
+        if (!context.IsRunningOn(player.GameContext))
+        {
+            if (currentState == PlayerState.EnteredWorld && player.CurrentMap is { } otherMap)
+            {
+                await SynchronizePlayerOfOtherServerAsync(player, otherMap, context).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -172,6 +218,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     public void CheckTeleport(Player player, Point target, CancelEventArgs eventArgs)
     {
         if (this.GetContext(player.GameContext) is { } context
+            && context.IsRunningOn(player.GameContext)
             && player.CurrentMap?.Definition.Number == context.Configuration.CastleSiegeMapDefinition?.Number
             && context.NpcController.IsLineBlockedByClosedGate(player.Position, target))
         {
@@ -190,13 +237,14 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     }
 
     /// <summary>
-    /// Gets the Castle Siege runtime context for a game context, if it has already been initialized.
+    /// Gets the Castle Siege runtime context of the season, if it has already been initialized.
     /// </summary>
-    /// <param name="gameContext">The game context.</param>
+    /// <param name="gameContext">The game context of any game server of the season. All of them share the same siege;
+    /// <see cref="CastleSiegeContext.IsRunningOn"/> tells whether the battle takes place on it.</param>
     /// <returns>The Castle Siege context, or <see langword="null"/>.</returns>
     public CastleSiegeContext? GetContext(IGameContext gameContext)
     {
-        return this._contexts.TryGetValue(gameContext, out var context) && context.IsInitialized ? context : null;
+        return this._siege is { IsInitialized: true } context ? context : null;
     }
 
     /// <summary>
@@ -221,6 +269,11 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     /// <param name="gameContext">The game context.</param>
     internal async ValueTask ExecuteTaskAsync(IGameContext gameContext)
     {
+        if (IsArenaProgram || ClassicRules.Active)
+        {
+            return;
+        }
+
         var configuration = gameContext.Configuration.CastleSiegeConfiguration;
         if (configuration is not { Enabled: true })
         {
@@ -229,14 +282,23 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
 
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType().Name);
         using var scope = logger.BeginScope(gameContext);
-        CastleSiegeContext context;
+        var tickTime = this._timeProvider.GetUtcNow().UtcDateTime;
+        this._firstTickUtc ??= tickTime;
+        this._gameContexts.GetValue(gameContext, _ => new StrongBox<DateTime>()).Value = tickTime;
+        CastleSiegeContext? context;
         try
         {
-            context = this._contexts.GetValue(gameContext, key => new CastleSiegeContext(key, configuration, this._timeProvider));
+            context = await this.GetOrCreateSiegeAsync(gameContext, configuration, logger).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "The Castle Siege context could not be created.");
+            return;
+        }
+
+        if (context is null)
+        {
+            // Another game server runs the siege.
             return;
         }
 
@@ -325,6 +387,20 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
         await context.SaveFinalGuildListAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Shows the tax rates, which are the same on all game servers, and tells where the battle takes place.
+    /// </summary>
+    private static async ValueTask SynchronizePlayerOfOtherServerAsync(Player player, GameMap map, CastleSiegeContext context)
+    {
+        await CastleSiegeEconomyNotifier.SynchronizePlayerAsync(context, player).ConfigureAwait(false);
+        if (context.CurrentState is CastleSiegeState.Ready or CastleSiegeState.Start
+            && context.Configuration.CastleSiegeMapDefinition?.Number == map.Definition.Number
+            && context.GameContext is IGameServerContext server)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CastleSiegeRunsOnOtherServer), server.Id).ConfigureAwait(false);
+        }
+    }
+
     private static TimeSpan? GetNotificationInterval(CastleSiegeState state)
     {
         return state switch
@@ -334,6 +410,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
             _ => null,
         };
     }
+
+    private static bool IsBattlePhase(CastleSiegeContext context)
+        => context.CurrentState is CastleSiegeState.Ready or CastleSiegeState.Start or CastleSiegeState.End;
+
+    private static bool IsSameGameServer(IGameContext first, IGameContext second)
+        => first is IGameServerContext firstServer && second is IGameServerContext secondServer && firstServer.Id == secondServer.Id;
 
     private static DateTime GetNextInterval(DateTime stateStartUtc, DateTime utcNow, TimeSpan interval)
     {
@@ -377,6 +459,98 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
                 player.Logger.LogError(ex, "The player could not be moved to its Castle Siege side.");
             }
         }
+    }
+
+    /// <summary>
+    /// Gets the siege, if the game context runs it. There is never more than one of them: when another game server is
+    /// chosen, it takes over after the battle, when the previous one saved its state.
+    /// </summary>
+    private async ValueTask<CastleSiegeContext?> GetOrCreateSiegeAsync(IGameContext gameContext, CastleSiegeConfiguration configuration, ILogger logger)
+    {
+        var isChosen = this.IsChosenGameServer(gameContext);
+        if (this._siege is { } running && running.IsRunningOn(gameContext) && (isChosen || IsBattlePhase(running)))
+        {
+            return running;
+        }
+
+        if (!isChosen && this._siege?.IsRunningOn(gameContext) is not true)
+        {
+            return null;
+        }
+
+        await this._siegeChangeLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (this._siege is { } previous)
+            {
+                if (isChosen && previous.IsRunningOn(gameContext))
+                {
+                    return previous;
+                }
+
+                var isGone = IsSameGameServer(previous.GameContext, gameContext)
+                             || !this.IsTicking(previous.GameContext);
+                if (!previous.IsRunningOn(gameContext) && !isGone)
+                {
+                    return null;
+                }
+
+                await previous.RetireAsync().ConfigureAwait(false);
+                this._siege = null;
+            }
+
+            if (!isChosen)
+            {
+                return null;
+            }
+
+            this._siege = new CastleSiegeContext(gameContext, configuration, this._timeProvider)
+            {
+                AllGameContexts = () => this._gameContexts.Select(entry => entry.Key).ToList(),
+            };
+            logger.LogInformation("This game server runs the Castle Siege.");
+            return this._siege;
+        }
+        finally
+        {
+            this._siegeChangeLock.Release();
+        }
+    }
+
+    private bool IsTicking(IGameContext gameContext)
+        => this._gameContexts.TryGetValue(gameContext, out var lastTick)
+           && lastTick.Value + MaximumTickGap >= this._timeProvider.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// Determines whether the siege belongs to the game server: it's the configured one or, when that one isn't there,
+    /// the running one with the lowest id.
+    /// </summary>
+    private bool IsChosenGameServer(IGameContext gameContext)
+    {
+        if (gameContext is not IGameServerContext server)
+        {
+            return true;
+        }
+
+        var configuredId = this.Configuration?.GameServerId ?? 0;
+        if (server.Id == configuredId)
+        {
+            return true;
+        }
+
+        if (this._firstTickUtc + MaximumTickGap >= this._timeProvider.GetUtcNow().UtcDateTime)
+        {
+            // The configured game server may still be starting.
+            return false;
+        }
+
+        var runningIds = this._gameContexts
+            .Select(entry => entry.Key)
+            .Where(this.IsTicking)
+            .OfType<IGameServerContext>()
+            .Select(running => running.Id)
+            .ToList();
+        return !runningIds.Contains(configuredId) && server.Id == runningIds.Min();
     }
 
     private async ValueTask SynchronizePlayerAsync(
@@ -646,7 +820,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
 
         if (context.SentReadyCountdownMinutes.Add(remainingMinutes))
         {
-            await context.GameContext.SendGlobalNotificationAsync($"Castle Siege starts in {remainingMinutes} minute(s).").ConfigureAwait(false);
+            await context.SendNotificationToAllServersAsync(nameof(PlayerMessage.CastleSiegeStartsInMinutes), remainingMinutes).ConfigureAwait(false);
         }
     }
 
@@ -654,15 +828,15 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     {
         var message = context.CurrentState switch
         {
-            CastleSiegeState.RegisterGuild => "Castle Siege guild registration is open.",
-            CastleSiegeState.RegisterMark => "Castle Siege mark registration is open.",
-            CastleSiegeState.Idle3 or CastleSiegeState.Notify => "Castle Siege preparations are in progress.",
-            CastleSiegeState.Start => "Castle Siege is in progress.",
+            CastleSiegeState.RegisterGuild => nameof(PlayerMessage.CastleSiegeGuildRegistrationOpen),
+            CastleSiegeState.RegisterMark => nameof(PlayerMessage.CastleSiegeMarkRegistrationOpen),
+            CastleSiegeState.Idle3 or CastleSiegeState.Notify => nameof(PlayerMessage.CastleSiegePreparations),
+            CastleSiegeState.Start => nameof(PlayerMessage.CastleSiegeInProgress),
             _ => string.Empty,
         };
 
         return string.IsNullOrEmpty(message)
             ? ValueTask.CompletedTask
-            : context.GameContext.SendGlobalNotificationAsync(message);
+            : context.SendNotificationToAllServersAsync(message);
     }
 }

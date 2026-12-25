@@ -97,8 +97,9 @@ public class BotFairnessAndAntiLeakWebTests
             Accounts = [new BankTopUpAccount { Bin = "970415", Number = "123456" }],
         };
 
-        var (pendingResult, _) = await bankService.CreatePendingAsync("bot_100", 50_000, "970415", "123456", bankCfg, "ticket1").ConfigureAwait(false);
-        Assert.That(pendingResult, Is.EqualTo(BankTopUpCreateResult.AccountNotFound));
+        var (pendingResult, botPending) = await bankService.CreatePendingAsync("bot_100", 50_000, "970415", "123456", bankCfg, "0123456789abcdef0123456789abcdef").ConfigureAwait(false);
+        Assert.That(pendingResult, Is.EqualTo(BankTopUpCreateResult.Created), "Public pending creation must remain non-enumerating.");
+        Assert.That(await bankService.ConfirmPendingAsync(botPending!.Id, bankCfg, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AccountNotFound));
 
         var topUpResult = await bankService.CreditAsync(
             new BankTransfer("casso", "t1", "ft-bot-1", 50_000, "HNMO bot_100"),
@@ -222,7 +223,7 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(list, Is.EqualTo(new[] { "RealPlayer" }));
         }
 
-        var webRes1 = (OkObjectResult)websiteController.Get();
+        var webRes1 = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
         using (var webDoc1 = JsonDocument.Parse(JsonSerializer.Serialize(webRes1.Value!)))
         {
             Assert.That(webDoc1.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
@@ -237,7 +238,7 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(list, Is.EquivalentTo(new[] { "RealPlayer", "BotPlayer" }));
         }
 
-        var webRes2 = (OkObjectResult)websiteController.Get();
+        var webRes2 = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
         using (var webDoc2 = JsonDocument.Parse(JsonSerializer.Serialize(webRes2.Value!)))
         {
             // Owner invariant: Website NEVER counts bots regardless of IncludeBotsInLoadIndicators.
@@ -408,8 +409,9 @@ public class BotFairnessAndAntiLeakWebTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(adminRows.Count(r => r.Kind == ActivityKind.Loot), Is.GreaterThanOrEqualTo(2));
-                Assert.That(adminRows.Any(r => r.Kind == ActivityKind.PvpKill), Is.True);
+                // Gameplay bot entries (RecordLoot / RecordPvpKill) are no longer persisted; only the manually seeded legacy row remains.
+                Assert.That(adminRows.Count(r => r.Kind == ActivityKind.Loot), Is.EqualTo(1));
+                Assert.That(adminRows.Any(r => r.Kind == ActivityKind.PvpKill), Is.False);
 
                 using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(trackerRes.Value!)))
                 {
@@ -568,14 +570,14 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(statusDoc.RootElement.GetProperty("players").GetInt32(), Is.EqualTo(playersList.Length));
         }
 
-        var webRes = (OkObjectResult)websiteController.Get();
+        var webRes = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
         using (var webDoc = JsonDocument.Parse(JsonSerializer.Serialize(webRes.Value!, JsonSerializerOptions.Web)))
         {
             Assert.That(webDoc.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
             Assert.That(webDoc.RootElement.GetProperty("worlds")[0].GetProperty("totalPlayers").GetInt32(), Is.EqualTo(1));
         }
 
-        var worldsRes = (OkObjectResult)websiteController.GetWorlds();
+        var worldsRes = (OkObjectResult)await websiteController.GetWorldsAsync().ConfigureAwait(false);
         using (var worldsDoc = JsonDocument.Parse(JsonSerializer.Serialize(worldsRes.Value!, JsonSerializerOptions.Web)))
         {
             Assert.That(worldsDoc.RootElement.GetProperty("worlds")[0].GetProperty("totalPlayers").GetInt32(), Is.EqualTo(1));
@@ -1395,7 +1397,7 @@ public class BotFairnessAndAntiLeakWebTests
                     Assert.That(DeveloperHub.TakePeak(0), Is.EqualTo(1));
                 });
 
-                foreach (var res in new[] { websiteController.Get(), websiteController.GetWorlds(), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
+                foreach (var res in new[] { await websiteController.GetAsync().ConfigureAwait(false), await websiteController.GetWorldsAsync().ConfigureAwait(false), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
                 {
                     var ok = (OkObjectResult)res;
                     using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
@@ -1454,7 +1456,7 @@ public class BotFairnessAndAntiLeakWebTests
                     Assert.That(DeveloperHub.TakePeak(LicensedPlayerLimit.TotalCount), Is.EqualTo(1));
                 });
 
-                foreach (var res in new[] { websiteController.Get(), websiteController.GetWorlds(), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
+                foreach (var res in new[] { await websiteController.GetAsync().ConfigureAwait(false), await websiteController.GetWorldsAsync().ConfigureAwait(false), await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) })
                 {
                     var ok = (OkObjectResult)res;
                     using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
@@ -1605,7 +1607,7 @@ public class BotFairnessAndAntiLeakWebTests
             Assert.That(listOn, Is.EquivalentTo(new[] { "StatusHero", "StatusBot" }));
         }
 
-        var webOn = (OkObjectResult)websiteController.Get();
+        var webOn = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
         using (var webDocOn = JsonDocument.Parse(JsonSerializer.Serialize(webOn.Value!)))
         {
             Assert.That(webDocOn.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
@@ -1748,7 +1750,7 @@ public class BotFairnessAndAntiLeakWebTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        foreach (var result in new[] { website.Get(), website.GetWorlds() })
+        foreach (var result in new[] { await website.GetAsync().ConfigureAwait(false), await website.GetWorldsAsync().ConfigureAwait(false) })
         {
             var ok = (OkObjectResult)result;
             using var doc = JsonDocument.Parse(JsonSerializer.Serialize(ok.Value!, JsonSerializerOptions.Web));
@@ -1778,7 +1780,7 @@ public class BotFairnessAndAntiLeakWebTests
 
         // Stopping the main realm via SetWorldRunningAsync must also drop Website totalPlayers to 0 even if gameServer remains registered.
         await registry.SetWorldRunningAsync("main", start: false).ConfigureAwait(false);
-        var afterStop = (OkObjectResult)website.GetWorlds();
+        var afterStop = (OkObjectResult)await website.GetWorldsAsync().ConfigureAwait(false);
         using var stopDoc = JsonDocument.Parse(JsonSerializer.Serialize(afterStop.Value!, JsonSerializerOptions.Web));
         var mainAfterStop = stopDoc.RootElement.GetProperty("worlds").EnumerateArray()
             .Single(w => w.GetProperty("worldId").GetString() == "main");

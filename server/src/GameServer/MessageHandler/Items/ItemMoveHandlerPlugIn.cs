@@ -24,7 +24,7 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
     private readonly MoveItemAction _moveAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => ItemMoveRequest.Code;
@@ -32,8 +32,6 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        ItemMoveRequest message = packet;
-
         // to make it compatible with multiple versions, we just handle the data which is coming after that manually
         var itemSize = 12;
         if (player is RemotePlayer remotePlayer)
@@ -41,7 +39,19 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
             itemSize = remotePlayer.ItemSerializer.NeededSpace;
         }
 
+        if (packet.Length < 7 + itemSize)
+        {
+            return;
+        }
+
+        ItemMoveRequest message = packet;
+
         var toStorage = (ItemStorageKind)packet.Span[5 + itemSize];
+        if (!System.Enum.IsDefined(message.FromStorage) || !System.Enum.IsDefined(toStorage))
+        {
+            return;
+        }
+
         byte toSlot = packet.Span[6 + itemSize];
 
         await this._moveAction.MoveItemAsync(player, message.FromSlot, message.FromStorage.Convert(), toSlot, toStorage.Convert()).ConfigureAwait(false);

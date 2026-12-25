@@ -24,7 +24,7 @@
 
 		<div class="counter-scaled" id="head"
 		     data-style-font-size="text_px + 'px'">
-			<span class="col col-strife">{{head_strife}}</span>
+			<span class="col col-strife"><span class="text-fit fit-line">{{head_strife}}</span></span>
 			<span class="col col-map">{{head_map}}</span>
 			<span class="col col-level">{{head_level}}</span>
 			<span class="col col-zen">{{head_zen}}</span>

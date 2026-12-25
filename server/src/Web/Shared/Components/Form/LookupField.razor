@@ -20,18 +20,27 @@
             {
                 @string.Empty;
             }
-            else if (typeof(TObject).IsConfigurationType() && item is IIdentifiable identifiable)
+            else if (this.ShowRawEditorLinks && typeof(TObject).IsConfigurationType() && item is IIdentifiable identifiable)
             {
+                @this.Picture(item, 28)
                 <NavLink href="@("edit-config/" + typeof(TObject).FullName + "/" + identifiable.Id)">@CaptionFactory(item)</NavLink>
             }
             else
             {
+                @this.Picture(item, 28)
                 @CaptionFactory(item)
             }
         </SelectedTemplate>
         <ResultTemplate Context="item">
+            @this.Picture(item, 44)
             @CaptionFactory(item)
         </ResultTemplate>
     </Typeahead>
     <ValidationMessage For=@this.ValueExpression />
 </div>
+
+@code {
+    // The game's own picture next to the name, for everything which has one.
+    private RenderFragment Picture(TObject item, int size) =>
+        @<text>@if (GamePicture.HasPictures(typeof(TObject))) { <span class="me-2"><GamePicture Object="item" Size="size" /></span> }</text>;
+}

@@ -1,7 +1,9 @@
+import { coinName } from './coinNames.js';
 import { parseServerGuide, type ServerGuideFacts, type ServerGuideView, type GuideRealmRules, type GuideVip, type ServerGuideExtras } from './websiteServerGuideModels.js';
 import { serverGuideCopy, type ServerGuideText } from './websiteServerGuideCopy.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import type { GuideCraft, GuideLoot } from './websiteServerGuideModels.js';
+import { appendRequestedSeason, appendSeasonToUrl, parseLaunchSeason } from './launchSeason.js';
 
 const root = document.getElementById('server-guide');
 const selector = document.getElementById('server');
@@ -10,6 +12,12 @@ const REFRESH_INTERVAL_MS = 30_000;
 const SECONDS_PER_MINUTE = 60;
 let snapshot: ServerGuideView | null = null;
 let pending = false;
+let loadedFrom = '';
+/** The chosen server's address for its rules: a season with its own program has its own rules (data-program, website.ts). */
+function guideUrl(): string {
+  const chosen = selector instanceof HTMLSelectElement ? selector.selectedOptions[0] : undefined;
+  return chosen ? appendSeasonToUrl('/website/server-guide', parseLaunchSeason(chosen.dataset.program)) : appendRequestedSeason('/website/server-guide');
+}
 function vi(): boolean { return document.documentElement.lang === 'vi'; }
 function t(key: ServerGuideText, ...values: (string | number)[]): string {
   return values.reduce<string>((copy, value, index) => copy.replaceAll(`{${index}}`, String(value)), serverGuideCopy[key][vi() ? 1 : 0]);
@@ -84,7 +92,7 @@ function catalog(facts: ServerGuideFacts): HTMLElement {
   const result = card('catalog');
   const products = facts.catalog.products;
   if (!products?.length) { line(result, 'catalogOff'); return result; }
-  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${item.coinType}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
+  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${coinName(item.coinType)}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
   line(result, 'bundleNote'); if (facts.catalog.truncated) line(result, 'catalogBound'); return result;
 }
 function catalogDuration(seconds: number): string {
@@ -273,7 +281,7 @@ function render(): void {
   const heading = node('div'); heading.className = 'section-head'; const title = node('div'); title.append(node('h2', t('title')), node('p', t('source')));
   const refresh = node('button', t('refresh')); refresh.type = 'button'; refresh.disabled = pending; refresh.title = t('refreshHint'); refresh.onclick = () => { void update(); };
   heading.append(title, refresh); root.replaceChildren(heading);
-  const id = selector instanceof HTMLSelectElement ? selector.value : '';
+  const id = selector instanceof HTMLSelectElement ? selector.value.split(':').pop() ?? '' : ''; // "season:id"
   const server = id ? snapshot?.servers.find(item => String(item.id) === id) : snapshot?.servers[0];
   renderRealmRules(id ? server?.realmRules : undefined);
   if (!server || !snapshot) { const error = node('p', t('unavailable')); error.setAttribute('role', 'status'); root.append(error); return; }
@@ -288,17 +296,24 @@ function render(): void {
 }
 async function update(): Promise<void> {
   if (pending || !root) return;
-  pending = true; render();
+  const url = guideUrl();
+  if (url !== loadedFrom) snapshot = null; // another season's rules are never shown for this one
+  loadedFrom = url; pending = true; render();
   try {
-    const response = await fetch('/website/server-guide', { signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error('server-guide-unavailable');
     const data: unknown = await response.json(); snapshot = parseServerGuide(data);
   } catch { snapshot = null; }
-  finally { pending = false; render(); }
+  finally { pending = false; followChoice(); }
+}
+function followChoice(): void {
+  if (guideUrl() === loadedFrom) { render(); return; }
+  snapshot = null;
+  if (pending) render(); else void update(); // the running request calls this again when it ends
 }
 if (root) {
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  if (selector) { selector.addEventListener('change', render); new MutationObserver(render).observe(selector, { childList: true }); }
+  if (selector) { selector.addEventListener('change', followChoice); new MutationObserver(followChoice).observe(selector, { childList: true }); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void update(); });
   setInterval(() => { if (!document.hidden) void update(); }, REFRESH_INTERVAL_MS);
   void update();

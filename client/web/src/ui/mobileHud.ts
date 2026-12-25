@@ -12,7 +12,7 @@ import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked 
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
 import { drawItem } from './itemIcons.js';
-import { decoratorBackground, syncOpenPanelState } from './rml.js';
+import { applyDecorator, syncOpenPanelState } from './rml.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -375,6 +375,21 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
   ] },
 ];
+const CLASSIC_EXCLUDED_MENU_EVENTS = new Set([
+  'hnmo-jewel-bank-open',
+  'hnmo-market-open',
+  'hnmo-escrow-open',
+  'hnmo-marriage-open',
+  'hnmo-season-plan-open',
+  'hnmo-leftovers-open',
+  'hnmo-mount-chain-open',
+]);
+
+/** Whether a mobile HUD menu event is disabled in Classic 0.97d mode (matches touchControls.ts). */
+export function isClassicExcludedMenuEvent(eventName: string | undefined): boolean {
+  return !!eventName && CLASSIC_EXCLUDED_MENU_EVENTS.has(eventName);
+}
+
 const MENU_GROUP_KEY = 'hnmo.mobileMenuGroup';
 function localStorageGroup(): keyof Labels['groups'] {
   try { return (localStorage.getItem(MENU_GROUP_KEY) ?? 'character') as keyof Labels['groups']; } catch { return 'character'; }
@@ -773,6 +788,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 156px));
   width: min(210px, 28vw);
   min-width: 170px;
+  max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   background: rgba(9, 12, 20, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -780,6 +796,13 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   padding: 4px 16px 4px 6px;
   display: grid;
   gap: 3px;
+}
+/* On landscape mobile / short viewports, dock the open chat panel beside the joystick and above the ticker so it stays clear of the top-left hero card (HP/MP bars & Safe Zone badge). */
+@media (min-width: 520px) and (max-height: 520px) {
+  .mh-chat {
+    left: max(116px, calc(env(safe-area-inset-left, 0px) + 114px));
+    bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+  }
 }
 .mh-chat-resize {
   position: absolute;
@@ -916,6 +939,8 @@ body.hnmo-modern-hud #touchFight button.fight {
 body.hnmo-modern-hud #touchFight button.fight .mh-sword-icon { width: 32px; height: 32px; pointer-events: none; }
 body.hnmo-modern-hud #touchFight button.fight .tc-fight-label { position: absolute; bottom: 5px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.4px; color: #fde68a; pointer-events: none; }
 
+body.hnmo-no-mu-helper #mobileAutoToggle { display: none !important; }
+body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 /* The menu sheet (QoL row, grouped menu, the key list) and the macro / player sheets */
 #mobileHudSheet {
   position: fixed;
@@ -1040,6 +1065,15 @@ export function loadAutoLootFilter(): LootFilterMode {
 
 function saveAutoLootFilter(mode: LootFilterMode): void {
   try { localStorage.setItem(LOOT_FILTER_KEY, mode); } catch { /* ignore */ }
+}
+
+/** Draws a touch button's skill icon; runs on every update. One that failed is asked for again after a growing wait. */
+export function syncTouchSkillIcon(button: HTMLElement, icon: HTMLElement, skillId: number | null | undefined, usable: boolean): void {
+  const sprite = skillId ? skillIconSprite(skillId, usable) : '';
+  button.classList.toggle('has-sprite', Boolean(sprite));
+  if (sprite) { applyDecorator(icon, `image(${sprite})`); return; }
+  delete icon.dataset.decorator;
+  icon.style.background = '';
 }
 
 export class MobileHud {
@@ -2068,16 +2102,20 @@ export class MobileHud {
       return b;
     };
 
-    addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
+    if (!document.body.classList.contains('hnmo-no-mu-helper')) {
+      addAction(l.autoPlay, () => { this.closeSheet(); this.actions.openAutoSettings(); }, 'mobileQolAuto');
+    }
     addAction(l.repairAll, () => { this.actions.repairAll(); this.closeSheet(); }, 'mobileQolRepairAll');
     addAction(l.sellJunk, () => { this.actions.sellJunk(); this.closeSheet(); }, 'mobileQolSellJunk');
-    const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
-      const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
-      this.lootFilter = next;
-      saveAutoLootFilter(next);
-      this.actions.setLootFilter?.(next);
-      lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
-    }, 'mobileQolLootFilter');
+    if (!document.body.classList.contains('hnmo-no-mu-helper')) {
+      const lootBtn = addAction(`${l.lootFilter}: ${l.lootNames[this.lootFilter]}`, () => {
+        const next = LOOT_FILTERS[(LOOT_FILTERS.indexOf(this.lootFilter) + 1) % LOOT_FILTERS.length];
+        this.lootFilter = next;
+        saveAutoLootFilter(next);
+        this.actions.setLootFilter?.(next);
+        lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
+      }, 'mobileQolLootFilter');
+    }
     addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
 
     this.sheet.append(head, grid, this.buildGroupedMenu());
@@ -2103,14 +2141,19 @@ export class MobileHud {
       const cls = document.body.classList;
       for (const entry of group.entries) {
         if (entry.key === 'x' && cls.contains('hnmo-no-cash-shop')) continue;
+        if (entry.key === 'b' && cls.contains('hnmo-no-gens')) continue;
+        if (entry.key === 'z' && cls.contains('hnmo-no-mu-helper')) continue;
+        if (entry.en === 'Auto buff' && cls.contains('hnmo-no-mu-helper')) continue;
         if (entry.event === 'hnmo-vip-open' && cls.contains('hnmo-no-vip')) continue;
         if (entry.event === 'hnmo-arena-open' && cls.contains('hnmo-no-arena')) continue;
         if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
         if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
+        if (cls.contains('hnmo-classic-realm') && isClassicExcludedMenuEvent(entry.event)) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';
         if (entry.key) b.dataset.key = entry.key;
+        if (entry.event) b.dataset.menuEvent = entry.event;
         const icon = document.createElement('span');
         icon.className = 'mh-menu-icon';
         if (entry.svg) icon.innerHTML = entry.svg;
@@ -2241,19 +2284,7 @@ export class MobileHud {
         b.classList.toggle('hnmo-skill-selected', info.selected);
         b.classList.toggle('on-cd', info.cooldown > 0);
         const ico = b.querySelector<HTMLSpanElement>('.mh-skill-icon');
-        const sig = `${info.skillId ?? 0}:${info.usable ? 1 : 0}`;
-        if (ico && b.dataset.mhSkillSig !== sig) {
-          b.dataset.mhSkillSig = sig;
-          const sprite = info.skillId ? skillIconSprite(info.skillId, info.usable) : '';
-          b.classList.toggle('has-sprite', Boolean(sprite));
-          if (sprite) {
-            void decoratorBackground(`image(${sprite})`).then((css) => {
-              if (b.dataset.mhSkillSig === sig) ico.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-            }).catch(() => undefined);
-          } else {
-            ico.style.background = '';
-          }
-        }
+        if (ico) syncTouchSkillIcon(b, ico, info.skillId, info.usable);
         const circle = b.querySelector<SVGCircleElement>('.mh-cd-ring circle');
         if (circle) {
           circle.style.strokeDashoffset = (106.81 * (1 - Math.max(0, Math.min(1, info.cooldown)))).toFixed(1);

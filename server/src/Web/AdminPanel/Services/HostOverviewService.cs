@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>The addresses the Host page shows.</summary>
 /// <param name="PlayUrl">Where players open the game.</param>
-/// <param name="ControlUrl">The control page (this computer only).</param>
+/// <param name="ControlUrl">The admin panel's Server control page (this computer only).</param>
 /// <param name="AdminUrl">The admin panel on this computer.</param>
 /// <param name="PublicAddress">The address players use to reach this computer.</param>
 /// <param name="AdminPathUrl">The admin panel behind the web port (the Website plug-in's admin path), or <c>null</c> when it is off.</param>
@@ -53,7 +53,7 @@ public sealed record HostAddresses(
         var path = adminPath?.Trim().Trim('/') ?? string.Empty;
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
-            $"http://localhost:{settings.WebPort}/control",
+            $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/server-control",
             $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",
@@ -94,10 +94,14 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
-/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without any other season (Season 6.3, Season 9, or Classic).</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
+/// <param name="DatabaseCrashRecoveries">Optional startup crash recoveries from interrupted snapshot swaps.</param>
+/// <param name="PendingDatabaseCleanups">Optional leftover <c>_old_</c> database copies pending cleanup after restore.</param>
+/// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
+/// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -113,7 +117,11 @@ public sealed record HostOverview(
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
     LoginCaseConflictReport? AccountLoginCaseConflicts = null,
-    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
+    IReadOnlyList<DatabaseCrashRecoveryNotice>? DatabaseCrashRecoveries = null,
+    IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null,
+    IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null,
+    bool DeveloperMachineExempt = false);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -134,6 +142,7 @@ public sealed class HostOverviewService
     private readonly ILogger<HostOverviewService>? _logger;
     private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
     private readonly Func<string, int, CancellationToken, Task<(bool Running, string? AdvertisedIp)>>? _inspectRemoteRealm;
+    private readonly Func<IReadOnlyList<StorageOverflowNotice>> _readStorageOverflows;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -148,13 +157,15 @@ public sealed class HostOverviewService
     /// <param name="logger">The optional logger.</param>
     /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
     /// <param name="inspectRemoteRealm">Optional seam inspecting sibling realm health and advertised IP.</param>
+    /// <param name="readStorageOverflows">Optional seam returning storage overflow notices.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
         ILogger<HostOverviewService>? logger = null,
         Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null,
-        Func<string, int, CancellationToken, Task<(bool Running, string? AdvertisedIp)>>? inspectRemoteRealm = null)
+        Func<string, int, CancellationToken, Task<(bool Running, string? AdvertisedIp)>>? inspectRemoteRealm = null,
+        Func<IReadOnlyList<StorageOverflowNotice>>? readStorageOverflows = null)
     {
         this._settings = settings;
         this._http = http;
@@ -162,6 +173,7 @@ public sealed class HostOverviewService
         this._logger = logger;
         this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
         this._inspectRemoteRealm = inspectRemoteRealm;
+        this._readStorageOverflows = readStorageOverflows ?? StorageOverflowNoticeStore.GetCurrentNotices;
     }
 
     /// <summary>
@@ -170,8 +182,9 @@ public sealed class HostOverviewService
     /// <param name="servers">The game servers of this season program.</param>
     /// <param name="adminPath">The Website plug-in's admin path (empty: off).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="isHostComputer">When <see langword="false"/> (the default), strips parent directory segments from <see cref="FolderSeatStatus.OtherHolders"/>.</param>
     /// <returns>The overview.</returns>
-    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default)
+    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default, bool isHostComputer = false)
     {
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
@@ -180,7 +193,7 @@ public sealed class HostOverviewService
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var localAdvertisedIp = SelectAdvertisedHost(
-            HNMO.Network.EndpointRegistry.Snapshot().Select(e => (e.Role, e.AdvertisedHost)));
+            HNMO.Network.EndpointRegistry.Snapshot().Select(e => ((string?)e.Role, e.AdvertisedHost)));
         Task<(bool Running, string? AdvertisedIp)> InspectAsync(string realm, int adminPort, bool enabled, bool runningLocally)
         {
             if (current == realm)
@@ -201,25 +214,34 @@ public sealed class HostOverviewService
                 : this.InspectRemoteRealmAsync(adminPort, cancellationToken);
         }
 
-        var sixTask = InspectAsync(HnmoSeasonInstance.SeasonSix, settings.AdminPort, settings.SeasonSixEnabled, localRunning);
-        var nineTask = InspectAsync(HnmoSeasonInstance.SeasonNine, settings.AdminPort + 1, settings.SeasonNineEnabled, localRunning);
-        var arenaTask = InspectAsync(HnmoSeasonInstance.Arena, settings.AdminPort + 2, settings.ArenaEnabled, localRunning);
-        var classicTask = InspectAsync(HnmoSeasonInstance.Classic, settings.AdminPort + 3, settings.ClassicEnabled, localRunning);
-        var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var seasonTasks = new List<(HnmoSeasonInstance.SeasonDescriptor Descriptor, bool Enabled, Task<(bool Running, string? AdvertisedIp)> Probe)>(HnmoSeasonInstance.AllSeasons.Count);
+        foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
+        {
+            var isCurrent = current == descriptor.Key;
+            var isSeasonSix = descriptor.Key == HnmoSeasonInstance.SeasonSix;
+            var enabled = isSeasonSix
+                ? settings.SeasonSixEnabled
+                : HnmoSeasonInstance.IsEnabled(settings, descriptor.Key) || isCurrent;
+            var probe = InspectAsync(descriptor.Key, settings.AdminPort + descriptor.AdminPortOffset, enabled, localRunning);
+            seasonTasks.Add((descriptor, enabled, probe));
+        }
+
+        var seasons = new List<HostSeasonState>(seasonTasks.Count);
+        foreach (var (descriptor, enabled, probe) in seasonTasks)
+        {
+            var (running, realmIp) = await probe.ConfigureAwait(false);
+            seasons.Add(new HostSeasonState(descriptor.Key, enabled, running, realmIp));
+        }
+        var rawLicence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var licence = isHostComputer || string.IsNullOrEmpty(rawLicence.ResolvedPath)
+            ? rawLicence
+            : rawLicence with { ResolvedPath = FolderSeatStatus.DisplayNameOf(rawLicence.ResolvedPath) };
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
-        var seat = FolderSeat.Status;
-        var (sixRunning, sixIp) = await sixTask.ConfigureAwait(false);
-        var (nineRunning, nineIp) = await nineTask.ConfigureAwait(false);
-        var (arenaRunning, arenaIp) = await arenaTask.ConfigureAwait(false);
-        var (classicRunning, classicIp) = await classicTask.ConfigureAwait(false);
-        HostSeasonState[] seasons =
-        [
-            new(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled, sixRunning, sixIp),
-            new(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, nineRunning, nineIp),
-            new(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, arenaRunning, arenaIp),
-            new(HnmoSeasonInstance.Classic, settings.ClassicEnabled || current == HnmoSeasonInstance.Classic, classicRunning, classicIp),
-        ];
+        var rawSeat = FolderSeat.Status;
+        var seat = isHostComputer || rawSeat.OtherHolders.Count == 0
+            ? rawSeat
+            : rawSeat with { OtherHolders = rawSeat.OtherHolders.Select(FolderSeatStatus.DisplayNameOf).ToList() };
         var advertisedIp = localAdvertisedIp
             ?? seasons.Where(s => s.Enabled && s.Running)
                 .Select(s => s.AdvertisedIp)
@@ -242,7 +264,11 @@ public sealed class HostOverviewService
             arenaNotice,
             sharedOutage,
             caseConflicts,
-            this._readNameDuplicates());
+            this._readNameDuplicates(),
+            DatabaseRecoveryHealth.CurrentCrashRecoveries,
+            DatabaseRecoveryHealth.CurrentPendingCleanups,
+            this._readStorageOverflows(),
+            DeveloperHub.IsDeveloperMachineExempt(this._clock()));
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -260,6 +286,13 @@ public sealed class HostOverviewService
         if (!overview.DatabaseUp)
         {
             problems.Add(new HostProblem("The database doesn't answer.", "Cơ sở dữ liệu không trả lời.", "server-logs?tab=files"));
+        }
+        else if (overview.SharedAccountOutage is not null)
+        {
+            problems.Add(new HostProblem(
+                "The shared account database is unreachable; secondary-realm logins are paused until it recovers.",
+                "Không thể kết nối cơ sở dữ liệu tài khoản dùng chung; đăng nhập ở các realm phụ tạm thời bị khóa cho đến khi khôi phục.",
+                "server-logs?tab=files"));
         }
 
         if (!overview.ConnectServerUp)
@@ -284,10 +317,23 @@ public sealed class HostOverviewService
 
         if (string.Equals(DeveloperHub.Integrity, "modified", StringComparison.OrdinalIgnoreCase))
         {
-            problems.Add(new HostProblem(
-                "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
-                "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
-                ServerPlanText.Route));
+            if (DeveloperHub.CreditTamperDetected)
+            {
+                var detail = string.IsNullOrWhiteSpace(DeveloperHub.CreditTamperFiles)
+                    ? string.Empty
+                    : $" ({DeveloperHub.CreditTamperFiles})";
+                problems.Add(new HostProblem(
+                    $"Required developer-credit or fixed theme files were modified while running{detail}. Clean state save has been scheduled and the next startup will be refused.",
+                    $"Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy{detail}. Đã lên lịch lưu trạng thái an toàn và lần khởi động tiếp theo sẽ bị từ chối.",
+                    ServerPlanText.Route));
+            }
+            else
+            {
+                problems.Add(new HostProblem(
+                    "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
+                    "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
+                    ServerPlanText.Route));
+            }
         }
 
         if (overview.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } conflicts)
@@ -319,6 +365,41 @@ public sealed class HostOverviewService
                 $"Case-insensitive duplicate names block unique index creation ({summary}). Resolve duplicates and restart.",
                 $"Tên trùng lặp không phân biệt hoa thường đang chặn tạo chỉ mục duy nhất ({summary}). Hãy xử lý bản ghi trùng và khởi động lại.",
                 "#host-name-duplicates"));
+        }
+
+        if (overview.DatabaseCrashRecoveries is { Count: > 0 } crashRecoveries)
+        {
+            foreach (var recovery in crashRecoveries)
+            {
+                problems.Add(new HostProblem(
+                    $"Recovered database '{recovery.TargetDatabase}' from backup copy '{recovery.RecoveredFromDatabase}' after an interrupted snapshot restore; original data was preserved.",
+                    $"Đã khôi phục cơ sở dữ liệu '{recovery.TargetDatabase}' từ bản sao '{recovery.RecoveredFromDatabase}' sau khi quá trình khôi phục snapshot bị gián đoạn; dữ liệu gốc đã được giữ nguyên.",
+                    "setup"));
+            }
+        }
+
+        if (overview.PendingDatabaseCleanups is { Count: > 0 } pendingCleanups)
+        {
+            foreach (var cleanup in pendingCleanups)
+            {
+                problems.Add(new HostProblem(
+                    $"Snapshot restore for '{cleanup.TargetDatabase}' succeeded, but dropping old database copy '{cleanup.BackupDatabase}' failed ({cleanup.Reason}) and will be retried on startup or next cleanup.",
+                    $"Khôi phục snapshot cho '{cleanup.TargetDatabase}' đã thành công, nhưng việc xóa bản sao cũ '{cleanup.BackupDatabase}' thất bại ({cleanup.Reason}) và sẽ được thử lại khi khởi động hoặc dọn dẹp lần sau.",
+                    "setup"));
+            }
+        }
+
+        if (overview.StorageOverflows is { Count: > 0 } storageOverflows)
+        {
+            var targets = string.Join(", ", storageOverflows
+                .Select(n => string.IsNullOrWhiteSpace(n.CharacterName) ? n.AccountLogin : $"{n.AccountLogin}/{n.CharacterName}")
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.Ordinal)
+                .Take(3));
+            problems.Add(new HostProblem(
+                $"{storageOverflows.Count} storage overflow notice(s) moved items safely ({targets}). Review details below.",
+                $"{storageOverflows.Count} cảnh báo tràn kho đồ đã chuyển vật phẩm an toàn ({targets}). Xem chi tiết bên dưới.",
+                "#host-storage-overflows"));
         }
 
         return problems;
@@ -363,13 +444,7 @@ public sealed class HostOverviewService
         }
     }
 
-    internal static string SeasonName(string season) => season switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        HnmoSeasonInstance.Classic => "Classic 0.97d",
-        _ => "Season 6.3",
-    };
+    internal static string SeasonName(string season) => HnmoSeasonInstance.Describe(season).DisplayName;
 
     // A pressed "check now" asks again, but never more than once a minute.
     private bool IsFresh(DateTime now, bool forceRefresh)
@@ -478,7 +553,7 @@ public sealed class HostOverviewService
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(1.5));
             await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
-            return true;
+            return !HNMO.Network.SelfConnection.Reset(client.Client);
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or IOException or NotSupportedException)
         {

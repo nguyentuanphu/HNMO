@@ -9,23 +9,22 @@
 <h1>@Resources.Plugins</h1>
 <PageHelp Text="@HelpResources.PageHelpTextPlugins" />
 
-<div class="alert @(this._featurePolicy.HubGlobalDisable.Count > 0 ? "alert-danger" : (this._featurePolicy.EnforceFeatureGates ? "alert-warning" : "alert-info")) d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="plugins-feature-gate-banner" role="status">
-    <span>
-        @if (this._featurePolicy.HubGlobalDisable.Count > 0)
+@if (this._featurePolicy.HasHubDisabledFeatures || this._featurePolicy.HasHostPausedFeatures)
+{
+    <div class="alert alert-warning py-2 mb-3" id="plugins-feature-gate-banner" role="status">
+        @if (this._featurePolicy.HasHubDisabledFeatures)
         {
-            @L($"Hub kill-switch active (globalDisable): {string.Join(", ", this._featurePolicy.HubGlobalDisable)}. Host-paused keys: {this._featurePolicy.HostPausedFeatures.Count}.", $"Ngắt khẩn cấp từ Hub đang bật (globalDisable): {string.Join(", ", this._featurePolicy.HubGlobalDisable)}. Tạm ngưng cục bộ: {this._featurePolicy.HostPausedFeatures.Count}.")
+            <div>@L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.")</div>
         }
-        else if (this._featurePolicy.EnforceFeatureGates)
+        @if (this._featurePolicy.HasHostPausedFeatures)
         {
-            @L($"Hub feature gates are enforced (host-paused keys: {this._featurePolicy.HostPausedFeatures.Count}).", $"Khóa tính năng từ hub đang bật (tạm ngưng cục bộ: {this._featurePolicy.HostPausedFeatures.Count}).")
+            <div>
+                @L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+            </div>
         }
-        else
-        {
-            @L($"Hub feature gates are OFF by default: features run unlocked unless paused by hub or paused below ({this._featurePolicy.HostPausedFeatures.Count} local pause(s)).", $"Khóa tính năng từ hub mặc định TẮT: mọi tính năng chạy mở trừ khi hub ngắt hoặc tắt bên dưới ({this._featurePolicy.HostPausedFeatures.Count} tạm ngưng cục bộ).")
-        }
-    </span>
-    <a class="small" href="server-plan">@L("View hub policy on Server plan", "Xem chính sách hub ở Gói máy chủ")</a>
-</div>
+    </div>
+}
 
 
 <div>
@@ -68,14 +67,7 @@
                 <MarkedText Marked=@this.PlugInController.TypeFilter Text=@item.TypeName />
             </td>
             <td class="text-nowrap">
-                @if (item.IsActive)
-                {
-                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.PlugInController.DeactivateAsync(item)">@Resources.Deactivate</button>
-                }
-                else
-                {
-                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.PlugInController.ActivateAsync(item)">@Resources.Activate</button>
-                }
+                <OnOffSwitch IsOn="@item.IsActive" Name="@item.PlugInName" Hint="@(item.IsActive ? HelpResources.PageHelpHintDisable : HelpResources.PageHelpHintEnable)" OnChange="@(async isOn => await (isOn ? this.PlugInController.ActivateAsync(item) : this.PlugInController.DeactivateAsync(item)))" />
 
                 @if (item.ConfigurationType is { })
                 {

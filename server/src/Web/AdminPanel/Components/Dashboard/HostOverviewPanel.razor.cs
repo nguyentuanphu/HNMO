@@ -20,11 +20,14 @@ using Microsoft.AspNetCore.Components.Rendering;
 /// </summary>
 public partial class HostOverviewPanel : ComponentBase, IDisposable
 {
+    private const string FirstDrawName = "host-overview";
+
     private readonly CancellationTokenSource _closing = new();
     private bool _disposed;
     private HostOverview? _overview;
     private HostLatestVersion? _latest;
     private bool _checking;
+    private IDisposable? _firstDraw;
 
     private HostOverviewService? _service;
 
@@ -45,6 +48,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._disposed = true;
+        this._firstDraw?.Dispose();
         this._closing.Cancel();
         this._closing.Dispose();
         GC.SuppressFinalize(this);
@@ -73,6 +77,14 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._service = service;
+        this._firstDraw = FirstDraw.Keep(this.Services, FirstDrawName, () => this._overview is { } o && this._latest is { } n ? new OverviewDraw(o, n) : null);
+        if (FirstDraw.Take<OverviewDraw>(this.Services, FirstDrawName) is { } restored)
+        {
+            this._overview = restored.Overview;
+            this._latest = restored.Latest;
+            return;
+        }
+
         var adminPath = string.Empty;
         try
         {
@@ -91,7 +103,10 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
 
         try
         {
-            this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, token).ConfigureAwait(true);
+            var isHostComputer = this.Services.GetService(typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor)) is Microsoft.AspNetCore.Http.IHttpContextAccessor accessor
+                && accessor.HttpContext is { } http
+                && HostComputerRequest.IsFromHostComputer(http);
+            this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, token, isHostComputer).ConfigureAwait(true);
             this._latest = await service.GetLatestAsync(false, token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -114,6 +129,32 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
     private static string UptimeText(TimeSpan uptime) => uptime.TotalDays >= 1
         ? L($"{(int)uptime.TotalDays} d {uptime.Hours} h", $"{(int)uptime.TotalDays} ngày {uptime.Hours} giờ")
         : L($"{(int)uptime.TotalHours} h {uptime.Minutes} min", $"{(int)uptime.TotalHours} giờ {uptime.Minutes} phút");
+
+    private static string LocalizeStorageToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return token;
+        }
+
+        var parts = token.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            parts[i] = parts[i] switch
+            {
+                "Inventory" => L("Inventory", "Túi đồ"),
+                "Vault" => L("Vault", "Rương đồ"),
+                "AccountVault" => L("AccountVault", "Rương đồ"),
+                "PersonalShop" => L("PersonalShop", "Cửa hàng cá nhân"),
+                "OverflowRecovery" => L("OverflowRecovery", "Kho khôi phục"),
+                "MerchantStore" => L("MerchantStore", "Cửa hàng NPC"),
+                "SkippedFromNpcGrid" => L("SkippedFromNpcGrid", "Bỏ qua khỏi lưới NPC"),
+                _ => parts[i],
+            };
+        }
+
+        return string.Join("+", parts);
+    }
 
     private async Task CheckNowAsync()
     {
@@ -146,4 +187,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
             this._checking = false;
         }
     }
+
+    /// <summary>What the first draw of the panel loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record OverviewDraw(HostOverview Overview, HostLatestVersion Latest);
 }

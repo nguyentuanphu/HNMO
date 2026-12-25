@@ -4,9 +4,11 @@
 
 namespace HNMO.Tests;
 
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.GameLogic;
@@ -227,6 +229,132 @@ public sealed class LicenceShopTest
         }
     }
 
+    /// <summary>
+    /// A linked server gets the licence it was given without a request: with the account's token, a new or changed one only,
+    /// not while a purchase waits, and seldom after a refusal.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GivenLicenceArrivesWithoutARequestAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.False, "no token");
+        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Outcome, Is.EqualTo(GivenLicenceOutcome.SignInEnded));
+        Assert.That(hub.Count("/api/account/host-licence"), Is.Zero);
+
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
+        DeveloperHub.LicenceFile = LicenceFileOf("L-host", 3);
+        var oldFolder = DeveloperHub.FolderCode;
+        DeveloperHub.FolderCode = "00aa11bb22cc33dd";
+        try
+        {
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: false), Is.False, "not linked");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.True);
+
+            var changed = LicenceFileOf("L-host", 4);
+            hub.Given = changed;
+            hub.RetryAfter = 3300;
+            Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.Given, changed)));
+            var ask = hub.Last("/api/account/host-licence")!;
+            Assert.That((ask["machine"]!.GetValue<string>(), ask["haveId"]!.GetValue<string>(), ask["haveRevision"]!.GetValue<int>()), Is.EqualTo(("1234567890abcdef", "L-host", 3)));
+            Assert.That(hub.Authorization, Is.EqualTo("Bearer account-token"));
+            Assert.That(ask["folder"]!.GetValue<string>(), Is.EqualTo("00aa11bb22cc33dd"), "each folder has its own sign-in");
+            Assert.That(hub.Count("/api/request"), Is.Zero, "no request was made");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(54), isLinked: true), Is.False);
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(55), isLinked: true), Is.True);
+
+            // The same, an older and a broken licence are never offered.
+            foreach (var licence in new[] { LicenceFileOf("L-host", 3), LicenceFileOf("L-host", 2), "nonsense" })
+            {
+                hub.Given = licence;
+                Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)), licence);
+            }
+
+            hub.RetryAfter = null;
+            hub.Given = null;
+            Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Outcome, Is.EqualTo(GivenLicenceOutcome.SignInEnded));
+            Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.True);
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(5), isLinked: true), Is.False, "refused: every 6 hours");
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(6), isLinked: true), Is.True);
+
+            DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
+            Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddHours(7), isLinked: true), Is.False, "the purchase brings its own licence");
+        }
+        finally
+        {
+            DeveloperHub.FolderCode = oldFolder;
+            DeveloperHub.LicenceFile = null;
+        }
+    }
+
+    /// <summary>
+    /// The hub sends a new sign-in before the old one ends; the server keeps it and uses it from then on. An answer about an old
+    /// sign-in never replaces the one the host made meanwhile, and a hub that can't answer ends nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountSignInIsRenewedAsync()
+    {
+        using var hub = new StubHub { Given = LicenceFileOf("L-host", 4), NewToken = "second-token" };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
+        DeveloperHub.ChangeState(s => (s.HostAccountToken, s.HostAccountRefusedUtc) = ("account-token", now.AddDays(-1)));
+        await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+        Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.False, "the hub took it, so an earlier refusal is over");
+
+        hub.NewToken = null;
+        await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+        Assert.That(hub.Authorization, Is.EqualTo("Bearer second-token"));
+        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+
+        foreach (var given in new[] { hub.Given, null })
+        {
+            hub.Given = given;
+            hub.NewToken = "late-token";
+            hub.OnGiven = () => DeveloperHub.ChangeState(s => s.HostAccountToken = "host-signed-in-again");
+            await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("host-signed-in-again"));
+            Assert.That(DeveloperHub.ReadState().HostAccountRefusedUtc, Is.Null);
+            DeveloperHub.ChangeState(s => s.HostAccountToken = "second-token");
+        }
+
+        hub.OnGiven = () => throw new HttpRequestException("no network");
+        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Outcome, Is.EqualTo(GivenLicenceOutcome.NotAnswered));
+        Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.False);
+    }
+
+    /// <summary>
+    /// A purchase can wait longer than the sign-in lasts: the sign-in is renewed meanwhile, but no given licence is brought,
+    /// neither then nor when the purchase starts while the hub answers.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SignInIsRenewedWhileAPurchaseWaitsAsync()
+    {
+        using var hub = new StubHub { Given = LicenceFileOf("L-host", 4), NewToken = "second-token" };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.False, "the given licence is asked for instead");
+
+        DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: false), Is.False, "not linked");
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now, isLinked: true), Is.True);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: true), Is.False);
+        Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
+        Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
+        Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(54), isLinked: true), Is.False);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(55), isLinked: true), Is.True);
+
+        DeveloperHub.ChangeState(s => s.Purchase = null);
+        hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
+        Assert.That((await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false)).Licence, Is.Null, "bought meanwhile");
+    }
+
     /// <summary>Money received but not issued: the purchase keeps waiting, shows the review status and asks slowly.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -307,6 +435,39 @@ public sealed class LicenceShopTest
         Assert.That(DeveloperHub.IsRequestCheckDue(sent.AddDays(11)), Is.False);
     }
 
+    /// <summary>Near the end of the licence, a server without a linked account asks its answered request again, so a paid renewal arrives by itself.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnsweredRequestIsAskedAgainForARenewalAsync()
+    {
+        static string Ending(DateTime day) => JsonSerializer.Serialize(new { payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new { id = "L-1", expires = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) })) });
+
+        var before = DeveloperHub.LicenceFile;
+        try
+        {
+            var end = DateTime.UtcNow.Date.AddDays(10);
+            DeveloperHub.LicenceFile = Ending(end);
+            DeveloperHub.ChangeState(s => s.Request = new DeveloperHubRequest { Id = "r", Token = "t", SentUtc = end.AddYears(-1), Status = "issued" });
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(-4)), Is.False);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(-2)), Is.True);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(5)), Is.True, "also after the end");
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddDays(31)), Is.False);
+            DeveloperHub.ChangeState(s => s.Request!.LastCheckUtc = end);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddHours(3)), Is.False);
+            Assert.That(DeveloperHub.IsRequestCheckDue(end.AddHours(6)), Is.True);
+
+            using var hub = new StubHub();
+            using var client = new HttpClient(hub);
+            Assert.That((await DeveloperHub.FetchLicenceAsync(client).ConfigureAwait(false)).Status, Is.Null, "10 days before the end nothing is asked");
+            DeveloperHub.LicenceFile = Ending(DateTime.UtcNow.Date.AddDays(1));
+            Assert.That((await DeveloperHub.FetchLicenceAsync(client).ConfigureAwait(false)).Status, Is.Not.Null);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = before;
+        }
+    }
+
     /// <summary>The hub gives the automatic error key with the setup report or the licence answer; the server keeps it.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -357,6 +518,47 @@ public sealed class LicenceShopTest
         Assert.That(VietQr.BuildPayload(bin, account, name, (decimal)amount, note), Is.EqualTo(expected));
     }
 
+    /// <summary>
+    /// When the hub cannot be reached (HTTP failure or network/timeout exception), <see cref="DeveloperHub.GetPackagesAsync"/>
+    /// backs off for <see cref="DeveloperHub.PackageFailureBackoff"/> so repeated visits do not hang on every render.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreachableHubBacksOffBeforeRetryingPackagesAsync()
+    {
+        using var hub = new StubHub { ThrowNetworkError = true };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 11, 28, 2, 0, 0, DateTimeKind.Utc);
+
+        var first = await DeveloperHub.GetPackagesAsync(nowUtc: now, client: client).ConfigureAwait(false);
+        Assert.That(first.Ok, Is.False);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(1));
+
+        // Repeated visits within PackageFailureBackoff return the cached failure without hitting the hub again.
+        var second = await DeveloperHub.GetPackagesAsync(nowUtc: now.AddSeconds(30), client: client).ConfigureAwait(false);
+        var third = await DeveloperHub.GetPackagesAsync(nowUtc: now.AddMinutes(4), client: client).ConfigureAwait(false);
+        Assert.That(second.Ok, Is.False);
+        Assert.That(third.Ok, Is.False);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(1));
+
+        // Once PackageFailureBackoff elapses and the hub is reachable again, the next call succeeds.
+        hub.ThrowNetworkError = false;
+        var recovered = await DeveloperHub.GetPackagesAsync(nowUtc: now.Add(DeveloperHub.PackageFailureBackoff), client: client).ConfigureAwait(false);
+        Assert.That(recovered.Ok, Is.True);
+        Assert.That(recovered.Packages, Has.Count.EqualTo(5));
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(2));
+
+        // An expired cache + HTTP 503 also backs off instead of retrying on every visit.
+        var afterExpiry = now.Add(DeveloperHub.PackageFailureBackoff).Add(DeveloperHub.PackageCacheAge).AddMinutes(1);
+        hub.Fail = true;
+        var expiredFailure = await DeveloperHub.GetPackagesAsync(nowUtc: afterExpiry, client: client).ConfigureAwait(false);
+        Assert.That(expiredFailure.Donate, Is.Null);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(3));
+
+        await DeveloperHub.GetPackagesAsync(nowUtc: afterExpiry.AddMinutes(1), client: client).ConfigureAwait(false);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(3), "backoff prevents immediate re-fetch after expired cache failure");
+    }
+
     private sealed class StubHub : HttpMessageHandler
     {
         public const string Key = "hub-given-key-0123456789abcdefghijkl";
@@ -365,9 +567,22 @@ public sealed class LicenceShopTest
 
         public bool Fail { get; set; }
 
+        public bool ThrowNetworkError { get; set; }
+
         public int? RetryAfter { get; set; }
 
         public string? Licence { get; set; }
+
+        /// <summary>The licence a linked server is given; null refuses it (HTTP 409).</summary>
+        public string? Given { get; set; }
+
+        /// <summary>The new sign-in the hub sends with its answer.</summary>
+        public string? NewToken { get; set; }
+
+        /// <summary>What happens while the hub answers.</summary>
+        public Action? OnGiven { get; set; }
+
+        public string? Authorization { get; private set; }
 
         public bool TrialUsed { get; set; }
 
@@ -390,6 +605,20 @@ public sealed class LicenceShopTest
             var path = request.RequestUri.AbsolutePath;
             var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)) as JsonObject;
             this._calls.Add((path, body));
+            this.Authorization = request.Headers.Authorization?.ToString();
+            if (path == "/api/account/host-licence")
+            {
+                this.OnGiven?.Invoke();
+                return this.Given is { } given
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["ok"] = true, ["state"] = "new", ["licence"] = given, ["accountToken"] = this.NewToken, ["retryAfterSeconds"] = this.RetryAfter }.ToJsonString()) }
+                    : new HttpResponseMessage(HttpStatusCode.Conflict) { Content = new StringContent("{}") };
+            }
+
+            if (this.ThrowNetworkError)
+            {
+                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.");
+            }
+
             if (this.Fail)
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };

@@ -19,5 +19,5 @@ If confirmation encounters an uncertain persistence outcome, retry using the sam
 ## Player Collection
 
 - **Account page (`#rewards`):** Offline collection acquires the login server's exclusive account lease before crediting the selected character's inventory, Zen, or coins.
-- **In-game window (`Alt+M`):** Collects directly into the currently entered character under the player's exclusive persistence lock (`F5 27` / `F5 28`).
+- **In-game window** (`Alt+G` in the web and the Windows game, "Mailbox" in the menu on a phone): Collects directly into the currently entered character under the player's exclusive persistence lock (`F5 27` / `F5 28`).
 - Full-bag deliveries keep uncollected items owed without losing anything, and successful collections record an entry in the Admin Panel activity log.

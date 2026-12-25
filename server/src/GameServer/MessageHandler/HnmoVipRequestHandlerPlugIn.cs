@@ -17,7 +17,7 @@ using HNMO.PlugIns;
 [PlugIn]
 [Display(Name = nameof(PlugInResources.HnmoVipRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoVipRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("740F2142-8A90-4B96-881C-C7795B6A9BF4")]
-[MinimumClient(106, 3, ClientLanguage.Invariant)]
+[MinimumClient(0, 97, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoVipRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {

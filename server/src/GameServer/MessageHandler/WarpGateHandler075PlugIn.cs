@@ -26,7 +26,7 @@ internal class WarpGateHandler075PlugIn : IPacketHandlerPlugIn
     private readonly WizardTeleportAction _teleportAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => EnterGateRequest075.Code;

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { loadTexture } from '../bmd.js';
 import type { AnimatedModel, LightFactor, ModelPart } from '../bmd.js';
 import type { AppearanceItem, ItemGlowData } from './items.js';
+import { glowLevelOf } from './itemVariants.js';
 
 // Texture coordinate modes of the skinning shader (SkinningTextureCoordinates).
 const Mode = { MESH: 0, CHROME: 1, CHROME2: 2, CHROME3: 3, CHROME4: 4, CHROME5: 5, CHROME6: 6, CHROME7: 7, OIL: 8, METAL: 9 } as const;
@@ -158,8 +159,8 @@ type PassKind = 'still' | 'excellent' | 'ancient';
 const sharedMaterials = new Map<string, { material: GlowMaterial; kind: PassKind }>();
 let lastUpdate = -1;
 
-function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, kind: PassKind, icon: boolean): GlowMaterial {
-  const key = `${mode}|${map.uuid}|${passColor.r.toFixed(4)},${passColor.g.toFixed(4)},${passColor.b.toFixed(4)}|${kind}|${icon ? 1 : 0}`;
+function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, kind: PassKind, icon: boolean, under = false): GlowMaterial {
+  const key = `${mode}|${map.uuid}|${passColor.r.toFixed(4)},${passColor.g.toFixed(4)},${passColor.b.toFixed(4)}|${kind}|${icon ? 1 : 0}|${under ? 1 : 0}`;
   const shared = sharedMaterials.get(key);
   if (shared) return shared.material;
   const material = new THREE.ShaderMaterial({
@@ -168,7 +169,7 @@ function passMaterial(mode: Mode, map: THREE.Texture, passColor: THREE.Color, ki
       mode: { value: mode }, map: { value: map }, color: { value: passColor.clone() }, opacity: { value: 1 },
       wave: { value: 0 }, wave2: { value: 0 }, chromeLight: { value: new THREE.Vector2() }, drift: { value: 0 },
     },
-    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+    blending: THREE.AdditiveBlending, transparent: !under, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     side: THREE.DoubleSide,
   }) as GlowMaterial;
   sharedMaterials.set(key, { material, kind });
@@ -221,7 +222,7 @@ export type GlowPlace = 'worn' | 'inventory' | 'ground';
 // Adds the glow of an item (level, excellent, ancient) to the given parts of a model.
 // `glow` is the item model's "glow" data; `item` holds glowLevel, excellent and ancient.
 export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow: ItemGlowData = {}, item: AppearanceItem, place: GlowPlace = 'worn'): Promise<void> {
-  const level = glow.level === undefined ? item.glowLevel ?? 0 : (Array.isArray(glow.level) ? glow.level[Math.min(item.glowLevel ?? 0, glow.level.length - 1)] : glow.level);
+  const level = glowLevelOf(glow, item.glowLevel ?? 0);
   const passes = levelPasses(level);
   const excellent = item.excellent && glow.excellent !== false;
   const ancient = item.ancient && !excellent;
@@ -249,7 +250,10 @@ export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow
     if (!map) continue;
     const filter = tint === 'shine' ? onShine : onGlow;
     const passColor = tint === 'shine' ? (glow.shineWhite ? shineColor : shineColor.clone().multiplyScalar(0.9)) : glowColor;
-    for (const part of parts.filter((p) => filter(p.meshIndex) && shown(p))) add(part, passMaterial(mode, map, passColor, 'still', icon), 'level');
+    const times = mode === Mode.METAL ? glow.metalDraws ?? 1 : 1;
+    for (const part of parts.filter((p) => filter(p.meshIndex) && shown(p))) {
+      for (let draw = 0; draw < times; draw++) add(part, passMaterial(mode, map, passColor, 'still', icon), 'level');
+    }
     // RenderGlow: the mesh of "glowAgainInWhite" glows once more, in white.
     if (tint === 'glow' && glow.glowAgainInWhite !== undefined) {
       const again = parts.find((p) => p.meshIndex === glow.glowAgainInWhite && shown(p));
@@ -301,9 +305,10 @@ const lookTextures = new Map<string, Promise<THREE.Texture | null>>();
 /**
  * A reflection layer of an item's look (Data/Effects/RenderStyles.json "reflection"): a chrome pass in its motion
  * (MotionFlag: slowDrift RENDER_CHROME, swirl RENDER_CHROME4, stillShine RENDER_METAL...), with the layer's own texture
- * ("Effect/bab2.jpg") or the motion's, glowing in the layer's light. Shared like the level's passes.
+ * ("Effect/bab2.jpg") or the motion's, glowing in the layer's light. Shared like the level's passes. `under`: a plain
+ * drawing covers it, so it is drawn with the solid meshes, before that one.
  */
-export async function reflectionMaterial(motion: string, texture: string | undefined, light: readonly [number, number, number], icon: boolean): Promise<THREE.Material | null> {
+export async function reflectionMaterial(motion: string, texture: string | undefined, light: readonly [number, number, number], icon: boolean, under = false): Promise<THREE.Material | null> {
   const mode = MOTION_MODE[motion] ?? Mode.CHROME;
   let map: THREE.Texture | null;
   if (texture) {
@@ -317,7 +322,7 @@ export async function reflectionMaterial(motion: string, texture: string | undef
   } else {
     map = await chromeTexture(mode);
   }
-  return map ? passMaterial(mode, map, new THREE.Color(light[0], light[1], light[2]), 'still', icon) : null;
+  return map ? passMaterial(mode, map, new THREE.Color(light[0], light[1], light[2]), 'still', icon, under) : null;
 }
 
 /** Keeps a look's chrome passes moving with the world's clock (their model's glow update). */

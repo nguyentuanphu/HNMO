@@ -243,16 +243,7 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
 
         var cfg = this.Configuration ?? new ArenaConfiguration();
         var gameConfiguration = player.GameContext.Configuration;
-        var level = Math.Clamp(template.Level, 1, gameConfiguration.MaximumLevel);
-        SetStat(character, Stats.Level, level);
-        SetStat(character, Stats.BaseStrength, template.Strength);
-        SetStat(character, Stats.BaseAgility, template.Agility);
-        SetStat(character, Stats.BaseVitality, template.Vitality);
-        SetStat(character, Stats.BaseEnergy, template.Energy);
-        SetStat(character, Stats.BaseLeadership, template.Leadership);
-        character.LevelUpPoints = 0;
-        var table = player.GameContext.ExperienceTable;
-        character.Experience = level < table.Length ? table[level] : character.Experience;
+        this.ApplyLevelAndStats(character, gameConfiguration.MaximumLevel, player.GameContext.ExperienceTable);
 
         if (character.Inventory is { } inventory)
         {
@@ -283,7 +274,46 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
             character.PositionY = homePoint.Y;
         }
 
-        player.Logger.LogInformation("Arena: {Name} plays the {Template} arena character (level {Level}).", character.Name, template.Name, level);
+        player.Logger.LogInformation("Arena: {Name} plays the {Template} arena character (level {Level}).", character.Name, template.Name, Math.Clamp(template.Level, 1, gameConfiguration.MaximumLevel));
+    }
+
+    /// <summary>
+    /// Gives a character which was just created the level and stats of its class template (only in the Arena program), so
+    /// that the character choice shows them at once. The gear is made on every entry (<see cref="ApplyTemplateAsync"/>).
+    /// </summary>
+    /// <param name="character">The new character.</param>
+    /// <param name="maximumLevel">The highest level of the game.</param>
+    /// <param name="experienceTable">The experience of each level.</param>
+    public void PrepareNewCharacter(Character character, int maximumLevel, long[] experienceTable)
+    {
+        if (ArenaRules.Active)
+        {
+            this.ApplyLevelAndStats(character, maximumLevel, experienceTable);
+        }
+    }
+
+    /// <summary>Sets the level, stats and experience of the character's class template.</summary>
+    /// <param name="character">The character.</param>
+    /// <param name="maximumLevel">The highest level of the game.</param>
+    /// <param name="experienceTable">The experience of each level.</param>
+    /// <returns><see langword="true"/> if its class has a template.</returns>
+    internal bool ApplyLevelAndStats(Character character, int maximumLevel, long[] experienceTable)
+    {
+        if (character.CharacterClass is not { } characterClass || this.TemplateOf(characterClass.Number) is not { } template)
+        {
+            return false;
+        }
+
+        var level = Math.Clamp(template.Level, 1, maximumLevel);
+        SetStat(character, Stats.Level, level);
+        SetStat(character, Stats.BaseStrength, template.Strength);
+        SetStat(character, Stats.BaseAgility, template.Agility);
+        SetStat(character, Stats.BaseVitality, template.Vitality);
+        SetStat(character, Stats.BaseEnergy, template.Energy);
+        SetStat(character, Stats.BaseLeadership, template.Leadership);
+        character.LevelUpPoints = 0;
+        character.Experience = level < experienceTable.Length ? experienceTable[level] : character.Experience;
+        return true;
     }
 
     private static void SetStat(Character character, AttributeDefinition definition, int value)
@@ -306,7 +336,7 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
         if (!GameMasterItemFactory.IsValid(definition, specification))
         {
-            specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill && definition.Skill is not null);
+            specification = GameMasterItemFactory.KeepValidParts(definition, specification);
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, specification);

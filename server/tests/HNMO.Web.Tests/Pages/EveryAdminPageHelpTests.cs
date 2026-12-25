@@ -70,6 +70,10 @@ public class EveryAdminPageHelpTests
         "licensed payment intermediaries",
         "formally licensed",
         "không có giấy phép hợp pháp",
+
+        // The host agreement speaks of the legal licences a host needs, in the owner's approved words.
+        .. HNMO.Interfaces.HostAgreement.Text("en").Points,
+        .. HNMO.Interfaces.HostAgreement.Text("vi").Points,
     ];
 
     private static IEnumerable<Type> DiscoverPageTypes()
@@ -140,6 +144,10 @@ public class EveryAdminPageHelpTests
                 .ToList();
             Assert.That(leftovers, Is.Empty, $"{pageType.Name} ({language}) still says licence: {string.Join(" | ", leftovers.Take(3))}");
 
+            // A Razor block that was split by other markup shows its code as text ("} else {").
+            var code = VisibleTexts(cut.Nodes).Where(ShowsCode).Select(text => text.Trim()).ToList();
+            Assert.That(code, Is.Empty, $"{pageType.Name} ({language}) shows code: {string.Join(" | ", code.Take(3))}");
+
             // Third-party QuickGrid column-sort buttons carry class "col-title" and expose no Title parameter.
             var untitledButtons = cut.FindAll("button")
                 .Where(b => !b.ClassList.Contains("col-title") && string.IsNullOrWhiteSpace(b.GetAttribute("title")))
@@ -153,6 +161,51 @@ public class EveryAdminPageHelpTests
             SharedResources.Culture = prevShared;
             CultureInfo.CurrentUICulture = prevUi;
         }
+    }
+
+    /// <summary>
+    /// Every "else" of a page follows its block directly. With markup between them it is only text, also on a part of the page
+    /// which isn't shown at first.
+    /// </summary>
+    [Test]
+    public void NoPageHasAnElseWithoutItsBlock()
+    {
+        var web = Path.Combine(FindServerFolder(), "src", "Web");
+        var files = Directory.GetFiles(web, "*.razor", SearchOption.AllDirectories);
+        Assert.That(files, Has.Length.GreaterThan(200));
+        var broken = new List<string>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file).TakeWhile(line => !line.StartsWith("@code", StringComparison.Ordinal)).ToList();
+            var previous = string.Empty;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i].Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^else\b") && !previous.EndsWith('}'))
+                {
+                    broken.Add($"{Path.GetFileName(file)}:{i + 1}");
+                }
+
+                previous = line.Length > 0 ? line : previous;
+            }
+        }
+
+        Assert.That(broken, Is.Empty);
+    }
+
+    private static bool ShowsCode(string text) =>
+        text.Trim() is "{" or "}" or "else"
+        || System.Text.RegularExpressions.Regex.IsMatch(text, @"\}\s*else\b|\belse\s*(\{|if\s*\()");
+
+    private static string FindServerFolder()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !Directory.Exists(Path.Combine(folder.FullName, "src", "Web", "AdminPanel")))
+        {
+            folder = folder.Parent;
+        }
+
+        return folder?.FullName ?? throw new DirectoryNotFoundException("The server's source folder was not found.");
     }
 
     /// <summary>The text a person can read on the page: text (not scripts or styles) and the hints, placeholders and labels.</summary>
@@ -261,9 +314,16 @@ public class EveryAdminPageHelpTests
         gameSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
         services.AddSingleton(gameSource.Object);
 
+        var accountContext = provider.CreateNewPlayerContext(gameConfig);
         var accountSource = new Mock<IDataSource<Account>>();
+        accountSource.Setup(s => s.IsSupporting(typeof(Account))).Returns(true);
+        accountSource.Setup(s => s.GetAll(typeof(Account))).Returns(new[] { account });
+        accountSource.Setup(s => s.Get(account.GetId())).Returns((HNMO.Persistence.IIdentifiable)account);
         accountSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
-        services.AddSingleton(accountSource.Object);
+        accountSource.As<IDataSource>().Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        accountSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(accountContext);
+        accountSource.Setup(s => s.Dispose()).Callback(accountContext.Dispose);
+        services.AddSingleton<IDataSource<Account>>(_ => accountSource.Object);
 
         var loginMock = new Mock<ILoginServer>();
         loginMock.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
@@ -405,8 +465,10 @@ public class EveryAdminPageHelpTests
                 "GuildId" => guild.GetId(),
                 "GameServerId" or "gameServerId" => 0,
                 "MapId" or "mapId" => map.GetId(),
+                "TypeString" or "typeString" when pageType == typeof(EditAccount) => typeof(Account).FullName,
                 "TypeString" or "typeString" => typeof(GameMapDefinition).FullName,
                 "Id" when pageType == typeof(EditConnectionServer) => connectServer.GetId(),
+                "Id" when pageType == typeof(EditAccount) => account.GetId(),
                 "Id" => map.GetId(),
                 "AccountId" => account.GetId(),
                 _ => null,

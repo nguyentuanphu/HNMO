@@ -151,16 +151,13 @@ public class PlayerLicenseTests
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "a"), Is.True);
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "b"), Is.True);
             Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null, "within the limit");
-            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "c"), Is.True, "the third account starts the grace week");
-            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Not.Null);
+            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "c"), Is.False, "i312 H3: no over-limit grace period");
+            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null);
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "A"), Is.True, "the same account again");
-            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(3));
-
-            DeveloperHub.ChangeState(s => s.GraceStartedUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays).AddMinutes(-1));
-            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "d"), Is.False, "after the week, the maximum holds");
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(2));
 
             DeveloperHub.ClearGrace();
-            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null, "a licence ends it");
+            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null);
         }
         finally
         {
@@ -476,7 +473,7 @@ public class PlayerLicenseTests
     }
 
     /// <summary>
-    /// Hub unreachability past <see cref="DeveloperHub.GraceDays"/> silently downgrades the cap to 10 and clears once reachable again.
+    /// Hub unreachability past <see cref="DeveloperHub.HubOfflineGraceDays"/> silently downgrades the cap to 10 and clears once reachable again.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -506,8 +503,10 @@ public class PlayerLicenseTests
             var recorded = DeveloperHub.ReadState().FirstHubUnreachableUtc;
             Assert.That(recorded, Is.Not.Null);
 
-            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded!.Value.AddDays(DeveloperHub.GraceDays).AddMinutes(-1)), Is.EqualTo(50));
-            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded.Value.AddDays(DeveloperHub.GraceDays)), Is.EqualTo(10));
+            // The server ran all the time: its last try, a day before the end, failed as well.
+            DeveloperHub.ChangeState(s => s.LastHubFailedUtc = recorded!.Value.AddDays(DeveloperHub.HubOfflineGraceDays - 1));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded!.Value.AddDays(DeveloperHub.HubOfflineGraceDays).AddMinutes(-1)), Is.EqualTo(50));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded.Value.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.EqualTo(10));
 
             using var okClient = new HttpClient(new RecordingHandler(HttpStatusCode.OK));
             var (recovered, _, _) = await DeveloperHub.SendWeeklyAsync(new JsonObject(), okClient).ConfigureAwait(false);

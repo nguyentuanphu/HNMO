@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerShopCurrencies;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
@@ -70,7 +71,7 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         {
             var item = selectedRows[i].Item;
             var buyerSlot = item.ItemSlot;
-            purchase.TradeContext.Attach(item);
+            purchase.TradeContext.TakeOver(item, purchase.Buyer.PersistenceContext);
             await buyerInventory.RemoveItemAsync(item).ConfigureAwait(false);
             item.ItemSlot = sellerSlots[i];
             if (!await sellerInventory.AddItemAsync(sellerSlots[i], item).ConfigureAwait(false))
@@ -78,8 +79,8 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
                 // Shouldn't happen, because the slot was free. Undo everything.
                 item.ItemSlot = buyerSlot;
                 await buyerInventory.AddItemAsync(buyerSlot, item).ConfigureAwait(false);
-                await this.UndoAsync(purchase, buyerInventory, sellerInventory).ConfigureAwait(false);
-                purchase.TradeContext.Detach(item);
+                purchase.Buyer.PersistenceContext.TakeOver(item, purchase.TradeContext);
+                await UndoAsync(purchase).ConfigureAwait(false);
                 purchase.Buyer.Logger.LogError("Couldn't move {item} to the free slot {slot} of the inventory of {seller}.", item, sellerSlots[i], purchase.Seller);
                 return ShopPaymentResult.Failed;
             }
@@ -106,6 +107,31 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         {
             await purchase.Buyer.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(buyerSlot)).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Takes back a payment which isn't written: the items go back into their slots in the inventory of the buyer.
+    /// </summary>
+    /// <param name="purchase">The purchase.</param>
+    /// <returns>A task.</returns>
+    internal static async ValueTask UndoAsync(ShopPurchase purchase)
+    {
+        foreach (var (item, buyerSlot) in purchase.PaymentItems)
+        {
+            await purchase.Seller.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+
+            // A save of the seller may have found the item in the inventory meanwhile; it must not write it anymore.
+            purchase.Seller.PersistenceContext.Detach(item);
+            item.ItemSlot = buyerSlot;
+            if (!await purchase.Buyer.Inventory!.AddItemAsync(buyerSlot, item).ConfigureAwait(false))
+            {
+                purchase.Buyer.Logger.LogCritical("The payment {Item} of the sale which wasn't written couldn't go back into slot {Slot} of {Buyer}.", item, buyerSlot, purchase.Buyer.Name);
+            }
+
+            purchase.Buyer.PersistenceContext.TakeOver(item, purchase.TradeContext);
+        }
+
+        purchase.PaymentItems.Clear();
     }
 
     /// <summary>
@@ -189,7 +215,8 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
 
             if (ShopPrice.IsSameItem(definition, priceItem) && item.Level == 0)
             {
-                rows.Add((item, 1));
+                // A stack can't be split for a payment, so it counts with all of its pieces.
+                rows.Add((item, ItemCosts.PiecesOf(item)));
             }
             else if (item.Level <= MaximumBundleLevel && bundleDefinitions.Any(bundle => ShopPrice.IsSameItem(bundle, definition)))
             {
@@ -202,18 +229,5 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
         }
 
         return rows;
-    }
-
-    private async ValueTask UndoAsync(ShopPurchase purchase, IStorage buyerInventory, IStorage sellerInventory)
-    {
-        foreach (var (item, buyerSlot) in purchase.PaymentItems)
-        {
-            await sellerInventory.RemoveItemAsync(item).ConfigureAwait(false);
-            item.ItemSlot = buyerSlot;
-            await buyerInventory.AddItemAsync(buyerSlot, item).ConfigureAwait(false);
-            purchase.TradeContext.Detach(item);
-        }
-
-        purchase.PaymentItems.Clear();
     }
 }

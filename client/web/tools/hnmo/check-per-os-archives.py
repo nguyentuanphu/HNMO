@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import posixpath
+import re
 import subprocess
 import sys
 import tarfile
@@ -22,6 +24,8 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "start hnmo.app/",
         ".so",
         ".dylib",
+        ".sh",
+        ".command",
     ),
     "macos": (
         "runtime/win-",
@@ -31,8 +35,13 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         ".exe",
         ".so",
+        ".bat",
+        ".vbs",
+        ".ps1",
     ),
     "linux-x64": (
         "runtime/win-",
@@ -44,9 +53,15 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         "start hnmo.app/",
         ".exe",
         ".dylib",
+        ".bat",
+        ".vbs",
+        ".ps1",
+        ".command",
     ),
     "linux-arm64": (
         "runtime/win-",
@@ -58,23 +73,80 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         "start hnmo.app/",
         ".exe",
         ".dylib",
+        ".bat",
+        ".vbs",
+        ".ps1",
+        ".command",
     ),
 }
 
 
+FORBIDDEN_ALWAYS: tuple[str, ...] = (
+    "control.html",
+    "controlpage.js",
+    "controlpage.min.js",
+    "control-recovery.html",
+    "controlrecoverypage.js",
+    "controlrecoverypage.min.js",
+)
+
+
+FORBIDDEN_PG_TRIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("postgres share/locale", re.compile(r"^postgres/(?:[^/]+/)?share/locale/")),
+    ("postgres lib/pkgconfig", re.compile(r"^postgres/(?:[^/]+/)?lib/pkgconfig/")),
+    ("postgres include", re.compile(r"^postgres/(?:[^/]+/)?include/")),
+    ("postgres lib/*.lib", re.compile(r"^postgres/(?:[^/]+/)?lib/.+\.lib$")),
+)
+
+
+def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> bool:
+    for label, pattern in FORBIDDEN_PG_TRIM_PATTERNS:
+        if pattern.search(norm):
+            bad.append(f"{source}: {raw_name} (forbidden {label})")
+            return True
+    return False
+
+
+FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
+
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
-    norm = raw_name.replace("\\", "/").lstrip("./").lower()
-    if not norm or norm.endswith("/"):
+    raw_norm = raw_name.replace("\\", "/")
+    if not raw_norm or raw_norm.endswith("/"):
         return
-    # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ for consistent matching.
+    # Canonicalize slashes and ./ or ../ segments while preserving original case for exact-case checks.
+    rel_orig = posixpath.normpath(raw_norm).lstrip("/")
+    while rel_orig.startswith("./"):
+        rel_orig = rel_orig[2:]
+    if not rel_orig or rel_orig == ".":
+        return
+    norm = rel_orig.lower()
+    base = os.path.basename(norm)
+    if base in FORBIDDEN_ALWAYS:
+        bad.append(f"{source}: {raw_name} (removed legacy /control UI file {base!r} must not ship)")
+        return
+    # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ (or usr/lib/hnmo/) for consistent matching.
     for prefix in ("start hnmo.app/contents/resources/", "usr/lib/hnmo/"):
         if norm.startswith(prefix):
-            norm = norm[len(prefix):]
+            rel_orig = rel_orig[len(prefix):]
+            norm = rel_orig.lower()
     if norm.startswith("hnmo/"):
-        norm = norm[len("hnmo/"):]
+        rel_orig = rel_orig[len("hnmo/"):]
+        norm = rel_orig.lower()
+    rel_orig = posixpath.normpath(rel_orig).lstrip("/")
+    while rel_orig.startswith("./"):
+        rel_orig = rel_orig[2:]
+    if not rel_orig or rel_orig == ".":
+        return
+    norm = rel_orig.lower()
+
+    if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
+        bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
+        return
 
     for rule in FORBIDDEN_BY_TARGET[target]:
         if rule.startswith("."):
@@ -84,6 +156,17 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
         elif rule in norm:
             bad.append(f"{source}: {raw_name} (forbidden {rule!r} for {target})")
             return
+
+    if target in ("win-x64", "linux-x64", "linux-arm64") and norm.startswith("server/"):
+        if norm.endswith(".dll"):
+            if not (target.startswith("win-") and rel_orig == "server/HNMO.Security.Native.dll"):
+                bad.append(f"{source}: {raw_name} (forbidden loose DLL in single-file {target} archive)")
+                return
+        elif os.path.basename(norm) in ("hnmo.startup.deps.json", "hnmo.startup.runtimeconfig.json"):
+            bad.append(f"{source}: {raw_name} (forbidden loose startup config in single-file {target} archive)")
+            return
+
+    _check_pg_trim(raw_name, norm, source, bad)
 
 
 def _scan_zip_bytes(target: str, data: bytes, source: str, bad: list[str]) -> int:

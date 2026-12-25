@@ -54,6 +54,15 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
     /// <inheritdoc />
     protected override int MaximumOptionLevel => MaximumAdditionalOptionLevel;
 
+    /// <summary>Gets whether character classes should be configured with classic PvP (no SD shield).</summary>
+    protected virtual bool UseClassicPvp => false;
+
+    /// <summary>
+    /// Creates the initializer of the event tickets and their ingredients.
+    /// </summary>
+    /// <returns>The initializer.</returns>
+    private protected virtual EventTicketItems CreateEventTicketItems() => new(this.Context, this.GameConfiguration);
+
     /// <inheritdoc />
     public override void Initialize()
     {
@@ -66,11 +75,11 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
         var maximumAllianceSizeValue = this.Context.CreateNew<ConstValueAttribute>(5f, maximumAllianceSizeDef, AggregateType.AddRaw);
         this.GameConfiguration.GlobalBaseAttributeValues.Add(maximumAllianceSizeValue);
 
-        new CharacterClassInitialization(this.Context, this.GameConfiguration).Initialize();
+        new CharacterClassInitialization(this.Context, this.GameConfiguration, this.UseClassicPvp).Initialize();
         new SkillsInitializer(this.Context, this.GameConfiguration).Initialize();
         new Orbs(this.Context, this.GameConfiguration).Initialize();
         new Scrolls(this.Context, this.GameConfiguration).Initialize();
-        new EventTicketItems(this.Context, this.GameConfiguration).Initialize();
+        this.CreateEventTicketItems().Initialize();
         new Wings(this.Context, this.GameConfiguration).Initialize();
         new Pets(this.Context, this.GameConfiguration).Initialize();
         new ExcellentOptions(this.Context, this.GameConfiguration).Initialize();
@@ -126,6 +135,8 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
         new ItemRules(this.Context, this.GameConfiguration).Initialize();
         new CashShopInitializer(this.Context, this.GameConfiguration).Initialize();
         new ItemPriceDefinitions(this.Context, this.GameConfiguration).Initialize();
+        Updates.ClientItemPricesUpdatePlugIn.Apply(this.Context, this.GameConfiguration);
+        Updates.SocketItemDropsUpdatePlugIn.Apply(this.Context, this.GameConfiguration);
     }
 
     /// <summary>

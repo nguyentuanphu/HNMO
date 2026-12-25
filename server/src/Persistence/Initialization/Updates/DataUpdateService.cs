@@ -226,18 +226,29 @@ public class DataUpdateService
 
         // Now it's getting tricky ...
         var clientDefinitions = await context.GetAsync<GameClientDefinition>().ConfigureAwait(false);
-        if (clientDefinitions.FirstOrDefault() is not { } clientDefinition)
+        var orderedClients = clientDefinitions.OrderBy(c => c.Season).ThenBy(c => c.Episode).ToList();
+        if (orderedClients.FirstOrDefault() is not { } clientDefinition)
         {
             throw new InvalidOperationException("No data installed");
         }
 
-        return (clientDefinition.Season, clientDefinition.Episode) switch
+        foreach (var candidate in orderedClients)
         {
-            (6, 3) => VersionSeasonSix.DataInitialization.Id,
-            (0, 75) => Version075.DataInitialization.Id,
-            (0, 95) => Version095d.DataInitialization.Id,
-            _ => throw new InvalidOperationException($"Unknown client version: {clientDefinition}."),
-        };
+            var resolved = (candidate.Season, candidate.Episode) switch
+            {
+                (6, 3) => VersionSeasonSix.DataInitialization.Id,
+                (0, 75) => Version075.DataInitialization.Id,
+                (0, 95) => Version095d.DataInitialization.Id,
+                (0, 97) => Version097d.DataInitialization.Id,
+                _ => null,
+            };
+            if (resolved is not null)
+            {
+                return resolved;
+            }
+        }
+
+        throw new InvalidOperationException($"Unknown client version: {clientDefinition}.");
     }
 
     private static bool IsDependencySatisfied(

@@ -5,25 +5,17 @@
 @using HNMO.GameLogic.PlugIns.Qol
 @using HNMO.Web.AdminPanel.Auth
 
-<AdminPageTitle>@L("QoL Commands & Mining Settings", "Cài Đặt Lệnh Tiện Ích & Đào Khoáng")</AdminPageTitle>
+<AdminPageTitle>@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")</AdminPageTitle>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <div class="d-flex align-items-center gap-2">
-        <h3 class="mb-0">@L("QoL Commands & Mining Settings", "Cài Đặt Lệnh Tiện Ích & Đào Khoáng")</h3>
-    </div>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")" />
+<h1>@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")</h1>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextQolSettings">
     <ul class="mb-0 mt-1">
-        <li>@L("Disabled by default until both Plug-in Active and Feature Enabled are turned on.", "Mặc định tắt cho tới khi bật cả Kích Hoạt Plug-in và Bật Tính Năng QoL.")</li>
-        <li>@L("/requests on|off lets players auto-refuse incoming trade, party, and duel requests.", "/requests on|off cho phép người chơi tự động từ chối lời mời giao dịch, tổ đội và thách đấu.")</li>
-        <li>@L("/srvinfo displays live EXP, Drop, Zen multipliers, Life cap, and account coin balances.", "/srvinfo hiển thị nhanh tỉ lệ EXP, Drop, Zen, giới hạn Life và số dư coin.")</li>
-        <li>@L("/mine lets players excavate minerals for Zen or jewels on allowed maps with an optional Mining Pick item requirement.", "/mine cho phép đào khoáng nhận Zen/ngọc theo thời gian hồi và bản đồ chỉ định.")</li>
+        <li>@L("/requests off refuses trades, parties and duels for a player by itself; /requests on allows them again.", "/requests off tự động từ chối giao dịch, tổ đội và thách đấu; /requests on cho phép lại.")</li>
+        <li>@L("/srvinfo shows the player the EXP, drop and Zen rates and the coins of the account.", "/srvinfo cho người chơi xem tỷ lệ EXP, rơi đồ, Zen và số coin của tài khoản.")</li>
+        <li>@L("/mine digs for Zen and jewels.", "/mine đào Zen và ngọc.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
-</div>
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {
@@ -36,67 +28,70 @@
 }
 else
 {
-    <div class="card mb-3">
-        <div class="card-header">@L("Commands & Excavation Settings", "Cài Đặt Lệnh & Đào Khoáng")</div>
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-12 d-flex flex-wrap gap-3">
-                    <div class="form-check form-switch">
-                        <input id="qolActive" class="form-check-input" type="checkbox" @bind="this._isActive" />
-                        <label class="form-check-label" for="qolActive" title="@L("Activate QoL plug-in instance in server.", "Kích hoạt plug-in trong máy chủ.")">@L("Plug-in Active", "Kích Hoạt Plug-in")</label>
-                    </div>
-                    <div class="form-check form-switch">
-                        <input id="qolEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.Enabled" />
-                        <label class="form-check-label" for="qolEnabled" title="@L("Master toggle for /requests, /srvinfo, and /mine.", "Công tắc chính bật /requests, /srvinfo và /mine.")">@L("QoL Enabled", "Bật Tính Năng QoL")</label>
-                    </div>
-                    <div class="form-check">
-                        <input id="qolReq" class="form-check-input" type="checkbox" @bind="this._configuration.RequestsToggleEnabled" />
-                        <label class="form-check-label" for="qolReq" title="@L("Enable /requests on|off auto-refusal.", "Bật lệnh /requests on|off.")">@L("Enable /requests", "Bật /requests")</label>
-                    </div>
-                    <div class="form-check">
-                        <input id="qolSrv" class="form-check-input" type="checkbox" @bind="this._configuration.ServerInfoEnabled" />
-                        <label class="form-check-label" for="qolSrv" title="@L("Enable /srvinfo command.", "Bật lệnh /srvinfo.")">@L("Enable /srvinfo", "Bật /srvinfo")</label>
-                    </div>
-                    <div class="form-check">
-                        <input id="qolMine" class="form-check-input" type="checkbox" @bind="this._configuration.MiningEnabled" />
-                        <label class="form-check-label" for="qolMine" title="@L("Enable /mine excavation mini-system.", "Bật tính năng đào khoáng /mine.")">@L("Enable /mine", "Bật /mine")</label>
-                    </div>
-                </div>
+    var c = this._configuration;
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Seconds between mining attempts.", "Thời gian chờ giữa 2 lần đào (giây).")">@L("Mining Cooldown (s)", "Hồi Chiêu Đào (giây)")</label>
-                    <input type="number" class="form-control form-control-sm" min="1" max="3600" @bind="this._configuration.MiningCooldownSeconds" />
+    <EventCard Id="qol" Title="@L("Handy commands", "Lệnh tiện ích")" About="@L("The main switch for the three commands on this page.", "Công tắc chính cho ba lệnh ở trang này.")" IsOn="this.IsOn" IsOnChanged="this.SwitchOn" Summary="@this.Summary(c)">
+        <ChildContent>
+            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="qolReq" @bind="c.RequestsToggleEnabled" /><span class="form-check-label">@L("/requests: refuse trades, parties and duels", "/requests: từ chối giao dịch, tổ đội và thách đấu")</span></label>
+            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="qolSrv" @bind="c.ServerInfoEnabled" /><span class="form-check-label">@L("/srvinfo: show the rates and coins", "/srvinfo: xem tỷ lệ và số coin")</span></label>
+        </ChildContent>
+    </EventCard>
+
+    <div class="mt-3">
+        <EventCard Id="qol-mine" Title="@L("Mining (/mine)", "Đào khoáng (/mine)")" About="@L("Players write /mine and find something by chance.", "Người chơi gõ /mine và nhận phần thưởng ngẫu nhiên.")" @bind-IsOn="c.MiningEnabled" Summary="@this.MiningSummary(c)">
+            <ChildContent>
+                <div class="event-fields">
+                    <AmountField Id="qol-wait" TValue="int" Label="@L("Wait between two tries", "Chờ giữa hai lần đào")" Unit="@L("seconds", "giây")" Min="1" Max="3600" @bind-Value="c.MiningCooldownSeconds" />
+                    <div class="event-fields__wide">
+                        <LookupNumberField Id="qol-pick" Kind="GamePictureKind.Item" Label="@L("Tool a player needs in the bag", "Dụng cụ cần có trong túi")" PictureSize="64" SpecialNumber="-1" SpecialText="@L("No tool", "Không cần dụng cụ")" Group="@Math.Max(0, c.MiningRequiredItemGroup)" Number="@(c.MiningRequiredItemGroup < 0 ? -1 : c.MiningRequiredItemNumber)" NumberChanged="@(number => { if (number < 0) { c.MiningRequiredItemGroup = -1; } })" Chosen="choice => (c.MiningRequiredItemGroup, c.MiningRequiredItemNumber) = (choice.Group, (short)choice.Number)" />
+                    </div>
+                    <div>
+                        <label class="form-label" for="qol-file" title="@L("The server keeps the log here. Leave it as it is.", "Máy chủ lưu nhật ký ở đây. Hãy giữ nguyên.")">@L("File of the log", "Tệp nhật ký")</label>
+                        <input class="form-control form-control-sm" id="qol-file" @bind="c.FileName" />
+                    </div>
+                    <div class="event-fields__all"><ObjectsField Id="qol-maps" Kind="GamePictureKind.Map" Label="@L("Only on these maps (none: on every map)", "Chỉ ở các bản đồ này (để trống: mọi bản đồ)")" AddText="@L("Add a map", "Thêm bản đồ")" Objects="this.Maps" OnAdd="map => this.SetMaps(this.Maps.Append(map))" OnRemove="map => this.SetMaps(this.Maps.Where(other => other != map))" /></div>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Required pickaxe item group (-1 = no item required).", "Nhóm trang bị cuốc bắt buộc (-1 = không yêu cầu).")">@L("Required Pick Group", "Nhóm Cuốc (-1 = Tắt)")</label>
-                    <input type="number" class="form-control form-control-sm" min="-1" max="15" @bind="this._configuration.MiningRequiredItemGroup" />
+                <h3 class="h6 mt-3">@L("What players find", "Người chơi đào được gì")</h3>
+                <div class="edit-rows" id="qol-rewards">
+                    @for (var i = 0; i < c.MiningRewards.Count; i++)
+                    {
+                        var idx = i;
+                        var reward = c.MiningRewards[idx];
+                        <EditRow CssClass="qol-reward" @key="reward" IsOpen="@(reward == this._new)" Title="@this.RewardSentence(c, reward)" Detail="@L(reward.NameEn, reward.NameVi)">
+                            <Picture><GamePicture Kind="GamePictureKind.Item" Group="@(reward.ItemGroup < 0 ? 14 : reward.ItemGroup)" Number="@(reward.ItemGroup < 0 ? (short)15 : reward.ItemNumber)" Size="48" KeepSpace="true" /></Picture>
+                            <ChildContent>
+                                <div class="event-fields">
+                                    <AmountField Id="@($"qol-r-{idx}-weight")" TValue="int" Label="@L("Lots in the draw", "Số phiếu quay")" Hint="@L("Twice as many lots are found twice as often.", "Gấp đôi số phiếu thì gặp nhiều gấp đôi.")" Min="0" @bind-Value="reward.Weight" />
+                                    <AmountField Id="@($"qol-r-{idx}-zen")" TValue="int" Label="Zen" Min="0" Max="2_000_000_000" @bind-Value="reward.Zen" />
+                                    <div class="event-fields__wide">
+                                        <LookupNumberField Id="@($"qol-r-{idx}-item")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" SpecialNumber="-1" SpecialText="@L("No item, only Zen", "Không có vật phẩm, chỉ Zen")" Group="@Math.Max(0, reward.ItemGroup)" Number="@(reward.ItemGroup < 0 ? -1 : reward.ItemNumber)" NumberChanged="@(number => { if (number < 0) { reward.ItemGroup = -1; } })" Chosen="choice => ChooseItem(reward, choice)" />
+                                    </div>
+                                    <div class="event-fields__wide"><label class="form-label" for="@($"qol-r-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"qol-r-{idx}-en")" @bind="reward.NameEn" /></div>
+                                    <div class="event-fields__wide"><label class="form-label" for="@($"qol-r-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"qol-r-{idx}-vi")" @bind="reward.NameVi" /></div>
+                                    <div class="event-fields__all text-end"><button type="button" class="btn btn-sm btn-outline-danger" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete" @onclick="() => c.MiningRewards.Remove(reward)">@L("Remove this find", "Xóa mục này")</button></div>
+                                </div>
+                            </ChildContent>
+                        </EditRow>
+                    }
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Required pickaxe item number.", "Mã vật phẩm cuốc đào.")">@L("Required Pick Item #", "Mã Cuốc Đào")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="511" @bind="this._configuration.MiningRequiredItemNumber" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Comma-separated map numbers allowed for mining (blank = all maps).", "Các mã bản đồ cho phép đào cách nhau bởi dấu phẩy (trống = mọi map).")">@L("Allowed Maps", "Bản Đồ Được Đào")</label>
-                    <input type="text" class="form-control form-control-sm" @bind="this._allowedMapsText" />
-                </div>
-            </div>
-        </div>
+                <div class="mt-2"><LookupNumberField Id="qol-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item to find", "Thêm vật phẩm đào được"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddReward" /></div>
+            </ChildContent>
+        </EventCard>
     </div>
 
-    <div class="d-flex gap-2 mb-3">
-        <button type="button" class="btn btn-primary" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">
-            @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save QoL Settings", "Lưu Cài Đặt QoL"))
-        </button>
-        <button type="button" class="btn btn-outline-secondary" @onclick="this.ReloadState" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">@L("Refresh Mining Logs", "Làm Mới Nhật Ký Đào")</button>
-    </div>
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Qol.QolPlugIn)]" Id="qol-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
     <div class="card">
-        <div class="card-header">@L("Mining Summary & Recent Finds", "Thống Kê Đào Khoáng Gần Đây")</div>
+        <div class="card-header d-flex justify-content-between align-items-center gap-2">
+            <span>@L("Last finds", "Đào được gần đây")</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.ReloadState" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">@L("Refresh", "Làm mới")</button>
+        </div>
         <div class="card-body">
-            <p class="small text-muted mb-2">@L("Total Excavations:", "Tổng số lần đào:") <strong>@this._state.TotalMinesCompleted</strong></p>
+            <p class="small text-muted mb-2">@L("Tries so far:", "Tổng số lần đào:") <strong>@this._state.TotalMinesCompleted</strong></p>
             @if (this._state.RecentMineLogs.Count == 0)
             {
-                <p class="text-muted mb-0">@L("No excavations logged yet.", "Chưa có dữ liệu đào khoáng.")</p>
+                <p class="text-muted mb-0">@L("Nobody has mined yet.", "Chưa có ai đào.")</p>
             }
             else
             {

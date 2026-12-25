@@ -4,6 +4,8 @@
 
 namespace HNMO.AttributeSystem;
 
+using System.Threading;
+
 /// <summary>
 /// An attribute which represents an increasable stat attribute (e.g. by level-up points).
 /// </summary>
@@ -54,6 +56,36 @@ public class StatAttribute : BaseStatAttribute
             {
                 this._statValue = value;
                 this.RaiseValueChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Changes the value depending on its current value, without losing a change which another thread makes at the same time.
+    /// </summary>
+    /// <param name="update">Calculates the new value of the current one. It's called again when another thread was faster.</param>
+    /// <returns>The value before and after this change.</returns>
+    /// <remarks>
+    /// Works without a lock, so the <see cref="BaseAttribute.ValueChanged"/> handlers are free to change other
+    /// attributes and can't cause a deadlock.
+    /// </remarks>
+    public (float Previous, float Current) Update(Func<float, float> update)
+    {
+        while (true)
+        {
+            var rawValue = Volatile.Read(ref this._statValue);
+            var previous = Math.Min(rawValue, this.Definition?.MaximumValue ?? float.PositiveInfinity);
+            var current = Math.Min(update(previous), this.Definition?.MaximumValue ?? float.PositiveInfinity);
+            if (Math.Abs(previous - current) <= 0.01f)
+            {
+                return (previous, previous);
+            }
+
+            var foundValue = Interlocked.CompareExchange(ref this._statValue, current, rawValue);
+            if (BitConverter.SingleToInt32Bits(foundValue) == BitConverter.SingleToInt32Bits(rawValue))
+            {
+                this.RaiseValueChanged();
+                return (previous, current);
             }
         }
     }

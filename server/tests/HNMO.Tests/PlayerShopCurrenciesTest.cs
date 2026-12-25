@@ -182,6 +182,33 @@ public class PlayerShopCurrenciesTest
     }
 
     /// <summary>
+    /// A stack of jewels pays with all of its pieces: it pays its exact number, and is never given away for a smaller price.
+    /// </summary>
+    /// <param name="price">The price.</param>
+    /// <param name="isPaid">Whether the stack pays it.</param>
+    [TestCase(1, false)]
+    [TestCase(9, false)]
+    [TestCase(10, true)]
+    [TestCase(11, false)]
+    public async ValueTask StackPaysWithAllPiecesAsync(int price, bool isPaid)
+    {
+        this._jewelOfBless.Durability = 50;
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var soldItem = await this.AddStoreItemAsync(seller, new ShopPrice(price, this._jewelOfBless)).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        var stack = await this.AddInventoryItemAsync(buyer, 12, this._jewelOfBless).ConfigureAwait(false);
+        stack.Durability = 10;
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        // The items of this test have no id, so they all are "equal".
+        Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, stack)), Is.EqualTo(!isPaid));
+        Assert.That(seller.Inventory!.Items.Any(i => ReferenceEquals(i, stack)), Is.EqualTo(isPaid));
+        Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, soldItem)), Is.EqualTo(isPaid));
+        Assert.That(stack.Durability, Is.EqualTo(10));
+    }
+
+    /// <summary>
     /// Tests that nothing is moved, when the jewels of the buyer can't pay the price exactly, because bundles are not split.
     /// </summary>
     [Test]
@@ -206,23 +233,34 @@ public class PlayerShopCurrenciesTest
     public async ValueTask BuyWithCoinsTransfersCoinsAsync()
     {
         var (seller, buyer) = await this.CreatePlayersAsync(new PlayerShopCurrenciesConfiguration { IsWCoinCAllowed = true }).ConfigureAwait(false);
+        var sellerAccountId = Guid.NewGuid();
+        var buyerAccountId = Guid.NewGuid();
+        var sellerAccountMock = new Mock<Account>();
+        sellerAccountMock.As<HNMO.Persistence.IIdentifiable>().Setup(a => a.Id).Returns(sellerAccountId);
+        sellerAccountMock.Setup(a => a.Attributes).Returns(new List<HNMO.AttributeSystem.StatAttribute>());
+        sellerAccountMock.Setup(a => a.UnlockedCharacterClasses).Returns(new List<CharacterClass>());
+        seller.Account = sellerAccountMock.Object;
+        var buyerAccountMock = new Mock<Account>();
+        buyerAccountMock.As<HNMO.Persistence.IIdentifiable>().Setup(a => a.Id).Returns(buyerAccountId);
+        buyerAccountMock.Setup(a => a.Attributes).Returns(new List<HNMO.AttributeSystem.StatAttribute>());
+        buyerAccountMock.Setup(a => a.UnlockedCharacterClasses).Returns(new List<CharacterClass>());
+        buyer.Account = buyerAccountMock.Object;
         var soldItem = await this.AddStoreItemAsync(seller, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC)).ConfigureAwait(false);
         seller.ShopStorage!.StoreOpen = true;
-        buyer.Account!.WCoinC = 100;
-        seller.Account!.WCoinC = 5;
+        buyer.Account.WCoinC = 100;
+        seller.Account.WCoinC = 5;
 
         await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
 
         Mock.Get(buyer.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!).Verify(v => v.ShowResultAsync(seller, ItemBuyResult.Success, soldItem), Times.Once);
         Assert.That(buyer.Account.WCoinC, Is.EqualTo(70));
-        Assert.That(seller.Account.WCoinC, Is.EqualTo(35));
-        await seller.SaveProgressAsync().ConfigureAwait(false);
-        var history = await buyer.PersistenceContext.GetCashShopCoinHistoryAsync(buyer.Account.GetId(), 0, 20).ConfigureAwait(false);
-        Assert.That(history.Single(g => CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(CashShopBalanceReason.PlayerStorePurchase)).Amount, Is.EqualTo(-30));
-        Assert.That(history.Single(g => CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(CashShopBalanceReason.PlayerStoreSale)).Amount, Is.EqualTo(30));
         await buyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         await seller.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         Assert.That((buyer.Account.WCoinC, seller.Account.WCoinC), Is.EqualTo((70, 35)));
+        var buyerHistory = await buyer.PersistenceContext.GetCashShopCoinHistoryAsync(buyerAccountId, 0, 20).ConfigureAwait(false);
+        Assert.That(buyerHistory.Single(g => CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(CashShopBalanceReason.PlayerStorePurchase)).Amount, Is.EqualTo(-30));
+        var sellerHistory = await seller.PersistenceContext.GetCashShopCoinHistoryAsync(sellerAccountId, 0, 20).ConfigureAwait(false);
+        Assert.That(sellerHistory.Single(g => CashShopBalanceReceipt.Read(g.Reason)?.Action == nameof(CashShopBalanceReason.PlayerStoreSale)).Amount, Is.EqualTo(30));
     }
 
     /// <summary>

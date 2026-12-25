@@ -20,9 +20,14 @@ public class AdminPanelAuthOptions
     public bool RequireTwoFactor { get; set; }
 
     /// <summary>
-    /// Gets or sets the time after which an inactive session expires.
+    /// Gets or sets how long a sign-in with name and password lasts, counted anew at every visit (owner, 2026-12-24: 7 days).
     /// </summary>
-    public TimeSpan SessionTimeout { get; set; } = TimeSpan.FromHours(8);
+    public TimeSpan SessionTimeout { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Gets or sets how long a sign-in with Google lasts, counted anew at every visit (owner, 2026-12-24: 30 days).
+    /// </summary>
+    public TimeSpan GoogleSessionTimeout { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>
     /// Gets or sets the number of failed login attempts after which a user is locked out.

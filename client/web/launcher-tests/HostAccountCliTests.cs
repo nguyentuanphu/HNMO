@@ -107,6 +107,38 @@ public sealed class HostAccountCliTests
         Assert.That(server.LastBody, Is.Null);
     }
 
+    /// <summary>The whole agreement is printed before the question, also with --accept-disclaimer, and its version and language are sent.</summary>
+    [TestCase("en", true)]
+    [TestCase("vi", true)]
+    [TestCase("vi", false)]
+    public async Task CreatePrintsTheWholeAgreementAndSendsWhatWasShown(string language, bool acceptedByOption)
+    {
+        using var server = new FakeLauncher(needsFirstAccount: true, postStatus: "Done");
+        File.WriteAllText(Path.Combine(this._save, "hnmo-settings.json"), $"{{ \"WebPort\": {server.Port} }}");
+        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
+        var output = new StringWriter();
+        string[] args = ["--create-admin", "--language", language, "--email", "me@example.com", "--save", this._save];
+
+        var code = await HostAccountCli.RunAsync(acceptedByOption ? [.. args, "--accept-disclaimer"] : args, new StringReader("y\n"), output);
+
+        Assert.That(code, Is.Zero);
+        var agreement = HNMO.Interfaces.HostAgreement.Text(language);
+        var printed = output.ToString().ReplaceLineEndings("\n");
+        Assert.That(printed, Does.Contain(string.Join('\n', [agreement.Heading, .. agreement.Points, agreement.AcceptSentence])));
+        Assert.That(printed.Contains("[y/N]", StringComparison.Ordinal), Is.EqualTo(!acceptedByOption));
+        using var body = JsonDocument.Parse(server.LastBody!);
+        Assert.That(body.RootElement.GetProperty("disclaimerVersion").GetString(), Is.EqualTo(HNMO.Interfaces.HostAgreement.Version));
+        Assert.That(body.RootElement.GetProperty("language").GetString(), Is.EqualTo(language));
+    }
+
+    [Test]
+    public async Task AnUnknownLanguageIsRefused()
+    {
+        var output = new StringWriter();
+        Assert.That(await HostAccountCli.RunAsync(["--create-admin", "--language", "de", "--email", "me@example.com", "--save", this._save], TextReader.Null, output), Is.EqualTo(2));
+        Assert.That(output.ToString(), Does.Contain("--language"));
+    }
+
     [Test]
     public async Task CreateSendsTheSecretFromTheSaveFolderWhenPresent()
     {

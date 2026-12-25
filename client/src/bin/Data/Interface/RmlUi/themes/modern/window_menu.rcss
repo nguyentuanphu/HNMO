@@ -73,6 +73,13 @@
 .lines .line:nth-child(3) { top: 73px; }
 .lines .line:nth-child(4) { top: 93px; }
 .lines .line:nth-child(5) { top: 113px; }
+#panel.compact {
+	top: 304px;
+	height: 126px;
+}
+#panel.compact .lines .line:nth-child(5) {
+	display: none;
+}
 
 /* The Season 9 box (S9 Realm only, window_menu.rml): four rows right above the six, 106 tall, so
    it ends where #panel starts (284). */
@@ -93,3 +100,30 @@
 .s9-lines .line:nth-child(1) { top: 33px; }
 .s9-lines .line:nth-child(2) { top: 53px; }
 .s9-lines .line:nth-child(3) { top: 73px; }
+
+/* The HNMO boxes (window_menu.rml): the same look, left of the six rows and ending with them. */
+#hnmo_panel {
+	position: absolute;
+	right: 112px;
+	bottom: 50px;
+	display: flex;
+	align-items: stretch;
+	justify-content: flex-end;
+	width: 224px;
+	font-family: "token(font-body)";
+}
+.hnmo-box {
+	display: block;
+	position: relative;
+	box-sizing: border-box;
+	flex: 0 0 112px;
+	width: 112px;
+	min-height: 90px;
+	pointer-events: auto;
+	padding: 20px 0 6px 0;
+	background-color: token(surface-panel);
+	border: 1px token(border-frame);
+}
+.hnmo-back, .hnmo-frame-up, .hnmo-frame-middle, .hnmo-frame-down { display: none; }
+.hnmo-rows .line { left: 15px; top: -7px; }
+.hnmo-rows .menu-row:first-child .line { display: none; }

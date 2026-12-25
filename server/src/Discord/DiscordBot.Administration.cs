@@ -127,8 +127,8 @@ public sealed partial class DiscordBot
         }
         catch (HttpException ex)
         {
-            this._logger.LogWarning(ex, "The test message couldn't be posted into {channel}.", channelName);
-            return new DiscordTestResult(DiscordTestOutcome.Failed, ex.Message);
+            this._logger.LogWarning("The test message couldn't be posted into {channel}: {error}", channelName, this.Redact(ex));
+            return new DiscordTestResult(DiscordTestOutcome.Failed, this.Redact(ex.Message));
         }
     }
 

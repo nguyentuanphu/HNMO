@@ -26,7 +26,7 @@
 				<div class="s9-line"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{worn_summary}}</span></div>
 				<div class="s9-btn-row">
 					<div class="s9-btn" data-event-click="pentagram_action(3, 0, 0)">
-						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Take off</span>
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{take_off_label}}</span>
 					</div>
 				</div>
 				<div class="s9-slot-list">
@@ -36,10 +36,10 @@
 						</div>
 						<div class="s9-btn-row">
 							<div class="s9-btn" data-event-click="pentagram_select_slot(s.index)">
-								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Target</span>
+								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{target_label}}</span>
 							</div>
 							<div class="s9-btn" data-if="s.occupied" data-event-click="pentagram_action(5, 0, s.index)">
-								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Remove</span>
+								<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{remove_label}}</span>
 							</div>
 						</div>
 					</div>
@@ -51,16 +51,16 @@
 					<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{b.title}}</span></div>
 					<div class="s9-btn-row">
 						<div class="s9-btn" data-if="b.is_pentagram" data-event-click="pentagram_action(2, b.slot, 0)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Wear</span>
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{wear_label}}</span>
 						</div>
 						<div class="s9-btn" data-if="!b.is_pentagram" data-event-click="pentagram_attach(b.slot)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Attach</span>
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{attach_label}}</span>
 						</div>
 						<div class="s9-btn" data-if="!b.is_pentagram" data-event-click="pentagram_action(6, b.slot, 0)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Lv+</span>
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{level_label}}</span>
 						</div>
 						<div class="s9-btn" data-if="b.can_rank_up" data-class-selected="b.selected_pair" data-event-click="pentagram_rank_pair(b.slot)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Rank+</span>
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{rank_label}}</span>
 						</div>
 					</div>
 				</div>

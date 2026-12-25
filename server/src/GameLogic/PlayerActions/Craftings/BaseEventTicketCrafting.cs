@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
@@ -44,6 +45,11 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     protected virtual byte MaximumSuccessRate => 100;
 
     /// <summary>
+    /// Gets the event for which the ticket is.
+    /// </summary>
+    protected abstract MiniGameType EventType { get; }
+
+    /// <summary>
     /// Determines whether the item definitions are in the state this crafting expects. A crafting which finds its items by
     /// name must not run on data which is waiting for an update (it would make the wrong item).
     /// </summary>
@@ -61,11 +67,30 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return this.IncorrectMixItemsResult;
         }
 
+        var resultDefinition = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Name.ValueInNeutralLanguage == this._resultItemName);
+        if (resultDefinition is not { IsActive: true })
+        {
+            return this.IncorrectMixItemsResult;
+        }
+
         var item1 = player.TemporaryStorage!.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName1);
         var item2 = player.TemporaryStorage.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName2);
         var chaos = player.TemporaryStorage.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Chaos");
         if (item1 is null || item2 is null || item1.Level != item2.Level || chaos is null)
         {
+            return this.IncorrectMixItemsResult;
+        }
+
+        if (!ClassicRules.IsMiniGameAllowed(this.EventType, item1.Level))
+        {
+            // No gate would take the ticket.
+            return this.IncorrectMixItemsResult;
+        }
+
+        Item[] mixItems = [item1, item2, chaos];
+        if (player.TemporaryStorage.Items.Any(item => !mixItems.Any(mixItem => ReferenceEquals(mixItem, item))))
+        {
+            // Other items have no part in this mix.
             return this.IncorrectMixItemsResult;
         }
 
@@ -122,8 +147,14 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketIndex, byte successRate)
     {
+        var resultDefinition = player.GameContext.Configuration.Items.FirstOrDefault(i => i.IsActive && i.Name.ValueInNeutralLanguage == this._resultItemName);
+        if (resultDefinition is null)
+        {
+            return [];
+        }
+
         var item = player.PersistenceContext.CreateNew<Item>();
-        item.Definition = player.GameContext.Configuration.Items.First(i => i.Name.ValueInNeutralLanguage == this._resultItemName);
+        item.Definition = resultDefinition;
         item.Level = this.GetEventLevel(requiredItems);
         item.Durability = 1;
         if (player.TemporaryStorage is { } temporaryStorage)

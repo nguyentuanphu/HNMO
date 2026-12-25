@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -24,7 +25,6 @@ public partial class BannedWords : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string _englishWordsText = string.Empty;
     private string _vietnameseWordsText = string.Empty;
     private string _reservedEnglishWordsText = string.Empty;
@@ -44,18 +44,21 @@ public partial class BannedWords : ComponentBase
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
     private ILogger<BannedWords> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void ResetEnglishDefaults() => this.ResetWordList(v => this._englishWordsText = v, BannedWordsConfiguration.DefaultEnglishWords);
 
@@ -179,6 +182,7 @@ public partial class BannedWords : ComponentBase
         }
 
         this._configuration.MigrationNoticeDismissed = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         await this.SaveAsync().ConfigureAwait(true);
     }
 

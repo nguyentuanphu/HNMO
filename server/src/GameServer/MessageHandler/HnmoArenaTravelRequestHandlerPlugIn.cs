@@ -32,15 +32,40 @@ internal sealed class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public byte Key => HnmoArenaTravelRequest.SubCode;
 
+    /// <summary>Writes the answer which the web and the desktop game read.</summary>
+    /// <param name="inArena">Whether this server is the Arena.</param>
+    /// <param name="account">The player's login name.</param>
+    /// <param name="ticket">The one-time login ticket; empty unless the player travels.</param>
+    /// <param name="message">What happened, in the player's language.</param>
+    /// <param name="ranked">The state of the ranked duels.</param>
+    /// <param name="team">The state of the team battles.</param>
+    /// <param name="royale">The state of the battle royale.</param>
+    /// <param name="guildWar">The state of the guild war.</param>
+    /// <param name="shop">The state of the Arena points shop (home servers only).</param>
+    /// <returns>The JSON.</returns>
+    internal static string WriteState(bool inArena, string account, string ticket, string? message, object? ranked, object? team, object? royale, object? guildWar, object? shop) =>
+        JsonSerializer.Serialize(new { inArena, account, ticket, message, ranked, team, royale, guildWar, shop });
+
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (player.SelectedCharacter is null || player.Account?.LoginName is not { Length: > 0 } login)
         {
             return;
         }
 
         var request = new HnmoArenaTravelRequest(packet);
+        if (request.Action == 4 && packet.Length < HnmoArenaTravelRequest.Length)
+        {
+            return;
+        }
+
         var vi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         var inArena = HnmoSeasonInstance.IsArena;
         string ticket = string.Empty;
@@ -101,7 +126,7 @@ internal sealed class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlu
             message = vi ? viText : en;
         }
 
-        var json = JsonSerializer.Serialize(new { inArena, account = login, ticket, message, ranked = arena?.Duels.StateOf(player), team = arena?.Teams.StateOf(player), royale = arena?.Royale.StateOf(player), guildWar = arena?.GuildWar.StateOf(player), shop = shop?.StateOf(player) });
+        var json = WriteState(inArena, login, ticket, message, arena?.Duels.StateOf(player), arena?.Teams.StateOf(player), arena?.Royale.StateOf(player), arena?.GuildWar.StateOf(player), shop?.StateOf(player));
         await player.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(p => p.ShowArenaTravelAsync(json)).ConfigureAwait(false);
     }
 }

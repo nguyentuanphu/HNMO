@@ -1,0 +1,17 @@
+{
+  "v": 2,
+  "season": "s6",
+  "isClassic": false,
+  "minimap": false,
+  "cashShop": true,
+  "payments": false,
+  "muHelper": true,
+  "masterLevel": false,
+  "sdShield": true,
+  "gens": true,
+  "sockets": true,
+  "windowsOff": [
+    "vip",
+    "arena"
+  ]
+}

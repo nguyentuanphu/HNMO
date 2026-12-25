@@ -114,12 +114,18 @@ public class NewNpcsInScopePlugIn : INewNpcsInScopePlugIn
 
     private static async ValueTask SummonedMonstersInScopeAsync(bool isSpawned, IConnection connection, ICollection<ISummonable> summons)
     {
+        // The effects can change at any time, so they are taken once, for the size as well as for the content.
+        var effectIds = summons
+            .Select(summon => summon is IAttackable attackable
+                ? attackable.MagicEffectList.VisibleEffects.Select(effect => (byte)effect.Id).ToArray()
+                : Array.Empty<byte>())
+            .ToList();
+
         int Write()
         {
-            const int estimatedEffectsPerPlayer = 5;
-            var estimatedSizePerCharacter = AddSummonedMonstersToScopeRef.SummonedMonsterDataRef.GetRequiredSize(estimatedEffectsPerPlayer);
-            var estimatedSize = AddSummonedMonstersToScopeRef.GetRequiredSize(summons.Count, estimatedSizePerCharacter);
-            var span = connection.Output.GetSpan(estimatedSize)[..estimatedSize];
+            var size = AddSummonedMonstersToScopeRef.GetRequiredSize(0, 0)
+                       + effectIds.Sum(ids => AddSummonedMonstersToScopeRef.SummonedMonsterDataRef.GetRequiredSize(ids.Length));
+            var span = connection.Output.GetSpan(size)[..size];
             var packet = new AddSummonedMonstersToScopeRef(span)
             {
                 MonsterCount = (byte)summons.Count,
@@ -153,25 +159,18 @@ public class NewNpcsInScopePlugIn : INewNpcsInScopePlugIn
                 block.Rotation = summon.Rotation.ToPacketByte();
                 block.OwnerCharacterName = summon.SummonedBy?.Name ?? string.Empty;
 
-                if (summon is IAttackable attackable)
+                var summonEffectIds = effectIds[i];
+                block.EffectCount = (byte)summonEffectIds.Length;
+                for (int e = 0; e < summonEffectIds.Length; e++)
                 {
-                    var activeEffects = attackable.MagicEffectList.VisibleEffects;
-                    block.EffectCount = (byte)activeEffects.Count;
-                    for (int e = block.EffectCount - 1; e >= 0; e--)
-                    {
-                        var effectBlock = block[e];
-                        effectBlock.Id = (byte)activeEffects[e].Id;
-                    }
-                }
-                else
-                {
-                    block.EffectCount = 0;
+                    var effectBlock = block[e];
+                    effectBlock.Id = summonEffectIds[e];
                 }
 
                 i++;
             }
 
-            return estimatedSize;
+            return size;
         }
 
         await connection.SendAsync(Write).ConfigureAwait(false);

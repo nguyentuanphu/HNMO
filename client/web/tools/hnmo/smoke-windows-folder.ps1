@@ -24,10 +24,25 @@ $http = [System.Net.Http.HttpClient]::new($handler)
 $http.Timeout = [TimeSpan]::FromSeconds(5)
 
 function Get-ProbeResponse {
-  param([uri]$Uri, [switch]$ReadJson)
+  [CmdletBinding()]
+  param(
+    [uri]$Uri,
+    [hashtable]$Headers = @{},
+    [switch]$ReadJson
+  )
 
   try {
-    $response = $http.GetAsync($Uri).GetAwaiter().GetResult()
+    $request = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Get, $Uri)
+    try {
+      if ($null -ne $Headers) {
+        foreach ($entry in $Headers.GetEnumerator()) {
+          $null = $request.Headers.TryAddWithoutValidation([string]$entry.Key, [string]$entry.Value)
+        }
+      }
+      $response = $http.SendAsync($request).GetAwaiter().GetResult()
+    } finally {
+      $request.Dispose()
+    }
     try {
       $status = [int]$response.StatusCode
       $mediaType = $null
@@ -70,6 +85,8 @@ function Test-DatabaseTcp {
 
 $ready = $false
 $summary = "readiness probes did not complete"
+$previousDeveloperHub = $env:HNMO_DEVELOPER_HUB
+$env:HNMO_DEVELOPER_HUB = 'off'
 try {
   $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /s /c `"`"$folder\Start HNMO.bat`" > `"$log`" 2>&1`"" -WorkingDirectory $folder -PassThru
   $deadline = [DateTime]::UtcNow.AddMinutes(20)
@@ -77,15 +94,18 @@ try {
   while ([DateTime]::UtcNow -lt $deadline) {
     Write-Host "Readiness attempt $([DateTime]::UtcNow.ToString('o'))"
     $game = Get-ProbeResponse "http://127.0.0.1:8080/index.html"
-    $progress = Get-ProbeResponse "http://127.0.0.1:8080/starting/progress" -ReadJson
+    $tokenPath = Join-Path $folder "save\host-setup.token"
+    $summaryHeaders = @{}
+    if (Test-Path -LiteralPath $tokenPath -PathType Leaf) {
+      $summaryHeaders["X-HNMO-Host-Token"] = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
+    }
+    $summaryProbe = Get-ProbeResponse "http://127.0.0.1:8080/api/control/host-window/summary" -Headers $summaryHeaders -ReadJson
     $panel = Get-ProbeResponse "http://127.0.0.1:8095/"
 
     $gameReady = $game.Status -eq 200 -and $game.MediaType -eq "text/html"
-    $startup = $progress.Payload
-    $launcherFailed = $startup.Failed -is [bool] -and $startup.Failed
-    $launcherReady = $startup.Ready -is [bool] -and $startup.Ready -and
-      $startup.Failed -is [bool] -and -not $startup.Failed -and
-      $startup.Phase -eq "ready"
+    $startup = if ($summaryProbe.Payload) { $summaryProbe.Payload.startup } else { $null }
+    $launcherFailed = $startup -and ($startup.stage -eq "failed")
+    $launcherReady = $startup -and ($startup.stage -in @("ready", "idle"))
 
     $adminReady = $panel.Status -eq 200 -and $panel.MediaType -eq "text/html"
     $target = $panel.Target
@@ -126,6 +146,7 @@ try {
   if (-not $ready) { throw "HNMO Windows readiness timed out. $summary" }
   Write-Host "HNMO Windows readiness PASS. $summary"
 } finally {
+  $env:HNMO_DEVELOPER_HUB = $previousDeveloperHub
   $http.Dispose()
   if ($null -ne $p) {
     $p.Refresh()

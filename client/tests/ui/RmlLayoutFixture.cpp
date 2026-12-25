@@ -3,7 +3,10 @@
 #include "RmlLayoutFixture.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "UI/RmlBridge/RmlScaleInputs.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -20,31 +23,62 @@ std::string ReadFile(const std::filesystem::path& path)
     return contents.str();
 }
 
-std::string AssetMarkup(const std::string& theme, const std::string& name)
+std::string AssetMarkup(const std::string& theme, const std::string& name, bool bound)
 {
     const std::filesystem::path root = MU_RMLUI_DIR;
-    const auto themed = root / "themes" / theme;
-    auto path = themed / (name + ".rml");
-    if (!std::filesystem::exists(path))
-        path = root / (name + ".rml");
+    // The theme's own files, then its Base chain's, then the shared ones, as the game resolves them.
+    const UI::RmlBridge::ThemeInheritance chain(root / "themes" / theme);
+    const auto resolve = [&](const std::string& file) { return chain.ResolveFile(file).value_or(root / file); };
+    const auto path = resolve(name + ".rml");
     // Supply state directly to the real DOM without registering the game's networked models.
     const std::regex bindings(R"(\sdata-(?:model|for|if|class-[\w-]+|style-[\w-]+|attr-[\w-]+|event-[\w-]+)="[^"]*")");
-    std::string markup = std::regex_replace(ReadFile(path), bindings, "");
-    markup = std::regex_replace(markup, std::regex(R"(\{\{[^}]*\}\})"), "");
+    std::string markup = ReadFile(path);
+    if (!bound)
+    {
+        markup = std::regex_replace(markup, bindings, "");
+        markup = std::regex_replace(markup, std::regex(R"(\{\{[^}]*\}\})"), "");
+    }
     const std::regex links(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
     std::string resolved;
     size_t end = 0;
     for (auto it = std::sregex_iterator(markup.begin(), markup.end(), links); it != std::sregex_iterator(); ++it)
     {
-        auto stylesheet = themed / (*it)[1].str();
-        if (!std::filesystem::exists(stylesheet))
-            stylesheet = root / (*it)[1].str();
+        const auto stylesheet = resolve((*it)[1].str());
         resolved.append(markup, end, static_cast<size_t>(it->position()) - end);
         resolved += "href=\"" + stylesheet.generic_string() + "\"";
         end = static_cast<size_t>(it->position() + it->length());
     }
     resolved.append(markup, end, std::string::npos);
     return resolved;
+}
+
+std::string Lower(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return text;
+}
+
+const std::set<std::string>& SeasonNineFiles()
+{
+    static const std::set<std::string> files = []
+    {
+        const std::filesystem::path bin = std::filesystem::path(MU_RMLUI_DIR).parent_path().parent_path().parent_path();
+        std::set<std::string> found;
+        std::istringstream same(ReadFile(bin / "Data_S9.same-as-Data.txt"));
+        for (std::string line; std::getline(same, line);)
+        {
+            // A Windows checkout ends the lines with \r\n.
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            if (!line.empty() && line.front() != '#')
+                found.insert(Lower(line));
+        }
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(bin / "Data_S9"))
+            if (entry.is_regular_file())
+                found.insert(Lower(entry.path().lexically_relative(bin / "Data_S9").generic_string()));
+        return found;
+    }();
+    return files;
 }
 
 RmlLayoutFixture::RmlLayoutFixture()

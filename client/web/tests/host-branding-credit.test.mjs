@@ -57,9 +57,13 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
       const children = [];
       const container = {
         children,
+        dataset: {},
+        style: { cssText: '', setProperty() {}, removeProperty() {} },
+        querySelector: () => null,
         append(...nodes) { children.push(...nodes); },
         before() {},
       };
+      const createdNodes = [];
       const observers = [];
       globalThis.HTMLElement = class {};
       globalThis.MutationObserver = class {
@@ -79,8 +83,22 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
           if (pageKind !== 'game' && sel === 'body > footer') return container;
           return null;
         },
+        getElementById: () => null,
         querySelectorAll: () => [],
-        createElement: (tag) => ({ tagName: tag.toUpperCase(), className: '', textContent: '' }),
+        createElement: (tag) => {
+          const el = {
+            tagName: tag.toUpperCase(),
+            id: '',
+            className: '',
+            textContent: '',
+            dataset: {},
+            style: { cssText: '', setProperty() {}, removeProperty() {} },
+            append(...nodes) { children.push(...nodes); },
+            querySelector: () => null,
+          };
+          createdNodes.push(el);
+          return el;
+        },
       };
       globalThis.window = {
         document: globalThis.document,
@@ -89,7 +107,8 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
       globalThis.fetch = async () => new Response(JSON.stringify({ theme: 'classic' }), { status: 200 });
 
       await import(`../public/js/websiteThemeEntry.js?u4=${pageKind}-${Date.now()}`);
-      const credit = children.find((n) => n.className === 'website-powered-by');
+      const credit = createdNodes.find((n) => n.className.split(/\s+/).includes('website-powered-by'))
+        ?? children.find((n) => n.className.split(/\s+/).includes('website-powered-by'));
       assert.ok(credit, `${pageKind} must mount .website-powered-by`);
       assert.equal(credit.textContent, 'Powered by HNMO, developed by HenryN');
 
@@ -106,10 +125,11 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
     globalThis.HTMLElement = prevHtmlElement;
   }
 
-  const controlHtml = fs.readFileSync(path.join(webRoot, 'public/control.html'), 'utf8');
-  assert.match(controlHtml, /<footer[^>]*>[\s\S]*Powered by HNMO, developed by HenryN[\s\S]*<\/footer>/);
-  assert.match(controlHtml, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
+  const createHostRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  const loginLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor'), 'utf8');
+  assert.match(loginLayoutRazor, /id="hnmo-dev-credit"[^>]*>@Resources\.PoweredByHnmoDevelopedBy/);
+  assert.match(createHostRazor, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
 
   const mainLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/MainLayout.razor'), 'utf8');
-  assert.match(mainLayoutRazor, /id="admin-footer">@Resources\.PoweredByHnmoMadeBy[\s\S]*HNMO Developments only develops the software/);
+  assert.match(mainLayoutRazor, /id="admin-footer"[^>]*><span[^>]*id="hnmo-dev-credit"[^>]*>@Resources\.PoweredByHnmoDevelopedBy[\s\S]*HNMO Developments only develops the software/);
 });

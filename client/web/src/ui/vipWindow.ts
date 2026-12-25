@@ -4,6 +4,24 @@ import { read, type PacketValues } from '../net/packets.js';
 import type { VipStateView } from '../vipModels.js';
 import { vipText } from '../vipTexts.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
+
+export const NO_VIP_CLASS = 'hnmo-no-vip';
+
+/** Builds the /website/settings route scoped to the active realm (?season= for secondary realms). */
+export function websiteSettingsUrlForSeason(season: string | null | undefined): string {
+  const normalized = season?.trim().toLowerCase();
+  return normalized && normalized !== 's6'
+    ? `/website/settings?season=${encodeURIComponent(normalized)}`
+    : '/website/settings';
+}
+
+/** Synchronizes the body class consumed by mobile HUD / touch controls to hide VIP buttons when disabled. */
+export function syncVipBodyClass(enabled: boolean): void {
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle(NO_VIP_CLASS, !enabled);
+  }
+}
 
 interface Options {
   send(name: string, fields: PacketValues): void;
@@ -38,7 +56,7 @@ export class VipWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { if (this.panel.isOpen()) return; this.panel.open(); void this.account.open(); }
+  open(): void { if (refusedInArena()) return; if (this.panel.isOpen()) return; this.panel.open(); void this.account.open(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.panel.isOpen()) this.close(); else this.open(); }
 

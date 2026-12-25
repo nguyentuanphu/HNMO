@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -71,7 +72,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(DatabaseConnectionLimits.ServerMaxConnections));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_connections;").ConfigureAwait(false), Is.EqualTo("300"));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_prepared_transactions;").ConfigureAwait(false), Is.EqualTo("64"));
-            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(235));
+            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(216));
             Assert.That(
                 DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections.Value),
                 Is.LessThanOrEqualTo(launcher.DatabaseMaxConnections.Value - DatabaseConnectionLimits.ReservedConnections - DatabaseConnectionLimits.MinimumHeadroom));
@@ -408,8 +409,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
         var prevWebReady = GameLauncher.WebReadyTimeout;
         var prevGraceful = GameLauncher.GracefulStopTimeout;
+        var prevGracefulSave = GameLauncher.GracefulSaveTimeout;
         GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
         try
         {
             var readiness = CreateReadiness();
@@ -453,7 +456,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(RelayRouting.Decide(IPAddress.Loopback, classicConnectPort, true, true, offset, catalog, NoRefuse).Realm, Is.EqualTo("classic"));
 
             var portsJson = await host.Client.GetStringAsync("/api/control/ports").ConfigureAwait(false);
-            Assert.That(portsJson, Does.Contain("\"classic\""));
+            Assert.That(portsJson, Does.Contain(env.ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.S9ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.ArenaConnectPort.ToString()));
+            Assert.That(portsJson, Does.Not.Contain("44405"));
 
             // Disabled canonical "classic" refuses cleanly (400 seasonDisabled), and unregistered unknown realm fails closed (400 unknownRealm), without affecting s6/s9/arena.
             using (var classicResp = await host.Client.PostAsync("/api/control/realms/classic/start", null).ConfigureAwait(false))
@@ -514,6 +520,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         {
             GameLauncher.WebReadyTimeout = prevWebReady;
             GameLauncher.GracefulStopTimeout = prevGraceful;
+            GameLauncher.GracefulSaveTimeout = prevGracefulSave;
         }
     }
 
@@ -915,7 +922,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(launcher.AnyRealmProcessRunning(), Is.False);
 
             // Once discarded, all realms start normally.
-            using var discardResp = await host.Client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId }).ConfigureAwait(false);
+            using var discardResp = await host.Client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId, confirm = true }).ConfigureAwait(false);
             Assert.That((int)discardResp.StatusCode, Is.EqualTo(200), await discardResp.Content.ReadAsStringAsync().ConfigureAwait(false));
 
             var (startOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
@@ -975,6 +982,187 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
         finally
         {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    /// <summary>
+    /// i369: a missing or cut-off rescue copy is refused before anything is dropped, a whole one brings the data back, and a
+    /// backup which can't be opened never counts as restored.
+    /// </summary>
+    [Test]
+    public async Task RealPostgres_DamagedRescueCopyChangesNothingAndUnreadableBackupIsNoSuccessAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-rescue-copy");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE rescue(val text); INSERT INTO rescue(val) VALUES ('half-restored');").ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(saveDir, "hnmo-state.json"), "{\"marker\":\"now\"}").ConfigureAwait(false);
+
+            const string runId = "20261222T110000000Z-rescue";
+            var runDir = Path.Combine(saveDir, "restore-snapshots", runId);
+            var dump = Path.Combine(runDir, "db", "hnmo.sql.gz");
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"marker\":\"before\"}").ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = ["hnmo"],
+                    PreExistingDatabases = ["hnmo"],
+                    TargetDatabases = ["hnmo"],
+                })).ConfigureAwait(false);
+
+            async Task AssertRefusedAsync(string reason)
+            {
+                var refused = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+                Assert.That(refused.Ok, Is.False, reason);
+                Assert.That(refused.StatusCode, Is.EqualTo(409), reason);
+                Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("half-restored"), reason);
+                Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"now\"}"), reason);
+                Assert.That(File.Exists(Path.Combine(runDir, "snapshot-manifest.json")), Is.True, reason);
+            }
+
+            await AssertRefusedAsync("missing").ConfigureAwait(false);
+
+            await using (var gz = new GZipStream(File.Create(dump), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, new UTF8Encoding(false)))
+            {
+                await sw.WriteAsync("CREATE TABLE rescue(val text);\nINSERT INTO rescue(val) VALUES ('before-restore');\n").ConfigureAwait(false);
+                for (var i = 0; i < 20000; i++)
+                {
+                    await sw.WriteAsync($"-- {Guid.NewGuid():N}\n").ConfigureAwait(false);
+                }
+            }
+
+            var whole = await File.ReadAllBytesAsync(dump).ConfigureAwait(false);
+            foreach (var length in new[] { 0, whole.Length / 2, whole.Length - 8, whole.Length - 1 })
+            {
+                await File.WriteAllBytesAsync(dump, whole[..length]).ConfigureAwait(false);
+                await AssertRefusedAsync($"cut off at {length} of {whole.Length}").ConfigureAwait(false);
+            }
+
+            await File.WriteAllBytesAsync(dump, whole).ConfigureAwait(false);
+            var restored = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(restored.Ok, Is.True, restored.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("before-restore"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"before\"}"));
+
+            var psql = Path.Combine(bin, OperatingSystem.IsWindows() ? "psql.exe" : "psql");
+            Assert.ThrowsAsync<InvalidDataException>(() => DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(
+                psql, port, TestPassword, "hnmo", Path.Combine(folder, "gone.sql.gz"), CancellationToken.None));
+
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+        }
+        finally
+        {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    /// <summary>
+    /// The computer lost power in a restore: the realms stay off and postmaster.pid is left over. The rescue still puts the data back,
+    /// also when another program has the database's old process number now, and that program isn't touched.
+    /// </summary>
+    /// <param name="isNumberTaken">Whether another program has the old process number.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RealPostgres_RescueAfterAPowerCutAsync(bool isNumberTaken)
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-power-cut");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+        using var other = isNumberTaken
+            ? Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 600 127.0.0.1") { CreateNoWindow = true } : new ProcessStartInfo("sleep", "600"))!
+            : null;
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE rescue(val text); INSERT INTO rescue(val) VALUES ('half-restored');").ConfigureAwait(false);
+
+            const string runId = "20261223T060000000Z-powercut";
+            var runDir = Path.Combine(saveDir, "restore-snapshots", runId);
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"marker\":\"before\"}").ConfigureAwait(false);
+            await using (var gz = new GZipStream(File.Create(Path.Combine(runDir, "db", "hnmo.sql.gz")), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, new UTF8Encoding(false)))
+            {
+                await sw.WriteAsync("CREATE TABLE rescue(val text);\nINSERT INTO rescue(val) VALUES ('before-restore');\n").ConfigureAwait(false);
+            }
+
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = ["hnmo"],
+                    PreExistingDatabases = ["hnmo"],
+                    TargetDatabases = ["hnmo"],
+                })).ConfigureAwait(false);
+
+            var pidFile = Path.Combine(dbDir, "postmaster.pid");
+            var pidLines = await File.ReadAllLinesAsync(pidFile).ConfigureAwait(false);
+            using (var postmaster = Process.GetProcessById(int.Parse(pidLines[0], CultureInfo.InvariantCulture)))
+            {
+                postmaster.Kill(entireProcessTree: true);
+                await postmaster.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            }
+
+            Assert.That(File.Exists(pidFile), Is.True, "left over");
+            if (other is not null)
+            {
+                pidLines[0] = other.Id.ToString(CultureInfo.InvariantCulture);
+                await File.WriteAllTextAsync(pidFile, string.Join('\n', pidLines) + "\n").ConfigureAwait(false);
+            }
+
+            launcher = NewRealPostgresLauncher(folder, bin, port);
+            var restored = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(restored.Ok, Is.True, restored.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("before-restore"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"before\"}"));
+            Assert.That(other?.HasExited, Is.Not.True, "the other program goes on");
+
+            // A database which really runs is still stopped.
+            Assert.That(File.Exists(pidFile), Is.True);
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+            Assert.That(File.Exists(pidFile), Is.False);
+            Assert.That(await GameLauncher.IsPortOpenAsync(port, CancellationToken.None).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            if (other is { HasExited: false })
+            {
+                other.Kill();
+            }
+
             StopPostgresBestEffort(bin, dbDir);
             DeleteTempFolder(folder);
         }
@@ -1543,6 +1731,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);
@@ -1612,7 +1802,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                                 string respBody = "{\"ok\":true}";
                                 string status = "200 OK";
 
-                                if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
+                                if (firstLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase)) {
+                                    status = "404 Not Found";
+                                    respBody = "{}";
+                                } else if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     if (latestBehavior.IndexOf(season + ":save-fail", StringComparison.OrdinalIgnoreCase) >= 0) {
                                         AppendEvent(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState);

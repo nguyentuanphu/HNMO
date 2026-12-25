@@ -39,7 +39,7 @@ const MORE: { label: string; title: string; key: string; event?: string }[] = [
   { label: 'K', title: 'Community', key: 'k' },
   { label: 'Top', title: 'Top races', key: '', event: 'hnmo-top-races-open' },
   { label: 'Gift', title: 'Gift code', key: '', event: 'hnmo-gift-codes-open' },
-  { label: 'Mil', title: 'Top-up milestones', key: 'u', event: 'hnmo-topup-milestones-open' },
+  { label: 'Mil', title: 'Top-up milestones', key: '', event: 'hnmo-topup-milestones-open' },
   { label: 'Mar', title: 'Marriage', key: '', event: 'hnmo-marriage-open' },
   { label: 'Mkt', title: 'Item market', key: '', event: 'hnmo-market-open' },
   { label: 'Arn', title: 'Arena', key: '', event: 'hnmo-arena-open' },
@@ -82,8 +82,13 @@ const CSS = `
 #touchBar button:active { background: rgba(80,60,30,.9); }
 #touchBar button.on { background: rgba(140,100,40,.95); border-color: #ffd98a; }
 #touchBar.shown { display: flex; }
-#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; }
+#touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
 #touchMore.open { display: flex; }
+body.hnmo-no-cash-shop #touchMore [data-key="x"],
+body.hnmo-no-vip #touchMore [data-event="hnmo-vip-open"],
+body.hnmo-no-arena #touchMore [data-event="hnmo-arena-open"],
+body.hnmo-no-market #touchMore [data-event="hnmo-market-open"],
+body.hnmo-no-escrow #touchMore [data-event="hnmo-escrow-open"] { display: none !important; }
 #touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,220,150,.45);
   background: rgba(20,16,10,.72); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 #touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
@@ -109,6 +114,21 @@ body[data-panel-open="true"] #touchFight {
   padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(12,14,22,.94); border: 1px solid rgba(255,220,150,.5); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
 #touchInstall[hidden] { display: none; }
 #touchInstall button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,220,150,.45); }
+body.hnmo-no-mu-helper #touchBar button[data-key="z"],
+body.hnmo-no-mu-helper #touchBar button[data-key="Home"] { display: none; }
+body.hnmo-no-cash-shop #touchMore button[data-key="x"],
+body.hnmo-no-gens #touchMore button[data-key="b"],
+body.hnmo-no-vip #touchMore button[data-event="hnmo-vip-open"],
+body.hnmo-no-market #touchMore button[data-event="hnmo-market-open"],
+body.hnmo-no-escrow #touchMore button[data-event="hnmo-escrow-open"],
+body.hnmo-no-arena #touchMore button[data-event="hnmo-arena-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-jewel-bank-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-market-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-escrow-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-marriage-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-season-plan-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-leftovers-open"],
+body.hnmo-classic-realm #touchMore button[data-event="hnmo-mount-chain-open"] { display: none; }
 `;
 
 const key = (name: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: /^[0-9]$/.test(name) ? `Digit${name}` : name.length === 1 ? `Key${name.toUpperCase()}` : name, bubbles: true }));
@@ -178,6 +198,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   for (const entry of MORE) {
     const element = button(entry.label, entry.title, () => { more.classList.remove('open'); if (entry.event) window.dispatchEvent(new Event(entry.event)); else key(entry.key); });
     if (entry.key) element.dataset.key = entry.key;
+    if (entry.event) element.dataset.event = entry.event;
     more.append(element);
   }
   // Item names on the ground (the desktop's held Alt): a toggle on a touch screen.
@@ -267,16 +288,17 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   const sub = document.createElement('div');
   sub.className = 'sub';
   sub.textContent = vi ? 'Toàn màn hình sẽ khoá chiều ngang nếu trình duyệt cho phép.' : 'Full screen locks it sideways where the browser allows.';
-  let dismissed = false;
-  // One button: full screen (and landscape where allowed), and the hint goes.
-  rotate.append(phone, text, sub, button(vi ? 'Vào toàn màn hình' : 'Enter full screen', 'Full screen', () => { dismissed = true; rotate.classList.remove('shown'); fullScreenLandscape(); }));
-  document.body.append(bar, more, fight, rotate);
-  installHint(vi);
   const portrait = () => {
     const upright = window.matchMedia?.('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)').matches ?? false;
-    rotate.classList.toggle('shown', upright && !dismissed && bar.classList.contains('shown'));
+    rotate.classList.toggle('shown', upright && (touchSeen || bar.classList.contains('shown')));
   };
+  // Tapping full screen attempts orientation lock, while keeping the guard active until landscape is entered.
+  rotate.append(phone, text, sub, button(vi ? 'Vào toàn màn hình' : 'Enter full screen', 'Full screen', () => { fullScreenLandscape(); portrait(); }));
+  document.body.append(bar, more, fight, rotate);
+  installHint(vi);
   window.addEventListener('resize', portrait);
+  window.addEventListener('orientationchange', portrait);
+  window.matchMedia?.('(orientation: portrait)')?.addEventListener?.('change', portrait);
   // Shown on touch screens, and from the first touch anywhere on screen (unless locked to Mouse & keyboard).
   let hudMode: 'auto' | 'modern' | 'classic' = 'auto';
   let touchSeen = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -292,7 +314,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     bar.classList.remove('shown');
     fight.classList.remove('shown');
     more.classList.remove('open');
-    rotate.classList.remove('shown');
+    portrait();
   };
   window.addEventListener('hnmo-hud-mode', (event) => {
     const mode = (event as CustomEvent<{ mode?: 'auto' | 'modern' | 'classic' }>).detail?.mode;

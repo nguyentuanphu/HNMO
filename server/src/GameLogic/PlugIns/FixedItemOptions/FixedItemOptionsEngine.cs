@@ -123,6 +123,13 @@ public static class FixedItemOptionsEngine
             EnsureMinimumNormalOption(item, def, Math.Clamp((int)rule.MinOptionLevel, 1, 7));
         }
 
+        // Socket items can't be excellent, see DefaultDropGenerator.GenerateRandomExcellentItem, and ancient items never drop
+        // as excellent ones.
+        if (def.MaximumSockets > 0 || item.IsAncient())
+        {
+            return;
+        }
+
         if (rule.ForcedExcellentBits > 0)
         {
             EnsureForcedExcellentBits(item, def, rule.ForcedExcellentBits);
@@ -187,7 +194,8 @@ public static class FixedItemOptionsEngine
             .ToList();
         foreach (var opt in possible)
         {
-            if (opt.Number <= 0 || (bitmask & opt.Number) == 0)
+            // Options are numbered 1 to 6, and number n is bit n - 1, as in the item data sent to the client.
+            if (opt.Number is < 1 or > 6 || (bitmask & (1 << (opt.Number - 1))) == 0)
             {
                 continue;
             }

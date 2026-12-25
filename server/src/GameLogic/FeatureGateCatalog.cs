@@ -25,6 +25,24 @@ public static class FeatureGateCatalog
         "directory",
     ];
 
+    /// <summary>Player-protection feature identifiers that stay enabled regardless of licence/policy state (unless killed by Hub policy).</summary>
+    public static IReadOnlyList<string> AlwaysOnPlayerProtectionFeatureIds => FeaturePolicyClaims.AlwaysOnPlayerProtectionFeatureIds;
+
+    /// <summary>Single list of sold add-on feature identifiers requiring a valid signed Hub entitlement.</summary>
+    public static IReadOnlyList<string> PaidAddOnFeatureIds => FeaturePolicyClaims.PaidAddOnFeatureIds;
+
+    /// <summary>Returns whether <paramref name="featureId"/> (canonicalized with aliases) is always-on player protection.</summary>
+    /// <param name="featureId">Feature identifier or alias.</param>
+    /// <returns><see langword="true"/> when always-on player protection; otherwise <see langword="false"/>.</returns>
+    public static bool IsAlwaysOnPlayerProtectionFeature(string? featureId)
+        => FeaturePolicyClaims.IsAlwaysOnPlayerProtectionFeature(NormalizeFeatureId(featureId));
+
+    /// <summary>Returns whether <paramref name="featureId"/> (canonicalized with aliases) is a sold add-on requiring a signed entitlement.</summary>
+    /// <param name="featureId">Feature identifier or alias.</param>
+    /// <returns><see langword="true"/> when sold add-on; otherwise <see langword="false"/>.</returns>
+    public static bool IsPaidAddOnFeature(string? featureId)
+        => FeaturePolicyClaims.IsPaidAddOnFeature(NormalizeFeatureId(featureId));
+
     /// <summary>Canonical sub-feature identifiers indexed by top-level Hub group identifier.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> SubFeaturesByGroup { get; } =
         new ReadOnlyDictionary<string, IReadOnlyList<string>>(
@@ -181,6 +199,7 @@ public static class FeatureGateCatalog
                 ["api-keys"] = "enterprise-security:rbac-audit",
                 ["audit"] = "enterprise-security:rbac-audit",
                 ["worlds"] = "enterprise-security:multi-world",
+                ["brand"] = "whitelabel-classic:whitelabel-client",
             });
 
     private static readonly IReadOnlyDictionary<string, string> ExactGroupKillRoutes =

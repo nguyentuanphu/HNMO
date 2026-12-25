@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Initialization.Tests;
 
 using System.IO;
+using System.IO.Compression;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -153,6 +154,103 @@ public class BackupServiceTests
 
         Assert.That(backupService.ContainsRestorableData(noZipStream), Is.False);
         Assert.That(noZipStream.Position, Is.Zero);
+    }
+
+    /// <summary>
+    /// Tests if a file above a limit is refused by the check before the database is re-created, and by the restore itself.
+    /// </summary>
+    /// <param name="kind">The limit which the file exceeds.</param>
+    [TestCase(BackupLimitKind.FileSize)]
+    [TestCase(BackupLimitKind.EntryCount)]
+    [TestCase(BackupLimitKind.EntrySize)]
+    [TestCase(BackupLimitKind.TotalSize)]
+    public void BackupAboveALimitIsRefused(BackupLimitKind kind)
+    {
+        using var stream = CreateArchive(("Account_1.json", new string(' ', 1000)), ("Account_2.json", new string(' ', 1001)));
+        var limits = kind switch
+        {
+            BackupLimitKind.FileSize => new BackupLimits { MaximumFileSize = stream.Length - 1 },
+            BackupLimitKind.EntryCount => new BackupLimits { MaximumEntryCount = 1 },
+            BackupLimitKind.EntrySize => new BackupLimits { MaximumEntrySize = 1000 },
+            _ => new BackupLimits { MaximumTotalSize = 2000 },
+        };
+        var provider = new InMemoryPersistenceContextProvider();
+        var service = new BackupService(provider, new InMemoryAdminUserRepository()) { Limits = limits };
+
+        var exception = Assert.Throws<BackupLimitException>(() => service.EnsureWithinLimits(stream));
+
+        Assert.That(exception!.Kind, Is.EqualTo(kind));
+        Assert.That(exception.EntryName, Is.EqualTo(kind == BackupLimitKind.EntrySize ? "Account_2.json" : null));
+        Assert.That(stream.Position, Is.Zero, "The stream position should be restored after the check.");
+        if (kind != BackupLimitKind.FileSize)
+        {
+            Assert.ThrowsAsync<BackupLimitException>(async () => await service.RestoreBackupAsync(stream).ConfigureAwait(false));
+        }
+    }
+
+    /// <summary>
+    /// Tests if a file exactly at the limits is accepted.
+    /// </summary>
+    [Test]
+    public void BackupAtTheLimitsIsAccepted()
+    {
+        using var stream = CreateArchive(("Account_1.json", new string(' ', 1000)), ("Account_2.json", new string(' ', 1000)));
+        var service = new BackupService(new InMemoryPersistenceContextProvider(), new InMemoryAdminUserRepository())
+        {
+            Limits = new BackupLimits { MaximumFileSize = stream.Length, MaximumEntryCount = 2, MaximumEntrySize = 1000, MaximumTotalSize = 2000 },
+        };
+
+        Assert.DoesNotThrow(() => service.EnsureWithinLimits(stream));
+    }
+
+    /// <summary>
+    /// Tests if a backup of the full game data stays far below the limits.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RealBackupIsFarBelowTheLimitsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var stream = new MemoryStream();
+        await new BackupService(provider, new InMemoryAdminUserRepository()).CreateBackupAsync(stream).ConfigureAwait(false);
+        stream.Position = 0;
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+
+        Assert.That(archive.Entries.Max(entry => entry.Length), Is.LessThan(BackupLimits.Default.MaximumEntrySize / 4));
+        Assert.That(stream.Length, Is.LessThan(BackupLimits.Default.MaximumFileSize / 10));
+    }
+
+    /// <summary>
+    /// Tests if a broken entry is named, together with the reason.
+    /// </summary>
+    [Test]
+    public void BrokenEntryIsNamed()
+    {
+        using var stream = CreateArchive(("ConfigurationUpdate_broken.json", "{ \"Version\": \"abc\""));
+        var service = new BackupService(new InMemoryPersistenceContextProvider(), new InMemoryAdminUserRepository());
+
+        var exception = Assert.ThrowsAsync<BackupEntryException>(async () => await service.RestoreBackupAsync(stream).ConfigureAwait(false));
+
+        Assert.That(exception!.EntryName, Is.EqualTo("ConfigurationUpdate_broken.json"));
+        Assert.That(exception.Message, Does.Contain("ConfigurationUpdate_broken.json"));
+        Assert.That(exception.InnerException, Is.Not.Null);
+    }
+
+    private static MemoryStream CreateArchive(params (string Name, string Content)[] entries)
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries)
+            {
+                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                writer.Write(content);
+            }
+        }
+
+        stream.Position = 0;
+        return stream;
     }
 
     /// <summary>

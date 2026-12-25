@@ -30,6 +30,11 @@ internal sealed class HnmoVaultPageCommandHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < HnmoVaultPageCommand.Length)
+        {
+            return;
+        }
+
         if (player.SelectedCharacter is null)
         {
             return;

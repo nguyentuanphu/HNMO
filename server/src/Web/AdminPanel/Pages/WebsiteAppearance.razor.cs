@@ -5,14 +5,18 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -26,6 +30,8 @@ public partial class WebsiteAppearance : ComponentBase
     private WebsiteTheme _saved;
     private WebsiteTheme _selected;
     private string _serverName = "HNMO";
+    private HostBrandSettings _brand = new();
+    private string _logoUrl = string.Empty;
     private bool _isLoading = true;
     private bool _saving;
 
@@ -44,6 +50,12 @@ public partial class WebsiteAppearance : ComponentBase
     [Inject]
     private WebsiteThemePictures Pictures { get; set; } = null!;
 
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -52,11 +64,15 @@ public partial class WebsiteAppearance : ComponentBase
             var (_, _, saved) = await PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(this.ContextProvider, typeof(WebsitePlugIn), default).ConfigureAwait(true);
             this._configuration = saved ?? new WebsiteConfiguration();
             this._saved = this._selected = Enum.IsDefined(this._configuration.Theme) ? this._configuration.Theme : WebsiteTheme.Classic;
-            var (_, _, brand) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this.ContextProvider, typeof(GameNamePlugIn), default).ConfigureAwait(true);
-            if (brand?.Name.Trim() is { Length: > 0 } name)
-            {
-                this._serverName = name;
-            }
+            var snapshot = await HostBrandResolver.LoadAsync(
+                this.Services.GetService<IHostSettingsService>(),
+                this.ContextProvider,
+                this.Services.GetService<HostBrandState>(),
+                this.Services.GetService<IHubFeatureGate>()).ConfigureAwait(true);
+            this._serverName = snapshot.EffectiveName;
+            this._brand = snapshot.Brand.Clone();
+            this._brand.Name = snapshot.EffectiveName;
+            this._logoUrl = string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? string.Empty : snapshot.AdminLogoUrl;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
@@ -80,6 +96,7 @@ public partial class WebsiteAppearance : ComponentBase
         }
 
         this._saving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         var previous = this._configuration.Theme;
         try
         {

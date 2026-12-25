@@ -54,6 +54,8 @@ public partial class PageHelp
     {
         base.OnParametersSet();
         this._route = this.Navigation.ToBaseRelativePath(this.Navigation.Uri).Split('?', '#')[0];
-        this._intro = AdminNavGroupIntros.For(AdminNavCatalog.FindGroupOf(this._route)?.Id);
+        this._intro = AdminNavAccess.IsTestToolRouteAvailable(this._route)
+            ? AdminNavGroupIntros.For(AdminNavCatalog.FindGroupOf(this._route)?.Id)
+            : null;
     }
 }

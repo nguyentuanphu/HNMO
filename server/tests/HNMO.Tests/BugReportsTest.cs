@@ -142,10 +142,10 @@ public sealed class BugReportsTest
             var weekly = new JsonObject { ["players"] = new JsonObject { ["peak"] = 5 }, ["bugs"] = new JsonArray { BugReportsPlugIn.HubMessage(report, shareCharacter: false) } };
             handler.Answer = "{\"ok\":true,\"revoked\":true}";
             var sent = await GameLogic.DeveloperHub.SendWeeklyAsync(weekly, client).ConfigureAwait(false);
-            Assert.That((sent.Ok, sent.Withdrawn), Is.EqualTo((true, true)));
+            Assert.That((sent.Ok, sent.Withdrawn), Is.EqualTo((true, false)), "a withdrawal has to be signed");
             Assert.That(handler.Url, Is.EqualTo("https://hub.example/api/weekly"));
             Assert.That(handler.Body, Does.Contain("Skills show no effect").And.Contain("eyJsaWNlbnNlZSI6").And.Not.Contain("alice").And.Not.Contain("HeroDk"));
-            Assert.That(GameLogic.DeveloperHub.IsWithdrawn(licence), Is.True, "remembered");
+            Assert.That(GameLogic.DeveloperHub.IsWithdrawn(licence), Is.False);
             Assert.That(GameLogic.DeveloperHub.ReadState().LastWeeklyUtc, Is.Not.Null);
 
             handler.Status = (HttpStatusCode)429;
@@ -199,6 +199,10 @@ public sealed class BugReportsTest
         Assert.That(saved.Login, Is.EqualTo("carol"));
         var state = System.Text.Json.JsonSerializer.Serialize(plugIn.StateOf(player));
         Assert.That(state, Does.Contain("\"left\":4").And.Contain("Twisting Slash"));
+
+        var answer = System.Text.Json.JsonSerializer.SerializeToNode(new { state = plugIn.StateOf(player), message = en, sent })!;
+        answer["state"]!["mine"]![0]!["sent"] = "24/12/2026 20:15"; // the time of this run
+        DesktopAnswerFiles.Check("bug-report", answer.ToJsonString());
     }
 
     /// <summary>

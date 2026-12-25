@@ -5,6 +5,7 @@
 #   smoke-unix-package.sh <file.deb>             an explicit Linux .deb package
 #   smoke-unix-package.sh --folder <HNMO folder> an unpacked per-OS package (I7), started with its own start-hnmo.sh
 set -euo pipefail
+export HNMO_DEVELOPER_HUB=off
 folder_mode=
 deb_file=
 artifacts=
