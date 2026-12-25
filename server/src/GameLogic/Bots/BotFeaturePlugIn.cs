@@ -466,6 +466,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 state.NextPartyReformUtc = DateTime.UtcNow + PartyReformInterval;
                 await state.Manager.FormPartiesAsync(gameContext).ConfigureAwait(false);
             }
+
+            if (configuration.BotGuilds && DateTime.UtcNow >= state.NextGuildUtc && gameContext is IGameServerContext { GuildServer: not null } gameServerContext)
+            {
+                state.NextGuildUtc = DateTime.UtcNow + BotGuildHandler.NextPause;
+                await BotGuildHandler.LetOneBotAsync(gameServerContext, state.Manager.Bots.ToList<Player>()).ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {
@@ -745,6 +751,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// stays an <see cref="int"/> and the phase constants are cast at the call sites.
         /// </summary>
         private int _startupState;
+
+        /// <summary>
+        /// Gets or sets the time at which the next bot founds or joins a guild.
+        /// </summary>
+        public DateTime NextGuildUtc { get; set; } = DateTime.UtcNow + BotGuildHandler.NextPause;
 
         /// <summary>
         /// 1 while a maintenance pass runs, so the next timer tick doesn't start a second one in

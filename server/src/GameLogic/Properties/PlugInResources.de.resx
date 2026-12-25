@@ -1475,6 +1475,8 @@
   </data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots antworten Spielern</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots antworten auf private Nachrichten und auf Anfragen zu Handel, Duell oder Freundschaft mit einer kurzen privaten Nachricht.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Gilden der Bots</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots gründen kleine eigene Gilden (bis zu 10 Mitglieder) und treten ihnen im Lauf der Stunden bei. Diese Gilden nehmen nicht an Gildenkriegen, Allianzen oder der Burgbelagerung teil, und Spieler können ihnen nicht beitreten. Bestehende Gilden bleiben, wenn dies ausgeschaltet wird.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Bots in Auslastungsanzeigen zählen</value>
   </data>

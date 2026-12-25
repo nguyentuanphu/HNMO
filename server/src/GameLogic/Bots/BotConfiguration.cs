@@ -186,6 +186,13 @@ public class BotConfiguration
     public bool AnswerPlayers { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots found small guilds of their own and join them
+    /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BotGuilds_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BotGuilds_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool BotGuilds { get; set; } = true;
+
+    /// <summary>
     /// Returns the effective maximum item upgrade level allowed for bots, clamped to <c>0..15</c>.
     /// </summary>
     /// <returns>The clamped maximum item upgrade level.</returns>

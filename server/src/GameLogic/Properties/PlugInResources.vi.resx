@@ -1394,6 +1394,8 @@
   </data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bot trả lời người chơi</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bot trả lời tin nhắn riêng và lời mời giao dịch, đấu tay đôi hoặc kết bạn bằng một tin nhắn riêng ngắn.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Bang hội của bot</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bot tự lập các bang nhỏ (tối đa 10 thành viên) và lần lượt vào bang theo thời gian. Các bang này không tham gia chiến bang hội, liên minh hay công thành, và người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt mục này.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Tính bot vào chỉ số tải server</value>
   </data>

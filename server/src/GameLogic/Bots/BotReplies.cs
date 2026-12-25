@@ -49,6 +49,7 @@ internal static class BotReplies
     [
         (Topic.AreYouABot, ["bot", "bots", "robot", "npc", "auto", "are you real", "real person", "real player", "human", "nguoi that", "nguoi hay may", "may ha", "phai nguoi"]),
         (Topic.Party, ["party", "pt", "group", "team", "nhom", "to doi", "di chung", "farm chung", "train chung"]),
+        (Topic.Guild, ["guild", "clan", "bang hoi", "vao bang", "xin bang"]),
         (Topic.Trade, ["trade", "buy", "sell", "wts", "wtb", "price", "zen", "give me", "mua", "ban do", "giao dich", "trao doi", "gd", "bao nhieu", "xin zen", "xin do", "xin it", "xin ngoc", "cho minh", "cho em", "cho anh"]),
         (Topic.Duel, ["duel", "pvp", "1v1", "fight", "pk", "solo", "dau khong", "dau ko", "dau voi", "dau di", "danh nhau"]),
         (Topic.Friend, ["friend", "add me", "ket ban", "lam quen"]),
@@ -87,6 +88,9 @@ internal static class BotReplies
 
         /// <summary>A friendship.</summary>
         Friend,
+
+        /// <summary>A place in the guild of the bot.</summary>
+        Guild,
 
         /// <summary>A letter.</summary>
         Letter,
@@ -161,6 +165,8 @@ internal static class BotReplies
         (Topic.Duel, false) => ["no duels, I'm farming", "nah, not now", "no thanks, go farm :)"],
         (Topic.Friend, true) => ["mình ít kết bạn lắm, cần gì cứ nhắn", "thôi khỏi thêm bạn, cứ nhắn là được"],
         (Topic.Friend, false) => ["I don't add friends, just write me", "no need for that, just send a message"],
+        (Topic.Guild, true) => ["bang mình đủ chỗ rồi", "bang này chỉ có anh em quen thôi", "bang mình không nhận thêm đâu"],
+        (Topic.Guild, false) => ["our guild is full, sorry", "only old friends in this guild", "we don't take new members"],
         (Topic.Letter, true) => ["hộp thư đầy rồi, nhắn riêng nhé", "mình không đọc thư đâu, cứ nhắn là được"],
         (Topic.Letter, false) => ["my mailbox is full, just write me here", "I never read letters, send a message"],
         (Topic.Thanks, true) => ["không có gì", "ok bạn", "có gì đâu"],

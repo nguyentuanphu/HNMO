@@ -1413,6 +1413,8 @@
   </data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>机器人会自行创建小型战盟（最多10名成员），并在数小时内陆续加入。这些战盟不参加战盟战、联盟或攻城战，玩家无法加入。关闭此项后，已有的战盟会保留。</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>负载指示计入机器人</value>
   </data>

@@ -1427,6 +1427,8 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve"><value>When enabled, bots automatically equip starter milestone wings at levels 180, 280, and 400 (capped by Max gear upgrade level).</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots answer players</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots answer private messages and requests for a trade, a duel or a friendship with a short private message.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Guilds of bots</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots found small guilds of their own (up to 10 members) and join them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and players can't join them. Guilds which exist already stay when this is switched off.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve"><value>Include bots in load indicators</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve"><value>When enabled, active bots are included in server load gauges and connection counts.</value></data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve"><value>Bot self defense</value></data>
