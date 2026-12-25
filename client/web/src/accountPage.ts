@@ -91,7 +91,10 @@ let escrow: EscrowAccountHandle | null = null;
 let txHistory: AccountTransactionHistory | null = null;
 
 function ensurePlayModule(): Promise<unknown> {
-  return playModulePromise ??= import('./accountPlay.js');
+  return playModulePromise ??= import('./accountPlay.js').catch((error) => {
+    playModulePromise = null;
+    throw error;
+  });
 }
 
 function ensureIntegrations(): Promise<AccountIntegrations> {
@@ -106,6 +109,9 @@ function ensureIntegrations(): Promise<AccountIntegrations> {
       renderCommunity();
     }
     return instance;
+  }).catch((error) => {
+    integrationsPromise = null;
+    throw error;
   });
 }
 
@@ -123,6 +129,9 @@ function ensureMissions(): Promise<AccountMissions> {
     }
     if (snapshot) renderCommunity();
     return instance;
+  }).catch((error) => {
+    missionsPromise = null;
+    throw error;
   });
 }
 
@@ -144,6 +153,9 @@ function ensureVip(): Promise<AccountVip> {
     document.getElementById('account-vip')?.append(instance.root);
     instance.refreshLanguage(snapshot !== null);
     return instance;
+  }).catch((error) => {
+    vipPromise = null;
+    throw error;
   });
 }
 
@@ -160,6 +172,9 @@ function ensureGiftBox(): Promise<AccountGiftBox> {
     }
     instance.refreshLanguage(snapshot !== null && active === 'rewards');
     return instance;
+  }).catch((error) => {
+    rewardsPromise = null;
+    throw error;
   });
 }
 
@@ -177,6 +192,9 @@ function ensureSecurityModules(): Promise<void> {
     email.refreshLanguage(snapshot !== null);
     trackerPrivacy.refreshLanguage(snapshot !== null);
     element('accountPasswordChange').hidden = !snapshot;
+  }).catch((error) => {
+    securityPromise = null;
+    throw error;
   });
 }
 
@@ -190,6 +208,9 @@ function ensureEscrow(): Promise<EscrowAccountHandle> {
     escrow = handle;
     handle.refreshLanguage();
     return handle;
+  }).catch((error) => {
+    escrowPromise = null;
+    throw error;
   });
 }
 
@@ -208,6 +229,9 @@ function ensureTxHistory(): Promise<AccountTransactionHistory> {
     element('account-history').append(instance.root);
     instance.refreshLanguage();
     return instance;
+  }).catch((error) => {
+    txHistoryPromise = null;
+    throw error;
   });
 }
 
@@ -349,6 +373,7 @@ function balances(): HTMLElement {
 function renderOverview(): void {
   if (!snapshot) return;
   const root = element('account-overview');
+  const playPanel = integrations?.play ?? document.getElementById('play');
   const header = node('div');
   header.className = 'account-profile-banner';
   const realm = node('p', gameName());
@@ -372,7 +397,7 @@ function renderOverview(): void {
     ? ((language === 'vi' ? snapshot.vipNameVi : snapshot.vipNameEn) || `VIP ${snapshot.vipLevel}`)
     : (language === 'vi' ? 'Không' : 'None');
   root.append(node('p', t('lastSeenNote')), node('p', `VIP: ${vipLabel}`));
-  if (integrations) root.append(integrations.play);
+  if (playPanel) root.append(playPanel);
 }
 
 function renderStoredItems(): void {
@@ -644,6 +669,8 @@ async function showSignedIn(): Promise<void> {
   element('accountDashboard').classList.add('authenticated');
   element('registerForm').hidden = true;
   element('playLogin').hidden = true; element('playSignedIn').hidden = false; element('playSignedName').textContent = snapshot?.loginName ?? '';
+  void ensurePlayModule();
+  void ensureIntegrations();
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
@@ -765,7 +792,7 @@ async function loadDashboardRealms(): Promise<void> {
           peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
         }
         loadedLegacy.clear();
-        vip?.reset();
+        if (vip) vip.reset();
         giftBox?.reset();
         escrow?.reset();
         txHistory?.reset();
