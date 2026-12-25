@@ -417,6 +417,14 @@ function readSeasonNine(json: SeasonNineTooltipFile): TooltipData['seasonNine'] 
   return { sets: { types, sets }, socketValues: new Map(Object.entries(json.socketValues).map(([id, values]) => [Number(id), values])) };
 }
 
+// The options at the levels 14 and 15: the file ends at 13. The server's values (HarmonyLevels14And15UpdatePlugIn), parts of
+// one as percent; a test compares both. Weapons, staffs, armour.
+export const HARMONY_TOP_LEVELS: readonly (readonly [number, number])[][] = [
+  [[23, 26], [32, 35], [43, 46], [43, 46], [22, 25], [33, 36], [24, 26], [16, 18], [11, 12], [12, 14]],
+  [[33, 35], [43, 46], [43, 46], [33, 36], [30, 32], [15, 17], [15, 16], [17, 19]],
+  [[28, 31], [28, 31], [32, 34], [9, 10], [6, 7], [10, 12], [8, 9], [6, 7]],
+];
+
 // JewelOfHarmonyOption_Eng.bmd: 3 item kinds of 10 options, each a name and its value at the 14 levels.
 function readHarmonyOptions(bytes: Uint8Array | null): HarmonyOption[] | null {
   if (!bytes || bytes.length < 30 * 180) return null;
@@ -425,6 +433,7 @@ function readHarmonyOptions(bytes: Uint8Array | null): HarmonyOption[] | null {
   for (let index = 0; index < 30; index++) {
     const at = index * 180;
     const levels = Array.from({ length: 14 }, (_, level) => int32(all, at + 68 + level * 4));
+    levels.push(...(HARMONY_TOP_LEVELS[Math.floor(index / 10)]?.[index % 10] ?? [0, 0]));
     options.push({ name: cString(all, at + 4, 60), levels });
   }
   return options;
