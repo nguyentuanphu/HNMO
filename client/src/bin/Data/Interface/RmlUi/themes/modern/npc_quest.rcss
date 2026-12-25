@@ -110,8 +110,8 @@
 	font-size: 12px;
 }
 
-/* The dialogue band: the lines centred on it while a quest is in progress, otherwise from the
-   anchor under the cost banner. */
+/* The dialogue band over the divider: the message, and while a quest is in progress the answers under it (up to eleven
+   rows); otherwise the answers stand under the cost banner. */
 #nq_dialogue {
 	position: absolute;
 	left: 9px;
@@ -122,18 +122,20 @@
 	flex-direction: column;
 	justify-content: center;
 	text-align: center;
+	line-height: 15px;
 }
-#nq_dialogue.answers-anchored { top: 250px; height: auto; justify-content: flex-start; }
+#nq_dialogue.answers-anchored { line-height: 18px; }
+.answers-anchored .nq-answers { position: absolute; left: 0; top: 190px; width: 172px; }
 .nq-message-line {
 	display: block;
 	color: token(text-primary);
-	font-size: 12px;
+	font-size: 11px;
 }
 .nq-answer-row {
 	display: block;
 	color: token(accent-gold-hover);
 	font-weight: bold;
-	font-size: 12px;
+	font-size: 11px;
 	cursor: pointer;
 	pointer-events: auto;
 }

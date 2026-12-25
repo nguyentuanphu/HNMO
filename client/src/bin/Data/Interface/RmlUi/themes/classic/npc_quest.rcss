@@ -189,7 +189,9 @@
 #conditions_anchor { width: calc(128px * var(--root-scale)); line-height: calc(32px * var(--root-scale)); }
 #btn_complete { width: calc(108px * var(--root-scale)); height: calc(29px * var(--root-scale)); line-height: calc(29px * var(--root-scale)); }
 .nq-cost-amount.gold-amount { width: calc(150px * var(--root-scale)); }
-#nq_dialogue { line-height: calc(18px * var(--root-scale)); }
+/* With a quest in progress the answers stand under the message in the same band: up to eleven rows. */
+#nq_dialogue { line-height: calc(15px * var(--root-scale)); }
+#nq_dialogue.answers-anchored { line-height: calc(18px * var(--root-scale)); }
 
 /* The native text size, counter-scaled out of the placed root's scale. */
 #content_root { font-size: calc(var(--text-px) / var(--root-scale)); }

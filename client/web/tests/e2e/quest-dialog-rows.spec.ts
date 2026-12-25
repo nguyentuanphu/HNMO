@@ -4,9 +4,10 @@
 import { test, expect } from '@playwright/test';
 
 type Win = Window & { __quests: { log: Log | null; npcQuest: { view: { open(): Promise<void> }; sync(): void } } };
-interface Log { showDialogText(index: number): void; dialogAnswers(): string[]; dialogText(): string }
+interface Log { showDialogText(index: number): void; dialogAnswers(): string[]; dialogText(): string; legacyState(index: number): number }
 
-for (const font of ['usual', 'wide']) test(`the texts of the class change dialogs show whole inside the window, ${font} font`, async ({ page }) => {
+// With a quest in progress (ING) the answers stand under the message in the same band, else below the divider.
+for (const [font, state] of [['usual', 'open'], ['wide', 'open'], ['usual', 'in progress'], ['wide', 'in progress']] as const) test(`the texts of the class change dialogs show whole inside the window, ${font} font, quest ${state}`, async ({ page }) => {
   await page.goto('/index.html');
   await page.evaluate(async () => {
     const { QuestWindows } = await import('/js/ui/questWindows.js' as string) as { QuestWindows: new (options: unknown) => Win['__quests'] };
@@ -17,9 +18,10 @@ for (const font of ['usual', 'wide']) test(`the texts of the class change dialog
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__quests.log !== null), { timeout: 60_000 }).toBe(true);
 
   // Every page of the dialogs, so also the ones whose answers are longest.
-  const pages = await page.evaluate(async (wide) => {
+  const pages = await page.evaluate(async ([wide, ing]) => {
     const { LEGACY_DIALOGS } = await import('/js/game/legacyQuestDialog.generated.js' as string) as { LEGACY_DIALOGS: Record<number, unknown> };
     const w = window as unknown as Win;
+    if (ing) w.__quests.log!.legacyState = () => 1;
     await w.__quests.npcQuest.view.open();
     const root = document.querySelector('.rml-npc_quest')!.shadowRoot!;
     // About as wide as the desktop's own font.
@@ -36,7 +38,7 @@ for (const font of ['usual', 'wide']) test(`the texts of the class change dialog
         const { left, right } = box(row).getBoundingClientRect();
         return left < panel.left || right > panel.right;
       }).length;
-      const text = box(message).getBoundingClientRect();
+      const text = box(ing ? root.querySelector('#nq_dialogue')! : message).getBoundingClientRect();
       const over = text.top < root.querySelector('.nq-quest-title')!.getBoundingClientRect().top || text.bottom > root.querySelector('.nq-divider-dialogue')!.getBoundingClientRect().bottom;
       found.push({
         index, outside, wanted: w.__quests.log!.dialogAnswers(),
@@ -45,7 +47,7 @@ for (const font of ['usual', 'wide']) test(`the texts of the class change dialog
       });
     }
     return found;
-  }, font === 'wide');
+  }, [font === 'wide', state === 'in progress']);
   const words = (text: string) => text.split(/\s+/).join(' ').trim();
   expect(pages.length).toBeGreaterThan(100);
   for (const { index, wanted, shown, outside, message, wantedMessage, over } of pages) {
@@ -58,5 +60,5 @@ for (const font of ['usual', 'wide']) test(`the texts of the class change dialog
   expect(Math.max(...pages.flatMap(({ rows }) => rows))).toBeLessThanOrEqual(3);
   const long = pages.reduce((a, b) => (b.wantedMessage.length > a.wantedMessage.length ? b : a));
   await page.evaluate((index) => { const q = (window as unknown as Win).__quests; q.log!.showDialogText(index); q.npcQuest.sync(); }, long.index);
-  if (process.env.PICTURES) await page.locator('.rml-npc_quest #content_root').screenshot({ path: `${process.env.PICTURES}/quest-dialog-rows-${font}.png` });
+  if (process.env.PICTURES) await page.locator('.rml-npc_quest #content_root').screenshot({ path: `${process.env.PICTURES}/quest-dialog-rows-${font}-${state.replace(' ', '-')}.png` });
 });
