@@ -577,6 +577,64 @@
     }
   },
   {
+    "Name": "castle_siege_set_rewards",
+    "InputSchema": {
+      "type": "object",
+      "properties": {
+        "serverId": {
+          "description": "Game server identifier.",
+          "type": "integer"
+        },
+        "rewardItemGroup": {
+          "description": "Optional reward item group (null to clear).",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rewardItemNumber": {
+          "description": "Optional reward item number (null to clear).",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "guildScoreCastleSiege": {
+          "description": "Guild score awarded to the Castle Siege winner.",
+          "type": "integer"
+        },
+        "guildScoreCastleSiegeMembers": {
+          "description": "Guild score awarded to alliance members.",
+          "type": "integer"
+        },
+        "participantRewardMinSeconds": {
+          "description": "Minimum battle seconds required for participant reward.",
+          "type": "integer"
+        },
+        "reason": {
+          "description": "Mandatory audit reason.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serverId",
+        "rewardItemGroup",
+        "rewardItemNumber",
+        "guildScoreCastleSiege",
+        "guildScoreCastleSiegeMembers",
+        "participantRewardMinSeconds",
+        "reason"
+      ]
+    },
+    "Annotations": {
+      "title": null,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
     "Name": "castle_siege_set_state",
     "InputSchema": {
       "type": "object",
