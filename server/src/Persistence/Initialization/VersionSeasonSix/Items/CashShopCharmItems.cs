@@ -68,7 +68,7 @@ internal class CashShopCharmItems : InitializerBase
                 this.CreateItem(13, 129, 1, 1, () => ItemNames.GoatFigurine, (Stats.ExcellentDamageBonus, 10f)),
                 this.CreateItem(13, 130, 1, 1, () => ItemNames.OakCharm, (Stats.MaximumHealth, 50f)),
                 this.CreateItem(13, 132, 2, 1, () => ItemNames.GoldenOakCharm, (Stats.MaximumHealth, 150f), (Stats.MaximumShield, 50f)),
-                this.CreateItem(13, 134, 1, 1, () => ItemNames.WornHorseshoe, (Stats.ItemDropRateBonus, 0.2f)),
+                this.CreateItem(13, 134, 1, 1, () => ItemNames.WornHorseshoe, (Stats.BonusItemDropRate, 0.2f)),
                 this.CreateItem(14, 120, 1, 1, () => ItemNames.GoblinGoldCoin),
             }
             .OfType<ItemDefinition>()

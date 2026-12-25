@@ -91,7 +91,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         var questGroups = monster.ObjectKind == NpcObjectKind.Destructible
             ? null
             : await GetQuestItemGroupsAsync(player).ConfigureAwait(false);
-        return await this.GenerateKillDropsAsync(monster, gainedExperience, player.GameContext, map, character.DropItemGroups, questGroups, player.Attributes?[Stats.ItemDropRateBonus] ?? 0).ConfigureAwait(false);
+        return await this.GenerateKillDropsAsync(monster, gainedExperience, player.GameContext, map, character.DropItemGroups, questGroups, player.Attributes?[Attributes.Stats.BonusItemDropRate] ?? 0).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// <param name="map">The map of the kill.</param>
     /// <param name="characterGroups">The drop groups of the killer's character.</param>
     /// <param name="questGroups">The drop groups of the killer's quests.</param>
-    /// <param name="ownItemDropBonus">The bonus of the killer to the item drop rate, e.g. 0.5 for 50 % more; the drop test has none.</param>
+    /// <param name="killerItemBonus">The bonus of the killer to the item drops, e.g. 0.5 by a Seal of Wealth.</param>
     /// <returns>The item drops and the money.</returns>
     public async ValueTask<(IEnumerable<Item> Items, uint? Money)> GenerateKillDropsAsync(
         MonsterDefinition monster,
@@ -114,7 +114,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         GameMapDefinition map,
         IEnumerable<DropItemGroup>? characterGroups = null,
         IEnumerable<DropItemGroup>? questGroups = null,
-        float ownItemDropBonus = 0)
+        float killerItemBonus = 0)
     {
         using var l = await this._lock.LockAsync().ConfigureAwait(false);
         this._guaranteedDropGroups.Clear();
@@ -155,8 +155,9 @@ public partial class DefaultDropGenerator : IDropGenerator
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
         }
 
-        var ownItemMult = 1.0f + Math.Max(0, ownItemDropBonus);
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * ownItemMult;
+        // E.g. the Seal of Wealth: more items, but not more zen.
+        var sealItemMult = 1.0 + Math.Max(0, killerItemBonus);
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult;
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);

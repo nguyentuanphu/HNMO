@@ -1380,10 +1380,10 @@
   <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
     <value>Dragon Slasher Shield Damage Rate (skill attribute)</value>
   </data>
-  <data name="Name_ItemDropRateBonus" xml:space="preserve">
-    <value>Item Drop Rate Bonus</value>
+  <data name="Name_BonusItemDropRate" xml:space="preserve">
+    <value>Bonus Item Drop Rate</value>
   </data>
-  <data name="Description_ItemDropRateBonus" xml:space="preserve">
-    <value>The bonus of the item drops of monsters killed by the player, e.g. 0.2 for 20 % more item drops. It's set by the Worn Horseshoe.</value>
+  <data name="Description_BonusItemDropRate" xml:space="preserve">
+    <value>The additional rate of item drops of defeated monsters, 0.5 means 50 % more. It's set by some seals, e.g. the Seal of Wealth.</value>
   </data>
 </root>

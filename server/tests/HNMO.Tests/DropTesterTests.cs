@@ -126,7 +126,7 @@ public class DropTesterTests
         var (normal, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
         Assert.That(normal.Count(), Is.EqualTo(1));
 
-        player.Attributes!.AddElement(new ConstantElement(1), Stats.ItemDropRateBonus);
+        player.Attributes!.AddElement(new ConstantElement(1), Stats.BonusItemDropRate);
 
         var (more, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
         Assert.That(more.Count(), Is.EqualTo(2));

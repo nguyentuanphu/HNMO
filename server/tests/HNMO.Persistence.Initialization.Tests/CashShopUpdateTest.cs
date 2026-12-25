@@ -279,7 +279,7 @@ internal class CashShopUpdateTest
         }
 
         gameConfiguration.Items.Where(IsNew).ToList().ForEach(item => gameConfiguration.Items.Remove(item));
-        gameConfiguration.Attributes.Remove(gameConfiguration.Attributes.Single(a => a.Id == Stats.ItemDropRateBonus.Id));
+        gameConfiguration.Attributes.Remove(gameConfiguration.Attributes.Single(a => a.Id == Stats.BonusItemDropRate.Id));
 
         var update = new AddCashShopCharmsUpdatePlugIn();
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
@@ -288,7 +288,7 @@ internal class CashShopUpdateTest
         Assert.That(gameConfiguration.Items.Where(IsNew).Select(Describe).Order(), Is.EqualTo(expectedItems));
         Assert.That(configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(expectedSale));
         Assert.That(configuration.Packages.SelectMany(p => p.Products).Where(p => p.ItemDefinition is { Group: 14, Number: 120 }).Select(p => (p.PriceSequence, p.Quantity)), Is.EquivalentTo(expectedPoints));
-        Assert.That(gameConfiguration.Attributes.Count(a => a.Id == Stats.ItemDropRateBonus.Id), Is.EqualTo(1));
+        Assert.That(gameConfiguration.Attributes.Count(a => a.Id == Stats.BonusItemDropRate.Id), Is.EqualTo(1));
     }
 
     /// <summary>

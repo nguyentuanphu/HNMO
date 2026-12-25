@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Threading;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.NPC;
 using HNMO.Pathfinding;
@@ -13,10 +14,14 @@ using HNMO.Pathfinding;
 /// <summary>
 /// A game map with a battle soccer field, which requires a defined <see cref="GameMapDefinition.BattleZone"/>.
 /// </summary>
+/// <remarks>
+/// A match whose players all left the map is cancelled, so that the field doesn't stay blocked.
+/// </remarks>
 public class SoccerGameMap : GameMap
 {
     private GuildWarScore? _score;
     private SoccerBall? _ball;
+    private CancellationTokenSource? _matchCts;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SoccerGameMap"/> class.
@@ -34,6 +39,16 @@ public class SoccerGameMap : GameMap
     /// Gets a value indicating whether a battle in ongoing at this instance.
     /// </summary>
     public bool IsBattleOngoing { get; private set; }
+
+    /// <summary>
+    /// Gets or sets how long a match goes on without any of its players on the map, before it's cancelled.
+    /// </summary>
+    internal TimeSpan AbandonedTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets or sets the interval in which the map checks if there are still players of the match.
+    /// </summary>
+    internal TimeSpan AbandonedCheckInterval { get; set; } = TimeSpan.FromSeconds(1);
 
     private SoccerBall Ball
     {
@@ -53,6 +68,11 @@ public class SoccerGameMap : GameMap
         this.Ball.Initialize();
         await this.RespawnAsync(this.Ball).ConfigureAwait(false);
         this.Ball.Moved += this.OnSoccerBallMovedAsync;
+
+        var matchCts = new CancellationTokenSource();
+        this._matchCts = matchCts;
+        var matchToken = matchCts.Token;
+        _ = Task.Run(() => this.CancelWhenAbandonedAsync(score, matchToken), matchToken);
     }
 
     /// <summary>
@@ -78,8 +98,51 @@ public class SoccerGameMap : GameMap
         this.IsBattleOngoing = true;
     }
 
+    /// <summary>
+    /// Watches the players of the match, and cancels it when none of them is on the map anymore.
+    /// </summary>
+    /// <param name="score">The score of the match.</param>
+    /// <param name="cancellationToken">The cancellation token, which is cancelled when the match is over.</param>
+    private async Task CancelWhenAbandonedAsync(GuildWarScore score, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var lastSeenParticipant = Stopwatch.StartNew();
+            using var timer = new PeriodicTimer(this.AbandonedCheckInterval);
+            while (!score.HasEnded && await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (this.GetPlayers().Any(p => p.GuildWarContext?.Score == score))
+                {
+                    lastSeenParticipant.Restart();
+                }
+                else if (lastSeenParticipant.Elapsed >= this.AbandonedTimeout)
+                {
+                    score.Cancel();
+                }
+                else
+                {
+                    // Nobody of the match is on the map, but the timeout is not reached yet: keep waiting.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The match is over.
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"SoccerGameMap check for an abandoned battle failed: {ex}");
+        }
+    }
+
     private async ValueTask FinalizeBattleAsync()
     {
+        if (Interlocked.Exchange(ref this._matchCts, null) is { } matchCts)
+        {
+            await matchCts.CancelAsync().ConfigureAwait(false);
+            matchCts.Dispose();
+        }
+
         if (this._score is { } finishedScore)
         {
             finishedScore.PropertyChanged -= this.OnScoreChanged;
@@ -95,17 +158,22 @@ public class SoccerGameMap : GameMap
 
     private async ValueTask OnSoccerBallMovedAsync((Point From, Point To) e)
     {
+        if (this._score is not { } score)
+        {
+            return;
+        }
+
         if (!e.From.IsWithinBoundsOf(this.Definition.BattleZone!.LeftGoal!)
             && e.To.IsWithinBoundsOf(this.Definition.BattleZone.LeftGoal!))
         {
-            this._score!.IncreaseSecondGuildScore(20);
+            score.IncreaseSecondGuildScore(20);
             this.Ball.Initialize();
             await this.RespawnAsync(this.Ball).ConfigureAwait(false);
         }
         else if (!e.From.IsWithinBoundsOf(this.Definition.BattleZone.RightGoal!)
                  && e.To.IsWithinBoundsOf(this.Definition.BattleZone.RightGoal!))
         {
-            this._score!.IncreaseFirstGuildScore(20);
+            score.IncreaseFirstGuildScore(20);
             this.Ball.Initialize();
             await this.RespawnAsync(this.Ball).ConfigureAwait(false);
         }
