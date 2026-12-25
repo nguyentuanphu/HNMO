@@ -2712,7 +2712,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   const dockedRightPx = () => {
     const columns = itemWindows.dockedRight
-      + (itemWindows.bag.isOpen ? 1 : 0)
+      + (itemWindows.bag.isOpen ? itemWindows.bag.dockedWidth / 190 : 0)
       + (itemWindows.extension.isOpen ? 1 : 0)
       + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
     return columns * 190;

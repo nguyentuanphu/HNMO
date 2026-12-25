@@ -14,10 +14,12 @@ import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
+const S9_CELL = 26; // the cell pitch of a Season 9 frame, in the frame's units (s9_frames.rcss --item-cell)
 
 // A point or a box in panel reference px.
 interface Point { x: number; y: number }
@@ -135,9 +137,9 @@ export class PickedItem {
     window.addEventListener('pointermove', (event) => this.follow(event));
   }
 
-  async pick(source: { storage: number; slot: number }, item: Item): Promise<void> {
+  async pick(source: { storage: number; slot: number }, item: Item, cell = CELL): Promise<void> {
     this.source = { ...source, item };
-    const scale = uiScale();
+    const scale = uiScale() * cell / CELL;
     const w = item.width * CELL * scale, h = item.height * CELL * scale;
     this.canvas.width = Math.round(w);
     this.canvas.height = Math.round(h);
@@ -211,13 +213,22 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const box = this.boxOf(slot, item);
     if (!box) return null;
     const rect = this.panel.getBoundingClientRect();
-    const scale = rect.width / PANEL.width;
+    const scale = rect.width / this.size.width;
     return { left: rect.left + box.x * scale, top: rect.top + box.y * scale, width: box.w * scale, height: box.h * scale };
   }
 
   get items(): Map<number, Item> {
     return this.inventory.storage(this.storageKind);
   }
+
+  /** The window in its own units: reference pixels, or those of its Season 9 frame, `unit` reference pixels each. */
+  protected get size(): { width: number; height: number; cell: number; unit: number } {
+    const frame = this.doc?.seasonNine;
+    return frame ? { ...frame, cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
+  }
+
+  /** How wide the window is in the docked row, in reference pixels. */
+  get dockedWidth(): number { return this.size.width * this.size.unit; }
 
   private opening: Promise<void> | null = null;
 
@@ -255,16 +266,17 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   get isOpen(): boolean { return Boolean(this.doc); }
 
   // Panel placement: docked from the right edge, like the original's dock-right column.
-  place(right: number, totalWidth = right + PANEL.width): void {
+  place(right: number, totalWidth = right + this.dockedWidth): void {
     if (!this.doc) return;
-    const scale = fittedPanelScale(totalWidth, PANEL.height);
+    const { height, unit } = this.size, frame = this.doc.seasonNine;
+    const scale = fittedPanelScale(totalWidth, height * unit);
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + PANEL.width) * scale}px`,
-      top: `${fittedDockTop(PANEL.height, scale)}px`,
-      transform: `scale(${scale})`,
+      left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
+      top: `${frame ? framedTop(frame.top * unit, height * unit, scale) : fittedDockTop(height, scale)}px`,
+      transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
-    this.doc.setScale(scale);
+    this.doc.setScale(scale * unit);
     this.model.text_px = nativeTextPx();
     this.doc.update();
   }
@@ -291,14 +303,15 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   // The panel point (reference px) of a mouse event.
   pointOf(event: MouseEvent): Point {
     const rect = this.panel.getBoundingClientRect();
-    const scale = rect.width / PANEL.width;
+    const scale = rect.width / this.size.width;
     return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale };
   }
 
   gridSlotAt(point: Point): number | null {
+    const { cell } = this.size;
     for (const region of this.activeGrids()) {
-      const col = Math.floor((point.x - region.origin.x) / CELL);
-      const row = Math.floor((point.y - region.origin.y) / CELL);
+      const col = Math.floor((point.x - region.origin.x) / cell);
+      const row = Math.floor((point.y - region.origin.y) / cell);
       if (col >= 0 && row >= 0 && col < region.grid.columns && row < region.grid.rows) {
         return region.grid.firstSlot + row * region.grid.columns + col;
       }
@@ -325,14 +338,14 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   dropSlotFor(point: Point, item: Item): { slot: number; equipment: boolean } | null {
     const equipment = this.equipmentSlotAt(point);
     if (equipment !== null) return { slot: equipment, equipment: true };
-    const regions = this.activeGrids();
+    const regions = this.activeGrids(), { cell } = this.size;
     for (const region of regions) {
       if (regions.length > 1) {
         const px = point.x - region.origin.x, py = point.y - region.origin.y;
-        if (px < 0 || py < 0 || px >= region.grid.columns * CELL || py >= region.grid.rows * CELL) continue;
+        if (px < 0 || py < 0 || px >= region.grid.columns * cell || py >= region.grid.rows * cell) continue;
       }
-      const col = Math.round((point.x - region.origin.x) / CELL - item.width / 2);
-      const row = Math.round((point.y - region.origin.y) / CELL - item.height / 2);
+      const col = Math.round((point.x - region.origin.x) / cell - item.width / 2);
+      const row = Math.round((point.y - region.origin.y) / cell - item.height / 2);
       if (col < 0 || row < 0 || col + item.width > region.grid.columns || row + item.height > region.grid.rows) continue;
       return { slot: region.grid.firstSlot + row * region.grid.columns + col, equipment: false };
     }
@@ -340,7 +353,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   }
 
   click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#btn_exit, #frame_corner_close, .inv-btn, .stor-btn')) return;
+    if (event.target instanceof Element && event.target.closest('#btn_exit, #frame_corner_close, .inv-btn, .stor-btn, .modern-icon-btn-px')) return;
     const point = this.pointOf(event);
     if (this.picked.source) {
       const item = this.picked.source.item;
@@ -372,7 +385,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (slot === null || !this.items.has(slot) || this.inventory.pendingMove) return;
     if (event.shiftKey && this.onShiftClick?.(slot, this.items.get(slot)!)) return;
     if (this.onItemClick?.(slot, this.items.get(slot)!)) return;
-    this.picked.pick({ storage: this.storageKind, slot }, this.items.get(slot)!);
+    this.picked.pick({ storage: this.storageKind, slot }, this.items.get(slot)!, this.size.cell * this.size.unit);
     this.picked.follow(event);
     this.onPickedChanged?.();
   }
@@ -422,12 +435,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   boxOf(slot: number, item: Item): Box | null {
     const region = this.regionOfSlot(slot);
     if (!region) return null;
-    const index = slot - region.grid.firstSlot;
+    const index = slot - region.grid.firstSlot, { cell } = this.size;
     return {
-      x: region.origin.x + (index % region.grid.columns) * CELL,
-      y: region.origin.y + Math.floor(index / region.grid.columns) * CELL,
-      w: item.width * CELL,
-      h: item.height * CELL,
+      x: region.origin.x + (index % region.grid.columns) * cell,
+      y: region.origin.y + Math.floor(index / region.grid.columns) * cell,
+      w: item.width * cell,
+      h: item.height * cell,
     };
   }
 
@@ -454,7 +467,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   updateModel(): void {}
 
   drawItems(): void {
-    const scale = uiScale();
+    const { cell, unit } = this.size, scale = uiScale() * unit;
     const seen = new Set();
     for (const [slot, item] of this.items) {
       const box = this.boxOf(slot, item);
@@ -478,7 +491,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        drawItem(canvas, item, { pixelsPerReference: scale });
+        drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
       }
     }
     for (const [key, entry] of this.canvases) {
@@ -1193,14 +1206,15 @@ export class ItemWindows {
   placeAll(): void {
     const right = this.dockedRight * PANEL.width;
     const extWidth = this.extension.isOpen ? PANEL.width : 0;
+    const bagWidth = this.bag.dockedWidth; // the bag may be drawn from its wider Season 9 frame
     const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen)) ? PANEL.width : 0;
-    const totalWidth = right + (this.bag.isOpen ? PANEL.width : 0) + extWidth + secondaryWidth;
+    const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
     this.bag.place(right, totalWidth);
-    this.extension.place(right + PANEL.width, totalWidth);
-    this.vault.place(right + PANEL.width + extWidth, totalWidth);
-    this.shop.place(right + PANEL.width + extWidth, totalWidth);
-    this.trade.place(right + PANEL.width + extWidth, totalWidth);
-    for (const d of this.docked) { d.window.place(right + PANEL.width + extWidth, totalWidth); d.window.refresh(); }
+    this.extension.place(right + bagWidth, totalWidth);
+    this.vault.place(right + bagWidth + extWidth, totalWidth);
+    this.shop.place(right + bagWidth + extWidth, totalWidth);
+    this.trade.place(right + bagWidth + extWidth, totalWidth);
+    for (const d of this.docked) { d.window.place(right + bagWidth + extWidth, totalWidth); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();
