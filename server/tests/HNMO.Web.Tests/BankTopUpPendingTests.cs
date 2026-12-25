@@ -135,6 +135,30 @@ public sealed class BankTopUpPendingTests
         Assert.That(topUp.Coins, Is.EqualTo(500));
     }
 
+    /// <summary>
+    /// A transfer below the minimum waits for the host, once, with the account it belongs to; the host can give its coins.
+    /// One which has its coins already isn't parked when it is reported again after the minimum was raised.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATransferBelowTheMinimumIsParkedAsync()
+    {
+        var small = new BankTransfer("casso", "501", "FTSMALL1", 5_000, "HNMO buyer", "0123456789", "VND");
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        var parked = this._store.Parked().Single();
+        Assert.That((parked.AmountVnd, parked.SuggestedLogin, parked.Reason, parked.Status), Is.EqualTo((5_000L, "buyer", nameof(BankTopUpResult.BelowMinimum), BankTopUpParkedStatus.NeedsReview)));
+
+        Assert.That(await this._service.ResolveParkedAsync(parked.Id, "buyer", this._config, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(small, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants.Select(g => g.Amount), Is.EqualTo(new[] { 50 }));
+
+        var (_, topUp) = await this._service.CreatePendingAsync("other", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        var part = new BankTransfer("casso", "502", "FTSMALL2", 5_000, topUp!.Code, "0123456789", "VND");
+        Assert.That(await this._service.CreditAsync(part, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.BelowMinimum));
+        Assert.That(this._store.Parked().Single(p => p.ProviderId == "502").SuggestedLogin, Is.EqualTo("other"), "found by the code");
+    }
+
     /// <summary>Two clicks on Received at once and a retry add the coins once.</summary>
     /// <returns>The task.</returns>
     [Test]

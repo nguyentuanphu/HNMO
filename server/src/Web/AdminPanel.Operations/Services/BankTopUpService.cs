@@ -555,7 +555,17 @@ public class BankTopUpService
 
         if (transfer.AmountVnd < configuration.MinimumVnd)
         {
-            this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; not turned into coins.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
+            if (this.Pending.FindReceipt(reference, providerReference) is not null)
+            {
+                // Reported again after the host raised the minimum: it has its coins.
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
+            var requested = BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix)
+                .Select(this.Pending.FindByCode)
+                .FirstOrDefault(p => p.Count > 0) is [var only] ? only : null; // two seasons with the same code: the host chooses
+            this.ParkTransfer(transfer, reference, BankTopUpResult.BelowMinimum, requested, requested?.Login ?? FindAccountName(transfer.Message, configuration.TransferPrefix));
             return BankTopUpResult.BelowMinimum;
         }
 
