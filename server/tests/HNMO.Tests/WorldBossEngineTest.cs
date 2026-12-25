@@ -158,6 +158,48 @@ public class WorldBossEngineTest
     }
 
     /// <summary>
+    /// A place needs a real share of the damage, also for a member of the best party; the player with the most damage
+    /// always gets the first prize.
+    /// </summary>
+    /// <param name="rankBy">What the ranking counts.</param>
+    [TestCase(WorldBossRankBy.Player)]
+    [TestCase(WorldBossRankBy.Party)]
+    public void AScratchEarnsNoPlace(WorldBossRankBy rankBy)
+    {
+        var boss = new WorldBossDefinition
+        {
+            Id = "b",
+            RankBy = rankBy,
+            Top1 = new MissionReward { Coins = 50 },
+            Top2 = new MissionReward { Coins = 30 },
+            Top3 = new MissionReward { Coins = 20 },
+        };
+        var engine = Engine(boss);
+        var now = Utc(2026, 11, 15, 9, 0);
+        var alive = engine.RegisterSpawn(boss, 0, 1, 1, 1_000_000, now);
+        engine.RecordDamage(alive.InstanceId, "a", "A", "la", "best", 900_000);
+        engine.RecordDamage(alive.InstanceId, "b", "B", "lb", "best", 1);
+        engine.RecordDamage(alive.InstanceId, "c", "C", "lc", null, 90_000);
+        engine.RecordDamage(alive.InstanceId, "d", "D", "ld", null, 1);
+
+        var outcome = engine.Kill(alive.InstanceId, null, now)!;
+
+        Assert.That(outcome.Rewards.Keys, Is.EquivalentTo(new[] { "a", "c" }));
+    }
+
+    /// <summary>The host can give a boss more life than its monster has; without a factor nothing changes.</summary>
+    [Test]
+    public void TheLifeFollowsTheFactor()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(WorldBossEngine.HealthOf(new WorldBossDefinition(), 50_000), Is.Null);
+            Assert.That(WorldBossEngine.HealthOf(new WorldBossDefinition { LifeFactor = 20 }, 50_000), Is.EqualTo(1_000_000));
+            Assert.That(WorldBossEngine.HealthOf(new WorldBossDefinition { LifeFactor = 1000 }, 50_000_000), Is.EqualTo(int.MaxValue));
+        });
+    }
+
+    /// <summary>
     /// The participation reward needs the share or the damage; with a smaller share everyone outside the top 10 gets it.
     /// </summary>
     [Test]

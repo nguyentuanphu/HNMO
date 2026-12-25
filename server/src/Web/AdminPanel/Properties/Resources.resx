@@ -3488,6 +3488,9 @@
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Show the guide to new characters</value>
   </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>The gifts of the guide once per account (not again for each new character)</value>
+  </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>New up to level</value>
   </data>
@@ -3681,7 +3684,7 @@
     <value>The step "{0}" needs a count or level of at least 1.</value>
   </data>
   <data name="OnboardingErrorKitItem" xml:space="preserve">
-    <value>Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces.</value>
+    <value>Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces.</value>
   </data>
   <data name="GuildsLevelsAndLadder" xml:space="preserve">
     <value>Guilds: levels and ladder</value>
@@ -4575,7 +4578,7 @@
     <value>Account safety</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Enable lets a key connect again. Disable stops it until you enable it again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
+    <value>Each key has a switch: "On" means that the key works, "Off" that it is stopped until you turn it on again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Click Create API key, give it a name and choose only the access the program needs. Copy the key as soon as it appears: the full key is shown only once.</value>
@@ -4991,7 +4994,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="VipManagerCurrencyHint" xml:space="preserve"><value>Choose which account coin balance this price or daily bonus uses.</value></data>
   <data name="VipManagerOffers" xml:space="preserve"><value>Purchase durations</value></data>
   <data name="VipManagerPrice" xml:space="preserve"><value>Price in coins</value></data>
-  <data name="VipManagerPriceHint" xml:space="preserve"><value>Charge this many coins for the duration; zero is a free offer.</value></data>
+  <data name="VipManagerPriceHint" xml:space="preserve"><value>Players pay this many coins for the days; at least 1.</value></data>
   <data name="VipManagerAddLevel" xml:space="preserve"><value>Add level</value></data>
   <data name="VipManagerAddLevelHint" xml:space="preserve"><value>Add a new bilingual VIP level; at most twelve levels are supported by this editor.</value></data>
   <data name="VipManagerRemoveLevel" xml:space="preserve"><value>Remove level from sale</value></data>
@@ -5007,16 +5010,16 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="VipManagerUnavailable" xml:space="preserve"><value>The change could not be confirmed. Check the current account and retry the same pending operation.</value></data>
   <data name="VipManagerPending" xml:space="preserve"><value>The result is pending. Use Check pending change; do not start another grant.</value></data>
   <data name="VipManagerAppliedGrant" xml:space="preserve"><value>VIP time was granted without spending coins.</value></data>
-  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>This plug-in’s VIP interval was removed.</value></data>
+  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>The VIP time was removed.</value></data>
   <data name="VipManagerOnline" xml:space="preserve"><value>The account is in the game. Ask the player to leave, then check this same change again.</value></data>
   <data name="VipManagerConflict" xml:space="preserve"><value>This entitlement or offer needs review. Refresh the account; legacy VIP or another level must not be overwritten.</value></data>
   <data name="VipManagerNoAccounts" xml:space="preserve"><value>No proved active subscription on this page. Search an exact login to check or recover its index entry.</value></data>
   <data name="VipManagerHasMore" xml:space="preserve"><value>More known subscriptions are available on the next page.</value></data>
   <data name="VipManagerUntil" xml:space="preserve"><value>Valid until (Sydney)</value></data>
   <data name="VipManagerReviewGrantText" xml:space="preserve"><value>Grant {0} days of level {1} to {2}, free of coin cost.</value></data>
-  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Remove the current proved VIP interval from {0}.</value></data>
+  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Take the current VIP time away from {0}.</value></data>
   <data name="VipManagerCurrentUntil" xml:space="preserve"><value>Current expiry: {0} (Sydney).</value></data>
-  <data name="VipManagerNoCurrent" xml:space="preserve"><value>No current proved VIP interval.</value></data>
+  <data name="VipManagerNoCurrent" xml:space="preserve"><value>The account has no VIP time right now.</value></data>
   <data name="VipManagerNewName" xml:space="preserve"><value>New VIP</value></data>
   <data name="VipManagerCoinC" xml:space="preserve"><value>W Coin (C)</value></data>
   <data name="VipManagerCoinP" xml:space="preserve"><value>W Coin (P)</value></data>
@@ -5116,28 +5119,28 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Edit EN/VI item names, sizes, drop tiers, equip requirements, glow colors, and custom tooltips directly inside GameConfiguration and publish live updates to the web client (/website/items).</value>
   </data>
   <data name="PageHelpTextJewelBank" xml:space="preserve">
-    <value>Configure account-wide Jewel Bank storage caps, allowed jewel types, Zen deposit/withdrawal fees, and Master Skill reset rules (F7 / /clearmaster).</value>
+    <value>Choose the jewels players can store, how many, what it costs, and the price for taking master points back.</value>
   </data>
   <data name="PageHelpTextLeftovers" xml:space="preserve">
-    <value>Configure bag combine/upgrade recipes (such as combining event boxes and jewels) and surplus material exchanges gated by Season Plan stages.</value>
+    <value>Players turn items they don't need into better boxes, coins or Zen. You choose what gives what.</value>
   </data>
   <data name="PageHelpTextLuckyNumber" xml:space="preserve">
-    <value>Configure the daily Lucky Number draw schedule (Sydney time), ticket cost, valid number range, odds, and Coin/Zen/Item prize table.</value>
+    <value>Choose when the lucky number is drawn, what a pick costs and what the winners get.</value>
   </data>
   <data name="PageHelpTextMaintenanceTools" xml:space="preserve">
     <value>Run safe server maintenance actions: clear cached rooms/rankings, inspect pending deliveries, check PostgreSQL connectivity, or repair stuck records with mandatory confirmation.</value>
   </data>
   <data name="PageHelpTextMarket" xml:space="preserve">
-    <value>Configure the in-game Item Market (F6 / NPC Market Julia): allowed currencies (Zen/Coins), listing fee percentage, minimum/maximum prices, listing expiry, and escrow payout rules.</value>
+    <value>Decide what players pay on the item market, which money they use and what nobody may sell.</value>
   </data>
   <data name="PageHelpTextMarriage" xml:space="preserve">
-    <value>Configure the in-game Marriage system (Shift+M): proposal requirements, ceremony map/coordinates, Zen/Coin fees, shared couple party EXP/attack buffs, and divorce rules.</value>
+    <value>Decide where players marry, what it costs, what a couple gets and how a divorce works.</value>
   </data>
   <data name="PageHelpTextMerchants" xml:space="preserve">
     <value>Browse, edit, and add items sold by NPC merchants using the live catalog picker and visual bag grid. Review item levels and options before saving shop inventories.</value>
   </data>
   <data name="PageHelpTextMounts" xml:space="preserve">
-    <value>Configure the Mount Upgrade chain, Golden Boss shard drops, upgrade materials/rates, stat bonuses, and collection bonuses (Shift+U).</value>
+    <value>Decide what the mounts of the window Shift+U cost, what they do and which bosses drop their shards.</value>
   </data>
   <data name="PageHelpTextOffTrade" xml:space="preserve">
     <value>Configure offline personal store trading (/offtrade): allowed safe maps, duration limits, VIP bonus hours, currency modes, and active offline shop inspection.</value>
@@ -5146,7 +5149,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure password-protected party join (/partypass) and Auto-Party hunting spot listings inside the in-game Party window (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Configure convenient player slash commands (/post level/cooldown/cost, /pkclear cost, /clearchat) and automated mining/helper convenience toggles.</value>
+    <value>Switch the commands /requests, /srvinfo and /mine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
@@ -5155,7 +5158,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Fine-tune Jewel upgrade rates (Soul, Bless, Life), Chaos Mix tiers, and class-vs-class PvP/PvM damage balance multipliers cleanly.</value>
   </data>
   <data name="PageHelpTextS6Events" xml:space="preserve">
-    <value>Manage classic Season 6 event schedules, entry ticket limits, boss spawn alerts, and prize pools across Blood Castle, Devil Square, Chaos Castle, and Skeleton King.</value>
+    <value>Last Man Standing, Loren Deep, the exchanges, Christmas, mining and the card game: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
     <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the F8 timeline.</value>
@@ -5164,19 +5167,19 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Inspect PostgreSQL plug-in feature row storage sizes, run safe archival/compaction on expired logs/claims, and verify single-store persistence health.</value>
   </data>
   <data name="PageHelpTextTalismans" xml:space="preserve">
-    <value>Configure bag talismans/figurines granting passive EXP, Zen, or stat bonuses when carried and capped stat-fruit consumable limits.</value>
+    <value>Choose items which help a player from inside the bag, and items which give stat points.</value>
   </data>
   <data name="PageHelpTextTeleportNpc" xml:space="preserve">
-    <value>Configure custom Teleport NPC warp destinations, required level/Zen/coins, cooldowns, and VIP/faction restrictions.</value>
+    <value>Choose the NPCs which bring players to other places, and who may go where at what price.</value>
   </data>
   <data name="PageHelpTextTimetable" xml:space="preserve">
-    <value>View and edit the unified Sydney-time Event &amp; Boss Timetable shown in-game (H) and on the website homepage so players see accurate countdowns.</value>
+    <value>See and move when every event, invasion and world boss starts, and choose what players see of it. In the game players open the timetable with (H).</value>
   </data>
   <data name="PageHelpTextTopUpMilestones" xml:space="preserve">
     <value>Configure cumulative VND top-up reward tiers so accounts can claim one-time Coin, Zen, and Item bundles automatically on the account page or in game.</value>
   </data>
   <data name="PageHelpTextVaultChaosRewards" xml:space="preserve">
-    <value>Configure custom Chaos Machine combination rates shown live to players, Extra Vault unlocks/coin pricing (/vault), and level-specific Mini-Game rewards.</value>
+    <value>Decide how often the Chaos Machine works, how many vaults (/vault) players have and what the events give.</value>
   </data>
   <data name="PageHelpTextWorldEditor" xml:space="preserve">
     <value>Inspect any map inside the Three.js 3D viewport, paint terrain walk/safe/water/light flags, place spawns, gates, and 3D objects, regenerate minimaps, and save changes synchronously to server &amp; web client.</value>
@@ -5359,7 +5362,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season 9 mode active: the web client applies the 210 Season 9 shared item overrides and Season 9 item catalog automatically.</value>
   </data>
   <data name="PageHelpTextS9Events" xml:space="preserve">
-    <value>Configure Season 9 events (Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasion Manager) and Uruk Mountain boss waves (669-729). Settings stay gated to Season 9 unless Season-9-only is unchecked.</value>
+    <value>Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, invasions and Uruk Mountain: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="S9EventsTitle" xml:space="preserve">
     <value>Season 9 Events &amp; Uruk Mountain</value>
@@ -5371,10 +5374,10 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season 9 Systems (Muun, Pentagram, Master 330)</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
-    <value>Recent Jewel Bank database receipts (Sydney time)</value>
+    <value>Last movements (Sydney time)</value>
   </data>
   <data name="JewelBankReceiptsEmpty" xml:space="preserve">
-    <value>No database receipts recorded yet.</value>
+    <value>No jewels moved yet.</value>
   </data>
   <data name="JewelBankColTime" xml:space="preserve">
     <value>Time (Sydney)</value>
@@ -5383,55 +5386,55 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Account</value>
   </data>
   <data name="JewelBankColKind" xml:space="preserve">
-    <value>Kind</value>
+    <value>What happened</value>
   </data>
   <data name="JewelBankColDetail" xml:space="preserve">
-    <value>Detail</value>
+    <value>Jewels</value>
   </data>
   <data name="JewelBankColPending" xml:space="preserve">
-    <value>Pending</value>
+    <value>Still waiting</value>
   </data>
   <data name="JewelBankColSource" xml:space="preserve">
-    <value>Source</value>
+    <value>Where</value>
   </data>
   <data name="JewelBankImportHeading" xml:space="preserve">
-    <value>Legacy JSON to database import</value>
+    <value>Take over balances from an older version</value>
   </data>
   <data name="JewelBankImportDescription" xml:space="preserve">
-    <value>Dry-run preview of legacy JSON Jewel Bank balances and waiting withdrawals compared against database receipts.</value>
+    <value>Older versions kept the balances in a file. Here you see what is still in it and not in the database yet. Nothing changes until you press the button.</value>
   </data>
   <data name="JewelBankImportChecksum" xml:space="preserve">
-    <value>Input checksum</value>
+    <value>Control number of the file</value>
   </data>
   <data name="JewelBankImportWouldImport" xml:space="preserve">
-    <value>Would import</value>
+    <value>Still to take over</value>
   </data>
   <data name="JewelBankImportAlready" xml:space="preserve">
-    <value>Already imported</value>
+    <value>Already taken over</value>
   </data>
   <data name="JewelBankImportConflicts" xml:space="preserve">
     <value>Conflicts</value>
   </data>
   <data name="JewelBankImportUnknownAccounts" xml:space="preserve">
-    <value>Unknown accounts</value>
+    <value>Accounts not found</value>
   </data>
   <data name="JewelBankImportTotals" xml:space="preserve">
-    <value>JSON totals</value>
+    <value>Balances in the file</value>
   </data>
   <data name="JewelBankImportPending" xml:space="preserve">
-    <value>JSON pending</value>
+    <value>Waiting withdrawals in the file</value>
   </data>
   <data name="JewelBankImportRunButton" xml:space="preserve">
-    <value>Run import to database</value>
+    <value>Take over now</value>
   </data>
   <data name="JewelBankImportRunHint" xml:space="preserve">
-    <value>Import unmigrated JSON Jewel Bank balances and waiting withdrawals into the PostgreSQL database (idempotent).</value>
+    <value>Takes over the balances and waiting withdrawals which are still missing. Pressing it again is safe.</value>
   </data>
   <data name="JewelBankImportDone" xml:space="preserve">
     <value>Jewel Bank import completed: {0} imported, {1} already present, {2} conflicts.</value>
   </data>
   <data name="JewelBankImportNothing" xml:space="preserve">
-    <value>No pending JSON entries to import.</value>
+    <value>There is nothing to take over.</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeout" xml:space="preserve">
     <value>Idle socket timeout (s)</value>
@@ -5995,7 +5998,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Item {0}:{1} is inactive in this realm.</value>
   </data>
   <data name="OnboardingErrorInactiveItem" xml:space="preserve">
-    <value>Starter kit or reward item {0}:{1} is inactive in this realm.</value>
+    <value>{0}: this item is turned off in this season, so nobody can get it.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>When Season 6.3 is disabled, it stays in the background for the admin panel and shared services only with game ports closed.</value>
@@ -6104,5 +6107,47 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>This opens the characters, vault, items and stats which the account has in the season of this panel. The login name, password, e-mail, state and coins belong to all seasons and are changed in their own box.</value>
+  </data>
+  <data name="CastleSiegeRewards" xml:space="preserve">
+    <value>Castle Siege Rewards</value>
+  </data>
+  <data name="CastleSiegeNoRewardsConfigured" xml:space="preserve">
+    <value>No Castle Siege rewards are configured yet. By default, winners receive no item and 0 guild score.</value>
+  </data>
+  <data name="CastleSiegeRewardItem" xml:space="preserve">
+    <value>Participation reward item</value>
+  </data>
+  <data name="CastleSiegeNoRewardItem" xml:space="preserve">
+    <value>No reward item</value>
+  </data>
+  <data name="CastleSiegeAddRewardItem" xml:space="preserve">
+    <value>Choose reward item</value>
+  </data>
+  <data name="CastleSiegeClearRewardItem" xml:space="preserve">
+    <value>Remove item</value>
+  </data>
+  <data name="CastleSiegeWinnerGuildScore" xml:space="preserve">
+    <value>Winning guild score</value>
+  </data>
+  <data name="CastleSiegeAllianceGuildScore" xml:space="preserve">
+    <value>Winning alliance guild score</value>
+  </data>
+  <data name="CastleSiegeParticipantMinSeconds" xml:space="preserve">
+    <value>Minimum battle time (seconds)</value>
+  </data>
+  <data name="CastleSiegeSaveRewards" xml:space="preserve">
+    <value>Save Rewards</value>
+  </data>
+  <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
+    <value>Castle Siege rewards saved.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardOutOfRange" xml:space="preserve">
+    <value>Reward values cannot be negative.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
+    <value>The selected reward item was not found in this season.</value>
+  </data>
+  <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
+    <value>The database did not save the changes.</value>
   </data>
 </root>

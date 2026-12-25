@@ -228,4 +228,178 @@ public class S6EventsTests
         Assert.That(player.Money, Is.EqualTo(5_000));
         Assert.That(player.SelectedCharacter!.CurrentMap!.Number, Is.EqualTo(cfg.LmsReturnMapNumber));
     }
+
+    /// <summary>
+    /// In Last Man Standing the contestants don't become murderers, who leaves the arena is out, and when the time is
+    /// over everybody who is left comes back, not only the winner.
+    /// </summary>
+    [Test]
+    public async ValueTask LastManStandingCountsOnlyTheContestantsInTheArenaAsync()
+    {
+        var gameContext = CreateContextWithArena();
+        var fighters = new List<Player>();
+        for (var i = 0; i < 3; i++)
+        {
+            var fighter = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+            fighter.Account!.LoginName = $"fighter{i}";
+            fighter.SelectedCharacter!.Name = $"Fighter{i}";
+            fighter.Attributes![Stats.Level] = 100;
+            fighters.Add(fighter);
+        }
+
+        var cfg = this.CreateConfiguration();
+        var active = Activate(gameContext, cfg);
+        await S6EventsPlugIn.TriggerLmsNowAsync([gameContext]).ConfigureAwait(false);
+        foreach (var fighter in fighters)
+        {
+            await active.HandleLmsCommandAsync(fighter).ConfigureAwait(false);
+        }
+
+        Assert.That(fighters[0].IsExemptedFromPlayerKillPenalty(fighters[1]), Is.False, "Not before the fight.");
+        await active.BeginLmsFightOrCancelAsync(gameContext, cfg).ConfigureAwait(false);
+        Assert.That(active.CurrentLmsPhase, Is.EqualTo(S6EventsPlugIn.LmsPhase.Fighting));
+        Assert.That(fighters[0].IsExemptedFromPlayerKillPenalty(fighters[1]), Is.True);
+
+        // The third one warps away.
+        var town = gameContext.Configuration.Maps.First(m => m.Number == 0);
+        await fighters[2].WarpToAsync(new ExitGate { Map = town, X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }).ConfigureAwait(false);
+        Assert.That(fighters[0].IsExemptedFromPlayerKillPenalty(fighters[2]), Is.False);
+        active.ForceStart();
+        await active.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+        Assert.That(active.CurrentContestantCount, Is.EqualTo(2));
+
+        await active.CheckLmsCompletionAsync(gameContext, cfg, timedOut: true).ConfigureAwait(false);
+        Assert.That(active.CurrentLmsPhase, Is.EqualTo(S6EventsPlugIn.LmsPhase.Idle));
+        Assert.That(fighters.Select(f => (int)f.SelectedCharacter!.CurrentMap!.Number), Is.All.EqualTo((int)cfg.LmsReturnMapNumber));
+    }
+
+    /// <summary>The yearly period can go over the turn of the year; without days it's always open.</summary>
+    /// <param name="first">The first day.</param>
+    /// <param name="last">The last day.</param>
+    /// <param name="day">The day.</param>
+    /// <param name="expected">Whether the day lies in the period.</param>
+    [TestCase("12-01", "01-06", "2026-11-30", false)]
+    [TestCase("12-01", "01-06", "2026-12-01", true)]
+    [TestCase("12-01", "01-06", "2027-01-06", true)]
+    [TestCase("12-01", "01-06", "2027-01-07", false)]
+    [TestCase("03-01", "03-31", "2027-03-31", true)]
+    [TestCase("03-01", "03-31", "2027-12-24", false)]
+    [TestCase("", "", "2027-07-01", true)]
+    public void YearlyPeriods(string first, string last, string day, bool expected)
+    {
+        Assert.That(S6EventsEngine.IsInYearlyPeriod(first, last, DateTime.Parse(day, System.Globalization.CultureInfo.InvariantCulture)), Is.EqualTo(expected));
+    }
+
+    /// <summary>The Christmas gift comes only in its days, and an account can't collect it with one character after the other.</summary>
+    [Test]
+    public async ValueTask ChristmasGiftsHaveDaysAndAnAccountLimitAsync()
+    {
+        var gameContext = CreateContextWithArena();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "santa";
+        var cfg = this.CreateConfiguration();
+        cfg.TimeZone = "UTC";
+        cfg.XMasGiftsPerAccountPerDay = 2;
+        cfg.XMasGiftCooldownMinutes = 60;
+        var active = Activate(gameContext, cfg);
+
+        async ValueTask<bool> ClaimAsync(string name)
+        {
+            player.SelectedCharacter!.Name = name;
+            return await active.HandleXMasCommandAsync(player).ConfigureAwait(false);
+        }
+
+        active.UtcNow = () => new DateTime(2026, 7, 1, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(await ClaimAsync("A").ConfigureAwait(false), Is.False, "Not in July.");
+
+        active.UtcNow = () => new DateTime(2026, 12, 24, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(await ClaimAsync("A").ConfigureAwait(false), Is.True);
+        Assert.That(await ClaimAsync("A").ConfigureAwait(false), Is.False, "The cooldown of the character.");
+        Assert.That(await ClaimAsync("B").ConfigureAwait(false), Is.True);
+        Assert.That(await ClaimAsync("C").ConfigureAwait(false), Is.False, "The limit of the account.");
+
+        active.UtcNow = () => new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(await ClaimAsync("C").ConfigureAwait(false), Is.True, "The next day.");
+    }
+
+    /// <summary>A card can be thrown away: the next one of the deck takes its place, without points.</summary>
+    [Test]
+    public void ARummyCardCanBeThrownAway()
+    {
+        var game = MuRummyEngine.CreateNewGame(max => max - 1);
+        var hand = game.Hand.ToList();
+        var next = game.Deck[0];
+
+        Assert.That(MuRummyEngine.TryDiscard(game, 5), Is.False);
+        Assert.That(MuRummyEngine.TryDiscard(game, -1), Is.False);
+        Assert.That(MuRummyEngine.TryDiscard(game, 1), Is.True);
+
+        Assert.That(game.Hand, Is.EqualTo(new[] { hand[0], hand[2], hand[3], hand[4], next }));
+        Assert.That((game.Score, game.Revision, game.Deck.Count), Is.EqualTo((0, 2, 18)));
+
+        while (game.Hand.Count > 0)
+        {
+            Assert.That(MuRummyEngine.TryDiscard(game, 0), Is.True);
+        }
+
+        Assert.That(game.Deck, Is.Empty);
+    }
+
+    /// <summary>The window's command throws the chosen card away, and an outdated hand is refused.</summary>
+    [Test]
+    public async ValueTask TheRummyCommandThrowsACardAwayAsync()
+    {
+        var gameContext = CreateContextWithArena();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Rummy";
+        var active = Activate(gameContext, this.CreateConfiguration());
+        S6EventsStore.Open(this._statePath).SaveMuRummyGame("Rummy", MuRummyEngine.CreateNewGame(max => max - 1));
+
+        Assert.That(await active.HandleRummyPacketAsync(player, "{\"action\":\"throw\",\"slots\":[2],\"rev\":9}").ConfigureAwait(false), Is.False);
+        Assert.That(await active.HandleRummyPacketAsync(player, "{\"action\":\"throw\",\"slots\":[2],\"rev\":1}").ConfigureAwait(false), Is.True);
+        Assert.That(await active.HandleRummyCommandAsync(player, "/rummy throw 1").ConfigureAwait(false), Is.True);
+        Assert.That(S6EventsStore.Open(this._statePath).GetMuRummyGame("Rummy")!.Deck, Has.Count.EqualTo(17));
+    }
+
+    private static GameContext CreateContextWithArena()
+    {
+        var gameConfig = PlayerTestHelper.CreateGameConfiguration();
+        gameConfig.MaximumInventoryMoney = int.MaxValue;
+        var arena = new Moq.Mock<GameMapDefinition>();
+        arena.SetupAllProperties();
+        arena.Setup(m => m.DropItemGroups).Returns(new List<DropItemGroup>());
+        arena.Setup(m => m.MonsterSpawns).Returns(new List<MonsterSpawnArea>());
+        arena.Setup(m => m.ExitGates).Returns(new List<ExitGate>());
+        arena.Object.TerrainData = new byte[ushort.MaxValue + 3];
+        arena.Object.Number = 64;
+        gameConfig.Maps.Add(arena.Object);
+        var mapInit = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(gameConfig, new InMemoryPersistenceContextProvider(), mapInit, new NullLoggerFactory(), new HNMO.PlugIns.PlugInManager(null, new NullLoggerFactory(), null, null), NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInit.PlugInManager = gameContext.PlugInManager;
+        mapInit.PathFinderPool = gameContext.PathFinderPool;
+        return gameContext;
+    }
+
+    private static S6EventsPlugIn Activate(GameContext gameContext, S6EventsConfiguration configuration)
+    {
+        gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+        gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerKillPenaltyExemptionPlugIn>(S6EventsPlugIn.Get(gameContext)!);
+        var active = S6EventsPlugIn.Get(gameContext)!;
+        active.Configuration = configuration;
+        return active;
+    }
+
+    private S6EventsConfiguration CreateConfiguration() => new()
+    {
+        Enabled = true,
+        FileName = this._statePath,
+        LmsEnabled = true,
+        LmsDailyTimes = [],
+        LmsMinPlayers = 2,
+        LmsMinLevel = 50,
+        LmsRewardCoins = 0,
+        LmsRewardItemGroup = -1,
+        LorenDeepEnabled = false,
+    };
 }

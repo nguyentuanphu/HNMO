@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { parseServerGuide, type ServerGuideFacts, type ServerGuideView, type GuideRealmRules, type GuideVip, type ServerGuideExtras } from './websiteServerGuideModels.js';
 import { serverGuideCopy, type ServerGuideText } from './websiteServerGuideCopy.js';
 import { getHostTimeZone } from './hostTimeZone.js';
@@ -63,7 +64,7 @@ function storage(facts: ServerGuideFacts): HTMLElement {
   if (facts.inventory) line(result, 'bagExtensions', facts.inventory.maximumExtensions);
   if (facts.vault) {
     line(result, 'vaultPages', facts.vault.defaultVaultCount, facts.vault.vipExtraVaults, facts.vault.maxVaultsPerAccount);
-    if (facts.vault.purchaseExtraVaultCost > 0) line(result, 'vaultBuy', facts.vault.purchaseExtraVaultCost, facts.vault.purchaseCoinType);
+    if (facts.vault.purchaseExtraVaultCost > 0) line(result, 'vaultBuy', facts.vault.purchaseExtraVaultCost, coinName(facts.vault.purchaseCoinType));
     else line(result, 'vaultBuyOff');
   }
   return result;
@@ -77,8 +78,8 @@ function vipLevel(level: GuideVip): HTMLElement {
   const result = node('div'); result.className = 'server-guide-offer'; result.append(node('h4', name(level)));
   if (level.experiencePercent > 0) line(result, 'expBenefit', level.experiencePercent);
   if (level.zenPercent > 0) line(result, 'zenBenefit', level.zenPercent);
-  if (level.dailyCoins > 0) line(result, 'dailyBenefit', level.dailyCoins, level.dailyCoinType);
-  for (const offer of level.offers) line(result, 'offer', offer.days, offer.price, offer.coinType);
+  if (level.dailyCoins > 0) line(result, 'dailyBenefit', level.dailyCoins, coinName(level.dailyCoinType));
+  for (const offer of level.offers) line(result, 'offer', offer.days, offer.price, coinName(offer.coinType));
   return result;
 }
 function vip(facts: ServerGuideFacts): HTMLElement {
@@ -91,7 +92,7 @@ function catalog(facts: ServerGuideFacts): HTMLElement {
   const result = card('catalog');
   const products = facts.catalog.products;
   if (!products?.length) { line(result, 'catalogOff'); return result; }
-  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${item.coinType}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
+  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${coinName(item.coinType)}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
   line(result, 'bundleNote'); if (facts.catalog.truncated) line(result, 'catalogBound'); return result;
 }
 function catalogDuration(seconds: number): string {

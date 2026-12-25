@@ -52,6 +52,8 @@ else
         }
     </fieldset>
 
+    <WebsiteBannerPreview Brand="this._brand" LogoUrl="@this._logoUrl" Palette="@WebsiteThemePalette.All.First(palette => palette.Theme == this._selected)" PictureUrl="@this.Pictures.UrlFor(this._selected)" />
+
     <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
         <button type="button" class="btn btn-primary" id="wa-save" title="@L("Saves the theme; players see it when they open or reload the website", "Lưu giao diện; người chơi thấy khi mở hoặc tải lại website")"
                 disabled="@(this._saving || this._selected == this._saved)" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
@@ -60,4 +62,6 @@ else
             <span class="text-body-secondary small" id="wa-unsaved">@L("Not saved yet.", "Chưa lưu.")</span>
         }
     </div>
+    @* Only undo: the plug-in also holds the address of this panel, the sign-in and the legal texts, which aren't on this page. *@
+    <div class="mt-3"><SettingsTools DefaultsOf="[]" /></div>
 }

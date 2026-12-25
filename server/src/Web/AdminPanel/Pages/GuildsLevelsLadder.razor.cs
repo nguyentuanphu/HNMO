@@ -5,16 +5,19 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
+using static HNMO.Web.AdminPanel.Components.EasyForm.EventText;
 
 /// <summary>
 /// The page "Guilds: levels and ladder": the guild experience sources, the daily cap, the levels with their buffs and
@@ -29,12 +32,17 @@ public partial class GuildsLevelsLadder : ComponentBase
     private readonly List<string> _errors = new();
     private GuildsConfiguration? _configuration;
     private GuildEngine? _engine;
+    private GameWords _words = new(null);
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -137,6 +145,58 @@ public partial class GuildsLevelsLadder : ComponentBase
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
 
+    private static string RankTitle(GuildLadderReward reward) => reward.RankTo > reward.RankFrom
+        ? string.Format(L("Place {0} to {1}", "Hạng {0} đến {1}"), reward.RankFrom, reward.RankTo)
+        : string.Format(L("Place {0}", "Hạng {0}"), reward.RankFrom);
+
+    private static string SourcesSentence(GuildsConfiguration configuration)
+    {
+        var ways = Enum.GetValues<GuildXpSource>().Count(source => configuration.Source(source) is { Enabled: true, Xp: > 0 });
+        return ways == 0
+            ? L("Every way to earn points is off, so no guild rises.", "Mọi cách kiếm điểm đều đang tắt nên không bang nào lên cấp.")
+            : string.Format(L("Members earn points for their guild in {0} ways", "Thành viên kiếm điểm cho bang bằng {0} cách"), ways)
+                + (configuration.DailyCapPerMember == 0
+                    ? L(", as many as they like.", ", không giới hạn.")
+                    : string.Format(L(", at most {0:N0} a day each.", ", mỗi người tối đa {0:N0} mỗi ngày."), configuration.DailyCapPerMember));
+    }
+
+    private string LevelsSentence()
+    {
+        if (this._levels.MaxBy(level => level.Level) is not { } top)
+        {
+            return L("There is no level yet.", "Chưa có cấp nào.");
+        }
+
+        var help = new List<string>();
+        if (top.ExperiencePercent > 0)
+        {
+            help.Add(string.Format(L("{0:0.##}% more experience", "thêm {0:0.##}% kinh nghiệm"), top.ExperiencePercent));
+        }
+
+        if (top.ZenPercent > 0)
+        {
+            help.Add(string.Format(L("{0:0.##}% more Zen", "thêm {0:0.##}% Zen"), top.ZenPercent));
+        }
+
+        if (top.Defense > 0)
+        {
+            help.Add(string.Format(L("{0:N0} more defense", "thêm {0:N0} phòng thủ"), top.Defense));
+        }
+
+        return string.Format(L("The highest level is {0}, reached with {1:N0} points. Its members get {2}.", "Cấp cao nhất là {0}, cần {1:N0} điểm. Thành viên nhận {2}."), top.Level, top.Xp, help.Count == 0 ? L("nothing extra", "không thêm gì") : And(help));
+    }
+
+    private string LadderSentence(GuildsConfiguration configuration) => this._rewards.Count == 0
+        ? L("No place wins a prize.", "Không hạng nào có thưởng.")
+        : string.Format(L("Every week the guilds up to place {0} win prizes, if they have at least {1:N0} points.", "Mỗi tuần các bang đến hạng {0} nhận thưởng, nếu có ít nhất {1:N0} điểm."), this._rewards.Max(row => Math.Max(row.Reward.RankFrom, row.Reward.RankTo)), configuration.LadderMinimumXp);
+
+    private string RewardSentence(RewardRow row)
+    {
+        var words = this._words.Reward(row.Money, row.Items.ItemsText);
+        return (words.Length == 0 ? L("Members get nothing.", "Thành viên không nhận gì.") : string.Format(L("Every member gets {0}.", "Mỗi thành viên nhận {0}."), words))
+            + (row.Reward.MasterBonusCoins == 0 ? string.Empty : " " + string.Format(L("The guild master gets {0} more.", "Chủ bang nhận thêm {0}."), Reward(row.Reward.MasterBonusCoins, row.Money.CoinType, 0)));
+    }
+
     private static string Sydney(DateTime utc, GuildEngine engine) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), engine.Clock.TimeZone).ToString("ddd d MMM yyyy HH:mm", System.Globalization.CultureInfo.CurrentUICulture);
 
@@ -149,6 +209,7 @@ public partial class GuildsLevelsLadder : ComponentBase
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<GuildsConfiguration>(this.PersistenceContextProvider, typeof(GuildsPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(GuildsPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -165,6 +226,7 @@ public partial class GuildsLevelsLadder : ComponentBase
             this._levels.AddRange(configuration.Levels.OrderBy(l => l.Level));
             this._rewards.Clear();
             this._rewards.AddRange(configuration.LadderRewards.OrderBy(r => r.RankFrom).Select(r => new RewardRow(r)));
+            this._words = new GameWords(await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             this._engine = new GuildEngine(configuration, GuildStore.Open(configuration.FileName));
         }
         catch (Exception ex)
@@ -196,7 +258,7 @@ public partial class GuildsLevelsLadder : ComponentBase
     private void AddReward()
     {
         var next = this._rewards.Count == 0 ? 1 : this._rewards.Max(r => Math.Max(r.Reward.RankFrom, r.Reward.RankTo)) + 1;
-        this._rewards.Add(new RewardRow(new GuildLadderReward { RankFrom = next, RankTo = next, CoinsPerMember = 10 }));
+        this._rewards.Add(new RewardRow(new GuildLadderReward { RankFrom = next, RankTo = next, CoinsPerMember = 10 }) { IsNew = true });
     }
 
     private void RemoveReward(RewardRow row) => this._rewards.Remove(row);
@@ -218,25 +280,7 @@ public partial class GuildsLevelsLadder : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(GuildsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<GuildsConfiguration>(this.PersistenceContextProvider, typeof(GuildsPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the guilds configuration: {Levels} levels, {Rewards} ladder rewards, active: {Active}.", configuration.Levels.Count, configuration.LadderRewards.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.GuildsSaved);
@@ -266,10 +310,20 @@ public partial class GuildsLevelsLadder : ComponentBase
         {
             this.Reward = reward;
             this.Items = new MissionRewardText { ItemsText = MissionConfigurationText.FormatItems(reward.Items) };
+            this.Money = new MissionReward { Coins = reward.CoinsPerMember, CoinType = reward.CoinType, Zen = reward.ZenPerMember };
         }
 
         public GuildLadderReward Reward { get; }
 
         public MissionRewardText Items { get; }
+
+        public MissionReward Money { get; }
+
+        public bool IsNew { get; init; }
+
+        public (int Group, int Number) Picture =>
+            MissionConfigurationText.TryParseItems(this.Items.ItemsText, out var items) && items.FirstOrDefault() is { } first ? (first.Group, first.Number) : (14, 15);
+
+        public void TakeMoney() => (this.Reward.CoinsPerMember, this.Reward.CoinType, this.Reward.ZenPerMember) = (this.Money.Coins, this.Money.CoinType, this.Money.Zen);
     }
 }

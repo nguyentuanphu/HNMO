@@ -15,7 +15,9 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -35,6 +37,9 @@ public partial class ArenaSettings : ComponentBase
     private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
+    private List<string> _royaleTimes = [];
+    private List<string> _warTimes = [];
+    private GameWords _words = new(null);
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -210,6 +215,9 @@ public partial class ArenaSettings : ComponentBase
             }
 
             this._configuration = configuration;
+            this._words = new GameWords(gameConfig);
+            this._royaleTimes = SplitTimes(configuration.RoyaleTimes);
+            this._warTimes = SplitTimes(configuration.GuildWarTimes);
             this._rows.Clear();
             this._rows.AddRange(configuration.Templates.OrderBy(t => t.ClassFamily).Select(t => new TemplateRow(t, ItemsText(t.Items))));
         }
@@ -233,12 +241,105 @@ public partial class ArenaSettings : ComponentBase
         }
     }
 
-    private string ItemDisplayName(byte group, short number) =>
-        this._itemDefinitions.FirstOrDefault(d => d.Group == group && d.Number == number)?.Name.ToString()
-        ?? $"({group}, {number})";
+    private static List<string> SplitTimes(string? text) =>
+        (text ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
-    private void AddGearItem(TemplateRow row, ItemDefinition def)
+    private static string SlotName(int slot) => slot switch
     {
+        0 => L("Right hand", "Tay phải"),
+        1 => L("Left hand", "Tay trái"),
+        2 => L("Helm", "Mũ"),
+        3 => L("Armor", "Áo"),
+        4 => L("Pants", "Quần"),
+        5 => L("Gloves", "Găng"),
+        6 => L("Boots", "Giày"),
+        7 => L("Wings", "Cánh"),
+        8 => L("Pet", "Thú cưng"),
+        9 => L("Pendant", "Dây chuyền"),
+        10 => L("First ring", "Nhẫn thứ nhất"),
+        11 => L("Second ring", "Nhẫn thứ hai"),
+        _ => string.Format(L("In the bag, place {0}", "Trong túi, ô {0}"), slot - 11),
+    };
+
+    private static string OptionName(int level) => level == 0 ? L("None", "Không có") : string.Format(L("+{1} (step {0})", "+{1} (bậc {0})"), level, level * 4);
+
+    private static string ClassDetail(ArenaClassTemplate t) => string.Format(
+        L("{0} pieces of gear · deals {1}% damage · {2}% toughness", "{0} món trang bị · gây {1}% sát thương · chịu đòn {2}%"),
+        t.Items.Count,
+        t.DamagePercent,
+        t.DefensePercent);
+
+    private static string DuelSummary(ArenaConfiguration c)
+    {
+        var text = string.Format(L("The winner gets {0} arena points, the loser {1}.", "Người thắng nhận {0} điểm đấu trường, người thua {1}."), c.PointsPerWin, c.PointsPerLoss);
+        return text + " " + (c.DailyPointsCap > 0
+            ? string.Format(L("An account earns at most {0} a day.", "Mỗi tài khoản nhận tối đa {0} điểm mỗi ngày."), c.DailyPointsCap)
+            : L("There is no limit for a day.", "Không giới hạn mỗi ngày."));
+    }
+
+    private static string TeamSummary(ArenaConfiguration c) => string.Format(
+        L("Two teams of {0} to {1} players fight. {2} kills win at once; after {3} minutes the team with more kills wins.", "Hai đội từ {0} đến {1} người đấu với nhau. Đạt {2} mạng là thắng ngay; sau {3} phút, đội nhiều mạng hơn thắng."),
+        c.TeamMinSize,
+        c.TeamSize,
+        c.TeamKillsToWin,
+        c.TeamMinutes);
+
+    private string RoyaleSummary(ArenaConfiguration c) => this._royaleTimes.Count == 0
+        ? L("No time is set, so it never starts.", "Chưa đặt giờ nên sẽ không bao giờ bắt đầu.")
+        : string.Format(
+            L("Every day {0} (Sydney time) {1} to {2} players fight until one is left. The winner gets {3} arena points.", "Mỗi ngày {0} (giờ Sydney), {1} đến {2} người đấu cho tới khi còn một người. Người thắng nhận {3} điểm đấu trường."),
+            EventText.Times(this._royaleTimes),
+            c.RoyaleMinPlayers,
+            c.RoyaleMaxPlayers,
+            c.RoyalePointsWinner);
+
+    private string WarSummary(ArenaConfiguration c) => this._warTimes.Count == 0 || !ArenaGuildWarEngine.TryParseDays(c.GuildWarDays, out var days) || days.Count == 0
+        ? L("No day or time is set, so it never starts.", "Chưa đặt ngày hoặc giờ nên sẽ không bao giờ bắt đầu.")
+        : string.Format(
+            L("{0} {1} (Sydney time) guilds fight with {2} to {3} members for {4} minutes.", "{0} {1} (giờ Sydney), các bang đấu với {2} đến {3} thành viên trong {4} phút."),
+            EventText.Days(days.Contains),
+            EventText.Times(this._warTimes),
+            c.GuildWarMinMembers,
+            c.GuildWarMaxMembers,
+            c.GuildWarMinutes);
+
+    private string GearDetail(ArenaTemplateItem item)
+    {
+        var parts = new List<string>();
+        if (item.Skill)
+        {
+            parts.Add(L("skill", "kỹ năng"));
+        }
+
+        if (item.Luck)
+        {
+            parts.Add(L("luck", "may mắn"));
+        }
+
+        if (item.OptionLevel > 0)
+        {
+            parts.Add(string.Format(L("option +{0}", "cộng thêm +{0}"), item.OptionLevel * 4));
+        }
+
+        var definitions = this._itemDefinitions.Where(d => d.Group == item.Group && d.Number == item.Number);
+        parts.AddRange(ExcellentField.Of(definitions, item.ExcellentOptions).Where(option => (item.ExcellentOptions & option.Bit) != 0).Select(option => option.Name));
+        return parts.Count == 0 ? L("No options", "Không có dòng nào") : string.Join(" · ", parts);
+    }
+
+    // The text of the gear is what is checked and saved, so it follows every change.
+    private void Gear(TemplateRow row, Action change)
+    {
+        change();
+        this.SyncGearText(row);
+    }
+
+    private void AddGearItem(TemplateRow row, GameObjectChoice choice)
+    {
+        if (this._itemDefinitions.FirstOrDefault(d => d.Group == choice.Group && d.Number == choice.Number) is not { } def)
+        {
+            return;
+        }
+
         var candidateSlots = def.ItemSlot?.ItemSlots.ToList() ?? [];
         var usedSlots = row.Template.Items.Select(i => (int)i.Slot).ToHashSet();
         var slot = candidateSlots.Cast<int?>().FirstOrDefault(s => !usedSlots.Contains(s!.Value))

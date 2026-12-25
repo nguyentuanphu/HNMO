@@ -36,6 +36,7 @@ public sealed class TopUpMilestonesPageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private string _file = null!;
+    private PlugInConfiguration _plugin = null!;
 
     /// <summary>Sets up the bUnit test context and in-memory persistence.</summary>
     /// <returns>A task representing initialization.</returns>
@@ -49,7 +50,7 @@ public sealed class TopUpMilestonesPageTests
         var provider = new InMemoryPersistenceContextProvider();
         using var setup = provider.CreateNewContext();
         var config = setup.CreateNew<GameConfiguration>();
-        var plugin = setup.CreateNew<PlugInConfiguration>();
+        var plugin = this._plugin = setup.CreateNew<PlugInConfiguration>();
         plugin.TypeId = typeof(TopUpMilestonesPlugIn).GUID;
         plugin.IsActive = true;
         plugin.CustomConfiguration = JsonSerializer.Serialize(new TopUpMilestonesConfiguration { FileName = this._file });
@@ -93,7 +94,7 @@ public sealed class TopUpMilestonesPageTests
     public void RendersSettingsHelpAndRecordsManualTopUp()
     {
         var cut = this._context.Render<TopUpMilestones>();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#topup-milestones-steps tbody tr"), Has.Count.EqualTo(5)), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#topup-milestones-steps .topup-step"), Has.Count.EqualTo(5)), LoadTimeout);
 
         Assert.That(cut.FindAll("details.page-help"), Has.Count.EqualTo(1));
 
@@ -104,6 +105,33 @@ public sealed class TopUpMilestonesPageTests
 
         cut.WaitForAssertion(() => Assert.That(cut.Find("#topup-milestones-accounts").TextContent, Does.Contain("alice")), LoadTimeout);
         Assert.That(cut.Find("#topup-milestones-accounts").TextContent, Does.Contain("250,000"));
+    }
+
+    /// <summary>Verifies that changing one amount keeps every other value, also an item this season doesn't have and a large quantity.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = new TopUpMilestonesConfiguration { FileName = this._file, TimeZone = "Mars/Base" };
+        before.Steps[0].Items.Add(new() { Group = 15, Number = 498, Level = 3, Quantity = 7 });
+        before.Steps[1].Items[0].Quantity = 120;
+        (before.Steps[2].Coins, before.Steps[2].CoinType, before.Steps[2].Zen) = (200_000_000, CashShopCoinType.GoblinPoints, 7);
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<TopUpMilestones>();
+        cut.WaitForState(() => cut.FindAll(".topup-step").Count == 5, LoadTimeout);
+        Assert.That(cut.Find(".topup-step").TextContent, Does.Contain("100,000 VND in total: 200 WCoinC").And.Contain("7 × something unknown in this season +3"));
+        for (var i = 0; i < 5; i++)
+        {
+            cut.FindAll(".topup-step")[i].TriggerEvent("ontoggle", EventArgs.Empty);
+        }
+
+        cut.Find(".topup-step[data-step='step-5m'] .step-threshold input").Change("6000000");
+        Assert.That(cut.Find("#topup-milestones-settings").TextContent, Does.Contain("5 gifts, from 100,000 to 6 million VND"));
+        cut.Find("#topup-milestones-save").Click();
+        cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("6000000", StringComparison.Ordinal) is true, LoadTimeout);
+
+        before.Steps[4].ThresholdVnd = 6_000_000;
+        var saved = JsonSerializer.Deserialize<TopUpMilestonesConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
     }
 
     /// <summary>Verifies the page, help and validation use the requested language.</summary>

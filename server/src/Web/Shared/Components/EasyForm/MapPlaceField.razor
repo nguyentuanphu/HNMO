@@ -1,0 +1,128 @@
+@* A place on a map, chosen on the picture of the map; the settings keep their two numbers (four for an area). *@
+<div class="map-place" id="@this.Id">
+    @if (!string.IsNullOrEmpty(this.Label))
+    {
+        <span class="form-label d-block mb-1" id="@(this._id)-label" title="@this.Hint">@this.Label</span>
+    }
+    @if (this.IsAdding)
+    {
+        <button type="button" @ref="this._button" class="btn btn-sm btn-outline-secondary map-place__add" title="@(this.Hint ?? this.DialogTitle)" aria-haspopup="dialog" @onclick="this.OpenAsync">@this.ButtonText</button>
+    }
+    else
+    {
+        <button type="button" @ref="this._button" class="map-place__value" title="@(this.Hint ?? this.DialogTitle)" aria-haspopup="dialog" aria-labelledby="@(this._id)-label @(this._id)-name" @onclick="this.OpenAsync">
+            @if (this._terrain is { } part && !this.IsEmpty)
+            {
+                <span class="map-place__part" aria-hidden="true"><img src="@part.Picture" alt="" style="@this.PartStyle" /><span class="@(this.IsArea ? "map-place__area" : "map-place__here")" style="@(this.IsArea ? AreaStyle(this.Stored) : "top:50%;left:50%")"></span></span>
+            }
+            <span class="map-place__name" id="@(this._id)-name">@this.ValueText</span>
+            <span class="map-place__change">@L("Choose on the map", "Chọn trên bản đồ")</span>
+        </button>
+        @if (this.Warning is { } warning)
+        {
+            <small class="map-place__warning text-warning-emphasis d-block mt-1">@warning</small>
+        }
+    }
+</div>
+
+@if (this._isOpen)
+{
+    <div class="map-place__backdrop" @onclick="this.Close"></div>
+    <div class="map-place__dialog" @ref="this._dialog" tabindex="-1" role="dialog" aria-modal="true" aria-label="@this.DialogTitle" @onkeydown="this.DialogKeyDown">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h5 mb-0">@this.DialogTitle: @this.MapName</h2>
+            <button type="button" class="btn btn-sm btn-outline-secondary map-place__close" @onclick="this.Close" title="@L("Close the map", "Đóng bản đồ")">@L("Close", "Đóng")</button>
+        </div>
+        <div class="map-place__body">
+            @if (this._terrain is { } terrain)
+            {
+                <div class="map-place__scroll">
+                    <div class="map-place__map" @ref="this._mapElement" style="width:@(this._zoom * 100)%" tabindex="0" role="application" aria-label="@this.MapHelp" aria-describedby="@(this._id)-status" @onclick="this.MapClickedAsync" @onkeydown="this.MapKeyDownAsync">
+                        <img src="@terrain.Picture" alt="" draggable="false" />
+                        @foreach (var mark in this._marks)
+                        {
+                            <span class="map-place__mark @(IsPoint(mark.Place) ? "map-place__mark--point" : null) @mark.CssClass" style="@MarkStyle(mark.Place)" title="@mark.Name">
+                                @if (this._zoom > 1) { <small class="map-place__mark-name">@mark.Name</small> }
+                            </span>
+                        }
+                        @if (this.IsArea)
+                        {
+                            <span class="map-place__area" style="@AreaStyle(this.Draft)"></span>
+                        }
+                        <span class="map-place__here" @ref="this._markElement" style="@PointStyle(this.Current.X, this.Current.Y)"></span>
+                    </div>
+                </div>
+            }
+            <div class="map-place__side">
+                @if (this._terrain is null)
+                {
+                    <p class="map-place__no-picture">@L("The game data has no picture of this map. Type the two numbers which the game shows under the map.", "Dữ liệu game không có hình của bản đồ này. Hãy nhập hai số mà game hiện dưới bản đồ.")</p>
+                }
+                <div role="status" aria-live="polite" id="@(this._id)-status">
+                    <p class="map-place__status mb-1">@this.StatusText</p>
+                    @if (this._note is { } note)
+                    {
+                        <p class="map-place__note text-danger mb-1">@note</p>
+                    }
+                </div>
+                @if (this.IsArea)
+                {
+                    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="@L("Corner to move", "Góc cần dời")">
+                        <button type="button" class="btn btn-outline-secondary @(this._isSecond ? null : "active")" aria-pressed="@(this._isSecond ? "false" : "true")" title="@L("The next click sets the first corner", "Lần bấm tới đặt góc thứ nhất")" @onclick="() => this._isSecond = false">@L("First corner", "Góc thứ nhất")</button>
+                        <button type="button" class="btn btn-outline-secondary @(this._isSecond ? "active" : null)" aria-pressed="@(this._isSecond ? "true" : "false")" title="@L("The next click sets the opposite corner", "Lần bấm tới đặt góc đối diện")" @onclick="() => this._isSecond = true">@L("Opposite corner", "Góc đối diện")</button>
+                    </div>
+                }
+                <div class="map-place__numbers">
+                    @this.NumberFields(false)
+                    @if (this.IsArea) { @this.NumberFields(true) }
+                </div>
+                <div class="d-flex flex-wrap gap-2 my-2">
+                    <button type="button" class="btn btn-sm btn-primary map-place__take" title="@L("Take the marked place and close the map", "Lấy vị trí đã đánh dấu và đóng bản đồ")" @onclick="this.TakeAsync">@(this.IsArea ? L("Take this area", "Lấy vùng này") : L("Take this place", "Lấy vị trí này"))</button>
+                    @if (this.IsArea)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary map-place__whole" title="@L("Take the whole map and close it", "Lấy cả bản đồ và đóng lại")" @onclick="this.TakeWholeMapAsync">@L("Whole map", "Cả bản đồ")</button>
+                    }
+                    @if (this.EmptyText is { } emptyText)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary map-place__empty" title="@L("Take no certain place", "Không lấy vị trí cố định")" @onclick="this.TakeNoPlaceAsync">@emptyText</button>
+                    }
+                </div>
+                @if (this._terrain is not null)
+                {
+                    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="@L("Size of the map", "Cỡ bản đồ")">
+                        <button type="button" class="btn btn-outline-secondary map-place__smaller" disabled="@(this._zoom == 1)" title="@L("Show the map smaller", "Thu nhỏ bản đồ")" @onclick="() => this.Zoom(this._zoom / 2)">@L("Smaller", "Nhỏ hơn")</button>
+                        <button type="button" class="btn btn-outline-secondary map-place__bigger" disabled="@(this._zoom == MaximumZoom)" title="@L("Show the map bigger, with the names", "Phóng to bản đồ, có kèm tên")" @onclick="() => this.Zoom(this._zoom * 2)">@L("Bigger", "Lớn hơn")</button>
+                    </div>
+                    <ul class="map-place__legend">
+                        <li><span class="map-place__swatch map-place__swatch--free"></span>@L("Free", "Trống")</li>
+                        <li><span class="map-place__swatch map-place__swatch--safe"></span>@L("Safe zone", "Vùng an toàn")</li>
+                        <li><span class="map-place__swatch map-place__swatch--blocked"></span>@L("Blocked", "Bị chặn")</li>
+                        <li><span class="map-place__swatch spawn-npc-single"></span>@L("NPCs", "NPC")</li>
+                        <li><span class="map-place__swatch gate-enter"></span>@L("Gate", "Cổng")</li>
+                        <li><span class="map-place__swatch gate-exit"></span>@L("Players arrive", "Nơi đến")</li>
+                    </ul>
+                    @if (this._marks.Count > 0)
+                    {
+                        <details class="map-place__things">
+                            <summary>@L("What stands on this map", "Những gì có trên bản đồ này")</summary>
+                            <ul>
+                                @foreach (var mark in this._marks)
+                                {
+                                    <li>@mark.Name <span class="text-muted">@(mark.Place.X) / @(mark.Place.Y)</span></li>
+                                }
+                            </ul>
+                        </details>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private RenderFragment NumberFields(bool isSecond) =>
+        @<text>
+            <label>@this.NumberLabel("X", isSecond)<input type="number" min="0" max="255" class="form-control form-control-sm" id="@this.NumberId("x", isSecond)" value="@(isSecond ? this._second.X : this._first.X)" title="@L("The first number under the map in the game", "Số thứ nhất dưới bản đồ trong game")" @onchange="args => this.NumberChangedAsync(args, isSecond, true)" /></label>
+            <label>@this.NumberLabel("Y", isSecond)<input type="number" min="0" max="255" class="form-control form-control-sm" id="@this.NumberId("y", isSecond)" value="@(isSecond ? this._second.Y : this._first.Y)" title="@L("The second number under the map in the game", "Số thứ hai dưới bản đồ trong game")" @onchange="args => this.NumberChangedAsync(args, isSecond, false)" /></label>
+        </text>;
+}

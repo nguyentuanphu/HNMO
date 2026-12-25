@@ -214,6 +214,7 @@ public sealed class SharedAccountAuthorityPostgresTests
     /// </summary>
     internal static void ResetStaticPersistenceRegistries()
     {
+        NameDuplicateReportStore.ClearAll();
         HnmoPlayerStateRowStoreRegistry.ResetForTests();
         ItemSerials.Configure(null);
         ItemTraceRegistry.ResetForTests();
@@ -367,6 +368,101 @@ public sealed class SharedAccountAuthorityPostgresTests
         Assert.That(player.Account!.WCoinC, Is.EqualTo(welcomeCoins + 400), "The welcome coins and the top-up must be credited exactly once each.");
         var finalShared = await ((PostgresSharedAccountStore)SharedAccountStore.Current!).FindAsync("richhero").ConfigureAwait(false);
         Assert.That(finalShared!.Coins.WCoinC, Is.EqualTo(welcomeCoins + 400));
+    }
+
+    /// <summary>
+    /// Confirmations of one top-up at the same moment add its coins once: several on the Shared Host's list, and one of an
+    /// old copy in a season's own file, which has its own lock, so only the database can refuse it. A second season with a
+    /// database of its own doesn't pay it again either.
+    /// </summary>
+    /// <param name="separate">Whether the season has a database of its own (all but Season 6.3, whose database is the shared one).</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task TopUpConfirmedTwiceAtTheSameMomentIsPaidOnceAsync(bool separate)
+    {
+        if (!separate && HnmoSeasonInstance.IsSecondary)
+        {
+            Assert.Ignore("Only Season 6.3 keeps its accounts in the shared database itself; every other season refuses to run without one.");
+        }
+
+        var env = await this.CreateTwoDatabaseEnvAsync("tu").ConfigureAwait(false);
+        var coinsConn = separate ? env.SharedConn : env.S9Conn;
+        if (!separate)
+        {
+            SharedAccountStore.Current = null;
+        }
+
+        var (otherConn, otherProvider, otherConfig) = await this.CreateSeasonDatabaseAsync("tu").ConfigureAwait(false);
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(env.S9Conn));
+        var configSource = ConfigSource(env.S9Config);
+        await new AccountWriteOperations(env.S9Provider, configSource, new LoginServer(), AdminOperationTestServices.CreateExecutor("panel"))
+            .CreateAsync("richhero", "Pass1234!", "rich@example.test", CancellationToken.None).ConfigureAwait(false);
+        var bank = new BankTopUpConfiguration { AccountName = "A", Accounts = [new BankTopUpAccount { Bin = "970436", Number = "0123456789" }], VndPerCoin = 100, MinimumVnd = 10_000, TransferPrefix = "HNMO" };
+        var folder = Directory.CreateTempSubdirectory("hnmo-topup-pg-");
+        try
+        {
+            for (var round = 0; round < 5; round++)
+            {
+                var file = Path.Combine(folder.FullName, $"shared{round}", HnmoStateStore.StateFileName);
+                var copy = Path.Combine(folder.FullName, $"copy{round}", HnmoStateStore.StateFileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                var (topUp, _) = BankTopUpPendingStore.Open(file).Create("richhero", 50_000, 500, bank.Accounts[0], "HNMO", "0123456789abcdef", DateTime.UtcNow);
+                var otherCopy = Path.Combine(folder.FullName, $"other{round}", HnmoStateStore.StateFileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(otherCopy)!);
+                CopyState(file, copy);
+                CopyState(file, otherCopy);
+                BankTopUpService Service(string path) => new(new CashShopCoinService(env.S9Provider, configSource), NullLogger<BankTopUpService>.Instance, BankTopUpPendingStore.Open(path));
+
+                using var start = new ManualResetEventSlim();
+                var confirmations = new[] { file, file, copy, copy }
+                    .Select(path => Task.Run(async () =>
+                    {
+                        var service = Service(path);
+                        start.Wait();
+                        return await service.ConfirmPendingAsync(topUp!.Id, bank, "host").ConfigureAwait(false);
+                    }))
+                    .ToList();
+                start.Set();
+                var results = await Task.WhenAll(confirmations).ConfigureAwait(false);
+                Assert.That(results.Count(r => r == BankTopUpResult.Credited), Is.EqualTo(1), string.Join(", ", results));
+                Assert.That(results.Where(r => r != BankTopUpResult.Credited), Is.All.EqualTo(BankTopUpResult.AlreadyCredited));
+                if (separate)
+                {
+                    using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(otherConn)))
+                    {
+                        var other = new BankTopUpService(new CashShopCoinService(otherProvider, ConfigSource(otherConfig)), NullLogger<BankTopUpService>.Instance, BankTopUpPendingStore.Open(otherCopy));
+                        Assert.That(await other.ConfirmPendingAsync(topUp!.Id, bank, "host").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited), "the second season");
+                    }
+                }
+
+                Assert.That(
+                    await ExecuteScalarAsync(coinsConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" LIKE 'topup:%';""").ConfigureAwait(false),
+                    Is.EqualTo(500 * (round + 1)));
+
+                // The welcome coins of the new account are the only other coins: nothing is paid under another reference.
+                Assert.That(
+                    await ExecuteScalarAsync(coinsConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" IS DISTINCT FROM 'welcome-richhero';""").ConfigureAwait(false),
+                    Is.EqualTo(500 * (round + 1)));
+                Assert.That(
+                    await ExecuteScalarAsync(coinsConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" = 'welcome-richhero';""").ConfigureAwait(false),
+                    Is.EqualTo(1000));
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        // Every season but Season 6.3 keeps its file in a folder of its own, next to the given place.
+        static void CopyState(string from, string to)
+        {
+            var source = BankTopUpPendingStore.Open(from).StoreKey;
+            var target = Path.Combine(Path.GetDirectoryName(to)!, Path.GetRelativePath(Path.GetDirectoryName(from)!, source));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target);
+        }
     }
 
     /// <summary>
@@ -916,31 +1012,33 @@ public sealed class SharedAccountAuthorityPostgresTests
         GameConfiguration S9Config)> CreateTwoDatabaseEnvAsync(string suffix)
     {
         var sharedName = $"hnmo_auth_s_{suffix}_{Guid.NewGuid():N}"[..24];
-        var s9Name = $"hnmo_auth_9_{suffix}_{Guid.NewGuid():N}"[..24];
         this._createdDatabases.Add(sharedName);
-        this._createdDatabases.Add(s9Name);
 
         var sharedConn = new NpgsqlConnectionStringBuilder(this._baseConnString) { Database = sharedName, Pooling = false, CommandTimeout = 60 }.ConnectionString;
-        var s9Conn = new NpgsqlConnectionStringBuilder(this._baseConnString) { Database = s9Name, Pooling = false, CommandTimeout = 60 }.ConnectionString;
-
         await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{sharedName}\"; SELECT 1;").ConfigureAwait(false);
-        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s9Name}\"; SELECT 1;").ConfigureAwait(false);
 
         var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
         await sharedStore.EnsureSharedSchemaMigratedAsync().ConfigureAwait(false);
 
-        PersistenceContextProvider s9Provider;
-        GameConfiguration s9Config;
-        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(s9Conn)))
-        {
-            s9Provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
-            s9Provider.EnableHnmoRowPersistence();
-            await s9Provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-            s9Config = await EnsureMinimalConfigAsync(s9Provider).ConfigureAwait(false);
-        }
-
+        var (s9Conn, s9Provider, s9Config) = await this.CreateSeasonDatabaseAsync(suffix).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         return (sharedConn, s9Conn, sharedStore, s9Provider, s9Config);
+    }
+
+    private async Task<(string Conn, PersistenceContextProvider Provider, GameConfiguration Config)> CreateSeasonDatabaseAsync(string suffix)
+    {
+        var name = $"hnmo_auth_9_{suffix}_{Guid.NewGuid():N}"[..24];
+        this._createdDatabases.Add(name);
+        var conn = new NpgsqlConnectionStringBuilder(this._baseConnString) { Database = name, Pooling = false, CommandTimeout = 60 }.ConnectionString;
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{name}\"; SELECT 1;").ConfigureAwait(false);
+
+        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(conn)))
+        {
+            var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            provider.EnableHnmoRowPersistence();
+            await provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            return (conn, provider, await EnsureMinimalConfigAsync(provider).ConfigureAwait(false));
+        }
     }
 
     private static async Task<GameConfiguration> EnsureMinimalConfigAsync(PersistenceContextProvider provider)

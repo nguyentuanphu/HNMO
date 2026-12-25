@@ -47,6 +47,11 @@ public class AddStatChatCommandPlugIn : ChatCommandPlugInBase<AddStatChatCommand
 
         if (!selectedCharacter.CanIncreaseStats(arguments.Amount))
         {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(
+                arguments.Amount == 0
+                    ? (isVi ? "Số điểm cộng phải lớn hơn 0." : "The amount of stat points must be greater than 0.")
+                    : (isVi ? $"Không đủ điểm cộng ({selectedCharacter.LevelUpPoints} điểm hiện có)." : $"Not enough level-up points ({selectedCharacter.LevelUpPoints} available).")).ConfigureAwait(false);
             return;
         }
 
@@ -67,12 +72,14 @@ public class AddStatChatCommandPlugIn : ChatCommandPlugInBase<AddStatChatCommand
         /// <summary>
         /// Gets or sets the type of the stat.
         /// </summary>
+        [Argument("stat", true)]
         [ValidValues("str", "agi", "vit", "ene", "cmd")]
         public string? StatType { get; set; }
 
         /// <summary>
         /// Gets or sets the amount.
         /// </summary>
+        [Argument("amount", true)]
         public ushort Amount { get; set; }
     }
 }

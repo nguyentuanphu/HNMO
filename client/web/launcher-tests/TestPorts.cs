@@ -20,12 +20,16 @@ internal static class TestPorts
     /// <summary>The distance from the first game port to the port of the database.</summary>
     internal const int DatabaseOffset = 40;
 
+    /// <summary>The distance from the first game port to the port of the website.</summary>
+    internal const int WebOffset = 60;
+
     // The admin ports have some to spare for a program without a season.
     private static readonly int[] Offsets =
     [
         0, 100, 200, 300, 400,
         AdminOffset, AdminOffset + 1, AdminOffset + 2, AdminOffset + 3, AdminOffset + 4, AdminOffset + 5,
         DatabaseOffset,
+        WebOffset,
     ];
 
     /// <summary>
@@ -46,6 +50,16 @@ internal static class TestPorts
         }
 
         throw new InvalidOperationException("No free ports were found for a server with all seasons.");
+    }
+
+    /// <summary>
+    /// Finds free ports as <see cref="FindForAllSeasons"/> does, with one for the website.
+    /// </summary>
+    /// <returns>The first game port, the first admin port and the ports of the database and the website.</returns>
+    internal static (int Connect, int Admin, int Database, int Web) FindForAllSeasonsAndWeb()
+    {
+        var (connect, admin, database) = FindForAllSeasons();
+        return (connect, admin, database, connect + WebOffset);
     }
 
     private static bool IsFree(int port)

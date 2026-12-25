@@ -299,6 +299,23 @@ public sealed class EscrowContractsPlugIn :
         }
 
         this._lastExpireUtc = now;
+
+        // A payment which arrived in time comes before the check for contracts which ran out.
+        foreach (var (payment, result, contract) in EscrowHostPayments.CarryOut(this.GetHostEngine(), this.GetEngine().Store, BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidEscrowSection), now))
+        {
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"esc-hvp-{Guid.NewGuid():N}",
+                TimestampUtc = now,
+                Kind = ActivityKind.Trade,
+                Account = contract?.AcceptedByLogin ?? "SYSTEM",
+                PartnerAccount = contract?.SellerLogin ?? string.Empty,
+                Details = result == "Ok"
+                    ? $"Host VND payment {payment.Reference} released {contract?.ContractId} ({payment.AmountVnd:N0} VND); seller payout queued."
+                    : $"Host VND payment {payment.Reference} for {contract?.ContractId ?? payment.Note} ({payment.AmountVnd:N0} VND): {result}. Nothing was released; check whether the money is owed back.",
+            });
+        }
+
         var expired = this.GetEngine().ExpireDueContracts(now);
         var directChanged = this.GetDirectEngine().ProcessTimeouts(now);
         var hostChanged = this.GetHostEngine().ProcessHostTimeouts(now);

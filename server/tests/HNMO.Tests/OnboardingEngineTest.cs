@@ -240,6 +240,46 @@ public class OnboardingEngineTest
     }
 
     /// <summary>
+    /// The gifts of the guide go to an account once: creating and deleting characters doesn't give them again. Another
+    /// account gets them, a skipped step can still be done by the next character, and the host can switch it off.
+    /// </summary>
+    [Test]
+    public void GiftsOfTheGuideOnlyOncePerAccount()
+    {
+        var configuration = Configuration(
+            new OnboardingStep { Id = "kill", Kind = OnboardingStepKind.KillMonsters, Target = 1, Reward = new MissionReward { Zen = 100, Coins = 5 } },
+            new OnboardingStep { Id = "party", Kind = OnboardingStepKind.JoinParty, Target = 1, Optional = true, Reward = new MissionReward { Zen = 7 } });
+        configuration.FinalReward = new MissionReward { Coins = 50 };
+        Assert.That(configuration.GiftsPerAccount, Is.True, "On by default.");
+        var engine = CreateEngine(configuration);
+
+        List<string> Play(string character, string login, bool skipParty)
+        {
+            engine.See(character, login, character, Now, 1, Now);
+            engine.Report(character, OnboardingStepKind.KillMonsters, 1, null, Now);
+            if (skipParty)
+            {
+                engine.SkipStep(character, Now);
+            }
+            else
+            {
+                engine.Check(character, new OnboardingFacts(1, 0, 0, 0, true, 0, 0, false), Now);
+            }
+
+            Assert.That(engine.StatusOf(character), Is.EqualTo(OnboardingStatus.Done));
+            return engine.TakeOwed(character).Select(r => r.StepId ?? r.Kind).ToList();
+        }
+
+        Assert.That(Play("a", "acc", true), Is.EqualTo(new[] { "kill", "final" }));
+        Assert.That(Play("b", "ACC", false), Is.EqualTo(new[] { "party" }), "Only what the account didn't get yet.");
+        Assert.That(Play("c", "acc", false), Is.Empty);
+        Assert.That(Play("d", "other", false), Is.EqualTo(new[] { "kill", "party", "final" }), "Another account.");
+
+        configuration.GiftsPerAccount = false;
+        Assert.That(Play("e", "acc", false), Is.EqualTo(new[] { "kill", "party", "final" }), "Switched off.");
+    }
+
+    /// <summary>
     /// The server stopped after the kit was handed over and before its file was saved: the next login finds the claim
     /// taken, and still tells the second character nothing of zen and coins. Points which were refused at the creation
     /// aren't told either.

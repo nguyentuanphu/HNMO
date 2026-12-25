@@ -111,19 +111,18 @@ else
                 </div>
             </div>
 
-            <div class="mt-3 d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-primary btn-sm" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">
-                    @L("Save Settings", "Lưu Cài Đặt")
-                </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@this._isSaving" @onclick="this.ReloadAudit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">
-                    @L("Refresh Log", "Làm Mới Nhật Ký")
-                </button>
-                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(this._isSaving || this._entries.Count == 0)" @onclick="this.ClearAudit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">
-                    @L("Clear Log", "Xóa Nhật Ký")
-                </button>
-                <a class="btn btn-outline-secondary btn-sm ms-auto" id="anti-cheat-speedhack-link" href="@($"plugins?id={typeof(HNMO.GameLogic.PlugIns.SpeedHackDetectPlugIn).GUID}")">
-                    @L("SpeedHack & Walk/Ping thresholds (Plug-ins)", "Ngưỡng SpeedHack, Di chuyển & Ping (Plug-in)")
-                </a>
+            <div class="mt-3">
+                <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn)]" Id="anti-cheat-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@this._isSaving" @onclick="this.ReloadAudit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">
+                        @L("Refresh Log", "Làm Mới Nhật Ký")
+                    </button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(this._isSaving || this._entries.Count == 0)" @onclick="this.ClearAudit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">
+                        @L("Clear Log", "Xóa Nhật Ký")
+                    </button>
+                    <a class="btn btn-outline-secondary btn-sm" id="anti-cheat-speedhack-link" href="@($"plugins?id={typeof(HNMO.GameLogic.PlugIns.SpeedHackDetectPlugIn).GUID}")">
+                        @L("SpeedHack & Walk/Ping thresholds (Plug-ins)", "Ngưỡng SpeedHack, Di chuyển & Ping (Plug-in)")
+                    </a>
+                </SaveBar>
             </div>
         </div>
     </div>

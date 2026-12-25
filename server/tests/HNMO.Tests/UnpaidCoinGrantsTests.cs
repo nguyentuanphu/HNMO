@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.EntityFramework;
 using HNMO.PlugIns;
 using Moq;
 
@@ -66,6 +67,32 @@ public sealed class UnpaidCoinGrantsTests
         UnpaidCoinGrantStore.CurrentForTests = null;
         SharedAccountStore.Current = this._previousStore;
         Directory.Delete(this._dir, true);
+    }
+
+    /// <summary>
+    /// The list belongs to the season: open entries go with Season 6.3 into its own files, and what it paid or owes since
+    /// then counts on the way back.
+    /// </summary>
+    [Test]
+    public void TheListGoesWithTheSeasonAndBack()
+    {
+        var save = Path.Combine(this._dir, "split");
+        Directory.CreateDirectory(save);
+        var shared = Path.Combine(save, "hnmo-state.json");
+        new UnpaidCoinGrantStore(shared).Add(Grant, "test", DateTime.UtcNow);
+
+        Assert.That(SplitSeasonSixMigrator.SplitStateFile(save), Is.True);
+        SplitStateFiles.RememberMovedFiles(save);
+        var season = new UnpaidCoinGrantStore(Path.Combine(save, HnmoSeasonInstance.SeasonSix, "hnmo-state.json"));
+        Assert.That(season.All().Select(e => e.Reference), Is.EqualTo(new[] { Grant.Reference }));
+
+        season.Remove(Grant.Reference);
+        season.Add(Grant with { Reference = "test:prize:2" }, "test", DateTime.UtcNow);
+        SplitStateFiles.PrepareReturn(save);
+        File.Move(shared + ".returning", shared, overwrite: true);
+        var returned = Path.Combine(this._dir, "returned.json");
+        File.Copy(shared, returned);
+        Assert.That(new UnpaidCoinGrantStore(returned).All().Select(e => e.Reference), Is.EqualTo(new[] { "test:prize:2" }));
     }
 
     /// <summary>A grant which fails is written to the disk and given once when the database is back.</summary>
@@ -145,6 +172,29 @@ public sealed class UnpaidCoinGrantsTests
         await MissionCoinGranter.GrantAsync(context, Grant with { LoginName = "nobody" }).ConfigureAwait(false);
         await MissionCoinGranter.GrantAsync(context, Grant with { Amount = 0 }).ConfigureAwait(false);
         Assert.That(UnpaidCoinGrantStore.Current.All(), Is.Empty);
+    }
+
+    /// <summary>An owed grant whose account isn't there (a changed login name) is kept, tried once a day, and doesn't hold up the others.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnOwedGrantWithoutAnAccountIsKeptAsync()
+    {
+        var context = await this.CreateContextAsync("winner").ConfigureAwait(false);
+        var renamed = Grant with { LoginName = "latecomer", Reference = "test:prize:2" };
+        MissionCoinGranter.Owe(renamed, "HNMO test");
+        MissionCoinGranter.Owe(Grant, "HNMO test");
+        await MissionCoinGranter.GrantAsync(context, renamed, "HNMO test").ConfigureAwait(false);
+        Assert.That(new UnpaidCoinGrantStore(this._file).All(), Has.Count.EqualTo(2), "the first try keeps it as well");
+
+        UnpaidCoinGrantStore.Current.MakeAllDue();
+        var now = DateTime.UtcNow;
+        Assert.That(await MissionCoinGranter.RetryUnpaidAsync(context, now).ConfigureAwait(false), Is.EqualTo(1), "the other one is given");
+        Assert.That(new UnpaidCoinGrantStore(this._file).All().Single().NextAttemptUtc, Is.EqualTo(now.AddDays(1)));
+
+        await CreatePlayerAsync(context, "latecomer").ConfigureAwait(false);
+        Assert.That(await MissionCoinGranter.RetryUnpaidAsync(context, now.AddDays(1)).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(UnpaidCoinGrantStore.Current.All(), Is.Empty);
+        Assert.That(await AmountsAsync(context, "latecomer").ConfigureAwait(false), Is.EqualTo(new[] { 120 }));
     }
 
     /// <summary>The time between attempts grows up to an hour.</summary>

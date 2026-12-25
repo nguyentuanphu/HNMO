@@ -25,6 +25,7 @@ else if (this._configuration is not { } c)
 }
 else
 {
+    <SharedSettings Route="gift-codes">
     <section class="card mb-3" id="gift-codes-settings">
         <div class="card-body">
             <h2 class="h5">@Resources.GiftCodesSettings</h2>
@@ -64,9 +65,14 @@ else
             </div>
             <p class="form-text">@Resources.GiftCodesSettingsHint</p>
             <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="gift-codes-save-settings" disabled="@this._isSaving" @onclick="this.SaveSettingsAsync">@Resources.Save</button>
+            <div class="mt-3">
+                <SettingsTools DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn)]" />
+            </div>
         </div>
     </section>
+    </SharedSettings>
 
+    <SeasonData Id="gift-codes-in-seasons" Route="gift-codes" Text="@L("The codes and who used them are kept by each season. Open a season to create codes for it:", "Mã quà và lịch sử dùng mã do từng mùa giữ. Hãy mở một mùa để tạo mã cho mùa đó:")">
     @if (this._csv is { } csv)
     {
         <div class="alert alert-success" role="status" id="gift-codes-csv">
@@ -365,4 +371,5 @@ else
             </div>
         }
     </section>
+    </SeasonData>
 }

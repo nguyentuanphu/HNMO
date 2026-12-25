@@ -10372,6 +10372,14 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to The gifts of the guide once per account (not again for each new character).
+        /// </summary>
+        public static string OnboardingGiftsPerAccount {
+            get {
+                return ResourceManager.GetString("OnboardingGiftsPerAccount", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to New up to level.
         /// </summary>
         public static string OnboardingNewMaxLevel {
@@ -10884,7 +10892,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces..
+        ///   Looks up a localized string similar to Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces..
         /// </summary>
         public static string OnboardingErrorKitItem {
             get {
@@ -17316,5 +17324,47 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string PageHelpTextSeasonAccount => ResourceManager.GetString("PageHelpTextSeasonAccount", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewards => ResourceManager.GetString("CastleSiegeRewards", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeNoRewardsConfigured => ResourceManager.GetString("CastleSiegeNoRewardsConfigured", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewardItem => ResourceManager.GetString("CastleSiegeRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeNoRewardItem => ResourceManager.GetString("CastleSiegeNoRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeAddRewardItem => ResourceManager.GetString("CastleSiegeAddRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeClearRewardItem => ResourceManager.GetString("CastleSiegeClearRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeWinnerGuildScore => ResourceManager.GetString("CastleSiegeWinnerGuildScore", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeAllianceGuildScore => ResourceManager.GetString("CastleSiegeAllianceGuildScore", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeParticipantMinSeconds => ResourceManager.GetString("CastleSiegeParticipantMinSeconds", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeSaveRewards => ResourceManager.GetString("CastleSiegeSaveRewards", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewardsUpdated => ResourceManager.GetString("CastleSiegeRewardsUpdated", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorRewardOutOfRange => ResourceManager.GetString("CastleSiegeErrorRewardOutOfRange", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorRewardItemNotFound => ResourceManager.GetString("CastleSiegeErrorRewardItemNotFound", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorSaveFailed => ResourceManager.GetString("CastleSiegeErrorSaveFailed", resourceCulture)!;
     }
 }

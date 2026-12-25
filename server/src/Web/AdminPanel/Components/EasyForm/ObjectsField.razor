@@ -1,0 +1,59 @@
+@* Several items or NPCs with their pictures and names; the settings keep the numbers. *@
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence
+@inject IDataSource<GameConfiguration> ConfigurationSource
+<div class="objects-field" id="@this.Id">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    <div class="objects-field__list">
+        @foreach (var (group, number) in this.Objects)
+        {
+            var name = this._configuration is null ? (this.Kind == GamePictureKind.Item ? $"{group}/{number}" : $"{number}") : GameObjectChoice.Find(this._configuration, this.Kind, group, number)?.DisplayName;
+            var hint = string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name);
+            <span class="objects-field__one" title="@(this.Kind == GamePictureKind.Item ? string.Format(EventText.L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), group, number) : string.Format(EventText.L("Number {0}", "Số {0}"), number))">
+                <GamePicture Kind="this.Kind" Group="group" Number="number" Size="40" />
+                <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong mùa này"))</span>
+                <button type="button" class="btn btn-sm btn-link objects-field__remove" title="@hint" aria-label="@hint" @onclick="() => this.OnRemove.InvokeAsync((group, number))">&times;</button>
+            </span>
+        }
+        <LookupNumberField Id="@(this.Id is null ? null : this.Id + "-add")" Kind="this.Kind" Number="-1" Chosen="choice => this.OnAdd.InvokeAsync((choice.Group, choice.Number))" ButtonText="@("+ " + this.AddText)" />
+    </div>
+</div>
+
+@code {
+    private GameConfiguration? _configuration;
+
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets what is chosen.</summary>
+    [Parameter]
+    public GamePictureKind Kind { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the text of the button which adds one.</summary>
+    [Parameter]
+    public string AddText { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what is in the list; the group is 0 for everything but items.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(int Group, int Number)> Objects { get; set; } = [];
+
+    /// <summary>Gets or sets the callback for a new entry.</summary>
+    [Parameter]
+    public EventCallback<(int Group, int Number)> OnAdd { get; set; }
+
+    /// <summary>Gets or sets the callback for an entry which is taken away.</summary>
+    [Parameter]
+    public EventCallback<(int Group, int Number)> OnRemove { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => this._configuration = await this.ConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+}

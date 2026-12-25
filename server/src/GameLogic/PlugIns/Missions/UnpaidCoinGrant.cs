@@ -34,6 +34,9 @@ public sealed class UnpaidCoinGrant
     /// <summary>Gets or sets how often it was tried again.</summary>
     public int Attempts { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the account wasn't there at the last attempt.</summary>
+    public bool IsWithoutAccount { get; set; }
+
     /// <summary>Gets the grant.</summary>
     /// <returns>The grant.</returns>
     public CoinGrant ToGrant() => new(this.LoginName, this.CoinType, this.Amount, this.Reason, this.Reference);
