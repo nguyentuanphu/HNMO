@@ -22,6 +22,13 @@ public static class Program
 
         var folder = Directory.CreateDirectory(Path.Combine(args[0], "Loading"));
         File.WriteAllText(Path.Combine(folder.FullName, GameConfigurationLoaderGenerator.FileName), GameConfigurationLoaderGenerator.Generate(EntityDataContext.CompleteModel));
+        var models = Path.Combine(args[0], CompiledModelGenerator.FolderName);
+        foreach (var context in CompiledModelGenerator.CreateContexts())
+        {
+            CompiledModelGenerator.Write(context, models);
+            context.Dispose();
+        }
+
         return 0;
     }
 }

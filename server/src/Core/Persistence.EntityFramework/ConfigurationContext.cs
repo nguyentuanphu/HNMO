@@ -14,6 +14,6 @@ public class ConfigurationContext(DbContextOptions options) : EntityDataContext(
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         base.OnConfiguring(optionsBuilder);
-        optionsBuilder.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+        optionsBuilder.UseModel(CompleteModel).UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
     }
 }

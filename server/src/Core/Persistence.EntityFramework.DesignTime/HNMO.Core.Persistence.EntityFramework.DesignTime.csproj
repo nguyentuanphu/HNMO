@@ -18,6 +18,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Persistence.EntityFramework\HNMO.Core.Persistence.EntityFramework.csproj" />
   </ItemGroup>
 
