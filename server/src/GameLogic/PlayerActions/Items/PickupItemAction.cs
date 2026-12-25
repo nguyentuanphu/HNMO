@@ -28,6 +28,8 @@ public class PickupItemAction
 
     private static readonly ConditionalWeakTable<Player, StrongBox<long>> LastRefusalLogs = new();
 
+    private static readonly ConditionalWeakTable<Player, StrongBox<long>> LastMoneyLimitMessages = new();
+
     /// <summary>
     /// Pickups the item.
     /// </summary>
@@ -62,8 +64,22 @@ public class PickupItemAction
             case DroppedMoney droppedMoney:
                 if (!await TryPickupMoneyAsync(player, droppedMoney).ConfigureAwait(false))
                 {
-                    LogRefusal(player, droppedMoney, CanPickup(player, droppedMoney) ? "nobody could take the money (maximum money or no eligible party member)" : GetDistanceOrDeathReason(player));
+                    var canPickup = CanPickup(player, droppedMoney);
+                    var moneyLimitReached = canPickup && MoneyDistribution.IsInventoryMoneyLimitReached(player, droppedMoney.Amount);
+                    LogRefusal(
+                        player,
+                        droppedMoney,
+                        moneyLimitReached ? $"the inventory money limit is reached ({player.Money} of {player.GameContext.Configuration.MaximumInventoryMoney})"
+                            : canPickup ? "nobody could take the money (no eligible party member)"
+                            : GetDistanceOrDeathReason(player));
+
+                    // The reply is always the general failure: the client expects the new amount of money after the code of
+                    // MaximumInventoryMoneyReached. So a message tells the reason.
                     await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+                    if (moneyLimitReached && TryStartInterval(LastMoneyLimitMessages, player))
+                    {
+                        await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? "Bạn không thể mang thêm Zen." : "You can't carry more zen.").ConfigureAwait(false);
+                    }
                 }
 
                 break;
@@ -116,17 +132,25 @@ public class PickupItemAction
             return LogLevel.Debug;
         }
 
+        return TryStartInterval(LastRefusalLogs, player) ? LogLevel.Information : LogLevel.Debug;
+    }
+
+    /// <summary>
+    /// Starts the next <see cref="RefusalLogInterval"/> of the player, if the last one is over.
+    /// </summary>
+    private static bool TryStartInterval(ConditionalWeakTable<Player, StrongBox<long>> lastTimes, Player player)
+    {
         var now = Environment.TickCount64;
-        var lastLogged = LastRefusalLogs.GetValue(player, _ => new StrongBox<long>(now - (long)RefusalLogInterval.TotalMilliseconds));
-        lock (lastLogged)
+        var lastTime = lastTimes.GetValue(player, _ => new StrongBox<long>(now - (long)RefusalLogInterval.TotalMilliseconds));
+        lock (lastTime)
         {
-            if (now - lastLogged.Value < RefusalLogInterval.TotalMilliseconds)
+            if (now - lastTime.Value < RefusalLogInterval.TotalMilliseconds)
             {
-                return LogLevel.Debug;
+                return false;
             }
 
-            lastLogged.Value = now;
-            return LogLevel.Information;
+            lastTime.Value = now;
+            return true;
         }
     }
 

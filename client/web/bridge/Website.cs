@@ -89,6 +89,7 @@ internal static class Website
         Forward(app, "/website/tracker/status", "api/website/tracker/status", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, guidQueryKey: "serial", resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, integerQueryKeys: ["serverId", "classId"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/gates", "api/website/gates", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/data", "api/website", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/details", "api/website/details", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/missions", "api/website/missions", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);

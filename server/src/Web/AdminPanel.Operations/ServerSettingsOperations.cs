@@ -114,7 +114,7 @@ public sealed class ServerSettingsOperations(
                 }
 
                 await ApplyVipRequirementAsync(context, def, model.VipOnly, cancellationToken).ConfigureAwait(false);
-                await context.SaveChangesAsync().ConfigureAwait(false);
+                await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
 
                 var savedRates = GameServerRateStore.OpenDefault().SetRates(model.ServerId, drop, zen);
                 return new ServerSettingsModel

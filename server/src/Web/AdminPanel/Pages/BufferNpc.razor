@@ -65,7 +65,7 @@ else
                 {
                     <label class="form-check form-switch buf-extra">
                         <input class="form-check-input" type="checkbox" role="switch" id="buf-eff-@id" checked @onchange="args => Change(c.BuffEffectNumbers, id, args.Value is true)" />
-                        <span class="form-check-label" title="@string.Format(L("Number {0}", "Số {0}"), id)">@this.EffectName(id)</span>
+                        <span class="form-check-label" title="@this.EffectName(id)">@this.EffectName(id)</span>
                     </label>
                 }
                 <div>

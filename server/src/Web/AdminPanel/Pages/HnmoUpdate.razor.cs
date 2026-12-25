@@ -26,6 +26,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     private Status? _status;
     private string? _error;
     private bool _confirm;
+    private bool _isChecking;
 
     /// <summary>Gets or sets the launcher's address (tests).</summary>
     internal static Func<string>? LauncherUrlForTests { get; set; }
@@ -48,10 +49,16 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
-        await this.RefreshAsync(true).ConfigureAwait(true);
-        _ = this.PollAsync();
+        this._isChecking = true;
+        if (this.RendererInfo.IsInteractive)
+        {
+            _ = this.RefreshAsync(true);
+            _ = this.PollAsync();
+        }
+
+        return Task.CompletedTask;
     }
 
     private static string L(string en, string vi) => IsVietnamese ? vi : en;
@@ -88,6 +95,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
 
     private async Task RefreshAsync(bool check)
     {
+        this._isChecking = true;
         try
         {
             using var request = CreateControlRequest(HttpMethod.Get, $"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}");
@@ -96,7 +104,6 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
             {
                 this._status = null;
                 this._error = L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
-                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
                 return;
             }
 
@@ -112,8 +119,14 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
                 this._error = L("The launcher doesn't answer (is HNMO started from its folder?).", "Chương trình khởi động không trả lời (HNMO có được mở từ thư mục của nó không?).");
             }
         }
-
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        finally
+        {
+            this._isChecking = false;
+            if (!this._stop.IsCancellationRequested)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
+        }
     }
 
     private async Task StartAsync()

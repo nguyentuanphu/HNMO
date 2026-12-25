@@ -210,7 +210,10 @@ public class Wings : WingsInitializerBase
         feather.MaximumItemLevel = 1;
         feather.Number = 52;
         feather.Group = 13;
-        feather.DropLevel = 120;
+
+        // It only drops by the drop group of the Barracks of Balgass, whose monsters have a level below 120: with a drop
+        // level above theirs, the drop generator would refuse it for every kill.
+        feather.DropLevel = 0;
         feather.Width = 1;
         feather.Height = 2;
         feather.Durability = 1;
