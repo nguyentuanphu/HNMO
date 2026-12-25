@@ -12,12 +12,12 @@
         </div>
         <div class="card-body">
             <p class="form-text mt-0">
-                @L("Two new test accounts sign in through the normal game port. They use the vault, trade, mix at the Chaos Goblin, log out, come back, and one loses its connection in the middle of a trade. Each time the test compares what the game showed with what is saved.",
-                   "Hai tài khoản thử mới đăng nhập qua cổng game bình thường. Hai nhân vật cất kho, giao dịch, ép đồ ở Yêu Tinh Hỗn Nguyên, thoát ra, vào lại, và một bên mất mạng giữa lúc giao dịch. Mỗi lần như vậy, lượt thử so đồ trong game với dữ liệu đã lưu.")
+                @L("Four new test accounts sign in through the normal game port. They use the vault, trade, mix at the Chaos Goblin, make a party and a guild, use a jewel, buy from a personal store and the cash shop, do a quest, log out, come back, and one loses its connection in the middle of a trade. The test compares what the game showed with what is saved.",
+                   "Bốn tài khoản thử mới đăng nhập qua cổng game bình thường. Các nhân vật cất kho, giao dịch, ép đồ ở Yêu Tinh Hỗn Nguyên, lập tổ đội và hội, ép ngọc, mua ở gian hàng và cửa hàng, làm nhiệm vụ, thoát ra, vào lại, và một bên mất mạng giữa lúc giao dịch. Lượt thử so những gì thấy trong game với dữ liệu đã lưu.")
             </p>
             <p class="form-text">
-                @L("It takes a few minutes, and your players can go on playing. The two characters stand in the town and may be seen there. At the end both accounts are deleted; after a crash the server deletes them at its next start. The server's logs keep their names.",
-                   "Lượt thử mất vài phút, người chơi vẫn chơi bình thường. Hai nhân vật đứng trong thành nên người khác có thể thấy. Xong việc, cả hai tài khoản được xoá; nếu máy chủ bị tắt giữa chừng thì lần mở sau sẽ xoá. Nhật ký của máy chủ vẫn giữ tên của chúng.")
+                @L("It takes a few minutes, and your players can go on playing. The characters stand in the town and may be seen there. At the end all four accounts and their guild are deleted; after a crash the server deletes them at its next start. The server's logs keep their names.",
+                   "Lượt thử mất vài phút, người chơi vẫn chơi bình thường. Các nhân vật đứng trong thành nên người khác có thể thấy. Xong việc, cả bốn tài khoản và hội của chúng được xoá; nếu máy chủ bị tắt giữa chừng thì lần mở sau sẽ xoá. Nhật ký của máy chủ vẫn giữ tên của chúng.")
             </p>
             @if (this._message is not null)
             {
@@ -25,7 +25,7 @@
             }
 
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-primary" id="bot-accounts-start" title="@L("Make two test accounts and start the test", "Tạo hai tài khoản thử và bắt đầu")" disabled="@(this._isStarting || service.Current is { IsRunning: true })" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
+                <button type="button" class="btn btn-primary" id="bot-accounts-start" title="@L("Make four test accounts and start the test", "Tạo bốn tài khoản thử và bắt đầu")" disabled="@(this._isStarting || service.Current is { IsRunning: true })" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
                 <button type="button" class="btn btn-outline-danger" id="bot-accounts-stop" title="@L("End the test now; the accounts are still deleted", "Kết thúc ngay; tài khoản thử vẫn được xoá")" disabled="@(service.Current is not { IsRunning: true })" @onclick="service.Stop">@L("Stop", "Dừng")</button>
             </div>
 

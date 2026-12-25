@@ -46,13 +46,20 @@ public partial class BotAccountTestPanel : IDisposable
 
     private static string GetStep(BotAccountStep step) => step switch
     {
-        BotAccountStep.MakeAccounts => L("Make two accounts", "Tạo hai tài khoản"),
+        BotAccountStep.MakeAccounts => L("Make four accounts", "Tạo bốn tài khoản"),
         BotAccountStep.SignIn => L("Sign in", "Đăng nhập"),
         BotAccountStep.Vault => L("Put an item and zen into the vault", "Cất đồ và zen vào kho"),
         BotAccountStep.Trade => L("Trade items and zen", "Giao dịch đồ và zen"),
         BotAccountStep.Mix => L("Mix at the Chaos Goblin", "Ép đồ ở Yêu Tinh Hỗn Nguyên"),
+        BotAccountStep.Party => L("Make a party and leave it", "Lập tổ đội rồi rời ra"),
+        BotAccountStep.Jewel => L("Use a jewel on an item", "Ép ngọc vào món đồ"),
+        BotAccountStep.Store => L("Two buyers at one personal store", "Hai người cùng mua ở một gian hàng"),
+        BotAccountStep.CashShop => L("Buy in the cash shop with coins", "Mua ở cửa hàng bằng coin"),
+        BotAccountStep.Guild => L("Found a guild and join it", "Lập hội và xin vào hội"),
+        BotAccountStep.Quest => L("Do the first quests of a class", "Làm nhiệm vụ đầu của nhân vật"),
         BotAccountStep.LogOut => L("Log out, compare with the saved data", "Thoát ra, so với dữ liệu đã lưu"),
         BotAccountStep.ComeBack => L("Come back, empty the vault", "Vào lại, lấy đồ trong kho ra"),
+        BotAccountStep.LeaveGuild => L("Leave the guild and end it", "Rời hội và giải tán hội"),
         BotAccountStep.LostConnection => L("Lose the connection in a trade, compare again", "Mất mạng giữa lúc giao dịch, so lại"),
         BotAccountStep.RemoveAccounts => L("Delete the accounts", "Xoá tài khoản thử"),
         _ => step.ToString(),

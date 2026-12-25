@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.Network;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
@@ -19,12 +20,13 @@ using HNMO.Network.PlugIns;
 using HNMO.Network.Xor;
 using Microsoft.Extensions.Logging.Abstractions;
 using Pipelines.Sockets.Unofficial;
+using GuildJoinResponse = HNMO.Network.Packets.ServerToClient.GuildJoinResponse;
 
 /// <summary>
 /// A player of the test with real accounts. It knows the server only through the game port, as the game does, and keeps
 /// what the server tells it, so that this can be compared with the saved data.
 /// </summary>
-internal sealed class BotAccountClient : IAsyncDisposable
+internal sealed partial class BotAccountClient : IAsyncDisposable
 {
     /// <summary>The first place of the bag; the ones before are worn items.</summary>
     internal const byte FirstBagSlot = 12;
@@ -170,16 +172,7 @@ internal sealed class BotAccountClient : IAsyncDisposable
     /// <returns>The task.</returns>
     public async Task TalkAsync(short number, NpcWindowResponse.NpcWindow window, CancellationToken cancellationToken)
     {
-        await this.WaitAsync(() => this._npcs.ContainsKey((ushort)number), "NPC next to the player", "NPC ở gần nhân vật", cancellationToken).ConfigureAwait(false);
-        ushort id;
-        lock (this._lock)
-        {
-            id = this._npcs[(ushort)number];
-            this._window = null;
-            this.Get(ItemStorageKind.ChaosMachine).Clear();
-        }
-
-        await this._connection.SendTalkToNpcRequestAsync(id).ConfigureAwait(false);
+        await this.SendTalkAsync(number, cancellationToken).ConfigureAwait(false);
         await this.WaitAsync(() => this._window == window, "window of the NPC", "cửa sổ của NPC", cancellationToken).ConfigureAwait(false);
 
         // The items of the vault come right behind the window.
@@ -198,7 +191,7 @@ internal sealed class BotAccountClient : IAsyncDisposable
     {
         // A larger item covers more places than its own; then the server refuses, and the next place is tried. In the bag
         // it goes from the end, because everything new is put to its beginning.
-        IEnumerable<byte> places = Enumerable.Range(0, to == ItemStorageKind.Inventory ? BagSize : 32).Select(static i => (byte)i);
+        IEnumerable<byte> places = Enumerable.Range(to == ItemStorageKind.PlayerShop ? InventoryConstants.FirstStoreItemSlotIndex : 0, to == ItemStorageKind.Inventory ? BagSize : 32).Select(static i => (byte)i);
         if (to == ItemStorageKind.Inventory)
         {
             places = places.Reverse().Select(static i => (byte)(FirstBagSlot + i));
@@ -280,15 +273,9 @@ internal sealed class BotAccountClient : IAsyncDisposable
     /// <returns>The task.</returns>
     public async Task OpenTradeAsync(BotAccountClient partner, string partnerName, CancellationToken cancellationToken)
     {
-        await this.WaitAsync(() => this._players.ContainsKey(partnerName), "other test player", "nhân vật thử còn lại", cancellationToken).ConfigureAwait(false);
+        var id = await this.FindPlayerAsync(partnerName, cancellationToken).ConfigureAwait(false);
         this.ResetTrade();
         partner.ResetTrade();
-        ushort id;
-        lock (this._lock)
-        {
-            id = this._players[partnerName];
-        }
-
         await this._connection.SendTradeRequestAsync(id).ConfigureAwait(false);
         await partner.WaitAsync(() => partner._isAskedToTrade, "trade request", "lời mời giao dịch", cancellationToken).ConfigureAwait(false);
         await partner._connection.SendTradeRequestResponseAsync(true).ConfigureAwait(false);
@@ -444,6 +431,20 @@ internal sealed class BotAccountClient : IAsyncDisposable
         return buffer;
     }
 
+    private async Task SendTalkAsync(short number, CancellationToken cancellationToken)
+    {
+        await this.WaitAsync(() => this._npcs.ContainsKey((ushort)number), "NPC next to the player", "NPC ở gần nhân vật", cancellationToken).ConfigureAwait(false);
+        ushort id;
+        lock (this._lock)
+        {
+            id = this._npcs[(ushort)number];
+            this._window = null;
+            this.Get(ItemStorageKind.ChaosMachine).Clear();
+        }
+
+        await this._connection.SendTalkToNpcRequestAsync(id).ConfigureAwait(false);
+    }
+
     private ValueTask OnPacketAsync(ReadOnlySequence<byte> packet)
     {
         this.Read(packet.ToArray());
@@ -475,6 +476,12 @@ internal sealed class BotAccountClient : IAsyncDisposable
                 AddCharacterToScopeExtended player = data.AsMemory();
                 this._players[player.Name] = (ushort)(player.Id & 0x7FFF);
                 break;
+            case 0x3F when data[4] == PlayerShopItemListExtended.SubCode:
+                this._storeItems = ((PlayerShopItemListExtended)data.AsMemory()).ItemCount;
+                break;
+            case 0x65:
+                this.ReadGuilds(data.AsMemory());
+                break;
         }
     }
 
@@ -482,6 +489,9 @@ internal sealed class BotAccountClient : IAsyncDisposable
     {
         switch (code)
         {
+            case 0xF1 when data[3] == GameServerEntered.SubCode:
+                this._id = (ushort)(((GameServerEntered)data.AsMemory()).PlayerId & 0x7FFF);
+                break;
             case 0xF1 when data[3] == LoginResponse.SubCode:
                 this._loginResult = new LoginResponse(data).Success;
                 break;
@@ -489,7 +499,13 @@ internal sealed class BotAccountClient : IAsyncDisposable
                 this._isLoggedOut = true;
                 break;
             case 0xF3 when data[3] == CharacterInformationExtended.SubCode:
-                this.Money = ((CharacterInformationExtended)data.AsMemory()).Money;
+                CharacterInformationExtended character = data.AsMemory();
+                this.Money = character.Money;
+                this.Points = character.LevelUpPoints;
+                break;
+            case 0xF3 when data[3] == InventoryItemUpgraded.SubCode:
+                this.Get(ItemStorageKind.Inventory)[data[4]] = BotAccountItem.Read(data[4], data.AsSpan(5), out _);
+                this._upgradedSlot = data[4];
                 break;
             case 0x22 when data[3] == InventoryMoneyUpdate.SubCode:
                 this.Money = ((InventoryMoneyUpdate)data.AsMemory()).Money;
@@ -527,6 +543,30 @@ internal sealed class BotAccountClient : IAsyncDisposable
             case 0x3D:
                 this._tradeResult = (TradeFinished.TradeResult)data[3];
                 break;
+            case 0x3F:
+                this.ReadStore(data);
+                break;
+            case 0x40:
+                this._requester = ((PartyRequest)data.AsMemory()).RequesterId;
+                break;
+            case 0x42 when data[3] == PartyList.SubCode:
+                this.ReadParty(data.AsMemory());
+                break;
+            case 0x43:
+                this._party = [];
+                break;
+            case 0x50:
+                this._requester = ((HNMO.Network.Packets.ServerToClient.GuildJoinRequest)data.AsMemory()).RequesterId;
+                break;
+            case 0x51:
+                this._joinResult = (GuildJoinResponse.GuildJoinRequestResult)data[3];
+                break;
+            case 0x56:
+                this._isGuildMade = ((GuildCreationResult)data.AsMemory()).Success;
+                break;
+            case 0x5D when (((GuildMemberLeftGuild)data.AsMemory()).PlayerId & 0x7FFF) == this._id:
+                this.GuildRole = null;
+                break;
             case 0x81 when data[3] == 1:
                 VaultMoneyUpdate money = data.AsMemory();
                 this.VaultMoney = money.VaultMoney;
@@ -534,6 +574,18 @@ internal sealed class BotAccountClient : IAsyncDisposable
                 break;
             case 0x86:
                 this._mixResult = (ItemCraftingResult.CraftingResult)data[3];
+                break;
+            case 0xA1:
+                this._hasQuestDialog = true;
+                break;
+            case 0xA2:
+                this._answeredQuest = data[3];
+                break;
+            case 0xA3:
+                this.ReadQuestReward(data.AsMemory());
+                break;
+            case 0xD2:
+                this.ReadShop(data);
                 break;
         }
     }
@@ -568,6 +620,8 @@ internal sealed class BotAccountClient : IAsyncDisposable
 
     private SortedDictionary<byte, BotAccountItem> Get(ItemStorageKind storage)
     {
+        // The personal store is a part of the bag with places of its own.
+        storage = storage == ItemStorageKind.PlayerShop ? ItemStorageKind.Inventory : storage;
         if (!this._storages.TryGetValue(storage, out var items))
         {
             this._storages[storage] = items = [];

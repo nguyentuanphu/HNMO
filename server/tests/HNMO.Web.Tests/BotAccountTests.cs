@@ -69,9 +69,11 @@ public sealed class BotAccountTests
     /// its connect server, <c>HNMO_TEST_GAME_DATABASE</c> to the connection string of its season and, if that isn't Season
     /// 6.3, <c>HNMO_TEST_SHARED_DATABASE</c> to the one with the accounts.
     /// </summary>
+    /// <param name="isStopped">Whether somebody stops it in the middle, while there is a guild.</param>
     /// <returns>The task.</returns>
-    [Test]
-    public async Task WholeTestAsync()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task WholeTestAsync(bool isStopped)
     {
         if (!int.TryParse(Environment.GetEnvironmentVariable("HNMO_TEST_GAME_PORT"), CultureInfo.InvariantCulture, out var port)
             || Environment.GetEnvironmentVariable("HNMO_TEST_GAME_DATABASE") is not { Length: > 0 } database)
@@ -94,14 +96,27 @@ public sealed class BotAccountTests
             this.RegisterPath);
 
         var test = new BotAccountTest(store, configuration, port, new NullLogger<BotAccountTest>());
-        await test.RunAsync(cancellationToken);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var run = test.RunAsync(stop.Token);
+        while (isStopped && !run.IsCompleted && !stop.IsCancellationRequested)
+        {
+            await Task.Delay(10, cancellationToken);
+            if (test.Results[^1].Step == BotAccountStep.Quest)
+            {
+                await stop.CancelAsync();
+            }
+        }
 
+        await run;
         foreach (var result in test.Results)
         {
             NUnit.Framework.TestContext.Out.WriteLine($"{result.Step}: {result.IsGood} {result.Time.TotalSeconds:N1} s {result.English}");
         }
 
-        Assert.That(test.IsGood, Is.True);
+        Assert.That(test.IsGood, Is.EqualTo(!isStopped));
+        Assert.That(test.Results[^1], Has.Property(nameof(BotAccountStepResult.Step)).EqualTo(BotAccountStep.RemoveAccounts).And.Property(nameof(BotAccountStepResult.IsGood)).True);
+        Assert.That(test.Results.Any(r => r.Step == BotAccountStep.Quest), Is.True);
+        Assert.That(test.Results.Any(r => r.Step == BotAccountStep.LogOut), Is.EqualTo(!isStopped));
         Assert.That(store.GetRegistered(), Is.Empty);
         Assert.That(TestAccountRegistry.List(), Is.Empty);
         foreach (var connectionString in new[] { database, shared }.Distinct())
@@ -110,6 +125,8 @@ public sealed class BotAccountTests
             await connection.OpenAsync(cancellationToken);
             await using var command = new NpgsqlCommand($"""SELECT (SELECT count(*) FROM data."Account" WHERE "EMail" LIKE '%{BotAccountStore.Mark}') + (SELECT count(*) FROM data."Character" WHERE "AccountId" IS NULL)""", connection);
             Assert.That(await command.ExecuteScalarAsync(cancellationToken), Is.EqualTo(0L), "nothing of the accounts is left");
+            command.CommandText = """SELECT (SELECT count(*) FROM guild."Guild" g WHERE NOT EXISTS (SELECT 1 FROM guild."GuildMember" m WHERE m."GuildId" = g."Id")) + (SELECT count(*) FROM guild."GuildMember" m WHERE NOT EXISTS (SELECT 1 FROM data."Character" c WHERE c."Id" = m."Id"))""";
+            Assert.That(await command.ExecuteScalarAsync(cancellationToken), Is.EqualTo(0L), "nor of their guild");
         }
     }
 
@@ -308,6 +325,32 @@ public sealed class BotAccountTests
         }
     }
 
+    /// <summary>The character for the quests stands at their NPC and has what they ask for, without two items at one place.</summary>
+    [Test]
+    public async Task TheLastCharacterIsReadyForTheQuestsAsync()
+    {
+        var (persistence, configuration) = await CreateSeasonAsync();
+        var quests = BotAccountStore.FindQuests(configuration);
+        Assert.That(quests.Select(q => q.Number), Is.EqualTo(new short[] { 0, 1 }));
+        Assert.That(quests.Select(q => q.QualifiedCharacter).Distinct().Count(), Is.EqualTo(1));
+
+        await new BotAccountStore(persistence, null, null, null, this.RegisterPath).CreateAsync(configuration, 2, CancellationToken.None, quests);
+        using var context = persistence.CreateNewPlayerContext(configuration);
+        var characters = (await context.GetAsync<Account>()).Select(a => a.Characters.Single()).ToList();
+        var character = characters.Single(c => c.CharacterClass == quests[0].QualifiedCharacter && c.Inventory!.Items.Count == 2);
+        Assert.That(character.CurrentMap!.MonsterSpawns.Any(s => s.MonsterDefinition!.Number == BotAccountStore.QuestGiver), Is.True);
+        Assert.That(character.Inventory!.Items.Select(i => i.Definition), Is.EquivalentTo(quests.SelectMany(q => q.RequiredItems).Select(r => r.Item)));
+        foreach (var bag in characters.Select(c => c.Inventory!))
+        {
+            var places = bag.Items.SelectMany(i => Enumerable.Range(0, i.Definition!.Height).SelectMany(y => Enumerable.Range(0, i.Definition.Width).Select(x => i.ItemSlot - BotAccountClient.FirstBagSlot + (8 * y) + x))).ToList();
+            Assert.That(places, Is.Unique.And.All.InRange(0, BotAccountClient.BagSize - 1));
+        }
+
+        // A class which nobody may become leaves only the quest before it.
+        quests[0].QualifiedCharacter!.NextGenerationClass!.IsActive = false;
+        Assert.That(BotAccountStore.FindQuests(configuration).Select(q => q.Number), Is.EqualTo(new short[] { 0 }));
+    }
+
     /// <summary>A comparison names everything which is different.</summary>
     [Test]
     public void DifferencesAreNamed()
@@ -318,6 +361,13 @@ public sealed class BotAccountTests
         Assert.That(
             before.FindDifferences(new([ring with { Durability = 49 }], 90, [ring], 5)),
             Is.EqualTo(new[] { "bag: -13:8+2 (50) @20", "bag: +13:8+2 (49) @20", "vault: +13:8+2 (50) @20", "bag: zen 100 -> 90" }));
+
+        // The coins count only if the player saw them.
+        before = before with { Points = 3, Coins = null };
+        Assert.That(before.FindDifferences(before with { Coins = 7 }), Is.Empty);
+        Assert.That(
+            (before with { Coins = 8 }).FindDifferences(before with { Points = 4, Class = 6, Guild = GuildPosition.GuildMaster, Coins = 7 }),
+            Is.EqualTo(new[] { "points 3 -> 4", "class 0 -> 6", "guild - -> GuildMaster", "coins 8 -> 7" }));
     }
 
     /// <summary>Without the permission there is nothing; with it a failed test says why, and its accounts are removed.</summary>

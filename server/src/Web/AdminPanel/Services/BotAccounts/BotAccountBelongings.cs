@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Services.BotAccounts;
 
+using HNMO.Interfaces;
+
 /// <summary>
 /// What an account owns, as the saved data or the game says.
 /// </summary>
@@ -13,6 +15,18 @@ namespace HNMO.Web.AdminPanel.Services.BotAccounts;
 /// <param name="VaultMoney">The zen in the vault.</param>
 internal sealed record BotAccountBelongings(IReadOnlyList<BotAccountItem> Bag, long Money, IReadOnlyList<BotAccountItem> Vault, long VaultMoney)
 {
+    /// <summary>Gets the points which the character can still spend.</summary>
+    public int Points { get; init; }
+
+    /// <summary>Gets the number of the class.</summary>
+    public int Class { get; init; }
+
+    /// <summary>Gets the position in the guild; <c>null</c> without a guild.</summary>
+    public GuildPosition? Guild { get; init; }
+
+    /// <summary>Gets the WCoinC; <c>null</c>, if it isn't known.</summary>
+    public long? Coins { get; init; }
+
     /// <summary>
     /// Finds what is different.
     /// </summary>
@@ -23,8 +37,16 @@ internal sealed record BotAccountBelongings(IReadOnlyList<BotAccountItem> Bag, l
         var result = new List<string>();
         AddItems("bag", this.Bag, other.Bag);
         AddItems("vault", this.Vault, other.Vault);
-        AddMoney("bag", this.Money, other.Money);
-        AddMoney("vault", this.VaultMoney, other.VaultMoney);
+        Add("bag: zen", this.Money, other.Money);
+        Add("vault: zen", this.VaultMoney, other.VaultMoney);
+        Add("points", this.Points, other.Points);
+        Add("class", this.Class, other.Class);
+        Add("guild", this.Guild, other.Guild);
+        if (this.Coins is not null && other.Coins is not null)
+        {
+            Add("coins", this.Coins, other.Coins);
+        }
+
         return result;
 
         void AddItems(string place, IReadOnlyList<BotAccountItem> mine, IReadOnlyList<BotAccountItem> theirs)
@@ -33,11 +55,11 @@ internal sealed record BotAccountBelongings(IReadOnlyList<BotAccountItem> Bag, l
             result.AddRange(theirs.Except(mine).Select(i => $"{place}: +{i}"));
         }
 
-        void AddMoney(string place, long mine, long theirs)
+        void Add(string name, object? mine, object? theirs)
         {
-            if (mine != theirs)
+            if (!Equals(mine, theirs))
             {
-                result.Add($"{place}: zen {mine} -> {theirs}");
+                result.Add($"{name} {mine ?? "-"} -> {theirs ?? "-"}");
             }
         }
     }

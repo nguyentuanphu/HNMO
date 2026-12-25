@@ -24,11 +24,32 @@ public enum BotAccountStep
     /// <summary>One mixes at the Chaos Goblin.</summary>
     Mix,
 
+    /// <summary>Three of them make a party and leave it.</summary>
+    Party,
+
+    /// <summary>One uses a jewel on an item.</summary>
+    Jewel,
+
+    /// <summary>Two want the same item from the store of the third at the same moment.</summary>
+    Store,
+
+    /// <summary>One buys in the cash shop with its coins.</summary>
+    CashShop,
+
+    /// <summary>One founds a guild, another one joins.</summary>
+    Guild,
+
+    /// <summary>The fourth does the first quests of its class.</summary>
+    Quest,
+
     /// <summary>They log out, and what is saved is compared.</summary>
     LogOut,
 
     /// <summary>They come back, and one takes the things out of the vault.</summary>
     ComeBack,
+
+    /// <summary>The member leaves the guild, and its master ends it.</summary>
+    LeaveGuild,
 
     /// <summary>One loses its connection in the middle of a trade.</summary>
     LostConnection,

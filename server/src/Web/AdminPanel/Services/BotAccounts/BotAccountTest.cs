@@ -13,10 +13,10 @@ using HNMO.Network.Packets.ServerToClient;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// The test with real accounts: two of them go through the game port, move items and zen in every way in which something
+/// The test with real accounts: four of them go through the game port, move items and zen in every way in which something
 /// could get lost, and what they saw is compared with what is saved.
 /// </summary>
-public sealed class BotAccountTest
+public sealed partial class BotAccountTest
 {
     private const uint VaultZen = 300_000;
     private const uint TradeZen = 200_000;
@@ -26,7 +26,7 @@ public sealed class BotAccountTest
     private readonly GameConfiguration _configuration;
     private readonly int _connectServerPort;
     private readonly ILogger _logger;
-    private readonly Player[] _players = [new(), new()];
+    private readonly Player[] _players = [new(), new(), new(), new()];
     private readonly List<BotAccountStepResult> _results = [];
 
     /// <summary>
@@ -78,8 +78,15 @@ public sealed class BotAccountTest
                 && await this.DoAsync(BotAccountStep.Vault, this.UseVaultAsync, cancellationToken).ConfigureAwait(false)
                 && await this.DoAsync(BotAccountStep.Trade, this.TradeAsync, cancellationToken).ConfigureAwait(false)
                 && await this.DoAsync(BotAccountStep.Mix, this.MixAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.Party, this.MakePartyAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.Jewel, this.UseJewelAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.Store, this.UseStoreAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.CashShop, this.UseCashShopAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.Guild, this.MakeGuildAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.Quest, this.DoQuestsAsync, cancellationToken).ConfigureAwait(false)
                 && await this.DoAsync(BotAccountStep.LogOut, this.LogOutAsync, cancellationToken).ConfigureAwait(false)
                 && await this.DoAsync(BotAccountStep.ComeBack, this.ComeBackAsync, cancellationToken).ConfigureAwait(false)
+                && await this.DoAsync(BotAccountStep.LeaveGuild, this.LeaveGuildAsync, cancellationToken).ConfigureAwait(false)
                 && await this.DoAsync(BotAccountStep.LostConnection, this.LoseConnectionAsync, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -147,7 +154,8 @@ public sealed class BotAccountTest
     {
         // What an earlier test left behind goes first.
         await this._store.RemoveAllAsync(this._configuration, cancellationToken).ConfigureAwait(false);
-        var accounts = await this._store.CreateAsync(this._configuration, this._players.Length, cancellationToken).ConfigureAwait(false);
+        this._quests = BotAccountStore.FindQuests(this._configuration);
+        var accounts = await this._store.CreateAsync(this._configuration, this._players.Length, cancellationToken, this._quests).ConfigureAwait(false);
         for (var i = 0; i < this._players.Length; i++)
         {
             this._players[i].Account = accounts[i];
@@ -259,6 +267,10 @@ public sealed class BotAccountTest
         await second.LogOutAsync(cancellationToken).ConfigureAwait(false);
         this._players[1].Client = null;
         await this.WaitUntilSavedAsync(this._players[1], secondBefore, cancellationToken).ConfigureAwait(false);
+        foreach (var player in this._players.Skip(2))
+        {
+            await this.LeaveAndCompareAsync(player, cancellationToken).ConfigureAwait(false);
+        }
 
         // The items must be there for the game, too.
         foreach (var player in this._players)
@@ -305,6 +317,8 @@ public sealed class BotAccountTest
         var missing = player.Saved!.Bag.Except(player.Client.GetItems()).ToList();
         Require(missing.Count == 0, $"The game doesn't show these saved items: {string.Join(", ", missing)}.", $"Game không hiện các món đã lưu này: {string.Join(", ", missing)}.");
         Require(player.Client.Money >= player.Saved.Money, "The game shows less zen than is saved.", "Game hiện ít zen hơn số đã lưu.");
+        Require(player.Client.Points == player.Saved.Points, "The game shows other points than are saved.", "Game hiện số điểm khác số đã lưu.");
+        await player.Client.WaitForGuildAsync(ToRole(player.Saved.Guild), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task LeaveAndCompareAsync(Player player, CancellationToken cancellationToken)
@@ -351,7 +365,13 @@ public sealed class BotAccountTest
             this.Client!.GetItems(),
             this.Client.Money,
             this.HasSeenVault ? this.Client.GetItems(ItemStorageKind.Vault) : this.Saved!.Vault,
-            this.HasSeenVault ? this.Client.VaultMoney : this.Saved!.VaultMoney);
+            this.HasSeenVault ? this.Client.VaultMoney : this.Saved!.VaultMoney)
+        {
+            Points = this.Client.Points,
+            Class = this.Client.NewClass ?? this.Saved!.Class,
+            Guild = ToPosition(this.Client.GuildRole),
+            Coins = this.Client.Coins,
+        };
 
         public async ValueTask LeaveAsync()
         {

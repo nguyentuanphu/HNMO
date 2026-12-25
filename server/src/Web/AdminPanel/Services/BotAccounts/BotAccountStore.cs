@@ -8,9 +8,14 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 
@@ -46,6 +51,12 @@ internal sealed class BotAccountStore(
     /// <summary>The mix of the ticket for the Devil Square. All seasons have it.</summary>
     internal const byte TicketMix = 2;
 
+    /// <summary>The NPC with the first quests of every class.</summary>
+    internal const short QuestGiver = 235;
+
+    /// <summary>The coins which each of them has at first.</summary>
+    internal const int StartCoins = 1000;
+
     /// <summary>What each of them has in its bag at first.</summary>
     internal static readonly (byte Group, short Number, byte Level)[] StartItems =
     [
@@ -55,7 +66,11 @@ internal sealed class BotAccountStore(
         (14, 17, 1), // Devil's Eye
         (14, 18, 1), // Devil's Key
         (12, 15, 0), // Jewel of Chaos
+        (0, 0, 0), // Kris
     ];
+
+    // The first quests and a guild need it.
+    private const short Level = 150;
 
     private const string NameAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -74,12 +89,14 @@ internal sealed class BotAccountStore(
     /// <param name="configuration">The game settings.</param>
     /// <param name="count">How many.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="quests">The quests for the last one. It stands at their NPC and has nothing but what they ask for.</param>
     /// <returns>The accounts.</returns>
-    public async Task<IReadOnlyList<BotTestAccount>> CreateAsync(GameConfiguration configuration, int count, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<BotTestAccount>> CreateAsync(GameConfiguration configuration, int count, CancellationToken cancellationToken, IReadOnlyList<QuestDefinition>? quests = null)
     {
-        var (map, x, y) = FindPlace(configuration)
+        var town = FindPlace(configuration, ChaosGoblin, VaultKeeper)
             ?? throw new BotAccountTestException("No map has the Chaos Goblin next to a vault keeper.", "Không có bản đồ nào có Yêu Tinh Hỗn Nguyên đứng gần NPC giữ kho.");
         var characterClass = configuration.CharacterClasses.FirstOrDefault(c => c is { Number: 16, CanGetCreated: true }) ?? configuration.CharacterClasses.First(c => c.CanGetCreated);
+        var startItems = StartItems.Select(i => (FindItem(configuration, i.Group, i.Number), i.Level)).ToList();
         var accounts = new List<BotTestAccount>();
         using var context = persistence.CreateNewPlayerContext(configuration);
         using var shared = this._shared?.CreateSharedPlayerContext(configuration);
@@ -105,7 +122,9 @@ internal sealed class BotAccountStore(
             var account = context.CreateNew<Account>();
             FillAccount(account, item);
             account.Vault = context.CreateNew<ItemStorage>();
-            var character = CreateCharacter(context, configuration, characterClass, item.CharacterName, map, x, y);
+            var character = quests is { Count: > 0 } && item == accounts[^1]
+                ? CreateCharacter(context, configuration, quests[0].QualifiedCharacter!, item.CharacterName, FindPlace(configuration, QuestGiver, QuestGiver)!.Value, [.. GetRequiredItems(quests)])
+                : CreateCharacter(context, configuration, characterClass, item.CharacterName, town, startItems);
             account.Characters.Add(character);
             context.FillVitalAttributes(account, character, configuration);
         }
@@ -136,11 +155,31 @@ internal sealed class BotAccountStore(
             throw new BotAccountTestException("A test account isn't in the saved data.", "Không thấy tài khoản thử trong dữ liệu đã lưu.");
         }
 
+        using var shared = this._shared?.CreateSharedPlayerContext(configuration);
+        var coins = shared is null ? saved : await shared.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        using var guilds = persistence.CreateNewGuildContext();
         return new(
             [.. character.Inventory.Items.Select(BotAccountItem.From).OrderBy(i => i.Slot)],
             character.Inventory.Money,
             [.. saved.Vault.Items.Select(BotAccountItem.From).OrderBy(i => i.Slot)],
-            saved.Vault.Money);
+            saved.Vault.Money)
+        {
+            Points = character.LevelUpPoints,
+            Class = character.CharacterClass?.Number ?? 0,
+            Guild = (await guilds.GetGuildMembershipAsync(account.CharacterName).ConfigureAwait(false))?.Position,
+            Coins = coins?.WCoinC,
+        };
+    }
+
+    /// <summary>
+    /// Finds out whether a guild of this name is saved.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns><c>true</c>, if there is one.</returns>
+    public async Task<bool> HasGuildAsync(string name)
+    {
+        using var guilds = persistence.CreateNewGuildContext();
+        return await guilds.GuildWithNameExistsAsync(name).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -171,16 +210,44 @@ internal sealed class BotAccountStore(
     }
 
     /// <summary>
-    /// Finds a place from which the Chaos Goblin and a vault keeper are both in sight.
+    /// Finds the first quests of a class which a character can do at once: they ask for items only.
     /// </summary>
     /// <param name="configuration">The game settings.</param>
+    /// <returns>The quests in their order; none, if this season doesn't have them.</returns>
+    internal static IReadOnlyList<QuestDefinition> FindQuests(GameConfiguration configuration)
+    {
+        var quests = configuration.Monsters.FirstOrDefault(m => m is { Number: QuestGiver, NpcWindow: NpcWindow.LegacyQuest })?.Quests;
+        if (quests is null || FindPlace(configuration, QuestGiver, QuestGiver) is null)
+        {
+            return [];
+        }
+
+        return quests
+            .Where(q => q is { QualifiedCharacter: { CanGetCreated: true, IsActive: true }, RequiresClientAction: false, MinimumCharacterLevel: <= Level }
+                        && q.MaximumCharacterLevel is 0 or >= Level
+                        && q.RequiredItems.Count > 0
+                        && q.RequiredMonsterKills.Count == 0)
+            .GroupBy(q => q.QualifiedCharacter!)
+            .OrderBy(g => g.Key.Number)
+            .FirstOrDefault()?
+            .OrderBy(q => q.Number)
+            .TakeWhile(q => q.Rewards.All(r => r.RewardType != QuestRewardType.CharacterEvolutionFirstToSecond || q.QualifiedCharacter!.NextGenerationClass is { IsActive: true }))
+            .ToList() ?? [];
+    }
+
+    /// <summary>
+    /// Finds a place from which two NPCs are both in sight.
+    /// </summary>
+    /// <param name="configuration">The game settings.</param>
+    /// <param name="first">The number of the first NPC.</param>
+    /// <param name="second">The number of the second NPC.</param>
     /// <returns>The place.</returns>
-    internal static (GameMapDefinition Map, byte X, byte Y)? FindPlace(GameConfiguration configuration)
+    internal static (GameMapDefinition Map, byte X, byte Y)? FindPlace(GameConfiguration configuration, short first, short second)
     {
         foreach (var map in configuration.Maps.Where(m => m.TerrainData is not null).OrderBy(m => m.Number))
         {
-            var goblins = map.MonsterSpawns.Where(s => s.MonsterDefinition?.Number == ChaosGoblin).ToList();
-            var keepers = map.MonsterSpawns.Where(s => s.MonsterDefinition?.Number == VaultKeeper).ToList();
+            var goblins = map.MonsterSpawns.Where(s => s.MonsterDefinition?.Number == first).ToList();
+            var keepers = map.MonsterSpawns.Where(s => s.MonsterDefinition?.Number == second).ToList();
             foreach (var goblin in goblins)
             {
                 foreach (var keeper in keepers.Where(k => Math.Abs(k.X1 - goblin.X1) <= 12 && Math.Abs(k.Y1 - goblin.Y1) <= 12))
@@ -215,26 +282,38 @@ internal sealed class BotAccountStore(
         account.EMail = item.LoginName + Mark;
         account.State = AccountState.Normal;
         account.RegistrationDate = DateTime.UtcNow;
+        account.WCoinC = StartCoins;
     }
 
-    private static Character CreateCharacter(IContext context, GameConfiguration configuration, CharacterClass characterClass, string name, GameMapDefinition map, byte x, byte y)
+    private static ItemDefinition FindItem(GameConfiguration configuration, byte group, short number)
+        => configuration.Items.FirstOrDefault(i => i.Group == group && i.Number == number)
+           ?? throw new BotAccountTestException($"The item {group}:{number} isn't in the game settings.", $"Cài đặt game không có món đồ {group}:{number}.");
+
+    private static IEnumerable<(ItemDefinition Definition, byte Level)> GetRequiredItems(IEnumerable<QuestDefinition> quests)
+        => quests.SelectMany(q => q.RequiredItems)
+            .Where(r => r.Item is not null)
+            .SelectMany(r => Enumerable.Repeat((r.Item!, r.GetRequiredItemLevel() ?? (byte)0), r.MinimumNumber));
+
+    private static Character CreateCharacter(IContext context, GameConfiguration configuration, CharacterClass characterClass, string name, (GameMapDefinition Map, byte X, byte Y) place, IReadOnlyList<(ItemDefinition Definition, byte Level)> items)
     {
         var character = context.CreateNew<Character>();
         character.Name = name;
         context.InitializeNewCharacter(character, characterClass);
-        character.CurrentMap = map;
-        character.PositionX = x;
-        character.PositionY = y;
+        character.Attributes.First(a => a.Definition == Stats.Level).Value = Level;
+        character.Experience = GameContext.BuildExperienceTable(configuration.ExperienceFormula, Level)[Level];
+        character.CurrentMap = place.Map;
+        character.PositionX = place.X;
+        character.PositionY = place.Y;
         character.Inventory!.Money = 5_000_000;
-        var slot = (byte)(BotAccountClient.FirstBagSlot + BotAccountClient.BagSize - StartItems.Length);
-        foreach (var start in StartItems)
+
+        // From the end of the bag; each has room for the largest one.
+        var slot = BotAccountClient.FirstBagSlot + BotAccountClient.BagSize - InventoryConstants.RowSize - items.Count;
+        foreach (var (definition, level) in items)
         {
-            var definition = configuration.Items.FirstOrDefault(i => i.Group == start.Group && i.Number == start.Number)
-                ?? throw new BotAccountTestException($"The item {start.Group}:{start.Number} isn't in the game settings.", $"Cài đặt game không có món đồ {start.Group}:{start.Number}.");
             var item = context.CreateNew<Item>();
             item.Definition = definition;
-            item.Level = start.Level;
-            item.ItemSlot = slot++;
+            item.Level = level;
+            item.ItemSlot = (byte)slot++;
             item.SetFullDurability();
             character.Inventory.Items.Add(item);
         }
