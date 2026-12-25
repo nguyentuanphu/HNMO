@@ -8,7 +8,7 @@
         <button type="button"
                 class="btn btn-sm btn-link text-body text-decoration-none p-0 me-1 event-card__fold"
                 title="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
-                aria-expanded="@this._isExpanded"
+                aria-expanded="@(this._isExpanded ? "true" : "false")"
                 aria-label="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
                 @onclick="this.ToggleFoldAsync">
             <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right")" aria-hidden="true"></span>
@@ -30,17 +30,20 @@
             </div>
         }
     </div>
-    @if (this._isExpanded)
+    @if (this._isExpanded || !string.IsNullOrEmpty(this.Summary) || !this.IsOn)
     {
         <div class="card-body">
             @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
             {
-                <p class="event-card__summary" aria-live="polite">
+                <p class="event-card__summary @(this._isExpanded ? null : "mb-0")" aria-live="polite">
                     @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
                     @this.Summary
                 </p>
             }
-            @this.ChildContent
+            @if (this._isExpanded)
+            {
+                @this.ChildContent
+            }
         </div>
     }
 </section>
@@ -105,12 +108,13 @@
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        var shouldForce = this.ForceExpanded || this.MatchesFragment();
         if (!this._initialized)
         {
-            this._isExpanded = this.InitiallyExpanded || this.ForceExpanded;
+            this._isExpanded = this.InitiallyExpanded || shouldForce;
             this._initialized = true;
         }
-        else if (this.ForceExpanded && !this._isExpanded)
+        else if (shouldForce && !this._isExpanded)
         {
             this._isExpanded = true;
         }
@@ -119,7 +123,7 @@
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || this.ForceExpanded)
+        if (!firstRender || this.ForceExpanded || this.MatchesFragment())
         {
             return;
         }
@@ -140,6 +144,24 @@
         catch
         {
             // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private bool MatchesFragment()
+    {
+        if (string.IsNullOrWhiteSpace(this.Id))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fragment = new Uri(this.NavigationManager.Uri, UriKind.Absolute).Fragment.TrimStart('#');
+            return string.Equals(fragment, this.Id, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 

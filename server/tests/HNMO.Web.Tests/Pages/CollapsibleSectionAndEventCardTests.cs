@@ -1,0 +1,174 @@
+// <copyright file="CollapsibleSectionAndEventCardTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Bunit;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.GmManager;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel.Components.EasyForm;
+using HNMO.Web.AdminPanel.Components.ItemDrops;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+
+/// <summary>
+/// Verifies EventCard and CollapsibleSection folding behavior: visible summary when folded,
+/// GM edit auto-expand, fragment-link auto-expand, keyboard-focusable header button, and localStorage persistence.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class CollapsibleSectionAndEventCardTests
+{
+    private BunitContext _context = null!;
+    private CultureInfo _previousCulture = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        this._context = new BunitContext();
+        this._context.JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        this._context.Dispose();
+        CultureInfo.CurrentUICulture = this._previousCulture;
+    }
+
+    [Test]
+    public void FoldedEventCard_KeepsSummarySentenceVisible()
+    {
+        var cut = this._context.Render<EventCard>(p => p
+            .Add(x => x.Id, "test-card")
+            .Add(x => x.Title, "Test Card")
+            .Add(x => x.Summary, "Players get 100 Zen.")
+            .Add(x => x.InitiallyExpanded, false)
+            .AddChildContent("<div id=\"inner-fields\">Inner Settings</div>"));
+
+        Assert.That(cut.Find(".event-card__summary").TextContent, Does.Contain("Players get 100 Zen."));
+        Assert.That(cut.FindAll("#inner-fields"), Is.Empty);
+    }
+
+    [Test]
+    public void EventCard_MatchingUrlFragment_OpensClosedCard()
+    {
+        var nav = this._context.Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("http://localhost/resets-relife#resets-delegated");
+        this._context.JSInterop.Setup<string?>("localStorage.getItem", "hnmo:fold:resets-relife:resets-delegated").SetResult("closed");
+
+        var cut = this._context.Render<EventCard>(p => p
+            .Add(x => x.Id, "resets-delegated")
+            .Add(x => x.Title, "Delegated Reset")
+            .Add(x => x.InitiallyExpanded, false)
+            .AddChildContent("<div id=\"delegated-body\">Delegated Body</div>"));
+
+        Assert.That(cut.FindAll("#delegated-body"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find(".event-card__fold").GetAttribute("aria-expanded"), Is.EqualTo("true"));
+    }
+
+    [Test]
+    public void CollapsibleSection_HeaderIsButton_And_PersistsFoldAcrossReopen()
+    {
+        var cut1 = this._context.Render<CollapsibleSection>(p => p
+            .Add(x => x.Title, "Monsters")
+            .Add(x => x.StorageKey, "monsters")
+            .Add(x => x.InitiallyExpanded, true)
+            .AddChildContent("<div id=\"sec-body\">Body</div>"));
+
+        var btn = cut1.Find("button.collapsible-section__header");
+        Assert.That(btn.GetAttribute("type"), Is.EqualTo("button"));
+        Assert.That(btn.GetAttribute("aria-expanded"), Is.EqualTo("true"));
+
+        btn.Click();
+        Assert.That(cut1.FindAll("#sec-body"), Is.Empty);
+        var setInvocation = this._context.JSInterop.Invocations["localStorage.setItem"].Last();
+        var savedKey = (string)setInvocation.Arguments[0]!;
+        var savedVal = (string)setInvocation.Arguments[1]!;
+        Assert.That(savedVal, Is.EqualTo("closed"));
+
+        // Re-open the page fresh with saved state in localStorage.
+        this._context.JSInterop.Setup<string?>("localStorage.getItem", savedKey).SetResult(savedVal);
+        var cut2 = this._context.Render<CollapsibleSection>(p => p
+            .Add(x => x.Title, "Monsters")
+            .Add(x => x.StorageKey, "monsters")
+            .Add(x => x.InitiallyExpanded, true)
+            .AddChildContent("<div id=\"sec-body\">Body</div>"));
+
+        cut2.WaitForAssertion(() => Assert.That(cut2.FindAll("#sec-body"), Is.Empty), TimeSpan.FromSeconds(5));
+        Assert.That(cut2.Find("button.collapsible-section__header").GetAttribute("aria-expanded"), Is.EqualTo("false"));
+    }
+
+    [Test]
+    public async Task GmManager_EditButton_OpensFoldedAssignFormAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-gm-fold-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            using var db = provider.CreateNewContext();
+            var cfg = db.CreateNew<GameConfiguration>();
+            await db.SaveChangesAsync().ConfigureAwait(false);
+
+            var cfgSource = new Mock<IDataSource<GameConfiguration>>();
+            cfgSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(cfg);
+            var login = new Mock<ILoginServer>();
+            login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(() => new Dictionary<string, byte>());
+
+            var store = new GmPermissionStore(Path.Combine(tempDir, "gm.json"), Path.Combine(tempDir, "act.json"));
+            store.UpsertAssignment(new GmAssignment
+            {
+                CharacterName = "AdminGM",
+                AccountLogin = "admin1",
+                Permissions = GmPermission.All,
+                UpdatedAtUtc = DateTime.UtcNow,
+                Notes = "Lead GM",
+            });
+
+            var ops = new GmManagerOperations(provider, cfgSource.Object, login.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+            {
+                StoreOverride = store,
+                ActivityLogFileName = Path.Combine(tempDir, "act.json"),
+            };
+
+            this._context.Services.AddSingleton(ops);
+            this._context.Services.AddSingleton<LoadingOverlayService>();
+            this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = this._context.Render<GmManager>();
+            cut.WaitForAssertion(() => Assert.That(cut.FindAll("#gmCharName"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
+
+            // Fold the Assign / Update GM Permissions section.
+            cut.Find("#gm-assign button.collapsible-section__header").Click();
+            Assert.That(cut.FindAll("#gmCharName"), Is.Empty);
+
+            // Click Edit in the GM table below -> form opens and populates character name.
+            cut.FindAll("button").First(b => b.TextContent.Trim() == "Edit").Click();
+            cut.WaitForAssertion(() => Assert.That(cut.FindAll("#gmCharName"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
+            Assert.That(cut.Find("#gmCharName").GetAttribute("value"), Is.EqualTo("AdminGM"));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+}

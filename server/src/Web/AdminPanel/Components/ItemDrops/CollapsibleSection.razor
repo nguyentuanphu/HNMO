@@ -2,15 +2,20 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager NavigationManager
 
-<div class="card mb-3">
-    <div class="card-header d-flex align-items-center collapsible-section__header" role="button"
-         aria-expanded="@this._isExpanded" @onclick="this.ToggleAsync">
-        <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right") me-2" aria-hidden="true"></span>
-        <h5 class="mb-0 flex-grow-1">@this.Title</h5>
-        @if (this.Badge is not null)
-        {
-            <span class="badge bg-secondary">@this.Badge</span>
-        }
+<div class="card mb-3" id="@this.StorageKey">
+    <div class="card-header p-0">
+        <button type="button"
+                class="btn btn-link text-body text-decoration-none w-100 d-flex align-items-center text-start px-3 py-2 collapsible-section__header"
+                aria-expanded="@(this._isExpanded ? "true" : "false")"
+                title="@(this._isExpanded ? HNMO.Web.AdminPanel.Components.EasyForm.EventText.L("Collapse section", "Thu gọn mục") : HNMO.Web.AdminPanel.Components.EasyForm.EventText.L("Expand section", "Mở rộng mục"))"
+                @onclick="this.ToggleAsync">
+            <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right") me-2" aria-hidden="true"></span>
+            <span class="h5 mb-0 flex-grow-1">@this.Title</span>
+            @if (this.Badge is not null)
+            {
+                <span class="badge bg-secondary">@this.Badge</span>
+            }
+        </button>
     </div>
     @if (this._isExpanded)
     {
@@ -74,12 +79,13 @@
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
+        var shouldForce = this.ForceExpanded || this.MatchesFragment();
         if (!this._initialized)
         {
-            this._isExpanded = this.InitiallyExpanded || this.ForceExpanded;
+            this._isExpanded = this.InitiallyExpanded || shouldForce;
             this._initialized = true;
         }
-        else if (this.ForceExpanded && !this._isExpanded)
+        else if (shouldForce && !this._isExpanded)
         {
             this._isExpanded = true;
         }
@@ -88,7 +94,7 @@
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || this.ForceExpanded)
+        if (!firstRender || this.ForceExpanded || this.MatchesFragment())
         {
             return;
         }
@@ -109,6 +115,24 @@
         catch
         {
             // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private bool MatchesFragment()
+    {
+        if (string.IsNullOrWhiteSpace(this.StorageKey))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fragment = new Uri(this.NavigationManager.Uri, UriKind.Absolute).Fragment.TrimStart('#');
+            return string.Equals(fragment, this.StorageKey, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
         }
     }
 
