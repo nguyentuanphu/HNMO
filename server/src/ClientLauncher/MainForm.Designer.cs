@@ -46,6 +46,8 @@ partial class MainForm
     private Label _newsPreviewTitleLabel = null!;
     private Label _newsPreviewSummaryLabel = null!;
     private Panel _playBoxCard = null!;
+    private TableLayoutPanel _playBoxTable = null!;
+    private TableLayoutPanel _serversHeaderTable = null!;
     private Label _serversHeaderLabel = null!;
     private Button _serverMenuButton = null!;
     private FlowLayoutPanel _serverCardsPanel = null!;
@@ -58,16 +60,21 @@ partial class MainForm
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
     private Button _playInBrowserButton = null!;
+    private Button _usePasswordButton = null!;
 
-    // Hidden / modal-hosted controls preserved for DPAPI password fallback & support diagnostics.
+    // Inline collapsible password fallback & hidden support diagnostics triggers.
     private Panel _passwordRowPanel = null!;
+    private TableLayoutPanel _passwordTable = null!;
+    private Label _passwordUsernameLabel = null!;
+    private Label _passwordLabel = null!;
     private CheckBox _rememberMeCheckBox = null!;
     private TextBox _usernameTextBox = null!;
     private TextBox _passwordTextBox = null!;
     private Button _repairButton = null!;
     private Button _reportProblemButton = null!;
-    private Panel _footerBarPanel = null!;
+    private Panel _creditFooterPanel = null!;
     private Label _developerCreditLabel = null!;
+    private Label _creditFooterLabel = null!;
 
     /// <summary>Releases managed and native resources owned by the form.</summary>
     protected override void Dispose(bool disposing)
@@ -79,6 +86,10 @@ partial class MainForm
         }
 
         base.Dispose(disposing);
+        if (disposing)
+        {
+            this.DisposeCachedFonts();
+        }
     }
 
     private void InitializeComponent()
@@ -97,7 +108,7 @@ partial class MainForm
         this.SuspendLayout();
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
-        this.ClientSize = new Size(980, 684);
+        this.ClientSize = new Size(980, 712);
         this.MinimumSize = new Size(760, 420);
         this.BackColor = windowBg;
         this.ForeColor = textLight;
@@ -130,6 +141,7 @@ partial class MainForm
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = darkInk,
             TextAlign = ContentAlignment.MiddleCenter,
+            UseMnemonic = false,
         };
         this._brandTilePanel.Controls.Add(this._brandLogoGlyphLabel);
 
@@ -137,10 +149,11 @@ partial class MainForm
         {
             Location = new Point(60, 14),
             Size = new Size(280, 28),
-            Text = "HNMO Launcher",
+            Text = "HenryN Mu Online",
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = textLight,
             TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
         };
 
         this._topActionsPanel = new FlowLayoutPanel
@@ -162,6 +175,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "EN / VI",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -178,6 +192,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             Text = "Support",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -194,6 +209,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             Text = "Settings",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -223,12 +239,12 @@ partial class MainForm
             Size = new Size(980, 628),
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(16, 14, 16, 16),
+            Padding = new Padding(14, 14, 14, 14),
             BackColor = windowBg,
         };
         this._shellTable.SuspendLayout();
-        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
-        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
         this._shellTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         // Left column (Hero + Server Profile / News Preview)
@@ -262,28 +278,31 @@ partial class MainForm
             ForeColor = Color.FromArgb(158, 214, 174),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "● Ready to play",
+            UseMnemonic = false,
         };
 
         this._heroHeadlineLabel = new Label
         {
-            Location = new Point(22, 64),
-            Size = new Size(460, 46),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Location = new Point(22, 60),
+            AutoSize = true,
+            MaximumSize = new Size(460, 0),
             BackColor = Color.Transparent,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 22F, FontStyle.Bold),
             Text = "Return to HNMO",
+            UseMnemonic = false,
         };
 
         this._heroSubtitleLabel = new Label
         {
             Location = new Point(24, 114),
-            Size = new Size(440, 44),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            AutoSize = true,
+            MaximumSize = new Size(440, 0),
             BackColor = Color.Transparent,
             ForeColor = Color.FromArgb(204, 216, 207),
             Font = new Font("Segoe UI", 10F, FontStyle.Regular),
             Text = "Choose a server and season to continue your adventure with friends.",
+            UseMnemonic = false,
         };
 
         this._heroActionsPanel = new FlowLayoutPanel
@@ -302,6 +321,7 @@ partial class MainForm
         this._viewServerNewsButton = new Button
         {
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(140, 34),
             Height = 34,
             Padding = new Padding(12, 0, 12, 0),
@@ -311,6 +331,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Text = "View server news ›",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -321,6 +342,7 @@ partial class MainForm
         this._resumeButton = new Button
         {
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(130, 34),
             Height = 34,
             Padding = new Padding(12, 0, 12, 0),
@@ -330,6 +352,7 @@ partial class MainForm
             ForeColor = gold,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Text = "↻ Resume Season 6.3",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
             Visible = false,
@@ -368,10 +391,11 @@ partial class MainForm
         this._selectedServerEyebrowLabel = new Label
         {
             Location = new Point(74, 15),
-            Size = new Size(220, 16),
+            AutoSize = true,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F, FontStyle.Regular),
             Text = "Selected server",
+            UseMnemonic = false,
         };
 
         this._serverNameLabel = new Label
@@ -383,6 +407,7 @@ partial class MainForm
             Font = new Font("Segoe UI", 12F, FontStyle.Bold),
             Text = "HNMO Launcher",
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._serverMetaLabel = new Label
@@ -393,6 +418,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._serverDescriptionLabel = new Label
@@ -403,6 +429,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._newsDividerPanel = new Panel
@@ -420,32 +447,37 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             Text = "Server news",
+            UseMnemonic = false,
         };
 
         this._cachedNewsBadgeLabel = new Label
         {
             Location = new Point(164, 124),
             AutoSize = true,
-            AutoEllipsis = true,
             Padding = new Padding(6, 2, 6, 2),
             BackColor = Color.FromArgb(42, 36, 22),
             ForeColor = gold,
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
             Text = "Saved from last connection",
+            UseMnemonic = false,
             Visible = false,
         };
 
         this._viewAllNewsButton = new Button
         {
-            Location = new Point(406, 121),
-            Size = new Size(86, 26),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(392, 121),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(86, 26),
+            Padding = new Padding(8, 2, 8, 2),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left,
             FlatStyle = FlatStyle.Flat,
             BackColor = cardBg,
             ForeColor = gold,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "View all ›",
             TextAlign = ContentAlignment.MiddleRight,
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -473,6 +505,7 @@ partial class MainForm
             ForeColor = gold,
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
             Text = "News",
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewKindLabel.Click += this.ViewNewsButtonClick;
@@ -481,10 +514,11 @@ partial class MainForm
         {
             Location = new Point(120, 11),
             Size = new Size(340, 16),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F, FontStyle.Regular),
             TextAlign = ContentAlignment.MiddleRight,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewTimeLabel.Click += this.ViewNewsButtonClick;
@@ -497,6 +531,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             AutoEllipsis = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewTitleLabel.Click += this.ViewNewsButtonClick;
@@ -509,6 +544,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewSummaryLabel.Click += this.ViewNewsButtonClick;
@@ -533,35 +569,84 @@ partial class MainForm
         this._leftColumnPanel.Controls.Add(this._heroPanel);
 
         // Right column: Play Box
-        this._playBoxCard = new Panel
+        this._playBoxCard = new DoubleBufferedPanel
         {
-            Size = new Size(394, 590),
+            Size = new Size(440, 590),
             Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
             BackColor = cardBg,
-            Padding = new Padding(18),
+            Padding = new Padding(14),
         };
         this._playBoxCard.SuspendLayout();
         this._playBoxCard.Paint += this.CardBorderPaint;
 
+        this._playBoxTable = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 9,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = cardBg,
+        };
+        this._playBoxTable.SuspendLayout();
+        this._playBoxTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        this._serversHeaderTable = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 8),
+            Padding = Padding.Empty,
+            BackColor = cardBg,
+        };
+        this._serversHeaderTable.SuspendLayout();
+        this._serversHeaderTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        this._serversHeaderTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._serversHeaderTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
         this._serversHeaderLabel = new Label
         {
-            Location = new Point(18, 16),
-            Size = new Size(280, 26),
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            MinimumSize = new Size(0, 28),
+            Margin = Padding.Empty,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             Text = "Servers",
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
         };
 
         this._serverMenuButton = new Button
         {
-            Location = new Point(342, 14),
             Size = new Size(34, 28),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            MinimumSize = new Size(34, 28),
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             Text = "⋯",
+            TextAlign = ContentAlignment.MiddleCenter,
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -569,11 +654,14 @@ partial class MainForm
         this._serverMenuButton.FlatAppearance.BorderSize = 1;
         this._serverMenuButton.Click += this.ServerMenuButtonClick;
 
+        this._serversHeaderTable.Controls.Add(this._serversHeaderLabel, 0, 0);
+        this._serversHeaderTable.Controls.Add(this._serverMenuButton, 1, 0);
+
         this._serverCardsPanel = new FlowLayoutPanel
         {
-            Location = new Point(18, 50),
-            Size = new Size(358, 288),
-            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 8),
+            Padding = Padding.Empty,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             AutoScroll = true,
@@ -582,19 +670,22 @@ partial class MainForm
 
         this._seasonLabel = new Label
         {
-            Location = new Point(18, 346),
-            Size = new Size(358, 20),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 4, 0, 4),
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "Choose season",
+            UseMnemonic = false,
         };
 
         this._realmChipsPanel = new FlowLayoutPanel
         {
-            Location = new Point(18, 370),
-            Size = new Size(358, 40),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 0, 0, 6),
+            Padding = Padding.Empty,
             AutoScroll = false,
             WrapContents = true,
             BackColor = cardBg,
@@ -602,45 +693,49 @@ partial class MainForm
 
         this._offlineHintLabel = new Label
         {
-            Location = new Point(18, 414),
-            Size = new Size(358, 20),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 4),
             ForeColor = Color.FromArgb(245, 166, 143),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             Text = string.Empty,
             Visible = false,
-            AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._progressLabel = new Label
         {
-            Location = new Point(18, 434),
-            Size = new Size(358, 18),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 4),
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F, FontStyle.Regular),
             Text = string.Empty,
-            AutoEllipsis = true,
+            Visible = false,
+            UseMnemonic = false,
         };
 
         this._updateProgressBar = new ProgressBar
         {
-            Location = new Point(18, 454),
-            Size = new Size(358, 10),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            Height = 10,
+            MinimumSize = new Size(0, 8),
+            Margin = new Padding(0, 0, 0, 6),
             Visible = false,
         };
 
         this._playButton = new Button
         {
-            Location = new Point(18, 470),
+            Dock = DockStyle.Fill,
             Size = new Size(358, 48),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            MinimumSize = new Size(280, 46),
+            Margin = new Padding(0, 4, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = gold,
             ForeColor = darkInk,
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             Text = "▷ Play",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -651,27 +746,31 @@ partial class MainForm
 
         this._secondaryWebTable = new TableLayoutPanel
         {
-            Location = new Point(18, 528),
-            Size = new Size(358, 36),
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             RowCount = 1,
-            Margin = new Padding(0),
+            Margin = new Padding(0, 8, 0, 0),
+            Padding = Padding.Empty,
             BackColor = cardBg,
         };
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
         this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._signInWebsiteButton = new Button
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 5, 0),
+            Size = new Size(174, 36),
+            MinimumSize = new Size(140, 34),
+            Margin = new Padding(0, 0, 4, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9F, FontStyle.Regular),
             Text = "Web sign in",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -682,12 +781,15 @@ partial class MainForm
         this._playInBrowserButton = new Button
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(5, 0, 0, 0),
+            Size = new Size(174, 36),
+            MinimumSize = new Size(140, 34),
+            Margin = new Padding(4, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = btnBg,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9F, FontStyle.Regular),
             Text = "Play on web ›",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -698,53 +800,167 @@ partial class MainForm
         this._secondaryWebTable.Controls.Add(this._signInWebsiteButton, 0, 0);
         this._secondaryWebTable.Controls.Add(this._playInBrowserButton, 1, 0);
 
-        this._playBoxCard.Controls.Add(this._secondaryWebTable);
-        this._playBoxCard.Controls.Add(this._playButton);
-        this._playBoxCard.Controls.Add(this._updateProgressBar);
-        this._playBoxCard.Controls.Add(this._progressLabel);
-        this._playBoxCard.Controls.Add(this._offlineHintLabel);
-        this._playBoxCard.Controls.Add(this._realmChipsPanel);
-        this._playBoxCard.Controls.Add(this._seasonLabel);
-        this._playBoxCard.Controls.Add(this._serverCardsPanel);
-        this._playBoxCard.Controls.Add(this._serverMenuButton);
-        this._playBoxCard.Controls.Add(this._serversHeaderLabel);
+        this._usePasswordButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 30),
+            Margin = new Padding(0, 6, 0, 0),
+            Padding = new Padding(10, 4, 10, 4),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = innerBg,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = LauncherLocalization.Get("UsePasswordInstead", "en"),
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._usePasswordButton.FlatAppearance.BorderColor = borderMuted;
+        this._usePasswordButton.FlatAppearance.BorderSize = 1;
+        this._usePasswordButton.Click += this.UsePasswordButtonClick;
+
+        this._passwordRowPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = innerBg,
+            Padding = new Padding(10),
+            Margin = new Padding(0, 6, 0, 0),
+            Visible = false,
+        };
+        this._passwordTable = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 3,
+            BackColor = innerBg,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+        };
+        this._passwordTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._passwordTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        this._passwordUsernameLabel = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 4, 8, 4),
+            ForeColor = textMuted,
+            Text = LauncherLocalization.Get("Username", "en"),
+            UseMnemonic = false,
+        };
+        this._usernameTextBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
+            BackColor = windowBg,
+            ForeColor = textLight,
+        };
+        this._passwordLabel = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 4, 8, 4),
+            ForeColor = textMuted,
+            Text = LauncherLocalization.Get("Password", "en"),
+            UseMnemonic = false,
+        };
+        this._passwordTextBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
+            BackColor = windowBg,
+            ForeColor = textLight,
+            UseSystemPasswordChar = true,
+        };
+        this._rememberMeCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 2, 0, 0),
+            ForeColor = textLight,
+            Text = LauncherLocalization.Get("RememberMe", "en"),
+            Checked = false,
+            UseMnemonic = false,
+        };
+        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
+        this._passwordTable.Controls.Add(this._passwordUsernameLabel, 0, 0);
+        this._passwordTable.Controls.Add(this._usernameTextBox, 1, 0);
+        this._passwordTable.Controls.Add(this._passwordLabel, 0, 1);
+        this._passwordTable.Controls.Add(this._passwordTextBox, 1, 1);
+        this._passwordTable.Controls.Add(this._rememberMeCheckBox, 1, 2);
+        this._passwordRowPanel.Controls.Add(this._passwordTable);
+
+        this._playBoxTable.Controls.Add(this._serversHeaderTable, 0, 0);
+        this._playBoxTable.Controls.Add(this._serverCardsPanel, 0, 1);
+        this._playBoxTable.Controls.Add(this._seasonLabel, 0, 2);
+        this._playBoxTable.Controls.Add(this._realmChipsPanel, 0, 3);
+        this._playBoxTable.Controls.Add(this._offlineHintLabel, 0, 4);
+        this._playBoxTable.Controls.Add(this._progressLabel, 0, 5);
+        this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
+        this._playBoxTable.Controls.Add(this._playButton, 0, 7);
+        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 8);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 9);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 10);
+
+        this._playBoxCard.Controls.Add(this._playBoxTable);
 
         this._shellTable.Controls.Add(this._leftColumnPanel, 0, 0);
         this._shellTable.Controls.Add(this._playBoxCard, 1, 0);
 
-        // Hidden auxiliary controls managed for password fallback & support diagnostics
-        this._passwordRowPanel = new Panel { Visible = false, Width = 360, Height = 90 };
-        this._rememberMeCheckBox = new CheckBox { Checked = false };
-        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
-        this._usernameTextBox = new TextBox { Width = 240 };
-        this._passwordTextBox = new TextBox { Width = 240, UseSystemPasswordChar = true };
+        // Hidden auxiliary triggers for support diagnostics
         this._repairButton = new Button { Text = "Repair files" };
         this._repairButton.Click += this.RepairButtonClick;
         this._reportProblemButton = new Button { Text = "Report a problem" };
         this._reportProblemButton.Click += this.ReportProblemButtonClick;
 
-        this._footerBarPanel = new Panel
+        this._creditFooterPanel = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 26,
-            BackColor = windowBg,
-            Padding = new Padding(22, 0, 22, 4),
+            Height = 32,
+            BackColor = Color.FromArgb(19, 24, 21),
+            Padding = new Padding(12, 0, 12, 0),
+            Visible = true,
         };
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            Padding = new Padding(0, 0, 16, 0),
             ForeColor = textMuted,
-            Font = new Font("Segoe UI", 8.5F),
-            Text = "Powered by HNMO, developed by HenryN",
+            Font = new Font("Segoe UI", 8F),
+            Text = LauncherLocalization.Get("DeveloperCredit", "en"),
             TextAlign = ContentAlignment.MiddleLeft,
             UseMnemonic = false,
+            Visible = true,
         };
-        this._footerBarPanel.Controls.Add(this._developerCreditLabel);
+        this._creditFooterLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8F),
+            Text = LauncherLocalization.Get("HostDisclaimerSuffix", "en"),
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+            Visible = true,
+        };
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
+        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
 
         this.Controls.Add(this._bodyScrollHost);
         this._bodyScrollHost.Controls.Add(this._shellTable);
-        this.Controls.Add(this._footerBarPanel);
+        this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._topBarPanel);
+        this.Text = "HenryN Mu Online";
+        this._serversHeaderTable.ResumeLayout(false);
+        this._serversHeaderTable.PerformLayout();
+        this._playBoxTable.ResumeLayout(false);
+        this._playBoxTable.PerformLayout();
         this._playBoxCard.ResumeLayout(false);
         this._leftColumnPanel.ResumeLayout(false);
         this._shellTable.ResumeLayout(false);

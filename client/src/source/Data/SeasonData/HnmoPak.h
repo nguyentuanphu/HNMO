@@ -69,6 +69,16 @@ public:
     static std::string NormalizeKey(std::string_view path);
     static bool IsSafeKey(std::string_view path);
 
+    static bool VerifySignedManifest(
+        std::string_view domain,
+        const std::vector<uint8_t>& manifestBytes,
+        const std::vector<uint8_t>& sigBytes,
+        std::string_view publicKeyPem,
+        std::string& errorOut,
+        std::string_view label = "Data files");
+
+    static std::string ComputeFileSha256Hex(const std::filesystem::path& filePath, bool& ok);
+
 private:
     struct IoState
     {

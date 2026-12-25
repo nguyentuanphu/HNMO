@@ -56,9 +56,9 @@ internal class IllusionTempleInitializer : InitializerBase
 
         var illusionTemple5 = this.CreateIllusionTempleDefinition(5, IllusionTemple5.Number, 7000000);
         illusionTemple5.MinimumCharacterLevel = 381;
-        illusionTemple5.MaximumCharacterLevel = 399;
+        illusionTemple5.MaximumCharacterLevel = 400;
         illusionTemple5.MinimumSpecialCharacterLevel = 381;
-        illusionTemple5.MaximumSpecialCharacterLevel = 399;
+        illusionTemple5.MaximumSpecialCharacterLevel = 400;
 
         var illusionTemple6 = this.CreateIllusionTempleDefinition(6, IllusionTemple6.Number, 8000000);
         illusionTemple6.RequiresMasterClass = true;

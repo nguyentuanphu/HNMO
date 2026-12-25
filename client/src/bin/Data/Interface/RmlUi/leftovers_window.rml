@@ -1,28 +1,34 @@
 <rml>
 <head>
 	<title>HNMO Leftovers</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="leftovers_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="leftovers_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="lo_close">×</div>
+<body template="hnmo_window" data-model="leftovers_window" data-panel="390">
+	<div class="hnmo-close" data-event-click="lo_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+	<div data-if="loading == false && is_off == false">
+		<div class="hnmo-tabs">
+			<div class="hnmo-tab" data-class-selected="is_combine" data-event-click="lo_combine_tab">{{combine_tab}}</div>
+			<div class="hnmo-tab" data-class-selected="is_combine == false" data-event-click="lo_exchange_tab">{{exchange_tab}}</div>
 		</div>
-		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-		<div class="hnmo-scroll" data-if="loading == false">
+		<div class="hnmo-line hnmo-muted hnmo-center" data-if="is_combine">{{cap_text}}</div>
+		<div class="hnmo-scroll hnmo-scroll-mid scroll-pane">
 			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
 			<div class="hnmo-row" data-for="r : rows">
-				<span class="hnmo-row-title">{{r.name}}</span>
-				<span class="hnmo-row-sub">{{r.reason}}</span>
-				<div class="hnmo-btn" data-event-click="lo_claim(r.id)">{{claim_label}}</div>
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title">{{r.name}}</span>
+					<span class="hnmo-row-sub">{{r.needs}}</span>
+					<span class="hnmo-row-sub hnmo-muted" data-if="r.reason != ''">{{r.reason}}</span>
+				</div>
+				<div class="hnmo-btn" data-class-disabled="ready == false || r.enabled == false" data-event-click="lo_act(r.action, r.id)">{{r.button}}</div>
 			</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="lo_claim_all">{{claim_all_label}}</div>
-			<div class="hnmo-btn" data-event-click="lo_close">{{close_label}}</div>
-		</div>
+	</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="lo_refresh">{{refresh_label}}</div>
+		<div class="hnmo-btn" data-event-click="lo_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

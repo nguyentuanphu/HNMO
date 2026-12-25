@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface SeasonStageState {
   id: string;
@@ -70,6 +71,7 @@ export class SeasonPlanWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx('Season Plan (F8)', 'Lộ Trình Mùa Giải (F8)'));
     this.panel.open();
     this.requestState();

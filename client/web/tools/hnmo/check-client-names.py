@@ -38,8 +38,16 @@ def check_zip(zip_path: Path) -> list[str]:
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            lower = info.filename.lower()
+            lower = info.filename.replace("\\", "/").lower()
             base = Path(lower).name
+            if (
+                lower.startswith("fonts/")
+                or "/fonts/" in lower
+                or lower.endswith((".ttf", ".otf"))
+                or base in ("hnmoicon.png", "hnmo.ico")
+            ):
+                violations.append(f"{zip_path.name}: forbidden loose font/icon entry '{info.filename}'")
+                continue
             for bad in FORBIDDEN_ENTRY_PARTS:
                 if base == bad or bad in lower:
                     violations.append(f"{zip_path.name}: forbidden entry '{info.filename}'")

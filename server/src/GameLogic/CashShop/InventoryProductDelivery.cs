@@ -29,7 +29,7 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
     /// <inheritdoc />
     public async ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        if (player.Inventory is not { } inventory || product.ItemDefinition is not { } definition)
+        if (player.Inventory is not { } inventory || product.ItemDefinition is not { IsActive: true } definition)
         {
             return CashShopUseResult.CannotUse;
         }
@@ -78,7 +78,8 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
             item.Definition = definition;
             item.Level = level;
             var count = item.IsStackable() ? Math.Min(remaining, (int)definition.Durability) : 1;
-            item.Durability = item.IsStackable() ? count : definition.Durability;
+            item.Durability = count;
+            item.SetFullDurability();
             remaining -= count;
             yield return item;
         }

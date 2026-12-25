@@ -29,6 +29,11 @@ internal class GuildInfoRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < GuildInfoRequest.Length)
+        {
+            return;
+        }
+
         GuildInfoRequest request = packet;
         await this._requestAction.RequestGuildInfoAsync(player, request.GuildId).ConfigureAwait(false);
     }

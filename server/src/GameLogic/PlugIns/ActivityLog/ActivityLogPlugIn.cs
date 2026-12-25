@@ -80,8 +80,16 @@ public sealed partial class ActivityLogPlugIn :
     /// <param name="entry">The activity entry.</param>
     /// <param name="fileName">Optional state store key.</param>
     /// <param name="retentionDays">Retention days.</param>
-    public static void RecordExternal(ActivityLogEntry entry, string? fileName = null, int retentionDays = 30) =>
+    public static void RecordExternal(ActivityLogEntry entry, string? fileName = null, int retentionDays = 30)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.IsBot)
+        {
+            return;
+        }
+
         ActivityLogStore.Open(fileName).Append(entry, retentionDays);
+    }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new ActivityLogConfiguration();
@@ -109,13 +117,21 @@ public sealed partial class ActivityLogPlugIn :
         }
         var now = DateTime.UtcNow;
         var last = Interlocked.Read(ref this._lastArchiveTicks);
-        if (!cfg.Enabled || now.Ticks - last < TimeSpan.FromHours(6).Ticks
-            || Interlocked.CompareExchange(ref this._lastArchiveTicks, now.Ticks, last) != last)
+        if (now.Ticks - last < TimeSpan.FromHours(6).Ticks)
         {
             return ValueTask.CompletedTask;
         }
 
-        ActivityLogStore.Open(cfg.FileName).ArchiveExpired(now);
+        try
+        {
+            ActivityLogStore.Open(cfg.FileName).ArchiveExpired(now);
+            Interlocked.Exchange(ref this._lastArchiveTicks, now.Ticks);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Activity log archival failed; it will retry on the next tick.");
+        }
+
         return ValueTask.CompletedTask;
     }
 
@@ -203,7 +219,7 @@ public sealed partial class ActivityLogPlugIn :
             PartnerCharacter = "Anti-cheat",
             ItemSummary = violationType,
             Details = details,
-            IsBot = Bots.BotFairnessRules.IsBot(player),
+            IsBot = IsBotTrader(player),
         });
     }
 
@@ -261,7 +277,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSummary = resultItem is not null ? AccountSafetyPlugIn.Describe(resultItem) : result.ToString(),
             ItemSerials = resultItem is not null ? ItemSerialString(resultItem) : string.Empty,
             Details = $"Result={result}",
-            IsBot = Bots.BotFairnessRules.IsBot(player),
+            IsBot = IsBotTrader(player),
         });
     }
 
@@ -288,7 +304,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = ItemSerialString(item),
             ZenDelta = -price,
             Details = $"Npc={npcName}",
-            IsBot = Bots.BotFairnessRules.IsBot(player),
+            IsBot = IsBotTrader(player),
         });
     }
 
@@ -315,12 +331,12 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = ItemSerialString(item),
             ZenDelta = price,
             Details = $"Npc={npcName}",
-            IsBot = Bots.BotFairnessRules.IsBot(player),
+            IsBot = IsBotTrader(player),
         });
     }
 
     private static bool IsBotTrader(ITrader? trader)
-        => trader is Player player && Bots.BotFairnessRules.IsBot(player);
+        => trader is Player player && (Bots.BotFairnessRules.IsBot(player) || player is Bots.BotPlayer || player.IsTemplatePlayer);
 
     private static string LoginOf(ITrader trader) =>
         trader is Player { IsTemplatePlayer: false, Account.LoginName: { Length: > 0 } login }
@@ -338,6 +354,11 @@ public sealed partial class ActivityLogPlugIn :
 
     private void AppendEntry(ActivityLogEntry entry)
     {
+        if (entry.IsBot)
+        {
+            return;
+        }
+
         var cfg = this.EffectiveConfig();
         var binding = Volatile.Read(ref this._store);
         if (binding is null || !string.Equals(binding.FileName, cfg.FileName, StringComparison.Ordinal))

@@ -102,9 +102,11 @@
    yellow when that set/socket bonus is active (RenderSetOption()/RenderSocketOption()'s colors). */
 .option-labels {
 	position: absolute;
-	left: 0;
+	/* The panel's width in the layer's own unscaled px, on the panel's middle. */
+	left: calc(95px - 95px * var(--root-scale, 1));
 	top: 25px;
-	width: 190px;
+	width: calc(190px * var(--root-scale, 1));
+	--fit-w: 146px;
 	text-align: center;
 	transform-origin: center top;
 	font-weight: bold;

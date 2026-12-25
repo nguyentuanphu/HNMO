@@ -21,6 +21,7 @@ public sealed class ActivityLogStore
 
     internal const int BatchSize = 256;
     internal const int QueueCapacity = 4096;
+    internal const int MaxCachedEntries = 50_000;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -37,11 +38,32 @@ public sealed class ActivityLogStore
     private readonly object _gate = new();
     private readonly string _resolvedStatePath;
     private readonly Dictionary<string, ActivityLogEntry> _entries = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime?> _entryExpiries = new(StringComparer.Ordinal);
+    private readonly SortedSet<(DateTime TimestampUtc, string Id)> _entryOrder = new(EntryOrderComparer.Instance);
     private readonly ConcurrentQueue<(ActivityLogEntry Entry, int RetentionDays)> _pending = new();
     private readonly List<(ActivityLogEntry Entry, int RetentionDays)> _retry = new(BatchSize);
     private IHnmoPlayerStateRowBackend? _loadedBackend;
     private int _pendingCount;
     private int _rejected;
+
+    internal int CachedEntryCount
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._entries.Count;
+            }
+        }
+    }
+
+    internal IReadOnlyList<string> GetCachedEntryIds()
+    {
+        lock (this._gate)
+        {
+            return this._entries.Keys.ToList();
+        }
+    }
 
     internal ActivityLogStore(string resolvedStatePath)
     {
@@ -184,9 +206,23 @@ public sealed class ActivityLogStore
 
         lock (this._gate)
         {
-            this.EnsureLoadedLocked(refreshSharedBackend: true);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
+            IEnumerable<ActivityLogEntry> stored;
+            if (backend is IHnmoPlayerStateRowQueryBackend)
+            {
+                this.ClearCacheLocked();
+                this._loadedBackend = null;
+                backend.EnsureSchema();
+                stored = LoadEntriesFromBackend(backend);
+            }
+            else
+            {
+                this.EnsureLoadedLocked(refreshSharedBackend: true);
+                stored = this._entries.Values;
+            }
+
             var pending = this._retry.Concat(this._pending).Select(entry => entry.Entry);
-            IEnumerable<ActivityLogEntry> seq = pending.Concat(this._entries.Values).DistinctBy(entry => entry.Id);
+            IEnumerable<ActivityLogEntry> seq = pending.Concat(stored).DistinctBy(entry => entry.Id);
 
             if (query.Kind is { } kind)
             {
@@ -485,7 +521,7 @@ public sealed class ActivityLogStore
     }
 
     /// <summary>
-    /// Archives expired activity rows older than <paramref name="cutoffUtc"/> and reloads the cache.
+    /// Archives expired activity rows older than <paramref name="cutoffUtc"/> and prunes cached entries.
     /// </summary>
     /// <param name="cutoffUtc">Archival cutoff timestamp (UTC).</param>
     /// <returns>Number of archived rows.</returns>
@@ -495,10 +531,21 @@ public sealed class ActivityLogStore
         {
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
             var archived = backend.ArchiveExpired(cutoffUtc, FeatureKey);
-            if (archived > 0)
+            if (backend is IHnmoPlayerStateRowQueryBackend)
             {
+                this.ClearCacheLocked();
                 this._loadedBackend = null;
-                this.EnsureLoadedLocked();
+                return archived;
+            }
+
+            if (!ReferenceEquals(this._loadedBackend, backend))
+            {
+                this.ClearCacheLocked();
+                this._loadedBackend = null;
+            }
+            else if (archived > 0)
+            {
+                this.PruneExpiredLocked(cutoffUtc);
             }
 
             return archived;
@@ -539,15 +586,45 @@ public sealed class ActivityLogStore
         };
     }
 
+    private static List<ActivityLogEntry> LoadEntriesFromBackend(IHnmoPlayerStateRowBackend backend)
+    {
+        var entries = new List<ActivityLogEntry>();
+        foreach (var row in backend.LoadAll(FeatureKey))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<ActivityLogEntry>(row.PayloadJson, JsonOptions);
+                if (parsed is not null)
+                {
+                    entries.Add(parsed);
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore corrupt rows gracefully.
+            }
+        }
+
+        return entries;
+    }
+
     private IHnmoPlayerStateRowBackend EnsureLoadedLocked(bool refreshSharedBackend = false)
     {
         var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
+        if (backend is IHnmoPlayerStateRowQueryBackend)
+        {
+            this.ClearCacheLocked();
+            this._loadedBackend = null;
+            backend.EnsureSchema();
+            return backend;
+        }
+
         if (ReferenceEquals(this._loadedBackend, backend) && !refreshSharedBackend)
         {
             return backend;
         }
 
-        this._entries.Clear();
+        this.ClearCacheLocked();
         backend.EnsureSchema();
         foreach (var row in backend.LoadAll(FeatureKey))
         {
@@ -556,7 +633,8 @@ public sealed class ActivityLogStore
                 var parsed = JsonSerializer.Deserialize<ActivityLogEntry>(row.PayloadJson, JsonOptions);
                 if (parsed is not null)
                 {
-                    this._entries[parsed.Id] = parsed;
+                    this.SetCachedEntryLocked(parsed, row.ExpiresAtUtc);
+                    this.TrimCacheLocked();
                 }
             }
             catch (JsonException)
@@ -571,16 +649,112 @@ public sealed class ActivityLogStore
 
     private void WriteBatchLocked(IReadOnlyCollection<(ActivityLogEntry Entry, int RetentionDays)> batch)
     {
-        var rows = batch.Select(pending =>
+        var entries = new (ActivityLogEntry Entry, DateTime ExpiresAtUtc)[batch.Count];
+        var rows = new HnmoFeatureRow[batch.Count];
+        var index = 0;
+        foreach (var (entry, retentionDays) in batch)
         {
-            var (entry, retentionDays) = pending;
             var expires = entry.TimestampUtc.AddDays(Math.Clamp(retentionDays, 1, 3650));
-            return new HnmoFeatureRow(FeatureKey, entry.Id, JsonSerializer.Serialize(entry, JsonOptions), entry.TimestampUtc, expires);
-        }).ToArray();
-        this.EnsureLoadedLocked().UpsertBatch(rows, []);
-        foreach (var (entry, _) in batch)
+            entries[index] = (entry, expires);
+            rows[index] = new HnmoFeatureRow(FeatureKey, entry.Id, JsonSerializer.Serialize(entry, JsonOptions), entry.TimestampUtc, expires);
+            index++;
+        }
+
+        var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
+        if (backend is IHnmoPlayerStateRowQueryBackend)
         {
-            this._entries[entry.Id] = entry;
+            this.ClearCacheLocked();
+            this._loadedBackend = null;
+            backend.EnsureSchema();
+            backend.UpsertBatch(rows, []);
+            return;
+        }
+
+        this.EnsureLoadedLocked().UpsertBatch(rows, []);
+        foreach (var (entry, expires) in entries)
+        {
+            this.SetCachedEntryLocked(entry, expires);
+        }
+
+        this.TrimCacheLocked();
+    }
+
+    private void ClearCacheLocked()
+    {
+        if (this._entries.Count == 0 && this._entryExpiries.Count == 0 && this._entryOrder.Count == 0)
+        {
+            return;
+        }
+
+        this._entries.Clear();
+        this._entryExpiries.Clear();
+        this._entryOrder.Clear();
+    }
+
+    private void SetCachedEntryLocked(ActivityLogEntry entry, DateTime? expiresAtUtc)
+    {
+        if (this._entries.TryGetValue(entry.Id, out var existing))
+        {
+            this._entryOrder.Remove((existing.TimestampUtc, existing.Id));
+        }
+
+        this._entries[entry.Id] = entry;
+        this._entryExpiries[entry.Id] = expiresAtUtc;
+        this._entryOrder.Add((entry.TimestampUtc, entry.Id));
+    }
+
+    private void TrimCacheLocked()
+    {
+        while (this._entries.Count > MaxCachedEntries)
+        {
+            var oldest = this._entryOrder.Min;
+            this._entryOrder.Remove(oldest);
+            this._entries.Remove(oldest.Id);
+            this._entryExpiries.Remove(oldest.Id);
+        }
+    }
+
+    private void PruneExpiredLocked(DateTime cutoffUtc)
+    {
+        if (this._entryExpiries.Count == 0)
+        {
+            return;
+        }
+
+        List<string>? expiredIds = null;
+        foreach (var (id, expiresAtUtc) in this._entryExpiries)
+        {
+            if (expiresAtUtc is { } exp && exp <= cutoffUtc)
+            {
+                expiredIds ??= [];
+                expiredIds.Add(id);
+            }
+        }
+
+        if (expiredIds is null)
+        {
+            return;
+        }
+
+        foreach (var id in expiredIds)
+        {
+            if (this._entries.Remove(id, out var entry))
+            {
+                this._entryOrder.Remove((entry.TimestampUtc, entry.Id));
+            }
+
+            this._entryExpiries.Remove(id);
+        }
+    }
+
+    private sealed class EntryOrderComparer : IComparer<(DateTime TimestampUtc, string Id)>
+    {
+        public static readonly EntryOrderComparer Instance = new();
+
+        public int Compare((DateTime TimestampUtc, string Id) x, (DateTime TimestampUtc, string Id) y)
+        {
+            var timestampComparison = x.TimestampUtc.CompareTo(y.TimestampUtc);
+            return timestampComparison != 0 ? timestampComparison : StringComparer.Ordinal.Compare(x.Id, y.Id);
         }
     }
 }

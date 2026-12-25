@@ -52,7 +52,7 @@
 .btn-icon-caption {
 	position: absolute;
 	display: block;
-	width: 54rem;
+	width: 54rem; box-sizing: border-box; padding: 0 4rem;
 	height: 30rem;
 	bottom: 11rem;
 	line-height: 30rem;

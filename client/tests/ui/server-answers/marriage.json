@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "enabled": true,
+  "now": 1794826800000,
+  "rules": {
+    "minLevel": 100,
+    "requireCeremonyLocation": true,
+    "ceremonyMapNumber": 2,
+    "ceremonyX": 210,
+    "ceremonyY": 23,
+    "ceremonyRadius": 15,
+    "ceremonyZenCost": 1000000,
+    "allowCustomTitle": true,
+    "partyExpBonusPercent": 10,
+    "partyDefenseBonus": 15,
+    "divorceZenFee": 2000000,
+    "remarryCooldownHours": 24,
+    "allowSpouseWarp": true
+  },
+  "me": {
+    "character": "Romeo",
+    "married": true,
+    "spouse": "Juliet",
+    "titleEn": "Eternal Flame",
+    "titleVi": "Eternal Flame",
+    "customTitle": "Eternal Flame",
+    "marriedAt": 1794823220000,
+    "bonusActiveNow": true,
+    "incomingProposalFrom": null,
+    "outgoingProposalTo": null
+  },
+  "couples": [
+    {
+      "id": "generated-1",
+      "partnerA": "Romeo",
+      "partnerB": "Juliet",
+      "title": "Eternal Flame",
+      "marriedAt": 1794823220000,
+      "days": 0
+    }
+  ],
+  "event": {
+    "result": "Ok",
+    "textEn": "Title saved.",
+    "textVi": "\u0110\u00E3 l\u01B0u danh hi\u1EC7u."
+  }
+}

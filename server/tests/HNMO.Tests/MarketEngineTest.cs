@@ -61,6 +61,51 @@ public class MarketEngineTest
         Assert.That(results.Count(r => r.Result == MarketClaimResult.AlreadySoldOrMissing), Is.EqualTo(9));
     }
 
+    /// <summary>The desktop window's tests read this answer: own and other listings, a waiting item, waiting zen, a bag.</summary>
+    [Test]
+    public void TheDesktopGameReadsThisAnswer()
+    {
+        var now = new DateTime(2026, 12, 25, 1, 0, 0, DateTimeKind.Utc);
+        var configuration = new MarketConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowZen = true,
+            AllowWCoinC = true,
+            AllowWCoinP = false,
+            AllowGoblinPoints = true,
+            FeePercent = 2.5,
+            AccessFee = 1000,
+            BuyerAccessFee = 200,
+            ListingZenFee = 10_000,
+            BannedItems = ["14:13"],
+        };
+        var engine = new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
+        MarketItemSnapshot Item(byte group, short number, string en, string vi, byte level = 0) =>
+            new() { Group = group, Number = number, NameEn = en, NameVi = vi, Level = level, Durability = 20 };
+        var sword = Item(0, 3, "Katana", "Kiếm Katana", 7);
+        (sword.Skill, sword.Luck, sword.OptionLevel, sword.ExcellentOptions) = (true, true, 3, 4);
+        Assert.That(engine.CreateListing("seller1", "Knight", sword, MarketCurrency.Zen, 1_500_000, now, out var other), Is.EqualTo(MarketListResult.Success));
+        Assert.That(engine.CreateListing("buyer1", "Elf", Item(4, 0, "Short Bow", "Cung Ngắn"), MarketCurrency.GoblinPoints, 75, now.AddMinutes(1), out var own), Is.EqualTo(MarketListResult.Success));
+        engine.Store.Mutate(data =>
+        {
+            data.PendingZen.Add(new() { SellerLogin = "buyer1", NetZen = 9750 });
+            return (true, true);
+        });
+        DesktopAnswerFiles.Check(
+            "market",
+            MarketStateWriter.WriteAccountState(
+                engine,
+                "buyer1",
+                [(12, Item(7, 0, "Bronze Helm", "Mũ Đồng", 3)), (30, Item(14, 13, "Jewel of Bless", "Ngọc Ước Nguyện"))],
+                now.AddMinutes(2),
+                "Listed",
+                "Listed.",
+                "Đã đăng bán."),
+            other!.Id,
+            own!.Id);
+        DesktopAnswerFiles.Check("market-off", MarketStateWriter.WritePublic(new MarketEngine(new MarketConfiguration(), MarketStore.Open(null), enabled: false), now));
+    }
+
     /// <summary>Banned items and disabled currencies are rejected cleanly.</summary>
     [Test]
     public void BannedItemsAndDisabledCurrenciesAreRejected()

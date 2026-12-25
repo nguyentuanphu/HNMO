@@ -29,14 +29,17 @@ public sealed class EscrowDirectVndEngine
 
     private readonly EscrowConfiguration _cfg;
     private readonly EscrowStore _store;
+    private readonly HNMO.Interfaces.IWebhookSecretProtector? _secretProtector;
 
     /// <summary>Initializes a new instance of the <see cref="EscrowDirectVndEngine"/> class.</summary>
     /// <param name="configuration">Active escrow configuration.</param>
     /// <param name="store">Persistent atomic escrow store.</param>
-    public EscrowDirectVndEngine(EscrowConfiguration configuration, EscrowStore store)
+    /// <param name="secretProtector">Optional protector encrypting per-seller webhook secrets at rest.</param>
+    public EscrowDirectVndEngine(EscrowConfiguration configuration, EscrowStore store, HNMO.Interfaces.IWebhookSecretProtector? secretProtector = null)
     {
         this._cfg = configuration ?? new EscrowConfiguration();
         this._store = store ?? throw new ArgumentNullException(nameof(store));
+        this._secretProtector = secretProtector;
     }
 
     /// <summary>Returns whether Direct P2P VND mode is both enabled and legally acknowledged by admin.</summary>
@@ -150,6 +153,26 @@ public sealed class EscrowDirectVndEngine
         };
     }
 
+    private static string ProjectWebhookSecret(
+        string contractId,
+        string storedSecret,
+        bool showSecret,
+        bool redactForList,
+        HNMO.Interfaces.IWebhookSecretProtector? secretProtector)
+    {
+        if (!showSecret || string.IsNullOrEmpty(storedSecret))
+        {
+            return string.Empty;
+        }
+
+        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(storedSecret, HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(contractId), out var plain, secretProtector))
+        {
+            return "****";
+        }
+
+        return redactForList ? MaskWebhookSecret(plain) : plain;
+    }
+
     /// <summary>Masks a seller webhook secret for list projections, leaving at most a short suffix hint.</summary>
     /// <param name="secret">Raw webhook secret.</param>
     /// <returns>Masked secret or empty string.</returns>
@@ -170,7 +193,12 @@ public sealed class EscrowDirectVndEngine
     /// <param name="isAdmin">Admin panel callers can always inspect bank &amp; dispute details.</param>
     /// <param name="redactForList">When true, masks webhook secrets and strips inline receipt image payloads from list responses.</param>
     /// <returns>Projected DTO object preserving redaction rules.</returns>
-    public static EscrowContract ProjectForViewer(EscrowContract contract, string viewerLogin, bool isAdmin = false, bool redactForList = false)
+    public static EscrowContract ProjectForViewer(
+        EscrowContract contract,
+        string viewerLogin,
+        bool isAdmin = false,
+        bool redactForList = false,
+        HNMO.Interfaces.IWebhookSecretProtector? secretProtector = null)
     {
         if (contract.DirectVnd is null)
         {
@@ -221,9 +249,7 @@ public sealed class EscrowDirectVndEngine
                 BankAccountNumber = showBankDetails ? contract.DirectVnd.BankAccountNumber : string.Empty,
                 BankAccountName = showBankDetails ? contract.DirectVnd.BankAccountName : string.Empty,
                 PaymentReference = showBankDetails ? contract.DirectVnd.PaymentReference : string.Empty,
-                WebhookSecret = showSecret
-                    ? (redactForList ? MaskWebhookSecret(contract.DirectVnd.WebhookSecret) : contract.DirectVnd.WebhookSecret)
-                    : string.Empty,
+                WebhookSecret = ProjectWebhookSecret(contract.ContractId, contract.DirectVnd.WebhookSecret, showSecret, redactForList, secretProtector),
                 WebhookVerified = contract.DirectVnd.WebhookVerified,
                 WebhookNote = contract.DirectVnd.WebhookNote,
                 SellerBondCurrency = contract.DirectVnd.SellerBondCurrency,
@@ -354,9 +380,10 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("TooManyOpenContracts", (EscrowContract?)null));
             }
 
+            var contractId = "DV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
             var contract = new EscrowContract
             {
-                ContractId = "DV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
+                ContractId = contractId,
                 Mode = ModeName,
                 Status = EscrowContractStatus.Open,
                 CreatedAtUtc = utcNow,
@@ -382,7 +409,10 @@ public sealed class EscrowDirectVndEngine
                     BankAccountNumber = bankAccountNumber.Trim(),
                     BankAccountName = bankAccountName.Trim(),
                     PaymentReference = GeneratePaymentReference(),
-                    WebhookSecret = (webhookSecret ?? string.Empty).Trim(),
+                    WebhookSecret = HNMO.Interfaces.WebhookSecretProtection.Protect(
+                        webhookSecret,
+                        HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(contractId),
+                        this._secretProtector),
                     SellerBondCurrency = this._cfg.DirectVndServiceFeeCurrency,
                     SellerBondCoins = sellerBondCoins,
                     ServiceFeeCurrency = this._cfg.DirectVndServiceFeeCurrency,
@@ -758,7 +788,12 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("ReplayDetected", (EscrowContract?)null));
             }
 
-            var expectedHex = ComputeWebhookSignature(c.DirectVnd.WebhookSecret, timestampUnix, nonce, rawBody);
+            if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(c.DirectVnd.WebhookSecret, HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(c.ContractId), out var plainWebhookSecret, this._secretProtector))
+            {
+                return (false, ("InvalidSignature", (EscrowContract?)null));
+            }
+
+            var expectedHex = ComputeWebhookSignature(plainWebhookSecret, timestampUnix, nonce, rawBody);
             var sigNormalized = signatureHex.Trim().ToLowerInvariant();
             if (sigNormalized.StartsWith("sha256=", StringComparison.Ordinal))
             {
@@ -862,28 +897,14 @@ public sealed class EscrowDirectVndEngine
                     && utcNow >= dl)
                 {
                     // Unpaid window elapsed: release reservation cleanly back to Open (or Expired if outer deadline passed).
+                    // Note: buyer's reservation service fee is non-refundable and remains collected in FeeLedger.
                     if (utcNow >= c.ExpiresAtUtc)
                     {
                         ExpireDirectSingleLocked(data, c, utcNow);
                     }
                     else
                     {
-                        if (c.BuyerTotalDebit > 0)
-            {
-                var removed = data.FeeLedger.FirstOrDefault(f =>
-                    string.Equals(f.ContractId, c.ContractId, StringComparison.OrdinalIgnoreCase)
-                    && f.FeeAmount == c.BuyerTotalDebit);
-                if (removed is not null)
-                {
-                    data.FeeLedger.Remove(removed);
-                    if (data.FeeTotalsInitialized && data.CumulativeFeeTotals.TryGetValue(removed.Currency, out var total))
-                    {
-                        data.CumulativeFeeTotals[removed.Currency] = Math.Max(0, total - removed.FeeAmount);
-                    }
-                }
-            }
-
-            c.Status = EscrowContractStatus.Open;
+                        c.Status = EscrowContractStatus.Open;
                         c.AcceptedByLogin = string.Empty;
                         c.AcceptedByCharacter = string.Empty;
                         dv.ReservedAtUtc = null;
@@ -957,6 +978,19 @@ public sealed class EscrowDirectVndEngine
                 c.Status = EscrowContractStatus.Completed;
                 EscrowEngine.RecordCooldownAndDeliverToBuyerLocked(this._cfg, data, c, c.AcceptedByLogin, utcNow);
                 dv.BondForfeited = dv.SellerBondCoins > 0;
+                if (dv.BondForfeited)
+                {
+                    EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
+                    {
+                        TimestampUtc = utcNow,
+                        TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
+                        ContractId = c.ContractId,
+                        Mode = $"{ModeName}-BondForfeit",
+                        Currency = dv.SellerBondCurrency.ToString(),
+                        FeeAmount = dv.SellerBondCoins,
+                    });
+                }
+
                 loser = c.SellerLogin;
                 EscrowEngine.ApplyReputationLocked(data, c.AcceptedByLogin, completedDelta: 1, cancelledDelta: 0, disputesLostDelta: 0);
                 EscrowEngine.ApplyReputationLocked(data, c.SellerLogin, completedDelta: 0, cancelledDelta: 0, disputesLostDelta: 1);

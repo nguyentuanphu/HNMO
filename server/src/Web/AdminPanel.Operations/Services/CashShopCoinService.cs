@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -22,6 +23,10 @@ public class CashShopCoinService
     /// The maximum number of grants which are shown in a summary.
     /// </summary>
     internal const int SummaryGrantCount = 50;
+
+    private const int MaximumSetAttempts = 3;
+
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> BalanceGates = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly IPersistenceContextProvider _persistenceContextProvider;
     private readonly ISharedPersistenceContextProvider? _sharedPersistence;
@@ -92,6 +97,11 @@ public class CashShopCoinService
             throw new ArgumentOutOfRangeException(nameof(coinType), coinType, "The coin type is unknown.");
         }
 
+        if (amount == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "The grant amount must not be zero.");
+        }
+
         reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
         if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
@@ -105,21 +115,10 @@ public class CashShopCoinService
             return existing;
         }
 
-        var grant = context.CreateNew<CashShopCoinGrant>();
-        grant.AccountId = accountId;
-        grant.CoinType = coinType;
-        grant.Amount = amount;
-        grant.Reason = reason;
-        grant.Reference = reference;
-        grant.GrantedBy = grantedBy;
-        grant.CreatedAt = DateTime.UtcNow;
+        CashShopCoinGrant grant;
         try
         {
-            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
-            {
-                // Never report coins as granted when they weren't saved.
-                throw new InvalidOperationException("The coin grant wasn't saved.");
-            }
+            grant = await SaveNewGrantAsync(context, accountId, coinType, amount, reason, reference, grantedBy, cancellationToken).ConfigureAwait(false);
         }
         catch when (reference is not null)
         {
@@ -142,6 +141,8 @@ public class CashShopCoinService
     /// <remarks>
     /// When the player spends coins between the calculation and the time the game server applies the grant,
     /// the balance ends up lower by that amount; it never goes below zero.
+    /// Calculation and grant are one step: two changes at the same moment don't both add their difference, and a top-up
+    /// which arrives in between is added to the new balance.
     /// </remarks>
     /// <param name="loginName">The login name of the account.</param>
     /// <param name="coinType">The coin type.</param>
@@ -167,27 +168,53 @@ public class CashShopCoinService
             throw new ArgumentOutOfRangeException(nameof(coinType), coinType, "The coin type is unknown.");
         }
 
-        long expected;
-        using (var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false))
+        // The gate covers this process, the serializable transaction another one which uses the same database.
+        var gate = BalanceGates.GetOrAdd(loginName, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
+            for (var attempt = 1; ; attempt++)
             {
-                return (CashShopCoinGrantStatus.AccountNotFound, 0);
+                try
+                {
+                    return await this.SetBalanceOnceAsync(loginName, coinType, balance, reason, grantedBy, cancellationToken).ConfigureAwait(false);
+                }
+                catch (PersistenceConflictException) when (attempt < MaximumSetAttempts)
+                {
+                    // Nothing was saved. Calculate again with the values which are saved now.
+                }
             }
-
-            var pending = await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
-            expected = GetBalance(account, coinType) + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
         }
-
-        // The pending grants are applied one after the other and none goes below zero; the expected balance doesn't either.
-        var amount = (int)Math.Clamp(balance - Math.Max(0, expected), int.MinValue, int.MaxValue);
-        if (amount == 0)
+        finally
         {
-            return (null, 0);
+            gate.Release();
+        }
+    }
+
+    internal async ValueTask<(Guid AccountId, CashShopCoinGrantInfo Grant)?> FindGrantByReferenceAsync(string reference, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+        {
+            return null;
         }
 
-        var (status, _) = await this.GrantAsync(loginName, coinType, amount, reason, null, grantedBy, cancellationToken).ConfigureAwait(false);
-        return (status, amount);
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.GetCashShopCoinGrantByReferenceAsync(reference.Trim(), cancellationToken).ConfigureAwait(false) is { } grant
+            ? (grant.AccountId, CashShopCoinGrantInfo.From(grant))
+            : null;
+    }
+
+    internal async ValueTask<Guid?> GetAccountIdAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is { IsBot: false } account
+            ? account.GetId()
+            : null;
     }
 
     private static int GetBalance(Account account, CashShopCoinType coinType) => coinType switch
@@ -196,6 +223,54 @@ public class CashShopCoinService
         CashShopCoinType.WCoinP => account.WCoinP,
         _ => account.GoblinPoints,
     };
+
+    private static async ValueTask<CashShopCoinGrant> SaveNewGrantAsync(IPlayerContext context, Guid accountId, CashShopCoinType coinType, int amount, string? reason, string? reference, string? grantedBy, CancellationToken cancellationToken)
+    {
+        var grant = context.CreateNew<CashShopCoinGrant>();
+        grant.AccountId = accountId;
+        grant.CoinType = coinType;
+        grant.Amount = amount;
+        grant.Reason = reason;
+        grant.Reference = reference;
+        grant.GrantedBy = grantedBy;
+        grant.CreatedAt = DateTime.UtcNow;
+        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Never report coins as granted when they weren't saved.
+            throw new InvalidOperationException("The coin grant wasn't saved.");
+        }
+
+        return grant;
+    }
+
+    private async ValueTask<(CashShopCoinGrantStatus? Status, int Amount)> SetBalanceOnceAsync(string loginName, CashShopCoinType coinType, int balance, string? reason, string? grantedBy, CancellationToken cancellationToken)
+    {
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        if (context is IConfigurationEditContext editContext)
+        {
+            // Balance and pending grants are read as of one moment, also while the game server applies a grant.
+            await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
+        {
+            return (CashShopCoinGrantStatus.AccountNotFound, 0);
+        }
+
+        var accountId = account.GetId();
+        var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+        var expected = GetBalance(account, coinType) + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
+
+        // The pending grants are applied one after the other and none goes below zero; the expected balance doesn't either.
+        var amount = (int)Math.Clamp(balance - Math.Max(0, expected), int.MinValue, int.MaxValue);
+        if (amount == 0)
+        {
+            return (null, 0);
+        }
+
+        await SaveNewGrantAsync(context, accountId, coinType, amount, reason, null, grantedBy, cancellationToken).ConfigureAwait(false);
+        return (CashShopCoinGrantStatus.Created, amount);
+    }
 
     private async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)?> GetExistingGrantAsync(string reference, Guid accountId, CashShopCoinType coinType, int amount, CancellationToken cancellationToken)
     {

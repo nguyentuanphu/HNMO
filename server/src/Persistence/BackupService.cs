@@ -56,6 +56,11 @@ public class BackupService : IBackupService
         this._adminUserRepository = adminUserRepository;
     }
 
+    /// <summary>
+    /// Gets the limits for a restored backup.
+    /// </summary>
+    public BackupLimits Limits { get; init; } = BackupLimits.Default;
+
     /// <inheritdoc />
     public Task CreateBackupAsync(Stream outputStream, CancellationToken cancellationToken = default)
     {
@@ -118,9 +123,31 @@ public class BackupService : IBackupService
     }
 
     /// <inheritdoc />
+    public void EnsureWithinLimits(Stream inputStream)
+    {
+        var previousPosition = inputStream.Position;
+        try
+        {
+            if (inputStream.Length > this.Limits.MaximumFileSize)
+            {
+                throw new BackupLimitException(BackupLimitKind.FileSize, this.Limits.MaximumFileSize);
+            }
+
+            using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
+            this.EnsureWithinLimits(archive);
+        }
+        finally
+        {
+            inputStream.Position = previousPosition;
+        }
+    }
+
+    /// <inheritdoc />
     public virtual async Task RestoreBackupAsync(Stream inputStream, CancellationToken cancellationToken = default)
     {
         await using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
+        this.EnsureWithinLimits(archive);
+        var remainingBytes = this.Limits.MaximumTotalSize;
 
         // A single shared handler accumulates deserialized objects so cross-file $ref references resolve correctly.
         var sharedHandler = new IdReferenceHandler();
@@ -144,8 +171,18 @@ public class BackupService : IBackupService
                     continue;
                 }
 
-                await using var entryStream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
-                var basicModelObj = await DeserializeAsync(entryStream, typeInfo.Value.BasicModelType, sharedHandler, cancellationToken).ConfigureAwait(false);
+                object? basicModelObj;
+                try
+                {
+                    using var unpacked = await this.UnpackAsync(entry, remainingBytes, cancellationToken).ConfigureAwait(false);
+                    remainingBytes -= unpacked.Length;
+                    basicModelObj = Deserialize(unpacked, typeInfo.Value.BasicModelType, sharedHandler);
+                }
+                catch (Exception ex) when (ex is not (BackupLimitException or OperationCanceledException or OutOfMemoryException))
+                {
+                    throw new BackupEntryException(entry.FullName, ex);
+                }
+
                 if (basicModelObj is null)
                 {
                     continue;
@@ -217,17 +254,8 @@ public class BackupService : IBackupService
         }
     }
 
-    private static async Task<object?> DeserializeAsync(
-        Stream stream,
-        Type basicModelType,
-        IdReferenceHandler referenceHandler,
-        CancellationToken cancellationToken)
+    private static object? Deserialize(MemoryStream ms, Type basicModelType, IdReferenceHandler referenceHandler)
     {
-        // Read to memory first because ZipArchive entry streams don't support seeking.
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
-        ms.Position = 0;
-
         var deserializer = new JsonObjectDeserializer();
 
         if (basicModelType == typeof(BasicModel.GameConfiguration))
@@ -406,6 +434,66 @@ public class BackupService : IBackupService
             BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
 
         return prop?.GetSetMethod(nonPublic: true) is not null ? prop : null;
+    }
+
+    /// <summary>
+    /// Checks what the archive says about its entries, before anything is unpacked.
+    /// </summary>
+    /// <param name="archive">The archive.</param>
+    private void EnsureWithinLimits(ZipArchive archive)
+    {
+        if (archive.Entries.Count > this.Limits.MaximumEntryCount)
+        {
+            throw new BackupLimitException(BackupLimitKind.EntryCount, this.Limits.MaximumEntryCount);
+        }
+
+        var remainingBytes = this.Limits.MaximumTotalSize;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Length < 0 || entry.Length > this.Limits.MaximumEntrySize)
+            {
+                throw new BackupLimitException(BackupLimitKind.EntrySize, this.Limits.MaximumEntrySize, entry.FullName);
+            }
+
+            remainingBytes -= entry.Length;
+            if (remainingBytes < 0)
+            {
+                throw new BackupLimitException(BackupLimitKind.TotalSize, this.Limits.MaximumTotalSize);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads an entry to memory, because the streams of the archive don't support seeking.
+    /// It counts the real bytes, because the size which the archive states may be wrong.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="remainingBytes">The number of bytes which all remaining entries may have together.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The unpacked entry.</returns>
+    private async Task<MemoryStream> UnpackAsync(ZipArchiveEntry entry, long remainingBytes, CancellationToken cancellationToken)
+    {
+        await using var stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var result = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (result.Length + read > this.Limits.MaximumEntrySize)
+            {
+                throw new BackupLimitException(BackupLimitKind.EntrySize, this.Limits.MaximumEntrySize, entry.FullName);
+            }
+
+            if (result.Length + read > remainingBytes)
+            {
+                throw new BackupLimitException(BackupLimitKind.TotalSize, this.Limits.MaximumTotalSize);
+            }
+
+            await result.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        result.Position = 0;
+        return result;
     }
 
     private async Task ExportAdminUsersAsync(

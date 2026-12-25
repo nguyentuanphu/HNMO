@@ -24,7 +24,7 @@ internal class BuyNpcItemHandlerPlugIn : IPacketHandlerPlugIn
     private readonly BuyNpcItemAction _buyAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => BuyItemFromNpcRequest.Code;
@@ -32,6 +32,11 @@ internal class BuyNpcItemHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < BuyItemFromNpcRequest.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             await player.InvokeViewPlugInAsync<IBuyNpcItemFailedPlugIn>(p => p.BuyNpcItemFailedAsync()).ConfigureAwait(false);

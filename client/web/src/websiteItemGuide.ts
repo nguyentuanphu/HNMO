@@ -1,4 +1,6 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 type Name = { en: string | null; vi: string | null };
 type ItemChoice = { number: number; name: Name };
@@ -198,7 +200,7 @@ function mount(root: HTMLElement): void {
     status.hidden = status.textContent === '';
     if (!data?.enabled || failed) { itemBody.replaceChildren(); mixBody.replaceChildren(); return; }
     const guide = data.guide;
-    server.select.replaceChildren(...data.servers.map(row => new Option(row.name ?? `#${row.id}`, String(row.id))));
+    server.select.replaceChildren(...data.servers.map(row => new Option(websiteServerName(row.id, row.name, vi() ? 'vi' : 'en'), String(row.id))));
     server.select.value = String(selection.serverId ?? data.serverId);
     group.select.replaceChildren(...guide.groups.map(id => new Option(`${text('group')} ${number(id)}`, String(id))));
     group.select.value = String(selection.group ?? guide.group ?? '');
@@ -224,7 +226,7 @@ function mount(root: HTMLElement): void {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(selection)) if (value !== undefined) query.set(key, String(value));
     try {
-      const response = await fetch(`/website/item-guide${query.size ? `?${query}` : ''}`, { cache: 'no-store', signal: controller.signal });
+      const response = await fetch(appendRequestedSeason(`/website/item-guide${query.size ? `?${query}` : ''}`), { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('Item guide unavailable');
       const snapshot: Snapshot = await response.json();
       if (snapshot.enabled !== false && (snapshot.enabled !== true || !Array.isArray(snapshot.servers)

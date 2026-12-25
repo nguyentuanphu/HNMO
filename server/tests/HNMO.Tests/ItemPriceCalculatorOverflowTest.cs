@@ -16,7 +16,7 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [TestFixture]
 public class ItemPriceCalculatorOverflowTest
 {
-    private const long MaximumPrice = 3_000_000_000;
+    private const long MaximumPrice = 2_000_000_000;
 
     private readonly ItemPriceCalculator _calculator = new();
 
@@ -83,7 +83,7 @@ public class ItemPriceCalculatorOverflowTest
         item.ItemOptions.Add(new BasicModel.ItemOptionLink { ItemOption = new BasicModel.IncreasableItemOption { OptionType = ItemOptionTypes.GuardianOption } });
 
         Assert.That(this._calculator.CalculateFinalBuyingPrice(item), Is.EqualTo(MaximumPrice));
-        Assert.That(this._calculator.CalculateSellingPrice(item, 1), Is.EqualTo(MaximumPrice / 3));
+        Assert.That(this._calculator.CalculateSellingPrice(item, 1), Is.EqualTo(MaximumPrice / 3 / 100 * 100), "A third, rounded down to full hundreds like every price.");
     }
 
     private static Item CreateItem(string formula, ItemPriceQuantityScaling scaling, ItemPriceModifiers modifiers, byte durability)

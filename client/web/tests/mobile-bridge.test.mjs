@@ -179,11 +179,13 @@ test('MobileBridge enforces storeMode, wraps native window.open cleanly, and syn
     const head = makeNode('head');
     const body = makeNode('body');
     const topupBox = makeNode('div', { id: 'topup', hidden: false });
+    const betaNotice = makeNode('p', { id: 'paymentsBetaNotice', hidden: false });
     const storeNotice = makeNode('section', { id: 'storeModeTopupNotice', hidden: true });
     const sheet = makeNode('div', { id: 'mobileHudSheet', hidden: false });
     const stage = makeNode('div', { id: 'stage', display: 'block' });
     const byIdMap = new Map([
       ['topup', topupBox],
+      ['paymentsBetaNotice', betaNotice],
       ['storeModeTopupNotice', storeNotice],
       ['mobileHudSheet', sheet],
       ['stage', stage],
@@ -272,6 +274,7 @@ test('MobileBridge enforces storeMode, wraps native window.open cleanly, and syn
     assert.equal(docEl.classList.contains('hnmo-store-mode'), true);
     assert.equal(docEl.style.getPropertyValue('--hnmo-safe-left'), '34px');
     assert.equal(topupBox.hidden, true);
+    assert.equal(betaNotice.hidden, true);
     assert.equal(storeNotice.hidden, false);
 
     // Discord window.open routes to native external browser; Google auth stays in WebView

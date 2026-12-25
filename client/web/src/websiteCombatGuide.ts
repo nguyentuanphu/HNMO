@@ -1,4 +1,6 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 type Locale = 'en' | 'vi';
 type LocalName = Record<Locale, string>;
@@ -74,7 +76,7 @@ function render(): void {
   picker.id = 'combat-guide-server';
   serverLabel.setAttribute('for', picker.id);
   for (const candidate of guide.servers) {
-    picker.add(new Option(candidate.name || label(`Server ${candidate.id}`, `Máy chủ ${candidate.id}`), String(candidate.id)));
+    picker.add(new Option(websiteServerName(candidate.id, candidate.name, vi ? 'vi' : 'en'), String(candidate.id)));
   }
   picker.value = String(server.id);
   picker.addEventListener('change', () => {
@@ -165,7 +167,7 @@ function render(): void {
 }
 
 onLanguageChange(render);
-void fetch('/website/combat-guide', { cache: 'no-store' }).then(async response => {
+void fetch(appendRequestedSeason('/website/combat-guide'), { cache: 'no-store' }).then(async response => {
   if (!response.ok) throw new Error('Combat guide unavailable');
   guide = await response.json() as CombatGuide;
 }).catch(() => { failed = true; }).finally(render);

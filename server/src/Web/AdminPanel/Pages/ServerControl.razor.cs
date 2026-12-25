@@ -5,13 +5,17 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -26,11 +30,16 @@ public partial class ServerControl : ComponentBase, IDisposable
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
     private string? _restoreAnywayFile;
+    private string? _discardSnapshotId;
+    private bool _restoreAnywayAllowLegacy;
+    private string? _restoreLegacyFile;
     private string? _lastMessageKey;
     private string? _error;
+    private string? _errorDetail;
     private string? _message;
     private bool _busy;
     private bool _launcherUnreachable;
+    private bool _untrustedBrowser;
 
     /// <summary>Gets or sets the launcher base URL override (tests only).</summary>
     internal static Func<string?>? LauncherUrlForTests { get; set; }
@@ -46,6 +55,29 @@ public partial class ServerControl : ComponentBase, IDisposable
     private IServiceProvider Services { get; set; } = null!;
 
     private HttpClient Http => this.Client ?? SharedHttp;
+
+    private bool IsHostComputer =>
+        this.Services?.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private static string ScrubLauncherText(string? text) =>
+        FolderSeatStatus.ScrubAbsolutePathsInText(text);
+
+    private void SetError(string? rawError)
+    {
+        if (string.IsNullOrEmpty(rawError))
+        {
+            this._error = null;
+            this._errorDetail = null;
+            return;
+        }
+
+        var scrubbed = ScrubLauncherText(rawError);
+        this._error = scrubbed;
+        this._errorDetail = this.IsHostComputer && !string.Equals(scrubbed, rawError, StringComparison.Ordinal)
+            ? rawError
+            : null;
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -131,6 +163,50 @@ public partial class ServerControl : ComponentBase, IDisposable
         _ => L("Off", "Tắt"),
     };
 
+    private static string FirstStartNoteText(string season) => season.ToLowerInvariant() switch
+    {
+        HnmoSeasonInstance.Classic => L("The first start of Classic 0.97d takes a few minutes.", "Lần khởi động đầu tiên của Cổ điển 0.97d mất vài phút."),
+        _ => L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút."),
+    };
+
+    private SeasonSwitchBannerDto? GetHubSeasonSwitch(string season) =>
+        this._status?.SeasonSwitches?.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsArenaBlockedByHubDependency(RealmStatusDto realm)
+    {
+        if (this._status?.SeasonSwitches is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        if (!string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (this.GetHubSeasonSwitch(HnmoSeasonInstance.Arena) is not null)
+        {
+            return false;
+        }
+
+        var realms = this.GetRealms();
+        var otherEnabled = realms.Where(r =>
+            r.Enabled
+            && !string.Equals(r.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)).ToList();
+        return otherEnabled.Count == 0 || otherEnabled.All(r => this.GetHubSeasonSwitch(r.Season) is not null);
+    }
+
+    private bool AreAllEnabledRealmsBlockedByHub()
+    {
+        if (this._status?.SeasonSwitches is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var enabled = this.GetRealms().Where(r => r.Enabled).ToList();
+        return enabled.Count > 0 && enabled.All(r => this.GetHubSeasonSwitch(r.Season) is not null || this.IsArenaBlockedByHubDependency(r));
+    }
+
     private bool IsHubLinked() =>
         this._status?.HubLinked
         ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()
@@ -158,10 +234,66 @@ public partial class ServerControl : ComponentBase, IDisposable
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
 
+    /// <summary>
+    /// Whether the launcher refuses to stop this season alone, because no other season would stay on
+    /// (the Arena doesn't count: it can't run by itself). The host stops the game with "Stop game servers" then.
+    /// </summary>
+    /// <param name="realm">The season.</param>
+    /// <returns>True when it is the only season that is on.</returns>
+    private bool IsOnlySeason(RealmStatusDto realm) =>
+        !string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+        && !this.GetRealms().Any(other =>
+            (other.Enabled || other.Running)
+            && !string.Equals(other.Season, realm.Season, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(other.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
+
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : downReason;
+            : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
+                ? Resources.SeasonsGrandfatherProbeFailedHint
+                : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
+                    ? L(
+                        "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
+                        "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
+                    : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+                        ? L(
+                            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
+                        : SanitizeDisplayText(downReason);
+
+    private static string LauncherRequestFailedText() =>
+        L(
+            "The launcher could not complete that request. Try again, or reopen HNMO from the icon next to the clock.",
+            "Trình khởi chạy không hoàn tất được yêu cầu. Hãy thử lại hoặc mở lại HNMO từ biểu tượng cạnh đồng hồ.");
+
+    private static string? CleanIfSafe(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || RawHttpStatusRegex().IsMatch(raw))
+        {
+            return null;
+        }
+
+        return raw;
+    }
+
+    private static string SanitizeDisplayText(string raw) =>
+        CleanIfSafe(raw) ?? LauncherRequestFailedText();
+
+    private static bool IsUntrustedStatus(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    [GeneratedRegex(@"\bHTTP\s+[45]\d{2}\b|\b(?:status|code|returned|answered|trả về|trả lời)\s+[45]\d{2}\b", RegexOptions.IgnoreCase)]
+    private static partial Regex RawHttpStatusRegex();
+
+    private void EnterUntrustedState()
+    {
+        this._untrustedBrowser = true;
+        this._status = null;
+        this._error = null;
+        this._message = null;
+        this._launcherUnreachable = false;
+    }
 
     private IReadOnlyList<RealmStatusDto> GetRealms()
     {
@@ -206,7 +338,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     {
         if (clearMessages)
         {
-            this._error = null;
+            this.SetError(null);
             this._message = null;
         }
 
@@ -214,9 +346,16 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/status");
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                this.LogLauncherUnreachable($"HTTP {(int)response.StatusCode}");
+                return;
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+                this.SetError(LauncherRequestFailedText());
                 if (this._status is null)
                 {
                     this._launcherUnreachable = true;
@@ -227,15 +366,16 @@ public partial class ServerControl : ComponentBase, IDisposable
             }
 
             this._status = await response.Content.ReadFromJsonAsync<ControlStatusDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
-            this._error = null;
+            this.SetError(null);
             this._launcherUnreachable = false;
+            this._untrustedBrowser = false;
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+            this.SetError(L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy."));
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
@@ -264,7 +404,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private async Task PostActionAsync(string path, string successMessage, object? body = null, string? doneMessage = null)
     {
         this._busy = true;
-        this._error = null;
+        this.SetError(null);
         this._lastMessageKey = null;
         try
         {
@@ -287,12 +427,21 @@ public partial class ServerControl : ComponentBase, IDisposable
                 }
             }
 
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                return;
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     this._message = null;
-                    this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(rawText ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    this.SetError(CleanIfSafe(op?.Error)
+                        ?? CleanIfSafe(op?.Message)
+                        ?? CleanIfSafe(ExtractErrorDetail(rawText ?? string.Empty))
+                        ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại."));
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     return;
                 }
@@ -309,6 +458,12 @@ public partial class ServerControl : ComponentBase, IDisposable
                         await Task.Delay(500, this._stop.Token).ConfigureAwait(true);
                         using var opReq = CreateLauncherRequest(HttpMethod.Get, $"/api/control/operations/{Uri.EscapeDataString(op.OperationId)}");
                         using var opResp = await this.Http.SendAsync(opReq, this._stop.Token).ConfigureAwait(true);
+                        if (IsUntrustedStatus(opResp.StatusCode))
+                        {
+                            this.EnterUntrustedState();
+                            return;
+                        }
+
                         if (!opResp.IsSuccessStatusCode)
                         {
                             break;
@@ -318,7 +473,7 @@ public partial class ServerControl : ComponentBase, IDisposable
                         if (string.Equals(latest?.State, "done", StringComparison.OrdinalIgnoreCase))
                         {
                             this._message = doneMessage ?? successMessage;
-                            this._error = null;
+                            this.SetError(null);
                             await this.RefreshAsync(false).ConfigureAwait(true);
                             return;
                         }
@@ -326,7 +481,9 @@ public partial class ServerControl : ComponentBase, IDisposable
                         if (string.Equals(latest?.State, "failed", StringComparison.OrdinalIgnoreCase))
                         {
                             this._message = null;
-                            this._error = latest?.Error ?? latest?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                            this.SetError(CleanIfSafe(latest?.Error)
+                                ?? CleanIfSafe(latest?.Message)
+                                ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại."));
                             await this.RefreshAsync(false).ConfigureAwait(true);
                             return;
                         }
@@ -336,24 +493,25 @@ public partial class ServerControl : ComponentBase, IDisposable
                 }
 
                 this._message = doneMessage ?? successMessage;
+                this.SetError(null);
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
             }
 
             this._message = null;
             this._lastMessageKey = op?.MessageKey;
-            this._error = TryReadErrorMessage(rawText ?? string.Empty)
-                ?? op?.Error
-                ?? op?.Message
-                ?? ExtractErrorDetail(rawText ?? string.Empty)
-                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            this.SetError(CleanIfSafe(TryReadErrorMessage(rawText ?? string.Empty))
+                ?? CleanIfSafe(op?.Error)
+                ?? CleanIfSafe(op?.Message)
+                ?? CleanIfSafe(ExtractErrorDetail(rawText ?? string.Empty))
+                ?? LauncherRequestFailedText());
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+            this.SetError(L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy."));
         }
         finally
         {
@@ -389,7 +547,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     }
 
     private async Task CreateBackupAsync() =>
-        await this.PostActionAsync("/api/control/backup", L("Backup created.", "Đã tạo bản sao lưu.")).ConfigureAwait(true);
+        await this.PostActionAsync("/api/control/backup", L("Backup created.", "Đã tạo bản sao lưu."), new { manual = true }).ConfigureAwait(true);
 
     private async Task ConfirmRestoreAsync()
     {
@@ -401,26 +559,54 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         this._restoreAnywayFile = null;
+        this._restoreAnywayAllowLegacy = false;
+        this._restoreLegacyFile = null;
         await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file }).ConfigureAwait(true);
 
-        // i273: the backup lacks a realm database this HNMO has; the launcher said which, and nothing changed. The host
-        // may restore it anyway after reading that.
+        if (this._lastMessageKey == "legacyBackupUnverified")
+        {
+            this._restoreLegacyFile = file;
+        }
+        else if (this._lastMessageKey == "restoreMissingRealms")
+        {
+            // i273: the backup lacks a realm database this HNMO has; the launcher said which, and nothing changed. The host
+            // may restore it anyway after reading that.
+            this._restoreAnywayFile = file;
+        }
+    }
+
+    private async Task RestoreLegacyAsync()
+    {
+        var file = this._restoreLegacyFile;
+        this._restoreLegacyFile = null;
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return;
+        }
+
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowLegacyUnverified = true }).ConfigureAwait(true);
         if (this._lastMessageKey == "restoreMissingRealms")
         {
             this._restoreAnywayFile = file;
+            this._restoreAnywayAllowLegacy = true;
         }
     }
 
     private async Task RestoreAnywayAsync()
     {
         var file = this._restoreAnywayFile;
+        var allowLegacy = this._restoreAnywayAllowLegacy;
         this._restoreAnywayFile = null;
+        this._restoreAnywayAllowLegacy = false;
         if (string.IsNullOrWhiteSpace(file))
         {
             return;
         }
 
-        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowMissingRealms = true }).ConfigureAwait(true);
+        object body = allowLegacy
+            ? new { fileName = file, allowMissingRealms = true, allowLegacyUnverified = true }
+            : new { fileName = file, allowMissingRealms = true };
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), body).ConfigureAwait(true);
     }
 
     /// <summary>The realms a backup holds, in the host's words (i273).</summary>
@@ -454,11 +640,28 @@ public partial class ServerControl : ComponentBase, IDisposable
             L("Rolled back to the pre-restore snapshot.", "Đã khôi phục về bản chụp trước khi lỗi."),
             new { snapshotId }).ConfigureAwait(true);
 
-    private async Task DiscardSnapshotAsync(string snapshotId) =>
+    /// <summary>Asks first when the snapshot is the way back to the data from before the restore (i369).</summary>
+    /// <param name="snapshotId">The snapshot.</param>
+    /// <param name="holdsData">Whether live data was already changed, so the snapshot may be the only complete copy.</param>
+    private async Task AskDiscardSnapshotAsync(string snapshotId, bool holdsData)
+    {
+        if (holdsData)
+        {
+            this._discardSnapshotId = snapshotId;
+            return;
+        }
+
+        await this.DiscardSnapshotAsync(snapshotId).ConfigureAwait(true);
+    }
+
+    private async Task DiscardSnapshotAsync(string snapshotId)
+    {
+        this._discardSnapshotId = null;
         await this.PostActionAsync(
             "/api/control/restore-snapshots/discard",
             L("Pre-restore snapshot discarded.", "Đã xoá bản chụp trước sự cố."),
-            new { snapshotId }).ConfigureAwait(true);
+            new { snapshotId, confirm = true }).ConfigureAwait(true);
+    }
 
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
     {
@@ -478,6 +681,12 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/ports");
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                return;
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 this._ports = await response.Content.ReadFromJsonAsync<List<PortStatusDto>>(cancellationToken: this._stop.Token).ConfigureAwait(true) ?? [];
@@ -485,7 +694,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._error = L("Unable to check ports.", "Không thể kiểm tra cổng.");
+            this.SetError(L("Unable to check ports.", "Không thể kiểm tra cổng."));
         }
     }
 
@@ -556,7 +765,25 @@ public partial class ServerControl : ComponentBase, IDisposable
         List<RealmStatusDto>? RealmStatuses,
         List<RestoreSnapshotDto>? RestoreSnapshots = null,
         bool? HubLinked = null,
-        int? MaxConcurrentSeasons = null);
+        int? MaxConcurrentSeasons = null,
+        bool? HubSeasonSwitchActive = null,
+        List<SeasonSwitchBannerDto>? SeasonSwitches = null);
+
+    private sealed record SeasonSwitchBannerDto(
+        string Season,
+        string SeasonDisplayNameEn,
+        string SeasonDisplayNameVi,
+        string Mode,
+        bool EmergencyStop,
+        string Scope,
+        string ReasonEn,
+        string ReasonVi,
+        DateTimeOffset? Until,
+        DateTimeOffset UpdatedAt,
+        bool StillRunning,
+        string MessageEn,
+        string MessageVi,
+        string Source = "hub");
 
     private sealed record RestoreSnapshotDto(
         string Id,
@@ -578,7 +805,9 @@ public partial class ServerControl : ComponentBase, IDisposable
         bool FirstStartNote,
         string? DownReason,
         string? WebReason,
-        string? LastError);
+        string? LastError,
+        string? ClosedPortsEn = null,
+        string? ClosedPortsVi = null);
 
     private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message, string? MessageKey = null);
 
@@ -586,7 +815,13 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
 
-    private sealed record DiskDto(long FreeMb);
+    /// <summary>The part of <see cref="DiskUsageReport"/> this page shows; the names are the ones the launcher sends.</summary>
+    private sealed record DiskDto(long TotalDriveBytes, long FreeDriveBytes)
+    {
+        public bool IsKnown => this.TotalDriveBytes > 0;
+
+        public long FreeMb => this.FreeDriveBytes / (1024 * 1024);
+    }
 
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 

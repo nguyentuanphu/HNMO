@@ -27,6 +27,20 @@ public static class AdminRoutes
     public static string Alliance(Guid guildId) => $"alliance/{guildId}";
 
     /// <summary>
+    /// Gets the route of the account edit page.
+    /// </summary>
+    /// <param name="accountId">The identifier of the account in the database of the panel's season.</param>
+    /// <returns>The route of the account edit page.</returns>
+    public static string EditAccount(Guid accountId) => $"edit-account/{accountId}/{typeof(Account).FullName}/{accountId}";
+
+    /// <summary>
+    /// Gets the route which opens the panel's own season of an account, found by its login name.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The route.</returns>
+    public static string EditSeasonAccount(string loginName) => $"accounts/{Uri.EscapeDataString(loginName)}/season";
+
+    /// <summary>
     /// Gets the route of the character edit page.
     /// </summary>
     /// <param name="accountId">The identifier of the account the character belongs to.</param>

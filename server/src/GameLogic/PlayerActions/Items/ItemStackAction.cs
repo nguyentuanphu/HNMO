@@ -28,6 +28,12 @@ public class ItemStackAction
             return;
         }
 
+        if (stackSize is not (10 or 20 or 30))
+        {
+            player.Logger.LogWarning("Invalid jewel stack size [{stackSize}], Player Name: [{characterName}], Account Name: [{accountName}]", stackSize, player.SelectedCharacter?.Name, player.Account?.LoginName);
+            return;
+        }
+
         var mix = this.GetJewelMix(stackId, player);
         if (mix is null)
         {
@@ -39,9 +45,19 @@ public class ItemStackAction
             return;
         }
 
-        var jewels = player.Inventory.Items.Where(item => item.Definition == mix.SingleJewel).Take(stackSize).ToList();
-        if (jewels.Count == stackSize)
+        bool IsJewel(Item item) => item.Definition == mix.SingleJewel;
+        if (ItemCosts.PickFromBag(player, IsJewel, stackSize) is { } cost)
         {
+            // A bundle takes the place of a jewel item which is used up. If all of them are only reduced, it needs a free one.
+            if (cost.All(c => c.Pieces < ItemCosts.PiecesOf(c.Item))
+                && mix.MixedJewel is { } bundle
+                && player.Inventory.CheckInvSpace(new TemporaryItem { Definition = bundle }) is null)
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryNotEnoughSpace)).ConfigureAwait(false);
+                return;
+            }
+
+            var jewels = cost.Select(c => c.Item).ToList();
             var fee = GetCombineFee(stackSize);
             if (!player.TryRemoveMoney(fee))
             {
@@ -51,13 +67,12 @@ public class ItemStackAction
 
             var boundSource = BoundItemInheritance.FindBound(jewels);
             var parents = jewels.Select(j => j.EnsureSerial()).ToList();
-            foreach (var jewel in jewels)
+            foreach (var (jewel, _) in cost.Where(c => c.Pieces >= ItemCosts.PiecesOf(c.Item)))
             {
                 ItemTraceHelper.RecordMove(jewel, HNMO.Interfaces.ItemMoveKinds.Delete, player, details: "Stacked into a jewel bundle");
-                await player.Inventory.RemoveItemAsync(jewel).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(jewel).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(jewel.ItemSlot)).ConfigureAwait(false);
             }
+
+            await ItemCosts.TakeAsync(player, cost).ConfigureAwait(false);
 
             var stacked = player.PersistenceContext.CreateNew<Item>();
             stacked.Definition = mix.MixedJewel;
@@ -71,6 +86,7 @@ public class ItemStackAction
         }
         else
         {
+            await ItemCosts.TellLockedAsync(player, IsJewel).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouLackOfJewels)).ConfigureAwait(false);
         }
     }

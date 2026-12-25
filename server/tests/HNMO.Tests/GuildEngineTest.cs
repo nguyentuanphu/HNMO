@@ -238,6 +238,7 @@ public class GuildEngineTest
         engine.AddXp(Alpha, "Alpha", "c1", "Ann", GuildXpSource.Mission, 6500, now);
         engine.AddXp(Beta, "Beta", "c2", "Bob", GuildXpSource.Mission, 10, now);
         var json = GuildStateWriter.WriteState(engine, new GuildKey(Alpha, "Alpha"), "c1", "Ann", now, new GuildStateEvent("levelup", Level: 3));
+        DesktopAnswerFiles.Check("guild-levels", json);
         Assert.That(json.All(c => c < 128), Is.True, "ASCII only.");
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;

@@ -34,7 +34,7 @@
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{evolve_label}}</span>
 					</div>
 					<div class="s9-btn" data-event-click="muun_action(3, 0)">
-						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Put away</span>
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{put_away_label}}</span>
 					</div>
 				</div>
 			</div>
@@ -43,9 +43,9 @@
 				<div class="s9-row" data-for="r : bag_rows">
 					<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{r.title}}</span></div>
 					<div class="s9-btn-row">
-						<div class="s9-tag" data-if="r.active"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">Active</span></div>
+						<div class="s9-tag" data-if="r.active"><span class="sharp-text s9-gold" data-style-font-size="text_px + 'px'">{{active_label}}</span></div>
 						<div class="s9-btn" data-if="!r.active" data-event-click="muun_action(2, r.slot)">
-							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">Equip</span>
+							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{equip_label}}</span>
 						</div>
 						<div class="s9-btn" data-if="r.can_feed" data-event-click="muun_action(7, r.slot)">
 							<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{r.feed_label}}</span>

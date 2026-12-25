@@ -47,11 +47,14 @@ public sealed class TradeCreditCashOutRequest
     /// <summary>Gets or sets net VND payout amount.</summary>
     public long NetVnd { get; set; }
 
-    /// <summary>Gets or sets status (<c>Queued</c>, <c>Paid</c>).</summary>
+    /// <summary>Gets or sets status (<c>Queued</c>, <c>Paid</c>, <c>Refused</c>).</summary>
     public string Status { get; set; } = "Queued";
 
     /// <summary>Gets or sets UTC time marked paid by admin.</summary>
     public DateTime? PaidAtUtc { get; set; }
+
+    /// <summary>Gets or sets UTC time refused by the host, who gave the units back.</summary>
+    public DateTime? RefusedAtUtc { get; set; }
 
     /// <summary>Gets or sets admin payout bank reference.</summary>
     public string PayoutReference { get; set; } = string.Empty;

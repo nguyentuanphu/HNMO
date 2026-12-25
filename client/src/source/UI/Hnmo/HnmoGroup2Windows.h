@@ -2,8 +2,11 @@
 
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include "json.hpp"
+
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -30,6 +33,11 @@ struct OnboardingRmlModel
     bool hasOwed = false;
     bool hasSteps = false;
     bool canSkipStep = false;
+    // The web game places the guide on a touch screen; the desktop leaves it at its own place.
+    bool positioned = false;
+    float rootX = 0.f;
+    float rootY = 0.f;
+    Rml::String title;
     Rml::String loadingLabel;
     Rml::String stepHead;
     Rml::String stepTitle;
@@ -60,6 +68,7 @@ public:
     void Toggle();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    const OnboardingRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoOnboardingWindow() = default;
@@ -67,6 +76,7 @@ private:
     void RefreshLabels();
 
     bool m_Open = false;
+    bool m_SkipAsked = false; // skipping ends the guide for good, so it takes a second press
     UI::RmlBridge::ThemedView<OnboardingRmlModel> m_View{
         "hnmo_onboarding",
         [this](Rml::DataModelConstructor& c, OnboardingRmlModel& m) { BindModel(c, m); },
@@ -108,6 +118,7 @@ struct MissionsRmlModel
     bool milestonesOn = false;
     bool inviteOn = false;
     bool canInvite = false;
+    Rml::String title;
     Rml::String tab{"daily"};
     Rml::String dailyLabel;
     Rml::String weeklyLabel;
@@ -128,6 +139,8 @@ struct MissionsRmlModel
     Rml::String inviteText;
     Rml::String inviteCode;
     Rml::String inviteButton;
+    Rml::String inviteInput;
+    Rml::String invitePlaceholder;
     Rml::String closeLabel;
     std::vector<MissionRowItem> rows;
     std::vector<MissionDayItem> days;
@@ -143,13 +156,17 @@ public:
     void Toggle();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    void ShowTab(const std::string& tab);
+    const MissionsRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoMissionsWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, MissionsRmlModel& model);
+    void Fill();
     void RefreshLabels();
 
     bool m_Open = false;
+    nlohmann::json m_Board = nlohmann::json::object();
     UI::RmlBridge::ThemedView<MissionsRmlModel> m_View{
         "hnmo_missions",
         [this](Rml::DataModelConstructor& c, MissionsRmlModel& m) { BindModel(c, m); },
@@ -170,6 +187,8 @@ struct GuideRmlModel
     Rml::String missionsLabel;
     Rml::String closeLabel;
     std::vector<GuideSectionItem> sections;
+    bool hasOnboarding = false;
+    bool hasMissions = false;
 };
 
 class CHnmoGuideWindow

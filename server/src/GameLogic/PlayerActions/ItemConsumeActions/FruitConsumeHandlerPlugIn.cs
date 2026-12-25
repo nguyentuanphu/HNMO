@@ -57,6 +57,10 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
                                      - (isAdding
                                          ? player.SelectedCharacter.UsedFruitPoints
                                          : player.SelectedCharacter.UsedNegFruitPoints);
+        if (isAdding && statAttributeDefinition.Attribute?.MaximumValue is { } maximumValue)
+        {
+            maximumRemainingPoints = Math.Min(maximumRemainingPoints, (int)(maximumValue - player.Attributes![statAttribute]));
+        }
 
         if (maximumRemainingPoints <= 0)
         {
@@ -73,7 +77,14 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         var successPercentage = this.GetSuccessPercentage(player, isAdding);
         if (Rand.NextRandomBool(successPercentage))
         {
-            var randomPoints = (byte)Math.Min(maximumRemainingPoints, this.GetRandomPoints(isAdding));
+            var rawPoints = Math.Min(maximumRemainingPoints, this.GetRandomPoints(isAdding));
+            if (!isAdding)
+            {
+                var removablePoints = Math.Max(0, (int)player.Attributes![statAttribute] - (int)statAttributeDefinition.BaseValue);
+                rawPoints = Math.Min(rawPoints, removablePoints);
+            }
+
+            var randomPoints = (byte)rawPoints;
             if (isAdding)
             {
                 player.Attributes![statAttribute] += randomPoints;

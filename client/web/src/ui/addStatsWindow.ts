@@ -112,8 +112,8 @@ export class AddStatsWindow {
       ? tx(`+ Add Stats (${pts})`, `+ Cộng điểm (${pts})`)
       : tx('+ Add Stats', '+ Cộng điểm');
     this.dockBtn.title = tx('Open fast multi-point Add Stats window (Shift+A)', 'Mở cửa sổ cộng nhiều điểm nhanh (Shift+A)');
-    this.dockBtn.style.display = this.characterWindowOpen ? 'block' : 'none';
-    if (this.characterWindowOpen) {
+    this.dockBtn.style.display = this.characterWindowOpen && pts > 0 ? 'block' : 'none';
+    if (this.characterWindowOpen && pts > 0) {
       requestAnimationFrame(() => {
         const panel = document.querySelector('.rml-character_info #panel') ?? document.querySelector('.rml-character_info');
         const rect = panel?.getBoundingClientRect();

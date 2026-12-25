@@ -292,7 +292,7 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
             std::filesystem::current_path(MU_BIN_DIR);
             UI::RmlBridge::SetActiveThemeName("legacy");
             UI::RmlBridge::SetContextResolver([this](std::string_view) { return fixture.context; });
-            GameConfig::GetInstance().SetLanguageSelection(L"Eng");
+            GameConfig::GetInstance().SetUILocale(L"en");
             GameLogic::SeasonNine::ClientState().Reset();
             MUHelper::HnmoState().ResetSettingsToDefaults();
             auto policy = MUHelper::HnmoState().Policy();
@@ -360,11 +360,11 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     REQUIRE(openBtn != nullptr);
     CHECK(openBtn->GetInnerRML() == "Settings (Z)");
 
-    GameConfig::GetInstance().SetLanguageSelection(L"Vietnamese");
+    GameConfig::GetInstance().SetUILocale(L"vi");
     scope.manager.Update();
     scope.fixture.Refresh();
     CHECK(openBtn->GetInnerRML() == "C\xC3\xA0i \xC4\x91\xE1\xBA\xB7t (Z)");
-    GameConfig::GetInstance().SetLanguageSelection(L"Eng");
+    GameConfig::GetInstance().SetUILocale(L"en");
 
     // 3. Classic 0.97d (!MuHelperEnabled()) suppresses the HUD even while showUltimateHud is true.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";

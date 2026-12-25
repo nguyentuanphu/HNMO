@@ -46,14 +46,41 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     await expect(guide).not.toContainText(language === 'vi' ? 'Zen rơi thêm' : 'Dropped zen +');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await guide.screenshot({ path: `test-results/screenshots/server-guide/home-${language}-${width}.png` });
-    await page.locator('#server').selectOption('8'); await expect(page.locator('#server-guide-season')).toHaveText('S9'); await expect(guide).not.toContainText('111 WCoinC');
+    await page.locator('#server').selectOption('s9:8'); await expect(page.locator('#server-guide-season')).toHaveText('S9'); await expect(guide).not.toContainText('111 WCoinC');
     await expect(guide).toContainText(language === 'vi' ? 'chưa công bố gói VIP' : 'No paid VIP offer');
     await expect(rules).toContainText(language === 'vi' ? 'Lập bang hội không yêu cầu cấp tối thiểu.' : 'Guild creation has no minimum level.');
     await expect(rules).not.toContainText(language === 'vi' ? 'Huyết Lâu' : 'Blood Castle');
-    await page.locator('#server').selectOption('7'); await expect(guide).toContainText('111 WCoinC');
+    await page.locator('#server').selectOption('s6:7'); await expect(guide).toContainText('111 WCoinC');
     available = false; await guide.getByRole('button').click();
     await expect(guide).toContainText(language === 'vi' ? 'Đã xóa quy định và giá cũ' : 'Old rules and prices have been cleared');
     await expect(guide).not.toContainText('111 WCoinC'); await expect(guide.locator('table')).toHaveCount(0);
     await expect(rules).not.toContainText(/\d/);
   });
 }
+
+test('a season with its own program shows its own rules, also where the server ids are the same', async ({ page }) => {
+  const view = (level: number): ServerGuideView => ({ updatedAt: '2026-11-22T00:00:00Z', clientRules: { en: '', vi: '' }, notForSale: { en: '', vi: '' }, servers: [{ id: 0, facts, realmRules: { guildCreationMinimumLevel: level, bloodCastle: null } }] });
+  const data = (season: string, badge: string) => ({ updatedAt: '2026-11-22T00:00:00Z', worlds: [{ worldId: 'main', season, seasonBadge: badge, nameEn: 'World', nameVi: 'Thế giới', isRunning: true, isOpen: true, openingDateUtc: null, openingDateSydney: '', experienceMultiplier: 5, dropMultiplier: 1, zenMultiplier: 1, eventPresetEn: 'Standard', eventPresetVi: 'Tiêu chuẩn', totalPlayers: 1, totalCapacity: 100, servers: [{ id: 0, players: 1, capacity: 100, isRunning: true }] }], servers: [{ id: 0, season, players: 1, capacity: 100, experienceRate: 5, masterExperienceRate: 2, maximumLevel: 400, maximumMasterLevel: 200, maximumPartySize: 5, maximumCharactersPerAccount: 5, classes: [], maps: [], events: [] }] });
+  await page.addInitScript(() => localStorage.setItem('hnmo.language', 'en'));
+  await page.route('**/website/**', route => route.fulfill({ status: 503 }));
+  await page.route('**/data/seasons.json', route => route.fulfill({ json: { connect: { s6: 1, classic: 2 } } }));
+  await page.route('**/website/data', route => route.fulfill({ json: data('s6', 'S6.3') }));
+  await page.route('**/website/data/classic', route => route.fulfill({ json: data('classic', 'Classic') }));
+  let classicAvailable = true;
+  await page.route(url => url.pathname === '/website/server-guide', route => {
+    const season = new URL(route.request().url()).searchParams.get('season');
+    if (season === null) return route.fulfill({ json: view(117) });
+    return route.fulfill(season === 'classic' && classicAvailable ? { json: view(80) } : { status: 503 });
+  });
+  await page.goto('/home.html');
+  const rules = page.locator('#realm-rules');
+  await expect(rules).toContainText('level 117');
+  await page.locator('#server').selectOption('classic:0');
+  await expect(rules).toContainText('level 80');
+  await page.locator('#server').selectOption('s6:0');
+  await expect(rules).toContainText('level 117');
+  classicAvailable = false;
+  await page.locator('#server').selectOption('classic:0');
+  await expect(page.locator('#server-guide')).toContainText('Old rules and prices have been cleared');
+  await expect(rules).not.toContainText(/\d/);
+});

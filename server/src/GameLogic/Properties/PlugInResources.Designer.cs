@@ -403,6 +403,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Game server of the siege.
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Name {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle..
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Description {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Castle Siege.
         /// </summary>
         public static string CastleSiegePlugIn_Name {
@@ -2130,6 +2148,24 @@ namespace HNMO.GameLogic.Properties {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Enabled.
+        /// </summary>
+        public static string MuHelperConfiguration_Enabled_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_Enabled_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Allow players to start MU Helper.
+        /// </summary>
+        public static string MuHelperConfiguration_Enabled_Description {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_Enabled_Description", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Maximum character level.
         /// </summary>
@@ -6196,6 +6232,12 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Description => ResourceManager.GetString("VipPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized gift box notice plug-in text.</summary>
+        public static string GiftBoxNoticePlugIn_Name => ResourceManager.GetString("GiftBoxNoticePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized gift box notice plug-in text.</summary>
+        public static string GiftBoxNoticePlugIn_Description => ResourceManager.GetString("GiftBoxNoticePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized gift box activity plug-in text.</summary>
         public static string GiftBoxActivityPlugIn_Name => ResourceManager.GetString("GiftBoxActivityPlugIn_Name", resourceCulture)!;

@@ -3,6 +3,7 @@
 <Router AppAssembly="@typeof(Program).Assembly" NotFoundPage="@typeof(Pages.NotFound)">
   <Found Context="routeData">
     <ModalContainer>
+     <HostAgreementGate PageType="@routeData.PageType">
       <AuthorizeRouteView RouteData="routeData" DefaultLayout="@typeof(Layout.MainLayout)">
         <NotAuthorized>
           @if (context.User.Identity?.IsAuthenticated is true)
@@ -18,6 +19,7 @@
           <div class="p-4">@HNMO.Web.AdminPanel.Properties.Resources.Loading</div>
         </Authorizing>
       </AuthorizeRouteView>
+     </HostAgreementGate>
       <FocusOnNavigate RouteData="routeData" Selector="h1"/>
     </ModalContainer>
   </Found>

@@ -51,7 +51,7 @@ public class BuyNpcItemAction
         }
 
         var storeItem = npcDefinition.MerchantStore.Items.FirstOrDefault(i => i.ItemSlot == slot);
-        if (storeItem is null || storeItem.Definition is { IsActive: false })
+        if (storeItem is null || storeItem.Definition is not { IsActive: true })
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemUnknown)).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IBuyNpcItemFailedPlugIn>(p => p.BuyNpcItemFailedAsync()).ConfigureAwait(false);
@@ -72,7 +72,7 @@ public class BuyNpcItemAction
         }
 
         var itemTemplate = purchase.ReplacementItem ?? storeItem;
-        var price = purchase.Price ?? this._priceCalculator.CalculateFinalBuyingPrice(storeItem);
+        var price = Math.Max(0, purchase.Price ?? this._priceCalculator.CalculateFinalBuyingPrice(storeItem)); // nobody is paid for buying
 
         // Inventory Update:
         if (purchase.ReplacementItem is null && storeItem.IsStackable() && player.Inventory!.Items.FirstOrDefault(item => storeItem.CanCompletelyStackOn(item)) is { } targetItem)
@@ -118,6 +118,12 @@ public class BuyNpcItemAction
             newItem.AssignValues(itemTemplate);
             newItem.Serial = null; // the shop item is a template; each purchase is its own item (K4 origin below)
             newItem.ItemSlot = (byte)toSlot;
+            if (itemTemplate.Durability >= itemTemplate.Definition?.Durability)
+            {
+                // The shop item is new, so the level and options raise its durability, too. A worn one, or a part of the arrows, is sold as it is.
+                newItem.SetFullDurability();
+            }
+
             await player.InvokeViewPlugInAsync<INpcItemBoughtPlugIn>(p => p.NpcItemBoughtAsync(newItem)).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(newItem).ConfigureAwait(false);
             player.GameContext.PlugInManager.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>()?.ItemBought(player, newItem, storeItem, merchant);

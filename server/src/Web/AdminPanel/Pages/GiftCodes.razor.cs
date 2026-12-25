@@ -13,6 +13,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
@@ -34,12 +35,14 @@ public partial class GiftCodes : ComponentBase
     internal const int LogShown = 200;
 
     private readonly List<string> _errors = new();
+    private HNMO.DataModel.Configuration.GameConfiguration? _gameConfiguration;
     private GiftCodesConfiguration? _configuration;
     private GiftCodeEngine? _engine;
     private CodeDraft? _draft;
     private string? _confirmDelete;
     private (string FileName, string Href)? _csv;
     private string _logFilter = string.Empty;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -52,6 +55,12 @@ public partial class GiftCodes : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     [Inject]
     private ILogger<GiftCodes> Logger { get; set; } = null!;
@@ -67,7 +76,7 @@ public partial class GiftCodes : ComponentBase
     /// <param name="others">The other codes of the store (normalized), which the code must not repeat.</param>
     /// <param name="zone">The time zone of the dates.</param>
     /// <returns>The errors; none when it's valid.</returns>
-    internal static List<string> Validate(CodeDraft draft, ISet<string> others, TimeZoneInfo zone)
+    internal static List<string> Validate(CodeDraft draft, ISet<string> others, TimeZoneInfo zone, HNMO.DataModel.Configuration.GameConfiguration? gameConfiguration = null)
     {
         var errors = new List<string>();
         var code = draft.Code;
@@ -154,6 +163,11 @@ public partial class GiftCodes : ComponentBase
             if (item.Group is < 0 or > 15 || item.Number is < 0 or > 511 || item.Level > 15 || item.Count is < 1 or > 50 || item.OptionLevel > 7 || item.ExcellentOptions > 63)
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorItem, item.Group, item.Number));
+            }
+            else if (gameConfiguration is not null
+                && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
+            {
+                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorInactiveItem, item.Group, item.Number));
             }
         }
 
@@ -306,6 +320,7 @@ public partial class GiftCodes : ComponentBase
         try
         {
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<GiftCodesConfiguration>(this.PersistenceContextProvider, typeof(GiftCodesPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(GiftCodesPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -320,6 +335,9 @@ public partial class GiftCodes : ComponentBase
             // The codes live in the store; a copy of the settings, so that an unsaved edit doesn't change it.
             var live = JsonSerializer.Deserialize<GiftCodesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new GiftCodesConfiguration();
             this._engine = new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
+
+            using var context = this.PersistenceContextProvider.CreateNewContext();
+            this._gameConfiguration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();
         }
         catch (Exception ex)
         {
@@ -343,27 +361,10 @@ public partial class GiftCodes : ComponentBase
         configuration.WrongTriesWindowMinutes = Math.Clamp(configuration.WrongTriesWindowMinutes, 1, 10_080);
         configuration.LogKept = Math.Clamp(configuration.LogKept, 10, 100_000);
         this._isSaving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(GiftCodesPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<GiftCodesConfiguration>(this.PersistenceContextProvider, typeof(GiftCodesPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the gift codes settings, active: {Active}.", this._isActive);
             this.ToastService.ShowSuccess(Resources.GiftCodesSaved);
@@ -513,7 +514,7 @@ public partial class GiftCodes : ComponentBase
             }
         }
 
-        this._errors.AddRange(Validate(draft, others, engine.Clock.TimeZone));
+        this._errors.AddRange(Validate(draft, others, engine.Clock.TimeZone, this._gameConfiguration));
         if (this._errors.Count > 0)
         {
             return;

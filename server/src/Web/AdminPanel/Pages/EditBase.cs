@@ -7,10 +7,12 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
@@ -28,6 +30,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     private object? _model;
     private Type? _type;
     private bool _isOwningContext;
+    private bool _canWrite;
     private IContext? _persistenceContext;
     private CancellationTokenSource? _disposeCts;
     private DataLoadingState _loadingState;
@@ -125,9 +128,33 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     public AdminPolicyGuard PolicyGuard { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets the service provider used to resolve audit and realm services.
+    /// </summary>
+    [Inject]
+    protected IServiceProvider ServiceProvider { get; set; } = null!;
+
+    /// <summary>
+    /// Gets a value indicating whether the current user satisfies <see cref="SavePolicy"/>.
+    /// Defaults to <see langword="false"/> until evaluated.
+    /// </summary>
+    protected bool CanWrite => this._canWrite;
+
+    /// <summary>
+    /// Determines whether the resolved type may be loaded and saved on this editor page.
+    /// </summary>
+    /// <param name="type">The resolved CLR type, or <see langword="null"/> when unknown.</param>
+    /// <returns><see langword="true"/> when allowed; otherwise, <see langword="false"/>.</returns>
+    protected virtual bool IsTypeAllowed(Type? type) => type is not null;
+
+    /// <summary>
     /// Gets the authorization policy which is required to save the changes.
     /// </summary>
     protected virtual string SavePolicy => AdminPolicies.Administrator;
+
+    /// <summary>
+    /// Gets a value indicating whether the page tells the user itself that the owner of the data doesn't exist.
+    /// </summary>
+    protected virtual bool ShowsMissingOwner => false;
 
     /// <summary>
     /// Gets the data source of the type which is edited.
@@ -192,9 +219,20 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     protected override async Task OnParametersSetAsync()
     {
         this._loadingState = DataLoadingState.LoadingStarted;
+        this._canWrite = await this.PolicyGuard.IsAuthorizedAsync(this.SavePolicy).ConfigureAwait(true);
+        this._type = null;
+        if (!this.IsTypeAllowed(this.Type))
+        {
+            this._model = null;
+            this._persistenceContext = null;
+            this._isOwningContext = false;
+            this._loadingState = DataLoadingState.Error;
+            await base.OnParametersSetAsync().ConfigureAwait(true);
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         this._disposeCts = cts;
-        this._type = null;
         this._loadTask = Task.Run(() => this.LoadDataAsync(cts.Token), cts.Token);
 
         await base.OnParametersSetAsync().ConfigureAwait(true);
@@ -238,7 +276,39 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     /// </summary>
     /// <param name="context">The context with the pending changes.</param>
     /// <returns>Whether something was saved.</returns>
-    protected virtual ValueTask<bool> SaveContextAsync(IContext context) => context.SaveChangesAsync();
+    protected virtual ValueTask<bool> SaveContextAsync(IContext context)
+    {
+        var modelId = this.Model?.GetId() ?? Guid.Empty;
+        var targetId = modelId != Guid.Empty ? modelId : (this.Id == Guid.Empty ? (Guid?)null : this.Id);
+        return RawEditorAudit.ExecuteSaveAsync(
+            this.ServiceProvider,
+            context,
+            "raw_editor_save",
+            this.Type,
+            targetId,
+            this.Model);
+    }
+
+    /// <summary>
+    /// Saves pending changes triggered by a nested form component (e.g. <c>ItemTable</c>) through authorization,
+    /// allow-list, K3 gift checks (on <c>EditAccount</c>), and audit logging.
+    /// </summary>
+    /// <param name="context">The persistence context with pending changes.</param>
+    /// <returns><see langword="true"/> when changes were saved; otherwise, <see langword="false"/>.</returns>
+    protected async ValueTask<bool> SaveFromChildAsync(IContext context)
+    {
+        if (!await this.PolicyGuard.IsAuthorizedAsync(this.SavePolicy).ConfigureAwait(true))
+        {
+            throw new UnauthorizedAccessException(Resources.ChangeNotPermitted);
+        }
+
+        if (!this.IsTypeAllowed(this.Type))
+        {
+            throw new InvalidOperationException(Resources.RawEditorTypeNotAllowed);
+        }
+
+        return await this.SaveContextAsync(context).ConfigureAwait(true);
+    }
 
     /// <summary>
     /// Saves the changes.
@@ -250,6 +320,12 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             if (!await this.PolicyGuard.IsAuthorizedAsync(this.SavePolicy).ConfigureAwait(true))
             {
                 this.ToastService.ShowError(Resources.ChangeNotPermitted);
+                return;
+            }
+
+            if (!this.IsTypeAllowed(this.Type))
+            {
+                this.ToastService.ShowError(Resources.RawEditorTypeNotAllowed);
                 return;
             }
 
@@ -411,6 +487,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
     private string? GetDownloadMarkup()
     {
+        if (!this.CanWrite)
+        {
+            return null;
+        }
+
         if (this.Type is not null && GenericControllerFeatureProvider.SupportedTypes.Any(t => t.Item1 == this.Type))
         {
             // Relative to the base address of the page, which contains the path base of the host,
@@ -424,8 +505,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
     private Type? DetermineTypeByTypeString()
     {
-        return AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
+        var resolved = AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
             .Select(assembly => assembly.GetType(this.TypeString)).FirstOrDefault(t => t != null);
+        return resolved is not null && typeof(HNMO.PlugIns.PlugInConfiguration).IsAssignableFrom(resolved)
+            ? null
+            : resolved;
     }
 
     private async Task LoadDataAsync(CancellationToken cancellationToken)
@@ -433,9 +517,14 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (this.Type is null)
+            if (this.Type is null || !this.IsTypeAllowed(this.Type))
             {
-                throw new InvalidOperationException($"Only types of namespace {nameof(HNMO)} can be edited on this page.");
+                this._model = null;
+                this._persistenceContext = null;
+                this._isOwningContext = false;
+                this._loadingState = DataLoadingState.Error;
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+                return;
             }
 
             await this.LoadOwnerAsync(cancellationToken).ConfigureAwait(true);
@@ -501,6 +590,14 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             // Happens when the user navigated away (shouldn't happen with the modal loading indicator, but we check it anyway).
             // It would be great to have an async api with cancellation token support in the persistence layer
             // For the moment, we swallow the exception
+        }
+        catch (OwnerNotFoundException) when (this.ShowsMissingOwner)
+        {
+            this._model = null;
+            this._persistenceContext = null;
+            this._isOwningContext = false;
+            this._loadingState = DataLoadingState.NotFound;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

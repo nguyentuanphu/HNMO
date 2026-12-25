@@ -1,0 +1,98 @@
+{
+  "v": 1,
+  "enabled": true,
+  "allowWebsite": true,
+  "rules": {
+    "withdrawZenFee": 1500,
+    "depositZenFee": 0,
+    "safeZoneOnly": true,
+    "allowClearMasterSkills": true,
+    "clearMasterZen": 10000000,
+    "clearMasterCoins": 50,
+    "clearMasterCoinType": "GoblinPoints"
+  },
+  "jewels": [
+    {
+      "key": "bless",
+      "nameEn": "Jewel of Bless",
+      "nameVi": "Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n",
+      "group": 14,
+      "number": 13,
+      "enabled": true,
+      "maxCapacity": 1000,
+      "balance": 234,
+      "boundKey": "bound:bless",
+      "boundBalance": 7
+    },
+    {
+      "key": "soul",
+      "nameEn": "Jewel of Soul",
+      "nameVi": "Ng\u1ECDc T\u00E2m Linh",
+      "group": 14,
+      "number": 14,
+      "enabled": true,
+      "maxCapacity": 1000,
+      "balance": 0,
+      "boundKey": "bound:soul",
+      "boundBalance": 0
+    },
+    {
+      "key": "chaos",
+      "nameEn": "Jewel of Chaos",
+      "nameVi": "Ng\u1ECDc H\u1ED7n Nguy\u00EAn",
+      "group": 12,
+      "number": 15,
+      "enabled": true,
+      "maxCapacity": 1000,
+      "balance": 0,
+      "boundKey": "bound:chaos",
+      "boundBalance": 0
+    },
+    {
+      "key": "life",
+      "nameEn": "Jewel of Life",
+      "nameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+      "group": 14,
+      "number": 16,
+      "enabled": false,
+      "maxCapacity": 1000,
+      "balance": 3,
+      "boundKey": "bound:life",
+      "boundBalance": 0
+    }
+  ],
+  "pending": [],
+  "history": [],
+  "bagJewels": [
+    {
+      "slot": 20,
+      "key": "bless",
+      "nameEn": "Jewel of Bless",
+      "nameVi": "Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n",
+      "bound": true
+    },
+    {
+      "slot": 31,
+      "key": "bless",
+      "nameEn": "Jewel of Bless",
+      "nameVi": "Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n",
+      "bound": false
+    },
+    {
+      "slot": 40,
+      "key": "soul",
+      "nameEn": "Jewel of Soul",
+      "nameVi": "Ng\u1ECDc T\u00E2m Linh",
+      "bound": true
+    }
+  ],
+  "master": {
+    "freePoints": 2,
+    "spentPoints": 11
+  },
+  "event": {
+    "result": "Ok",
+    "textEn": "Deposited.",
+    "textVi": "\u0110\u00E3 g\u1EEDi."
+  }
+}

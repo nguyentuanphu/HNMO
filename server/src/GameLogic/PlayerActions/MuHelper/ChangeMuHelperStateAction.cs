@@ -18,9 +18,16 @@ public class ChangeMuHelperStateAction
     /// <param name="status">status to be set.</param>
     public async ValueTask ChangeHelperStateAsync(Player player, MuHelperStatus status)
     {
+        if (status == MuHelperStatus.Disabled)
+        {
+            // Stopping is always possible, also when the host turned the feature off while the helper is running.
+            await player.MuHelper.StopAsync().ConfigureAwait(false);
+            return;
+        }
+
         var configuration = player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
 
-        if (configuration is null)
+        if (configuration is not { Enabled: true })
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
             return;
@@ -30,9 +37,6 @@ public class ChangeMuHelperStateAction
         {
             case MuHelperStatus.Enabled:
                 await player.MuHelper.TryStartAsync().ConfigureAwait(false);
-                break;
-            case MuHelperStatus.Disabled:
-                await player.MuHelper.StopAsync().ConfigureAwait(false);
                 break;
             default: // unknown
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperCantHandleStatus), status).ConfigureAwait(false);

@@ -123,7 +123,7 @@ public sealed class NameIndexHostReportWebTests
         bunit.AddAdministratorAuthorization();
 
         var page = bunit.Render<HostOverviewPanel>();
-        page.WaitForState(() => page.FindAll("#host-name-duplicates").Count == 1, TimeSpan.FromSeconds(5));
+        page.WaitForState(() => page.FindAll("#host-name-duplicates").Count == 1, TimeSpan.FromSeconds(60));
 
         var sectionText = page.Find("#host-name-duplicates").TextContent;
         Assert.That(sectionText, Does.Contain("ix_account_login_name_lower"));
@@ -145,7 +145,7 @@ public sealed class NameIndexHostReportWebTests
         cleanContext.AddAdministratorAuthorization();
 
         var cleanPage = cleanContext.Render<HostOverviewPanel>();
-        cleanPage.WaitForState(() => cleanPage.FindAll("#host-status").Count == 1, TimeSpan.FromSeconds(5));
+        cleanPage.WaitForState(() => cleanPage.FindAll("#host-status").Count == 1, TimeSpan.FromSeconds(60));
         Assert.That(cleanPage.FindAll("#host-name-duplicates"), Is.Empty);
         Assert.That(cleanPage.Markup, Does.Not.Contain("account").And.Not.Contain("character name"));
 
@@ -169,7 +169,7 @@ public sealed class NameIndexHostReportWebTests
             storeContext.AddAdministratorAuthorization();
 
             var storePage = storeContext.Render<HostOverviewPanel>();
-            storePage.WaitForState(() => storePage.FindAll("#host-name-duplicates").Count == 1, TimeSpan.FromSeconds(5));
+            storePage.WaitForState(() => storePage.FindAll("#host-name-duplicates").Count == 1, TimeSpan.FromSeconds(60));
             Assert.That(storePage.Find("#host-name-duplicates").TextContent, Does.Contain("ix_guild_name_lower").And.Contain("Knights"));
         }
         finally

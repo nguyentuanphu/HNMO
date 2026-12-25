@@ -128,6 +128,42 @@ public sealed class GmCommandPermissionTests
         Assert.That(activityEntries, Has.Count.EqualTo(8));
     }
 
+    /// <summary>
+    /// A command which doesn't exist, is switched off or isn't for the player gives the same answer, and capitals don't matter.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task UnknownCommandIsAnsweredAndCapitalsAreAcceptedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(new NoticeChatCommandPlugIn());
+        var character = PlayerTestHelper.CreateCharacter(context);
+        character.Name = "CapsGM";
+        var player = new GmTestPlayer(context);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(m => m.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((text, _) => messages.Add(text))
+            .Returns(ValueTask.CompletedTask);
+        var store = new GmPermissionStore(this._stateFile, this._activityFile);
+        var processor = new ChatMessageCommandProcessor(store);
+
+        await processor.ProcessMessageAsync(player, ("/nosuchcommand", player.Name)).ConfigureAwait(false);
+        await processor.ProcessMessageAsync(player, ("/goldnotice Hello", player.Name)).ConfigureAwait(false);
+        Assert.That(messages, Is.EqualTo(new[]
+        {
+            "The command '/nosuchcommand' doesn't exist or is switched off.",
+            "The command '/goldnotice' doesn't exist or is switched off.",
+        }));
+
+        character.CharacterStatus = CharacterStatus.GameMaster;
+        store.UpsertAssignment(new GmAssignment { CharacterName = "CapsGM", AccountLogin = string.Empty, Permissions = GmPermission.Announce });
+        await processor.ProcessMessageAsync(player, ("/GoldNotice Hello", player.Name)).ConfigureAwait(false);
+        Assert.That(messages, Has.Count.EqualTo(2), string.Join(" | ", messages));
+        Assert.That(store.ListAuditEntries(1)[0].Allowed, Is.True);
+    }
+
     /// <summary>Verifies strict allowlist denies unlisted GameMasters when enabled.</summary>
     /// <returns>Async test task.</returns>
     [Test]
@@ -191,6 +227,42 @@ public sealed class GmCommandPermissionTests
         var activity = ActivityLogStore.Open(this._activityFile).Query(new ActivityLogQuery { Kind = ActivityKind.Administration, MaxResults = 10 });
         Assert.That(activity, Has.Count.EqualTo(1));
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "the character stays in the game");
+    }
+
+    /// <summary>
+    /// Every command which needs a game master has its own entry in the permission list. Without one, it would need the
+    /// permission to edit characters.
+    /// </summary>
+    [Test]
+    public void EveryGmCommandHasAPermissionEntry()
+    {
+        var gmCommands = typeof(NoticeChatCommandPlugIn).Assembly.GetTypes()
+            .Where(type => type is { IsAbstract: false, IsGenericTypeDefinition: false } && typeof(IChatCommandPlugIn).IsAssignableFrom(type))
+            .Select(type => (IChatCommandPlugIn)Activator.CreateInstance(type, nonPublic: true)!)
+            .Where(command => command.MinCharacterStatusRequirement == CharacterStatus.GameMaster)
+            .Select(command => command.Key)
+            .ToList();
+
+        Assert.That(gmCommands, Has.Count.GreaterThan(20));
+        Assert.That(gmCommands.Where(key => !GmCommandPermissionCatalog.AllMappings.ContainsKey(key)), Is.Empty);
+    }
+
+    /// <summary>
+    /// The commands need the permission of the group which they belong to.
+    /// </summary>
+    /// <param name="command">The command.</param>
+    /// <param name="permission">The required permission.</param>
+    [TestCase("/killall", GmPermission.SpawnMonsterBoss)]
+    [TestCase("/showids", GmPermission.SpawnMonsterBoss)]
+    [TestCase("/skipwait", GmPermission.StartEvent)]
+    [TestCase("/startroyale", GmPermission.StartEvent)]
+    [TestCase("/startguildwar", GmPermission.StartEvent)]
+    [TestCase("/get", GmPermission.InspectInventory)]
+    [TestCase("/set", GmPermission.EditCharacter)]
+    [TestCase("/openware", GmPermission.EditCharacter)]
+    public void CommandNeedsThePermissionOfItsGroup(string command, GmPermission permission)
+    {
+        Assert.That(GmCommandPermissionCatalog.Resolve(command), Is.EqualTo(permission));
     }
 
     private sealed class GmTestPlayer(IGameContext gameContext) : Player(gameContext)

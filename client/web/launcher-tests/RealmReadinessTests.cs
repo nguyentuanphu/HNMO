@@ -106,6 +106,104 @@ public class RealmReadinessTests
         Assert.That(state.Reason, Does.Contain($"ConnectServer port {connectPort}").And.Contain("address in use"));
     }
 
+    /// <summary>A closed game port is named although the other servers of the season can be played.</summary>
+    [Test]
+    public async Task AClosedGamePortIsNamedAndTheRealmStaysOpenAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, Closed("GameServer", 55902), Chat("Bound")));
+
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var state = readiness.Get("s6");
+        Assert.That(state.WebReady, Is.True, "players can use the other server");
+        Assert.That(state.ClosedPorts, Is.EqualTo(new[] { 55902 }));
+        var (en, vi) = RealmReadinessState.DescribeClosedPorts(state.ClosedPorts)!.Value;
+        Assert.That(en, Does.Contain("Port 55902"));
+        Assert.That(vi, Does.Contain("Cổng 55902"));
+        Assert.That(RealmReadinessState.DescribeClosedPorts([]), Is.Null);
+        Assert.That(RealmReadinessState.DescribeClosedPorts([44606, 55902])!.Value.En, Does.Contain("Ports 44606, 55902"));
+    }
+
+    /// <summary>The start waits for every season, not only the first one, but not for ever.</summary>
+    [Test]
+    public async Task TheStartWaitsForAllSeasonsAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        var connectPort = FreePort();
+        var (readiness, _, catalog) = Create(connectPort, Chat("Bound"));
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, Closed("ConnectServer", connectPort), Chat("Bound")));
+
+        var closed = await readiness.WaitAllAsync(["s6"], TimeSpan.Zero, CancellationToken.None);
+        Assert.That(closed.Single().WebReady, Is.False);
+        Assert.That(closed.Single().ClosedPorts, Is.EqualTo(new[] { connectPort }));
+
+        var waiting = readiness.WaitAllAsync(["s6"], TimeSpan.FromSeconds(20), CancellationToken.None);
+        await Task.Delay(300);
+        Assert.That(waiting.IsCompleted, Is.False);
+        await using var connect = FakeConnectServer.StartOn(connectPort, game0.Port);
+        catalog.Set(RelayRoutingTests.Snapshot("s6", 10_000, Chat("Bound")));
+        var opened = await waiting.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.That(opened.Single().WebReady, Is.True, opened.Single().Reason);
+        Assert.That(opened.Single().ClosedPorts, Is.Empty);
+    }
+
+    /// <summary>"HNMO is ready" is only said when every season is open.</summary>
+    [Test]
+    public void TheLastLineNamesTheSeasonsWhichAreClosed()
+    {
+        Assert.That(GameLauncher.CompletionText([]), Is.EqualTo(("HNMO is ready", "HNMO đã sẵn sàng")));
+        var (en, vi) = GameLauncher.CompletionText([new("Season 6.3", [55902, 55904], true), new("Arena", [44606], true), new("Classic", [], false)]);
+        Assert.That(en, Does.Not.Contain("ready").And.Contain("Season 6.3 (ports 55902, 55904), Arena (port 44606), Classic"));
+        Assert.That(vi, Does.Not.Contain("sẵn sàng").And.Contain("Season 6.3 (cổng 55902, 55904), Arena (cổng 44606), Classic"));
+    }
+
+    /// <summary>"HNMO keeps trying" is only said of seasons whose program runs.</summary>
+    [Test]
+    public void OnlyARunningSeasonGoesOnTrying()
+    {
+        var running = GameLauncher.NextStepText([new("Season 6.3", [55902], true)]);
+        Assert.That(running.En, Does.Contain("keeps trying").And.Not.Contain("Not started"));
+        Assert.That(running.Vi, Does.Contain("tiếp tục thử").And.Not.Contain("Chưa khởi động"));
+        var down = GameLauncher.NextStepText([new("Classic", [44706], false)]);
+        Assert.That(down.En, Does.Contain("Not started: Classic").And.Not.Contain("keeps trying"));
+        Assert.That(down.Vi, Does.Contain("Chưa khởi động: Classic").And.Not.Contain("tiếp tục thử"));
+        var slow = GameLauncher.NextStepText([new("Season 9", [], true)]);
+        Assert.That(slow.En, Does.Contain("Still opening: Season 9").And.Not.Contain("port").And.Not.Contain("Not started"));
+        Assert.That(slow.Vi, Does.Contain("Đang mở tiếp: Season 9").And.Not.Contain("cổng").And.Not.Contain("Chưa khởi động"));
+    }
+
+    /// <summary>A season is only missing when it should run: not when it is off, stopped by the host or switched off.</summary>
+    [TestCase("grandfather-probe-failed", true)]
+    [TestCase("port-in-use", true)]
+    [TestCase("failed", true)]
+    [TestCase(null, true)]
+    [TestCase("stopped", false)]
+    [TestCase("stop-failed", false)]
+    [TestCase("hub-link-required", false)]
+    [TestCase(HNMO.Integrity.SeasonSwitchEvaluator.SwitchedOffReasonKey, false)]
+    [TestCase(HNMO.Integrity.SeasonSwitchEvaluator.ArenaDependencyReasonKey, false)]
+    public void OnlyASeasonWhichShouldRunIsMissing(string? downReason, bool missing)
+    {
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: false, running: false, downReason), Is.EqualTo(missing));
+        Assert.That(GameLauncher.HasNotStarted(enabled: false, restarting: false, running: false, downReason), Is.False);
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: true, running: false, downReason), Is.False);
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: false, running: true, downReason), Is.False);
+    }
+
+    [Test]
+    public async Task ResetForgetsTheClosedPortsOfTheOldProgramAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Stopped"));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        readiness.Reset("s6", "stopping");
+        Assert.That(readiness.Get("s6").Endpoints, Is.Empty);
+        Assert.That(catalog.Get("s6"), Is.Null);
+    }
+
     [Test]
     public async Task ResetHidesTheRealmUntilTheNextProbeAsync()
     {
@@ -130,6 +228,55 @@ public class RealmReadinessTests
         Assert.That(readiness.Get("s6").Reason, Does.Contain("20000").And.Contain("10000"));
     }
 
+    [Test]
+    public void GetChatServerPortReturnsNullWhenPrimaryStateIsNotBound()
+    {
+        var (readiness, _, catalog) = Create(44406, Chat("Bound"));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.EqualTo(45980));
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Stopped", null, 45980, "127.0.0.1", 55980, "Stopped", "bind failed", 0, null, "bind failed")));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.Null);
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Retrying", null, 45980, "127.0.0.1", 55980, "Bound", null, 0, null)));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.Null);
+    }
+
+    [Test]
+    public async Task UnboundChatPrimaryAndMissingChatEntryMarkRealmNotReadyAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Stopped", null, 45980, "127.0.0.1", null, "Off", null, 0, null, "address already in use")));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var unbound = readiness.Get("s6");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unbound.WebReady, Is.False);
+            Assert.That(unbound.DesktopReady, Is.False);
+            Assert.That(unbound.Reason, Does.Contain("ChatServer").And.Contain("primary-bind").And.Contain("address already in use"));
+        });
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            RelayRoutingTests.Endpoint("ConnectServer", connect.Port, connect.Port, connect.Port + 10_000),
+            RelayRoutingTests.Endpoint("GameServer", game0.Port, game0.Port, game0.Port + 10_000)));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var missingChat = readiness.Get("s6");
+        Assert.That(missingChat.DesktopReady, Is.False, "desktopReady must require ChatServer to be present and Bound.");
+    }
+
     private static RealmEndpointInfo Chat(string state, string? error = null) =>
         RelayRoutingTests.Endpoint("ChatServer", 55980 - 10_000, 55980 - 10_000, 55980, state, error);
 
@@ -142,6 +289,9 @@ public class RealmReadinessTests
         var readiness = new RealmReadiness(new SocketChannelFactory(), catalog, NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
         return (readiness, source, catalog);
     }
+
+    private static RealmEndpointInfo Closed(string role, int port) =>
+        RelayRoutingTests.Endpoint(role, port, port, port + 1, "Stopped") with { PrimaryState = "Stopped", PrimaryError = "another program uses the port" };
 
     private static int FreePort()
     {
@@ -292,9 +442,11 @@ public class RealmReadinessTests
         }
     }
 
-    private sealed class FakeConnectServer(int[] gamePorts) : FakeServer(0)
+    private sealed class FakeConnectServer(int[] gamePorts, int port = 0) : FakeServer(port)
     {
         public static FakeConnectServer Start(params int[] gamePorts) => new(gamePorts);
+
+        public static FakeConnectServer StartOn(int port, params int[] gamePorts) => new(gamePorts, port);
 
         protected override async Task ServeAsync(NetworkStream stream, CancellationToken cancellationToken)
         {

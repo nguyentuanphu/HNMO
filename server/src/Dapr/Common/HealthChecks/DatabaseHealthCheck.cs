@@ -5,6 +5,7 @@
 namespace HNMO.Dapr.Common.HealthChecks;
 
 using System.Threading;
+using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -39,19 +40,26 @@ public sealed class DatabaseHealthCheck : IHealthCheck
             return HealthCheckResult.Unhealthy("The connection settings are not loaded yet.");
         }
 
-        if (!await this._persistenceContextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            return HealthCheckResult.Unhealthy("The database is not reachable or not installed yet.");
-        }
+            if (!await this._persistenceContextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return HealthCheckResult.Unhealthy("The database is not reachable or not installed yet.");
+            }
 
-        if (!await this._persistenceContextProvider.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return HealthCheckResult.Unhealthy("The database schema is not up to date.");
-        }
+            if (!await this._persistenceContextProvider.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return HealthCheckResult.Unhealthy("The database schema is not up to date.");
+            }
 
-        if (!await this._persistenceContextProvider.ConfigurationExistsAsync(cancellationToken).ConfigureAwait(false))
+            if (!await this._persistenceContextProvider.ConfigurationExistsAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return HealthCheckResult.Unhealthy("The database contains no game configuration yet.");
+            }
+        }
+        catch (DatabaseCheckFailedException)
         {
-            return HealthCheckResult.Unhealthy("The database contains no game configuration yet.");
+            return HealthCheckResult.Unhealthy("The database could not be checked.");
         }
 
         return HealthCheckResult.Healthy();

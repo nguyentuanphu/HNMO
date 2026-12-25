@@ -5,6 +5,7 @@
 #include "GameLogic/Items/ChangeRingManager.h"
 #include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Commands/MoveCost.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Core/Utilities/KeyGenerator.h"
 #include "Network/Server/ServerListManager.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -101,6 +102,9 @@ void mu::ui::window::CMoveCommandWindow::Release()
 void mu::ui::window::CMoveCommandWindow::RefreshData()
 {
     m_listMoveInfoData = CMoveCommandData::GetInstance()->GetMoveCommandDatalist();
+    const bool classic = GameLogic::SeasonNine::ClientState().IsClassicRealm();
+    m_listMoveInfoData.remove_if([classic](const CMoveCommandData::MOVEINFODATA* moveInfo)
+                                 { return !GameLogic::Commands::IsMoveOffered(moveInfo->_ReqInfo.index, classic); });
 }
 
 void mu::ui::window::CMoveCommandWindow::SetFillPlacementSize(float width, float height)
@@ -637,7 +641,8 @@ bool CMoveCommandWindow::CanMoveToMap(const wchar_t* pszMapName)
     // flag. This used to save and restore _bSelected around that call, because the same sweep
     // clears it and it was the hovered row's highlight -- the hover is an RCSS :hover rule now,
     // so nothing reads _bSelected any more and there is nothing to preserve.
-    // The strife flags are otherwise only set when the window opens, and a query may come first.
+    // The rows of this realm and the strife flags are otherwise only set when the window opens, and a query may come first.
+    RefreshData();
     SetStrifeMap();
     SettingCanMoveMap();
 

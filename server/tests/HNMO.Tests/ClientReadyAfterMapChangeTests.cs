@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Offline;
 using HNMO.Pathfinding;
 using HNMO.GameLogic.Views.World;
 using Moq;
@@ -102,6 +103,41 @@ public class ClientReadyAfterMapChangeTests
         Assert.That(player.CurrentMap, Is.Not.Null);
         var position = player.Position;
         Assert.That(player.CurrentMap!.Terrain.WalkMap[position.X, position.Y], Is.True, "the bot ends up on a tile it can stand on");
+    }
+
+    /// <summary>
+    /// Tests that a character which was saved on a cell that is blocked now (the ground of its map was corrected) enters
+    /// the game at the spawn gate instead of staying on that cell.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharacterSavedOnABlockedCellEntersAtTheSpawnGateAsync()
+    {
+        const byte blocked = 50;
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var mapDefinition = gameContext.Configuration.Maps.First();
+        BlockTerrain(mapDefinition.TerrainData!, blocked, blocked, blocked, blocked);
+        mapDefinition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
+        {
+            Id = Guid.NewGuid(),
+            Map = mapDefinition,
+            X1 = 10,
+            Y1 = 10,
+            X2 = 13,
+            Y2 = 13,
+            IsSpawnGate = true,
+        });
+
+        // A player without a client confirms each map change itself, so the whole login runs here.
+        var character = PlayerTestHelper.CreateCharacter(gameContext);
+        character.PositionX = blocked;
+        character.PositionY = blocked;
+        var player = new OfflinePlayer(gameContext);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+
+        Assert.That(player.CurrentMap, Is.Not.Null);
+        Assert.That(player.Position.X, Is.InRange(10, 13));
+        Assert.That(player.Position.Y, Is.InRange(10, 13));
     }
 
     /// <summary>

@@ -87,15 +87,46 @@ public partial class Setup
         return this.LoadDataStateAsync();
     }
 
-    private static async Task<MemoryStream> ReadFileAsync(IBrowserFile file)
+    /// <summary>
+    /// Reads the selected file to memory, if it isn't too big.
+    /// </summary>
+    /// <param name="file">The selected file.</param>
+    /// <returns>The content of the file.</returns>
+    internal static async Task<MemoryStream> ReadFileAsync(IBrowserFile file)
     {
+        var maximumSize = BackupLimits.Default.MaximumFileSize;
+        if (file.Size > maximumSize)
+        {
+            throw new BackupLimitException(BackupLimitKind.FileSize, maximumSize);
+        }
+
         // BrowserFileStream doesn't support synchronous reads (which ZipArchive requires),
         // so copy it into a MemoryStream first. Pre-size with file.Size to avoid reallocations.
-        var memoryStream = new MemoryStream((int)Math.Min(file.Size, int.MaxValue));
-        await using var browserStream = file.OpenReadStream(maxAllowedSize: long.MaxValue);
+        var memoryStream = new MemoryStream((int)file.Size);
+        await using var browserStream = file.OpenReadStream(maxAllowedSize: maximumSize);
         await browserStream.CopyToAsync(memoryStream).ConfigureAwait(false);
         memoryStream.Position = 0;
         return memoryStream;
+    }
+
+    /// <summary>
+    /// Gets the text which says why a file couldn't be imported.
+    /// </summary>
+    /// <param name="exception">The exception of the import.</param>
+    /// <returns>The text in the language of the page.</returns>
+    internal static string GetImportFailureText(Exception exception)
+    {
+        var reason = exception switch
+        {
+            BackupLimitException { Kind: BackupLimitKind.FileSize } limit => string.Format(Resources.BackupFileTooLarge, limit.Limit / BackupLimits.Megabyte),
+            BackupLimitException { Kind: BackupLimitKind.EntryCount } limit => string.Format(Resources.BackupTooManyEntries, limit.Limit),
+            BackupLimitException { Kind: BackupLimitKind.EntrySize } limit => string.Format(Resources.BackupEntryTooLarge, limit.EntryName, limit.Limit / BackupLimits.Megabyte),
+            BackupLimitException { Kind: BackupLimitKind.TotalSize } limit => string.Format(Resources.BackupUnpackedTooLarge, limit.Limit / BackupLimits.Megabyte),
+            BackupEntryException broken => string.Format(Resources.BackupEntryBroken, broken.EntryName, broken.InnerException?.Message),
+            _ => exception.Message,
+        };
+
+        return $"{Resources.BackupImportFailed} {reason}";
     }
 
     private async Task LoadDataStateAsync()
@@ -172,7 +203,7 @@ public partial class Setup
         }
         catch (Exception ex)
         {
-            this._importMessage = $"{Resources.BackupImportFailed} {ex.Message}";
+            this._importMessage = GetImportFailureText(ex);
             this._importMessageCssClass = "text-danger";
         }
         finally
@@ -199,6 +230,7 @@ public partial class Setup
                 return;
             }
 
+            this.BackupService.EnsureWithinLimits(memoryStream);
             await this.SetupService.CreateDatabaseAsync(
                 () => this.BackupService.RestoreBackupAsync(memoryStream)).ConfigureAwait(false);
             this._importMessage = Resources.BackupImportSucceeded;
@@ -206,7 +238,7 @@ public partial class Setup
         }
         catch (Exception ex)
         {
-            this._importMessage = $"{Resources.BackupImportFailed} {ex.Message}";
+            this._importMessage = GetImportFailureText(ex);
             this._importMessageCssClass = "text-danger";
         }
         finally

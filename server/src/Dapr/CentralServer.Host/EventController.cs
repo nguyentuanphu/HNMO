@@ -5,6 +5,7 @@
 namespace HNMO.CentralServer.Host;
 
 using global::Dapr;
+using HNMO.Dapr.Common;
 using HNMO.Interfaces;
 using HNMO.ServerClients;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.Logging;
 /// </remarks>
 [ApiController]
 [Route("events")]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class EventController : ControllerBase
 {
     private readonly IGuildServer _guildServer;

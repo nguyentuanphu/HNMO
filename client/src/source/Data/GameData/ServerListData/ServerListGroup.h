@@ -20,10 +20,9 @@ constexpr int ChannelServerId(int groupId, int channel)
     return groupId * MaxChannelsPerGroup + channel;
 }
 // In UTF-16 units, as the client's wide strings hold them on Windows (an emoji
-// takes two): the name goes into fixed wide buffers, e.g. the screenshot
-// message's 64 with the character name. 32 is also the width of the group
-// buttons on the login screen.
-inline constexpr int MaxServerGroupNameLength = 32;
+// takes two): the name goes into fixed wide buffers (`wchar_t[MAX_TEXT_LENGTH]`)
+// and accommodates longer localized world names (e.g. Vietnamese host labels).
+inline constexpr int MaxServerGroupNameLength = 64;
 inline constexpr int MaxServerGroupDescriptionLength = MAX_TEXT_LENGTH - 1;
 
 // One group of game servers on the login screen: its button, and the name

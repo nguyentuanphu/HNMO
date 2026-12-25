@@ -25,7 +25,6 @@ public partial class CustomRanks : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private IReadOnlyList<CustomRankCharacterRecord> _holders = [];
     private string _grantCharacter = string.Empty;
     private string _grantKey = string.Empty;
@@ -45,12 +44,11 @@ public partial class CustomRanks : ComponentBase
     [Inject]
     private ILogger<CustomRanks> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
     private async Task<bool> EnsureAdministratorAsync()
     {
@@ -63,9 +61,7 @@ public partial class CustomRanks : ComponentBase
         return false;
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void RefreshHolders()
     {
@@ -172,8 +168,10 @@ public partial class CustomRanks : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(CustomRanksPlugIn),
                 default).ConfigureAwait(true);
-            this._isActive = isActive;
             var cfg = saved ?? new CustomRankConfiguration();
+
+            // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
+            this._isActive = isActive && cfg.Enabled;
             this._configuration = JsonSerializer.Deserialize<CustomRankConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new CustomRankConfiguration();
             this.RefreshHolders();

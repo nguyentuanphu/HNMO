@@ -426,16 +426,17 @@ public class AdminLoginService
     /// </summary>
     /// <param name="user">The user.</param>
     /// <param name="usedSecondFactor">If set to <c>true</c>, the user authenticated with a second factor.</param>
+    /// <param name="usedGoogle">If set to <c>true</c>, the user signed in with Google, so the session keeps its longer time.</param>
     /// <returns>The ticket and the claims it carries.</returns>
     /// <remarks>
     /// This is needed after a security relevant change of the own user: such a change rotates the
     /// security stamp, which would invalidate the running session. Re-issuing the cookie keeps the
     /// user signed in without a reload.
     /// </remarks>
-    public (string Ticket, IReadOnlyList<Claim> Claims) IssueSessionTicket(AdminUser user, bool usedSecondFactor)
+    public (string Ticket, IReadOnlyList<Claim> Claims) IssueSessionTicket(AdminUser user, bool usedSecondFactor, bool usedGoogle = false)
     {
-        var claims = CreateClaims(user, usedSecondFactor);
-        return (this._ticketService.Issue(claims, false), claims);
+        var claims = CreateClaims(user, usedSecondFactor, usedGoogle: usedGoogle);
+        return (this._ticketService.Issue(claims, usedGoogle), claims);
     }
 
     private async Task<AdminLoginResult> GetFailedResultAsync(AdminUser user)

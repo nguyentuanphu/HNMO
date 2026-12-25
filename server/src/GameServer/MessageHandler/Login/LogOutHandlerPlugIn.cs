@@ -23,7 +23,7 @@ public class LogOutHandlerPlugIn : ISubPacketHandlerPlugIn
     private readonly LogoutAction _logoutAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => LogOut.SubCode;
@@ -31,7 +31,17 @@ public class LogOutHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < LogOut.Length)
+        {
+            return;
+        }
+
         LogOut message = packet;
+        if (!Enum.IsDefined(message.Type))
+        {
+            return;
+        }
+
         await this._logoutAction.LogoutAsync(player, (LogoutType)message.Type).ConfigureAwait(false);
     }
 }

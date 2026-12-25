@@ -21,6 +21,9 @@ public static class HostAccountLinkStore
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountToken</c>.</summary>
     public const string TokenPropertyName = "HostAccountToken";
 
+    /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountRefusedUtc</c>: it is about the token kept before.</summary>
+    public const string RefusedPropertyName = "HostAccountRefusedUtc";
+
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountLinkMinRevision</c>.</summary>
     public const string MinRevisionPropertyName = "HostAccountLinkMinRevision";
 
@@ -330,7 +333,7 @@ public static class HostAccountLinkStore
 
         try
         {
-            var root = ReadRoot(stateFile!);
+            var root = ReadRootPatiently(stateFile!);
             var link = DeserializeLink(root);
             var minRevision = ReadInt64(root, MinRevisionPropertyName);
             var highWater = ReadDateTimeOffset(root, ClockHighWaterPropertyName);
@@ -527,6 +530,7 @@ public static class HostAccountLinkStore
             if (!string.IsNullOrWhiteSpace(accountToken))
             {
                 root[TokenPropertyName] = accountToken.Trim();
+                root.Remove(RefusedPropertyName);
             }
 
             root[MinRevisionPropertyName] = nextMinRevision;
@@ -558,6 +562,7 @@ public static class HostAccountLinkStore
             var root = ReadRootOrEmpty(stateFile!);
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
+            root.Remove(RefusedPropertyName);
             SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -592,6 +597,7 @@ public static class HostAccountLinkStore
 
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
+            root.Remove(RefusedPropertyName);
             SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -610,6 +616,24 @@ public static class HostAccountLinkStore
     private static JsonObject ReadRoot(string stateFile)
         => JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? [];
 
+    /// <summary>Reads the file; one that is locked for a moment is tried again, so a linked host doesn't lose its seasons at a start.</summary>
+    /// <param name="stateFile">The state file.</param>
+    /// <returns>Its content.</returns>
+    internal static JsonObject ReadRootPatiently(string stateFile)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return ReadRoot(stateFile);
+            }
+            catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException)
+            {
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+    }
+
     private static JsonObject ReadRootOrEmpty(string stateFile)
     {
         if (!File.Exists(stateFile))
@@ -623,6 +647,7 @@ public static class HostAccountLinkStore
         }
         catch (JsonException)
         {
+            SharedStateFile.KeepDamagedCopy(stateFile);
             return [];
         }
     }

@@ -152,6 +152,50 @@ public class RankSixToNineNodeEffectsTest
         Assert.That(withMastery.Attributes[Stats.MaximumMana], Is.EqualTo(before * 1.1352f).Within(1f));
     }
 
+    /// <summary>
+    /// The mana toll of a strengthened Soul Barrier follows the caster's maximum mana; after a master point the effect is
+    /// calculated anew, and the one before leaves nothing at the caster's attribute.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SoulBarrierStrengthenerLeavesNothingAfterAMasterPointAsync()
+    {
+        var player = await this.CreatePlayerAsync(3, (SkillNumber.SoulBarrier, 0), (SkillNumber.SoulBarrierStrength, 20)).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentMana] = player.Attributes[Stats.MaximumMana];
+        player.Attributes[Stats.CurrentAbility] = player.Attributes[Stats.MaximumAbility];
+        var entry = player.SkillList!.GetSkill((ushort)SkillNumber.SoulBarrierStrength)!;
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        player.CurrentMap!.Terrain.SafezoneMap[player.Position.X, player.Position.Y] = false; // no cast in the safezone
+        var toll = player.Attributes[Stats.SoulBarrierManaTollPerHit];
+        await CastAsync().ConfigureAwait(false);
+        Assert.That(player.Attributes[Stats.SoulBarrierManaTollPerHit] - toll, Is.GreaterThanOrEqualTo(player.Attributes[Stats.MaximumMana] * 0.02f).Within(0.5f));
+        var listeners = CountListeners();
+        for (var i = 0; i < 5; i++)
+        {
+            // What a new master point does.
+            entry.PowerUps = null;
+            entry.PowerUpDuration = null;
+            await CastAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(CountListeners(), Is.EqualTo(listeners));
+
+        async ValueTask CastAsync()
+        {
+            player.Attributes[Stats.CurrentMana] = player.Attributes[Stats.MaximumMana];
+            player.Attributes[Stats.CurrentAbility] = player.Attributes[Stats.MaximumAbility];
+            await new SoulBarrierStrengSkillAction().PerformSkillAsync(player, player, (ushort)SkillNumber.SoulBarrierStrength).ConfigureAwait(false);
+            Assert.That(entry.PowerUps, Is.Not.Null, "cast");
+        }
+
+        int CountListeners()
+        {
+            var attribute = player.Attributes.GetOrCreateAttribute(Stats.MaximumMana);
+            var field = typeof(BaseAttribute).GetField(nameof(IElement.ValueChanged), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            return ((EventHandler?)field.GetValue(attribute))?.GetInvocationList().Length ?? 0;
+        }
+    }
+
     /// <summary>Berserker Mastery adds its value to the wizardry, curse and physical damage bonuses of Berserker.</summary>
     /// <returns>A task.</returns>
     [Test]

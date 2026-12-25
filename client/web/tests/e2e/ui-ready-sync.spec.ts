@@ -324,8 +324,8 @@ test('dropping game socket while essential RML is held on entry and resume recov
   }, null, { timeout: 4 * 60_000 });
   await expect(page.locator('.rml-main_frame #hud_layout')).toBeVisible();
 
-  // Deliberate close after ready shows disconnect bar without pageerrors or unhandledrejections.
+  // Deliberate close after ready shows the game's box without pageerrors or unhandledrejections.
   await page.evaluate(() => (window as unknown as SyncWin).__game?.connection?.close());
-  await expect(page.locator('#hnmoDisconnectBar')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.confirm-dialog.connection-lost #gcd_btn_primary')).toBeVisible({ timeout: 15_000 });
   await expectNoPageErrors(errors);
 });

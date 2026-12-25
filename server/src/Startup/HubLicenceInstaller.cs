@@ -15,8 +15,9 @@ internal static class HubLicenceInstaller
     /// <param name="licence">The licence file's text.</param>
     /// <param name="licences">The licence provider.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="keepBetter">Whether a running licence with another id stays when the new one gives less (one nobody asked for here).</param>
     /// <returns>The licence status in use, or null when it can't be used here.</returns>
-    public static async Task<LicenseStatusInfo?> InstallAsync(string licence, IHostLicenseProvider licences, ILogger logger)
+    public static async Task<LicenseStatusInfo?> InstallAsync(string licence, IHostLicenseProvider licences, ILogger logger, bool keepBetter = false)
     {
         if (!HNMO.GameLogic.DeveloperHub.MayReplace(HNMO.GameLogic.DeveloperHub.LicenceFile, licence))
         {
@@ -32,7 +33,14 @@ internal static class HubLicenceInstaller
         }
 
         var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        var path = licences.GetStatus(settings?.LicenseFilePath).ResolvedPath;
+        var current = licences.GetStatus(settings?.LicenseFilePath);
+        if (keepBetter && HNMO.GameLogic.DeveloperHub.KeepsLicenceInUse(current, check, licence))
+        {
+            logger.LogInformation("HNMO developer hub: the licence in use gives more than the one on the hub, so it stays.");
+            return null;
+        }
+
+        var path = current.ResolvedPath;
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
         {

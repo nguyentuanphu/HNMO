@@ -107,6 +107,7 @@ internal class PersonalStorePostgreSqlTests
 
         try
         {
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
             NpgsqlConnection.ClearAllPools();
             await using var context = new EntityDataContext();
             await context.Database.EnsureDeletedAsync().ConfigureAwait(false);
@@ -157,6 +158,108 @@ internal class PersonalStorePostgreSqlTests
         Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test8"), "the item still belongs to the seller");
         Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.Zero);
         Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero, "no receipt");
+    }
+
+    /// <summary>
+    /// Pending personal-store coin reservations persist in PostgreSQL (<c>hnmo.player_feature_state</c>),
+    /// reject duplicate item/slot reservations atomically across registry resets (simulating another process or restart),
+    /// and release their owned lock rows on removal.
+    /// </summary>
+    [Test]
+    public void PendingCoinSale_UsesPostgresAtomicLocksAndSurvivesRegistryReset()
+    {
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        var op1 = Guid.NewGuid();
+        var op2 = Guid.NewGuid();
+        var op3 = Guid.NewGuid();
+        var sellerCharId = Guid.NewGuid();
+        var item1 = Guid.NewGuid();
+        var item2 = Guid.NewGuid();
+        try
+        {
+            this._contextProvider.EnableHnmoRowPersistence();
+            Assert.That(HnmoPlayerStateRowStoreRegistry.HasPostgresFactory, Is.True);
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(PlayerStorePendingSaleStore.ResolveStateKey());
+            Assert.That(backend, Is.TypeOf<PostgresHnmoPlayerStateRowBackend>());
+
+            Assert.That(
+                PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+                {
+                    OperationId = op1,
+                    ReceiptReference = $"playerstore-buy:{op1:N}",
+                    SellerGrantReference = $"playerstore:{op1:N}",
+                    BuyerAccountId = Guid.NewGuid(),
+                    BuyerCharacterId = Guid.NewGuid(),
+                    SellerAccountId = Guid.NewGuid(),
+                    SellerCharacterId = sellerCharId,
+                    ItemId = item1,
+                    ItemSlot = StoreSlot,
+                    CoinType = CashShopCoinType.WCoinC,
+                    Price = 30,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    State = PendingPlayerStoreSaleState.Pending,
+                }),
+                Is.True);
+
+            // Simulate a second process / restart: reset the registry cache and re-wire Postgres.
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+            this._contextProvider.EnableHnmoRowPersistence();
+
+            Assert.That(PlayerStorePendingSaleStore.GetByOperationId(op1), Is.Not.Null);
+            Assert.That(PlayerStorePendingSaleStore.HasPendingForCharacter(sellerCharId), Is.True);
+
+            // Same item, different slot -> rejected atomically by Postgres.
+            Assert.That(
+                PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+                {
+                    OperationId = op2,
+                    SellerCharacterId = sellerCharId,
+                    ItemId = item1,
+                    ItemSlot = (byte)(StoreSlot + 1),
+                    CreatedAtUtc = DateTime.UtcNow,
+                }),
+                Is.False);
+
+            // Different item, same (sellerCharId, slot) -> rejected atomically by Postgres.
+            Assert.That(
+                PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+                {
+                    OperationId = op3,
+                    SellerCharacterId = sellerCharId,
+                    ItemId = item2,
+                    ItemSlot = StoreSlot,
+                    CreatedAtUtc = DateTime.UtcNow,
+                }),
+                Is.False);
+
+            // Removing op1 deletes its sale and owned companion lock rows so op2 can proceed.
+            PlayerStorePendingSaleStore.Remove(op1);
+            Assert.That(
+                PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+                {
+                    OperationId = op2,
+                    SellerCharacterId = sellerCharId,
+                    ItemId = item1,
+                    ItemSlot = (byte)(StoreSlot + 1),
+                    CreatedAtUtc = DateTime.UtcNow,
+                }),
+                Is.True);
+        }
+        finally
+        {
+            try
+            {
+                PlayerStorePendingSaleStore.Remove(op1);
+                PlayerStorePendingSaleStore.Remove(op2);
+                PlayerStorePendingSaleStore.Remove(op3);
+            }
+            catch
+            {
+                // Ignore cleanup errors if DB teardown already started.
+            }
+
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        }
     }
 
     private async Task<long> MoneyAsync(string login)

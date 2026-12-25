@@ -180,7 +180,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "The Discord bot couldn't be started. Is the token valid?");
+            this._logger.LogError("The Discord bot couldn't be started. Is the token valid? {error}", this.Redact(ex));
             this.Problem = ex is ArgumentException || GetStoppingProblem(ex) == DiscordBotProblem.TokenRejected
                 ? DiscordBotProblem.TokenRejected
                 : DiscordBotProblem.StartFailed;
@@ -315,7 +315,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
             }
             catch (Exception ex)
             {
-                this._logger.LogWarning(ex, "Error when stopping the Discord bot.");
+                this._logger.LogWarning("Error when stopping the Discord bot: {error}", this.Redact(ex));
             }
 
             await client.DisposeAsync().ConfigureAwait(false);
@@ -337,7 +337,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "The slash commands of the Discord bot couldn't be registered.");
+                this._logger.LogError("The slash commands of the Discord bot couldn't be registered: {error}", this.Redact(ex));
             }
         }
 
@@ -435,7 +435,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
+            this._logger.LogError("Error when answering the Discord command {command}: {error}", command.Data.Name, this.Redact(ex));
             await this.AnswerFailureAsync(command, false).ConfigureAwait(false);
         }
     }
@@ -474,7 +474,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
+            this._logger.LogError("Error when answering the Discord command {command}: {error}", command.Data.Name, this.Redact(ex));
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
     }
@@ -514,7 +514,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The link of the Discord user {userId} couldn't be checked.", userId);
+            this._logger.LogWarning("The link of the Discord user {userId} couldn't be checked: {error}", userId, this.Redact(ex));
             return null;
         }
     }
@@ -584,7 +584,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The role {role} of the Discord user {userId} couldn't be updated. Has the bot the permission to manage roles?", role.Name, change.UserId);
+            this._logger.LogWarning("The role {role} of the Discord user {userId} couldn't be updated. Has the bot the permission to manage roles? {error}", role.Name, change.UserId, this.Redact(ex));
             return false;
         }
     }
@@ -612,7 +612,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when setting up the Discord server.");
+            this._logger.LogError("Error when setting up the Discord server: {error}", this.Redact(ex));
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
     }
@@ -659,7 +659,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
                 }
                 catch (Exception ex)
                 {
-                    this._logger.LogError(ex, "Error in Discord bot status loop iteration.");
+                    this._logger.LogError("Error in Discord bot status loop iteration: {error}", this.Redact(ex));
                 }
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
@@ -701,7 +701,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The status of the Discord bot couldn't be updated.");
+            this._logger.LogWarning("The status of the Discord bot couldn't be updated: {error}", this.Redact(ex));
         }
     }
 
@@ -740,7 +740,7 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
         catch (Exception ex)
         {
             // E.g. the interaction expired or wasn't deferred.
-            this._logger.LogDebug(ex, "The failure of the Discord command {command} couldn't be answered.", command.Data.Name);
+            this._logger.LogDebug("The failure of the Discord command {command} couldn't be answered: {error}", command.Data.Name, this.Redact(ex));
         }
     }
 
@@ -765,7 +765,15 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
             LogSeverity.Info => LogLevel.Information,
             _ => LogLevel.Debug,
         };
-        this._logger.Log(level, message.Exception, "{source}: {message}", message.Source, message.Message);
+        var redactedMessage = this.Redact(message.Message);
+        if (message.Exception is { } ex)
+        {
+            this._logger.Log(level, "{source}: {message} ({error})", message.Source, redactedMessage, this.Redact(ex));
+        }
+        else
+        {
+            this._logger.Log(level, "{source}: {message}", message.Source, redactedMessage);
+        }
 
         // With an invalid token or a disallowed intent, the library would try to connect again and again.
         if (GetStoppingProblem(message.Exception) is var problem and not DiscordBotProblem.None)
@@ -783,6 +791,12 @@ public sealed partial class DiscordBot : IManageableServer, IDiscordMessenger, I
 
         return Task.CompletedTask;
     }
+
+    private string Redact(string? text)
+        => DiscordSecretRedactor.Redact(text, this._settings.Token);
+
+    private string Redact(Exception exception)
+        => DiscordSecretRedactor.FormatException(exception, this._settings.Token);
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
     {

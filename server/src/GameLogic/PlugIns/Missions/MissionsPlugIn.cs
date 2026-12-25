@@ -452,13 +452,20 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             return MissionClaimResult.BagFull;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return MissionClaimResult.BagFull;
+        }
+
         var added = new List<Item>();
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
-            if (definition is null)
+            if (definition is null || !definition.IsActive)
             {
-                player.Logger.LogWarning("Missions: the reward item {Group} {Number} doesn't exist; it's left out.", entry.Group, entry.Number);
+                player.Logger.LogWarning("Missions: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
                 continue;
             }
 

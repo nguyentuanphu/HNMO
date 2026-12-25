@@ -49,11 +49,11 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
 
         var hornOfFenrir = inputItems.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Horn of Fenrir");
         var chaos = inputItems.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Chaos");
-        var jewelsOfLife = inputItems.Where(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Life").Take(5).ToList();
+        var jewelsOfLife = TakeItemsWithPieces(inputItems.Where(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Life"), 5);
 
         if (hornOfFenrir is null
             || chaos is null
-            || jewelsOfLife.Count < 5)
+            || jewelsOfLife.Sum(ItemCosts.PiecesOf) < 5)
         {
             return CraftingResult.LackingMixItems;
         }

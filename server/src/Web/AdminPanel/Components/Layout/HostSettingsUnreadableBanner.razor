@@ -1,0 +1,35 @@
+@* A red notice on every page while the host's settings file can't be read: nothing can be saved until it can again. *@
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+
+@if (this._unreadable)
+{
+    <AuthorizeView Policy="@AdminPolicies.Administrator">
+        <div class="alert alert-danger" role="alert" id="host-settings-unreadable-banner">
+            @L(
+                "HNMO goes on with the settings it last read. Until the file can be read again, new settings can't be saved.",
+                "HNMO tiếp tục chạy với cài đặt đọc được lần gần nhất. Khi chưa đọc lại được tệp, không thể lưu cài đặt mới.")
+            @L(HostSettingsUnreadableException.En, HostSettingsUnreadableException.Vi)
+        </div>
+    </AuthorizeView>
+}
+
+@code {
+    private bool _unreadable;
+
+    /// <summary>Gets or sets the address of the page: the file is looked at again on every change of page.</summary>
+    [Parameter]
+    public string? Page { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? vi : en;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        var path = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.SettingsFilePath;
+        this._unreadable = !string.IsNullOrEmpty(path) && HostSettingsStore.IsUnreadable(path);
+    }
+}

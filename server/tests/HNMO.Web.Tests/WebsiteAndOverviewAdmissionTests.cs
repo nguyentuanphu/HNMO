@@ -30,6 +30,26 @@ using NUnit.Framework;
 [TestFixture]
 public sealed class WebsiteAndOverviewAdmissionTests
 {
+    /// <summary>Season 6.3 is on but empty and stays off: players get the game port of the old season, which runs.</summary>
+    /// <param name="old">The only season with characters before 1.0.8.</param>
+    /// <param name="port">Its game port.</param>
+    [TestCase(HnmoSeasonInstance.SeasonNine, 44506)]
+    [TestCase(HnmoSeasonInstance.Classic, 44706)]
+    public async Task LauncherInfoGivesTheGamePortOfTheSeasonWhichRunsAsync(string old, int port)
+    {
+        var settings = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true, ClassicEnabled = true, ConnectServerPort = 44406, AdminPort = 8095, OnlyOldSeason = old };
+        var controller = new WebsiteController(new Dictionary<int, IGameServer>(), new WorldRegistryService(), new InMemoryPersistenceContextProvider(), new FakeSettingsService(settings))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var result = (OkObjectResult)await controller.GetLauncherInfoAsync();
+        var json = JsonSerializer.SerializeToElement(result.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.That(json.GetProperty("connectPort").GetInt32(), Is.EqualTo(port));
+
+        var addresses = HostAddresses.From(settings, null);
+        Assert.That(addresses.ToString(), Does.Contain($"127.0.0.1:{8095 + HnmoSeasonInstance.AdminPortOffsetFor(old)}/").And.Not.Contain("127.0.0.1:8095/"));
+    }
+
     [Test]
     public async Task LauncherInfoAndWorldsHideSeasonSixWhenSeasonSixIsDisabledAsync()
     {
@@ -80,7 +100,7 @@ public sealed class WebsiteAndOverviewAdmissionTests
             var seasonKeys = json.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToArray();
             Assert.That(seasonKeys, Is.EqualTo(new[] { expectedKey }), $"LauncherInfo must expose only [{expectedKey}] when S6 disabled");
 
-            var worldsResult = controller.GetWorlds() as OkObjectResult;
+            var worldsResult = await controller.GetWorldsAsync() as OkObjectResult;
             Assert.That(worldsResult, Is.Not.Null);
             var worldsJson = JsonSerializer.SerializeToElement(worldsResult!.Value, webJson);
             var worldKeys = worldsJson.GetProperty("worlds").EnumerateArray().Select(w => w.GetProperty("season").GetString()).ToArray();
@@ -139,6 +159,41 @@ public sealed class WebsiteAndOverviewAdmissionTests
             Assert.That(fakeSettings.SavedSettings?.SeasonSixEnabled, Is.False);
             Assert.That(fakeSettings.SavedSettings?.SeasonNineEnabled, Is.True);
         });
+    }
+
+    [Test]
+    public async Task LauncherInfoHidesSeasonNineAndArenaWhenDataS9IsMissingAsync()
+    {
+        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
+            var settings = new FakeSettingsService(new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+            });
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer>(),
+                new WorldRegistryService(),
+                new InMemoryPersistenceContextProvider(),
+                settings)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var launcherResult = await controller.GetLauncherInfoAsync() as OkObjectResult;
+            Assert.That(launcherResult, Is.Not.Null);
+            var json = JsonSerializer.SerializeToElement(launcherResult!.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var seasonKeys = json.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToArray();
+            Assert.That(seasonKeys, Is.Empty, "Neither S9 nor Arena may be advertised when only S9 is on and Data_S9 is missing");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
+        }
     }
 
     private static HttpContextAccessor LocalHostRequest()

@@ -321,7 +321,7 @@ public sealed class SeasonNineEventsPlugIn :
 
         if (npc.Definition.Number == ElementMasterAdnielNpc)
         {
-            var available = S6EventsEngine.CountStackedItems(player.Inventory, TrophyOfBattleGroup, TrophyOfBattleNumber);
+            var available = S6EventsEngine.CountUsableStackedItems(player, TrophyOfBattleGroup, TrophyOfBattleNumber);
 
             // K3: a free trophy is used first; a bound one makes the jewel bound and pays no coins (DeliverRewardAsync).
             var (trophyTaken, boundTrophy) = available > 0

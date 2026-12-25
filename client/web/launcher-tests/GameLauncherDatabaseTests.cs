@@ -12,6 +12,7 @@ public class GameLauncherDatabaseTests
     [TestCase(HnmoSeasonInstance.SeasonSix, "hnmo")]
     [TestCase(HnmoSeasonInstance.SeasonNine, "hnmo_s9")]
     [TestCase(HnmoSeasonInstance.Arena, "hnmo_arena")]
+    [TestCase(HnmoSeasonInstance.Classic, "hnmo_classic")]
     public void EachSeasonGetsTheDatabaseItsServerOpens(string season, string expected)
     {
         Assert.That(GameLauncher.SeasonDatabaseName(season), Is.EqualTo(expected));

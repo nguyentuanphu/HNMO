@@ -1,27 +1,95 @@
 @page "/coins-currencies"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-@* Coins & currencies (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
-   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
-@using System.Globalization
-@using HNMO.GameLogic.CashShop
-@using HNMO.GameLogic.PlayerShopCurrencies
+@* Coins & currencies (#506 Phase 2, i047): the welcome coins, the Goblin Points for play time and what players may ask
+   as price in their personal store. *@
+@using HNMO.DataModel.Configuration
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
 <h1>@Title</h1>
 <PageHelp Text="@HelpText" />
-<p class="small" id="coins-currencies-links">@L("Coins for new players:", "Coin cho người chơi mới:") <a href="onboarding-starter-kit">@L("Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu")</a> · @L("Coins for money:", "Coin bằng tiền:") <a href="bank-topups">@L("Bank Top-ups", "Nạp qua ngân hàng")</a> · @L("Coin prices of the cash shop:", "Giá coin của cash shop:") <a href="cash-shop-catalog">@L("Cash Shop Catalog", "Danh mục Cash Shop")</a></p>
-<PlugInSettingsEditor PlugInType="typeof(GoblinPointsForPlayTimePlugIn)" Id="coins-goblin-points" TitleEn="Goblin Points for play time" TitleVi="Goblin Point theo thời gian chơi" DescriptionEn="Every interval of play time, each character of at least the minimum level gets the points." DescriptionVi="Mỗi khoảng thời gian chơi, mỗi nhân vật từ cấp tối thiểu trở lên nhận số điểm này." />
-<PlugInSettingsEditor PlugInType="typeof(PlayerShopCurrenciesFeaturePlugIn)" Id="coins-player-shop" TitleEn="Player shop currencies" TitleVi="Tiền tệ cửa hàng cá nhân" DescriptionEn="Prices in items (for example jewels) or account coins. Not every game client shows these prices; where it does not, players set them by chat command." DescriptionVi="Giá bằng vật phẩm (ví dụ ngọc) hoặc coin tài khoản. Không phải client game nào cũng hiển thị các giá này; khi không có, người chơi đặt bằng lệnh chat." />
+<p class="small" id="coins-currencies-links">@L("Coins and items for new characters:", "Coin và vật phẩm cho nhân vật mới:") <a href="onboarding-starter-kit">@L("Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu")</a> · @L("Coins for money:", "Coin bằng tiền:") <a href="bank-topups">@L("Bank Top-ups", "Nạp qua ngân hàng")</a> · @L("Coin prices of the cash shop:", "Giá coin của cash shop:") <a href="cash-shop-catalog">@L("Cash Shop Catalog", "Danh mục Cash Shop")</a></p>
+
+@if (this._isLoading)
+{
+    <p role="status">@L("Loading...", "Đang tải...")</p>
+}
+else
+{
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <WelcomeCoinsCard @ref="this._welcomeCoins" />
+
+    @if (this._goblinPoints.Settings is { } points)
+    {
+        <div class="mb-3">
+            <EventCard Id="coins-goblin-points" Title="@GoblinTitle" About="@L("Players earn points by playing. This works only while the cash shop is on.", "Người chơi nhận điểm khi chơi. Chỉ hoạt động khi cash shop đang bật.")" @bind-IsOn="this._goblinPoints.IsOn" Summary="@PointsSummary(points)">
+                <ChildContent>
+                    <div class="event-fields">
+                        <AmountField Id="coins-goblin-points-amount" TValue="int" Label="@L("Points each time", "Số điểm mỗi lần")" Hint="@L("0: nobody gets points.", "0: không ai nhận điểm.")" Unit="@EventText.CoinName(CashShopCoinType.GoblinPoints)" Min="0" Max="1_000_000" @bind-Value="points.Points" />
+                        <AmountField Id="coins-goblin-points-interval" TValue="double" Label="@L("After this play time", "Sau thời gian chơi")" Hint="@L("The time starts again when the player leaves the game.", "Thời gian tính lại từ đầu khi người chơi thoát game.")" Unit="@L("minutes", "phút")" Step="any" Min="1d" Max="10080d" Value="@Math.Round(points.Interval.TotalMinutes, 3)" ValueChanged="minutes => points.Interval = TimeSpan.FromMinutes(minutes)" />
+                        <AmountField Id="coins-goblin-points-level" TValue="int" Label="@L("From character level", "Từ cấp nhân vật")" Hint="@L("0: every level", "0: mọi cấp")" Min="0" Max="1000" @bind-Value="points.MinimumLevel" />
+                        <label class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" id="coins-goblin-points-offline" checked="@points.IncludeOfflineLeveling" @onchange="args => points.IncludeOfflineLeveling = args.Value is true" />
+                            <span class="form-check-label">@L("Also for characters which level while the player is offline", "Cả nhân vật treo máy khi người chơi offline")</span>
+                        </label>
+                    </div>
+                </ChildContent>
+            </EventCard>
+        </div>
+    }
+    else
+    {
+        @this.Missing("coins-goblin-points", GoblinTitle)
+    }
+
+    @if (this._playerShop.Settings is { } shop)
+    {
+        <EventCard Id="coins-player-shop" Title="@ShopTitle" About="@L("What players may ask for besides Zen. Not every game client shows these prices; where it does not, players set them by chat command.", "Những gì người chơi được dùng làm giá ngoài Zen. Không phải client game nào cũng hiển thị các giá này; khi không có, người chơi đặt bằng lệnh chat.")" @bind-IsOn="this._playerShop.IsOn" Summary="@this.ShopSummary(shop)">
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__all">
+                        <ObjectsField Id="coins-player-shop-items" Kind="GamePictureKind.Item" Label="@L("Items as price", "Vật phẩm dùng làm giá")" Hint="@L("For example jewels.", "Ví dụ các loại ngọc.")" AddText="@L("Add an item", "Thêm vật phẩm")" Objects="@shop.PriceItems.Select(item => ((int)item.Group, (int)item.Number)).ToList()"
+                                      OnAdd="this.AddPriceItem" OnRemove="this.RemovePriceItem" />
+                    </div>
+                    <AmountField Id="coins-player-shop-max-items" TValue="int" Label="@L("Most pieces in one price", "Số vật phẩm tối đa trong một giá")" Hint="@L("0: 1,000 pieces", "0: 1.000 vật phẩm")" Min="0" Max="65535" @bind-Value="shop.MaximumItemAmount" />
+
+                    <h3 class="event-fields__all h6 mb-0">@L("Coins as price", "Coin dùng làm giá")</h3>
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="coins-player-shop-wcoinc" checked="@shop.IsWCoinCAllowed" @onchange="args => shop.IsWCoinCAllowed = args.Value is true" />
+                        <span class="form-check-label">@WelcomeCoinsCard.CoinLabel(CashShopCoinType.WCoinC)</span>
+                    </label>
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="coins-player-shop-wcoinp" checked="@shop.IsWCoinPAllowed" @onchange="args => shop.IsWCoinPAllowed = args.Value is true" />
+                        <span class="form-check-label">@WelcomeCoinsCard.CoinLabel(CashShopCoinType.WCoinP)</span>
+                    </label>
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="coins-player-shop-goblin" checked="@shop.IsGoblinPointsAllowed" @onchange="args => shop.IsGoblinPointsAllowed = args.Value is true" />
+                        <span class="form-check-label">@WelcomeCoinsCard.CoinLabel(CashShopCoinType.GoblinPoints)</span>
+                    </label>
+                    <AmountField Id="coins-player-shop-max-coins" TValue="int" Label="@L("Most coins in one price", "Số coin tối đa trong một giá")" Hint="@L("0: 1 million coins", "0: 1 triệu coin")" Min="0" Max="2_000_000_000" @bind-Value="shop.MaximumCoinAmount" />
+                    <p class="event-fields__all small text-muted mb-0">@L("Players usually buy WCoin with real money. Allow it here only if they may trade it with each other.", "Người chơi thường mua WCoin bằng tiền thật. Chỉ cho phép ở đây nếu họ được trao đổi coin với nhau.")</p>
+                </div>
+            </ChildContent>
+        </EventCard>
+    }
+    else
+    {
+        @this.Missing("coins-player-shop", ShopTitle)
+    }
+
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.CashShop.GoblinPointsForPlayTimePlugIn)]" Id="coins-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
+}
 
 @code {
-    private static string Title => L("Coins & currencies", "Xu & tiền tệ");
-
-    private static string HelpText => L(
-        "The account coins are WCoin (C), WCoin (P) and Goblin Points. Here: Goblin Points which players earn for their play time, and which coins and items players may ask as price in their personal store. Each has its own switch; Save each card. Coins for new players are part of the starter kit (Onboarding & Starter Kit); coins for money come from Bank top-ups.",
-        "Coin tài khoản gồm WCoin (C), WCoin (P) và Goblin Point. Ở đây: Goblin Point người chơi nhận theo thời gian chơi, và loại coin, vật phẩm người chơi được dùng làm giá trong cửa hàng cá nhân. Mỗi mục có công tắc riêng; Lưu từng thẻ. Coin cho người chơi mới nằm trong quà khởi đầu (Tân thủ & Quà khởi đầu); coin bằng tiền đến từ Nạp qua ngân hàng.");
-
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+    private RenderFragment Missing(string id, string title) =>
+        @<section class="card mb-3" id="@id">
+            <div class="card-body">
+                <h4 class="h6">@title</h4>
+                <div class="alert alert-warning mb-0" role="status" id="@($"{id}-missing")">
+                    @L("This feature can't be shown. If it is not in this season's game data yet, restart the season's game server once (it adds every feature, switched off), then open this page again.", "Không hiển thị được tính năng này. Nếu nó chưa có trong dữ liệu game của mùa này, hãy khởi động lại máy chủ game của mùa một lần (nó thêm mọi tính năng, ở trạng thái tắt), rồi mở lại trang này.")
+                </div>
+            </div>
+        </section>;
 }

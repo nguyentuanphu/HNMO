@@ -9,6 +9,7 @@
   },
   "files": [
     "AdminPanel/Scripts/auth.ts",
-    "AdminPanel/Scripts/clipboard.ts"
+    "AdminPanel/Scripts/clipboard.ts",
+    "AdminPanel/Scripts/createHostAccount.ts"
   ]
 }

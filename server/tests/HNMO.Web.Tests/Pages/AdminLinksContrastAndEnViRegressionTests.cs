@@ -200,6 +200,7 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
 
             var persistence = new InMemoryPersistenceContextProvider();
             var dataSource = new Mock<IDataSource<GameConfiguration>>();
+            dataSource.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(persistence.CreateNewContext().CreateNew<GameConfiguration>());
             var plugins = new PlugInManager(Array.Empty<PlugInConfiguration>(), NullLoggerFactory.Instance, null, null);
             var pluginOps = new PluginWriteOperations(
                 persistence,
@@ -210,6 +211,7 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
                 new AdminWriteSettings());
 
             ctx.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            ctx.Services.AddSingleton(dataSource.Object);
             ctx.Services.AddSingleton(pluginOps);
             ctx.Services.AddSingleton<IToastService>(Mock.Of<IToastService>());
             ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<S9Systems>>(NullLogger<S9Systems>.Instance);
@@ -219,7 +221,10 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
             Assert.That(cut.Markup, Does.Contain("Master Tree (330) &amp; General Gate"));
             Assert.That(cut.Markup, Does.Not.Contain("Master-Baum"));
 
-            cut.FindAll("button").Single(b => b.TextContent.Trim() == "VI").Click();
+            Assert.That(cut.FindAll("button").Any(b => b.TextContent.Trim() is "VI" or "Tiếng Việt"), Is.False);
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            AdminResources.Culture = CultureInfo.GetCultureInfo("vi");
+            cut.Render();
             Assert.That(cut.Markup, Does.Contain("Bảng Master (330) &amp; Điều Khiển"));
         }
         finally

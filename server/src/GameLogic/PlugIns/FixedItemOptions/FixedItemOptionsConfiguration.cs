@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.FixedItemOptions;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Configuration;
 
@@ -19,6 +20,13 @@ public sealed class FixedItemOptionsConfiguration
     /// <summary>Gets or sets the list of admin-defined fixed item option rules.</summary>
     [Display(Name = "Rules")]
     public List<FixedItemOptionRule> Rules { get; set; } = CreateDefaultRules();
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the numbers in <see cref="FixedItemOptionRule.ForcedExcellentBits"/> were already
+    /// converted by <see cref="FixedItemOptionsConversion"/>. Settings of version 1.0.8 and older don't have it.
+    /// </summary>
+    [Browsable(false)]
+    public bool AreExcellentBitsConverted { get; set; }
 
     /// <summary>Creates starter fixed item option rules (box/event swords always with Luck, Kris with Luck + Option).</summary>
     /// <returns>The starter rules list.</returns>

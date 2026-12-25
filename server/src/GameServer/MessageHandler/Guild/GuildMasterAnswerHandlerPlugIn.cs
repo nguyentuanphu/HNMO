@@ -29,6 +29,11 @@ internal class GuildMasterAnswerHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < GuildMasterAnswer.Length)
+        {
+            return;
+        }
+
         GuildMasterAnswer answer = packet;
         await this._answerAction.ProcessAnswerAsync(player, answer.ShowCreationDialog ? GuildMasterAnswerAction.Answer.ShowDialog : GuildMasterAnswerAction.Answer.Cancel).ConfigureAwait(false);
     }

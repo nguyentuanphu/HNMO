@@ -107,7 +107,9 @@ public partial class GiftBox
                 Number = definition.Number,
                 Level = 0,
                 Count = 1,
-                Durability = definition.Durability,
+
+                // 0: the count means single pieces, and equipment gets its full durability when it is collected.
+                Durability = 0,
             }));
     }
 
@@ -151,6 +153,19 @@ public partial class GiftBox
             reward,
             expiresUtc,
             this._isBound);
+    }
+
+    private GiftBoxSendDraft? DraftForPreview()
+    {
+        try
+        {
+            return this.BuildDraft();
+        }
+        catch (ArgumentException)
+        {
+            // The hour which is skipped when the clocks change.
+            return null;
+        }
     }
 
     private async Task PreviewAsync()

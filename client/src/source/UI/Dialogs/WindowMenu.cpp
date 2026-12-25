@@ -5,6 +5,8 @@
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
+#include "UI/Hnmo/HnmoWindowCommon.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 #include "Audio/DSPlaySound.h"
 #include "I18N/All.h"
 
@@ -28,6 +30,20 @@ const wchar_t* const* const kMenuLabels[] = {
     &I18N::Game::MoveM,     &I18N::Game::MapTab, &I18N::Game::GensInfoB,
 };
 static_assert(std::size(kMenuLabels) == CWindowMenu::MENU_MAX_INDEX, "one label per menu row");
+
+std::vector<WindowMenuRowEntry> StandardMenuRows()
+{
+    const bool gensEnabled = GameLogic::SeasonNine::ClientState().GensEnabled();
+    std::vector<WindowMenuRowEntry> rows;
+    rows.reserve(CWindowMenu::MENU_MAX_INDEX);
+    for (int i = 0; i < CWindowMenu::MENU_MAX_INDEX; ++i)
+    {
+        if (i == CWindowMenu::MENU_GENS && !gensEnabled)
+            continue;
+        rows.push_back({StringUtils::WideToNarrow(*kMenuLabels[i]), i});
+    }
+    return rows;
+}
 
 // The Season 9 rows of this Realm, with their labels and entries.
 std::vector<WindowMenuRowEntry> SeasonNineRows()
@@ -53,6 +69,20 @@ std::vector<WindowMenuRowEntry> SeasonNineRows()
                 {StringUtils::WideToNarrow(I18N::Game::S9MenuEventInventory), CWindowMenu::MENU_S9_EVENT_INVENTORY});
             break;
         }
+    }
+    return rows;
+}
+
+// The HNMO windows this Realm offers; the entry is the window's place in the list.
+std::vector<WindowMenuRowEntry> HnmoRows()
+{
+    std::vector<WindowMenuRowEntry> rows;
+    const auto windows = mu::ui::hnmo::HnmoWindows();
+    for (std::size_t i = 0; i < windows.size(); ++i)
+    {
+        if (mu::ui::hnmo::OffersNow(windows[i]))
+            rows.push_back({mu::ui::hnmo::Tx(windows[i].en, windows[i].vi),
+                            CWindowMenu::MENU_HNMO_FIRST + static_cast<int>(i)});
     }
     return rows;
 }
@@ -186,6 +216,8 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MINI_MAP);
         break;
     case MENU_GENS:
+        if (!GameLogic::SeasonNine::ClientState().GensEnabled())
+            break;
         if (g_pNewUIGensRanking->SetGensInfo())
         {
             g_pNewUISystem->Show(mu::ui::window::INTERFACE_GENSRANKING);
@@ -205,6 +237,15 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
         ToggleFromMenu(mu::ui::window::INTERFACE_EVENT_INVENTORY);
         break;
     default:
+        if (const auto windows = mu::ui::hnmo::HnmoWindows();
+            entry >= MENU_HNMO_FIRST && entry < MENU_HNMO_FIRST + static_cast<int>(windows.size()))
+        {
+            const auto& window = windows[entry - MENU_HNMO_FIRST];
+            if (!mu::ui::hnmo::OffersNow(window))
+                break;
+            g_pNewUISystem->Hide(mu::ui::window::INTERFACE_WINDOW_MENU);
+            mu::ui::hnmo::ToggleHnmoWindow(window);
+        }
         break;
     }
 }
@@ -212,6 +253,7 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
 void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, WindowMenuRmlModel& model)
 {
     c.Bind("text_px", &model.textPx);
+    c.Bind("compact", &model.compact);
 
     auto row = c.RegisterStruct<WindowMenuRowEntry>();
     row.RegisterMember("label", &WindowMenuRowEntry::label);
@@ -219,6 +261,8 @@ void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, Win
     c.RegisterArray<std::vector<WindowMenuRowEntry>>();
     c.Bind("rows", &model.rows);
     c.Bind("s9_rows", &model.s9Rows);
+    c.Bind("hnmo_left", &model.hnmoLeft);
+    c.Bind("hnmo_right", &model.hnmoRight);
 
     c.BindEventCallback("windowmenu_select",
                         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
@@ -227,9 +271,8 @@ void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, Win
                                 m_PendingEntry = arguments[0].Get<int>(-1);
                         });
 
-    model.rows.clear();
-    for (int i = 0; i < MENU_MAX_INDEX; ++i)
-        model.rows.push_back({StringUtils::WideToNarrow(*kMenuLabels[i]), i});
+    model.rows = StandardMenuRows();
+    model.compact = model.rows.size() < CWindowMenu::MENU_MAX_INDEX;
 }
 
 void mu::ui::window::CWindowMenu::BuildRmlUi()
@@ -248,8 +291,19 @@ void mu::ui::window::CWindowMenu::SyncRmlModel()
     if (!IsVisible())
         return;
 
-    // The Realm (and so the Season 9 rows) is known only after the character enters the world.
+    // The Realm (and so Gens/Season 9 rows) is known only after the character enters the world.
+    const auto rows = StandardMenuRows();
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::rows, "rows", rows);
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::compact, "compact",
+              rows.size() < CWindowMenu::MENU_MAX_INDEX);
     SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::s9Rows, "s9_rows", SeasonNineRows());
+    // The two boxes end at the same line, so the left one takes the odd row.
+    auto left = HnmoRows();
+    const auto half = left.begin() + static_cast<std::ptrdiff_t>((left.size() + 1) / 2);
+    std::vector<WindowMenuRowEntry> right(half, left.end());
+    left.erase(half, left.end());
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::hnmoLeft, "hnmo_left", std::move(left));
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::hnmoRight, "hnmo_right", std::move(right));
     SyncTransform();
 }
 

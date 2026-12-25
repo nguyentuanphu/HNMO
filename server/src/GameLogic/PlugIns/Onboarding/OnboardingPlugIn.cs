@@ -397,6 +397,13 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return false;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return false;
+        }
+
         var added = new List<Item>();
         async ValueTask TakeBackAsync()
         {
@@ -410,25 +417,26 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
-            if (definition is null)
+            if (definition is null || !definition.IsActive)
             {
-                player.Logger.LogWarning("Onboarding: the reward item {Group} {Number} doesn't exist; it's left out.", entry.Group, entry.Number);
+                player.Logger.LogWarning("Onboarding: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
                 continue;
             }
 
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
             {
-                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; it's given without them.", entry.Group, entry.Number);
-                specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill && definition.Skill is not null);
+                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; only the wrong ones are left out.", entry.Group, entry.Number);
+                specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
-            for (var i = 0; i < Math.Min(entry.Count, 50); i++)
+            var stacks = GameMasterItemFactory.CreateItem(definition, specification).SplitIntoStacks(entry.Count, entry.Durability);
+            foreach (var pieces in stacks.Take(50))
             {
                 var temporary = GameMasterItemFactory.CreateItem(definition, specification);
                 if (temporary.IsStackable())
                 {
-                    temporary.Durability = Math.Clamp(entry.Durability == 0 ? definition.Durability : entry.Durability, 1, Math.Max(1, (int)definition.Durability));
+                    temporary.Durability = pieces;
                 }
                 else
                 {
@@ -488,7 +496,8 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// </summary>
     private static async ValueTask ApplyBuffAsync(Player player, OnboardingOwedReward reward)
     {
-        var effectDefinition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.BuffItemGroup && d.Number == reward.BuffItemNumber)?.ConsumeEffect;
+        var buffItem = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.BuffItemGroup && d.Number == reward.BuffItemNumber);
+        var effectDefinition = buffItem is { IsActive: true } ? buffItem.ConsumeEffect : null;
         if (effectDefinition is null || player.Attributes is not { } attributes)
         {
             player.Logger.LogWarning("Onboarding: the item {Group} {Number} has no effect; the buff is left out.", reward.BuffItemGroup, reward.BuffItemNumber);

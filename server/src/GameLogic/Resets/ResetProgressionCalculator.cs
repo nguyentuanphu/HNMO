@@ -15,15 +15,19 @@ public static class ResetProgressionCalculator
     /// <param name="currentResetCount">The current reset count.</param>
     /// <param name="pointsPerResetOverride">The player-specific points per reset override (0 means not configured).</param>
     /// <param name="configuration">The reset configuration.</param>
+    /// <param name="maximumInventoryMoney">The maximum Zen a character can hold in inventory (clamps required Zen).</param>
     /// <returns>The calculated progression.</returns>
-    public static ResetProgression Calculate(int currentResetCount, int pointsPerResetOverride, ResetConfiguration configuration)
+    public static ResetProgression Calculate(int currentResetCount, int pointsPerResetOverride, ResetConfiguration configuration, int maximumInventoryMoney = int.MaxValue)
     {
-        var nextResetCount = currentResetCount + 1;
-        var requiredZen = Math.Max(0, configuration.RequiredMoney);
+        var nextResetCount = currentResetCount == int.MaxValue ? int.MaxValue : currentResetCount + 1;
+        long requiredZenLong = Math.Max(0, configuration.RequiredMoney);
         if (configuration.MultiplyRequiredMoneyByResetCount)
         {
-            requiredZen *= nextResetCount;
+            requiredZenLong = checked(requiredZenLong * Math.Max(0, nextResetCount));
         }
+
+        var maxMoney = maximumInventoryMoney > 0 ? maximumInventoryMoney : int.MaxValue;
+        var requiredZen = (int)Math.Clamp(requiredZenLong, 0L, maxMoney);
 
         var pointsForReset = GetPointsForReset(configuration, pointsPerResetOverride, nextResetCount);
         var totalPointsAfterReset = GetTotalPointsAfterReset(configuration, pointsPerResetOverride, nextResetCount, pointsForReset);
@@ -39,13 +43,13 @@ public static class ResetProgressionCalculator
             return Math.Max(0, tier.PointsGranted);
         }
 
-        var pointsPerReset = pointsPerResetOverride == 0 ? configuration.PointsPerReset : pointsPerResetOverride;
+        long pointsPerReset = pointsPerResetOverride == 0 ? configuration.PointsPerReset : pointsPerResetOverride;
         if (configuration.MultiplyPointsByResetCount)
         {
-            pointsPerReset *= nextResetCount;
+            pointsPerReset = checked(pointsPerReset * Math.Max(0, nextResetCount));
         }
 
-        return Math.Max(0, pointsPerReset);
+        return (int)Math.Clamp(pointsPerReset, 0L, int.MaxValue);
     }
 
     private static int GetRequiredItemAmount(ResetConfiguration configuration, int nextResetCount)

@@ -170,7 +170,10 @@ public sealed class JewelBankPlugIn :
     /// <param name="player">Online player.</param>
     /// <param name="fromPanel">Whether invoked from the Jewel Bank modal.</param>
     /// <returns>A task representing the reset.</returns>
-    public async ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+    public ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+        => player.RunPersistenceExclusiveAsync(() => this.ClearMasterSkillsLockedAsync(player, fromPanel));
+
+    private async ValueTask ClearMasterSkillsLockedAsync(Player player, bool fromPanel)
     {
         var login = player.Account?.LoginName;
         var character = player.SelectedCharacter;
@@ -182,6 +185,17 @@ public sealed class JewelBankPlugIn :
         if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
         {
             await this.SendNoticeAsync(player, fromPanel, "BusyState", "Finish trading, NPC dialog, or duel before resetting master skills.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi tẩy điểm master.").ConfigureAwait(false);
+            return;
+        }
+
+        await player.RunPersistenceExclusiveAsync(() => this.ClearMasterSkillsLockedAsync(player, login, character, fromPanel)).ConfigureAwait(false);
+    }
+
+    private async ValueTask ClearMasterSkillsLockedAsync(Player player, string login, Character character, bool fromPanel)
+    {
+        if (player.SavesDisabled || this.IsUncertain(player))
+        {
+            await this.SendNoticeAsync(player, fromPanel, "Checking", "Your last Jewel Bank action is still being checked; please try again in a moment.", "Thao tác Ngân hàng ngọc trước đang được kiểm tra; vui lòng thử lại sau ít phút.").ConfigureAwait(false);
             return;
         }
 
@@ -207,20 +221,17 @@ public sealed class JewelBankPlugIn :
 
         var coins = Math.Max(0, engine.Configuration.ClearMasterCoins);
         var coinType = engine.Configuration.ClearMasterCoinType;
-        var priorBalance = 0;
         CashShopCoinGrant? coinReceipt = null;
         if (coins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            priorBalance = player.Account.GetCashShopCoins(coinType);
-            if (priorBalance < coins)
+            if (!player.Account!.TrySubtractCashShopCoins(coinType, coins))
             {
                 await this.SendNoticeAsync(player, fromPanel, "NotEnoughCoins", $"Need {coins:N0} {coinType} to clear master skills.", $"Cần {coins:N0} {coinType} để tẩy điểm master.").ConfigureAwait(false);
                 return;
             }
 
-            player.Account.SetCashShopCoins(coinType, priorBalance - coins);
-            coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account, coinType, -coins, CashShopBalanceReason.ClearMaster);
+            coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account!, coinType, -coins, CashShopBalanceReason.ClearMaster);
         }
 
         if (zen > 0)
@@ -228,38 +239,86 @@ public sealed class JewelBankPlugIn :
             player.TryRemoveMoney(zen);
         }
 
-        // Taken before the clear: when the save fails, the master state goes back with the refunded fee.
+        // Taken before the clear: when a pre-commit save fails, the master state goes back with the exact refunded fee.
         var snapshot = player.SkillList is SkillList online
             ? online.SnapshotMasterSkills()
             : (Skills: (IReadOnlyList<(Skill Skill, int Level)>)character.LearnedSkills.Where(s => s.Skill?.MasterDefinition is not null).Select(s => (s.Skill!, s.Level)).ToList(), MasterPoints: character.MasterLevelUpPoints);
-        var refunded = player.SkillList is SkillList concrete
-            ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
-            : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
-
-        if (!await this.TrySaveProgressAsync(player).ConfigureAwait(false))
+        var rollbackAllowed = true;
+        var refunded = 0;
+        try
         {
-            if (player.SkillList is SkillList restoring)
+            refunded = player.SkillList is SkillList concrete
+                ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
+                : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
+
+            rollbackAllowed = false;
+            var saveOutcome = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
+            if (saveOutcome == MasterResetSaveOutcome.Uncertain)
             {
-                await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
-            }
-            else
-            {
-                ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
+                // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
+                // because a committed DB transaction would otherwise double-credit the player.
+                // Mark the account uncertain in AssetOperationCommitter before disconnecting without
+                // save so asset operations wait and saves are disabled synchronously before any await
+                // (DisconnectWithoutSave sends the localized DatabaseInterruptedLogInAgain EN/VI notice).
+                var opId = coinReceipt?.Id ?? Guid.NewGuid();
+                var accountId = player.Account!.GetId();
+                var payloadHash = AssetOperationCommitter.PayloadHash($"clear-master:{character.Name}:{opId}");
+                AssetOperationCommitter.MarkOutcomeLost(
+                    player,
+                    new AssetOperationRequest(
+                        opId,
+                        accountId,
+                        "clear-master",
+                        payloadHash,
+                        "jewel-bank",
+                        $"character={character.Name}",
+                        []));
+                return;
             }
 
-            if (coins > 0)
+            if (saveOutcome != MasterResetSaveOutcome.Saved)
             {
-                player.Account.SetCashShopCoins(coinType, priorBalance);
-                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                rollbackAllowed = true;
+                await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
+                return;
             }
-
-            if (zen > 0)
+        }
+        finally
+        {
+            if (rollbackAllowed)
             {
-                player.TryAddMoney(zen);
-            }
+                if (player.SkillList is SkillList restoring)
+                {
+                    await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
+                }
+                else
+                {
+                    ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
+                }
 
-            await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
-            return;
+                if (coins > 0)
+                {
+                    if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                            player.PersistenceContext,
+                            player.Account!,
+                            coinType,
+                            coins,
+                            CashShopBalanceReason.ClearMaster,
+                            "HNMO Jewel Bank",
+                            "jewelbank-clearmaster-refund",
+                            logger: player.Logger))
+                    {
+                        player.Logger.LogError("Jewel Bank: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", coins, coinType, login);
+                    }
+
+                    await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                }
+
+                if (zen > 0)
+                {
+                    player.TryAddMoney(zen);
+                }
+            }
         }
 
         engine.RecordClearMaster(login, character.Name, refunded, "game", DateTime.UtcNow);
@@ -285,17 +344,88 @@ public sealed class JewelBankPlugIn :
     // the caller then restores the master state and refunds the fee. The context keeps its pending changes, exactly as after a
     // save that returned false: the restored skills are new rows, the cleared rows stay deleted, and the receipt is removed
     // again, so the next successful save writes the restored state once and no row twice.
-    private async ValueTask<bool> TrySaveProgressAsync(Player player)
+    private async ValueTask<MasterResetSaveOutcome> TrySaveProgressAsync(Player player)
     {
         try
         {
-            return await player.SaveProgressAsync().ConfigureAwait(false);
+            if (await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return MasterResetSaveOutcome.Saved;
+            }
+
+            if (player.SavesDisabled || this.IsUncertain(player))
+            {
+                player.Logger.LogError("Jewel Bank: saving the master skill reset of player {Player} returned false with an uncertain state; skipping fee refund to prevent double-credit.", player.Name);
+                return MasterResetSaveOutcome.Uncertain;
+            }
+
+            return MasterResetSaveOutcome.FailedDefinitely;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
+            if (player.SavesDisabled || this.IsUncertain(player) || IsAmbiguousCommitException(ex))
+            {
+                player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} had an uncertain outcome; skipping fee refund to prevent double-credit.", player.Name);
+                return MasterResetSaveOutcome.Uncertain;
+            }
+
             player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} failed; the reset is undone.", player.Name);
+            return MasterResetSaveOutcome.FailedDefinitely;
+        }
+    }
+
+    /// <summary>
+    /// Classifies whether a save failure may have lost the server's commit acknowledgement
+    /// (transport drop, EOF, timeout, uncanceled command timeout, or DB connection-reset/termination
+    /// error), recursively traversing <see cref="AggregateException.InnerExceptions"/> and
+    /// <see cref="Exception.InnerException"/>. Deterministic conflicts such as unique violations
+    /// (<c>23505</c>), serialization failures (<c>40001</c>), and deadlocks (<c>40P01</c>) return <see langword="false"/>.
+    /// </summary>
+    /// <param name="exception">The exception thrown while saving.</param>
+    /// <returns><see langword="true"/> when the commit outcome is ambiguous.</returns>
+    internal static bool IsAmbiguousCommitException(Exception? exception)
+    {
+        if (exception is null)
+        {
             return false;
         }
+
+        if (exception is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+        {
+            return true;
+        }
+
+        // PostgreSQL/DB connection exceptions (class 08), server termination/crash/shutdown (57P01-57P03),
+        // canceled/timed-out statements (57014), or transient driver errors without a SQLSTATE can lose
+        // the commit acknowledgement while keeping deterministic SQLSTATE conflicts excluded.
+        if (exception is System.Data.Common.DbException dbException
+            && ((dbException.SqlState is { } sqlState
+                    && (sqlState.StartsWith("08", StringComparison.Ordinal)
+                        || sqlState is "57P01" or "57P02" or "57P03" or "57014"))
+                || (dbException.SqlState is null && dbException.IsTransient)))
+        {
+            return true;
+        }
+
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.InnerExceptions)
+            {
+                if (IsAmbiguousCommitException(inner))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return IsAmbiguousCommitException(exception.InnerException);
+    }
+
+    private enum MasterResetSaveOutcome
+    {
+        Saved,
+        FailedDefinitely,
+        Uncertain,
     }
 
     /// <summary>Commits an asset operation of the Jewel Bank (see <see cref="AssetOperationCommitter.CommitAsync"/>).</summary>
@@ -315,27 +445,58 @@ public sealed class JewelBankPlugIn :
         return (balances, pending);
     }
 
-    private static async ValueTask GiveJewelsAsync(Player player, JewelBankEngine engine, IEnumerable<KeyValuePair<string, int>> jewels)
+    /// <summary>
+    /// Puts the jewels of a deposit which couldn't be made back to where they were: on the rest of their stack, or as the same
+    /// stack at its old place. If something else is there meanwhile and the bag has no room, they go to the bank after all.
+    /// </summary>
+    /// <returns>Whether all jewels are back in the bag.</returns>
+    private async ValueTask<bool> ReturnDepositAsync(Player player, IEnumerable<TakenJewels> taken)
     {
-        foreach (var (bankKey, count) in jewels)
+        var withoutPlace = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (bankKey, item, slot, pieces, isWhole, boundTag) in taken)
         {
-            var (key, bound) = JewelBankEngine.SplitBankKey(bankKey);
-            if (count <= 0 || engine.Configuration.Jewels.FirstOrDefault(j => string.Equals(j.Key, key, StringComparison.OrdinalIgnoreCase)) is not { } cfg)
+            if (!isWhole)
             {
+                item.Durability += pieces;
+                await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(item, false)).ConfigureAwait(false);
                 continue;
             }
 
-            // K3: bound jewels of a deposit that couldn't be made come back bound.
-            var back = new GiftCodeOwedReward
+            var back = new TemporaryItem { Definition = item.Definition, Level = item.Level, Durability = pieces }.MakePersistent(player.PersistenceContext);
+            if (!await player.Inventory!.AddItemAsync(slot, back).ConfigureAwait(false)
+                && !await player.Inventory.AddItemAsync(back).ConfigureAwait(false))
             {
-                Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = count, Durability = 1 }],
-                BoundSourceSerial = bound ? BoundBalanceKey(player.Account!.GetId()) : null,
-            };
-            if (!await GiftCodeRewards.GiveGoodsAsync(player, back).ConfigureAwait(false))
-            {
-                player.Logger.LogError("Jewel Bank: {Count} x {Jewel} of {Player} could neither be banked nor given back.", count, cfg.Key, player.Name);
+                player.PersistenceContext.Detach(back);
+                withoutPlace[bankKey] = withoutPlace.GetValueOrDefault(bankKey) + pieces;
+                continue;
             }
+
+            // K3: bound jewels come back bound.
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundTag, [back], "JewelBank");
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(back)).ConfigureAwait(false);
         }
+
+        if (withoutPlace.Count == 0)
+        {
+            return true;
+        }
+
+        // The limit of the bank doesn't count here, otherwise the jewels would be lost.
+        var payload = "deposit-return|" + string.Join(",", withoutPlace.Select(j => $"{j.Key}:{j.Value}"));
+        var request = new AssetOperationRequest(
+            Guid.NewGuid(),
+            player.Account!.GetId(),
+            "jewel-deposit",
+            PayloadHash(payload),
+            "game",
+            payload,
+            withoutPlace.Select(j => new JewelBankDelta(j.Key, j.Value, int.MaxValue)).ToList());
+        if (await this.CommitAsync(player, request).ConfigureAwait(false) != AssetCommitStatus.Committed)
+        {
+            player.Logger.LogError("Jewel Bank: {Jewels} of {Player} had no place in the bag, and the bank couldn't be written (operation {OperationId}).", payload, player.Name, request.OperationId);
+        }
+
+        return false;
     }
 
     // Takes jewels given by a withdrawal or delivery back out of the bag: the items it added and what it added to stacks.
@@ -551,6 +712,7 @@ public sealed class JewelBankPlugIn :
         // both are written or neither is. A refusal (the bank filled meanwhile) or a failure puts the jewels back.
         var accountId = player.Account!.GetId();
         var planned = new List<(string BankKey, int Count)>();
+        var taken = new List<TakenJewels>();
         var balances = new Dictionary<string, int>(await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false), StringComparer.OrdinalIgnoreCase);
         HNMO.Interfaces.GiftItemTag? boundDeposited = null;
         foreach (var (item, cfg) in targets)
@@ -572,6 +734,7 @@ public sealed class JewelBankPlugIn :
             boundDeposited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.Newest(boundDeposited, boundTag);
             balances[bankKey] = currentBalance + toDeposit;
             planned.Add((bankKey, toDeposit));
+            taken.Add(new TakenJewels(bankKey, item, item.ItemSlot, toDeposit, toDeposit >= stackCount, boundTag));
             if (toDeposit < stackCount)
             {
                 item.Durability = (byte)(stackCount - toDeposit);
@@ -625,10 +788,16 @@ public sealed class JewelBankPlugIn :
         if (status != AssetCommitStatus.Committed)
         {
             // Nothing was written: the jewels and the fee go back, so the running game matches the database again.
-            await GiveJewelsAsync(player, engine, jewels).ConfigureAwait(false);
+            var allInBag = await this.ReturnDepositAsync(player, taken).ConfigureAwait(false);
             if (fee > 0)
             {
                 player.TryAddMoney(fee);
+            }
+
+            if (!allInBag)
+            {
+                await this.NotifyAsync(player, "CapacityExceeded", "The deposit couldn't be made as asked. Your bag had no free place for all jewels, so the rest went to your Jewel Bank.", "Không gửi được ngọc như yêu cầu. Túi đồ không đủ chỗ cho tất cả ngọc, nên phần còn lại đã vào Ngân hàng ngọc.").ConfigureAwait(false);
+                return;
             }
 
             await this.NotifyAsync(player, "CapacityExceeded", "The deposit couldn't be made; your jewels are back in your bag. Please try again.", "Không gửi được ngọc, ngọc đã trở lại túi đồ. Vui lòng thử lại.").ConfigureAwait(false);
@@ -854,4 +1023,7 @@ public sealed class JewelBankPlugIn :
             await this.SendStateAsync(player, requested: true, actionResult: code, messageEn: en, messageVi: vi).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Jewels which were taken out of the bag for a deposit.</summary>
+    private sealed record TakenJewels(string BankKey, Item Item, byte Slot, int Pieces, bool IsWhole, GiftItemTag? BoundTag);
 }

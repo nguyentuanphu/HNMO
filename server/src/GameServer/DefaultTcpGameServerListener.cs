@@ -6,6 +6,7 @@ namespace HNMO.GameServer;
 
 using System.IO.Pipelines;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -44,8 +45,10 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly TimeSpan? _idleTimeout;
     private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _listener;
+    private CancellationTokenSource? _starting;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
+    private bool _closedPortReported;
     private volatile string? _advertisedHost;
 
     /// <summary>
@@ -119,10 +122,15 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
     private ClientVersion ClientVersion => new(this._endPoint.Client!.Season, this._endPoint.Client.Episode, this._endPoint.Client.Language);
 
+    /// <summary>Gets or sets how often a taken port is tried again (68 seconds together, see <see cref="BridgeListenerHost.RetryDelay"/>).</summary>
+    internal static int BindRetries { get; set; } = 17;
+
     /// <summary>
     /// Gets the port on which the listener listens.
     /// </summary>
     private int ListenerPort => this._listenerPort ?? this._endPoint.NetworkPort;
+
+    private string? ClientVariant => this._endPoint.Client is { } client ? $"{client.Season}.{client.Episode} {client.Language}" : null;
 
     /// <summary>
     /// Gets the port which is published to the clients.
@@ -158,10 +166,11 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
         // Bind primary socket, WebSocket bridge listener, and EndpointRegistry first so a slow/blocked
         // external public-IP lookup never stalls listener readiness or ConnectServer startup.
-        this._listener.Start();
+        await this.BindAsync(this._listener, port).ConfigureAwait(false);
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener(port);
         this._registration?.Dispose();
+        this._closedPortReported = false;
         this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener, port);
 
         IPAddress advertised;
@@ -194,6 +203,42 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._logger.LogInformation("Server listener started.");
     }
 
+    /// <summary>Whether the players' port is open (for tests).</summary>
+    /// <returns><c>true</c> when it is open.</returns>
+    internal bool IsListening() => this._listener is { IsBound: true };
+
+    /// <summary>
+    /// Shows in <see cref="EndpointRegistry"/> that the players' port is closed, so that the launcher and the admin panel
+    /// can name it. It is shown until the port opens or <see cref="Stop"/> is called.
+    /// </summary>
+    internal void ReportClosedPort()
+    {
+        var port = this.ListenerPort;
+        if (this._closedPortReported)
+        {
+            return; // it stays shown between two tries, without a gap
+        }
+
+        this._closedPortReported = true;
+        this._registration?.Dispose();
+        this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+            "GameServer",
+            (int)this._gameServerInfo.Id,
+            this.ClientVariant,
+            "0.0.0.0",
+            port,
+            EndpointBindState.Stopped,
+            this._advertisedHost,
+            this.PublishedPort,
+            "127.0.0.1",
+            ProxyHeader.BridgePortFor(port),
+            ProxyHeader.BridgePortOffset == 0 ? EndpointBindState.Off : EndpointBindState.Stopped,
+            null,
+            0,
+            null,
+            "another program uses the port"));
+    }
+
     /// <inheritdoc/>
     public void Stop()
     {
@@ -202,6 +247,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
             configurableIpResolver.ConfigurationChanged -= this.OnResolverConfigurationChanged;
             configurableIpResolver.AddressChanged -= this.OnResolverAddressChanged;
         }
+
+        // A start which still waits for its port ends, too.
+        this._starting?.Cancel();
 
         var port = this.ListenerPort;
         this._gameContext.LoggedInPlayerCountChanged -= this.OnLoggedInPlayerCountChanged;
@@ -213,6 +261,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._bridgeListener = null;
         this._registration?.Dispose();
         this._registration = null;
+        this._closedPortReported = false;
         if (this._listener is null || !this._listener.IsBound)
         {
             this._logger.LogDebug("listener not running, nothing to shut down.");
@@ -223,6 +272,48 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
         this._logger.LogInformation($"Stopped listener on port {port}.");
         this.EncryptionFactoryPlugIn = null;
+    }
+
+    /// <summary>
+    /// Opens the players' port. While something else holds it (on Linux also for a minute the port of a connection which
+    /// was closed before), it is tried again, up to <see cref="BindRetries"/> times.
+    /// </summary>
+    private async ValueTask BindAsync(Listener listener, int port)
+    {
+        var starting = new CancellationTokenSource(); // not disposed: a stop may cancel it at any moment
+        this._starting = starting;
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    listener.Start();
+                    return;
+                }
+                catch (SocketException ex) when (LaterStart.IsPortTaken(ex) && attempt <= BindRetries)
+                {
+                    starting.Token.ThrowIfCancellationRequested();
+                    if (attempt == 1)
+                    {
+                        this.ReportClosedPort();
+                    }
+
+                    var delay = BridgeListenerHost.RetryDelay(attempt);
+                    this._logger.LogWarning(
+                        "Game server port {Port} is already in use (attempt {Attempt}/{MaxAttempts}); retrying in {DelayMs} ms.",
+                        port,
+                        attempt,
+                        BindRetries + 1,
+                        (int)delay.TotalMilliseconds);
+                    await Task.Delay(delay, starting.Token).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            this._starting = null;
+        }
     }
 
 #pragma warning disable VSTHRD100 // Exceptions are handled.
@@ -338,13 +429,11 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
     private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge, int port)
     {
-        var client = this._endPoint.Client;
-        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Language}";
         var serverId = (int)this._gameServerInfo.Id;
         return EndpointRegistry.Register(() => new EndpointSnapshot(
             "GameServer",
             serverId,
-            variant,
+            this.ClientVariant,
             "0.0.0.0",
             port,
             primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
@@ -417,7 +506,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
             if (!await this._preAuthIpGate.AttachConnectionAsync(
                     tcpConnection,
                     this._logger,
-                    () => remotePlayer.PlayerState.CurrentState.IsWaitingForLogin()).ConfigureAwait(false))
+                    () => remotePlayer.PlayerState.CurrentState.IsWaitingForLogin(),
+                    enforceAuthenticatedRateLimit: true).ConfigureAwait(false))
             {
                 return;
             }

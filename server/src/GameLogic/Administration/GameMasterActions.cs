@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Administration;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
@@ -33,13 +34,21 @@ public static class GameMasterActions
             return new(false, "The level is outside the configured range.");
         }
 
+        if (master && player.SelectedCharacter.CharacterClass?.StatAttributes.Any(a => a.Attribute?.Id == Stats.MasterLevel.Id) is not true)
+        {
+            return new(false, "The class of this character has no master level.");
+        }
+
+        // The experience has to fit the level: otherwise the next kill gives many levels, or none for a long time.
         attributes[master ? Stats.MasterLevel : Stats.Level] = level;
         if (master)
         {
+            player.SelectedCharacter.MasterExperience = ResetApplier.ExperienceOfMasterLevel(player.GameContext.MasterExperienceTable, level);
             await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateMasterLevelAsync()).ConfigureAwait(false);
         }
         else
         {
+            player.SelectedCharacter.Experience = ResetApplier.ExperienceOfLevel(player.GameContext.ExperienceTable, level);
             await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateLevelAsync()).ConfigureAwait(false);
         }
 
@@ -90,6 +99,11 @@ public static class GameMasterActions
         if (definition is null || !GameMasterItemFactory.IsValid(definition, specification))
         {
             return new(false, "The item or one of its options is outside its configured definition.");
+        }
+
+        if (!definition.IsActive)
+        {
+            return new(false, "This item is inactive in the current realm configuration and cannot be created.");
         }
 
         if (player.Inventory is not { } inventory)

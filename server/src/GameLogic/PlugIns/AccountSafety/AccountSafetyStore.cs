@@ -563,7 +563,7 @@ public sealed class AccountSafetyStore
         if (this._accountSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, data.Accounts, JsonOptions))
         {
             // Strip migrated per-account records from hnmo-state.json.
-            this._stateStore.WriteSection(SectionKey, new AccountSafetyStoreData(), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new AccountSafetyStoreData(), JsonOptions);
         }
 
         return data;
@@ -582,7 +582,7 @@ public sealed class AccountSafetyStore
             backend.UpsertBatch(
                 legacyFile.Accounts.Select(kv => new HnmoFeatureRow(FeatureAccounts, kv.Key, JsonSerializer.Serialize(kv.Value, JsonOptions), now)).ToList(),
                 []);
-            this._stateStore.WriteSection(SectionKey, new AccountSafetyStoreData(), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new AccountSafetyStoreData(), JsonOptions);
             accounts = backend.LoadAllVersioned(FeatureAccounts);
         }
 

@@ -262,6 +262,32 @@ public class ResetEngineTest
     }
 
     /// <summary>
+    /// A reset to a level above 1 starts with the experience of that level, not with 0.
+    /// </summary>
+    /// <param name="levelAfterReset">The level after the reset.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1)]
+    [TestCase(50)]
+    public async Task AResetStartsWithTheExperienceOfItsLevelAsync(int levelAfterReset)
+    {
+        var context = GameContextTestHelper.CreateGameContext(maximumLevel: 400);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Account!.LoginName = "ann";
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        player.SelectedCharacter.Name = "AnnKnight";
+        player.SelectedCharacter.Experience = context.ExperienceTable[300];
+        player.Attributes![Stats.Level] = 300;
+        player.Money = 3_000;
+        var configuration = Configuration();
+        configuration.Tiers[0].LevelAfterReset = levelAfterReset;
+
+        Assert.That(await new ResetOptionsPlugIn { Configuration = configuration }.ResetAsync(player).ConfigureAwait(false), Is.True);
+
+        Assert.That((int)player.Attributes[Stats.Level], Is.EqualTo(levelAfterReset));
+        Assert.That(player.SelectedCharacter.Experience, Is.EqualTo(context.ExperienceTable[levelAfterReset]));
+    }
+
+    /// <summary>
     /// While a character is offline leveling with the delegated reset on, the server resets it when the level is
     /// reached, pays the costs, keeps the build (the points go back in the same shares) and remembers it for the player.
     /// </summary>

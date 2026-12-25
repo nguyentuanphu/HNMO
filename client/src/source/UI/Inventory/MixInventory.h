@@ -133,6 +133,7 @@ namespace mu::ui::window
         void Release();
 
         bool InsertItem(int iIndex, std::span<const BYTE> pbyItemPacket);
+        void SetServerPreview(int mixId, int successRate, DWORD price);
         bool ProcessMyInvenItemAutoMove(CInventoryCtrl* sourceCtrl = nullptr);
         bool ProcessMixItemAutoMoveToInventory();
         void DeleteItem(int iIndex);

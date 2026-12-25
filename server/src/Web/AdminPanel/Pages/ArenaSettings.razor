@@ -1,16 +1,19 @@
 @page "/arena"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using System.Globalization
 @using HNMO.GameLogic.PlugIns.Arena
 @using HNMO.Web.AdminPanel.Properties
-@using HNMO.Web.Shared.Components.ItemPicker
 
 <AdminPageTitle>@Resources.ArenaSettingsPage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ArenaSettingsPage" />
 <h1>@Resources.ArenaSettingsPage</h1>
-<PageHelp Text="@L("Set the arena character of every class (level, stats, gear one item a line, damage and toughness in percent for balance) and the main numbers of the team battles and the battle royale, then Save. Arena characters are made again at every entry, so changes count from the next one. Use this page in the Arena's admin panel.", "Đặt nhân vật đấu trường của từng lớp (cấp, chỉ số, trang bị mỗi dòng một món, sát thương và chịu đòn theo % để cân bằng) và các số chính của đấu đội và đấu sinh tồn, rồi bấm Lưu. Nhân vật đấu trường được tạo lại mỗi lần vào, nên thay đổi có hiệu lực từ lần vào sau. Dùng trang này trong admin panel của Đấu trường.")" />
-
-<p class="text-muted">@L("Everyone in the Arena plays the arena character of their class: the level, stats and gear set here (made again at every entry), with a class balance for the damage dealt and taken. Below: the 5v5 team battles and the battle royale.", "Trong Đấu trường mọi người dùng nhân vật đấu trường theo lớp: cấp, chỉ số và trang bị đặt ở đây (tạo lại mỗi lần vào), kèm cân bằng lớp cho sát thương gây ra và nhận vào. Bên dưới: trận đấu đội 5v5 và đấu sinh tồn.")</p>
+<PageHelp Text="@L("Decide with which character each class fights in the Arena, when the battles are and what they give.", "Chọn nhân vật của từng lớp trong Đấu trường, giờ các trận và phần thưởng.")">
+    <ul class="mb-0 mt-1">
+        <li>@L("The character of a class is made again at every entry, so a change counts from the next entry.", "Nhân vật của lớp được tạo lại mỗi lần vào, nên thay đổi có hiệu lực từ lần vào sau.")</li>
+        <li>@L("Use this page in the Arena's admin panel; saved in another season, it changes nothing in the Arena.", "Hãy dùng trang này trong trang quản trị của Đấu trường; lưu ở mùa khác thì Đấu trường không thay đổi.")</li>
+    </ul>
+</PageHelp>
 
 @if (!InArena)
 {
@@ -39,125 +42,150 @@ else
         </div>
     }
 
-    <div class="form-check form-switch mb-3">
-        <input class="form-check-input" id="arena-active" type="checkbox" @bind="this._isActive" />
-        <label class="form-check-label" for="arena-active">@L("Enabled", "Bật Đấu trường")</label>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <EventCard Id="arena" Title="@L("Arena", "Đấu trường")" @bind-IsOn="this._isActive" Summary="@string.Format(L("Everybody fights with a ready-made character of their class and {0} healing potions.", "Mỗi người chiến đấu bằng nhân vật có sẵn của lớp mình và {0} bình máu."), c.HealingPotions)">
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField Id="arena-potions" TValue="byte" Label="@L("Large healing potions", "Bình máu lớn")" Min="(byte)0" Max="(byte)255" @bind-Value="c.HealingPotions" />
+            </div>
+        </ChildContent>
+    </EventCard>
+
+    <div class="event-grid mt-3">
+        <EventCard Id="arena-1v1" Title="@L("Ranked duels, 1 against 1", "Đấu xếp hạng 1 đấu 1")" HasSwitch="false" Summary="@DuelSummary(c)">
+            <ChildContent>
+                <div class="event-fields">
+                    <AmountField Id="arena-win" TValue="int" Label="@L("The winner gets", "Người thắng nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.PointsPerWin" />
+                    <AmountField Id="arena-loss" TValue="int" Label="@L("The loser gets", "Người thua nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.PointsPerLoss" />
+                    <AmountField Id="arena-cap" TValue="int" Label="@L("Most points a day", "Điểm tối đa mỗi ngày")" Hint="@L("For each account, from all battles. 0: no limit.", "Cho mỗi tài khoản, từ mọi trận. 0: không giới hạn.")" Unit="@L("points", "điểm")" Min="0" Max="100000" @bind-Value="c.DailyPointsCap" />
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="arena-team" Title="@L("Team battle", "Đấu đội")" HasSwitch="false" Summary="@TeamSummary(c)">
+            <ChildContent>
+                <div class="event-fields">
+                    <AmountField Id="arena-team-size" TValue="int" Label="@L("Players in a team", "Số người mỗi đội")" Unit="@L("players", "người")" Min="1" Max="20" @bind-Value="c.TeamSize" />
+                    <AmountField Id="arena-team-min" TValue="int" Label="@L("Start with at least", "Bắt đầu khi có ít nhất")" Hint="@L("When the wait is long, a smaller battle starts with this many in each team.", "Khi chờ lâu, trận nhỏ hơn bắt đầu với số người này mỗi đội.")" Unit="@L("players", "người")" Min="1" Max="20" @bind-Value="c.TeamMinSize" />
+                    <AmountField Id="arena-team-kills" TValue="int" Label="@L("Kills to win at once", "Số mạng để thắng ngay")" Min="1" Max="1000" @bind-Value="c.TeamKillsToWin" />
+                    <AmountField Id="arena-team-minutes" TValue="int" Label="@L("Ends after", "Kết thúc sau")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="c.TeamMinutes" />
+                    <AmountField Id="arena-team-respawn" TValue="int" Label="@L("Back after a death in", "Hồi sinh sau")" Unit="@L("seconds", "giây")" Min="0" Max="120" @bind-Value="c.TeamRespawnSeconds" />
+                    <AmountField Id="arena-team-win" TValue="int" Label="@L("Each winner gets", "Mỗi người thắng nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.TeamPointsPerWin" />
+                    <AmountField Id="arena-team-loss" TValue="int" Label="@L("Each loser gets", "Mỗi người thua nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.TeamPointsPerLoss" />
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="arena-royale" Title="@L("Battle royale", "Đấu sinh tồn")" HasSwitch="false" Summary="@this.RoyaleSummary(c)">
+            <ChildContent>
+                <DailyTimesField Label="@L("Starts at (Sydney time)", "Bắt đầu lúc (giờ Sydney)")" Times="this._royaleTimes" Changed="@(() => c.RoyaleTimes = string.Join(", ", this._royaleTimes))" />
+                <div class="event-fields mt-3">
+                    <AmountField Id="arena-royale-signup" TValue="int" Label="@L("Sign-up opens before", "Mở đăng ký trước")" Unit="@L("minutes", "phút")" Min="1" Max="60" @bind-Value="c.RoyaleSignupMinutes" />
+                    <AmountField Id="arena-royale-min" TValue="int" Label="@L("Needs at least", "Cần ít nhất")" Unit="@L("players", "người")" Min="2" Max="200" @bind-Value="c.RoyaleMinPlayers" />
+                    <AmountField Id="arena-royale-max" TValue="int" Label="@L("Takes at most", "Nhận tối đa")" Unit="@L("players", "người")" Min="2" Max="200" @bind-Value="c.RoyaleMaxPlayers" />
+                    <AmountField Id="arena-royale-minutes" TValue="int" Label="@L("Ends after", "Kết thúc sau")" Unit="@L("minutes", "phút")" Min="2" Max="120" @bind-Value="c.RoyaleMinutes" />
+                    <AmountField Id="arena-royale-grace" TValue="int" Label="@L("Safe zone shrinks after", "Vùng an toàn thu lại sau")" Unit="@L("minutes", "phút")" Min="0" Max="60" @bind-Value="c.RoyaleGraceMinutes" />
+                    <AmountField Id="arena-royale-shrink" TValue="int" Label="@L("Shrinking takes", "Thời gian thu vùng")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="c.RoyaleShrinkMinutes" />
+                    <AmountField Id="arena-royale-winner" TValue="int" Label="@L("The winner gets", "Người thắng nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.RoyalePointsWinner" />
+                    <AmountField Id="arena-royale-others" TValue="int" Label="@L("Everyone else gets", "Những người còn lại nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.RoyalePointsOthers" />
+                </div>
+            </ChildContent>
+        </EventCard>
+
+        <EventCard Id="arena-war" Title="@L("Guild war", "Bang chiến")" HasSwitch="false" Summary="@this.WarSummary(c)">
+            <ChildContent>
+                <DaysField Label="@L("On these days", "Vào các ngày")" Value="@c.GuildWarDays" ValueChanged="days => c.GuildWarDays = days" />
+                <div class="mt-3"><DailyTimesField Label="@L("Starts at (Sydney time)", "Bắt đầu lúc (giờ Sydney)")" Times="this._warTimes" Changed="@(() => c.GuildWarTimes = string.Join(", ", this._warTimes))" /></div>
+                <div class="event-fields mt-3">
+                    <AmountField Id="arena-war-close" TValue="int" Label="@L("Sign-up closes before", "Đóng đăng ký trước")" Unit="@L("minutes", "phút")" Min="0" Max="120" @bind-Value="c.GuildWarSignupCloseMinutes" />
+                    <AmountField Id="arena-war-minutes" TValue="int" Label="@L("Ends after", "Kết thúc sau")" Unit="@L("minutes", "phút")" Min="2" Max="120" @bind-Value="c.GuildWarMinutes" />
+                    <AmountField Id="arena-war-min" TValue="int" Label="@L("A guild needs at least", "Bang cần ít nhất")" Unit="@L("players", "người")" Min="1" Max="50" @bind-Value="c.GuildWarMinMembers" />
+                    <AmountField Id="arena-war-max" TValue="int" Label="@L("A guild fights with at most", "Bang đấu với tối đa")" Unit="@L("players", "người")" Min="1" Max="50" @bind-Value="c.GuildWarMaxMembers" />
+                    <AmountField Id="arena-war-win" TValue="int" Label="@L("Each winner gets", "Mỗi người thắng nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.GuildWarPointsWin" />
+                    <AmountField Id="arena-war-loss" TValue="int" Label="@L("Each loser gets", "Mỗi người thua nhận")" Unit="@L("points", "điểm")" Min="0" Max="1000" @bind-Value="c.GuildWarPointsLoss" />
+                    <AmountField Id="arena-war-xp-win" TValue="int" Label="@L("The winning guild gets", "Bang thắng nhận")" Unit="@L("guild EXP", "EXP bang")" Min="0" Max="1000000" @bind-Value="c.GuildWarXpWin" />
+                    <AmountField Id="arena-war-xp-loss" TValue="int" Label="@L("The losing guild gets", "Bang thua nhận")" Unit="@L("guild EXP", "EXP bang")" Min="0" Max="1000000" @bind-Value="c.GuildWarXpLoss" />
+                    <AmountField Id="arena-war-xp-champion" TValue="int" Label="@L("The best guild of the week also gets", "Bang vô địch tuần nhận thêm")" Unit="@L("guild EXP", "EXP bang")" Min="0" Max="1000000" @bind-Value="c.GuildWarXpChampion" />
+                </div>
+            </ChildContent>
+        </EventCard>
     </div>
 
-    <h2 class="h4 mt-3">@L("Arena characters", "Nhân vật Đấu trường")</h2>
-    @foreach (var row in this._rows)
-    {
-        var t = row.Template;
-        <section class="card mb-3" data-class="@t.ClassFamily">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h3 class="h5 mb-2">@t.Name</h3>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Put this class back to the default template (not saved yet)", "Đưa lớp này về mẫu mặc định (chưa lưu)")" @onclick="() => this.ResetTemplate(row)">@L("Default", "Mặc định")</button>
-                </div>
-                <div class="row g-2">
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Level", "Cấp")<input type="number" class="form-control" min="1" max="1000" @bind="t.Level" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Strength", "Sức mạnh")<input type="number" class="form-control" min="0" @bind="t.Strength" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Agility", "Nhanh nhẹn")<input type="number" class="form-control" min="0" @bind="t.Agility" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Vitality", "Thể lực")<input type="number" class="form-control" min="0" @bind="t.Vitality" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Energy", "Năng lượng")<input type="number" class="form-control" min="0" @bind="t.Energy" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Command", "Mệnh lệnh")<input type="number" class="form-control" min="0" @bind="t.Leadership" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Damage %", "Sát thương %")<input type="number" class="form-control arena-damage" min="10" max="500" @bind="t.DamagePercent" /></label></div>
-                    <div class="col-6 col-md-2"><label class="form-label">@L("Toughness %", "Chịu đòn %")<input type="number" class="form-control" min="10" max="500" @bind="t.DefensePercent" /></label></div>
-                    <div class="col-12 mt-2">
-                        <div class="fw-semibold mb-1">@L("Gear", "Trang bị") (@t.Items.Count)</div>
-                        @if (t.Items.Count > 0)
+    <h2 class="h4 mt-4">@L("Arena characters", "Nhân vật Đấu trường")</h2>
+    <p class="text-muted small">@L("Click a class to change its points and its gear.", "Bấm vào một lớp để sửa điểm và trang bị.")</p>
+    <div class="edit-rows" id="arena-classes">
+        @for (var i = 0; i < this._rows.Count; i++)
+        {
+            var idx = i;
+            var row = this._rows[idx];
+            var t = row.Template;
+            <EditRow CssClass="arena-class" data-class="@t.ClassFamily" @key="row" Title="@string.Format(L("{0}, level {1}", "{0}, cấp {1}"), t.Name, t.Level)" Detail="@ClassDetail(t)">
+                <Picture>
+                    @if (t.Items.Count > 0) { <GamePicture Kind="GamePictureKind.Item" Group="t.Items[0].Group" Number="t.Items[0].Number" Size="56" KeepSpace="true" /> }
+                </Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <AmountField Id="@($"arena-{idx}-level")" TValue="int" Label="@L("Level", "Cấp")" Min="1" Max="1000" @bind-Value="t.Level" />
+                        <AmountField Id="@($"arena-{idx}-str")" TValue="int" Label="@L("Strength", "Sức mạnh")" Min="0" Max="32767" @bind-Value="t.Strength" />
+                        <AmountField Id="@($"arena-{idx}-agi")" TValue="int" Label="@L("Agility", "Nhanh nhẹn")" Min="0" Max="32767" @bind-Value="t.Agility" />
+                        <AmountField Id="@($"arena-{idx}-vit")" TValue="int" Label="@L("Vitality", "Thể lực")" Min="0" Max="32767" @bind-Value="t.Vitality" />
+                        <AmountField Id="@($"arena-{idx}-ene")" TValue="int" Label="@L("Energy", "Năng lượng")" Min="0" Max="32767" @bind-Value="t.Energy" />
+                        <AmountField Id="@($"arena-{idx}-cmd")" TValue="int" Label="@L("Command", "Mệnh lệnh")" Hint="@L("Only for the Dark Lord.", "Chỉ dùng cho Dark Lord.")" Min="0" Max="32767" @bind-Value="t.Leadership" />
+                        <AmountField Id="@($"arena-{idx}-damage")" TValue="int" Label="@L("Damage it deals", "Sát thương gây ra")" Hint="@L("100 is normal. More makes the class stronger.", "100 là bình thường. Cao hơn thì lớp mạnh hơn.")" Unit="%" Min="10" Max="500" @bind-Value="t.DamagePercent" />
+                        <AmountField Id="@($"arena-{idx}-tough")" TValue="int" Label="@L("Toughness", "Độ chịu đòn")" Hint="@L("100 is normal. 200 means it takes half the damage.", "100 là bình thường. 200 nghĩa là chỉ nhận một nửa sát thương.")" Unit="%" Min="10" Max="500" @bind-Value="t.DefensePercent" />
+                    </div>
+                    <h3 class="h6 mt-3">@L("Gear", "Trang bị") (@t.Items.Count)</h3>
+                    <div class="edit-rows">
+                        @for (var k = 0; k < t.Items.Count; k++)
                         {
-                            <div class="table-responsive mb-2">
-                                <table class="table table-sm align-middle mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>@L("Slot", "Ô")</th>
-                                            <th>@L("Item", "Vật phẩm")</th>
-                                            <th>@L("Lv", "Cấp")</th>
-                                            <th>@L("Skill", "Skill")</th>
-                                            <th>@L("Luck", "Luck")</th>
-                                            <th>@L("Opt", "Opt")</th>
-                                            <th>@L("Exc", "Exc")</th>
-                                            <th>@L("Dur", "Độ bền")</th>
-                                            <th></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @for (var gi = 0; gi < t.Items.Count; gi++)
-                                        {
-                                            var idx = gi;
-                                            var item = t.Items[idx];
-                                            <tr>
-                                                <td style="width:5.5rem;">
-                                                    <select class="form-select form-select-sm" value="@item.Slot" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var s)) { item.Slot = s; this.SyncGearText(row); } }">
-                                                        <option value="0">@L("0: Right hand", "0: Tay phải")</option>
-                                                        <option value="1">@L("1: Left hand", "1: Tay trái")</option>
-                                                        <option value="2">@L("2: Helm", "2: Mũ")</option>
-                                                        <option value="3">@L("3: Armor", "3: Áo")</option>
-                                                        <option value="4">@L("4: Pants", "4: Quần")</option>
-                                                        <option value="5">@L("5: Gloves", "5: Găng")</option>
-                                                        <option value="6">@L("6: Boots", "6: Giày")</option>
-                                                        <option value="7">@L("7: Wings", "7: Cánh")</option>
-                                                        <option value="8">@L("8: Pet", "8: Pet")</option>
-                                                        <option value="9">@L("9: Pendant", "9: Dây chuyền")</option>
-                                                        <option value="10">@L("10: Ring 1", "10: Nhẫn 1")</option>
-                                                        <option value="11">@L("11: Ring 2", "11: Nhẫn 2")</option>
-                                                        @if (item.Slot > 11)
-                                                        {
-                                                            <option value="@item.Slot">@item.Slot</option>
-                                                        }
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <div class="d-flex align-items-center gap-2">
-                                                        <img src="@($"/item-icons/{item.Group}/{item.Number}.png")" alt="" width="24" height="24" onerror="this.style.display='none'" />
-                                                        <span>@this.ItemDisplayName(item.Group, item.Number)</span>
-                                                    </div>
-                                                </td>
-                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="15" value="@item.Level" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.Level = v; this.SyncGearText(row); } }" /></td>
-                                                <td><input type="checkbox" class="form-check-input" checked="@item.Skill" @onchange="e => { item.Skill = e.Value is true; this.SyncGearText(row); }" /></td>
-                                                <td><input type="checkbox" class="form-check-input" checked="@item.Luck" @onchange="e => { item.Luck = e.Value is true; this.SyncGearText(row); }" /></td>
-                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="7" value="@item.OptionLevel" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.OptionLevel = v; this.SyncGearText(row); } }" /></td>
-                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="63" value="@item.ExcellentOptions" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.ExcellentOptions = v; this.SyncGearText(row); } }" /></td>
-                                                <td style="width:4.5rem;"><input type="number" class="form-control form-control-sm" min="0" max="255" value="@item.Durability" @onchange="e => { if (byte.TryParse(e.Value?.ToString(), out var v)) { item.Durability = v; this.SyncGearText(row); } }" /></td>
-                                                <td><button type="button" class="btn btn-sm btn-outline-danger" title="@Resources.PageHelpHintDelete" @onclick="() => this.RemoveGearItem(row, idx)">×</button></td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                        @if (this._itemDefinitions.Count > 0)
-                        {
-                            <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Add="def => this.AddGearItem(row, def)" />
+                            var gear = k;
+                            var item = t.Items[gear];
+                            <EditRow CssClass="arena-gear" @key="item" Title="@($"{SlotName(item.Slot)}: {this._words.ItemWithLevel(item.Group, item.Number, item.Level)}")" Detail="@this.GearDetail(item)">
+                                <Picture><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="48" KeepSpace="true" /></Picture>
+                                <ChildContent>
+                                    <div class="event-fields">
+                                        <div class="event-fields__wide"><LookupNumberField Id="@($"arena-{idx}-{gear}-item")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" Group="item.Group" Number="item.Number" Chosen="choice => this.Gear(row, () => (item.Group, item.Number) = ((byte)choice.Group, (short)choice.Number))" /></div>
+                                        <div>
+                                            <label class="form-label" for="@($"arena-{idx}-{gear}-slot")">@L("Worn as", "Vị trí")</label>
+                                            <select id="@($"arena-{idx}-{gear}-slot")" class="form-select form-select-sm" value="@item.Slot" @onchange="e => this.Gear(row, () => item.Slot = byte.Parse(e.Value!.ToString()!, CultureInfo.InvariantCulture))">
+                                                @foreach (var slot in Enumerable.Range(0, 12).Append(item.Slot).Distinct())
+                                                {
+                                                    <option value="@slot">@SlotName(slot)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <ItemLevelField Id="@($"arena-{idx}-{gear}-level")" Group="item.Group" Number="item.Number" Value="item.Level" ValueChanged="level => this.Gear(row, () => item.Level = (byte)level)" />
+                                        <div>
+                                            <label class="form-label" for="@($"arena-{idx}-{gear}-option")" title="@L("The normal extra option of the item, for example more damage or defense. Some items get other amounts for a step.", "Dòng cộng thêm thường của vật phẩm, ví dụ thêm sát thương hoặc phòng thủ. Một số đồ cộng theo mức khác.")">@L("Additional option", "Tùy chọn cộng thêm")</label>
+                                            <select id="@($"arena-{idx}-{gear}-option")" class="form-select form-select-sm" value="@item.OptionLevel" @onchange="e => this.Gear(row, () => item.OptionLevel = byte.Parse(e.Value!.ToString()!, CultureInfo.InvariantCulture))">
+                                                @for (var o = 0; o <= Math.Max(4, (int)item.OptionLevel); o++)
+                                                {
+                                                    <option value="@o">@OptionName(o)</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <AmountField Id="@($"arena-{idx}-{gear}-durability")" TValue="byte" Label="@L("Durability or amount", "Độ bền hoặc số lượng")" Unit="@(item.Durability == 0 ? L("the item's own", "theo vật phẩm") : null)" Min="(byte)0" Max="(byte)255" Value="item.Durability" ValueChanged="durability => this.Gear(row, () => item.Durability = durability)" />
+                                        <div class="event-fields__all d-flex flex-wrap gap-2 column-gap-4">
+                                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"arena-{idx}-{gear}-skill")" checked="@item.Skill" @onchange="e => this.Gear(row, () => item.Skill = e.Value is true)" /><span class="form-check-label">@L("With its skill", "Có kỹ năng")</span></label>
+                                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"arena-{idx}-{gear}-luck")" checked="@item.Luck" @onchange="e => this.Gear(row, () => item.Luck = e.Value is true)" /><span class="form-check-label">@L("With luck", "Có may mắn")</span></label>
+                                        </div>
+                                        <div class="event-fields__all"><ExcellentField Id="@($"arena-{idx}-{gear}-exc")" Items="this._itemDefinitions.Where(d => d.Group == item.Group && d.Number == item.Number)" Value="item.ExcellentOptions" ValueChanged="bits => this.Gear(row, () => item.ExcellentOptions = (byte)bits)" /></div>
+                                        <div class="event-fields__all text-end"><button type="button" class="btn btn-sm btn-outline-danger" title="@Resources.PageHelpHintDelete" @onclick="() => this.RemoveGearItem(row, gear)">@L("Take off", "Tháo ra")</button></div>
+                                    </div>
+                                </ChildContent>
+                            </EditRow>
                         }
                     </div>
-                </div>
-            </div>
-        </section>
-    }
+                    <div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
+                        <LookupNumberField Id="@($"arena-{idx}-add")" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add gear", "Thêm trang bị"))" Hint="@Resources.PageHelpHintAdd" Chosen="choice => this.AddGearItem(row, choice)" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Puts the first points and gear of this class back; nothing is saved yet", "Đưa điểm và trang bị ban đầu của lớp này trở lại; chưa lưu")" @onclick="() => this.ResetTemplate(row)">@L("Standard character", "Nhân vật mặc định")</button>
+                    </div>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
 
-    <h2 class="h4 mt-3">@L("Battles", "Trận đấu")</h2>
-    <section class="card mb-3">
-        <div class="card-body row g-2">
-            <div class="col-6 col-md-3"><label class="form-label">@L("Ranked 1v1: win / loss points", "Xếp hạng 1v1: điểm thắng / thua")<span class="d-flex gap-1"><input type="number" class="form-control" min="0" @bind="c.PointsPerWin" /><input type="number" class="form-control" min="0" @bind="c.PointsPerLoss" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Points a day at most", "Điểm tối đa mỗi ngày")<input type="number" class="form-control" min="0" @bind="c.DailyPointsCap" /></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Team size / fewest", "Cỡ đội / tối thiểu")<span class="d-flex gap-1"><input type="number" class="form-control" min="1" max="20" @bind="c.TeamSize" /><input type="number" class="form-control" min="1" max="20" @bind="c.TeamMinSize" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Team battle: minutes / kills to win", "Đấu đội: phút / mạng để thắng")<span class="d-flex gap-1"><input type="number" class="form-control" min="1" max="120" @bind="c.TeamMinutes" /><input type="number" class="form-control" min="1" @bind="c.TeamKillsToWin" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Team battle: win / loss points", "Đấu đội: điểm thắng / thua")<span class="d-flex gap-1"><input type="number" class="form-control" min="0" @bind="c.TeamPointsPerWin" /><input type="number" class="form-control" min="0" @bind="c.TeamPointsPerLoss" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Team battle: respawn seconds", "Đấu đội: giây hồi sinh")<input type="number" class="form-control" min="0" max="120" @bind="c.TeamRespawnSeconds" /></label></div>
-            <div class="col-12 col-md-6"><label class="form-label w-100">@L("Battle royale times (Sydney, HH:mm, commas)", "Giờ đấu sinh tồn (giờ Sydney, HH:mm, cách nhau dấu phẩy)")<input type="text" class="form-control" id="arena-royale-times" @bind="c.RoyaleTimes" /></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Royale: fewest / most players", "Sinh tồn: ít nhất / nhiều nhất")<span class="d-flex gap-1"><input type="number" class="form-control" min="2" @bind="c.RoyaleMinPlayers" /><input type="number" class="form-control" min="2" @bind="c.RoyaleMaxPlayers" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Royale: sign-up minutes before", "Sinh tồn: mở đăng ký trước (phút)")<input type="number" class="form-control" min="1" max="60" @bind="c.RoyaleSignupMinutes" /></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Royale: minutes / zone shrinks after", "Sinh tồn: phút / vùng thu sau")<span class="d-flex gap-1"><input type="number" class="form-control" min="2" @bind="c.RoyaleMinutes" /><input type="number" class="form-control" min="0" @bind="c.RoyaleGraceMinutes" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Royale: winner / others points", "Sinh tồn: điểm người thắng / còn lại")<span class="d-flex gap-1"><input type="number" class="form-control" min="0" @bind="c.RoyalePointsWinner" /><input type="number" class="form-control" min="0" @bind="c.RoyalePointsOthers" /></span></label></div>
-            <div class="col-12 col-md-6"><label class="form-label w-100">@L("Guild war: days and times (Sydney)", "Bang chiến: ngày và giờ (giờ Sydney)")<span class="d-flex gap-1"><input type="text" class="form-control" @bind="c.GuildWarDays" /><input type="text" class="form-control" @bind="c.GuildWarTimes" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Guild war: win / loss points", "Bang chiến: điểm thắng / thua")<span class="d-flex gap-1"><input type="number" class="form-control" min="0" @bind="c.GuildWarPointsWin" /><input type="number" class="form-control" min="0" @bind="c.GuildWarPointsLoss" /></span></label></div>
-            <div class="col-6 col-md-3"><label class="form-label">@L("Guild war: fewest / most members", "Bang chiến: ít nhất / nhiều nhất")<span class="d-flex gap-1"><input type="number" class="form-control" min="1" @bind="c.GuildWarMinMembers" /><input type="number" class="form-control" min="1" @bind="c.GuildWarMaxMembers" /></span></label></div>
-            <div class="col-12 col-md-6"><label class="form-label w-100">@L("Guild XP: win / loss / champion of the week", "XP bang: thắng / thua / vô địch tuần")<span class="d-flex gap-1"><input type="number" class="form-control" min="0" @bind="c.GuildWarXpWin" /><input type="number" class="form-control" min="0" @bind="c.GuildWarXpLoss" /><input type="number" class="form-control" min="0" @bind="c.GuildWarXpChampion" /></span></label></div>
-            <div class="col-12" id="arena-shop-note"><small class="text-muted">@L("Every other value (maps, gates, zone size, damage outside the zone) and Arena Points Shop item prices/stocks are in Plug-ins (\"Arena\" / \"Arena Points Shop\").", "Các giá trị khác (bản đồ, cửa, cỡ vùng, sát thương ngoài vùng) và giá vật phẩm Cửa hàng điểm Đấu trường nằm ở trang Plug-ins (\"Arena\" / \"Arena Points Shop\").") <a href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a></small></div>
-        </div>
-    </section>
-
-    <button type="button" class="btn btn-primary" id="arena-save" title="@L("Save the templates and battle settings", "Lưu mẫu nhân vật và cài đặt trận đấu")" disabled="@this._isSaving" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Arena.ArenaPlugIn)]" Id="arena-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
+    <p id="arena-shop-note"><small class="text-muted">@L("The maps, gates, flags and the size and damage of the zone, and the prices of the Arena Points Shop, are on the page Plug-ins (\"Arena\" and \"Arena Points Shop\").", "Bản đồ, cổng, cờ, kích thước và sát thương của vùng, cùng giá ở Cửa hàng điểm Đấu trường nằm ở trang Plug-ins (\"Arena\" và \"Arena Points Shop\").") <a href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a></small></p>
 }

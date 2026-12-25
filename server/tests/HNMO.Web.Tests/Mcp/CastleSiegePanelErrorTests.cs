@@ -56,7 +56,7 @@ public sealed class CastleSiegePanelErrorTests
         }
 
         using var loggers = LoggerFactory.Create(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Warning));
-        var plugin = new CastleSiegePlugIn();
+        var plugin = new CastleSiegePlugIn { Configuration = new CastleSiegeServerConfiguration { GameServerId = 4 } };
         var plugins = new PlugInManager(null, loggers, null, null);
         plugins.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugin);
         var initializer = new MapInitializer(configuration, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);

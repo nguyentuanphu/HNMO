@@ -22,9 +22,9 @@
 .igs-dialog-line { position: absolute; left: 0; width: 215px; height: 1px; font-weight: bold; }
 #igs_title { top: 10px; color: token(text-primary); }
 #igs_name { top: 100px; color: token(accent-gold); }
-#igs_description { position: absolute; left: 15px; top: 118px; width: 194px; color: token(text-secondary); }
+#igs_description { position: absolute; left: 15px; top: 114px; width: 194px; color: token(text-secondary); }
 .igs-description-line { position: relative; display: block; height: 10px; }
-#igs_price { right: 20px; top: 288px; color: token(text-warm); }
+#igs_price { right: 20px; top: 292px; color: token(text-warm); }
 
 #igs_option_list {
 	position: absolute;
@@ -50,10 +50,18 @@
 .igs-option-label {
 	position: absolute;
 	left: 20px;
-	top: 5px;
+	top: calc(3px * var(--root-scale));
 	white-space: nowrap;
 	font-weight: bold;
 	color: token(text-primary);
+}
+/* The option's quantity and time, under its name. */
+.igs-option-detail {
+	position: absolute;
+	left: 20px;
+	top: calc(17px * var(--root-scale));
+	white-space: nowrap;
+	color: token(text-secondary);
 }
 
 .igs-dialog-buttons { position: absolute; left: 26px; top: 309px; display: flex; pointer-events: none; }

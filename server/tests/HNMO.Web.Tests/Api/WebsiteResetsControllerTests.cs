@@ -13,9 +13,11 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -152,6 +154,83 @@ public class WebsiteResetsControllerTests
         Assert.That((await this.ActAsync("reset").ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("DailyLimit"));
         var ranking = JsonDocument.Parse(((ContentResult)await this._controller.GetAsync().ConfigureAwait(false)).Content!).RootElement;
         Assert.That(ranking.GetProperty("monthly")[0].GetProperty("name").GetString(), Is.EqualTo("AnnWizard"));
+    }
+
+    /// <summary>
+    /// A website reset to a level above 1 starts with the experience of that level in the realm's table, not with 0.
+    /// </summary>
+    /// <param name="formula">The experience formula of the realm; <c>null</c> for the default one.</param>
+    /// <param name="expectedExperience">The experience at the start of level 10.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null, 14_580)]
+    [TestCase("level * 7", 70)]
+    public async Task AWebsiteResetStartsWithTheExperienceOfItsLevelAsync(string? formula, long expectedExperience)
+    {
+        this._configuration.MaximumLevel = 400;
+        this._configuration.ExperienceFormula = formula;
+        var configuration = JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!;
+        configuration.Tiers.Single().LevelAfterReset = 10;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(configuration);
+
+        Assert.That((await this.ActAsync("reset").ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Ok"));
+
+        var character = await this.CharacterAsync().ConfigureAwait(false);
+        Assert.That((Value(character, Stats.Level), character.Experience), Is.EqualTo((10, expectedExperience)));
+    }
+
+    /// <summary>A reset on the website takes only the needed pieces of a stack, and none of a locked item.</summary>
+    /// <param name="isLocked">Whether the item is locked by the account safety.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnItemCostTakesOnlyItsFreePiecesAsync(bool isLocked)
+    {
+        var configuration = JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!;
+        configuration.Tiers.Single().Items.Add(new ResetItemCost { Group = 14, Number = 500, Count = 2 });
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(configuration);
+        var safetyFile = this._file + ".safety";
+        try
+        {
+            var safety = new AccountSafetyConfiguration { FileName = safetyFile };
+            using (var setup = this._provider.CreateNewContext())
+            {
+                var plugIn = setup.CreateNew<PlugInConfiguration>();
+                plugIn.TypeId = typeof(AccountSafetyPlugIn).GUID;
+                plugIn.IsActive = true;
+                plugIn.CustomConfiguration = JsonSerializer.Serialize(safety);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using (var players = this._provider.CreateNewPlayerContext(this._configuration))
+            {
+                var account = (await players.GetAccountByLoginNameAsync("ann").ConfigureAwait(false))!;
+                var definition = players.CreateNew<ItemDefinition>();
+                definition.Name = "Token";
+                definition.Group = 14;
+                definition.Number = 500;
+                definition.Durability = 10;
+                var item = players.CreateNew<Item>();
+                item.Definition = definition;
+                item.ItemSlot = 20;
+                item.Durability = 5;
+                account.Characters.Single().Inventory!.Items.Add(item);
+                await players.SaveChangesAsync().ConfigureAwait(false);
+                if (isLocked)
+                {
+                    new AccountSafetyEngine(safety, AccountSafetyStore.Open(safetyFile)).Lock("ann", item.GetId(), "Token", "AnnWizard", DateTime.UtcNow);
+                }
+            }
+
+            var result = (await this.ActAsync("reset").ConfigureAwait(false)).GetProperty("result").GetString();
+
+            Assert.That(result, Is.EqualTo(isLocked ? "NotEnoughItems" : "Ok"));
+            var character = await this.CharacterAsync().ConfigureAwait(false);
+            Assert.That(character.Inventory!.Items.Single().Durability, Is.EqualTo(isLocked ? 5 : 3));
+        }
+        finally
+        {
+            File.Delete(safetyFile);
+        }
     }
 
     /// <summary>Website reset and stat-clearing fees are recorded once in the same account context.</summary>

@@ -37,6 +37,8 @@ public:
     int listRequests = 0;
     int connectingShown = 0;
     int failures = 0;
+    std::vector<LossNotice> notices;
+    bool screenReady = true;
 
     bool IsConnected() const override
     {
@@ -81,6 +83,15 @@ public:
     {
         ++failures;
         failureShown = true;
+    }
+    void ShowNotice(LossNotice notice) override
+    {
+        notices.push_back(notice);
+        failureShown = true;
+    }
+    bool IsScreenReady() const override
+    {
+        return screenReady;
     }
     bool IsFailureShown() const override
     {
@@ -139,6 +150,35 @@ struct DroppedScreen
 
 TEST_SUITE("Login scene reconnect")
 {
+    TEST_CASE("a session that ended elsewhere is explained once the screen is up, and Reconnect leads to the server list")
+    {
+        DroppedScreen screen;
+        screen.link.screenReady = false;
+        screen.reconnect.ReturnedAfterLoss(LossNotice::SignInAgain);
+        screen.reconnect.Reset(); // the world is still on screen
+        screen.reconnect.Update();
+        screen.reconnect.OnConnectionLost();
+        CHECK(screen.link.notices.empty());
+        CHECK(screen.link.connects.empty());
+
+        screen.link.screenReady = true;
+        screen.reconnect.Update();
+        REQUIRE(screen.link.notices.size() == 1);
+        CHECK(screen.link.notices[0] == LossNotice::SignInAgain);
+
+        // The connect server can't be reached either: the message stays the one there is.
+        screen.reconnect.OnConnectionLost();
+        screen.reconnect.Update();
+        CHECK(screen.link.notices.size() == 1);
+        CHECK(screen.link.failures == 0);
+
+        screen.link.failureShown = false; // the button closes the message
+        screen.reconnect.Retry();
+        REQUIRE(screen.link.connects.size() == 1);
+        CHECK(screen.link.connects[0] == LoginServer::Connect);
+        CHECK(screen.reconnect.IsReconnecting());
+    }
+
     TEST_CASE("a live connection sends right away")
     {
         DroppedScreen screen;

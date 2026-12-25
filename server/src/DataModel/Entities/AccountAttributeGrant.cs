@@ -39,7 +39,15 @@ public class AccountAttributeGrant
     /// </summary>
     /// <param name="utcNow">The current timestamp (UTC).</param>
     /// <returns><c>true</c>, if the grant is valid at the specified timestamp.</returns>
-    public bool IsValidAt(DateTime utcNow) => this.ValidUntil is not { } validUntil || validUntil > utcNow;
+    public bool IsValidAt(DateTime utcNow)
+    {
+        if (this.ValidUntil is not { } validUntil)
+        {
+            return true;
+        }
+
+        return NormalizeUtc(validUntil) > NormalizeUtc(utcNow);
+    }
 
     /// <inheritdoc />
     public override string ToString()
@@ -48,4 +56,11 @@ public class AccountAttributeGrant
             ? $"{this.Attribute}: {this.Value} (until {validUntil:u})"
             : $"{this.Attribute}: {this.Value}";
     }
+
+    private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => value.ToUniversalTime(),
+        DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+        _ => value,
+    };
 }

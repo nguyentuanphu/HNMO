@@ -7,6 +7,7 @@
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/TextShapingContext.h>
 
@@ -183,4 +184,77 @@ TEST_CASE("text-fit fits an element created after the first pass [ui][text-fit]"
 
     CHECK(addedElement->GetComputedValues().font_size() < 40.f);
     CHECK(TextWidth(addedElement) <= addedElement->GetBox().GetSize(Rml::BoxArea::Content).x + 1.f);
+}
+
+TEST_CASE("fit-tight draws only a broken label smaller [ui][text-fit]")
+{
+    TextFitFixture fixture;
+    UI::RmlBridge::SetActiveThemeName("legacy");
+    const auto sizeOf = [&](const char* classes, const char* text)
+    {
+        auto* document = fixture.LoadMarkup(
+            std::string("<rml><head><link type=\"text/rcss\" href=\"Data/Interface/RmlUi/themes/legacy/base.rcss\"/>"
+                        "<style>body { margin: 0; font-family: 'Liberation Sans'; } #box { position: absolute; "
+                        "width: 104px; height: 34px; --fit-w: 90px; --root-scale: 1; }</style></head><body>"
+                        "<div id=\"box\"><span class=\"sharp-text sharp-middle sharp-centre\" "
+                        "style=\"font-size: 20px;\"><span id=\"fit\" class=\"text-fit fit-line ") +
+            classes + "\">" + text + "</span></span></div></body></rml>");
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        const float size = FontSize(document);
+        document->Close();
+        return size;
+    };
+
+    CHECK(sizeOf("", "Vault Expansion Certificate") == doctest::Approx(14.f));
+    CHECK(sizeOf("fit-tight", "Vault Expansion Certificate") == doctest::Approx(12.f));
+    CHECK(sizeOf("fit-tight", "Backpack") == doctest::Approx(20.f));
+}
+
+TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][text-fit]")
+{
+    TextFitFixture fixture;
+    for (const char* theme : {"legacy", "modern"})
+    {
+        for (const float rootScale : {1.f, 2.f})
+        {
+            CAPTURE(theme);
+            CAPTURE(rootScale);
+            UI::RmlBridge::SetActiveThemeName(theme);
+            auto* document = fixture.LoadMarkup(
+                std::string("<rml><head><link type=\"text/rcss\" href=\"Data/Interface/RmlUi/themes/") + theme +
+                "/base.rcss\"/><style>body { margin: 0; font-family: 'Liberation Sans'; } #box { position: absolute; "
+                "width: 49px; height: 20px; --fit-w: 43px; --root-scale: " +
+                std::to_string(rootScale) +
+                "; }</style></head><body><div id=\"box\"><span class=\"sharp-text sharp-middle sharp-centre\" "
+                "style=\"font-size: 16px;\"><span id=\"fit\" class=\"text-fit fit-line\">Gift Inventory</span></span>"
+                "</div></body></rml>");
+            UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+
+            Rml::Element* label = document->GetElementById("fit");
+            CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).x == doctest::Approx(43.f * rootScale));
+            const float size = label->GetComputedValues().font_size();
+            // On one line it keeps at least seven tenths of its size; the narrow box breaks it into two lines instead.
+            CHECK(label->IsClassSet("fit-wrap") == (rootScale == 1.f));
+            if (rootScale == 1.f)
+            {
+                CHECK(Rml::ElementUtilities::GetStringWidth(label, "Inventory") <= 43 + 1);
+                CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).y == doctest::Approx(2.f * size));
+            }
+            else
+            {
+                CHECK(size >= 11.f);
+                CHECK(TextWidth(label) <= 43.f * rootScale + 1.f);
+            }
+            // It stands on the middle of the 49 wide box.
+            const float middle = label->GetAbsoluteOffset(Rml::BoxArea::Content).x + 43.f * rootScale / 2.f;
+            CHECK(middle == doctest::Approx(24.5f));
+
+            label->SetInnerRML("Gift");
+            fixture.Refresh();
+            UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+            CHECK(FontSize(document) == doctest::Approx(16.f));
+            CHECK_FALSE(label->IsClassSet("fit-wrap"));
+            document->Close();
+        }
+    }
 }

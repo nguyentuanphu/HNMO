@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 export interface RankingCharacterEntry {
   rank: number;
@@ -89,12 +90,30 @@ function formatUpdatedSydney(iso: string): string {
   }).format(date);
 }
 
+/** Formats the my-rank summary banner HTML, omitting Master Level in Classic 0.97d mode. */
+export function formatMyRankSummaryHtml(
+  my: NonNullable<RankingStatePayload['myRank']>,
+  classicMode: boolean,
+): string {
+  const rankBadge = my.rank > 0 ? `#${my.rank}` : tx('Outside Top', 'Ngoài Top');
+  const masterSuffix = classicMode ? '' : ` (+ML ${my.masterLevel})`;
+  return `<strong>${escapeHtml(my.name)}</strong> · <span class="hnmo-badge">${escapeHtml(rankBadge)}</span> · RS ${my.resets} · Lv ${my.level}${masterSuffix}`;
+}
+
 /** In-game Player Rankings panel (Shift+R or /rank). */
 export class RankingWindow {
   private readonly panel: HnmoPanel;
   private state: RankingStatePayload | null = null;
   private activeTab: RankingTab = 'characters';
   private loading = false;
+  private readonly answer = new AnswerWait(() => { if (this.panel.isOpen()) this.render(); });
+  private classicMode = false;
+
+  setClassicMode(classic: boolean): void {
+    if (this.classicMode === classic) return;
+    this.classicMode = classic;
+    if (this.panel.isOpen()) this.render();
+  }
 
   constructor(
     private readonly send: (name: string, fields: PacketValues) => void,
@@ -109,11 +128,12 @@ export class RankingWindow {
 
   /** Handles incoming S2C packets and extracts HnmoRankingState (F5 47). */
   handle(bytes: Uint8Array): void {
-    if (bytes[0] !== 0xc2 || bytes[2] !== 0xf5 || bytes[3] !== SUBCODE_STATE) return;
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== SUBCODE_STATE) return;
     try {
       const pkt = read<{ Json: string }>('ServerToClient', 'HnmoRankingState', bytes);
       this.state = JSON.parse(pkt.Json) as RankingStatePayload;
       this.loading = false;
+      this.answer.stop();
       if (this.panel.isOpen()) this.render();
     } catch {
       // Ignore malformed snapshot frames.
@@ -123,18 +143,21 @@ export class RankingWindow {
   /** Requests the latest rankings from the server. */
   requestRefresh(): void {
     this.loading = true;
+    this.answer.start();
     this.send('HnmoRankingCommand', { Action: 0, Payload: this.activeTab });
     if (this.panel.isOpen()) this.render();
   }
 
   /** Opens the rankings panel and requests fresh data. */
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.requestRefresh();
   }
 
   /** Closes the rankings panel. */
   close(): void {
+    this.answer.stop();
     this.panel.close();
   }
 
@@ -160,11 +183,10 @@ export class RankingWindow {
 
     const leftSummary = document.createElement('div');
     if (my) {
-      const rankBadge = my.rank > 0 ? `#${my.rank}` : tx('Outside Top', 'Ngoài Top');
-      leftSummary.innerHTML = `<strong>${escapeHtml(my.name)}</strong> · <span class="hnmo-badge">${escapeHtml(rankBadge)}</span> · RS ${my.resets} · Lv ${my.level} (+ML ${my.masterLevel})`;
+      leftSummary.innerHTML = formatMyRankSummaryHtml(my, this.classicMode);
     } else {
       leftSummary.textContent = this.loading
-        ? tx('Loading server rankings…', 'Đang tải bảng xếp hạng…')
+        ? (this.answer.isLate ? this.answer.label : tx('Loading server rankings…', 'Đang tải bảng xếp hạng…'))
         : tx('Server leaderboards', 'Bảng xếp hạng máy chủ');
     }
     summary.appendChild(leftSummary);
@@ -230,7 +252,7 @@ export class RankingWindow {
     if (!s) {
       const waiting = document.createElement('p');
       waiting.className = 'hnmo-muted';
-      waiting.textContent = tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ máy chủ…');
+      waiting.textContent = this.answer.isLate ? this.answer.label : tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ máy chủ…');
       body.appendChild(waiting);
       return;
     }
@@ -260,7 +282,7 @@ export class RankingWindow {
       tx('Class', 'Chủng tộc'),
       tx('Resets', 'Reset'),
       tx('Level', 'Cấp'),
-      tx('Master', 'Master'),
+      ...(this.classicMode ? [] : [tx('Master', 'Master')]),
       tx('Status', 'Trạng thái'),
     ]);
     const tbody = table.tBodies[0];
@@ -273,7 +295,7 @@ export class RankingWindow {
       tr.insertCell().textContent = r.className || '-';
       tr.insertCell().textContent = String(r.resets);
       tr.insertCell().textContent = String(r.level);
-      tr.insertCell().textContent = String(r.masterLevel);
+      if (!this.classicMode) tr.insertCell().textContent = String(r.masterLevel);
       const statusCell = tr.insertCell();
       statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
       if (r.online) statusCell.style.color = '#7cc98a';
@@ -303,7 +325,7 @@ export class RankingWindow {
       nameCell.textContent = r.name;
       tr.insertCell().textContent = r.className || '-';
       tr.insertCell().textContent = String(r.resets);
-      tr.insertCell().textContent = `${r.level}${r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
+      tr.insertCell().textContent = `${r.level}${!this.classicMode && r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
       tr.insertCell().textContent = r.mapName || '-';
     }
     parent.appendChild(table);

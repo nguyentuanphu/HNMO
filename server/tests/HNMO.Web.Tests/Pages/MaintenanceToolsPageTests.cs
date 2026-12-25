@@ -35,6 +35,7 @@ public sealed class MaintenanceToolsPageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private InMemoryAdminAuditRepository _audit = null!;
+    private MaintenanceToolsOperations _switchedOff = null!;
 
     /// <summary>Sets up bUnit context with seeded maintenance issues.</summary>
     /// <returns>The task.</returns>
@@ -75,7 +76,8 @@ public sealed class MaintenanceToolsPageTests
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
         this._audit = new InMemoryAdminAuditRepository();
-        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System);
+        var ops = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System) { IsAvailable = true };
+        this._switchedOff = new MaintenanceToolsOperations(provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), TimeProvider.System);
 
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -114,6 +116,26 @@ public sealed class MaintenanceToolsPageTests
 
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(entries, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>While the tools are switched off, no button works and the page says why, in the host's language.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="reason">A part of the reason.</param>
+    [TestCase("en", "switched off")]
+    [TestCase("vi", "tạm tắt")]
+    public void SwitchedOffToolsSayWhy(string language, string reason)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        this._context.Services.AddSingleton(this._switchedOff);
+
+        var cut = this._context.Render<MaintenanceTools>();
+
+        Assert.That(cut.Find("#mt-off").TextContent, Contains.Substring(reason));
+        foreach (var button in new[] { "inactive", "dupe", "exp" })
+        {
+            Assert.That(cut.Find($"#mt-{button}-preview").HasAttribute("disabled"), Is.True);
+            Assert.That(cut.Find($"#mt-{button}-apply").HasAttribute("disabled"), Is.True);
+        }
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>

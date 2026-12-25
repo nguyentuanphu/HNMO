@@ -138,14 +138,15 @@ public sealed class WebsiteGiftCodesController(
         // again by the game server.
         foreach (var context in GiftCodesPlugIn.KnownContexts())
         {
-            if (GiftCodesPlugIn.Get(context) is { } plugIn)
+            if (ReferenceEquals(context.PersistenceContextProvider, persistence)
+                && GiftCodesPlugIn.Get(context) is { } plugIn)
             {
                 await plugIn.GiveCoinsAsync(context, coins).ConfigureAwait(false);
                 return;
             }
         }
 
-        if (await GiftCodeRewards.GrantCoinsAsync(persistence, configuration, coins, logger).ConfigureAwait(false) != GiftCodeCoinsResult.Failed)
+        if (await GiftCodeRewards.GrantCoinsAsync(persistence, configuration, coins, logger, sharedPersistence).ConfigureAwait(false) != GiftCodeCoinsResult.Failed)
         {
             engine.CoinsGiven(coins.Reference);
         }

@@ -1,4 +1,4 @@
-// The host account on the control page: the first Administrator is made here (no default password ships), and a lost
+// The host account: the first Administrator is made here (no default password ships), and a lost
 // password is reset by a command on this computer. Everything goes through the admin panel, which owns the admin users
 // (server/src/Web/AdminPanel/Auth/HostSetupEndpoints.cs); this program only passes the request on, from this computer
 // only (HostOnly), and never logs what is sent (it holds a password).
@@ -248,9 +248,8 @@ internal static class HostAccountEndpoints
     private const int MaxBodyBytes = 8 * 1024;
 
     /// <summary>
-    /// K1: written once the host account exists, so /control still shows the Control tools when the admin panel is down.
-    /// It must never be <c>setup-complete.json</c>: that file makes /control serve the recovery page and turns off the
-    /// launcher's first-run, and a packaged install never writes it.
+    /// Written once the host account exists. Used by the launcher's first-run check.
+    /// Kept separate from <c>setup-complete.json</c> (fallback game-name marker), which a packaged install never writes.
     /// </summary>
     public const string HostAccountReadyFileName = "host-account-ready.json";
 
@@ -287,9 +286,9 @@ internal static class HostAccountEndpoints
                 var needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean();
                 if (!hostAccountReady && databaseReady && !needsFirstAccount)
                 {
-                    // K1: an install from before K1 already has its host account. Note it once, so a later start with the
-                    // admin panel down still shows the Control tools and not the first-run progress.
-                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
+                    // A3: an install from before host-account-ready.json already has its host account. Note it once, so later
+                    // starts clear firstRun.
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, app.Logger, ctx.RequestAborted).ConfigureAwait(false);
                     hostAccountReady = IsHostAccountReady();
                 }
 
@@ -318,7 +317,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, getAdminUrl(), string.Empty, websiteKeyPath, hostAccountReadyPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, getAdminUrl(), string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir, app.Logger).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -329,11 +328,11 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, getAdminUrl(), "reset", websiteKeyPath).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, getAdminUrl(), "reset", websiteKeyPath, logger: app.Logger).ConfigureAwait(false);
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string adminUrl, string kind, string websiteKeyPath, string? hostAccountReadyPath = null)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string adminUrl, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null, ILogger? logger = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -347,9 +346,27 @@ internal static class HostAccountEndpoints
             }
         }
 
+        var rawBody = buffer.ToArray();
+        string? wizardSettingsPath = null;
+        HNMO.Interfaces.HostSettings? wizardSettings = null;
+        var isVi = false;
+        if (kind != "reset"
+            && !TryPrepareWizardBrand(rawBody, options, saveDir, ctx, out wizardSettingsPath, out wizardSettings, out isVi, out var brandErrors))
+        {
+            return Results.Json(
+                new
+                {
+                    status = "InvalidBrand",
+                    error = "invalidBrand",
+                    message = brandErrors[0],
+                    errors = brandErrors,
+                },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         try
         {
-            using var content = new ByteArrayContent(buffer.ToArray());
+            using var content = new ByteArrayContent(rawBody);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             using var response = await SendAsync(http, options, adminUrl, HttpMethod.Post, content, ctx.RequestAborted, kind).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
@@ -362,10 +379,32 @@ internal static class HostAccountEndpoints
                     (int)response.StatusCode,
                     existing => IsKeyAccepted(http, adminUrl, existing)).Body;
 
+                bool? brandSaved = null;
+                string? brandSaveError = null;
                 if (response.IsSuccessStatusCode)
                 {
-                    await WriteHostAccountReadyAsync(hostAccountReadyPath, ctx.RequestAborted).ConfigureAwait(false);
+                    if (wizardSettings is not null && !string.IsNullOrEmpty(wizardSettingsPath))
+                    {
+                        brandSaved = TrySaveWizardBrand(wizardSettingsPath, wizardSettings, isVi, logger, out brandSaveError);
+                    }
+
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, logger, ctx.RequestAborted).ConfigureAwait(false);
                 }
+                else if ((int)response.StatusCode == StatusCodes.Status409Conflict)
+                {
+                    // Account already exists on AdminPanel: keep ready marker and initial unconfigured brand idempotent on retry.
+                    await TryWriteHostAccountReadyAsync(hostAccountReadyPath, logger, ctx.RequestAborted).ConfigureAwait(false);
+                    if (wizardSettings is not null && !string.IsNullOrEmpty(wizardSettingsPath))
+                    {
+                        var existing = HNMO.Interfaces.HostSettingsStore.TryLoad(wizardSettingsPath);
+                        if (existing?.Brand is not { MigratedFromSeasonSix: true } && string.IsNullOrWhiteSpace(existing?.Brand?.Name))
+                        {
+                            brandSaved = TrySaveWizardBrand(wizardSettingsPath, wizardSettings, isVi, logger, out brandSaveError);
+                        }
+                    }
+                }
+
+                text = MergeBrandResult(text, brandSaved, brandSaveError);
             }
 
             return Results.Content(text, "application/json", Encoding.UTF8, (int)response.StatusCode);
@@ -376,23 +415,214 @@ internal static class HostAccountEndpoints
         }
     }
 
-    private static async Task WriteHostAccountReadyAsync(string? hostAccountReadyPath, CancellationToken cancellationToken)
+    private static bool TryPrepareWizardBrand(
+        byte[] rawBody,
+        LauncherOptions options,
+        string? saveDir,
+        HttpContext ctx,
+        out string? settingsPath,
+        out HNMO.Interfaces.HostSettings? updatedSettings,
+        out bool isVi,
+        out IReadOnlyList<string> errors)
+    {
+        settingsPath = null;
+        updatedSettings = null;
+        isVi = false;
+        errors = [];
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return true;
+            }
+
+            var root = doc.RootElement;
+            var brandName = root.TryGetProperty("brandName", out var bn) && bn.ValueKind == JsonValueKind.String ? bn.GetString()?.Trim() : null;
+            var brandDesc = root.TryGetProperty("brandDescription", out var bd) && bd.ValueKind == JsonValueKind.String ? bd.GetString()?.Trim() : null;
+            var brandAccent = root.TryGetProperty("brandAccent", out var ba) && ba.ValueKind == JsonValueKind.String ? ba.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(brandName) && string.IsNullOrWhiteSpace(brandDesc) && string.IsNullOrWhiteSpace(brandAccent))
+            {
+                return true;
+            }
+
+            var lang = root.TryGetProperty("language", out var bl) && bl.ValueKind == JsonValueKind.String
+                ? bl.GetString()
+                : ctx.Request.Headers.AcceptLanguage.ToString();
+            isVi = lang?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
+
+            settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : (!string.IsNullOrWhiteSpace(saveDir) ? Path.Combine(saveDir, "hnmo-settings.json") : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
+            settings.Brand ??= new HNMO.Interfaces.HostBrandSettings();
+            if (!string.IsNullOrWhiteSpace(brandName))
+            {
+                settings.Brand.Name = brandName;
+            }
+
+            if (!string.IsNullOrWhiteSpace(brandDesc))
+            {
+                settings.Brand.ShortDescription = brandDesc;
+            }
+
+            if (!string.IsNullOrWhiteSpace(brandAccent))
+            {
+                settings.Brand.AccentColor = brandAccent;
+            }
+
+            settings.Brand.MigratedFromSeasonSix = true;
+            errors = HNMO.Interfaces.HostSettingsValidator.ValidateBrand(settings.Brand, requireName: false, vi: isVi);
+            if (errors.Count > 0)
+            {
+                return false;
+            }
+
+            updatedSettings = settings;
+            return true;
+        }
+        catch (HNMO.Interfaces.HostSettingsUnreadableException)
+        {
+            // Before the account is made: nothing of the host's settings may be replaced with defaults.
+            errors = [isVi ? HNMO.Interfaces.HostSettingsUnreadableException.Vi : HNMO.Interfaces.HostSettingsUnreadableException.En];
+            return false;
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+    }
+
+    private static bool TrySaveWizardBrand(
+        string settingsPath,
+        HNMO.Interfaces.HostSettings settings,
+        bool isVi,
+        ILogger? logger,
+        out string? error)
+    {
+        try
+        {
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            logger?.LogWarning(ex, "Could not save initial host brand settings during host account setup.");
+            error = isVi
+                ? "Không thể lưu cài đặt thương hiệu do lỗi đọc/ghi tệp."
+                : "Could not save brand settings due to a file I/O error.";
+            return false;
+        }
+    }
+
+    private static string MergeBrandResult(string responseText, bool? brandSaved, string? brandSaveError)
+    {
+        if (brandSaved is null && string.IsNullOrEmpty(brandSaveError))
+        {
+            return responseText;
+        }
+
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(responseText) is not System.Text.Json.Nodes.JsonObject node)
+            {
+                return responseText;
+            }
+
+            if (brandSaved is { } saved)
+            {
+                node["brandSaved"] = saved;
+            }
+
+            if (!string.IsNullOrEmpty(brandSaveError))
+            {
+                node["brandSaveError"] = brandSaveError;
+            }
+
+            return node.ToJsonString();
+        }
+        catch (JsonException)
+        {
+            return responseText;
+        }
+    }
+
+    private static async Task TryWriteHostAccountReadyAsync(string? hostAccountReadyPath, ILogger? logger, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(hostAccountReadyPath) || File.Exists(hostAccountReadyPath))
         {
             return;
         }
 
-        var dir = Path.GetDirectoryName(hostAccountReadyPath);
-        if (!string.IsNullOrEmpty(dir))
+        try
         {
-            Directory.CreateDirectory(dir);
+            var dir = Path.GetDirectoryName(hostAccountReadyPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            await File.WriteAllTextAsync(
+                hostAccountReadyPath,
+                JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            logger?.LogWarning(ex, "Could not write host-account-ready marker after host account setup.");
+        }
+    }
+
+    /// <summary>
+    /// Whether the host account exists, for the host window: <c>true</c> once <see cref="HostAccountReadyFileName"/>
+    /// exists or the admin panel says the first account is made; <c>false</c> only when the admin panel answers that it
+    /// still needs the first account; <c>null</c> while unknown (admin panel not up, database not ready).
+    /// </summary>
+    /// <param name="http">HTTP client.</param>
+    /// <param name="options">Launcher options (host setup token).</param>
+    /// <param name="adminUrl">The primary admin panel URL.</param>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The state, or <c>null</c> when unknown.</returns>
+    internal static async Task<bool?> ProbeHostAccountReadyAsync(HttpClient http, LauncherOptions options, string adminUrl, string saveDir, ILogger? logger, CancellationToken cancellationToken)
+    {
+        var readyPath = Path.Combine(saveDir, HostAccountReadyFileName);
+        if (File.Exists(readyPath))
+        {
+            return true;
         }
 
-        await File.WriteAllTextAsync(
-            hostAccountReadyPath,
-            JsonSerializer.Serialize(new { completedUtc = DateTimeOffset.UtcNow }),
-            cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await SendAsync(http, options, adminUrl, HttpMethod.Get, null, cts.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            if (!document.RootElement.GetProperty("databaseReady").GetBoolean())
+            {
+                return null;
+            }
+
+            if (document.RootElement.GetProperty("needsFirstAccount").GetBoolean())
+            {
+                return false;
+            }
+
+            await TryWriteHostAccountReadyAsync(readyPath, logger, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or UriFormatException)
+        {
+            return null;
+        }
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, string adminUrl, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")

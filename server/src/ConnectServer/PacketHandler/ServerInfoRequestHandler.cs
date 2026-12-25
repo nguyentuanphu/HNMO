@@ -14,24 +14,47 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal class ServerInfoRequestHandler : IPacketHandler<Client>
 {
+    private static readonly bool IsRunningInContainer =
+        bool.TryParse(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), out var runningInContainer)
+        && runningInContainer;
+
     private readonly IConnectServer _connectServer;
     private readonly ILogger<ServerInfoRequestHandler> _logger;
+    private readonly PreAuthIpGate? _preAuthIpGate;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServerInfoRequestHandler" /> class.
     /// </summary>
     /// <param name="connectServer">The connect server.</param>
     /// <param name="logger">The logger.</param>
-    public ServerInfoRequestHandler(IConnectServer connectServer, ILogger<ServerInfoRequestHandler> logger)
+    /// <param name="preAuthIpGate">Optional pre-auth IP gate for malformed packet strikes.</param>
+    public ServerInfoRequestHandler(IConnectServer connectServer, ILogger<ServerInfoRequestHandler> logger, PreAuthIpGate? preAuthIpGate = null)
     {
         this._connectServer = connectServer;
         this._logger = logger;
+        this._preAuthIpGate = preAuthIpGate;
     }
 
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Client client, Memory<byte> packet)
     {
-        var serverId = GetServerId(packet.Span);
+        if (!TryGetServerId(packet.Span, out var serverId))
+        {
+            client.ServerInfoRequestCount++;
+            this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+            var code = packet.Length > 2 ? packet.Span[2] : (byte)0;
+            var subCode = packet.Length > 3 ? packet.Span[3] : (byte)0;
+            this._logger.LogDebug(
+                "Client {Address}:{Port} sent invalid server info request (len={Length}, code=0x{Code:X2}, sub=0x{SubCode:X2}).",
+                client.Address,
+                client.Port,
+                packet.Length,
+                code,
+                subCode);
+            await client.Connection.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         this._logger.LogDebug("Client {0}:{1} requested Connection Info of ServerId {2}", client.Address, client.Port, serverId);
         if (client.ServerInfoRequestCount >= this._connectServer.Settings.MaxIpRequests)
         {
@@ -47,13 +70,12 @@ internal class ServerInfoRequestHandler : IPacketHandler<Client>
         var localIpEndPoint = client.Connection.LocalEndPoint as IPEndPoint;
         var remoteIpEndPoint = client.Connection.EndPoint as IPEndPoint;
         var serverItem = this._connectServer.ServerList.GetItem(serverId);
-        bool.TryParse(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), out var isRunningOnDocker);
         var echoAddress = AdvertisedAddressPolicy.SelectEchoAddress(
             serverItem?.EndPoint.Address,
             localIpEndPoint?.Address,
             remoteIpEndPoint?.Address,
             AdvertisedAddressPolicy.GatewayMode,
-            isRunningOnDocker);
+            IsRunningInContainer);
 
         // Only if we can't use the cached data.
         if (serverItem is not null && echoAddress is not null)
@@ -101,20 +123,23 @@ internal class ServerInfoRequestHandler : IPacketHandler<Client>
         client.ServerInfoRequestCount++;
     }
 
-    private static ushort GetServerId(Span<byte> packet)
+    private static bool TryGetServerId(Span<byte> packet, out ushort serverId)
     {
         if (packet.Length == ConnectionInfoRequestRef.Length)
         {
             ConnectionInfoRequestRef data = packet;
-            return data.ServerId;
+            serverId = data.ServerId;
+            return true;
         }
 
         if (packet.Length == ConnectionInfoRequest075Ref.Length)
         {
             ConnectionInfoRequest075Ref data = packet;
-            return data.ServerId;
+            serverId = data.ServerId;
+            return true;
         }
 
-        throw new ArgumentException($"Unknown packet length C1 {packet.Length} F4 03 ...");
+        serverId = 0;
+        return false;
     }
 }

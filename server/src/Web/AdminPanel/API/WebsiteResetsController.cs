@@ -13,7 +13,10 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.CatchupCap;
+using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.TopRaces;
@@ -78,13 +81,14 @@ public sealed class WebsiteResetsController(
 
         var busy = await this.BusyAsync(account.LoginName).ConfigureAwait(false);
         var names = GiftCodesPlugIn.ItemNames(configuration);
+        var isLocked = await this.ItemLockCheckAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Content(ResetStateWriter.Serialize(new
         {
             v = 1,
             loginName = account.LoginName,
             busy,
             options = Options(engine.Configuration),
-            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, busy, names)).ToList(),
+            characters = account.Characters.OrderBy(c => c.CharacterSlot).Select(c => Character(engine, account, c, busy, names, isLocked)).ToList(),
         }), "application/json");
     }
 
@@ -185,7 +189,7 @@ public sealed class WebsiteResetsController(
                 {
                     case "reset":
                     case "relife":
-                        (result, plan, postSave) = await this.ResetAsync(engine, context, account, character, action == "relife", names).ConfigureAwait(false);
+                        (result, plan, postSave) = await this.ResetAsync(engine, configuration, context, account, character, action == "relife", names).ConfigureAwait(false);
                         break;
                     case "add-stats":
                         (result, plan) = (AddStats(character, request, (a, v) => Set(context, character, a, v)), null);
@@ -295,7 +299,7 @@ public sealed class WebsiteResetsController(
         allowDelegated = configuration.Website.AllowDelegatedSwitch && configuration.Delegated.Enabled,
     };
 
-    private static object Character(ResetEngine engine, Account account, Character character, string? busy, Func<short, short, string?> names) => new
+    private static object Character(ResetEngine engine, Account account, Character character, string? busy, Func<short, short, string?> names, Func<Item, bool> isLocked) => new
     {
         cls = character.CharacterClass?.Number ?? 0,
         className = character.CharacterClass?.Name.ValueInNeutralLanguage ?? string.Empty,
@@ -306,10 +310,10 @@ public sealed class WebsiteResetsController(
         stats = ResetApplier.IncreasableStats(character).Where(s => ResetApplier.StatKey(s.Attribute!) is not null)
             .ToDictionary(s => ResetApplier.StatKey(s.Attribute!)!, s => (int)Get(character, s.Attribute!)),
         busy,
-        state = ResetStateWriter.State(engine, SubjectOf(account, character), DateTime.UtcNow, names),
+        state = ResetStateWriter.State(engine, SubjectOf(account, character, isLocked), DateTime.UtcNow, names),
     };
 
-    private static ResetSubject SubjectOf(Account account, Character character)
+    private static ResetSubject SubjectOf(Account account, Character character, Func<Item, bool>? isLocked = null)
     {
         var items = character.Inventory?.Items.ToList() ?? new List<Item>();
         return new ResetSubject
@@ -323,7 +327,7 @@ public sealed class WebsiteResetsController(
             Zen = character.Inventory?.Money ?? 0,
             Coins = ResetApplier.CoinsOf(account),
             VipLevel = (int)account.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow),
-            CountItems = cost => ResetApplier.Count(items, cost),
+            CountItems = cost => ResetApplier.Count(items, cost, isLocked),
         };
     }
 
@@ -423,9 +427,10 @@ public sealed class WebsiteResetsController(
         }
     }
 
-    private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
+    private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, GameConfiguration configuration, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
     {
-        var subject = SubjectOf(account, character);
+        var isLocked = await this.ItemLockCheckAsync(account.LoginName, default).ConfigureAwait(false);
+        var subject = SubjectOf(account, character, isLocked);
         var now = DateTime.UtcNow;
         var catchupCfg = await PlugInSettings.ReadActiveAsync<CatchupCapConfiguration>(persistence, typeof(CatchupCapPlugIn), () => new CatchupCapConfiguration(), default).ConfigureAwait(false);
         var catchupEngine = catchupCfg is null ? null : new CatchupCapEngine(catchupCfg, CatchupCapStore.Open(catchupCfg.FileName), enabled: true);
@@ -436,7 +441,7 @@ public sealed class WebsiteResetsController(
             return (plan.Result.ToString(), ResetStateWriter.Plan(plan, names), null);
         }
 
-        var items = ResetApplier.PickItems(character.Inventory?.Items ?? Enumerable.Empty<Item>(), plan);
+        var items = ResetApplier.PickItems(character.Inventory?.Items ?? Enumerable.Empty<Item>(), plan, isLocked);
         if (items is null)
         {
             return (nameof(ResetResult.NotEnoughItems), ResetStateWriter.Plan(plan, names), null);
@@ -459,13 +464,20 @@ public sealed class WebsiteResetsController(
             character.Inventory!.Money -= (int)plan.Zen;
         }
 
-        foreach (var item in items)
+        foreach (var (item, pieces) in items)
         {
+            if (pieces < ItemCosts.PiecesOf(item))
+            {
+                item.Durability -= pieces;
+                continue;
+            }
+
             character.Inventory!.Items.Remove(item);
             await context.DeleteAsync(item).ConfigureAwait(false);
         }
 
-        ResetApplier.Apply(character, plan, false, a => Get(character, a), (a, v) => Set(context, character, a, v));
+        var experienceTable = GameContext.BuildExperienceTable(configuration.ExperienceFormula, configuration.MaximumLevel);
+        ResetApplier.Apply(character, plan, false, experienceTable, a => Get(character, a), (a, v) => Set(context, character, a, v));
         if (engine.Configuration.MoveHome && character.CharacterClass?.HomeMap is { } home && home.ExitGates.FirstOrDefault(g => g.IsSpawnGate) is { } gate)
         {
             character.CurrentMap = home;
@@ -487,13 +499,24 @@ public sealed class WebsiteResetsController(
         var account = await context.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false);
         var character = account?.Characters.FirstOrDefault(c => c.Name == characterName);
         var busy = await this.BusyAsync(login).ConfigureAwait(false);
+        var isLocked = await this.ItemLockCheckAsync(login, cancellationToken).ConfigureAwait(false);
         return this.Content(ResetStateWriter.Serialize(new
         {
             v = 1,
             result,
             plan,
-            character = account is null || character is null ? null : Character(engine, account, character, busy, names),
+            character = account is null || character is null ? null : Character(engine, account, character, busy, names, isLocked),
         }), "application/json");
+    }
+
+    /// <summary>
+    /// Gets the check whether an item of an account is locked by the account safety or frozen as a possible duplicate.
+    /// </summary>
+    private async Task<Func<Item, bool>> ItemLockCheckAsync(string login, CancellationToken cancellationToken)
+    {
+        var safetyConfiguration = await PlugInSettings.ReadActiveAsync<AccountSafetyConfiguration>(persistence, typeof(AccountSafetyPlugIn), () => new AccountSafetyConfiguration(), cancellationToken).ConfigureAwait(false);
+        var safety = safetyConfiguration is null ? null : new AccountSafetyEngine(safetyConfiguration, AccountSafetyStore.Open(safetyConfiguration.FileName));
+        return item => DuplicateItemsPlugIn.IsFrozen(item) || safety?.IsLocked(login, item.GetId(), DateTime.UtcNow) is true;
     }
 
     /// <summary>
