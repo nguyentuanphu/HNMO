@@ -258,6 +258,95 @@ public class BotStoreTests
         Assert.That(bot.ShopStorage!.Items, Does.Contain(item));
     }
 
+    /// <summary>
+    /// An item which may not be sold any more goes back into the bag, and the bot sells the others. While the bag is full, the
+    /// store stays closed.
+    /// </summary>
+    /// <param name="hasFullBag">Whether the bag is full.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnItemWhichMayNotBeSoldDoesNotKeepTheStoreClosedAsync(bool hasFullBag)
+    {
+        var bot = await CreateBotAsync().ConfigureAwait(false);
+        var (refused, good) = (CreateItem(), CreateItem());
+        await bot.ShopStorage!.AddItemAsync(FirstSlot, refused).ConfigureAwait(false);
+        await bot.ShopStorage.AddItemAsync((byte)(FirstSlot + 1), good).ConfigureAwait(false);
+        refused.SetStorePrice(new ShopPrice(1));
+        refused.Definition!.IsPersonalStoreSellable = false;
+        var filling = new List<Item>();
+        while (hasFullBag && bot.Inventory!.CheckInvSpace(refused) is { } slot)
+        {
+            filling.Add(CreateItem());
+            await bot.Inventory.AddItemAsync((byte)slot, filling[^1]).ConfigureAwait(false);
+        }
+
+        var store = new BotStore(bot, TimeProvider.System);
+        if (hasFullBag)
+        {
+            Assert.That(await store.TryOpenAsync().ConfigureAwait(false), Is.False);
+            Assert.That(bot.ShopStorage.Items, Does.Contain(refused));
+            await bot.Inventory!.RemoveItemAsync(filling[0]).ConfigureAwait(false);
+        }
+
+        Assert.That(await store.TryOpenAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(good.GetStorePrice()?.Amount, Is.EqualTo(BotStore.GetPrice(good)));
+        Assert.That(bot.ShopStorage.Items, Is.EqualTo(new[] { good }));
+        Assert.That(bot.Inventory!.Items, Does.Contain(refused));
+    }
+
+    /// <summary>
+    /// The sale is saved when the messages go out. One which fails doesn't change that it counts, and the zen leaves the game.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ASaleCountsAlsoWhenAMessageFailsAsync()
+    {
+        var bot = await CreateBotAsync(maximumPurchases: 1).ConfigureAwait(false);
+        await OpenStoreAsync(bot, CreateItem()).ConfigureAwait(false);
+        var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
+        Moq.Mock.Get(buyer.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.Inventory.IPlayerShopBuyRequestResultPlugIn>()!)
+            .Setup(view => view.ShowResultAsync(Moq.It.IsAny<IIdentifiable>(), HNMO.GameLogic.Views.Inventory.ItemBuyResult.Success, Moq.It.IsAny<Item>()))
+            .Throws(new InvalidOperationException("The connection is gone."));
+
+        try
+        {
+            await new BuyRequestAction().BuyItemAsync(buyer, bot, FirstSlot).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // The message.
+        }
+
+        Assert.That(buyer.Inventory!.Items.Count(), Is.EqualTo(1));
+        await bot.DrainPendingBotActionsAsync().ConfigureAwait(false);
+        Assert.That(bot.Money, Is.Zero, "the zen leaves the game");
+        using var next = BotStore.BeginPurchase(bot, buyer);
+        Assert.That(next?.IsAllowed, Is.False, "the purchase counts");
+    }
+
+    /// <summary>
+    /// A purchase which began before midnight and fails after it gives nothing back to the new day.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AFailedPurchaseOfYesterdayDoesNotCountForTodayAsync()
+    {
+        var bot = await CreateBotAsync(maximumPurchases: 1).ConfigureAwait(false);
+        var buyer = await CreateBuyerAsync(bot).ConfigureAwait(false);
+        var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero));
+        var yesterday = BotStore.BeginPurchase(bot, buyer, time)!;
+        time.Advance(TimeSpan.FromDays(1));
+        var today = BotStore.BeginPurchase(bot, buyer, time)!;
+        Assert.That(today.IsAllowed, Is.True);
+        today.Complete(new ShopPrice(1));
+
+        yesterday.Dispose();
+
+        Assert.That(BotStore.BeginPurchase(bot, buyer, time)?.IsAllowed, Is.False);
+    }
+
     private static readonly Point Town = new(100, 100);
 
     private static async ValueTask OpenStoreAsync(OfflinePlayer bot, Item item)

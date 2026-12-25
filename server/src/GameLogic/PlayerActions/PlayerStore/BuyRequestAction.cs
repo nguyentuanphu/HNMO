@@ -255,6 +255,8 @@ public class BuyRequestAction
                     return;
                 }
 
+                // Right after the save, before any message: the sale is done, also when a message fails.
+                botPurchase?.Complete(price);
                 if (price.Kind == ShopPriceKind.AccountCoin)
                 {
                     PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);
@@ -281,7 +283,6 @@ public class BuyRequestAction
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Success, item)).ConfigureAwait(false);
             await exchange.NotifyBuyerAsync(purchase).ConfigureAwait(false);
             itemSold = true;
-            botPurchase?.Complete(price);
 
             player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToOtherPlayerPlugIn>()?.ItemSold(requestedPlayer, item, player);
             PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext)?.RecordStoreSale(

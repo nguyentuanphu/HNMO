@@ -148,8 +148,9 @@ internal sealed class BotStore
     /// </summary>
     /// <param name="seller">The seller.</param>
     /// <param name="buyer">The buyer.</param>
+    /// <param name="timeProvider">The time provider, for tests.</param>
     /// <returns>The purchase; <c>null</c>, if the seller is no bot.</returns>
-    public static Purchase? BeginPurchase(Player seller, Player buyer)
+    public static Purchase? BeginPurchase(Player seller, Player buyer, TimeProvider? timeProvider = null)
     {
         if (seller.Account?.IsBot != true)
         {
@@ -158,10 +159,10 @@ internal sealed class BotStore
 
         if (GetConfiguration(seller) is not { } configuration || buyer.Account is not { } account)
         {
-            return new Purchase(seller, null, 0, false);
+            return new Purchase(seller, null, default, 0, false);
         }
 
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, buyer.GameContext.ServerTimeZone));
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc((timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime, buyer.GameContext.ServerTimeZone));
         var maximum = Math.Max(0, configuration.MaximumPurchasesPerDay);
         var id = account.GetId();
         while (true)
@@ -170,13 +171,13 @@ internal sealed class BotStore
             var count = isKnown && current.Day == today ? current.Count : 0;
             if (count >= maximum)
             {
-                return new Purchase(seller, null, maximum, false);
+                return new Purchase(seller, null, today, maximum, false);
             }
 
             var next = (today, count + 1);
             if (isKnown ? Purchases.TryUpdate(id, next, current) : Purchases.TryAdd(id, next))
             {
-                return new Purchase(seller, id, maximum, true);
+                return new Purchase(seller, id, today, maximum, true);
             }
         }
     }
@@ -205,16 +206,35 @@ internal sealed class BotStore
             return false;
         }
 
+        var hasWares = false;
         foreach (var item in store.Items.ToList())
         {
             // The prices are set anew each time: the host may have changed those of the merchants.
             var price = GetPrice(item);
             if (!IsWare(item) || price > int.MaxValue)
             {
-                return false;
+                // It goes back into the bag, so that it doesn't keep the store closed for ever. A full bag gets empty at
+                // the next merchant, so the bot tries again later.
+                if (this._bot.Inventory?.CheckInvSpace(item) is { } slot)
+                {
+                    await MoveAction.MoveItemAsync(this._bot, item.ItemSlot, Storages.PersonalStore, (byte)slot, Storages.Inventory).ConfigureAwait(false);
+                }
+
+                if (store.Items.Contains(item))
+                {
+                    return false;
+                }
+
+                continue;
             }
 
             item.SetStorePrice(new ShopPrice((int)price));
+            hasWares = true;
+        }
+
+        if (!hasWares)
+        {
+            return false;
         }
 
         await OpenAction.OpenStoreAsync(this._bot, Names[Rand.NextInt(0, Names.Length)]).ConfigureAwait(false);
@@ -266,6 +286,8 @@ internal sealed class BotStore
 
         private readonly Guid? _buyerAccount;
 
+        private readonly DateOnly _day;
+
         private bool _isCompleted;
 
         /// <summary>
@@ -273,12 +295,14 @@ internal sealed class BotStore
         /// </summary>
         /// <param name="seller">The bot.</param>
         /// <param name="buyerAccount">The account of the buyer for which the purchase counts.</param>
+        /// <param name="day">The day for which it counts.</param>
         /// <param name="maximumPerDay">The number of purchases which an account may make in a day.</param>
         /// <param name="isAllowed">Whether the purchase is allowed.</param>
-        public Purchase(Player seller, Guid? buyerAccount, int maximumPerDay, bool isAllowed)
+        public Purchase(Player seller, Guid? buyerAccount, DateOnly day, int maximumPerDay, bool isAllowed)
         {
             this._seller = seller;
             this._buyerAccount = buyerAccount;
+            this._day = day;
             this.MaximumPerDay = maximumPerDay;
             this.IsAllowed = isAllowed;
         }
@@ -329,6 +353,7 @@ internal sealed class BotStore
             }
 
             while (Purchases.TryGetValue(id, out var current)
+                   && current.Day == this._day
                    && current.Count > 0
                    && !Purchases.TryUpdate(id, (current.Day, current.Count - 1), current))
             {
