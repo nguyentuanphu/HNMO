@@ -1,0 +1,6 @@
+.prize-bag { display: grid; gap: .75rem; }
+.prize-bag > ::deep .amount-field { max-width: 16rem; }
+.prize-bag__chance { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: .75rem; }
+.prize-bag__item { display: grid; grid-template-columns: minmax(12rem, 1fr) 6rem 6rem minmax(12rem, 1.2fr) auto; gap: .5rem .75rem; align-items: end; padding: .5rem 0; border-top: 1px solid var(--omu-border, #c5cedf); }
+.prize-bag__options { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; }
+@media (max-width: 991.98px) { .prize-bag__item { grid-template-columns: 1fr 1fr; } .prize-bag__item > ::deep .lookup-number, .prize-bag__options { grid-column: 1 / -1; } }
