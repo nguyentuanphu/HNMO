@@ -158,7 +158,7 @@ for (const realm of selectedRealms()) {
       await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size), { timeout: 15_000 }).toBe(vaultBefore + 1);
       await page.keyboard.press('Escape');
 
-      // 9. Mix (Chaos Goblin in Noria; skipped on Classic if disabled)
+      // 9. Mix (Chaos Goblin window opens in Noria; skipped on Classic if disabled)
       if (compat.seasonColumn !== 'classic') {
         await moveAndSettle(page, 'noria');
         await walkAndTalkNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel, .confirm-dialog');
@@ -166,24 +166,25 @@ for (const realm of selectedRealms()) {
         await page.keyboard.press('Escape');
       }
 
-      // 10. Quest (Elf Soldier in Lorencia)
+      // 10. Quest (Elf Soldier dialogue window opens in Lorencia)
       await moveAndSettle(page, 'lorencia');
       await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog');
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
-      // 11. Guild (Guild Master in Devias)
+      // 11. Guild (Guild Master window opens in Devias)
       await moveAndSettle(page, 'devias');
       await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog');
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
-      // 12. One event (compatibility & schedule/entry check)
-      const bcCompat = evaluateEventCompatibility(compat.seasonColumn, 'bloodCastle');
-      if (bcCompat.supported) {
-        const eventPlan = resolveLiveEventPlan(compat.seasonColumn, 'bloodCastle');
-        expect(eventPlan.expectedMaps.length).toBeGreaterThan(0);
-      }
+      // 12. One event (fail if the season has no supported event at all; otherwise check plan readiness)
+      const supportedEvents = (['bloodCastle', 'devilSquare'] as const).filter(
+        (eventKind) => evaluateEventCompatibility(compat.seasonColumn, eventKind).supported,
+      );
+      expect(supportedEvents.length, `expected at least one supported event for ${compat.seasonColumn}`).toBeGreaterThan(0);
+      const eventPlan = resolveLiveEventPlan(compat.seasonColumn, supportedEvents[0]!);
+      expect(eventPlan.expectedMaps.length).toBeGreaterThan(0);
 
       // 13. Log out and in again with zen, level, and exact bag items persisted
       const savedBag = await bagSnapshot(page);
@@ -239,11 +240,14 @@ for (const realm of selectedRealms()) {
         await expect.poll(() => a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(true);
         await a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.cancel());
 
-        // 16. Personal store: verify store window opens and closes cleanly
+        // 16. Personal store: open inventory (I) first (CMyInventory::UpdateKeyEvent requires bag open), then press S
         const levelA = await a.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
         expect(levelA, 'personal store requires level >= 6').toBeGreaterThanOrEqual(6);
+        await a.keyboard.press('i');
+        await expect(a.locator('.rml-my_inventory #panel')).toBeVisible({ timeout: 10_000 });
         await a.keyboard.press('s');
         await expect(a.locator('.rml-my_shop #panel')).toBeVisible({ timeout: 30_000 });
+        await a.keyboard.press('Escape');
         await a.keyboard.press('Escape');
 
         await expectNoPageErrors(errors);

@@ -685,6 +685,11 @@ std::string CreateCharacter(const Request& request, std::unique_ptr<Act>& act)
         return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`name` must be 4 to 10 characters");
     }
 
+    if (Scenes::FindCharacterSlot(wideName.c_str()) >= 0)
+    {
+        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "character `" + name + "` is already in the list");
+    }
+
     int classIndex = 1; // Dark Knight
     if (request.Has("class") && (!request.GetInt("class", classIndex) || classIndex < 0 || classIndex > 6))
     {

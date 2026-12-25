@@ -72,7 +72,15 @@ test.describe('Desktop Play List (first 3 steps via MU_CONTROL_SOCKET)', () => {
     });
     expect(login.ok, `login failed: ${JSON.stringify(login)}`).toBe(true);
 
-    const selectChar = await sendControlCommand(CONTROL_SOCKET, 'select-char', { index: 0 });
+    // Step 2 (guard): create-char must refuse a character name already in the list before sending to server.
+    const existingChars = Array.isArray(login.characters) ? (login.characters as Array<Record<string, unknown>>) : [];
+    const firstExistingName = typeof existingChars[0]?.name === 'string' ? existingChars[0].name : '';
+    if (firstExistingName) {
+      const dupCreate = await sendControlCommand(CONTROL_SOCKET, 'create-char', { name: firstExistingName });
+      expect(dupCreate.ok, `duplicate create-char should fail: ${JSON.stringify(dupCreate)}`).toBe(false);
+    }
+
+    const selectChar = await sendControlCommand(CONTROL_SOCKET, 'select-char', { slot: 1 });
     expect(selectChar.ok, `select-char failed: ${JSON.stringify(selectChar)}`).toBe(true);
 
     const stateAfterLogin = await sendControlCommand(CONTROL_SOCKET, 'state');

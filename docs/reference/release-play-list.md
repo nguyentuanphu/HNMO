@@ -3,13 +3,15 @@
 Every release is checked against all four realms: **Season 6.3 (`s6`)**, **Season 9 (`s9`)**, **Arena (`arena`)**, and **Classic 0.97d (`classic`)**.
 
 ## 1. Automated Playwright Suite (`client/web/tests/e2e/play-list.spec.ts`)
-Run against an isolated demo server (`HNMO_E2E_ISOLATED_DEMO=1`). By default all 4 realms run; filter with `HNMO_PLAYLIST_REALMS=s6` (or `s9`, `arena`, `classic`):
+Requires a **PostgreSQL-backed game server** for all 4 realms (`s6`, `s9`, `arena`, `classic`) — the isolated demo server (`HNMO_E2E_ISOLATED_DEMO=1`) intentionally refuses sign-in outside Season 6.3 (`s9`, `arena`, `classic`). Filter realms with `HNMO_PLAYLIST_REALMS=s6`:
 
 ```powershell
-$env:HNMO_E2E_ISOLATED_DEMO="1"
-$env:HNMO_DEVELOPER_HUB="off"
+$env:HNMO_PLAYLIST_REALMS="s6"
 npx playwright test tests/e2e/play-list.spec.ts
 ```
+
+**Accounts**: `play-list.spec.ts` reads `HNMO_PLAYLIST_ACCOUNT_A` (default `'test3'` in the single-player test, `'test5'` in the two-player test) and `HNMO_PLAYLIST_ACCOUNT_B` (default `'test6'`).
+**Actual run status so far**: Only **Season 6.3 (`s6`)** has been run against the PostgreSQL server, up to **Step 16 (personal store)**. Step 16 previously stopped at the store window because the test pressed `S` without opening the inventory (`I`) first (in-game `S` requires the inventory window to be open); `play-list.spec.ts` now opens inventory before pressing `S`. `s9`, `arena`, and `classic` have not yet been run end-to-end.
 
 | # | Check | What the test actually verifies | Estimated time/realm |
 |---|---|---|---|
@@ -21,10 +23,10 @@ npx playwright test tests/e2e/play-list.spec.ts
 | 6 | NPC shop | Talk to Hanzo Blacksmith (`.rml-npc_shop #panel`), buy an item, and verify bag count increases | ~20 s |
 | 7 | Drop | Drop an item from bag and verify bag count decreases by 1 | ~10 s |
 | 8 | Vault | Talk to Safety Guardian (`.rml-storage #panel`), move 1 item to vault, verify bag `-1` and vault `+1` | ~20 s |
-| 9 | Mix | Talk to Chaos Goblin in Noria and verify `.rml-mix_inventory #panel` opens (skipped on Classic; does not execute a full mix) | ~20 s |
-| 10 | Quest | Talk to Elf Soldier in Lorencia and verify `.rml-npc_dialogue #panel` opens | ~15 s |
-| 11 | Guild | Talk to Guild Master in Devias and verify `.rml-guild_info #panel` / dialogue opens | ~15 s |
-| 12 | One event | Checks `evaluateEventCompatibility` and `resolveLiveEventPlan` readiness (does not enter a timed live event) | ~10 s |
+| 9 | Mix (window opens) | Talk to Chaos Goblin in Noria and verify `.rml-mix_inventory #panel` window opens (skipped on Classic; does not execute a full mix) | ~20 s |
+| 10 | Quest (window opens) | Talk to Elf Soldier in Lorencia and verify `.rml-npc_dialogue #panel` window opens | ~15 s |
+| 11 | Guild (window opens) | Talk to Guild Master in Devias and verify `.rml-guild_info #panel` / dialogue window opens | ~15 s |
+| 12 | One event (readiness check) | Fails if the season has no supported event (`bloodCastle`/`devilSquare`); otherwise verifies `resolveLiveEventPlan` readiness (does not enter a timed live event) | ~10 s |
 | 13 | Log out & in again | Re-enter character; verify zen, level, and exact `bagSnapshot` items persist | ~20 s |
 | 14 | Party | 2-player invite, accept, 2-member state, leave | ~30 s |
 | 15 | Trade | 2-player trade request, accept, open check, and cancel (does not complete an item transfer) | ~30 s |
