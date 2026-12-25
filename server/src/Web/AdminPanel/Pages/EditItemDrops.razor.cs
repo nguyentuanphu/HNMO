@@ -42,9 +42,6 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     private List<ItemDefinition> _items = [];
     private List<ItemOptionDefinition> _options = [];
     private Dictionary<DropItemGroup, string> _usages = [];
-    private HashSet<DropItemGroup> _monsterGroupSet = [];
-    private string? _cachedOverviewsFilter;
-    private IReadOnlyList<(GameMapDefinition Map, IReadOnlyList<MonsterDropOverview> Monsters)>? _cachedOverviewsPerMap;
 
     private string _filter = string.Empty;
     private bool _showOnlyDroppableItems;
@@ -114,8 +111,9 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     {
         get
         {
+            var monsterGroups = this._monsters.SelectMany(m => m.DropItemGroups).ToHashSet();
             return this._gameConfiguration!.DropItemGroups
-                .Where(g => g is not ItemDropItemGroup && !this._monsterGroupSet.Contains(g) && !this._usages.ContainsKey(g))
+                .Where(g => g is not ItemDropItemGroup && !monsterGroups.Contains(g) && !this._usages.ContainsKey(g))
                 .Where(this.IsMatchingFilter)
                 .OrderByDescending(g => g.PossibleItems.Count == 0)
                 .ThenByDescending(g => g.Chance)
@@ -131,8 +129,9 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     {
         get
         {
+            var monsterGroups = this._monsters.SelectMany(m => m.DropItemGroups).ToHashSet();
             return this._usages.Keys
-                .Where(g => !this._monsterGroupSet.Contains(g))
+                .Where(g => !monsterGroups.Contains(g))
                 .Where(this.IsMatchingFilter)
                 .OrderBy(g => this._usages[g])
                 .ThenBy(g => g.Description.ValueInNeutralLanguage)
@@ -143,16 +142,10 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
     /// <summary>
     /// Gets the drop overviews of the monsters which are spawned on each map, filtered by the current filter.
     /// </summary>
-    private IReadOnlyList<(GameMapDefinition Map, IReadOnlyList<MonsterDropOverview> Monsters)> MonsterDropOverviewsPerMap
+    private IEnumerable<(GameMapDefinition Map, IReadOnlyList<MonsterDropOverview> Monsters)> MonsterDropOverviewsPerMap
     {
         get
         {
-            if (this._cachedOverviewsPerMap is not null && string.Equals(this._cachedOverviewsFilter, this._filter, StringComparison.Ordinal))
-            {
-                return this._cachedOverviewsPerMap;
-            }
-
-            var result = new List<(GameMapDefinition Map, IReadOnlyList<MonsterDropOverview> Monsters)>();
             foreach (var map in this._maps)
             {
                 var mapMatches = !this.HasFilter || this.MatchesLocalized(map.Name);
@@ -170,13 +163,9 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
                     .ToList();
                 if (overviews.Count > 0)
                 {
-                    result.Add((map, overviews));
+                    yield return (map, overviews);
                 }
             }
-
-            this._cachedOverviewsFilter = this._filter;
-            this._cachedOverviewsPerMap = result;
-            return result;
         }
     }
 
@@ -341,8 +330,6 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
                 .OrderBy(o => o.Name.ValueInNeutralLanguage)
                 .ToList();
             this._usages = this.DetermineUsages(gameConfiguration);
-            this._monsterGroupSet = this._monsters.SelectMany(m => m.DropItemGroups).ToHashSet();
-            this._cachedOverviewsPerMap = null;
             this._gameConfiguration = gameConfiguration;
 
             await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);

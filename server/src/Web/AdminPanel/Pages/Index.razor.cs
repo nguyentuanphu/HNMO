@@ -166,7 +166,6 @@ public partial class Index : IDisposable
         }
 
         await Task.WhenAll(
-            this.ApplyConfiguredChecklistHintsAsync(),
             this.LoadWeeklyAdminGiftsAsync(),
             this.CheckAuditChainAsync(),
             this.LoadBannedWordsNoticeAsync(),

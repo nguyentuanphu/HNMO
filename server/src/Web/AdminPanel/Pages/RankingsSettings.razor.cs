@@ -11,7 +11,6 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
-using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -19,12 +18,9 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// Admin configuration page for <see cref="PlayerRankingPlugIn"/> (in-game Player Rankings and bulk Add Stats window).
 /// </summary>
-public partial class RankingsSettings : ComponentBase, IDisposable
+public partial class RankingsSettings : ComponentBase
 {
-    private const string FirstDrawName = "rankings-settings";
-
     private PlayerRankingConfiguration? _configuration;
-    private IDisposable? _firstDraw;
     private bool _isActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -41,34 +37,11 @@ public partial class RankingsSettings : ComponentBase, IDisposable
     [Inject]
     private ILogger<RankingsSettings> Logger { get; set; } = null!;
 
-    [Inject]
-    private IServiceProvider? ServiceProvider { get; set; }
-
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
-    public void Dispose() => this._firstDraw?.Dispose();
-
-    /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        if (this.ServiceProvider is { } services)
-        {
-            this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._configuration is { } cfg ? new RankingsSettingsDraw(this._isActive, cfg) : null);
-            if (FirstDraw.Take<RankingsSettingsDraw>(services, FirstDrawName) is { } restored)
-            {
-                this._isActive = restored.IsActive;
-                this._configuration = restored.Configuration;
-                this._isLoading = false;
-                return Task.CompletedTask;
-            }
-        }
-
-        return this.LoadAsync();
-    }
-
-    private sealed record RankingsSettingsDraw(bool IsActive, PlayerRankingConfiguration Configuration);
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
     private string L(string en, string vi) => IsVi ? vi : en;
 
