@@ -19,18 +19,14 @@ using Microsoft.Extensions.Logging;
 public sealed class MapInitializer : IMapInitializer
 {
     /// <summary>The stored behaviours of traps.</summary>
-    /// <remarks>
-    /// Unconfirmed: the specification has one behaviour for all of them, which hits every player within the range. How the four stored
-    /// ones differ from it isn't described.
-    /// </remarks>
-    private static readonly string[] TrapBehaviours =
-    [
-        nameof(AreaTrapIntelligence),
-        "RandomAttackInRangeTrapIntelligence",
-        "AttackAreaWhenPressedTrapIntelligence",
-        "AttackSingleWhenPressedTrapIntelligence",
-        "AttackAreaTargetInDirectionTrapIntelligence",
-    ];
+    private static readonly Dictionary<string, Func<Trap, INpcIntelligence>> TrapBehaviours = new()
+    {
+        [nameof(AreaTrapIntelligence)] = x => new AreaTrapIntelligence(x),
+        [nameof(RandomAttackInRangeTrapIntelligence)] = x => new RandomAttackInRangeTrapIntelligence(x),
+        [nameof(AttackAreaWhenPressedTrapIntelligence)] = x => new AttackAreaWhenPressedTrapIntelligence(x),
+        [nameof(AttackSingleWhenPressedTrapIntelligence)] = x => new AttackSingleWhenPressedTrapIntelligence(x),
+        [nameof(AttackAreaTargetInDirectionTrapIntelligence)] = x => new AttackAreaTargetInDirectionTrapIntelligence(x),
+    };
 
     private readonly GameContext _gameContext;
     private readonly IRandomizer? _random;
@@ -159,12 +155,13 @@ public sealed class MapInitializer : IMapInitializer
                 await map.AddAsync(Prepare(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction })).ConfigureAwait(false);
                 break;
             case NpcObjectKind.Trap:
-                if (GetIntelligenceName(definition) is { Length: > 0 } trapName && !TrapBehaviours.Contains(trapName))
+                Func<Trap, INpcIntelligence>? behaviour = null;
+                if (GetIntelligenceName(definition) is { Length: > 0 } trapName && !TrapBehaviours.TryGetValue(trapName, out behaviour))
                 {
                     this.LogUnknown(trapName, definition);
                 }
 
-                await Prepare(new Trap(area, definition, map, realm, clock: clock, randomizer: this._random)).SpawnAsync().ConfigureAwait(false);
+                await Prepare(new Trap(area, definition, map, realm, behaviour, clock: clock, randomizer: this._random)).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.Monster or NpcObjectKind.Guard:
                 await Prepare(this.CreateMonster(map, area, definition, eventState, intelligence ?? this.GetIntelligence(definition))).SpawnAsync().ConfigureAwait(false);

@@ -165,6 +165,7 @@ internal class GameContextTests : GameContextTestBase
     [TestCase(NpcObjectKind.Destructible, 0, true)]
     public async Task ClockAndRandomAsync(NpcObjectKind kind, int delays, bool draws)
     {
+        const string FirstDelayOfTrap = "int 0..1000";
         var random = new RecordingRandomSource(1);
         await using var game = this.Create();
         var maps = new MapInitializer(game, random: random);
@@ -174,7 +175,7 @@ internal class GameContextTests : GameContextTestBase
         definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 90, Y1 = 60, Y2 = 90, Quantity = 1 });
         var map = maps.CreateMap(definition);
         await maps.InitializeAsync(map).ConfigureAwait(false);
-        Assert.That((this.World.Clock.RunningDelays, random.Draws.Count > 0), Is.EqualTo((delays, draws)));
+        Assert.That((this.World.Clock.RunningDelays, random.Draws.Any(x => x != FirstDelayOfTrap)), Is.EqualTo((delays, draws)));
         if (map.GetObjects().Single() is AttackableNpcBase attackable)
         {
             var before = this.World.Clock.RunningDelays;
@@ -271,9 +272,9 @@ internal class GameContextTests : GameContextTestBase
         var npc = Npc(1, (Stats.AttackRatePvm, 1000), (Stats.MinimumPhysBaseDmg, 5), (Stats.MaximumPhysBaseDmg, 5));
         (npc.ObjectKind, npc.IntelligenceTypeName, npc.ViewRange, npc.AttackRange) = (kind, intelligence, 5, 3);
         (npc.MoveDelay, npc.AttackDelay) = (TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(1000));
-        definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 });
+        definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Direction = new Point(60, 60).GetDirectionTo(new Point(61, 60)), Quantity = 1 });
         var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
-        var target = new TestTarget(61, 60) { CurrentMap = map };
+        var target = new TestTarget((byte)(intelligence?.Contains("WhenPressed", StringComparison.Ordinal) is true ? 60 : 61), 60) { CurrentMap = map };
         await map!.AddAsync(target).ConfigureAwait(false);
         await this.PassAsync(4000).ConfigureAwait(false);
         Assert.That((target.Hits.IsEmpty, this.World.Logger.Errors.Count), Is.EqualTo((attacksOutlawOnly, logs)));

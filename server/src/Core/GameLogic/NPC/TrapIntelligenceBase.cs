@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.NPC;
 
+using HNMO.GameLogic.Views.World;
+
 /// <summary>
 /// The behaviour of a trap: after each attack delay it hits all its targets.
 /// </summary>
@@ -19,14 +21,7 @@ public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
     /// <inheritdoc />
     public async ValueTask<TimeSpan> ActAsync()
     {
-        var targets = trap.CurrentMap.GetAttackablesInRange(trap.Position, trap.Definition.AttackRange)
-            .Where(x => x is { Kind: CombatantKind.Player, IsAlive: true, IsTeleporting: false, IsInSafezone: false } && this.IsTarget(x))
-            .ToList();
-        foreach (var target in targets)
-        {
-            await trap.AttackAsync(target).ConfigureAwait(false);
-        }
-
+        await this.CheckAsync().ConfigureAwait(false);
         return trap.Definition.AttackDelay;
     }
 
@@ -37,13 +32,51 @@ public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
     }
 
     /// <inheritdoc />
-    public void Forget()
+    public virtual void Forget()
     {
-        // A trap remembers nothing.
+        // Most traps remember nothing.
     }
 
-    /// <summary>Determines whether the trap hits a player within its range.</summary>
-    /// <param name="player">The player.</param>
-    /// <returns><c>true</c> if it does.</returns>
-    protected abstract bool IsTarget(IAttackable player);
+    /// <summary>Looks for targets and hits them. This happens once per attack delay.</summary>
+    /// <returns>The task.</returns>
+    protected abstract ValueTask CheckAsync();
+
+    /// <summary>Gets everybody alive who sees the trap.</summary>
+    /// <returns>The targets.</returns>
+    /// <remarks>Unconfirmed: nobody is hit while being teleported.</remarks>
+    protected async ValueTask<List<IAttackable>> GetTargetsAsync()
+        => [.. (await trap.GetObserversAsync().ConfigureAwait(false)).OfType<IAttackable>().Where(x => x is { IsAlive: true, IsTeleporting: false } && x.CurrentMap == trap.CurrentMap)];
+
+    /// <summary>Determines whether the trap can hit somebody who isn't at its own place.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="range">The range.</param>
+    /// <returns><c>true</c>, if the target is in range and not in a safezone, and nothing stands between them.</returns>
+    protected bool CanReach(IAttackable target, int range) => !target.IsInSafezone && NpcAttack.IsInRange(trap.Position, target.Position, range) && this.IsInSight(target);
+
+    /// <summary>Determines whether nothing stands between the trap and somebody.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns><c>true</c>, if the line of sight is clear.</returns>
+    protected bool IsInSight(IAttackable target) => trap.CurrentMap.Terrain.HasLineOfSight(trap.Position, target.Position);
+
+    /// <summary>Hits some targets.</summary>
+    /// <param name="targets">The targets.</param>
+    /// <returns>The task.</returns>
+    protected async ValueTask AttackAsync(IEnumerable<IAttackable> targets)
+    {
+        foreach (var target in targets)
+        {
+            await trap.AttackAsync(target).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Shows the skill of the trap, if it has one.</summary>
+    /// <param name="target">The target, if it's shown on somebody.</param>
+    /// <returns>The task.</returns>
+    protected async ValueTask ShowSkillAsync(IAttackable? target)
+    {
+        if (trap.Definition.AttackSkill is { } skill)
+        {
+            await trap.CurrentMap.NotifyAsync(trap, x => x.ShowAsync<IShowSkillAnimationPlugIn>(view => view.ShowSkillAnimationAsync(trap, target, skill, true))).ConfigureAwait(false);
+        }
+    }
 }

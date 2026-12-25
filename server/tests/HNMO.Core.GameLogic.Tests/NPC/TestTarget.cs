@@ -17,7 +17,7 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
 /// <summary>Somebody whom monsters can attack, and who writes down what happens.</summary>
 internal sealed class TestTarget : ObservableObject, IBucketMapObserver, IAttackable, IAttacker, ISupportIdUpdate, IOutlaw,
-    ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IShowAnimationPlugIn
+    ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IShowAnimationPlugIn, IShowSkillAnimationPlugIn
 {
     private readonly TestCombatant _combatant;
 
@@ -88,6 +88,16 @@ internal sealed class TestTarget : ObservableObject, IBucketMapObserver, IAttack
 
     public ValueTask ShowMonsterAttackAnimationAsync(IIdentifiable animatingObj, IIdentifiable? targetObj, Direction direction)
         => this.Write($"attack {(targetObj == this ? "me" : "other")} {direction}");
+
+    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, Skill skill, bool effectApplied)
+        => this.ShowSkillAnimationAsync(attacker, target, skill.Number, effectApplied);
+
+    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, short skillNumber, bool effectApplied)
+        => this.Write($"skill {skillNumber} {(target is null ? "nobody" : target == this ? "me" : "other")}");
+
+    public ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target) => this.Write("combo");
+
+    public ValueTask ShowNovaStartAsync(IAttacker attacker) => this.Write("nova");
 
     private ValueTask Write(string line)
     {

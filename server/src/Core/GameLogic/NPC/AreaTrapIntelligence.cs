@@ -11,5 +11,8 @@ namespace HNMO.GameLogic.NPC;
 public sealed class AreaTrapIntelligence(Trap trap) : TrapIntelligenceBase(trap)
 {
     /// <inheritdoc />
-    protected override bool IsTarget(IAttackable player) => true;
+    protected override ValueTask CheckAsync()
+        => this.AttackAsync(this.Trap.CurrentMap.GetAttackablesInRange(this.Trap.Position, this.Trap.Definition.AttackRange)
+            .Where(x => x is { Kind: CombatantKind.Player, IsAlive: true, IsTeleporting: false, IsInSafezone: false })
+            .ToList());
 }

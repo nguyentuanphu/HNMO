@@ -678,7 +678,7 @@ internal class MonsterTests
         var end = new TaskCompletionSource();
         var slow = await AddAsync(map, new TestTarget(11, 10) { OnHit = () => new(end.Task) }).ConfigureAwait(false);
         var failing = await AddAsync(map, new TestTarget(10, 11) { OnHit = () => throw new NotSupportedException() }).ConfigureAwait(false);
-        var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new RecordingRandomSource(1));
+        var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new FixedRandom(0));
         this._disposables.Add(trap);
         await trap.SpawnAsync().ConfigureAwait(false);
         for (var i = 0; i < 3; i++)
@@ -777,7 +777,7 @@ internal class MonsterTests
             await AddAsync(map, new TestTarget(10, 11) { IsAlive = false }).ConfigureAwait(false),
             await AddAsync(map, new TestTarget(11, 10) { IsTeleporting = true }).ConfigureAwait(false),
         ];
-        var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new RecordingRandomSource(1));
+        var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new FixedRandom(0));
         this._disposables.Add(trap);
         await trap.SpawnAsync().ConfigureAwait(false);
         await this.PassAsync(1599).ConfigureAwait(false);

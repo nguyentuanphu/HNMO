@@ -12,6 +12,8 @@ using HNMO.Pathfinding;
 /// </summary>
 public class Trap : NonPlayerCharacter, IAttacker, IDisposable
 {
+    private const int LongestExtraDelay = 1000;
+
     private readonly RealmKind _realm;
     private readonly IRandomizer _randomizer;
     private readonly INpcIntelligence _intelligence;
@@ -61,7 +63,7 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
     /// <inheritdoc />
     public bool HasEffect(short number) => false;
 
-    /// <summary>Brings it to the map. It acts for the first time after one attack delay.</summary>
+    /// <summary>Brings it to the map. It acts for the first time after one attack delay and up to one more second.</summary>
     /// <returns>The task.</returns>
     public async ValueTask SpawnAsync()
     {
@@ -77,7 +79,7 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
         finally
         {
             // Even if a plug-in fails, it can be on the map. Otherwise this ends by itself.
-            this._heartbeat.Start(this.Definition.AttackDelay);
+            this._heartbeat.Start(this.Definition.AttackDelay + TimeSpan.FromMilliseconds(this._randomizer.NextInt(0, LongestExtraDelay)));
         }
     }
 
