@@ -137,9 +137,15 @@ internal class HostPartsTests
             $"Debug: The stored plug-in {update} isn't in this program. Update: True, active: True.",
         }));
 
+        // A single other one is worth a warning already.
         loggers.Lines.Clear();
         var others = Enumerable.Range(0, 3).Select(i => new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), IsActive = i > 0 }).ToList();
-        others.ForEach(source.Owner.PlugInConfigurations.Add);
+        source.Owner.PlugInConfigurations.Add(others[0]);
+        await loader.LoadAsync().ConfigureAwait(false);
+        Assert.That(loggers.Lines[0], Is.EqualTo("Warning: 2 stored plug-ins aren't in this program: 1 updates which the data has already, 0 other active ones and 1 other inactive ones."));
+
+        loggers.Lines.Clear();
+        others.Skip(1).ToList().ForEach(source.Owner.PlugInConfigurations.Add);
         source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), CustomPlugInSource = "class A;" });
         source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), ExternalAssemblyName = "A.dll" });
         await loader.LoadAsync().ConfigureAwait(false);

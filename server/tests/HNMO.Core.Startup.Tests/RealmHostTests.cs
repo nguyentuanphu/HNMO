@@ -131,6 +131,7 @@ internal class RealmHostTests
     /// <returns>The task.</returns>
     [TestCase(null, "appsettings.Production.json")]
     [TestCase("", "appsettings.Production.json")]
+    [TestCase("T", "appsettings.T.json")]
     [TestCase("Test", "appsettings.Test.json")]
     public async Task SettingsOfTheEnvironmentAsync(string? environment, string file)
     {
@@ -192,6 +193,20 @@ internal class RealmHostTests
         this._extensions.Refusal = "Not today.";
         Assert.That(await this.RunAsync().ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(this._extensions.Problems, Is.EqualTo(new[] { "The realm has to end: \"Not today.\"" }));
+    }
+
+    /// <summary>What goes wrong before there's a log is written to the console, with all its details.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreadableSettingsAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), "{ no settings").ConfigureAwait(false);
+        using var error = new StringWriter();
+        Assert.That(await new RealmHost(this._extensions) { Error = error, GetVariable = _ => null, SettingsFolder = folder }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(error.ToString(), Does.Contain("appsettings.json").And.Contain("   at "));
+        Assert.That(this._extensions.Log, Is.Empty);
+        Directory.Delete(folder, true);
     }
 
     [Test]

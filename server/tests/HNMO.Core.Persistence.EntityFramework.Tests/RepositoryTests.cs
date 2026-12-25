@@ -446,6 +446,29 @@ public class RepositoryTests
         Assert.That(publisher.Log.Single().Kind, Is.EqualTo("changed"));
     }
 
+    /// <summary>A change which comes before anybody has read the memory reads it first.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChangeReadsTheMemoryAsync()
+    {
+        var added = new Skill { Id = Guid.NewGuid(), Number = 987 };
+        var provider = this.CreateCachingProvider();
+        var publisher = new TestPublisher(() => []);
+        await new ConfigurationChangeListener(provider, publisher).ConfigurationAddedAsync(typeof(Skill), added.Id, added, null, null).ConfigureAwait(false);
+        Assert.That(provider.LoadedGameConfiguration, Is.Not.Null);
+        Assert.That(publisher.Log.Select(x => (x.Kind, x.Id)), Is.EqualTo(new[] { ("added", added.Id) }));
+
+        var removed = this._configuration.RawSkills.First();
+        provider = this.CreateCachingProvider();
+        await new ConfigurationChangeListener(provider, publisher).ConfigurationRemovedAsync(typeof(Skill), removed.Id, null, null).ConfigureAwait(false);
+        Assert.That(provider.LoadedGameConfiguration, Is.Not.Null);
+        Assert.That(publisher.Log.Select(x => (x.Kind, x.Id)), Is.EqualTo(new[] { ("added", added.Id), ("removed", removed.Id) }));
+
+        provider = this.CreateCachingProvider();
+        await provider.UpdateCachedInstanceAsync(new Skill { Id = removed.Id, Number = 988 }).ConfigureAwait(false);
+        Assert.That(provider.LoadedGameConfiguration!.RawSkills.Single(x => x.Id == removed.Id).Number, Is.EqualTo(988));
+    }
+
     private EntityDataContext CreateContext() => new(this._database!.Options);
 
     private EntityFrameworkContext CreatePlainContext(IContextAwareRepositoryProvider provider) => new(this.CreateContext(), provider, NullLogger<EntityFrameworkContext>.Instance);
