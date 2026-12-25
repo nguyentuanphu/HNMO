@@ -182,7 +182,7 @@ public partial class WorldEditor : IAsyncDisposable
             gate.Y1 = by;
             gate.X2 = (byte)Math.Min(255, bx + 2);
             gate.Y2 = (byte)Math.Min(255, by + 2);
-            gate.Number = (short)(this._selectedMap.EnterGates.Select(g => g.Number).DefaultIfEmpty((short)0).Max() + 1);
+            gate.Number = HNMO.Web.Shared.Components.MapEditor.EnterGateNumbers.Next(this._selectedMap);
             gate.LevelRequirement = 1;
             gate.TargetGate = this._allExitGates.FirstOrDefault();
             this._selectedMap.EnterGates.Add(gate);
