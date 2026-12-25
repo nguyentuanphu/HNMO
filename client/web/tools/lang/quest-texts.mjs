@@ -14,6 +14,7 @@ const DATA_FOLDERS = ['client/src/bin/Data', 'client/src/bin/Data_S9'];
 const BUX = [0xfc, 0xcf, 0xab];
 const PROGRESS_RECORD = 41;
 const DIALOGUE_RECORD = 88;
+const CLASS_QUESTS = 200;
 /** The list of an NPC's quests: "Select a quest.", "There is no available quest." and the way back. */
 const LIST_WORDS = [1501, 1502, 1007];
 
@@ -101,6 +102,17 @@ export function collectDialogues(file, words, texts = new Map()) {
   return texts;
 }
 
+/** Quest_eng.bmd: the names of the class change quests (the title of their window), by number. */
+export function readClassQuestNames(file) {
+  const names = new Map(), size = Math.floor(file.length / CLASS_QUESTS);
+  for (let i = 0; i < CLASS_QUESTS; i++) {
+    const name = bux(file.slice(i * size, i * size + 38)).subarray(6), end = name.indexOf(0);
+    const text = new TextDecoder().decode(end < 0 ? name : name.subarray(0, end));
+    if (text) names.set(i, text);
+  }
+  return names;
+}
+
 /** Adds each text of the quests to `texts` (text -> places) and gives the steps which have no script. */
 export function collect(quests, steps, words, texts = new Map()) {
   const without = [];
@@ -164,6 +176,8 @@ export function load(repository = REPOSITORY) {
     const progress = existsSync(own) ? own : path.join(repository, DATA_FOLDERS[0], 'Local/QuestProgress.bmd');
     const script = readWords(new Uint8Array(readFileSync(words)));
     without.push(...collect(quests, readProgress(new Uint8Array(readFileSync(progress))), script, texts));
+    const classQuests = path.join(local, 'Eng/Quest_eng.bmd');
+    if (existsSync(classQuests)) for (const [i, name] of readClassQuestNames(new Uint8Array(readFileSync(classQuests)))) texts.set(name, (texts.get(name) ?? new Set()).add(`class quest ${i} name`));
     const dialogue = path.join(local, 'NPCDialogue.bmd');
     collectDialogues(new Uint8Array(readFileSync(existsSync(dialogue) ? dialogue : path.join(repository, DATA_FOLDERS[0], 'Local/NPCDialogue.bmd'))), script, texts);
   }

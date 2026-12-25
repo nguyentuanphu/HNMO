@@ -25,8 +25,7 @@
 
 #define	QM_NPCDIALOGUE_FILE			L"Data\\Local\\NPCDialogue.bmd"
 #define	QM_QUESTPROGRESS_FILE		L"Data\\Local\\QuestProgress.bmd"
-// One file for the desktop and the web client (questData.ts).
-#define	QM_QUESTWORDS_VI_FILE		L"Data\\Local\\QuestWords_vi.json"
+#define	QM_QUESTWORDS_VI_FILE		GameLogic::Quests::VietnameseWordsFile
 
 #define	QM_QUESTWORDS_FILE			std::wstring(L"Data\\Local\\"+g_strSelectedML+L"\\QuestWords_"+g_strSelectedML+L".bmd").c_str()
 

@@ -31,10 +31,10 @@ test('every quest text of the game is Vietnamese on the web, and English again a
   const vietnamese = JSON.parse(fs.readFileSync(words, 'utf8'));
   const used = [...load().texts.keys()];
   await setLanguage('vi');
-  const { words: script } = await loadQuestScripts();
+  const { words: script, legacy } = await loadQuestScripts();
   // Some texts are only in the words of Season 9.
   const season9 = path.join(data, '../Data_S9/Local/Eng/QuestWords_eng.bmd');
-  const read = new Set([...script.values(), ...readWords(new Uint8Array(fs.readFileSync(season9))).values()]);
+  const read = new Set([...script.values(), ...legacy.map(({ name }) => name), ...readWords(new Uint8Array(fs.readFileSync(season9))).values()]);
   assert.deepEqual(used.filter((text) => !read.has(text)), [], 'the web reads the same words as the check');
   assert.deepEqual(used.filter((text) => localText(text).trim() !== vietnamese[text].trim()), []);
   await setLanguage('en');
