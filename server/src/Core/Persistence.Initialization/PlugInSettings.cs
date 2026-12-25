@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer.MessageHandler;
+using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -23,7 +24,8 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
 {
     /// <summary>Adds the settings.</summary>
     /// <param name="change">Changes the settings of a plug-in for a version of the game.</param>
-    public void Create(Action<Entry> change)
+    /// <returns>The updates of the data which were found.</returns>
+    public IReadOnlyCollection<IConfigurationUpdatePlugIn> Create(Action<Entry> change)
     {
         using var services = new ServiceCollection().AddSingleton(loggerFactory).AddSingleton(typeof(ILogger<>), typeof(Logger<>)).BuildServiceProvider();
         var manager = new PlugInManager(null, loggerFactory, services, null);
@@ -47,6 +49,8 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
             settings.SetConfiguration(entry.CustomConfiguration, new StoredReferenceHandler());
             configuration.PlugInConfigurations.Add(settings);
         }
+
+        return [.. manager.GetStrategyProvider<Guid, IConfigurationUpdatePlugIn>()?.AvailableStrategies ?? []];
     }
 
     private object? CreateCustomConfiguration(Type type, IServiceProvider services)

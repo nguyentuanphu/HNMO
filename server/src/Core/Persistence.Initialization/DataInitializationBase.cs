@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Network;
+using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Writes the first data of one version of the game into an empty database.</summary>
@@ -70,8 +71,8 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
             await content.AddTestAccountsAsync(context, configuration).ConfigureAwait(false);
         }
 
-        new PlugInSettings(context, configuration, loggerFactory).Create(this.ChangePlugIn);
-        await content.InstallUpdatesAsync(context, configuration, this.Key).ConfigureAwait(false);
+        var updates = new PlugInSettings(context, configuration, loggerFactory).Create(this.ChangePlugIn);
+        await NewDatabaseUpdates.InstallAsync(context, configuration, [.. updates.Where(x => string.Equals(x.DataInitializationKey, this.Key, StringComparison.OrdinalIgnoreCase))]).ConfigureAwait(false);
         context.CreateNew<ConfigurationUpdateState>().InitializationKey = this.Key;
         await SaveAsync(context).ConfigureAwait(false);
     }

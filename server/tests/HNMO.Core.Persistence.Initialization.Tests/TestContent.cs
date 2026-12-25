@@ -80,11 +80,4 @@ internal sealed class TestContent : IGameContent
         this.Calls.Add($"accounts plugins={configuration.PlugInConfigurations.Count}");
         return ValueTask.CompletedTask;
     }
-
-    /// <inheritdoc />
-    public ValueTask InstallUpdatesAsync(IContext context, GameConfiguration configuration, string key)
-    {
-        this.Calls.Add($"updates {key} plugins={configuration.PlugInConfigurations.Count > 100}");
-        return ValueTask.CompletedTask;
-    }
 }

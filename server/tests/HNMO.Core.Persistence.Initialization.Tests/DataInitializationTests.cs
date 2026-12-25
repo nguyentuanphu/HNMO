@@ -69,8 +69,8 @@ public class DataInitializationTests
     {
         await this.InitializeAsync(classic, accounts: accounts).ConfigureAwait(false);
         string[] expected = classic
-            ? ["save", "add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "save", "safezones changes=3", "accounts plugins=0", "updates 0.97d plugins=True", "save"]
-            : ["save", "add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "save", "safezones changes=3", "accounts plugins=0", "updates season6 plugins=True", "save"];
+            ? ["save", "add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "save", "safezones changes=3", "accounts plugins=0", "save"]
+            : ["save", "add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "save", "safezones changes=3", "accounts plugins=0", "save"];
         Assert.That(this._content.Calls, Is.EqualTo(expected.Where(x => accounts || !x.StartsWith("accounts", StringComparison.Ordinal))));
     }
 
@@ -154,6 +154,20 @@ public class DataInitializationTests
             Assert.That(chat.Endpoints.Single().Client!.Season, Is.EqualTo(106));
             Assert.That(state.InitializationKey, Is.EqualTo("0.97d"));
         });
+    }
+
+    /// <summary>A new database runs the updates of its version, or notes that it has them.</summary>
+    /// <param name="classic">Whether it's Classic.</param>
+    /// <param name="expected">The note of the update.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false, "0c40d2a2-96be-4703-be10-d0f6a0c2a8c2 2 There were settings: True")]
+    [TestCase(true, "0c40d2a2-96be-4703-be10-d0f6a0c2a8c3 1 Included")]
+    public async Task UpdatesAsync(bool classic, string expected)
+    {
+        await this.InitializeAsync(classic).ConfigureAwait(false);
+        var notes = await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false);
+        Assert.That(notes.Select(x => $"{x.Key} {x.Version} {x.Description}"), Is.EqualTo(new[] { expected }));
+        Assert.That(notes.Single().InstalledAt, Is.Not.Null);
     }
 
     /// <summary>There is one configuration of the system. An existing one stays as it is.</summary>

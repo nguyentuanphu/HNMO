@@ -6,11 +6,14 @@ namespace HNMO.Persistence.EntityFramework.Tests;
 
 using System.Collections.Generic;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Tables;
 using HNMO.Persistence.Initialization.Tests;
+using HNMO.Persistence.Initialization.Updates;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Configuration = HNMO.DataModel.Configuration;
@@ -117,6 +120,29 @@ public class PersistenceContextProviderTests
         });
         Assert.That(await this.GetTextAsync("SELECT \"InitializationKey\" FROM config.\"ConfigurationUpdateState\"").ConfigureAwait(false), Is.EqualTo(initialization.Key));
         Assert.That(await this.GetTextAsync("SELECT count(*) FROM config.\"SystemConfiguration\" WHERE \"AutoStart\" AND \"AutoUpdateSchema\"").ConfigureAwait(false), Is.EqualTo("1"));
+    }
+
+    /// <summary>Updates are noted in the database, and the next start finds nothing to do.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdatesAreStoredAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var initialization = new SeasonSixForTests(this._provider, new TestContent());
+        await new SetupService(this._provider).CreateDatabaseAsync(() => initialization.CreateInitialDataAsync(1, false)).ConfigureAwait(false);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var plugIns = new PlugInManager(null, NullLoggerFactory.Instance, services, null);
+        plugIns.RegisterPlugInAtPlugInPoint<IConfigurationUpdatePlugIn>(new AttributeUpdate());
+        var service = new DataUpdateService(this._provider, plugIns);
+        var updates = await service.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
+        Assert.That(updates.Select(x => x.GetType()), Is.EqualTo(new[] { typeof(AttributeUpdate) }));
+        await service.ApplyUpdatesAsync(updates, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+
+        service = new(new PersistenceContextProvider(NullLoggerFactory.Instance), plugIns);
+        Assert.That(await service.DetermineAvailableUpdatesAsync().ConfigureAwait(false), Is.Empty);
+        Assert.That((await service.GetInstalledUpdatesAsync().ConfigureAwait(false))[typeof(AttributeUpdate).GUID].Version, Is.EqualTo(3));
+        Assert.That(await this.GetTextAsync("SELECT concat(\"Name\", ' ', \"Description\", ' ', \"CreatedAt\" AT TIME ZONE 'UTC') FROM config.\"ConfigurationUpdate\" WHERE \"Version\" = 3").ConfigureAwait(false), Is.EqualTo("Attribute||vi=Thuộc tính Adds an attribute 2026-12-25 01:02:03"));
+        Assert.That(await this.GetTextAsync($"SELECT concat(\"Designation\", ' ', \"MaximumValue\", ' ', \"GameConfigurationId\") FROM config.\"AttributeDefinition\" WHERE \"Id\" = '{AttributeUpdate.AttributeId}'").ConfigureAwait(false), Is.EqualTo("New 250.5 00000001-0001-0000-0000-000000000000"));
     }
 
     /// <summary>A configuration with a value in each column comes from the tables into the database and back without a change.</summary>

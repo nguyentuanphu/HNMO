@@ -12,7 +12,7 @@ using HNMO.DataModel.Configuration;
 /// <param name="terrains">Has the terrains of maps whose rows have none.</param>
 /// <remarks>
 /// The tables have the finished content of a version, so that versions and profiles of items are in them already.
-/// Missing: accounts for tests, and the list of the updates which a new database has already.
+/// Missing: accounts for tests.
 /// </remarks>
 public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> getClientSerial, TerrainFiles? terrains = null) : IGameContent
 {
@@ -52,7 +52,4 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
 
     /// <inheritdoc />
     public ValueTask AddTestAccountsAsync(IContext context, GameConfiguration configuration) => ValueTask.CompletedTask;
-
-    /// <inheritdoc />
-    public ValueTask InstallUpdatesAsync(IContext context, GameConfiguration configuration, string key) => ValueTask.CompletedTask;
 }

@@ -28,6 +28,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Updates\*.csv" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Updates\*.json" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\..\src\.editorconfig" Link=".editorconfig" />
   </ItemGroup>
 

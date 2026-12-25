@@ -40,11 +40,4 @@ public interface IGameContent
     /// <param name="configuration">The configuration.</param>
     /// <returns>The task.</returns>
     ValueTask AddTestAccountsAsync(IContext context, GameConfiguration configuration);
-
-    /// <summary>Installs the updates of the data which a new database needs, and notes all of them as installed.</summary>
-    /// <param name="context">The context which makes the objects.</param>
-    /// <param name="configuration">The configuration.</param>
-    /// <param name="key">The key of the version.</param>
-    /// <returns>The task.</returns>
-    ValueTask InstallUpdatesAsync(IContext context, GameConfiguration configuration, string key);
 }
