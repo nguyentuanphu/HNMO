@@ -66,7 +66,7 @@ async function openPlugInDialog(page: import('@playwright/test').Page, pluginId:
   await page.goto(`/plugins?${query}`);
   await expect(page.locator('[data-circuit="1"]')).toBeVisible();
   const dialog = page.getByRole('dialog');
-  const row = page.locator('tr').filter({ has: page.locator(`td[title="${pluginId}" i]`) });
+  const row = page.locator('tr').filter({ has: page.locator(`td[data-plugin-id="${pluginId}" i]`) });
   await expect(row).toBeVisible();
   try {
     await expect(dialog).toBeVisible({ timeout: 3_000 });

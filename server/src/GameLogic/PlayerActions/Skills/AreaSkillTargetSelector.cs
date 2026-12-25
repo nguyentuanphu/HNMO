@@ -172,7 +172,7 @@ public static class AreaSkillTargetSelector
     /// <summary>
     /// Applies the filters which every implicit area target must pass: not the
     /// attacker, no safezone, active, no summoned monsters, skill restrictions,
-    /// and players only when the configuration allows hitting them.
+    /// and players only when they can be hit by area skills.
     /// </summary>
     /// <param name="candidates">The candidates.</param>
     /// <param name="player">The attacking player.</param>
@@ -186,7 +186,7 @@ public static class AreaSkillTargetSelector
             .Where(a => a.IsActive())
             .Where(a => a is not Monster { SummonedBy: not null })
             .Where(a => a.CheckSkillTargetRestrictions(player, skill))
-            .Where(a => player.GameContext.Configuration.AreaSkillHitsPlayer || a is not Player);
+            .Where(a => a.CanBeHitByAreaSkill(player));
     }
 
     private static IEnumerable<IAttackable> GetTargetsInRange(Player player, Point targetAreaCenter, Skill skill, byte rotation)

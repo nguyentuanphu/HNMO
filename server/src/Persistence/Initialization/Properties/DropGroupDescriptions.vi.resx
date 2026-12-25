@@ -7,6 +7,16 @@
   <data name="TheCommonMoneyDropItemGroup50PercentDropChance" xml:space="preserve"><value>Nhóm vật phẩm rơi ra tiền thông thường (50 % drop)</value></data>
   <data name="TheCommonDropItemGroupForRandomExcellentItems001PercentDropChance" xml:space="preserve"><value>Nhóm vật phẩm rơi ra phổ biến dành cho các vật phẩm xuất sắc ngẫu nhiên (0,2 % cơ hội rơi)</value></data>
   <data name="ItemsFromRedDragon" xml:space="preserve"><value>Vật phẩm từ rồng đỏ</value></data>
+  <data name="ItemsFromKundun" xml:space="preserve"><value>Vật phẩm từ Kundun</value></data>
+  <data name="AncientItemsFromKundun" xml:space="preserve"><value>Vật phẩm cổ xưa từ Kundun</value></data>
+  <data name="ItemsFromErohim" xml:space="preserve"><value>Vật phẩm từ Erohim</value></data>
+  <data name="ItemsFromDarkElf" xml:space="preserve"><value>Vật phẩm từ Tiên Nữ Bóng Tối</value></data>
+  <data name="ItemsFromBalgass" xml:space="preserve"><value>Vật phẩm từ Balgass</value></data>
+  <data name="ItemsFromNightmare" xml:space="preserve"><value>Vật phẩm từ Nightmare</value></data>
+  <data name="ItemsFromMayaLeftHand" xml:space="preserve"><value>Vật phẩm từ Maya (Tay trái)</value></data>
+  <data name="ItemsFromMayaRightHand" xml:space="preserve"><value>Vật phẩm từ Maya (Tay phải)</value></data>
+  <data name="ItemsFromSelupan" xml:space="preserve"><value>Vật phẩm từ Selupan</value></data>
+  <data name="ItemsFromMedusa" xml:space="preserve"><value>Vật phẩm từ Medusa</value></data>
   <data name="BoxOfKundunPlus2" xml:space="preserve"><value>Hộp Kundun +2</value></data>
   <data name="BoxOfLuck" xml:space="preserve"><value>Hộp may mắn</value></data>
   <data name="TheDropItemGroupForSymbolOfKundunLevel7" xml:space="preserve"><value>Nhóm vật phẩm rơi ra cho Biểu tượng Kundun (Cấp 7)</value></data>

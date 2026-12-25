@@ -53,7 +53,9 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
                 item.EnsureSerial();
             }
 
-            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player);
+            // The opener and the party have the pickup priority, as for the drops of a monster.
+            IEnumerable<object> owners = player.Party?.PartyList.ToList<object>() ?? [player];
+            var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(player, item, $"Box={sourceItem.Definition.Name.ValueInNeutralLanguage}");
         }

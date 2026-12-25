@@ -842,7 +842,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 }
                 else if (proc.ExitCode != 0)
                 {
-                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
+                    var culture = new System.Globalization.CultureInfo(this.Settings.Language);
+                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode, TrayState.ReadStartError(this._rootDir, this._processStartedUtc, culture), culture);
                     var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
                     var answer = MessageBox.Show(
                         text,
@@ -872,7 +873,12 @@ internal sealed class TrayAppContext : ApplicationContext
             if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
                 await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
-                if (!this._controlForm.IsStartupInProgress)
+                if (this._controlForm.StartupFailed)
+                {
+                    // It answers, but no season runs: the window shows the reason, and nothing says "ready".
+                    this.SetStatus(TrayStatus.Error);
+                }
+                else if (!this._controlForm.IsStartupInProgress)
                 {
                     this.SetStatus(TrayStatus.Ready);
                     this.ShowHostUpdateBalloon();

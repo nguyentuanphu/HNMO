@@ -201,6 +201,12 @@ namespace HNMO.Web.Shared.Properties {
             }
         }
 
+        public static string NameOfDeletedAccount {
+            get {
+                return ResourceManager.GetString("NameOfDeletedAccount", resourceCulture);
+            }
+        }
+
         public static string NameRestrictedByRule {
             get {
                 return ResourceManager.GetString("NameRestrictedByRule", resourceCulture);

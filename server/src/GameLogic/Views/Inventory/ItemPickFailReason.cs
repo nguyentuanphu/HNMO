@@ -29,7 +29,8 @@ public enum ItemPickFailReason
     /// The maximum inventory money has been reached, so the money wasn't picked up.
     /// </summary>
     /// <remarks>
-    /// Unused, because we never drop money and therefore can't pick it up.
+    /// Don't send it for a refused pick up: the client expects the new amount of money after its code, and otherwise
+    /// waits for the reply. A refused pick up of money replies <see cref="General"/>.
     /// </remarks>
     MaximumInventoryMoneyReached,
 }
