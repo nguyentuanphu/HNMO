@@ -83,6 +83,9 @@
     protected override void OnInitialized()
     {
         base.OnInitialized();
+
+        // A plan the developer just gave this server arrives now instead of at the next round.
+        DeveloperHub.AskForGivenLicenceSoon(DateTime.UtcNow);
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
         if (this._uiPrefs is not null)

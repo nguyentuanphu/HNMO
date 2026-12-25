@@ -15,9 +15,40 @@ using HNMO.Interfaces;
 /// </summary>
 public static partial class DeveloperHub
 {
-    private static readonly TimeSpan GivenLicenceInterval = TimeSpan.FromMinutes(55);
+    private static readonly TimeSpan GivenLicenceInterval = TimeSpan.FromMinutes(10);
 
     private static readonly TimeSpan GivenLicenceRefusedInterval = TimeSpan.FromHours(6);
+
+    private static readonly TimeSpan GivenLicenceSoonPause = TimeSpan.FromMinutes(1);
+
+    private static DateTime _givenLicenceSoonUtc;
+
+    /// <summary>
+    /// The next round asks the hub for this server's licence instead of waiting for its time: somebody opened the admin panel,
+    /// perhaps right after the plan was given. At most once a minute, and not while the hub refuses the sign-in.
+    /// </summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether the next round asks because of this call.</returns>
+    public static bool AskForGivenLicenceSoon(DateTime nowUtc)
+    {
+        var state = ReadState();
+        if (string.IsNullOrWhiteSpace(state.HostAccountToken)
+            || state.HostAccountRefusedUtc is not null
+            || state.Purchase is not null
+            || state.GivenLicenceNextUtc is not { } next
+            || next <= nowUtc
+            || (nowUtc >= _givenLicenceSoonUtc && nowUtc - _givenLicenceSoonUtc < GivenLicenceSoonPause))
+        {
+            return false;
+        }
+
+        _givenLicenceSoonUtc = nowUtc;
+        ChangeState(s => s.GivenLicenceNextUtc = nowUtc);
+        return true;
+    }
+
+    /// <summary>For tests: forgets when the admin panel asked last.</summary>
+    internal static void ResetGivenLicenceSoon() => _givenLicenceSoonUtc = default;
 
     /// <summary>Whether this server should ask for its licence now.</summary>
     /// <param name="nowUtc">The time now.</param>

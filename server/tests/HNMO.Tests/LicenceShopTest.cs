@@ -290,6 +290,40 @@ public sealed class LicenceShopTest
     }
 
     /// <summary>
+    /// Without a word from the hub the server asks every 10 minutes. Opening the admin panel lets it ask at once, at most once a
+    /// minute, and never against a refused sign-in or a purchase that waits.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpeningTheAdminPanelAsksForTheGivenLicenceAtOnceAsync()
+    {
+        using var hub = new StubHub();
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 12, 26, 1, 0, 0, DateTimeKind.Utc);
+        DeveloperHub.ResetGivenLicenceSoon();
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(now), Is.False, "not signed in");
+
+        DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
+        var licence = LicenceFileOf("L-host", 1);
+        hub.Given = licence;
+        await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(9), isLinked: true), Is.False);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(10), isLinked: true), Is.True);
+
+        var opened = now.AddMinutes(2);
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened), Is.True);
+        Assert.That(DeveloperHub.IsGivenLicenceCheckDue(opened, isLinked: true), Is.True);
+        await DeveloperHub.FetchGivenLicenceAsync(opened, client).ConfigureAwait(false);
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddSeconds(30)), Is.False, "once a minute");
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddSeconds(61)), Is.True);
+
+        DeveloperHub.ChangeState(s => (s.GivenLicenceNextUtc, s.Purchase) = (opened.AddHours(1), new DeveloperHubPurchase()));
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddMinutes(5)), Is.False, "a purchase waits");
+        DeveloperHub.ChangeState(s => (s.Purchase, s.HostAccountRefusedUtc) = (null, opened));
+        Assert.That(DeveloperHub.AskForGivenLicenceSoon(opened.AddMinutes(5)), Is.False, "refused");
+    }
+
+    /// <summary>
     /// The hub sends a new sign-in before the old one ends; the server keeps it and uses it from then on. An answer about an old
     /// sign-in never replaces the one the host made meanwhile, and a hub that can't answer ends nothing.
     /// </summary>
@@ -347,8 +381,8 @@ public sealed class LicenceShopTest
         Assert.That(await DeveloperHub.FetchGivenLicenceAsync(now, client).ConfigureAwait(false), Is.EqualTo(new GivenLicenceAnswer(GivenLicenceOutcome.NothingNew)));
         Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.EqualTo("second-token"));
         Assert.That(DeveloperHub.ReadState().Purchase, Is.Not.Null);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(54), isLinked: true), Is.False);
-        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(55), isLinked: true), Is.True);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(9), isLinked: true), Is.False);
+        Assert.That(DeveloperHub.IsSignInRenewalDue(now.AddMinutes(10), isLinked: true), Is.True);
 
         DeveloperHub.ChangeState(s => s.Purchase = null);
         hub.OnGiven = () => DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase());
