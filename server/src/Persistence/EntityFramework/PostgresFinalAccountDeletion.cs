@@ -26,7 +26,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
     // The foreign keys delete the rest of a character and an account. A letter's body has no such key.
     private const string DeleteSql = """
         CREATE TEMP TABLE deleted_character ON COMMIT DROP AS
-            SELECT "Id", "InventoryId" FROM data."Character" WHERE "AccountId" = @account;
+            SELECT "Id", "Name", "InventoryId" FROM data."Character" WHERE "AccountId" = @account;
         CREATE TEMP TABLE deleted_letter ON COMMIT DROP AS
             SELECT b."Id", b."SenderAppearanceId" FROM data."LetterBody" b
             JOIN data."LetterHeader" h ON h."Id" = b."HeaderId" JOIN deleted_character c ON c."Id" = h."ReceiverId";
@@ -58,18 +58,42 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         WHERE p.feature = 'playerStore.pendingSale' AND replace(p.payload_json::text, '-', '') ILIKE '%' || replace(c::text, '-', '') || '%');
         """;
 
-    // Items the account owns outside its own tables: the vault pages which aren't in use (MultiVaultPlugIn), stacks with
-    // more pieces than fit, and what didn't fit into a storage (StorageOverflowRecovery).
-    private const string DeleteStateSql = """
+    // Items the account owns outside its own tables plus personal function states and whispers.
+    // Proof of money and items (activityLog.entry, accounts.purgedTombstones, item_origin, item_trace_*, GmCommandLog) is kept.
+    private const string PersonalFeatureListSql = """
+        'multiVault.account', 'multiVault.storage', 'itemStacks.account', 'storage.overflow.items', 'storage.overflow.corrupt',
+        'offlineWhispers.queue', 'community.account', 'community.entry', 'community.owed', 'customRanks.character',
+        'giftBox.activity', 'giftBox.send', 'giftBox.letter', 'giftCodes.claims', 'giftCodes.owed', 'giftCodes.wrongTries',
+        'gm.permissions', 'missions.char', 'missions.account', 'onboarding.char', 'onboarding.account', 'onboarding.owed',
+        'onboarding.claim', 'resets.char', 's9.muun', 'talismans.character', 'topRaces.seen', 'topRaces.owed',
+        'worldBosses.owed', 'accountSafety.account', 'accountSafety.login', 'moderation.ban', 'moderation.salt', 'accounts.lastLogin'
+        """;
+
+    private const string DeleteStateSql = $$"""
         DELETE FROM data."ItemStorage" s USING hnmo.player_feature_state p,
             jsonb_each_text(coalesce(p.payload_json::jsonb -> 'StorageIds', p.payload_json::jsonb -> 'storageIds', '{}')) page
         WHERE p.feature = 'multiVault.account' AND lower(p.scope_id) = lower(@login) AND s."Id" = page.value::uuid
             AND NOT EXISTS (SELECT 1 FROM data."Account" a WHERE a."VaultId" = s."Id")
             AND NOT EXISTS (SELECT 1 FROM data."Character" c WHERE c."InventoryId" = s."Id");
         DELETE FROM hnmo.player_feature_state p
-        WHERE (p.feature IN ('multiVault.account', 'itemStacks.account') AND lower(p.scope_id) = lower(@login))
-            OR (p.feature = 'multiVault.storage' AND starts_with(lower(p.scope_id), lower(@login) || ':'))
-            OR (p.feature IN ('storage.overflow.items', 'storage.overflow.corrupt') AND starts_with(lower(p.scope_id), lower(@login) || '|'));
+        WHERE p.feature IN ({{PersonalFeatureListSql}})
+            AND (lower(p.scope_id) = lower(@login)
+                OR starts_with(lower(p.scope_id), lower(@login) || ':')
+                OR starts_with(lower(p.scope_id), lower(@login) || '|')
+                OR lower(p.scope_id) = lower(@accountText)
+                OR lower(p.scope_id) = ANY(@charIdTexts)
+                OR lower(p.scope_id) = ANY(@charNamesLower));
+        """;
+
+    private const string DeleteArchivedStateSql = $$"""
+        DELETE FROM hnmo.archived_feature_state p
+        WHERE p.feature IN ({{PersonalFeatureListSql}})
+            AND (lower(p.scope_id) = lower(@login)
+                OR starts_with(lower(p.scope_id), lower(@login) || ':')
+                OR starts_with(lower(p.scope_id), lower(@login) || '|')
+                OR lower(p.scope_id) = lower(@accountText)
+                OR lower(p.scope_id) = ANY(@charIdTexts)
+                OR lower(p.scope_id) = ANY(@charNamesLower));
         """;
 
     private readonly NpgsqlConnectionStringBuilder _shared = new(sharedConnectionString) { Pooling = false, Timeout = 5, CommandTimeout = 90 };
@@ -115,6 +139,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             if (account is { } found)
             {
                 await DeleteAsync(shared, found, cancellationToken).ConfigureAwait(false);
+                await DeletePersonalLeftoversAsync(shared, found.Id, loginName, null, null, cancellationToken).ConfigureAwait(false);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -201,15 +226,125 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         }
 
         await DeleteAsync(connection, account, cancellationToken).ConfigureAwait(false);
-        if (await HasStateTableAsync(connection, cancellationToken).ConfigureAwait(false))
-        {
-            await using var command = new NpgsqlCommand(DeleteStateSql, connection);
-            command.Parameters.AddWithValue("login", loginName);
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await DeletePersonalLeftoversAsync(connection, account.Id, loginName, null, null, cancellationToken).ConfigureAwait(false);
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DeleteLeftoversAsync(
+        string loginName,
+        Guid accountId,
+        IReadOnlyList<Guid> characterIds,
+        IReadOnlyList<string> characterNames,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginName);
+        await using var connection = new NpgsqlConnection(this._shared.ConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await ExecuteAsync(connection, LockLimitSql, cancellationToken).ConfigureAwait(false);
+        await DeletePersonalLeftoversAsync(connection, accountId, loginName, characterIds, characterNames, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task DeletePersonalLeftoversAsync(
+        NpgsqlConnection connection,
+        Guid accountId,
+        string loginName,
+        IReadOnlyList<Guid>? characterIds,
+        IReadOnlyList<string>? characterNames,
+        CancellationToken cancellationToken)
+    {
+        string[] charIdTexts;
+        string[] charNamesLower;
+        if (characterIds is null || characterNames is null)
+        {
+            var ids = new List<string>();
+            var names = new List<string>();
+            await using var readChars = new NpgsqlCommand("SELECT \"Id\", \"Name\" FROM deleted_character;", connection);
+            await using var reader = await readChars.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                ids.Add(reader.GetGuid(0).ToString("D").ToLowerInvariant());
+                names.Add(reader.GetString(1).ToLowerInvariant());
+            }
+
+            charIdTexts = [.. ids];
+            charNamesLower = [.. names];
+        }
+        else
+        {
+            charIdTexts = characterIds.Select(id => id.ToString("D").ToLowerInvariant()).ToArray();
+            charNamesLower = characterNames.Select(n => n.ToLowerInvariant()).ToArray();
+        }
+
+        if (await HasStateTableAsync(connection, cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(DeleteStateSql, connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            cmd.Parameters.AddWithValue("accountText", accountId.ToString("D").ToLowerInvariant());
+            cmd.Parameters.AddWithValue("charIdTexts", charIdTexts);
+            cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "hnmo.archived_feature_state", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(DeleteArchivedStateSql, connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            cmd.Parameters.AddWithValue("accountText", accountId.ToString("D").ToLowerInvariant());
+            cmd.Parameters.AddWithValue("charIdTexts", charIdTexts);
+            cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "hnmo.chat_log", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(
+                "DELETE FROM hnmo.chat_log WHERE account_id = @account OR lower(sender) = lower(@login) OR lower(receiver) = lower(@login) OR lower(sender) = ANY(@charNamesLower) OR lower(receiver) = ANY(@charNamesLower);",
+                connection);
+            cmd.Parameters.AddWithValue("account", accountId);
+            cmd.Parameters.AddWithValue("login", loginName);
+            cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "data.\"HnmoOnlinePlayer\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoOnlinePlayer\" WHERE lower(\"Login\") = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "data.\"HnmoLicensedLogin\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoLicensedLogin\" WHERE lower(\"Login\") = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "data.\"HnmoCrossWhisper\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoCrossWhisper\" WHERE lower(\"From\") = lower(@login) OR lower(\"ToCharacter\") = ANY(@charNamesLower);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "data.\"HnmoArenaAccount\"", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoArenaAccount\" WHERE lower(\"Login\") = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<bool> HasTableAsync(NpgsqlConnection connection, string qualifiedTable, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand($"SELECT to_regclass('{qualifiedTable}') IS NOT NULL;", connection);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
     private static async Task DeleteAsync(NpgsqlConnection connection, (Guid Id, AccountState State, Guid? Vault) account, CancellationToken cancellationToken)

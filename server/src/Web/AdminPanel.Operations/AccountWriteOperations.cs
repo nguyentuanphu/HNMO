@@ -524,8 +524,15 @@ public sealed class AccountWriteOperations(
                         throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
                     }
 
+                    var accountId = account.GetId();
+                    var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                    var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    if (finalDeletion is not null)
+                    {
+                        await finalDeletion.DeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
@@ -586,7 +593,20 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
+                        var accountId = account.GetId();
+                        var charIds = account.Characters.Select(c => c.GetId()).ToList();
+                        var charNames = account.Characters.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList();
                         await context.DeleteAsync(account).ConfigureAwait(false);
+                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        if (finalDeletion is not null)
+                        {
+                            await finalDeletion.DeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
+                        }
+
+                        AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                        AccountDeletionStore.Remove(record.LoginName);
+                        purged.Add(record.LoginName);
+                        continue;
                     }
 
                     purged.Add(record.LoginName);
