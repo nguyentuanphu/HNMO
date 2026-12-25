@@ -94,6 +94,7 @@ public class CreateCharacterAction
         var freeSlot = account.GetFreeCharacterSlot(player.GameContext.Configuration);
         if (freeSlot is null)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AccountCharacterSlotsFull)).ConfigureAwait(false);
             return null;
         }
 

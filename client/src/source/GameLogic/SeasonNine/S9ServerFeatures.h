@@ -331,6 +331,9 @@ std::vector<std::uint8_t> BuildMuRummyCommandPacket(
 
 bool ParseMuRummyState(std::string_view json, MuRummyState& out);
 
+/// Whether an answer leaves other cards in the hand's places, so that no chosen place may stay chosen.
+bool ChangesRummyHand(const MuRummyState& answer);
+
 // ---------------------------------------------------------------------------------------------------------------
 // Window menu (U)
 
