@@ -119,7 +119,7 @@ public static class LoginNameStates
         new("missions.account", Own("InvitedBy"), Reference("Owed[].Reference")) { RowKey = Key("{}") },
         new("missions.char", Own("Account")),
         new("moderation.ban", Own("targetKey", Lower, "acct:{}"), Own("targetDisplay") with { OnlyWhen = ("targetKey", "acct:") }),
-        new("mountChain", Keys("Accounts")),
+        new("mountChain", Keys("Accounts"), Keys("Pending")),
         new("multiVault.account") { RowKey = Key("{}") },
         new("multiVault.storage") { RowKey = Key("{}:*") },
         new("onboarding", Keys("Accounts"), Own("Characters.*.Account"), Own("Owed.*[].Login")),
