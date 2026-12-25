@@ -1907,7 +1907,7 @@
       "number": 162,
       "model": "s9Strengamuletblue",
       "inventory": {
-        "anchor": [0.5, 0.95],
+        "anchor": [0.5, 0.7],
         "offset": [0.003, -0.013],
         "rotation": [270, 0, 0],
         "scale": 0.0028
