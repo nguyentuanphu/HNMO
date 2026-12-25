@@ -111,7 +111,9 @@ public partial class LookupNumberField
 
     private string? ValueHint => this.IsSpecial
         ? this.Hint ?? this.DialogTitle
-        : this._current?.DisplayName ?? L("Unknown in this season", "Không có trong mùa này");
+        : this.Kind == GamePictureKind.Item
+            ? string.Format(CultureInfo.InvariantCulture, L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), this.Group, this.Number)
+            : string.Format(CultureInfo.InvariantCulture, L("Number {0}", "Số {0}"), this.Number);
 
     private string DialogTitle => this.Kind switch
     {
