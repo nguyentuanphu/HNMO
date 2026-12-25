@@ -106,11 +106,11 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: if there are too many places, the first ones in their stored order get a monster.</remarks>
+    /// <remarks>The stored places of the castles are those which the event fills by itself. Unconfirmed: if there are too many places, the first ones in their stored order get a monster.</remarks>
     protected override async ValueTask SpawnAtStartAsync()
     {
         var areas = this.Map.Definition.MonsterSpawns
-            .Where(x => x.SpawnTrigger is SpawnTrigger.OnceAtEventStart or SpawnTrigger.AutomaticDuringEvent && x.MonsterDefinition is { IsActive: true })
+            .Where(x => x.SpawnTrigger is SpawnTrigger.ManuallyForEvent or SpawnTrigger.OnceAtEventStart or SpawnTrigger.AutomaticDuringEvent && x.MonsterDefinition is { IsActive: true })
             .Take(Math.Max(0, MaximumObjects - this.StartPlayerCount));
         foreach (var area in areas)
         {

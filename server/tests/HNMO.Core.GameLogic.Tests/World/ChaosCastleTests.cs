@@ -497,7 +497,7 @@ internal class ChaosCastleTests : MiniGameRunTestBase
     {
         for (var i = 0; i < count; i++)
         {
-            this.Spawn(160, SpawnTrigger.OnceAtEventStart);
+            this.Spawn(160, SpawnTrigger.ManuallyForEvent);
         }
     }
 

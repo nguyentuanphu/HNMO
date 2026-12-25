@@ -7,6 +7,7 @@ namespace HNMO.Persistence.EntityFramework.Tests;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Caching.Memory;
 
 /// <summary>Tests the models of the contexts which have only a part of the tables (CTX-01 to CTX-05).</summary>
 [TestFixture]
@@ -80,9 +81,12 @@ public class ContextTests
     [Test]
     public void OtherTypesShareTheContext()
     {
-        using var monsters = TypedContext.Create(typeof(HNMO.DataModel.Configuration.MonsterDefinition), Options);
-        using var again = TypedContext.Create(typeof(MonsterDefinition), Options);
-        using var warps = TypedContext.Create(typeof(WarpInfo), Options);
+        // The usual cache has place for about a hundred models, and the other tests of this class fill it.
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var options = new DbContextOptionsBuilder(Options).UseMemoryCache(cache).Options;
+        using var monsters = TypedContext.Create(typeof(HNMO.DataModel.Configuration.MonsterDefinition), options);
+        using var again = TypedContext.Create(typeof(MonsterDefinition), options);
+        using var warps = TypedContext.Create(typeof(WarpInfo), options);
         Assert.That(monsters.GetType(), Is.EqualTo(typeof(TypedContext)));
         Assert.That(again.Model, Is.SameAs(monsters.Model));
         Assert.That(warps.Model, Is.Not.SameAs(monsters.Model));

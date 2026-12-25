@@ -18,6 +18,7 @@ using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Persistence;
+using static HNMO.Startup.Tests.EventSteps;
 using static HNMO.Startup.Tests.JourneySteps;
 using MiniGameType = HNMO.DataModel.Configuration.MiniGameType;
 
@@ -33,7 +34,6 @@ internal static class DevilSquareSteps
 
     private static readonly TimeSpan PhaseDuration = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan FightDuration = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
 
     /// <summary>Goes in with a ticket, kills monsters until the time is over, and comes back to Noria with the reward.</summary>
     /// <param name="client">The client.</param>
@@ -41,7 +41,7 @@ internal static class DevilSquareSteps
     /// <returns>The score.</returns>
     public static async Task<int> TakePartAsync(TestClient client, Player player)
     {
-        var (definition, game) = await OpenAsync(client, player).ConfigureAwait(false);
+        var (definition, game) = await OpenAsync(client, player, MiniGameType.DevilSquare, PhaseDuration, FightDuration).ConfigureAwait(false);
         var ticket = await GiveTicketAsync(player, definition).ConfigureAwait(false);
         await UsePointsAsync(client, player).ConfigureAwait(false);
         await TakeSwordAsync(client, player).ConfigureAwait(false);
@@ -57,6 +57,7 @@ internal static class DevilSquareSteps
             Assert.That(player.Inventory!.Items, Has.No.Member(ticket), "The ticket is used up.");
         });
         var (experience, money) = (player.SelectedCharacter!.Experience, player.Money);
+        AddHealth(player);
         await WaitForPhaseAsync(client, () => game.State == MiniGameState.Playing, "The game doesn't begin.").ConfigureAwait(false);
         await FightAsync(client, player, game).ConfigureAwait(false);
         MiniGameScoreTable table = (await client.WaitForAsync("93").ConfigureAwait(false)).AsMemory();
@@ -83,7 +84,7 @@ internal static class DevilSquareSteps
     /// <returns>The task.</returns>
     public static async Task CheckRefusalAsync(TestClient client, Player player)
     {
-        var (definition, _) = await OpenAsync(client, player).ConfigureAwait(false);
+        var (definition, _) = await OpenAsync(client, player, MiniGameType.DevilSquare, PhaseDuration, FightDuration).ConfigureAwait(false);
         var ticket = await GiveTicketAsync(player, definition).ConfigureAwait(false);
         await client.Connection.SendDevilSquareEnterRequestAsync(0, ticket.ItemSlot).ConfigureAwait(false);
         Assert.That((await client.WaitForAsync("90").ConfigureAwait(false))[3], Is.EqualTo(FailedResult), "The result of entering");
@@ -103,31 +104,6 @@ internal static class DevilSquareSteps
         using var context = player.GameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(MiniGameRankingEntry), false, player.GameContext.Configuration);
         var entries = (await context.GetAsync<MiniGameRankingEntry>().ConfigureAwait(false)).ToList();
         Assert.That(entries.Select(x => (x.Rank, x.Score, x.Character?.Name, x.MiniGame?.GameLevel)), Is.EqualTo(new (int, int, string?, byte?)[] { (1, score, player.Name, 1) }));
-    }
-
-    /// <summary>Opens the entrance, as an administrator can do it. Each part takes the shortest time.</summary>
-    private static async Task<(MiniGameDefinition Definition, MiniGameContext Game)> OpenAsync(TestClient client, Player player)
-    {
-        var context = player.GameContext;
-        var definition = context.Configuration.MiniGameDefinitions.Single(x => x is { Type: MiniGameType.DevilSquare, GameLevel: 1 });
-        (definition.EnterDuration, definition.GameDuration, definition.ExitDuration) = (PhaseDuration, FightDuration, PhaseDuration);
-        var start = (IPeriodicTaskPlugIn)context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(MiniGameType.DevilSquare)!;
-        MiniGameContext? game = null;
-        for (var i = 0; i < 10 && game is null; i++)
-        {
-            // The first one can be too early, if the server has just begun.
-            start.ForceStart();
-            for (var j = 0; j < 20 && game is null; j++)
-            {
-                await Task.Delay(200).ConfigureAwait(false);
-                game = context.MiniGames.TryGetRunningMiniGame(definition, null);
-            }
-
-            await client.PingAsync().ConfigureAwait(false);
-        }
-
-        Assert.That(game?.State, Is.EqualTo(MiniGameState.Open), "The entrance isn't open.");
-        return (definition, game!);
     }
 
     /// <summary>The characters of the test accounts have spent no points, and so they would die at once.</summary>
@@ -185,33 +161,6 @@ internal static class DevilSquareSteps
             (potions.Definition, potions.Durability) = (definition, definition.Durability);
             Assert.That(await player.Inventory!.AddItemAsync(potions).ConfigureAwait(false), Is.True);
         }
-    }
-
-    private static async Task<Item> GiveTicketAsync(Player player, MiniGameDefinition definition)
-    {
-        var ticket = player.PersistenceContext.CreateNew<Item>();
-        (ticket.Definition, ticket.Level, ticket.Durability) = (definition.TicketItem, (byte)definition.TicketItemLevel, 1);
-        Assert.That(await player.Inventory!.AddItemAsync(ticket).ConfigureAwait(false), Is.True);
-        return player.Inventory.Items.Single(x => x.Definition == definition.TicketItem && x.Level == definition.TicketItemLevel);
-    }
-
-    /// <summary>Waits longer than usual, because a phase of the event takes its time.</summary>
-    private static async Task WaitForPhaseAsync(TestClient client, Func<bool> condition, string message, Func<Task>? act = null)
-    {
-        var end = DateTime.UtcNow + LongestWait;
-        while (!condition())
-        {
-            Assert.That(DateTime.UtcNow, Is.LessThan(end), message);
-            await (act?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false);
-            await client.PingAsync().ConfigureAwait(false);
-            await Task.Delay(200).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task ArriveAsync(TestClient client, Player player, short number)
-    {
-        await client.Connection.SendClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-        await WaitUntilAsync(client, () => player.CurrentMap?.Definition.Number == number, $"The character isn't in map {number}.").ConfigureAwait(false);
     }
 
     private static bool IsHealthy(Player player) => player.Attributes![Stats.CurrentHealth] >= player.Attributes[Stats.MaximumHealth] * 0.9;

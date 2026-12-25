@@ -123,17 +123,18 @@ internal static class JourneySteps
         return finder.FindPath(player.Position, target, costs, true);
     }
 
-    /// <summary>Walks a part of the way to a place, as far as one packet can tell it. It ends beside the place.</summary>
+    /// <summary>Walks a part of the way to a place, as far as one packet can tell it.</summary>
     /// <param name="client">The client.</param>
     /// <param name="player">The player at the server.</param>
     /// <param name="target">The place.</param>
+    /// <param name="isExact">A value indicating whether it ends at the place. Otherwise it ends beside it.</param>
     /// <returns>The task.</returns>
-    public static async Task WalkAsync(TestClient client, Player player, Point target)
+    public static async Task WalkAsync(TestClient client, Player player, Point target, bool isExact = false)
     {
         var from = player.Position;
         var path = FindWay(player, target);
         Assert.That(path, Is.Not.Null.And.Not.Empty, $"There is no way from {from} to {target}.");
-        var steps = path!.Take(StepsAtOnce).SkipLast(path!.Count <= StepsAtOnce ? 1 : 0).ToList();
+        var steps = path!.Take(StepsAtOnce).SkipLast(!isExact && path!.Count <= StepsAtOnce ? 1 : 0).ToList();
         var directions = steps.Select((x, i) => (i == 0 ? from : steps[i - 1].Point).GetDirectionTo(x.Point).ToPacketByte()).ToList();
         var packet = new byte[6 + ((directions.Count + 1) / 2)];
         packet[0] = 0xC1;
