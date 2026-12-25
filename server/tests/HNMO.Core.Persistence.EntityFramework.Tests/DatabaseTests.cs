@@ -149,6 +149,92 @@ public class DatabaseTests
         Assert.That(server.PvpEnabled, Is.False);
     }
 
+    /// <summary>CTX-05: what is only read isn't changed, and a new object belongs to the configuration.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnlyTheEditedTypeIsChangedAsync()
+    {
+        var game = new GameConfiguration();
+        var definition = new ItemDefinition { Name = "Axe" };
+        game.Items.Add(definition);
+        await using (var context = new EntityDataContext(this._database.Options))
+        {
+            context.Add(game);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var monster = new MonsterDefinition { Designation = "Shop", MerchantStore = new ItemStorage() };
+        await using (var context = TypedContext.Create(typeof(HNMO.DataModel.Configuration.MonsterDefinition), this._database.Options))
+        {
+            context.CurrentGameConfigurationId = game.Id;
+            var readOnly = await context.Set<ItemDefinition>().SingleAsync(x => x.Id == definition.Id).ConfigureAwait(false);
+            readOnly.Name = "Changed";
+            monster.MerchantStore.Items.Add(new Item { Definition = readOnly });
+            context.Add(monster);
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.EqualTo(3));
+            Assert.That(context.Entry(readOnly).State, Is.EqualTo(EntityState.Unchanged));
+            Assert.That(context.ChangeTracker.Entries<GameConfiguration>(), Is.Empty);
+        }
+
+        await using (var context = new EntityDataContext(this._database.Options))
+        {
+            var stored = await context.Set<GameConfiguration>().Include(x => x.RawItems).Include(x => x.RawMonsters).AsSplitQuery().SingleAsync(x => x.Id == game.Id).ConfigureAwait(false);
+            Assert.That((stored.Monsters.Single().Designation.Value, stored.Items.Single().Name.Value), Is.EqualTo(("Shop", "Axe")));
+        }
+
+        await using (var context = TypedContext.Create(typeof(MonsterDefinition), this._database.Options))
+        {
+            context.CurrentGameConfigurationId = Guid.NewGuid();
+            var stored = await context.Set<MonsterDefinition>().SingleAsync(x => x.Id == monster.Id).ConfigureAwait(false);
+            stored.Designation = "Smith";
+            await context.SaveChangesAsync().ConfigureAwait(false);
+            Assert.That(context.Entry(stored).Property("GameConfigurationId").CurrentValue, Is.EqualTo(game.Id), "Only a new object gets the configuration.");
+        }
+    }
+
+    /// <summary>The context for accounts changes a character without its definitions, and the one for trades moves an item.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartialContextsKeepTheOtherColumnsAsync()
+    {
+        var characterClass = new CharacterClass();
+        var definition = new ItemDefinition();
+        var item = new Item { Definition = definition };
+        var target = new ItemStorage();
+        var character = new Character { Name = "Trader", CharacterClass = characterClass, Inventory = new ItemStorage() };
+        character.Inventory.Items.Add(item);
+        var account = new Account { LoginName = "trader" };
+        account.Characters.Add(character);
+        await using (var context = new EntityDataContext(this._database.Options))
+        {
+            context.AddRange(account, definition, target);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await using (var context = new AccountContext(this._database.Options))
+        {
+            var stored = await context.Set<Account>().Include(x => x.RawCharacters).ThenInclude(x => x.RawInventory!.RawItems).SingleAsync(x => x.Id == account.Id).ConfigureAwait(false);
+            var hero = (Character)stored.Characters.Single();
+            Assert.That((hero.CharacterClassId, hero.CharacterClass), Is.EqualTo(((Guid?)characterClass.Id, (HNMO.DataModel.Configuration.CharacterClass?)null)));
+            hero.Experience = 5;
+            hero.Inventory!.Items.Add(new Item { DefinitionId = definition.Id, ItemSlot = 2 });
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.EqualTo(2));
+        }
+
+        await using (var context = new TradeContext(this._database.Options))
+        {
+            (await context.Set<Item>().SingleAsync(x => x.Id == item.Id).ConfigureAwait(false)).ItemStorageId = target.Id;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await using (var context = new EntityDataContext(this._database.Options))
+        {
+            Assert.That((await context.Set<Item>().SingleAsync(x => x.ItemStorageId == target.Id).ConfigureAwait(false)).DefinitionId, Is.EqualTo(definition.Id));
+            var hero = await context.Set<Character>().Include(x => x.RawInventory!.RawItems).SingleAsync(x => x.Id == character.Id).ConfigureAwait(false);
+            Assert.That((hero.CharacterClassId, hero.Experience, hero.Inventory!.Items.Single().ItemSlot), Is.EqualTo((characterClass.Id, 5L, (byte)2)));
+        }
+    }
+
     /// <summary>The servers for guilds and friends read and write the same tables.</summary>
     /// <returns>The task.</returns>
     [Test]

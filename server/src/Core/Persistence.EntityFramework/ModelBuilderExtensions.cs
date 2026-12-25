@@ -24,6 +24,17 @@ internal static class ModelBuilderExtensions
         }
     }
 
+    /// <summary>Takes types out of the model. Objects which refer to them keep the identifiers.</summary>
+    /// <param name="modelBuilder">The builder.</param>
+    /// <param name="condition">The condition for a type which isn't needed.</param>
+    public static void IgnoreTypes(this ModelBuilder modelBuilder, Func<Type, bool> condition)
+    {
+        foreach (var type in modelBuilder.Model.GetEntityTypes().Select(x => x.ClrType).Where(condition).ToList())
+        {
+            modelBuilder.Ignore(type);
+        }
+    }
+
     /// <summary>Adds the part of a character which the servers for guilds and friends may read.</summary>
     /// <param name="modelBuilder">The builder.</param>
     public static void AddCharacterNames(this ModelBuilder modelBuilder) => modelBuilder.Entity<CharacterName>().ToTable("Character", "data");

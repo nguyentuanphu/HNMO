@@ -16,13 +16,16 @@ internal class ContractTests
 
     private static readonly Type[] Texts = [typeof(LocalizedString), typeof(LocalizedStringJsonConverter), typeof(LocalizedStringResources), typeof(LocalizedStringResourceExtensions)];
 
+    /// <summary>These aren't in the list: they are original parts of HNMO, or stand in for them.</summary>
+    private static readonly string[] Originals = ["DatabaseConnectionLimits", "DatabasePoolProfile", "HnmoSeasonInstance", "HostSettings", "IGameServerAdministration"];
+
     private static readonly Dictionary<string, string[]> Expected = Read();
 
     /// <summary>Gets the names of all types, so that none is missing and none is too much.</summary>
     [Test]
     public void AllTypesExist()
     {
-        var actual = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => !type.IsNested).Except(Texts).Select(type => type.Name);
+        var actual = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => !type.IsNested).Except(Texts).Select(type => type.Name).Except(Originals);
         Assert.That(actual, Is.EquivalentTo(Expected.Keys.Select(NameOf)));
     }
 
@@ -63,7 +66,7 @@ internal class ContractTests
     public void OptionalValuesAreMarked()
     {
         var context = new NullabilityInfoContext();
-        var actual = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts)
+        var actual = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts).Where(type => !Originals.Contains(type.Name))
             .SelectMany(type => type.GetProperties(Declared).Where(property => IsOptional(context.Create(property))))
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}");
         Assert.That(
@@ -76,11 +79,11 @@ internal class ContractTests
                 "MonsterItemDroppedEvent.KillerName", "ChatMessageEvent.TargetName", "CommunityHighlightEvent.SubjectName", "CommunityHighlightEvent.Detail",
             }));
 
-        var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts)
+        var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts).Where(type => !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && IsOptional(context.Create(method.ReturnParameter))))
             .Select(method => method.Name);
         Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync" }));
-        var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface)
+        var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface && !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared)).SelectMany(method => method.GetParameters())
             .Where(parameter => IsOptional(context.Create(parameter)))
             .Select(parameter => $"{parameter.Member.Name} {parameter.Name}");

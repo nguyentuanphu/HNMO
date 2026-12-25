@@ -6,6 +6,7 @@ namespace HNMO.Persistence.EntityFramework;
 
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 /// <summary>The complete model of a game with all its tables (section 2.2 of the persistence-ef spec).</summary>
 /// <param name="options">The options.</param>
@@ -14,6 +15,16 @@ public class EntityDataContext(DbContextOptions options) : ExtendedTypeContext(o
 {
     private const string DefaultExperienceFormula = "if(level == 0, 0, if(level < 256, 10 * (level + 8) * (level - 1) * (level - 1), (10 * (level + 8) * (level - 1) * (level - 1)) + (1000 * (level - 247) * (level - 256) * (level - 256))))";
     private const string DefaultMasterExperienceFormula = "(505 * level * level * level) + (35278500 * level) + (228045 * level * level)";
+
+    private static readonly Lazy<IModel> Complete = new(() =>
+    {
+        // No connection is opened for the model.
+        using var context = new EntityDataContext(new DbContextOptionsBuilder().UseNpgsql().Options);
+        return context.Model;
+    });
+
+    /// <summary>Gets the model with all tables of a game.</summary>
+    public static IModel CompleteModel => Complete.Value;
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
