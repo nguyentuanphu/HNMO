@@ -858,6 +858,27 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
         return Convert.ToBoolean(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
     }
 
+    /// <inheritdoc />
+    public async Task DeleteAccountRowsAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            """
+            DELETE FROM hnmo.item_auctions WHERE lower(seller_login) = lower($1) OR lower(highest_bidder_login) = lower($1);
+            DELETE FROM hnmo.item_auction_bids WHERE lower(bidder_login) = lower($1);
+            DELETE FROM hnmo.item_auction_deliveries WHERE lower(recipient_login) = lower($1);
+            DELETE FROM hnmo.item_auction_payouts WHERE lower(recipient_login) = lower($1);
+            """,
+            conn,
+            tx);
+        cmd.Parameters.AddWithValue(loginName);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task InsertDeliveryAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,

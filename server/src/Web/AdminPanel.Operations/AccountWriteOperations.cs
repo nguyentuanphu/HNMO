@@ -23,14 +23,24 @@ using HNMO.Web.AdminPanel.Services;
 /// <param name="login">The login server.</param>
 /// <param name="executor">The authorization and audit service.</param>
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
+/// <param name="finalDeletion">Optional final deletion over the databases of all seasons.</param>
 public sealed class AccountWriteOperations(
     IPersistenceContextProvider? persistence,
     IDataSource<GameConfiguration>? configurations,
     ILoginServer login,
     AdminOperationExecutor executor,
-    ISharedPersistenceContextProvider? sharedPersistence = null)
+    ISharedPersistenceContextProvider? sharedPersistence = null,
+    IFinalAccountDeletion? finalDeletion = null)
 {
     private static readonly SemaphoreSlim[] RegistrationLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
+    /// <summary>
+    /// Determines whether accounts can be deleted for good. When the seasons have databases of their own, this
+    /// needs the deletion over all of them; otherwise characters would stay there without an account.
+    /// </summary>
+    /// <returns><c>true</c>, if they can be deleted.</returns>
+    [NotExposedToAgents("Only for the page: the deletion itself says the same.")]
+    public bool CanDeleteForGood() => finalDeletion is not null || IsPurgeAllowedInCurrentTopology();
 
     private ISharedPersistenceContextProvider ResolveSharedPersistence()
     {
@@ -443,6 +453,14 @@ public sealed class AccountWriteOperations(
             {
                 var record = AccountDeletionStore.LoadAll().FirstOrDefault(r => string.Equals(r.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
                     ?? throw new AdminOperationException($"Deleted account '{loginName}' was not found.", AdminOperationErrorKind.InvalidInput);
+                if (record.FinalDeletionStartedAtUtc is not null)
+                {
+                    throw new AdminOperationException(
+                        IsVietnamese
+                            ? $"Tài khoản '{record.LoginName}' đã bị xóa một phần, nên không khôi phục được nữa. Hãy xóa vĩnh viễn lần nữa để hoàn tất."
+                            : $"A part of account '{record.LoginName}' is already deleted for good, so it can't be restored any more. Delete it permanently again to finish.",
+                        AdminOperationErrorKind.InvalidInput);
+                }
 
                 var (config, shared, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
@@ -475,13 +493,23 @@ public sealed class AccountWriteOperations(
             new { loginName },
             async _ =>
             {
-                EnsurePurgeAllowedInCurrentTopology();
+                this.EnsureCanDeleteForGood();
                 var now = DateTime.UtcNow;
                 var record = AccountDeletionStore.FindByLogin(loginName)
                     ?? throw new AdminOperationException($"Account '{loginName}' must be soft-deleted before permanent purge.", AdminOperationErrorKind.InvalidInput);
                 if (now < record.PurgeAfterUtc)
                 {
                     throw new AdminOperationException($"Account '{record.LoginName}' cannot be purged before {record.PurgeAfterUtc:yyyy-MM-dd HH:mm} UTC.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (!IsPurgeAllowedInCurrentTopology())
+                {
+                    if (await this.DeleteInAllSeasonsAsync(record, now, cancellationToken).ConfigureAwait(false) is { } obstacle)
+                    {
+                        throw new AdminOperationException(obstacle, AdminOperationErrorKind.InvalidInput);
+                    }
+
+                    return AdminReadResult.From(new { loginName = record.LoginName, status = "permanently_deleted" });
                 }
 
                 var (_, _, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
@@ -491,11 +519,7 @@ public sealed class AccountWriteOperations(
                 {
                     if (IsOldNoteOfTheCleanUp(record))
                     {
-                        throw new AdminOperationException(
-                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                                ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa và có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục tài khoản."
-                                : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts and may still own characters, so it was not deleted. Restore the account.",
-                            AdminOperationErrorKind.InvalidInput);
+                        throw new AdminOperationException(TextOfOldNote(record), AdminOperationErrorKind.InvalidInput);
                     }
 
                     if (account.State != AccountState.Banned)
@@ -513,12 +537,21 @@ public sealed class AccountWriteOperations(
                             AdminOperationErrorKind.InvalidInput);
                     }
 
+                    if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+                    {
+                        throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    if (HNMO.Interfaces.AuctionStoreRegistry.Current is { } auctionStore)
+                    {
+                        await auctionStore.DeleteAccountRowsAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
-                AccountDeletionStore.Remove(record.LoginName);
                 AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+                AccountDeletionStore.Remove(record.LoginName);
                 return AdminReadResult.From(new { loginName = record.LoginName, status = "permanently_deleted" });
             },
             cancellationToken);
@@ -534,18 +567,24 @@ public sealed class AccountWriteOperations(
             new { },
             async _ =>
             {
-                EnsurePurgeAllowedInCurrentTopology();
+                this.EnsureCanDeleteForGood();
                 var now = DateTime.UtcNow;
                 var expired = AccountDeletionStore.LoadAll().Where(r => r.PurgeAfterUtc <= now).ToList();
                 if (expired.Count == 0)
                 {
-                    return AdminReadResult.From(new { purged = Array.Empty<string>(), kept = Array.Empty<string>() });
+                    return AdminReadResult.From(new { purged = Array.Empty<string>(), kept = Array.Empty<string>(), postponed = Array.Empty<string>() });
+                }
+
+                if (!IsPurgeAllowedInCurrentTopology())
+                {
+                    return await this.PurgeInAllSeasonsAsync(expired, now, cancellationToken).ConfigureAwait(false);
                 }
 
                 var (_, _, context) = await this.OpenSharedContextAsync(cancellationToken).ConfigureAwait(false);
                 using var contextScope = context;
                 var purged = new List<string>();
                 var kept = new List<string>();
+                var postponed = new List<string>();
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
@@ -569,6 +608,12 @@ public sealed class AccountWriteOperations(
                         }
 
                         await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                        if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+                        {
+                            postponed.Add(TextOf(open, record.LoginName));
+                            continue;
+                        }
+
                         await context.DeleteAsync(account).ConfigureAwait(false);
                     }
 
@@ -580,12 +625,12 @@ public sealed class AccountWriteOperations(
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                     foreach (var name in purged)
                     {
-                        AccountDeletionStore.Remove(name);
                         AccountDeletionStore.RecordPurgedTombstone(name, now);
+                        AccountDeletionStore.Remove(name);
                     }
                 }
 
-                return AdminReadResult.From(new { purged, kept });
+                return AdminReadResult.From(new { purged, kept, postponed });
             },
             cancellationToken);
 
@@ -597,12 +642,58 @@ public sealed class AccountWriteOperations(
         => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal)
             && record.Reason.StartsWith("Inactive account cleanup (", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Determines whether accounts can be deleted for good. With a database per season they can't: the characters are in
-    /// the databases of the seasons, and would stay there without an account.
-    /// </summary>
-    /// <returns><c>true</c>, if they can be deleted.</returns>
-    public static bool CanDeleteForGood()
+    private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string TextOfOldNote(AccountDeletionStore.DeletedAccountRecord record) => IsVietnamese
+        ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa và có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục tài khoản."
+        : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts and may still own characters, so it was not deleted. Restore the account.";
+
+    private static string TextOf(FinalAccountDeletionResult result, string loginName)
+    {
+        var place = result.Season is { } season
+            ? HnmoSeasonInstance.Describe(season).DisplayName
+            : IsVietnamese ? "tài khoản chung" : "the shared accounts";
+        var reason = result.Obstacle switch
+        {
+            FinalAccountDeletionObstacle.NotBanned => IsVietnamese
+                ? $"Tài khoản '{loginName}' không còn bị khóa, nên không bị xóa. Hãy khôi phục hoặc khóa lại tài khoản."
+                : $"Account '{loginName}' is not banned any more, so it was not deleted. Restore it or ban it again.",
+            FinalAccountDeletionObstacle.NotOnePlayer => IsVietnamese
+                ? $"Có nhiều tài khoản chỉ khác '{loginName}' ở chữ hoa, chữ thường, hoặc đó là bot ({place}), nên không xóa gì."
+                : $"Several accounts differ from '{loginName}' only in capital letters, or it is a bot ({place}), so nothing was deleted there.",
+            FinalAccountDeletionObstacle.OpenPayment => IsVietnamese
+                ? $"Tài khoản '{loginName}' còn một giao dịch chưa xong ở {place}. Hãy thử lại sau vài phút."
+                : $"Account '{loginName}' has a payment which isn't finished yet ({place}). Try again in a few minutes.",
+            _ => IsVietnamese
+                ? $"Chưa xóa xong tài khoản '{loginName}' vì cơ sở dữ liệu của {place} không trả lời. Hãy thử lại."
+                : $"Account '{loginName}' could not be deleted completely, because the database of {place} did not answer. Try again.",
+        };
+        return !result.HasDeleted
+            ? reason
+            : reason + (IsVietnamese ? " Một phần đã bị xóa; lần sau HNMO xóa tiếp phần còn lại." : " A part is already deleted; the next try goes on with the rest.");
+    }
+
+    private static string TextOf((AccountOpenBusiness.Kind Kind, string? Season) open, string loginName)
+    {
+        var place = open.Season is { } season
+            ? HnmoSeasonInstance.Describe(season).DisplayName
+            : IsVietnamese ? "phần dùng chung" : "shared by all seasons";
+        var (en, vi) = open.Kind switch
+        {
+            AccountOpenBusiness.Kind.Escrow => ("a trade contract which isn't finished, or money of one which must be paid out or sent back. Settle it on the page of the trade contracts", "một hợp đồng giao dịch chưa xong, hoặc tiền của hợp đồng chưa trả hay chưa hoàn. Hãy giải quyết ở trang hợp đồng giao dịch"),
+            AccountOpenBusiness.Kind.CashOut => ("a request for a payout which isn't paid or refused", "một yêu cầu rút tiền chưa trả hoặc chưa từ chối"),
+            AccountOpenBusiness.Kind.TradeCredit => ("trade credit, which is worth real money. Restore the account, so that the player can have it paid out or exchange it for coins", "tín dụng giao dịch, có giá trị như tiền thật. Hãy khôi phục tài khoản để người chơi rút tiền hoặc đổi thành xu"),
+            AccountOpenBusiness.Kind.Market => ("an offer, a purchase or a payout on the market. Take the offer down or wait until it is finished", "một món đang bán, một lần mua hoặc một khoản trả ở chợ. Hãy gỡ món đang bán hoặc chờ xong"),
+            AccountOpenBusiness.Kind.Vip => ("a VIP purchase or removal which isn't finished", "một lần mua hoặc gỡ VIP chưa xong"),
+            AccountOpenBusiness.Kind.TopUp => ("a top-up which isn't finished, or a transfer you still have to check", "một lần nạp chưa xong, hoặc một khoản chuyển tiền bạn chưa kiểm tra"),
+            _ => ("a saved file which can't be read, so HNMO doesn't know what is open", "một tệp lưu không đọc được nên HNMO không biết còn gì chưa xong"),
+        };
+        return IsVietnamese
+            ? $"Chưa xóa tài khoản '{loginName}' vì còn ({place}): {vi}."
+            : $"Account '{loginName}' was not deleted, because there still is ({place}): {en}.";
+    }
+
+    private static bool IsPurgeAllowedInCurrentTopology()
     {
         try
         {
@@ -613,6 +704,95 @@ public sealed class AccountWriteOperations(
         {
             return false;
         }
+    }
+
+    private void EnsureCanDeleteForGood()
+    {
+        if (finalDeletion is null)
+        {
+            EnsurePurgeAllowedInCurrentTopology();
+        }
+    }
+
+    private async ValueTask<JsonObject> PurgeInAllSeasonsAsync(List<AccountDeletionStore.DeletedAccountRecord> expired, DateTime now, CancellationToken cancellationToken)
+    {
+        var purged = new List<string>();
+        var kept = new List<string>();
+        var postponed = new List<string>();
+        foreach (var record in expired)
+        {
+            if (IsOldNoteOfTheCleanUp(record))
+            {
+                kept.Add(record.LoginName);
+            }
+            else
+            {
+                string? obstacle;
+                try
+                {
+                    obstacle = await this.DeleteInAllSeasonsAsync(record, now, cancellationToken).ConfigureAwait(false);
+                }
+                catch (AdminOperationException ex)
+                {
+                    obstacle = ex.Message; // online: the others are deleted nevertheless
+                }
+
+                if (obstacle is null)
+                {
+                    purged.Add(record.LoginName);
+                }
+                else
+                {
+                    postponed.Add(obstacle);
+                }
+            }
+        }
+
+        return AdminReadResult.From(new { purged, kept, postponed });
+    }
+
+    /// <summary>Deletes an account in the databases of all seasons and the shared one.</summary>
+    /// <returns>Why it isn't deleted completely; <c>null</c> when it is.</returns>
+    private async ValueTask<string?> DeleteInAllSeasonsAsync(AccountDeletionStore.DeletedAccountRecord record, DateTime now, CancellationToken cancellationToken)
+    {
+        if (IsOldNoteOfTheCleanUp(record))
+        {
+            return TextOfOldNote(record);
+        }
+
+        await this.RequireOfflineAsync(record.LoginName).ConfigureAwait(false);
+
+        if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+        {
+            return TextOf(open, record.LoginName);
+        }
+
+        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(record.LoginName, cancellationToken).ConfigureAwait(false))
+        {
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.";
+        }
+
+        // Written before the first season, so that nobody restores half an account after an interruption.
+        var isFirstTry = record.FinalDeletionStartedAtUtc is null;
+        record.FinalDeletionStartedAtUtc ??= now;
+        AccountDeletionStore.Upsert(record);
+        var result = await finalDeletion!.DeleteAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+        if (result.Obstacle is not null)
+        {
+            if (isFirstTry && !result.HasDeleted)
+            {
+                record.FinalDeletionStartedAtUtc = null;
+                AccountDeletionStore.Upsert(record);
+            }
+
+            return TextOf(result, record.LoginName);
+        }
+
+        AccountDeletionStore.RecordPurgedTombstone(record.LoginName, now);
+        AccountDeletionStore.Remove(record.LoginName);
+        return null;
     }
 
     /// <summary>Validates that permanent account purge is allowed in the current hosting topology.</summary>

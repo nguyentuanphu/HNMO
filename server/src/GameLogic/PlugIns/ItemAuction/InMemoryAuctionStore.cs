@@ -404,6 +404,43 @@ public sealed class InMemoryAuctionStore : IAuctionStore
         }
     }
 
+    /// <inheritdoc />
+    public Task DeleteAccountRowsAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        lock (this._gate)
+        {
+            var auctionIds = this._auctions.Values
+                .Where(a => string.Equals(a.SellerLogin, loginName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a.HighestBidderLogin, loginName, StringComparison.OrdinalIgnoreCase))
+                .Select(a => a.Id)
+                .ToList();
+            foreach (var id in auctionIds)
+            {
+                this._auctions.Remove(id);
+            }
+
+            var deliveryIds = this._deliveries.Values
+                .Where(d => string.Equals(d.RecipientLogin, loginName, StringComparison.OrdinalIgnoreCase))
+                .Select(d => d.Id)
+                .ToList();
+            foreach (var id in deliveryIds)
+            {
+                this._deliveries.Remove(id);
+            }
+
+            var payoutIds = this._payouts.Values
+                .Where(p => string.Equals(p.RecipientLogin, loginName, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.Id)
+                .ToList();
+            foreach (var id in payoutIds)
+            {
+                this._payouts.Remove(id);
+            }
+
+            return Task.CompletedTask;
+        }
+    }
+
     private static AuctionRecord CloneAuction(AuctionRecord a) => new()
     {
         Id = a.Id,

@@ -2,11 +2,13 @@
 // texts, and finding an item's slot for its tooltip.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pentagram = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/pentagram.js')).href);
+const i18n = await import(pathToFileURL(path.resolve(__dirname, '../public/js/i18n.js')).href);
 const window = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/pentagramWindow.js')).href);
 
 const errtel = { number: 221, element: 1, options: [{ index: 0, level: 3, value: 51, name: 'Elemental Dmg +%d' }] };
@@ -123,7 +125,7 @@ test('the terms-changed result has a text', () => {
   assert.notEqual(window.pentagramResultText('TermsChanged'), '');
 });
 
-// ---- the F5 5B sender (7 bytes for 1-4, 11 bytes only for 5-7) and the card lifecycle ----
+// ---- the F5 5B sender (7 bytes for 1-4, 11 bytes only for 5-8) and the card lifecycle ----
 const u32 = (bytes, at) => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at, true);
 
 test('the actions 1 to 4 send exactly 7 bytes with their own header length', () => {
@@ -134,8 +136,8 @@ test('the actions 1 to 4 send exactly 7 bytes with their own header length', () 
   }
 });
 
-test('the actions 5 to 7 send exactly 11 bytes with the token as a little-endian uint32', () => {
-  for (const action of [5, 6, 7]) {
+test('the actions 5 to 8 send exactly 11 bytes with the token as a little-endian uint32', () => {
+  for (const action of [5, 6, 7, 8]) {
     const bytes = pentagram.encodePentagramCommand(action, 12, 3, 0xdeadbeef);
     assert.equal(bytes.length, 11);
     assert.equal(bytes[1], 11);
@@ -147,7 +149,7 @@ test('the actions 5 to 7 send exactly 11 bytes with the token as a little-endian
 
 test('no packet for a bad action, a bad byte, or a missing or invalid token', () => {
   assert.equal(pentagram.encodePentagramCommand(0, 0, 0), null);
-  assert.equal(pentagram.encodePentagramCommand(8, 0, 0), null);
+  assert.equal(pentagram.encodePentagramCommand(9, 0, 0, 1), null);
   assert.equal(pentagram.encodePentagramCommand(2, 256, 0), null);
   assert.equal(pentagram.encodePentagramCommand(2, 0, -1), null);
   assert.equal(pentagram.encodePentagramCommand(5, 0, 0), null, 'a mix without a token');
@@ -229,7 +231,7 @@ test('close, disconnect and a restored page drop the card; a card cannot be show
   assert.equal(session.card, null);
 });
 
-test('an NPC opens the window with its state, a plain state opens nothing', async () => {
+test('an NPC opens the mixing window with its state, a plain state opens nothing', async () => {
   const packets = await import(pathToFileURL(path.resolve(__dirname, '../public/js/net/packets.js')).href);
   const saved = { window: globalThis.window, document: globalThis.document };
   const element = () => ({
@@ -237,21 +239,45 @@ test('an NPC opens the window with its state, a plain state opens nothing', asyn
     append() {}, appendChild() {}, prepend() {}, replaceChildren() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
     addEventListener(name, call) { this.listeners[name] = call; },
   });
-  const created = [];
-  globalThis.document = { ...element(), body: element(), head: element(), documentElement: element(), getElementById: () => null, createElement: () => { const e = element(); created.push(e); return e; }, createTextNode: () => element() };
+  globalThis.document = { ...element(), body: element(), head: element(), documentElement: element(), getElementById: () => null, createElement: element, createTextNode: () => element() };
   globalThis.window = { ...element(), location: { search: '' } };
   try {
-    const pane = new window.PentagramWindow({ sendBytes() {}, message() {}, elementalHit() {} });
+    const itemWindows = { picked: null, bag: {}, dock() {}, closeAll() {} };
+    const pane = new window.PentagramWindow({ inventory: { onChange() {} }, itemWindows, sendBytes() {}, message() {}, elementalHit() {} });
+    let opened = 0;
+    pane.mixes.open = async () => { opened++; };
     const send = (state) => pane.handle(packets.write('ServerToClient', 'HnmoPentagramState', { Json: JSON.stringify({ v: 1, enabled: true, worn: null, items: [], ...state }) }));
     send({ open: false });
-    assert.equal(pane.isOpen(), false, 'a plain state opens nothing');
+    assert.equal(opened, 0, 'a plain state opens nothing');
     send({ open: true });
-    assert.equal(pane.isOpen(), true);
-    send({ open: false });
-    assert.equal(pane.isOpen(), true, 'the answer to an action keeps the window');
-    created.find((e) => e.className === 'hnmo-panel-close').listeners.click();
-    assert.equal(pane.isOpen(), false);
+    assert.equal(opened, 1);
+    assert.equal(pane.isOpen(), false, 'the window of the worn pentagram stays closed');
   } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('every option of the server has a Vietnamese name, which keeps the value and the kind of fight', async () => {
+  const catalog = readFileSync(path.resolve(__dirname, '../../../server/src/GameLogic/PlugIns/SeasonNineSystems/SeasonNineSystemsCatalog.cs'), 'utf8');
+  const list = catalog.slice(catalog.indexOf('ErrtelOptions { get; } ='), catalog.indexOf('ErrtelExtractionRates { get; } ='));
+  const names = [...new Set([...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]))];
+  assert.ok(names.length > 40);
+  const saved = { document: globalThis.document, fetch: globalThis.fetch, MutationObserver: globalThis.MutationObserver };
+  globalThis.document = { body: null, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {} };
+  globalThis.MutationObserver = class { observe() {} };
+  for (const name of ['Text', 'Element', 'DocumentFragment', 'Document']) globalThis[name] ??= class {};
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
+  try {
+    await i18n.setLanguage('vi');
+    for (const name of names) {
+      const text = pentagram.optionText({ index: 0, level: 3, value: 7, name });
+      assert.notEqual(text, `${name.replace('%d', '7').replace('%%', '%')} (+3)`, name);
+      assert.equal(text.includes('7%'), name.includes('%%'), name);
+      assert.equal(text.includes('(PvP)'), name.includes('(in PvP)'), name);
+      assert.equal(text.includes('(đánh quái)'), name.includes('(in Raids)'), name);
+    }
+  } finally {
+    await i18n.setLanguage('en');
     Object.assign(globalThis, saved);
   }
 });

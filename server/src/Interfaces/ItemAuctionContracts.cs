@@ -436,6 +436,12 @@ public interface IAuctionStore
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns><see langword="true"/> if the account has open auction exposure.</returns>
     Task<bool> HasOpenExposureForAccountAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes all closed auction rows belonging to <paramref name="loginName"/> during final account deletion.</summary>
+    /// <param name="loginName">Account login.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task.</returns>
+    Task DeleteAccountRowsAsync(string loginName, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 /// <summary>Shared computation helpers for auction bidding and fees.</summary>

@@ -972,6 +972,18 @@
       }
     },
     {
+      "number": 77,
+      "file": "Data/s9/Item/BootMail_bloody_dragon.bmd",
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.9],
+        "scale": 0.0032
+      },
+      "ground": {
+        "rotation": [270, 0, -45]
+      }
+    },
+    {
       "number": 78,
       "file": "Data/s9/Item/BootMale02.bmd",
       "textureFolders": ["s9/Item"],

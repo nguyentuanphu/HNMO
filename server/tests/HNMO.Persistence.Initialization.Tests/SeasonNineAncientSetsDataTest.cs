@@ -90,6 +90,28 @@ internal class SeasonNineAncientSetsDataTest
         AncientSetAsserts.AssertUnique(this._gameConfiguration);
     }
 
+    /// <summary>The web game names the set of every piece which this realm can give: its table has all of them.</summary>
+    [Test]
+    public void TheWebGameKnowsTheSetOfEveryPiece()
+    {
+        var file = System.IO.Path.Combine(GetFolder(), "..", "..", "..", "client", "web", "public", "data", "Season9", "item-tooltips.json");
+        using var table = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(file));
+        var sets = table.RootElement.GetProperty("sets");
+        var items = table.RootElement.GetProperty("items");
+        Assert.Multiple(() =>
+        {
+            foreach (var piece in this._gameConfiguration.ItemSetGroups.SelectMany(s => s.Items).Where(i => i.AncientSetDiscriminator > 0))
+            {
+                var key = $"{piece.ItemDefinition!.Group}:{piece.ItemDefinition.Number}";
+                var number = items.TryGetProperty(key, out var numbers) && numbers.GetArrayLength() >= piece.AncientSetDiscriminator
+                    ? numbers[piece.AncientSetDiscriminator - 1].GetInt32()
+                    : 0;
+                var shown = sets.TryGetProperty(number.ToString(CultureInfo.InvariantCulture), out var set) ? set.GetProperty("name").GetString() : null;
+                Assert.That(shown, Does.StartWith(piece.ItemSetGroup!.Name.ValueInNeutralLanguage!), $"{key} ({piece.AncientSetDiscriminator})");
+            }
+        });
+    }
+
     /// <summary>Gem of Secret and Blind Parchment, which nothing uses, don't drop.</summary>
     [Test]
     public void UnusedItemsDoNotDrop()
@@ -119,6 +141,8 @@ internal class SeasonNineAncientSetsDataTest
         Assert.That(gameConfiguration.ItemSetGroups, Has.Count.EqualTo(count));
         Assert.That(gameConfiguration.ItemSetGroups.Any(s => s.Name.ValueInNeutralLanguage == "Mahes"), Is.False);
     }
+
+    private static string GetFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") => System.IO.Path.GetDirectoryName(path)!;
 
     private static string GetBonusName(DataModel.Configuration.Items.IncreasableItemOption? option)
         => option?.PowerUpDefinition?.TargetAttribute?.Designation?.Replace("Total ", string.Empty) ?? "-";

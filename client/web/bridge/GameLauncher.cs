@@ -1094,6 +1094,30 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             decision.ReasonVi);
     }
 
+    /// <summary>No enabled season may start: the start has failed, and the window and the log give the reason in both languages.</summary>
+    private DetailedLifecycleOutcome BuildRefusedBootOutcome(SeasonAdmissionBootPlan bootPlan, HostSettings settings)
+    {
+        var decision = bootPlan.Decision;
+        if (decision.Allowed || string.IsNullOrWhiteSpace(decision.ReasonEn))
+        {
+            // Nothing was refused, but there is nothing to start: only the Arena is on, or no season at all.
+            var errors = HostSettingsValidator.ValidateRealmCombination(settings);
+            if ((errors.FirstOrDefault(e => e.Key == "arenaRequiresBoth") ?? errors.FirstOrDefault()) is { } error)
+            {
+                decision = decision with { Allowed = false, ReasonKey = error.Key, ReasonEn = error.MessageEn, ReasonVi = error.MessageVi };
+            }
+        }
+
+        var outcome = this.BuildAdmissionFailureOutcome(
+            decision,
+            [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+            bootPlan.UnknownProbeSeasons);
+        this.LastError = $"{decision.ReasonEn} / {decision.ReasonVi}";
+        this._stage = (int)StartupStage.Failed;
+        logger.LogError("HNMO started no season: {Reason}", decision.ReasonEn);
+        return outcome;
+    }
+
     private DetailedLifecycleOutcome? CheckStartBlockedLifecycleFailure()
     {
         if (this.CheckStartBlockedErrorLocalizedInternal() is not { } blocked)
@@ -6640,10 +6664,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             StepDone("checking which seasons may run");
             if (bootPlan.PermittedSeasons.Count == 0)
             {
-                return this.BuildAdmissionFailureOutcome(
-                    bootPlan.Decision,
-                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
-                    bootPlan.UnknownProbeSeasons);
+                return this.BuildRefusedBootOutcome(bootPlan, liveSettings);
             }
 
             s6Enabled = s6Enabled && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
@@ -6693,7 +6714,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (!s6Enabled && permittedUnblockedSecondaries.Count == 0 && firstSwitchBlock is not null)
             {
-                this.LastError = firstSwitchBlock.MessageEn;
+                this.LastError = $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}";
                 this._stage = (int)StartupStage.Failed;
                 return DetailedLifecycleOutcome.Failure(
                     StatusCodes.Status409Conflict,
@@ -6747,10 +6768,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (bootPlan.PermittedSeasons.Count == 0)
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-                    return this.BuildAdmissionFailureOutcome(
-                        bootPlan.Decision,
-                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
-                        bootPlan.UnknownProbeSeasons);
+                    return this.BuildRefusedBootOutcome(bootPlan, liveSettings);
                 }
 
                 s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
@@ -6809,7 +6827,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (!s6Enabled && !hasUnblockedSecondaryAfterProbe && firstSwitchBlock is not null)
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-                    this.LastError = firstSwitchBlock.MessageEn;
+                    this.LastError = $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}";
                     this._stage = (int)StartupStage.Failed;
                     return DetailedLifecycleOutcome.Failure(
                         StatusCodes.Status409Conflict,
