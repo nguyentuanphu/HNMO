@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Tests;
 
 using System;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using HNMO.ClientLauncher.Core;
@@ -103,5 +104,63 @@ public sealed class LauncherFailureMessageTests
 
         Assert.That(en, Does.Contain("Verify & repair game files"));
         Assert.That(vi, Does.Contain("Kiểm tra & sửa tệp game"));
+    }
+
+    /// <summary>File in use (sharing/lock violation) tells the player to close the game and retry.</summary>
+    /// <param name="hresult">The Windows sharing or lock violation HRESULT.</param>
+    [TestCase(unchecked((int)0x80070020))]
+    [TestCase(unchecked((int)0x80070021))]
+    public void FileInUse_ReturnsBilingualCloseGameMessage(int hresult)
+    {
+        var ex = new IOException("The process cannot access the file because it is being used by another process.") { HResult = hresult };
+        var en = LauncherFailureMessages.FormatException(ex, LauncherLanguage.English, Path.Combine(Path.GetTempPath(), "hnmo-test-err.log"));
+        var vi = LauncherFailureMessages.FormatException(ex, LauncherLanguage.Vietnamese, Path.Combine(Path.GetTempPath(), "hnmo-test-err.log"));
+
+        Assert.That(en, Does.Contain("still open").And.Contain("Close the game"));
+        Assert.That(vi, Does.Contain("đang mở").And.Contain("đóng game"));
+    }
+
+    /// <summary>HTTP responses with 404, 5xx, or 403 return distinct bilingual messages instead of "cannot reach the server".</summary>
+    [Test]
+    public void HttpServerStatus_ReturnsSpecificBilingualMessage()
+    {
+        var log = Path.Combine(Path.GetTempPath(), "hnmo-test-err.log");
+
+        var ex404 = new HttpRequestException("Not Found", null, HttpStatusCode.NotFound);
+        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.English, log), Does.Contain("404").And.Contain("Ask the server host"));
+        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.Vietnamese, log), Does.Contain("404").And.Contain("chủ máy chủ"));
+
+        var ex503 = new HttpRequestException("Service Unavailable", null, HttpStatusCode.ServiceUnavailable);
+        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.English, log), Does.Contain("503").And.Contain("Try again later"));
+        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.Vietnamese, log), Does.Contain("503").And.Contain("thử lại sau"));
+
+        var ex403 = new HttpRequestException("Forbidden", null, HttpStatusCode.Forbidden);
+        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.English, log), Does.Contain("403").And.Contain("refused"));
+        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.Vietnamese, log), Does.Contain("403").And.Contain("từ chối"));
+    }
+
+    /// <summary>Formatting an exception writes the original exception details to the launcher log file.</summary>
+    [Test]
+    public void FormatException_LogsOriginalException()
+    {
+        var tempLog = Path.Combine(Path.GetTempPath(), $"hnmo-launcher-err-{Guid.NewGuid():N}.log");
+        try
+        {
+            var ex = new InvalidOperationException("Underlying diagnostic token XYZ-123");
+            var shown = LauncherFailureMessages.FormatException(ex, LauncherLanguage.English, tempLog);
+
+            Assert.That(File.Exists(tempLog), Is.True);
+            var logged = File.ReadAllText(tempLog);
+            Assert.That(logged, Does.Contain("InvalidOperationException"));
+            Assert.That(logged, Does.Contain("Underlying diagnostic token XYZ-123"));
+            Assert.That(shown, Does.Not.Contain("\n"));
+        }
+        finally
+        {
+            if (File.Exists(tempLog))
+            {
+                File.Delete(tempLog);
+            }
+        }
     }
 }
