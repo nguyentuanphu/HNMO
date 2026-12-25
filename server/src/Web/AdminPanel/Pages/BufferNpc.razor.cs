@@ -29,6 +29,7 @@ public partial class BufferNpc : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private GameWords _words = new(null);
+    private int _levelLimit = 1000;
     private IReadOnlyList<(short Number, string Name)> _effects = [];
 
     [Inject]
@@ -130,6 +131,7 @@ public partial class BufferNpc : ComponentBase
             // The game takes only effects which change a value of the character.
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             this._words = new GameWords(game);
+            this._levelLimit = Math.Max(1000, (int)game.MaximumLevel);
             this._effects = game.MagicEffects
                 .Where(effect => effect.PowerUpDefinitions.Any(powerUp => powerUp.Boost is not null && powerUp.TargetAttribute is not null))
                 .GroupBy(effect => effect.Number)
@@ -158,7 +160,7 @@ public partial class BufferNpc : ComponentBase
         this._isSaving = true;
         try
         {
-            cfg.MaxLevel = Math.Clamp(cfg.MaxLevel, 1, 1000);
+            cfg.MaxLevel = Math.Clamp(cfg.MaxLevel, 1, this._levelLimit);
             cfg.MaxResets = Math.Clamp(cfg.MaxResets, -1, 10000);
             cfg.DurationSeconds = Math.Clamp(cfg.DurationSeconds, 0, 86400);
             cfg.ZenCost = Math.Max(0, cfg.ZenCost);
