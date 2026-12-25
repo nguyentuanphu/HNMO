@@ -72,6 +72,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'users',
   'account/security',
   'api-keys',
+  'management-devices',
   'audit',
   'bug-reports',
   'accounts',

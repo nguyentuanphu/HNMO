@@ -87,18 +87,33 @@ public static class SharedStateFile
     /// <summary>Writes the state file's new text beside it and renames it into place.</summary>
     /// <param name="stateFile">The state file.</param>
     /// <param name="text">The new text.</param>
+    /// <param name="restrictOwnerOnly">When <see langword="true"/>, applies owner + SYSTEM (Windows) or <c>0600</c> (Unix) permissions before and after move.</param>
     /// <exception cref="IOException">The file can't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">This user may not write it.</exception>
-    public static void Replace(string stateFile, string text)
+    public static void Replace(string stateFile, string text, bool restrictOwnerOnly = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stateFile))!);
         var temporary = $"{stateFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            if (restrictOwnerOnly)
             {
-                stream.Write(Encoding.UTF8.GetBytes(text));
-                stream.Flush(flushToDisk: true); // a power cut right after the rename would leave an empty file otherwise
+                using var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(temporary);
+                using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                {
+                    writer.Write(text);
+                    writer.Flush();
+                }
+
+                fs.Flush(flushToDisk: true);
+            }
+            else
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(Encoding.UTF8.GetBytes(text));
+                    stream.Flush(flushToDisk: true); // a power cut right after the rename would leave an empty file otherwise
+                }
             }
 
             for (var attempt = 0; ; attempt++)
@@ -106,6 +121,11 @@ public static class SharedStateFile
                 try
                 {
                     File.Move(temporary, stateFile, overwrite: true);
+                    if (restrictOwnerOnly)
+                    {
+                        OwnerOnlyFilePermissions.RestrictFile(stateFile);
+                    }
+
                     break;
                 }
                 catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))

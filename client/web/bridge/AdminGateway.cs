@@ -269,20 +269,52 @@ internal sealed class AdminGateway(
     }
 
     // Keeps the visitor's host name, so that the admin panel's redirects and links point back to the website.
+    private static readonly string[] StrippedForwardingHeaders =
+    [
+        "X-Forwarded-For",
+        "X-Forwarded-Host",
+        "X-Forwarded-Proto",
+        "Forwarded",
+        "X-Real-IP",
+        "CF-Connecting-IP",
+        "True-Client-IP",
+        "Via",
+    ];
+
+    internal static void ApplyForwardingHeaders(HttpContext httpContext, HttpRequestMessage proxyRequest)
+    {
+        proxyRequest.Headers.Host = httpContext.Request.Host.Value;
+        foreach (var header in StrippedForwardingHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        // Strip X-Original-* (including X-Original-For, X-Original-Host, X-Original-Proto) set by clients or UseForwardedHeaders.
+        var originalHeaders = proxyRequest.Headers
+            .Where(h => h.Key.StartsWith("X-Original-", StringComparison.OrdinalIgnoreCase))
+            .Select(h => h.Key)
+            .ToList();
+        foreach (var header in originalHeaders)
+        {
+            proxyRequest.Headers.Remove(header);
+        }
+
+        if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
+        {
+            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
+        }
+
+        // Preserve HTTPS strictly when established by UseForwardedHeaders from a trusted private proxy.
+        var effectiveScheme = httpContext.Request.IsHttps ? Uri.UriSchemeHttps : httpContext.Request.Scheme;
+        proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", effectiveScheme);
+    }
+
     private sealed class HostKeepingTransformer : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext httpContext, HttpRequestMessage proxyRequest, string destinationPrefix, CancellationToken cancellationToken)
         {
             await base.TransformRequestAsync(httpContext, proxyRequest, destinationPrefix, cancellationToken).ConfigureAwait(false);
-            proxyRequest.Headers.Host = httpContext.Request.Host.Value;
-            proxyRequest.Headers.Remove("X-Forwarded-For");
-            proxyRequest.Headers.Remove("X-Forwarded-Proto");
-            if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
-            {
-                proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
-            }
-
-            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", httpContext.Request.Scheme);
+            ApplyForwardingHeaders(httpContext, proxyRequest);
         }
     }
 }

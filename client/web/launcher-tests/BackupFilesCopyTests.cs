@@ -108,12 +108,36 @@ public sealed class BackupFilesCopyTests
         if (OperatingSystem.IsWindows())
         {
             var rules = FileSystemAclExtensions.GetAccessControl(directory).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier));
-            Assert.That(rules.Cast<System.Security.AccessControl.FileSystemAccessRule>().Select(r => r.IdentityReference).Distinct().Single(), Is.EqualTo(System.Security.Principal.WindowsIdentity.GetCurrent().User));
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+            var system = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+            var allowed = rules.Cast<System.Security.AccessControl.FileSystemAccessRule>().Select(r => r.IdentityReference).Distinct().ToList();
+            Assert.That(allowed, Does.Contain(user));
+            Assert.That(allowed, Is.SubsetOf(new[] { user, system }), "besides the user only Windows itself");
         }
         else
         {
             Assert.That(directory.UnixFileMode, Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
         }
+    }
+
+    /// <summary>Every backup with a database takes the files of the same moment: by hand, scheduled and by remote control.</summary>
+    [Test]
+    public void EveryBackupOfTheLauncherUsesTheCopy()
+    {
+        var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "client", "web", "bridge", "BackupFilesCopy.cs")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null);
+        var lines = Directory.GetFiles(Path.Combine(folder!.FullName, "client", "web", "bridge"), "*.cs").SelectMany(File.ReadLines).ToList();
+        var backups = lines.Where(l => l.Contains("CreateBackupZip(", StringComparison.Ordinal)).ToList();
+        var dumps = lines.Where(l => l.Contains("RunPgDumpAsync(", StringComparison.Ordinal) && l.Contains("PostgresToolPath", StringComparison.Ordinal)).ToList();
+        Assert.That(backups, Has.Count.GreaterThanOrEqualTo(3));
+        Assert.That(backups, Has.All.Contains("filesDirectory: files.GetDirectory()"));
+        Assert.That(dumps, Has.Count.EqualTo(backups.Count));
+        Assert.That(dumps, Has.All.Contains("stateFixed: files.Take"));
     }
 
     private string[] Copies() => Directory.GetDirectories(this._save, $"{ControlOperations.BackupFilesCopyPrefix}*");

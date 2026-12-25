@@ -75,8 +75,16 @@ internal sealed class ControlMaintenanceService(
         var currentHourSydney = int.Parse(sydneyStr[11..13]);
 
         BackupInfo? createdBackup = null;
-        if (forceBackup || (cfg.AutoBackupEnabled && todaySydney > this._lastBackupSydneyDay && currentHourSydney >= cfg.AutoBackupHourSydney))
+        var backupIsDue = forceBackup || (cfg.AutoBackupEnabled && todaySydney > this._lastBackupSydneyDay && currentHourSydney >= cfg.AutoBackupHourSydney);
+        IDisposable? backupLease = null;
+        if (backupIsDue && ((launcher?.IsUpdateInProgress?.Invoke() ?? false) || !ControlOperations.TryBeginBackup(out backupLease)))
         {
+            // Not marked as done, so the next round tries again.
+            logger.LogInformation("The scheduled backup waits: an update, a restore or another backup is running.");
+        }
+        else if (backupIsDue)
+        {
+            using var heldBackupLease = backupLease;
             var dumpPath = Path.Combine(saveDir, "auto-backup-db.sql.tmp");
             using var files = new BackupFilesCopy(saveDir, logger);
             try
