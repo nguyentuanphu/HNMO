@@ -122,7 +122,7 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
         GameConfiguration? gameConfiguration = null;
         if (this._dataSource is AccountDataSource accountDataSource)
         {
-            gameConfiguration = await accountDataSource.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+            gameConfiguration = await accountDataSource.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
         }
 
         var accountParameters = new AccountCreationParameters

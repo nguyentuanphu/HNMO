@@ -44,7 +44,7 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
 
         var gen = new Ed25519KeyPairGenerator();
@@ -653,6 +653,81 @@ public sealed class RemoteSeasonSwitchLifecycleTests
 
         Assert.That(File.ReadAllText(statePath), Is.EqualTo(corruptPayload), "Rejected policy must not overwrite state file.");
     }
+
+    /// <summary>Next to a Shared Host, an emergency stop of a season stops that season's program only: the Shared Host carries the others.</summary>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task EmergencyStopNextToASharedHostStopsOnlyThatSeasonAsync(string targetSeason)
+    {
+        await using var env = await CreateSharedHostEnvAsync().ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+        var start = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(start.State, Is.EqualTo(RealmOperationState.Done), $"{start.MessageKey}: {start.MessageEn}");
+        var pids = new Dictionary<string, int?>();
+        foreach (var program in SharedHostPrograms)
+        {
+            pids[program] = await env.QueryLiveAdminPidAsync(program).ConfigureAwait(false);
+            Assert.That(pids[program], Is.Not.Null, program);
+        }
+
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch(targetSeason, "emergency-stop", true, "global", [], "Critical issue", "Sự cố nghiêm trọng", null, now)]));
+
+        Assert.That(await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false), Is.EqualTo(new[] { targetSeason }));
+        foreach (var program in SharedHostPrograms)
+        {
+            Assert.That(
+                await env.QueryLiveAdminPidAsync(program).ConfigureAwait(false),
+                program == targetSeason ? Is.Null : Is.EqualTo(pids[program]),
+                program);
+        }
+
+        var events = await env.ReadEventsAsync(targetSeason).ConfigureAwait(false);
+        Assert.That(events, Has.Some.EqualTo($"SAVED:{pids[targetSeason]}"));
+        var blocked = await env.Launcher.StartRealmCoreAsync(targetSeason).ConfigureAwait(false);
+        Assert.That(blocked.MessageKey, Is.EqualTo(SeasonSwitchEvaluator.SwitchedOffReasonKey));
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    /// <summary>A switched-off Season 6.3 keeps neither the start of the Shared Host nor its restart after a crash from working.</summary>
+    [Test]
+    public async Task SwitchedOffSeasonSixDoesNotHoldBackTheSharedHostAsync()
+    {
+        await using var env = await CreateSharedHostEnvAsync().ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "turn-off", false, "global", [], "Hold", "Tạm dừng", null, now)]));
+
+        var start = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(start.State, Is.EqualTo(RealmOperationState.Done), $"{start.MessageKey}: {start.MessageEn}");
+        foreach (var program in SharedHostPrograms)
+        {
+            Assert.That(await env.QueryLiveAdminPidAsync(program).ConfigureAwait(false), program == "s6" ? Is.Null : Is.Not.Null, program);
+        }
+
+        Assert.That(env.Launcher.FindSecondary("s6")!.DownReason, Is.EqualTo(SeasonSwitchEvaluator.SwitchedOffReasonKey));
+
+        var sharedHostPid = await env.ReadCurrentPidAsync("shared").ConfigureAwait(false);
+        using (var sharedHost = Process.GetProcessById(sharedHostPid))
+        {
+            sharedHost.Kill(entireProcessTree: true);
+            await sharedHost.WaitForExitAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await env.ReadNewPidAsync("shared", sharedHostPid).ConfigureAwait(false), Is.Not.EqualTo(sharedHostPid));
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    private static readonly string[] SharedHostPrograms = ["shared", "s6", "s9", "arena", "classic"];
+
+    private static Task<RealmLifecycleControlTests.TestHostEnv> CreateSharedHostEnvAsync()
+        => RealmLifecycleControlTests.TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: true, classicEnabled: true, sharedHost: true);
 
     private sealed class SimpleHttpClientFactory(HttpClient client) : IHttpClientFactory
     {

@@ -136,6 +136,10 @@
                 <div class="alert alert-warning mb-0" role="alert">@Resources.DiscordPublisherInactive</div>
             }
         }
+        else if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            <SeasonPanelChoice Id="discord-events-in-seasons" Route="discord" Text="@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Sự kiện nào được đăng lên Discord do từng mùa chọn riêng:" : "Each season chooses which of its events are posted to Discord:")" />
+        }
     </div>
 </div>
 

@@ -74,23 +74,6 @@ public class ImportServerPageTests
         hostHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
         hostHttp.Request.Host = new HostString("localhost", 8095);
 
-        static BunitContext CreateCtx(HttpContext http)
-        {
-            var settings = new Mock<IHostSettingsService>();
-            settings.Setup(s => s.Load()).Returns(new HostSettings());
-            settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(Path.GetTempPath(), "hnmo-settings.json"));
-            var ctx = new BunitContext();
-            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-            ctx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
-            ctx.Services.AddSingleton(Mock.Of<IPersistenceContextProvider>());
-            ctx.Services.AddSingleton(settings.Object);
-            ctx.Services.AddSingleton(Mock.Of<IToastService>());
-            ctx.Services.AddSingleton(Mock.Of<ILogger<ImportServer>>());
-            ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
-            ctx.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.AdminPageTitle>();
-            return ctx;
-        }
-
         using var remoteCtx = CreateCtx(remoteHttp);
         var remoteCut = remoteCtx.Render<ImportServer>();
         Assert.Multiple(() =>
@@ -114,5 +97,50 @@ public class ImportServerPageTests
             Assert.That(withoutDetails, Does.Contain("OldMu").And.Not.Contain(missingPath));
             Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(missingPath));
         });
+    }
+
+    /// <summary>With the accounts in a shared database, the page doesn't import accounts, and says why; the rest can be imported.</summary>
+    [Test]
+    public void AccountsAreNotImportedIntoOneSeasonAlone()
+    {
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Loopback;
+        http.Request.Host = new HostString("localhost", 8095);
+        using var context = CreateCtx(http);
+        context.Services.AddSingleton(Mock.Of<ISharedPersistenceContextProvider>(shared => shared.IsSeparateDatabase == true));
+        var folder = Directory.CreateTempSubdirectory("hnmo-import-").FullName;
+        try
+        {
+            var page = context.Render<ImportServer>();
+            Assert.That(page.Find("#impDb").HasAttribute("disabled"), Is.True);
+            Assert.That(page.Find("#impDbOff").TextContent, Does.Contain("shared account list"));
+            Assert.That(page.Find("#impDb").HasAttribute("checked"), Is.False);
+            page.Find("input[type='text']").Change(folder);
+            page.Find("#impDb").Change(true);
+            page.FindAll("button").First(b => b.TextContent.Contains("Run Dry-Run Preview")).Click();
+            page.WaitForState(() => page.FindAll("#import-server-status").Count > 0);
+            Assert.That(page.Find("#import-server-status").TextContent, Does.Contain("shared account list"));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static BunitContext CreateCtx(HttpContext http)
+    {
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings());
+        settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(Path.GetTempPath(), "hnmo-settings.json"));
+        var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+        ctx.Services.AddSingleton(Mock.Of<IPersistenceContextProvider>());
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton(Mock.Of<IToastService>());
+        ctx.Services.AddSingleton(Mock.Of<ILogger<ImportServer>>());
+        ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
+        ctx.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.AdminPageTitle>();
+        return ctx;
     }
 }

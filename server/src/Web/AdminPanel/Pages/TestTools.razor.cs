@@ -40,7 +40,7 @@ public partial class TestTools : ComponentBase
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
         if (persistence is not null)
         {
-            this._service = new TestToolsService(persistence, this.Services.GetService<GameConfiguration>());
+            this._service = new TestToolsService(persistence, this.Services.GetService<GameConfiguration>(), sharedPersistence: this.Services.GetService<ISharedPersistenceContextProvider>());
         }
     }
 
