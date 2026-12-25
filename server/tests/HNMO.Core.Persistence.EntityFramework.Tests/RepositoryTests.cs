@@ -421,6 +421,22 @@ public class RepositoryTests
         Assert.That((cached.Number, cached.RawAttributes.Count, loaded.RawMonsters.Contains(cached)), Is.EqualTo((402, monster.RawAttributes.Count, true)));
         Assert.That(cached.RawAttackSkill, Is.SameAs(loaded.RawSkills.First(x => x.Id == cached.RawAttackSkill.Id)));
 
+        // The lists of an object follow, too. One which has the same objects already isn't touched.
+        var part = new MonsterAttribute { Id = Guid.NewGuid(), Value = 5 };
+        monster.RawAttributes.Add(part);
+        await provider.UpdateCachedInstanceAsync(monster).ConfigureAwait(false);
+        Assert.That(cached.RawAttributes.Select(x => (x.Id, x.Value)), Is.EqualTo(monster.RawAttributes.Select(x => (x.Id, x.Value))));
+        using (var reader = cached.RawAttributes.GetEnumerator())
+        {
+            Assert.That(reader.MoveNext(), Is.True);
+            await provider.UpdateCachedInstanceAsync(monster).ConfigureAwait(false);
+            Assert.That(() => reader.MoveNext(), Is.True);
+        }
+
+        monster.RawAttributes.Remove(part);
+        await provider.UpdateCachedInstanceAsync(monster).ConfigureAwait(false);
+        Assert.That(cached.RawAttributes.Select(x => x.Id), Is.EqualTo(monster.RawAttributes.Select(x => x.Id)));
+
         // An object which is changed in the memory itself stays there.
         cached.Number = 403;
         provider.RefreshCacheEntryForType(typeof(MonsterDefinition), cached.Id, cached);

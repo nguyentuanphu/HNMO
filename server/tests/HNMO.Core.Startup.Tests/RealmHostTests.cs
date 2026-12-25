@@ -148,13 +148,13 @@ internal class RealmHostTests
     public async Task BackgroundAsync()
     {
         this._extensions.ShouldStartGameServers = false;
-        this._extensions.PlayerLimit = 7;
+        this._extensions.PlayerLimit = 1;
         await using var realm = await RunningRealm.StartAsync("s6", this._extensions, RunningRealm.FindPortOffset(), args: "-demo").ConfigureAwait(false);
         Assert.That(
             realm.Services.GetRequiredService<IServerProvider>().Servers.Where(x => x.ServerState == ServerState.Started).Select(x => x.Type),
             Is.EqualTo(new[] { ServerType.ConnectServer, ServerType.ConnectServer }));
         var connectServers = realm.Services.GetRequiredService<IServerProvider>().Servers.OfType<HNMO.ConnectServer.ConnectServer>().ToList();
-        Assert.That(connectServers.Select(x => x.EffectiveMaximumConnectionsProvider?.Invoke()), Is.EqualTo(new int?[] { 7, 7 }));
+        Assert.That(connectServers.Select(x => x.EffectiveMaximumConnectionsProvider?.Invoke()), Is.EqualTo(new int?[] { 1, 1 }));
         this._extensions.PlayerLimit = null;
     }
 

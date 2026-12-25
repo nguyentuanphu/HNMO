@@ -200,6 +200,13 @@ public class MigrationTests
         Assert.That(owner.GetService<IMigrationsSqlGenerator>(), Is.TypeOf<MyNpgsqlMigrationsSqlGenerator>());
         Assert.That(accounts.GetService<IMigrationsSqlGenerator>(), Is.Not.TypeOf<MyNpgsqlMigrationsSqlGenerator>());
 
+        // A password of one letter is one, too. One with a backslash is written so that it's right with each setting of the server.
+        using (ConnectionConfigurator.UseTemporarily(new RoleProvider(x => $"Host=localhost;Username={x.Name};Password={(x == typeof(AccountContext) ? "x" : @"a\b")}")))
+        {
+            var script = owner.Database.GenerateCreateScript();
+            Assert.That(script, Does.Contain(" LOGIN PASSWORD 'x';").And.Contain(@" LOGIN PASSWORD E'a\\b';"));
+        }
+
         using var unnamed = ConnectionConfigurator.UseTemporarily(new RoleProvider(_ => "Host=localhost"));
         Assert.That(() => owner.Database.GenerateCreateScript(), Throws.InvalidOperationException);
     }
