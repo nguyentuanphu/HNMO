@@ -4696,6 +4696,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_AutoEquipMilestoneWings_Description text.</summary>
         public static string BotConfiguration_AutoEquipMilestoneWings_Description => ResourceManager.GetString("BotConfiguration_AutoEquipMilestoneWings_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_LongConversations_Name text.</summary>
+        public static string BotConfiguration_LongConversations_Name => ResourceManager.GetString("BotConfiguration_LongConversations_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_LongConversations_Description text.</summary>
+        public static string BotConfiguration_LongConversations_Description => ResourceManager.GetString("BotConfiguration_LongConversations_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Name text.</summary>
         public static string BotConfiguration_AnswerPlayers_Name => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Name", resourceCulture)!;
 

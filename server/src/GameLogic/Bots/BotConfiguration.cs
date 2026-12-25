@@ -186,6 +186,13 @@ public class BotConfiguration
     public bool AnswerPlayers { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether a player gets more answers from the same bot in a row
+    /// (see <see cref="BotReplies.MaximumAnswersOfLongConversations"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_LongConversations_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_LongConversations_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool LongConversations { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
     /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
     /// </summary>

@@ -48,6 +48,10 @@ else
                     <label class="form-check-label" for="bots-answers">@L("Bots answer private messages, trades, duels and friend requests", "Bot trả lời tin nhắn riêng, lời mời giao dịch, thách đấu và kết bạn")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-long-talks" @bind="cfg.LongConversations" disabled="@(!cfg.AnswerPlayers)" />
+                    <label class="form-check-label" for="bots-long-talks">@L("Longer conversations: up to 15 answers for each player in 10 minutes, else 5", "Trò chuyện lâu hơn: mỗi người chơi tối đa 15 câu trả lời trong 10 phút, tắt thì 5")</label>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-guilds" @bind="cfg.BotGuilds" />
                     <label class="form-check-label" for="bots-guilds">@L("Bots found small guilds of their own", "Bot tự lập các bang hội nhỏ")</label>
                     <div class="form-text">@L("Players can't join them. Guilds which exist already stay when this is off.", "Người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt.")</div>

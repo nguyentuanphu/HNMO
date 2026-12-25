@@ -1411,6 +1411,8 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>启用后，机器人在180/280/400级自动获得里程碑翅膀（受最高装备等级限制）。</value>
   </data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>更长的对话</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>同一机器人在10分钟内最多回复同一玩家15次。关闭时为5次。</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>

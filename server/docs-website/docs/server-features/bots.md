@@ -318,8 +318,12 @@ bot walks back to its killer — waiting for a legal opening rather than taking
 one.
 
 A bot answers a private message after a few seconds, in Vietnamese or English, and tells a player
-with a short private message why nothing comes of a letter, a trade, a duel or a friendship. A player gets at
-most five answers from the same bot within ten minutes. The host can switch the answers off.
+with a short private message why nothing comes of a letter, a trade, a duel or a friendship. It knows
+where it is, what it hunts, its level and class, when the next event starts, and which map suits the level of the asking
+player and how to get there; it remembers the subject, so "another one?" works. When it doesn't understand a message, it
+says so. It never claims to be a person. A player gets at most 15 answers from the same bot within ten minutes, or five
+when the host switches the longer conversations off; the last one says that the bot is busy. The host can also switch all
+answers off.
 
 Bots found small guilds of their own, at most one for every 15 bots of the population and up to 10 members each, and join
 them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and

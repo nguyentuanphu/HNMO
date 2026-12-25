@@ -1425,6 +1425,8 @@
   <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve"><value>When enabled, bots can equip ancient set items.</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve"><value>Auto-equip milestone wings</value></data>
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve"><value>When enabled, bots automatically equip starter milestone wings at levels 180, 280, and 400 (capped by Max gear upgrade level).</value></data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>Longer conversations</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>A player gets up to 15 answers from the same bot within 10 minutes. Off: 5.</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots answer players</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots answer private messages and requests for a trade, a duel or a friendship with a short private message.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Guilds of bots</value></data>
