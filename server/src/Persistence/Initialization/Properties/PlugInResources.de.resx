@@ -1062,4 +1062,6 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
   <data name="MapGroundsUpdatePlugIn_Name" xml:space="preserve"><value>Begehbaren Boden der Karten korrigieren</value></data>
   <data name="MapGroundsUpdatePlugIn_Description" xml:space="preserve"><value>Charaktere können dort gehen, wo das Spiel offenen Boden zeigt, und der Server schließt die Wände des Spiels: Elvenland, Lorencia, Devias, Tarkan und zehn weitere Karten. Eine Karte mit bearbeitetem Boden bleibt unverändert.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark-Side-Mastery-Reichweite (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Aktualisiert die Reichweite von Dark Side Mastery (563) in Season 6.3 und Arena von 5 auf 6, behält angepasste Werte bei und lässt Season 9 auf 5.</value></data>
 </root>

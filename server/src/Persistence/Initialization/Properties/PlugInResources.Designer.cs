@@ -1452,5 +1452,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SeasonNineMarketShopsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineMarketShopsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMarketShopsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Name text.</summary>
+        public static string DarkSideMasteryRangeUpdatePlugIn_Name => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DarkSideMasteryRangeUpdatePlugIn_Description text.</summary>
+        public static string DarkSideMasteryRangeUpdatePlugIn_Description => ResourceManager.GetString("DarkSideMasteryRangeUpdatePlugIn_Description", resourceCulture)!;
     }
 }

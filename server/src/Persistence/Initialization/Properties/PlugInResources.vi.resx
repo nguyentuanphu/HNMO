@@ -994,4 +994,6 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thương nhân Chợ Loren (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng Season 9 và đặt sáu thương nhân (683–688) trên bản đồ Chợ Loren khi chạy Season 9.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Tầm đánh Dark Side Mastery (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật tầm đánh Dark Side Mastery (563) từ 5 lên 6 ở Season 6.3 và Arena, giữ nguyên giá trị đã tùy chỉnh và giữ Season 9 ở mức 5.</value></data>
 </root>

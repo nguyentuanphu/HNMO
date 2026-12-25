@@ -580,4 +580,6 @@
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren Market merchants (683–688)</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Name" xml:space="preserve"><value>Dark Side Mastery range (Season 6.3 / Arena)</value></data>
+  <data name="DarkSideMasteryRangeUpdatePlugIn_Description" xml:space="preserve"><value>Updates Dark Side Mastery (563) range from 5 to 6 in Season 6.3 and Arena while preserving customized values and keeping Season 9 at 5.</value></data>
 </root>
