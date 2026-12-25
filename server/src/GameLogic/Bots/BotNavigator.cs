@@ -11,6 +11,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
@@ -296,7 +297,7 @@ internal sealed class BotNavigator : AsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly CancellationTokenSource _cts = new();
 
-    private Timer? _timer;
+    private ITimer? _timer;
     private DateTime? _emptyGroundSince;
     private int _isEvaluating;
     private Point _destination;
@@ -325,13 +326,13 @@ internal sealed class BotNavigator : AsyncDisposable
     /// When the bot considers a chaos machine trip again; the first one is spread over the cooldown, so
     /// a population does not crowd the goblin at once after a restart.
     /// </summary>
-    private DateTime _nextChaosMachineCheckUtc = DateTime.UtcNow + (ChaosMachineCooldown * Rand.NextDouble());
+    private DateTime _nextChaosMachineCheckUtc;
 
     /// <summary>
     /// When the bot considers a buff trip again. Like the shopping check, the first one is spread over the
     /// cooldown (not "now"), so bots don't all march to the Elf Soldier at once.
     /// </summary>
-    private DateTime _nextBuffCheckUtc = DateTime.UtcNow + (BuffCooldown * Rand.NextDouble());
+    private DateTime _nextBuffCheckUtc;
 
     /// <summary>
     /// When this bot looks at its supplies again. Bots come up with the server, so starting them all at
@@ -339,7 +340,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// was the same for everyone, nothing ever broke that herd apart again. The first check is therefore
     /// spread over the cooldown, and every following one is spread around it.
     /// </summary>
-    private DateTime _nextShoppingCheckUtc = DateTime.UtcNow + (ShoppingCooldown * Rand.NextDouble());
+    private DateTime _nextShoppingCheckUtc;
     private DateTime? _resetDueAtUtc;
     private GameConfiguration? _warpFloorConfiguration;
     private CharacterClass? _warpFloorClass;
@@ -354,7 +355,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     /// <param name="player">The bot player.</param>
     public BotNavigator(OfflinePlayer player)
-        : this(player, TimeProvider.System)
+        : this(player, player.GameContext is BotTestWorld testWorld ? testWorld.Clock : TimeProvider.System)
     {
     }
 
@@ -367,7 +368,13 @@ internal sealed class BotNavigator : AsyncDisposable
     {
         this._player = player;
         this._timeProvider = timeProvider;
+        this._nextChaosMachineCheckUtc = this.UtcNow + (ChaosMachineCooldown * Rand.NextDouble());
+        this._nextBuffCheckUtc = this.UtcNow + (BuffCooldown * Rand.NextDouble());
+        this._nextShoppingCheckUtc = this.UtcNow + (ShoppingCooldown * Rand.NextDouble());
     }
+
+    /// <summary>Gets the time the bot plans with; it runs faster in a test run.</summary>
+    private DateTime UtcNow => this._timeProvider.GetUtcNow().UtcDateTime;
 
     /// <summary>
     /// Starts the periodic navigation evaluation. The start delay is jittered per bot, so hundreds of
@@ -380,7 +387,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // ObjectDisposedException right in the callback - unhandled, on a thread pool thread, taking the
         // whole server process down with it. Same pattern as the MU Helper tick.
         var cancellationToken = this._cts.Token;
-        this._timer ??= new Timer(
+        this._timer ??= this._timeProvider.CreateTimer(
             state => _ = this.SafeEvaluateAsync(cancellationToken),
             null,
             TimeSpan.FromMilliseconds(2000 + Rand.NextInt(0, 1500)),
@@ -865,10 +872,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// which just shopped together don't queue up at the merchant together again.
     /// </summary>
     /// <returns>The time of the next supply check.</returns>
-    private static DateTime NextShoppingCheckUtc()
+    private DateTime NextShoppingCheckUtc()
     {
         var spread = 1 + (((Rand.NextDouble() * 2) - 1) * ShoppingSpread);
-        return DateTime.UtcNow + (ShoppingCooldown * spread);
+        return this.UtcNow + (ShoppingCooldown * spread);
     }
 
     /// <summary>
@@ -876,10 +883,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// which just went to the buff NPC together don't line up there again.
     /// </summary>
     /// <returns>The time of the next buff consideration.</returns>
-    private static DateTime NextBuffCheckUtc()
+    private DateTime NextBuffCheckUtc()
     {
         var spread = 1 + (((Rand.NextDouble() * 2) - 1) * BuffSpread);
-        return DateTime.UtcNow + (BuffCooldown * spread);
+        return this.UtcNow + (BuffCooldown * spread);
     }
 
     private static int GroundDistance(MonsterSpawnArea area, Point from)
@@ -988,9 +995,9 @@ internal sealed class BotNavigator : AsyncDisposable
         // Periodically evaluate looted gear and equip upgrades (drops the replaced piece), so the bot's
         // equipment progresses over its lifetime like a real player's. Queued for the same reason:
         // equipping mounts/unmounts item power-ups.
-        if (DateTime.UtcNow >= this._nextEquipCheckUtc)
+        if (this.UtcNow >= this._nextEquipCheckUtc)
         {
-            this._nextEquipCheckUtc = DateTime.UtcNow + EquipCheckInterval;
+            this._nextEquipCheckUtc = this.UtcNow + EquipCheckInterval;
             this._player.PendingBotActions.Enqueue(() => BotEquipmentHandler.TryEquipUpgradesAsync(this._player));
 
             // Looted skill orbs and scrolls are consumed into new skills like a human would (see
@@ -1038,7 +1045,7 @@ internal sealed class BotNavigator : AsyncDisposable
         if (this._player.Position != this._lastPosition)
         {
             this._lastPosition = this._player.Position;
-            this._lastMoveUtc = DateTime.UtcNow;
+            this._lastMoveUtc = this.UtcNow;
         }
 
         // Only monsters the bot would actually fight count (the combat AI ignores ones failing its
@@ -1057,14 +1064,14 @@ internal sealed class BotNavigator : AsyncDisposable
         // around - standing still next to monsters usually just means fighting, but if the position stays
         // frozen well beyond that, something is wedged (e.g. a monster in range that cannot be reached).
         var stuckTimeout = monstersNearby > 0 ? StuckWithMonstersTimeout : StuckTimeout;
-        var stuck = DateTime.UtcNow - this._lastMoveUtc > stuckTimeout;
+        var stuck = this.UtcNow - this._lastMoveUtc > stuckTimeout;
         if (stuck)
         {
             // Break free: pick a fresh hunting ground and walk to it now. Issuing the walk resets the wedged
             // walker, and a new destination avoids re-stalling on the same blocked path. A follower
             // regroups on its leader instead of roaming to a random ground - the leader decides where
             // the party hunts.
-            this._lastMoveUtc = DateTime.UtcNow;
+            this._lastMoveUtc = this.UtcNow;
             this._emptyGroundSince = null;
             if (leaderToFollow is not null && ReferenceEquals(leaderToFollow.CurrentMap, map))
             {
@@ -1222,7 +1229,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 // into a full-tick churn - a new far-away ground every second, hammering the path
                 // finder without the bot ever moving.
                 this._hasDestination = false;
-                this._emptyGroundSince ??= DateTime.UtcNow;
+                this._emptyGroundSince ??= this.UtcNow;
             }
 
             return;
@@ -1233,8 +1240,8 @@ internal sealed class BotNavigator : AsyncDisposable
         this._hasDestination = false;
         if (!inSafezone)
         {
-            this._emptyGroundSince ??= DateTime.UtcNow;
-            if (DateTime.UtcNow - this._emptyGroundSince < EmptyGroundGrace)
+            this._emptyGroundSince ??= this.UtcNow;
+            if (this.UtcNow - this._emptyGroundSince < EmptyGroundGrace)
             {
                 return;
             }
@@ -1270,7 +1277,7 @@ internal sealed class BotNavigator : AsyncDisposable
                     this._player.Logger.LogDebug("Bot '{Name}' gives up its shopping trip: no route to the merchant at {Target}.", this._player.Name, target);
                     this._shoppingTarget = null;
                     this._player.IsOnShoppingTrip = false;
-                    this._nextShoppingCheckUtc = NextShoppingCheckUtc();
+                    this._nextShoppingCheckUtc = this.NextShoppingCheckUtc();
                 }
 
                 return true;
@@ -1285,17 +1292,17 @@ internal sealed class BotNavigator : AsyncDisposable
 
             this._shoppingTarget = null;
             this._player.IsOnShoppingTrip = false;
-            this._nextShoppingCheckUtc = NextShoppingCheckUtc();
-            this._lastMoveUtc = DateTime.UtcNow; // standing at the shop is not "stuck"
+            this._nextShoppingCheckUtc = this.NextShoppingCheckUtc();
+            this._lastMoveUtc = this.UtcNow; // standing at the shop is not "stuck"
             return true;
         }
 
-        if (DateTime.UtcNow < this._nextShoppingCheckUtc)
+        if (this.UtcNow < this._nextShoppingCheckUtc)
         {
             return false;
         }
 
-        this._nextShoppingCheckUtc = DateTime.UtcNow + ShoppingCheckInterval;
+        this._nextShoppingCheckUtc = this.UtcNow + ShoppingCheckInterval;
         if (!BotShoppingHandler.NeedsShopping(this._player))
         {
             return false;
@@ -1312,13 +1319,13 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
-                this._nextShoppingCheckUtc = DateTime.UtcNow; // start the trip on the new map right away
+                this._nextShoppingCheckUtc = this.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for a shopping trip - no merchant on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
                 return true;
             }
 
-            this._nextShoppingCheckUtc = NextShoppingCheckUtc();
+            this._nextShoppingCheckUtc = this.NextShoppingCheckUtc();
             return false;
         }
 
@@ -1376,7 +1383,7 @@ internal sealed class BotNavigator : AsyncDisposable
                     this._player.Logger.LogDebug("Bot '{Name}' gives up its buff trip: no route to the buff NPC at {Target}.", this._player.Name, target);
                     this._buffTarget = null;
                     this._player.IsOnBuffTrip = false;
-                    this._nextBuffCheckUtc = NextBuffCheckUtc();
+                    this._nextBuffCheckUtc = this.NextBuffCheckUtc();
                 }
 
                 return true;
@@ -1389,17 +1396,17 @@ internal sealed class BotNavigator : AsyncDisposable
 
             this._buffTarget = null;
             this._player.IsOnBuffTrip = false;
-            this._nextBuffCheckUtc = NextBuffCheckUtc();
-            this._lastMoveUtc = DateTime.UtcNow; // standing at the buff NPC is not "stuck"
+            this._nextBuffCheckUtc = this.NextBuffCheckUtc();
+            this._lastMoveUtc = this.UtcNow; // standing at the buff NPC is not "stuck"
             return true;
         }
 
-        if (DateTime.UtcNow < this._nextBuffCheckUtc)
+        if (this.UtcNow < this._nextBuffCheckUtc)
         {
             return false;
         }
 
-        this._nextBuffCheckUtc = DateTime.UtcNow + BuffCheckInterval;
+        this._nextBuffCheckUtc = this.UtcNow + BuffCheckInterval;
         if (BotBuffHandler.TryGetApplicableBuff(this._player) is null)
         {
             // No buff dialog NPC configured (data without an Elf Soldier) or the bot does not qualify
@@ -1417,13 +1424,13 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
-                this._nextBuffCheckUtc = DateTime.UtcNow; // start the trip on the new map right away
+                this._nextBuffCheckUtc = this.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for its buff - no buff NPC on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
                 return true;
             }
 
-            this._nextBuffCheckUtc = NextBuffCheckUtc();
+            this._nextBuffCheckUtc = this.NextBuffCheckUtc();
             return false;
         }
 
@@ -1476,7 +1483,7 @@ internal sealed class BotNavigator : AsyncDisposable
                     this._player.Logger.LogDebug("Bot '{Name}' gives up its chaos machine trip: no route to the goblin at {Target}.", this._player.Name, target);
                     this._chaosMachineTarget = null;
                     this._player.IsOnChaosMachineTrip = false;
-                    this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCooldown;
+                    this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCooldown;
                 }
 
                 return true;
@@ -1485,17 +1492,17 @@ internal sealed class BotNavigator : AsyncDisposable
             this._player.PendingBotActions.Enqueue(() => this.MixAtChaosMachineAsync(map, target));
             this._chaosMachineTarget = null;
             this._player.IsOnChaosMachineTrip = false;
-            this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCheckInterval;
-            this._lastMoveUtc = DateTime.UtcNow; // standing at the goblin is not "stuck"
+            this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCheckInterval;
+            this._lastMoveUtc = this.UtcNow; // standing at the goblin is not "stuck"
             return true;
         }
 
-        if (DateTime.UtcNow < this._nextChaosMachineCheckUtc)
+        if (this.UtcNow < this._nextChaosMachineCheckUtc)
         {
             return false;
         }
 
-        this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCheckInterval;
+        this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCheckInterval;
         if (BotChaosMachineHandler.GetChaosMachine(this._player.GameContext.Configuration) is not { } goblin
             || BotChaosMachineHandler.PlanNextMix(this._player, goblin) is not { } plan)
         {
@@ -1516,19 +1523,19 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._hasDestination = false;
                 this._player.HuntingSpot = null;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
-                this._nextChaosMachineCheckUtc = DateTime.UtcNow; // start the trip on the new map right away
+                this._nextChaosMachineCheckUtc = this.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps to {Map} for the chaos machine.", this._player.Name, warp.Gate?.Map?.Name);
                 await WarpAction.WarpToAsync(this._player, warp).ConfigureAwait(false);
                 return true;
             }
 
-            this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCooldown;
+            this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCooldown;
             return false;
         }
 
         if (BotChaosMachineHandler.FindStandingPoint(map.Terrain, goblinPosition, MerchantTalkRange) is not { } standingPoint)
         {
-            this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCooldown;
+            this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCooldown;
             return false;
         }
 
@@ -1560,7 +1567,7 @@ internal sealed class BotNavigator : AsyncDisposable
         if (!await BotChaosMachineHandler.TryMixAsync(this._player, map, goblinPosition).ConfigureAwait(false))
         {
             // A refused mix (e.g. the castle tax on top of the price) would fail the same way in 30 s.
-            this._nextChaosMachineCheckUtc = DateTime.UtcNow + ChaosMachineCooldown;
+            this._nextChaosMachineCheckUtc = this.UtcNow + ChaosMachineCooldown;
         }
     }
 
@@ -1767,7 +1774,7 @@ internal sealed class BotNavigator : AsyncDisposable
         if (this._resetDueAtUtc is not { } dueAt)
         {
             var delay = MinResetDelay + TimeSpan.FromSeconds(Rand.NextInt(0, (int)(MaxResetDelay - MinResetDelay).TotalSeconds + 1));
-            this._resetDueAtUtc = DateTime.UtcNow + delay;
+            this._resetDueAtUtc = this.UtcNow + delay;
             this._player.Logger.LogDebug(
                 "Bot {Character} reached the reset level; resetting in {Delay}.",
                 this._player.Name,
@@ -1775,7 +1782,7 @@ internal sealed class BotNavigator : AsyncDisposable
             return false;
         }
 
-        if (DateTime.UtcNow < dueAt)
+        if (this.UtcNow < dueAt)
         {
             return false;
         }
@@ -1840,7 +1847,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // kind among ones it must refuse, or stronger bots empty the grounds before it arrives. The bot
         // notices the way a player would - it has not landed a hit in minutes - and steps DOWN to easier
         // ground to earn its way back up, instead of walking between hunting grounds forever.
-        var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BarrenMapDuration;
+        var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BotTestClock.Shorten(BarrenMapDuration, BotTestWorld.GetSpeed(this._player));
 
         if ((plainLevel < this.GetMinWarpLevel() && !mustEscape && !mapIsBarren)
             || this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)

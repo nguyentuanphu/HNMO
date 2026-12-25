@@ -165,6 +165,7 @@ import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
 import { LoadMeter, trackLoad } from './loadProgress.js';
 import { devLoginOn } from './devLogin.js';
+import { TestModeSpeedController } from './game/testModeSpeed.js';
 import { requestLoginTicket, signInWebsite } from './websiteSession.js';
 import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 
@@ -402,6 +403,8 @@ export interface GameDebug {
   setCulling(on: boolean): void;
   /** Per-frame movement recorder for the hero and the 5 nearest monsters (off by default). */
   movementRecorder: MovementRecorder;
+  /** Host-only test-mode speed controller (off by default). */
+  testSpeed: TestModeSpeedController;
   /** The speech balloons now over characters (ObjectMessage, C1 01), for tests and probes. */
   speechBubbles(): { id: number; name: string; kind: string; lines: string[]; text: string; remainingMs: number }[];
   /** What the last canvas click picked (the game's own pick, monsters before NPCs), for probes: a click that hit nothing has a null id. */
@@ -520,9 +523,11 @@ const perfRecorder = new PerfRecorder({
   settings: () => ({ ...(settingsWindow?.current ?? {}), language: currentLanguage() }),
 });
 const movementRecorder = new MovementRecorder();
+const testSpeed = new TestModeSpeedController();
 state.debug = {
   renderer, scene, camera, createPlayerCharacter, createMonsterCharacter, drawItem, glowMaterialCount,
   movementRecorder,
+  testSpeed,
   lastPick: null,
   speechBubbles: () => speechBalloons.list(performance.now()).map((b) => {
     const who = b.speaker as Character;
@@ -817,7 +822,8 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (!cell) return;
   state.combat?.cancel();
   state.ground?.cancel();
-  if (state.online) state.online.walkTo(cell);
+  if (state.online && testSpeed.effectiveFastClickToMove()) state.online.fastWalkTo(cell);
+  else if (state.online) state.online.walkTo(cell);
   else hero.walk(findPath(state.world!.flags, hero.cell, cell));
 });
 window.addEventListener('pointerup', (event) => {
@@ -1039,26 +1045,28 @@ let lastWalkCatchUp = 0;
 function frame(now: number): void {
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
   const elapsed = (now - last) / 1000;
-  const dt = Math.min(elapsed, MAX_FRAME_SECONDS);
+  const rawDt = Math.min(elapsed, MAX_FRAME_SECONDS);
   last = now;
+  const dt = testSpeed.scaleDelta(rawDt);
   // The time the frame cap left out: the walks still move on by it.
-  const walkCatchUp = Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - dt;
-  lastWalkCatchUp = Math.max(0, walkCatchUp);
+  const rawWalkCatchUp = Math.max(0, Math.min(elapsed, MAX_WALK_CATCH_UP_SECONDS) - rawDt);
+  const walkCatchUp = testSpeed.scaleDelta(rawWalkCatchUp);
+  lastWalkCatchUp = walkCatchUp;
   if (walkCatchUp > 0 && state.hero && state.world) {
     state.hero.advance(walkCatchUp, state.world);
     for (const character of state.online?.characters.values() ?? []) character.advance(walkCatchUp, state.world);
   }
-  frames++; fpsTime += dt;
+  frames++; fpsTime += rawDt;
   if (fpsTime >= 1) { currentFps = Math.round(frames / fpsTime); ui.fps.textContent = `${currentFps} fps`; frames = 0; fpsTime = 0; }
   // The performance report measures the frame's parts while it records (game/perfRecorder.ts).
   const rec = perfRecorder.recording ? perfRecorder : null;
-  step(dt, rec);
+  step(dt, rec, rawDt);
   if (rec) rec.endFrame(now);
   requestAnimationFrame(frame);
 }
 
-/** One frame's work: the world moves on by `dt` seconds and is drawn. */
-function step(dt: number, rec: PerfRecorder | null): void {
+/** One frame's work: the world moves on by `dt` seconds and is drawn. The interface keeps the real time (`uiDt`) while a test speed runs. */
+function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
   rec?.beginFrame();
   if (state.hero) {
     state.hero.update(dt, state.world!);
@@ -1075,11 +1083,11 @@ function step(dt: number, rec: PerfRecorder | null): void {
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
-    mapBanner.update(dt);
+    mapBanner.update(uiDt);
     if (state.online && state.hero && state.world) {
       const hero = state.hero, world = state.world;
       const index = hero.cell.y * TERRAIN_SIZE + hero.cell.x;
-      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, dt);
+      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, uiDt);
       // The keys the walk loops over (one less for a locked walk), so the footsteps keep time with the feet.
       const numKeys = hero.model.skeleton.actions[hero.action] ? loopKeyCount(hero.model.skeleton, hero.action) : 0;
       sounds.frame(state.mapNumber, hero, world.mapping.layer1[index] ?? 0, (world.flags[index] & TerrainFlag.SAFEZONE) !== 0, numKeys);
@@ -1089,7 +1097,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.settingsWindow?.refreshStats();
     state.autoPlaySparkles?.update();
     if (state.autoPlayBar && state.hero && state.mapNumber !== null) state.autoPlayBar.set(mapName(state.mapNumber), state.hero.cell, state.autoPlay?.active ?? false);
-    state.overlay?.update(dt);
+    state.overlay?.update(uiDt);
     state.miniMap?.update();
     state.gates?.update();
     state.hud?.updateCooldowns();
@@ -1190,7 +1198,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     updateLabels();
     rec?.lap('camera');
   } else {
-    characterStage?.update(dt);
+    characterStage?.update(uiDt);
   }
   renderer.render(scene, camera);
   rec?.lap('render');
@@ -2249,6 +2257,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       abortStartup?.(new StartupAbortedError('Connection closed during startup'));
     }
     if (stale) return;
+    testSpeed.resetSession();
     window.dispatchEvent(new Event('hnmo-connection-closed'));
     document.body.classList.add('hnmo-offline');
     onCloseExtras?.();
@@ -2267,6 +2276,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.05);
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
+  testSpeed.watch(settings.username, columnOf(server));
   connection.onPacket((bytes) => {
     const snapshot = parseServerCooldownsPacket(bytes);
     if (snapshot !== null) {
@@ -4814,8 +4824,11 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
     switchServer: () => { state.switchServer?.(); },
+    testSpeedState: () => testSpeed.uiState,
+    testSpeedChanged: (next) => { void testSpeed.update(next); },
   },
 );
+testSpeed.onChange(() => settingsWindow.refreshTestSpeed());
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
 sounds.audio.playMusic(loginMusic(false));
 // The sound button: everything on or off, kept in the browser.

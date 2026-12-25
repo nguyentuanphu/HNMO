@@ -7,9 +7,11 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
@@ -30,6 +32,11 @@ public partial class TestTools : ComponentBase
     private TestBotBehaviour _botBehaviour = TestBotBehaviour.Wander;
     private bool _confirmDelete;
     private string? _message;
+    private bool _isHostComputer;
+    private int _speedMultiplier = TestModeSpeedController.OffMultiplier;
+    private bool _fastClickToMove;
+    private TestModeSpeedSnapshot _speedSnapshot = TestModeSpeedController.Default.GetSnapshot();
+    private IReadOnlyList<TestModeSpeedAuditEntry> _speedAudit = [];
 
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
@@ -37,6 +44,12 @@ public partial class TestTools : ComponentBase
     /// <inheritdoc />
     protected override void OnInitialized()
     {
+        var httpContext = this.Services.GetService<IHttpContextAccessor>()?.HttpContext;
+        this._isHostComputer = httpContext is not null
+            && HostComputerRequest.IsFromHostComputer(httpContext)
+            && !WebsitePrefixMiddleware.IsThroughWebsite(httpContext.Request);
+        this.RefreshSpeedState();
+
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
         if (persistence is not null)
         {
@@ -111,7 +124,61 @@ public partial class TestTools : ComponentBase
 
         var deleted = await this._service.DeleteAllTestDataAsync().ConfigureAwait(true);
         this._lastCredentials.Clear();
+        this.RefreshSpeedState();
         this._message = L($"Deleted {deleted} test account(s) and stopped all bots.", $"Đã xoá {deleted} tài khoản thử và dừng toàn bộ bot.");
+    }
+
+    private static string ActionLabel(string action) => action switch
+    {
+        "update" => L("changed", "thay đổi"),
+        "use" => L("used", "đã dùng"),
+        _ => L("refused", "từ chối"),
+    };
+
+    private void SelectSpeedPreset(int multiplier)
+    {
+        this._speedMultiplier = multiplier;
+    }
+
+    private void ApplyTestSpeed()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        if (this._speedMultiplier != TestModeSpeedController.OffMultiplier
+            && (this._speedMultiplier < TestModeSpeedController.MinMultiplier || this._speedMultiplier > TestModeSpeedController.MaxMultiplier))
+        {
+            this._message = L("Speed multiplier must be 1 (off) or between 2 and 100.", "Hệ số tốc độ phải là 1 (tắt) hoặc từ 2 đến 100.");
+            return;
+        }
+
+        this._speedSnapshot = this._service.SetTestSpeed(this._speedMultiplier, this._fastClickToMove, this._isHostComputer, "host-panel");
+        this.RefreshSpeedState();
+        this._message = L(
+            $"Test speed updated: {this._speedSnapshot.SpeedMultiplier}x, fast click-to-move {(this._speedSnapshot.FastClickToMove ? "ON" : "OFF")}.",
+            $"Đã cập nhật tốc độ thử: {this._speedSnapshot.SpeedMultiplier}x, nhấp nhanh {(this._speedSnapshot.FastClickToMove ? "BẬT" : "TẮT")}.");
+    }
+
+    private void ResetTestSpeed()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._speedSnapshot = this._service.ResetTestSpeed(this._isHostComputer, "host-panel");
+        this.RefreshSpeedState();
+        this._message = L("Test speed reset to 1x and fast click-to-move turned off.", "Đã đặt lại tốc độ thử về 1x và tắt nhấp nhanh.");
+    }
+
+    private void RefreshSpeedState()
+    {
+        this._speedSnapshot = TestModeSpeedController.Default.GetSnapshot();
+        this._speedMultiplier = this._speedSnapshot.SpeedMultiplier;
+        this._fastClickToMove = this._speedSnapshot.FastClickToMove;
+        this._speedAudit = TestModeSpeedController.Default.GetAuditEntries();
     }
 
     private string BuildDownloadUri()

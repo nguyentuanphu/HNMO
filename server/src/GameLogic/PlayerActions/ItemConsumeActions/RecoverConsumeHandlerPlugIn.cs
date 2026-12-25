@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -71,7 +72,7 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
             _ = this.RecoverByStepsAsync(player, delayReduction, configuration, totalRecoverAmount);
         }
 
-        player.PotionCooldownUntil = DateTime.UtcNow.Add(this.Configuration.CooldownTime);
+        player.PotionCooldownUntil = DateTime.UtcNow.Add(BotTestClock.Shorten(this.Configuration.CooldownTime, BotTestWorld.GetSpeed(player)));
     }
 
     /// <inheritdoc />
@@ -103,7 +104,7 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
             var delay = TimeSpan.FromMilliseconds(step.Delay.TotalMilliseconds * (1.0 - delayReduction));
             if (delay.TotalMilliseconds > 0)
             {
-                await Task.Delay(delay).ConfigureAwait(false);
+                await Task.Delay(BotTestClock.Shorten(delay, BotTestWorld.GetSpeed(player))).ConfigureAwait(false);
             }
 
             var recoverAmount = totalRecoverAmount * (step.RecoverPercentage / 100.0);

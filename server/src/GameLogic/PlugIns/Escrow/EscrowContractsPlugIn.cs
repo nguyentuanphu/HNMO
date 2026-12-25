@@ -975,6 +975,12 @@ public sealed class EscrowContractsPlugIn :
         var cfg = engine.Configuration;
         var now = DateTime.UtcNow;
 
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            return;
+        }
+
         if (directVnd && !EscrowDirectVndEngine.IsCompliantAndEnabled(cfg))
         {
             await this.SendStateAsync(player, true, "Direct P2P VND mode is disabled.", "Hợp đồng VND trực tiếp hiện đang tắt.", true).ConfigureAwait(false);
@@ -1813,6 +1819,12 @@ public sealed class EscrowContractsPlugIn :
         var engine = this.GetEngine();
         var cfg = engine.Configuration;
         var now = DateTime.UtcNow;
+
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.SendStateAsync(player, true, "A test account can't use escrow after the speed-up was used on this server.", "Tài khoản thử không thể dùng ký gửi sau khi máy chủ này đã dùng tăng tốc.", true).ConfigureAwait(false);
+            return;
+        }
 
         if (!EscrowEngine.MeetsAccountAgeRequirement(cfg, player.Account.RegistrationDate, now))
         {

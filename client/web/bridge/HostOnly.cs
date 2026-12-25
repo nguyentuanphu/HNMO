@@ -1,4 +1,5 @@
 using System.Net;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>
@@ -13,7 +14,10 @@ internal static class HostOnly
 {
     private static readonly string[] ForwardingHeaders =
     [
-        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Original-For", "X-Original-Host", "X-Original-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
+        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
+
+        // What the forwarded headers middleware leaves of the first three once it has used them.
+        "X-Original-For", "X-Original-Host", "X-Original-Proto",
     ];
 
     public const string HostTokenCookieName = "hnmo_host_token";
@@ -40,6 +44,10 @@ internal static class HostOnly
         return HostSetupSecret.Matches(cookie, expectedToken);
     }
 
+    /// <summary>As the other method, with the secret of this program (<see cref="HostSetupSecret.EnvironmentVariableName"/>).</summary>
+    public static bool HasHostToken(HttpContext context)
+        => HasHostToken(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
+
     public static void IssueHostTokenCookie(HttpContext context, string token)
     {
         if (string.IsNullOrEmpty(token) || !IsHostRequest(context))
@@ -54,6 +62,27 @@ internal static class HostOnly
             Path = "/",
             IsEssential = true,
         });
+    }
+
+    /// <summary>
+    /// The end of the link of the test tools page (i230): marks the host's own browser when the code is good, and opens the
+    /// game in any case.
+    /// </summary>
+    public static IResult OpenGameAsHost(HttpContext context, string hostToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (IsHostRequest(context) && HostPlayerLink.TryUseCode(context.Request.Query["code"], hostToken, DateTimeOffset.UtcNow))
+        {
+            context.Response.Cookies.Append(HostPlayerLink.CookieName, HostPlayerLink.CookieValue(hostToken), new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                IsEssential = true,
+            });
+        }
+
+        return Results.Redirect("/index.html");
     }
 
     public static bool IsHostRequest(HttpContext context)
@@ -98,6 +127,30 @@ internal static class HostOnly
 
         return true;
     }
+
+    /// <summary>
+    /// The address the relay tells the game server for a browser's connection. A connection from this computer which isn't
+    /// the host's own browser gets port 0, so the game server doesn't take the player for the host (i230). The host's browser
+    /// is known by the cookie which it gets when the test tools page opens the game.
+    /// </summary>
+    public static IPEndPoint? RelayedBrowser(HttpContext context, string hostToken)
+    {
+        if (context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        var mapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !IsHostsBrowser(context, hostToken) ? 0 : context.Connection.RemotePort);
+    }
+
+    /// <summary>Whether this is the host's own browser: enough for the test speed (i230), not for the control page.</summary>
+    public static bool IsHostsBrowser(HttpContext context)
+        => IsHostsBrowser(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
+
+    public static bool IsHostsBrowser(HttpContext context, string hostToken)
+        => HasHostToken(context, hostToken)
+           || (IsHostRequest(context) && HostPlayerLink.IsHostCookie(context.Request.Cookies[HostPlayerLink.CookieName], hostToken));
 
     // The same-site iframe makes its own same-origin requests to the launcher. A remote gateway
     // or another local web page cannot host this frame.

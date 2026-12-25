@@ -1,0 +1,160 @@
+@using System.Globalization
+@using HNMO.GameLogic.Bots.TestRuns
+@using HNMO.Web.AdminPanel.Services
+@implements IDisposable
+
+@if (this._service is { IsAvailable: true } service)
+{
+    <section class="card mb-3" id="bot-test-run">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Quick test with one bot", "Thử nhanh với một bot")</h2>
+            <span class="badge @(service.Current is { IsRunning: true } ? "text-bg-success" : "text-bg-secondary")" id="bot-test-state">
+                @(service.Current is { IsRunning: true } ? L("Running", "Đang chạy") : L("Not running", "Không chạy"))
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="form-text mt-0">
+                @L("The bot plays in a world of its own, with your game settings, but only in memory. Your players don't meet it, and nothing it gets stays. It doesn't test saving or the connection of a browser.",
+                   "Bot chơi trong một thế giới riêng, dùng đúng cài đặt game của bạn nhưng chỉ nằm trong bộ nhớ. Người chơi không gặp bot này, và đồ nó nhận được không được giữ lại. Lượt thử không kiểm tra việc lưu dữ liệu và kết nối của trình duyệt.")
+            </p>
+            @if (this._message is not null)
+            {
+                <div class="alert alert-warning" id="bot-test-message" role="alert">@this._message</div>
+            }
+
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-test-class">@L("Class", "Lớp nhân vật")</label>
+                    <select id="bot-test-class" class="form-select" @bind="this._class" disabled="@this.IsLocked">
+                        @foreach (var item in this._classes)
+                        {
+                            <option value="@item.Number">@item.Name.ToString()</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-test-level">@L($"Level (1 to {this._maximumLevel})", $"Cấp (1 đến {this._maximumLevel})")</label>
+                    <input id="bot-test-level" type="number" class="form-control" min="1" max="@this._maximumLevel" @bind="this._level" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-test-map">@L("Starts on", "Bắt đầu ở")</label>
+                    <select id="bot-test-map" class="form-select" @bind="this._map" disabled="@this.IsLocked">
+                        <option value="-1">@L("Home of its class", "Quê của lớp nhân vật")</option>
+                        @foreach (var item in this._maps)
+                        {
+                            <option value="@item.Number">@item.Name.ToString()</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-test-speed">@L("Speed (x1 to x100)", "Tốc độ (x1 đến x100)")</label>
+                    <input id="bot-test-speed" type="number" class="form-control" min="1" max="@BotTestWorld.MaximumSpeed" @bind="this._speed" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="bot-test-minutes">@L("Minutes (1 to 120)", "Số phút (1 đến 120)")</label>
+                    <input id="bot-test-minutes" type="number" class="form-control" min="1" max="120" @bind="this._minutes" disabled="@this.IsLocked" />
+                </div>
+            </div>
+            <p class="form-text">
+                @L("The bot later goes to other maps by itself, as all bots do. Buffs, poison and skills with a waiting time of their own keep normal time, so a very fast run is a little harder than normal play.",
+                   "Sau đó bot tự sang bản đồ khác như mọi bot. Hiệu ứng tăng sức mạnh, độc và kỹ năng có thời gian chờ riêng vẫn theo giờ thường, nên chạy quá nhanh sẽ khó hơn chơi thường một chút.")
+            </p>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="bot-test-start" title="@L("Start the test run", "Bắt đầu lượt thử")" disabled="@this.IsLocked" @onclick="this.StartAsync">
+                    @(this._isStarting ? L("Starting…", "Đang bắt đầu…") : L("Start", "Bắt đầu"))
+                </button>
+                <button type="button" class="btn btn-outline-danger" id="bot-test-stop" title="@L("End the test run now; its report stays", "Kết thúc lượt thử ngay; báo cáo vẫn còn")" disabled="@(service.Current is not { IsRunning: true })" @onclick="this.StopAsync">
+                    @L("Stop", "Dừng")
+                </button>
+            </div>
+
+            @if (service.Current is { Latest: { } latest } run)
+            {
+                <hr />
+                <h3 class="h6" id="bot-test-title">
+                    @run.CharacterName · x@(run.Speed) · @Format(run.Elapsed) / @Format(run.Settings.Duration)
+                    @if (!run.IsRunning && GetEnd(run.End) is { } end)
+                    {
+                        <span class="badge text-bg-secondary" id="bot-test-end">@end</span>
+                    }
+                </h3>
+                @if (run.IsRunning)
+                {
+                    <p id="bot-test-now">@L("Now:", "Bây giờ:") @latest.Map (@latest.X, @latest.Y), @GetActivity(latest.Activity)</p>
+                }
+                <p class="form-text" id="bot-test-load">
+                    @L($"Highest use of the processor by the run: {run.HighestShare:P0} (it ends by itself above {BotTestLoadGuard.MaximumShare:P0}). Longest delay of the server meanwhile: {run.LongestDelay.TotalMilliseconds:N0} ms (it ends by itself above {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).",
+                       $"Mức dùng CPU cao nhất của lượt thử: {run.HighestShare:P0} (tự dừng khi vượt {BotTestLoadGuard.MaximumShare:P0}). Độ trễ lớn nhất của máy chủ trong lúc đó: {run.LongestDelay.TotalMilliseconds:N0} ms (tự dừng khi vượt {BotTestLoadGuard.MaximumDelay.TotalMilliseconds:N0} ms).")
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-test-table">
+                        <thead>
+                            <tr>
+                                <th>@L("After", "Sau")</th>
+                                <th>@L("Map", "Bản đồ")</th>
+                                <th>@L("Level", "Cấp")</th>
+                                <th>@L("Resets", "Reset")</th>
+                                <th>@L("Monsters", "Quái")</th>
+                                <th>@L("Experience", "Kinh nghiệm")</th>
+                                <th>@L("Zen", "Zen")</th>
+                                <th>@L("New items it still has", "Đồ mới đang giữ")</th>
+                                <th>@L("Deaths", "Số lần chết")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var sample in run.IsRunning ? [.. run.Samples, latest] : run.Samples)
+                            {
+                                <tr>
+                                    <td>@Format(sample.After)</td>
+                                    <td>@sample.Map</td>
+                                    <td>@sample.Level</td>
+                                    <td>@sample.Resets</td>
+                                    <td>@sample.Monsters.ToString("N0")</td>
+                                    <td>@sample.Experience.ToString("N0")</td>
+                                    <td>@sample.Zen.ToString("N0")</td>
+                                    <td>@sample.NewItems</td>
+                                    <td>@sample.Deaths</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <h3 class="h6">@L("What went wrong", "Lỗi gặp phải")</h3>
+                @if (run.Problems is { Count: > 0 } problems)
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm" id="bot-test-problems">
+                            <thead>
+                                <tr>
+                                    <th>@L("Kind", "Loại")</th>
+                                    <th>@L("First after", "Lần đầu sau")</th>
+                                    <th>@L("Times", "Số lần")</th>
+                                    <th>@L("What", "Nội dung")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var problem in problems)
+                                {
+                                    <tr>
+                                        <td><span class="badge @(problem.IsError ? "text-bg-danger" : "text-bg-warning")">@(problem.IsError ? L("Error", "Lỗi") : L("Warning", "Cảnh báo"))</span></td>
+                                        <td>@Format(problem.FirstAfter)</td>
+                                        <td>@problem.Count.ToString("N0")</td>
+                                        <td class="text-break">@problem.Source: @problem.Text</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (run.DroppedProblems > 0)
+                    {
+                        <p class="form-text">@L($"{run.DroppedProblems} more didn't fit into the list.", $"Còn {run.DroppedProblems} mục không đủ chỗ trong bảng.")</p>
+                    }
+                }
+                else
+                {
+                    <p id="bot-test-no-problems">@L("Nothing so far.", "Chưa có gì.")</p>
+                }
+            }
+        </div>
+    </section>
+}

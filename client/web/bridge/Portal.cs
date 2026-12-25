@@ -189,7 +189,15 @@ internal sealed class Portal(
         app.MapPost("/portal/jewel-bank/account", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "account"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/jewel-bank/withdraw", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "withdraw"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/jewel-bank/clear-master", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "clear-master"))).RequireRateLimiting("per-visitor");
+        TestSpeedEndpoints.Map(app, portal);
     }
+
+    internal HttpClient TestSpeedHttp => http;
+
+    internal string? TryGetSessionLogin(HttpContext context) =>
+        this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var session)
+            ? session.LoginName
+            : null;
 
     private async Task<IResult> AccountAsync(HttpContext context, string action)
     {
@@ -530,7 +538,7 @@ internal sealed class Portal(
         }
     }
 
-    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
+    internal HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
     {
         var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrl ?? options.EffectiveApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ResolveApiKeyForBaseUrl(baseUrl));
@@ -1889,7 +1897,7 @@ internal sealed class Portal(
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
         this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones", allowSecondary: true);
 
-    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
+    internal bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
     {
         baseUrlOverride = null;
         resolvedSeason = null;
@@ -2010,7 +2018,7 @@ internal sealed class Portal(
         return this.ApiKey;
     }
 
-    private string? ResolveApiKeyForSeason(string? canonicalSeason)
+    internal string? ResolveApiKeyForSeason(string? canonicalSeason)
     {
         if (!string.IsNullOrWhiteSpace(canonicalSeason) && canonicalSeason != HnmoSeasonInstance.SeasonSix)
         {

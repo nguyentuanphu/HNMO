@@ -79,7 +79,9 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <param name="gameContext">The game context.</param>
     /// <returns>The configuration, or <c>null</c> when the bot feature is not configured.</returns>
     public static BotConfiguration? GetConfiguration(IGameContext gameContext)
-        => gameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>()?.Configuration;
+        => gameContext is TestRuns.BotTestWorld testWorld
+            ? testWorld.BotSettings
+            : gameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>()?.Configuration;
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)

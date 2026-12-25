@@ -14,6 +14,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -533,7 +534,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         var engine = this.GetEngine();
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
         var grants = new List<CoinGrant>(engine.TakeMilestones(characterId, login, player.SelectedCharacter!.Name, player.Level, resets));
-        var invite = engine.TakeInviteRewards(login, player.Level);
+        var invite = TestModeSpeedController.Default.HasUsedSpeedUp(login) ? [] : engine.TakeInviteRewards(login, player.Level); // i230: nobody earns by a sped-up level
         var now = DateTime.UtcNow;
         foreach (var grant in invite)
         {
