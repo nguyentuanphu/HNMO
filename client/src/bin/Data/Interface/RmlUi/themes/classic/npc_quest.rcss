@@ -162,7 +162,7 @@
 	top: calc(184px * var(--root-scale));
 	width: 100%;
 }
-/* Native advances every message and answer line 18 reference px and never wraps them. */
+/* Native advances every message and answer line 18 reference px and never wraps them; the client breaks a longer answer into two rows. */
 .nq-message-line {
 	display: block;
 	white-space: nowrap;
@@ -171,7 +171,7 @@
 }
 .nq-answer-row {
 	display: block;
-	white-space: nowrap;
+	white-space: pre;
 	color: #dfbf67;
 	font-weight: bold;
 	font-size: 1em;

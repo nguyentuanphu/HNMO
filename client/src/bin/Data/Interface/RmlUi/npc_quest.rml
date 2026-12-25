@@ -52,7 +52,7 @@
 		     progress the answers drop to their anchor under the cost banner, and the messages keep the
 		     room the answers would have taken (--answer-lines). -->
 		<div id="nq_dialogue" class="sharp-text sharp-flow centred" data-style-font-size="text_px + 'px'"
-		     data-class-answers-anchored="!show_conditions" data-style---answer-lines="answers.size">
+		     data-class-answers-anchored="!show_conditions" data-style---answer-lines="answer_lines">
 			<span class="nq-message-line" data-for="m : message_lines">{{m.text}}</span>
 			<div class="nq-answers">
 				<div class="nq-answer-row" data-for="a : answers"

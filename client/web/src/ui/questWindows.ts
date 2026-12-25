@@ -22,6 +22,7 @@ import { itemName } from '../game/items.js';
 import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
+import { separateTextIntoLines } from '../game/kanturuGateway.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
 import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
 
@@ -601,7 +602,7 @@ class MyQuestWindow {
 interface NpcQuestModel extends RmlModel {
   text_px: number; npc_name: string; show_quest_title: boolean; quest_title: string; show_conditions: boolean;
   conditions: { text: string; color: string }[]; complete_enabled: boolean; complete_label: string; show_cost: boolean; cost_label: string;
-  cost_amount: string; cost_tier: string; message_lines: { text: string }[]; answers: { text: string; index: number }[]; exit_tooltip: string;
+  cost_amount: string; cost_tier: string; message_lines: { text: string }[]; answers: { text: string; index: number }[]; answer_lines: number; exit_tooltip: string;
   npcquest_click_close: () => void; npcquest_select_answer: (index: number) => void; npcquest_complete: () => void;
 }
 
@@ -614,7 +615,7 @@ class NpcQuestWindow {
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<NpcQuestModel>('npc_quest', {
       text_px: 12, npc_name: '', show_quest_title: true, quest_title: '', show_conditions: false, conditions: [], complete_enabled: false,
-      complete_label: T.ProceedWithQuest, show_cost: false, cost_label: T.Cost, cost_amount: '', cost_tier: 'base', message_lines: [], answers: [],
+      complete_label: T.ProceedWithQuest, show_cost: false, cost_label: T.Cost, cost_amount: '', cost_tier: 'base', message_lines: [], answers: [], answer_lines: 0,
       exit_tooltip: T.Close,
       npcquest_click_close: () => this.quests.hide(this),
       npcquest_select_answer: (index) => this.answer(index),
@@ -699,7 +700,10 @@ class NpcQuestWindow {
     m.cost_amount = formatGold(this.log.needZen);
     m.cost_tier = goldTier(this.log.needZen);
     m.message_lines = divideStringByPixel(this.log.dialogText(), 160, 15, false).map((text) => ({ text }));
-    m.answers = this.log.dialogAnswers().map((text, i) => ({ text, index: i }));
+    // ShowDialogText: an answer which is too long for one row goes on in a second one (NUM_LINE_DA, MAX_LENGTH_CMB).
+    const answers = this.log.dialogAnswers().map((text) => separateTextIntoLines(text, 2, 38));
+    m.answers = answers.map((rows, i) => ({ text: rows.join('\n'), index: i }));
+    m.answer_lines = answers.reduce((sum, rows) => sum + rows.length, 0);
     this.view.update();
   }
 }

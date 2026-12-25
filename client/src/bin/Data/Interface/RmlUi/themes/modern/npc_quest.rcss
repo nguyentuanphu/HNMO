@@ -131,6 +131,7 @@
 }
 .nq-answer-row {
 	display: block;
+	white-space: pre-line;
 	color: token(accent-gold-hover);
 	font-weight: bold;
 	font-size: 12px;

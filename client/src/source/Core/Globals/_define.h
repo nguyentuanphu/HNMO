@@ -577,7 +577,7 @@ constexpr int ITEM_GROUP_ETC = 15;
 #define MAX_QUEST_REQUEST   16
 #define MAX_QUEST_TEXT      100
 
-#define NUM_LINE_DA		        ( 1)
+#define NUM_LINE_DA		        ( 2)
 #define MAX_LENGTH_CMB	        ( 38)
 #define NUM_LINE_CMB	        ( 7)
 
