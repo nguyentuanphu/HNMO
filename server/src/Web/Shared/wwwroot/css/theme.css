@@ -29,9 +29,9 @@
   --hn-text-muted: #5d6676;
   --hn-text-faint: #8a93a3;
 
-  --hn-success: #1f9d55;
+  --hn-success: #146c3a;
   --hn-success-soft: #e5f6ec;
-  --hn-warning: #b7791f;
+  --hn-warning: #8a5308;
   --hn-warning-soft: #fdf3dc;
   --hn-danger: #d64545;
   --hn-danger-soft: #fdeaea;
@@ -665,5 +665,13 @@ label {
     display: block;
     max-width: 100%;
     overflow-x: auto;
+  }
+
+  .btn,
+  .btn-sm,
+  .btn-link,
+  .wizard-step-btn {
+    min-height: 40px;
+    min-width: 40px;
   }
 }
