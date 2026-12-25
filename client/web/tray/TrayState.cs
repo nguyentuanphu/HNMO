@@ -257,6 +257,17 @@ public static class TrayState
                     webPort = w;
                 }
 
+                if (root.TryGetProperty("WebUrls", out var wu) && wu.ValueKind == JsonValueKind.String)
+                {
+                    var firstUrl = wu.GetString()?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                    if (firstUrl is not null
+                        && Uri.TryCreate(firstUrl.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
+                        && webUri.Port is >= 1 and <= 65535)
+                    {
+                        webPort = webUri.Port;
+                    }
+                }
+
                 if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var a) && a is >= 1 and <= 65535)
                 {
                     baseAdminPort = a;
