@@ -4,14 +4,20 @@
 
 namespace HNMO.Web.Tests.Operations;
 
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.Mcp;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
@@ -62,6 +68,89 @@ public sealed class SilentSaveRejectionTests
         Assert.That(ex, Is.Not.Null);
     }
 
+    /// <summary>
+    /// Verifies <see cref="EscrowContracts.ExecuteDisputeResolutionAsync"/> preserves the <c>Ok</c>
+    /// dispute resolution outcome and flags <c>BanSaveFailed</c> when banning the losing account fails to save.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task EscrowResolveDispute_WhenBanSaveFails_KeepsOkResultAndFlagsBanFailureAsync()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-dispute-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new EscrowConfiguration
+            {
+                Enabled = true,
+                DirectVndEnabled = true,
+                DirectVndComplianceAcknowledged = true,
+                DirectVndServiceFeeCoins = 10,
+                DirectVndFeePayer = EscrowFeePayer.Split,
+            };
+            var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(tempFile));
+            var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
+            var created = engine.CreateDirectVndContract(
+                "seller1",
+                "CharS",
+                string.Empty,
+                [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Kris" }],
+                0,
+                null,
+                500_000,
+                "970436",
+                "Vietcombank",
+                "0111222333",
+                "PHAM D",
+                100,
+                null,
+                24,
+                confirmHighValue: true,
+                now);
+            var contract = created.Contract!;
+            engine.ReserveForPayment("buyer1", "CharB", contract.ContractId, now, _ => true);
+            var validPng = Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6 });
+            engine.MarkBuyerPaid("buyer1", contract.ContractId, "image/png", validPng, "transferred", now.AddMinutes(5));
+            engine.ProcessTimeouts(now.AddHours(3));
+
+            var inner = new InMemoryPersistenceContextProvider();
+            using (var setup = inner.CreateNewPlayerContext(new GameConfiguration()))
+            {
+                var acc = setup.CreateNew<Account>();
+                acc.LoginName = "seller1";
+                acc.State = AccountState.Normal;
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var gameCfgSource = new Mock<IDataSource<GameConfiguration>>();
+            gameCfgSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new GameConfiguration());
+
+            var failingProvider = FailingSavePersistenceProviderProxy.Wrap(inner);
+            var (err, loser, banSaveFailed) = await EscrowContracts.ExecuteDisputeResolutionAsync(
+                engine,
+                gameCfgSource.Object,
+                failingProvider,
+                NullLogger.Instance,
+                contract.ContractId,
+                awardToBuyer: true,
+                banLosingAccount: true,
+                "Valid receipt confirmed",
+                "admin",
+                now.AddHours(4)).ConfigureAwait(false);
+
+            Assert.That(err, Is.EqualTo("Ok"));
+            Assert.That(loser, Is.EqualTo("seller1"));
+            Assert.That(banSaveFailed, Is.True);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
     private class FailingSavePersistenceProviderProxy : DispatchProxy
     {
         private IPersistenceContextProvider _inner = null!;
@@ -76,6 +165,11 @@ public sealed class SilentSaveRejectionTests
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             var result = targetMethod!.Invoke(this._inner, args);
+            if (result is IPlayerContext playerCtx)
+            {
+                return FailingSaveContextProxy.WrapPlayer(playerCtx);
+            }
+
             if (result is IContext ctx)
             {
                 return FailingSaveContextProxy.Wrap(ctx);
@@ -92,6 +186,13 @@ public sealed class SilentSaveRejectionTests
         public static IContext Wrap(IContext inner)
         {
             var proxy = Create<IContext, FailingSaveContextProxy>();
+            ((FailingSaveContextProxy)(object)proxy)._inner = inner;
+            return proxy;
+        }
+
+        public static IPlayerContext WrapPlayer(IPlayerContext inner)
+        {
+            var proxy = Create<IPlayerContext, FailingSaveContextProxy>();
             ((FailingSaveContextProxy)(object)proxy)._inner = inner;
             return proxy;
         }

@@ -978,43 +978,18 @@ public partial class EscrowContracts : ComponentBase
             new { contractId, awardToBuyer, banLoser = this._banLosingAccount, note },
             async actor =>
             {
-                var (err, _, loser) = direct.ResolveDispute(contractId, awardToBuyer, note, DateTime.UtcNow);
-                if (err == "ItemBound")
-                {
-                    this.Logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
-                    return (Err: err, Loser: loser);
-                }
-
-                if (err != "Ok")
-                {
-                    return (Err: err, Loser: loser);
-                }
-
-                if (this._banLosingAccount && !string.IsNullOrWhiteSpace(loser))
-                {
-                    var gameCfg = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-                    using var ctx = this.PersistenceContextProvider.CreateNewPlayerContext(gameCfg);
-                    if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
-                    {
-                        acc.State = AccountState.Banned;
-                        if (!await ctx.SaveChangesAsync(default).ConfigureAwait(true))
-                        {
-                            this.ToastService.ShowError(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
-                            return (Err: "SaveFailed", Loser: loser);
-                        }
-                    }
-                }
-
-                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
-                {
-                    Id = $"esc-res-{Guid.NewGuid():N}",
-                    TimestampUtc = DateTime.UtcNow,
-                    Kind = ActivityKind.Trade,
-                    Account = actor.Name,
-                    PartnerAccount = loser,
-                    Details = $"Resolved dispute {contractId} (awardToBuyer={awardToBuyer}, banLoser={this._banLosingAccount}): {note}",
-                });
-                return (Err: err, Loser: loser);
+                var result = await ExecuteDisputeResolutionAsync(
+                    direct,
+                    this.GameConfigurationSource,
+                    this.PersistenceContextProvider,
+                    this.Logger,
+                    contractId,
+                    awardToBuyer,
+                    this._banLosingAccount,
+                    note,
+                    actor.Name,
+                    DateTime.UtcNow).ConfigureAwait(true);
+                return result;
             },
             res => res.Err is "Ok" or "ItemBound").ConfigureAwait(true);
 
@@ -1039,7 +1014,66 @@ public partial class EscrowContracts : ComponentBase
         this.ToastService.ShowSuccess(awardToBuyer
             ? L("Dispute resolved for buyer (seller bond forfeited).", "Đã xử lý giao hàng cho người mua (tịch thu cọc người bán).")
             : L("Dispute resolved for seller (goods & bond returned).", "Đã hoàn hàng & cọc cho người bán."));
+        if (outcome.BanSaveFailed)
+        {
+            this.ToastService.ShowError(L(
+                $"Dispute was resolved, but account '{outcome.Loser}' could not be banned in the database. Please ban it manually.",
+                $"Đã xử lý tranh chấp, nhưng không thể khóa tài khoản '{outcome.Loser}' trong cơ sở dữ liệu. Vui lòng khóa thủ công."));
+        }
+
         await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    internal static async Task<(string Err, string? Loser, bool BanSaveFailed)> ExecuteDisputeResolutionAsync(
+        EscrowDirectVndEngine direct,
+        IDataSource<GameConfiguration> gameConfigurationSource,
+        IPersistenceContextProvider persistenceContextProvider,
+        ILogger logger,
+        string contractId,
+        bool awardToBuyer,
+        bool banLosingAccount,
+        string note,
+        string actorName,
+        DateTime utcNow)
+    {
+        var (err, _, loser) = direct.ResolveDispute(contractId, awardToBuyer, note, utcNow);
+        if (err == "ItemBound")
+        {
+            logger.LogError("Escrow: the award of contract {ContractId} to the buyer was refused: an item is bound; the contract is frozen.", contractId);
+            return (Err: err, Loser: loser, BanSaveFailed: false);
+        }
+
+        if (err != "Ok")
+        {
+            return (Err: err, Loser: loser, BanSaveFailed: false);
+        }
+
+        var banSaveFailed = false;
+        if (banLosingAccount && !string.IsNullOrWhiteSpace(loser))
+        {
+            var gameCfg = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            using var ctx = persistenceContextProvider.CreateNewPlayerContext(gameCfg);
+            if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
+            {
+                acc.State = AccountState.Banned;
+                if (!await ctx.SaveChangesAsync(default).ConfigureAwait(true))
+                {
+                    banSaveFailed = true;
+                    logger.LogWarning("Escrow: dispute {ContractId} resolved, but failed to save ban for losing account '{Loser}'.", contractId, loser);
+                }
+            }
+        }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-res-{Guid.NewGuid():N}",
+            TimestampUtc = utcNow,
+            Kind = ActivityKind.Trade,
+            Account = actorName,
+            PartnerAccount = loser,
+            Details = $"Resolved dispute {contractId} (awardToBuyer={awardToBuyer}, banLoser={banLosingAccount}): {note}",
+        });
+        return (Err: err, Loser: loser, BanSaveFailed: banSaveFailed);
     }
 
     private async Task ConfirmHostPaymentManualAsync(EscrowContract contract)

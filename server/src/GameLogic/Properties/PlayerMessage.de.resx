@@ -732,6 +732,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>Das Argument {0} hat einen ungültigen Typ, erwartet wird ein Wert vom Typ {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>Das Argument {0} muss zwischen {1} und {2} liegen.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>Der Befehl benötigt {0} Argumente, es wurden aber {1} angegeben.</value>
   </data>

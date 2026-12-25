@@ -298,7 +298,7 @@ public static class CommandExtensions
                     if (player is not null)
                     {
                         await player.ShowLocalizedBlueMessageAsync(
-                            "CommandExtensionsArgumentOutOfRange",
+                            nameof(PlayerMessage.CommandExtensionsArgumentOutOfRange),
                             propertyInfo.Name,
                             minimum.Value.ToString(CultureInfo.InvariantCulture),
                             maximum.Value.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);

@@ -1247,6 +1247,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The argument {0} must be between {1} and {2}..
+        /// </summary>
+        public static string CommandExtensionsArgumentOutOfRange {
+            get {
+                return ResourceManager.GetString("CommandExtensionsArgumentOutOfRange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The command needs {0} arguments and was given {1}..
         /// </summary>
         public static string CommandExtensionsInvalidArgumentCount {

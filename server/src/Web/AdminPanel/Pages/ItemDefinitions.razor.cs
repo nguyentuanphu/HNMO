@@ -303,6 +303,10 @@ public partial class ItemDefinitions : ComponentBase
             ItemDefinitionStateStore.ApplyToDefinition(existing, model, this._gameConfiguration, this._persistenceContext);
             if (!await this._persistenceContext.SaveChangesAsync().ConfigureAwait(true))
             {
+                await this.DataSource.DiscardChangesAsync().ConfigureAwait(true);
+                this._persistenceContext = await this.DataSource.GetContextAsync(default).ConfigureAwait(true);
+                this._gameConfiguration = await this.DataSource.GetOwnerAsync(cancellationToken: default).ConfigureAwait(true);
+                this._items = this._gameConfiguration.Items.OrderBy(i => i.Group).ThenBy(i => i.Number).ToList();
                 this._statusIsError = true;
                 this._statusMessage = this.L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
                 this.ToastService.ShowError(this._statusMessage);
