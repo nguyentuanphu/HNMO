@@ -60,7 +60,7 @@ internal sealed class HostWindowForm : Form
     private readonly TrayAppContext _tray;
     private readonly System.Windows.Forms.Timer _clockTimer;
     private readonly List<string> _recentLog = [];
-    private readonly List<string> _serverEvents = [];
+    private readonly List<(string? Time, string RawMessage)> _serverEvents = [];
     private readonly List<HostBackupEntry> _backups = [];
     private readonly List<HostRealmRow> _realms = [];
     private readonly List<HostRealmSwitchRow> _switches = [];
@@ -1260,9 +1260,9 @@ internal sealed class HostWindowForm : Form
             {
                 var ts = ev.TryGetProperty("time", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
                 var msg = ev.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
-                if (!string.IsNullOrWhiteSpace(msg))
+                if (!string.IsNullOrWhiteSpace(msg) && TrayState.FormatRecentActivityLine(msg, this.CurrentLanguage) is not null)
                 {
-                    this._serverEvents.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"{ts}   {msg}");
+                    this._serverEvents.Add((ts, msg!));
                 }
             }
         }
@@ -1297,7 +1297,8 @@ internal sealed class HostWindowForm : Form
 
     public void PushRecent(string message)
     {
-        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
+        var formatted = TrayState.FormatRecentActivityLine(message, this.CurrentLanguage) ?? message;
+        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(formatted, 120)}");
         if (this._recentLog.Count > 8)
         {
             this._recentLog.RemoveRange(8, this._recentLog.Count - 8);
@@ -1743,10 +1744,19 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRecent()
     {
-        var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
+        var formattedServer = new List<string>();
+        foreach (var (ts, raw) in this._serverEvents)
+        {
+            if (TrayState.FormatRecentActivityLine(raw, this.CurrentLanguage) is { } localized)
+            {
+                formattedServer.Add(string.IsNullOrWhiteSpace(ts) ? localized : $"{ts}   {localized}");
+            }
+        }
+
+        var lines = formattedServer.Count > 0 ? formattedServer : this._recentLog;
         this._overviewEventsLabel.Text = lines.Count == 0 ? "—" : string.Join(Environment.NewLine, lines.Take(4));
         var all = new List<string>();
-        all.AddRange(this._serverEvents);
+        all.AddRange(formattedServer);
         foreach (var local in this._recentLog)
         {
             all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
