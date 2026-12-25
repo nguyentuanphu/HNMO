@@ -23,6 +23,12 @@ public sealed class MultiVaultAccountState
     public Dictionary<int, Guid> StorageIds { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets vault indices whose storage id was written before saving the account's new storage and not yet
+    /// confirmed saved; if the server stops in between, the database does not know the id and the page is treated as not opened yet.
+    /// </summary>
+    public HashSet<int> UnconfirmedPages { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets the extra-vault purchases started and not finished, by operation id. A purchase is written here before
     /// its coins are taken; a stop before the page is added leaves it here, and the next look at the account adds the page
     /// when its coin receipt was saved, or drops it when it wasn't (nothing was paid).

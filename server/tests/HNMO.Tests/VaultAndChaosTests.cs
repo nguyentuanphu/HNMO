@@ -272,6 +272,30 @@ public sealed class VaultAndChaosTests
         Assert.That(plugIn.GetUnlockedVaultCount(player), Is.EqualTo(3), "reconciles against receipt retained in context");
     }
 
+    /// <summary>
+    /// If the server stops right after recording a new page id and before saving its storage, the page can still be
+    /// opened afterwards instead of failing permanently.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask VaultPageIdSavedBeforeStopStillOpensAfterwardsAsync()
+    {
+        var (plugIn, player) = await this.CreateVaultBuyerAsync("pagecrash", 0).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "pagecrash" };
+        var page0 = player.PersistenceContext.CreateNew<ItemStorage>();
+        player.Account.Vault = page0;
+
+        plugIn.StopAfterVaultPageIdSaved = () => true;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false));
+        plugIn.StopAfterVaultPageIdSaved = null;
+
+        var (ok, message) = await plugIn.SwitchVaultAsync(player, 1).ConfigureAwait(false);
+        Assert.That(ok, Is.True, message);
+        Assert.That(message, Does.Contain("Switched to vault page 2"));
+        Assert.That(player.Account.Vault, Is.Not.Null);
+        Assert.That(player.Account.Vault, Is.Not.SameAs(page0));
+    }
+
     private async ValueTask<(MultiVaultPlugIn PlugIn, Player Player)> CreateVaultBuyerAsync(string login, int coins)
     {
         var vaultCfg = new PlugInConfiguration
