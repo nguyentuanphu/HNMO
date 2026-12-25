@@ -93,6 +93,30 @@ public class BloodCastleArchangelTalkPlugInTest
         Assert.That(configuredArchangelArgs.HasBeenHandled, Is.True);
     }
 
+    /// <summary>The result shows all the experience which the player got, not only the first reward of the list.</summary>
+    [Test]
+    public async ValueTask TheResultShowsAllTheExperienceAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext(maximumLevel: 400)).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Knight";
+        var context = this.CreateBloodCastle(player);
+        context.Definition.Rewards.Add(new MiniGameReward { RewardType = MiniGameRewardType.Experience, RewardAmount = 20 });
+        context.Definition.Rewards.Add(new MiniGameReward { RewardType = MiniGameRewardType.Experience, RewardAmount = 30 });
+
+        async Task CallAsync(string method, object argument)
+            => await ((ValueTask)typeof(BloodCastleContext).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(context, [argument])!).ConfigureAwait(false);
+
+        await CallAsync("OnGameStartAsync", new List<Player> { player }).ConfigureAwait(false);
+        var before = player.SelectedCharacter.Experience;
+        await CallAsync("GameEndedAsync", new List<Player> { player }).ConfigureAwait(false);
+        await CallAsync("ShowScoreAsync", player).ConfigureAwait(false);
+
+        var given = (int)(player.SelectedCharacter.Experience - before);
+        Assert.That(given, Is.GreaterThan(0));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IBloodCastleScoreTableViewPlugin>()!)
+            .Verify(v => v.ShowScoreTableAsync(It.IsAny<bool>(), "Knight", It.IsAny<int>(), given, It.IsAny<int>()), Times.AtLeastOnce);
+    }
+
     private static BloodCastleArchangelTalkPlugIn CreatePlugIn()
     {
         return new BloodCastleArchangelTalkPlugIn
@@ -112,6 +136,7 @@ public class BloodCastleArchangelTalkPlugInTest
         var definitionMock = new Mock<MiniGameDefinition>();
         definitionMock.SetupGet(d => d.Rewards).Returns(new List<MiniGameReward>());
         definitionMock.SetupGet(d => d.SpawnWaves).Returns(new List<MiniGameSpawnWave>());
+        definitionMock.SetupGet(d => d.ChangeEvents).Returns(new List<MiniGameChangeEvent>());
         definitionMock.SetupGet(d => d.Entrance).Returns(new ExitGate { Map = mapDefinition });
         var definition = definitionMock.Object;
         definition.Type = MiniGameType.BloodCastle;

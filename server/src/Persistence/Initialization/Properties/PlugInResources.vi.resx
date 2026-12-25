@@ -354,6 +354,12 @@
   <data name="SpawnFixesUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này sửa điểm xuất hiện của NPC. 1) Sửa tượng Crywolf. 2) Thương nhân lang thang và Marlon. 3) Điều kiện xuất hiện ở Hỗn Nguyên Lâu 1</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm trong Hộp Kundun +3 và +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Hộp +3 cho Trượng Phục Sinh thay vì Trượng Sấm Sét, và hộp +4 không còn cho bốn vũ khí thần của Đại Thiên Sứ. Hộp nào bạn đã đổi vật phẩm thì giữ nguyên.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Lucky Coin (xu may mắn) vào danh sách vật phẩm; việc đổi xu ở Delgado và lệnh /luckycoin cần vật phẩm này.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Đồ rơi của trùm, Quà tặng GM và quái vàng</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Cho chín trùm (từ Kundun đến Medusa) đồ rơi riêng, thêm vật phẩm vào hộp Quà tặng GM đang trống và thêm các quái vàng 493 đến 502. Trùm và hộp đã có đồ rơi thì giữ nguyên.</value></data>
   <data name="FixJeweleryPetsDamageCalcsPlugInSeason6_Name" xml:space="preserve">
     <value>Sửa tính sát thương của trang sức và thú cưng</value>
   </data>
@@ -390,6 +396,14 @@
   <data name="AddCashShopUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm cấu hình cửa hàng tiền mặt với các gói của script cửa hàng 512.2012.084 của game client, và các vật phẩm được áp dụng khi dùng từ kho cửa hàng tiền mặt (thẻ nhân vật, mở rộng kho đồ và hành trang).</value>
   </data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm cổ xưa của Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun rơi một vật phẩm cổ xưa trong 60 % số lần bị hạ, ngoài các đồ rơi khác. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Quái vàng 493 đến 502 xuất hiện</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve">
     <value>Sửa cách tính tốc độ đánh</value>
   </data>
@@ -940,6 +954,8 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Áp các chỗ sửa dữ liệu của audit ngày 25/11/2026 (trước chỉ có trên server mới): cửa hàng Hanzo the Blacksmith (hai vũ khí chung một ô, Morning Star nằm ở ô của Mace); ở Season 6 thêm tỉ lệ sát thương hoàn hảo của bộ Kantata (mọi đòn đều hoàn hảo) và SD của dòng Guardian trên giày (700); ở Season 6 còn có vật phẩm thường của Hộp Sô-cô-la Xanh và Hộp Kẹo Xanh Đậm (trước chỉ ra Zen hoặc đồ excellent).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Thuốc Ước Nguyện chỉ dùng cho công thành</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Thuốc Ước Nguyện không còn tăng sát thương lên quái và người chơi; chỉ tăng khi đánh cổng và tượng trong Công thành chiến.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên hiệu ứng tiếng Việt</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên hiệu ứng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Thêm Thẻ Hỗn Nguyên và công thức kết hợp</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Thêm bốn loại Thẻ Hỗn Nguyên (14-54, 14-92, 14-93, 14-95), gắn công thức cho Bậc Thầy Thẻ Hỗn Nguyên (#375, MixType 40) và mở bán các gói tương ứng trong cửa hàng.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: nhiệm vụ Episode 1/2 và thưởng Episode 19</value></data>
@@ -950,24 +966,14 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Đổi tên tiếng Việt của vật phẩm, quái vật, bản đồ và dữ liệu khác sang tên đã sửa. Tên do bạn tự đổi được giữ nguyên.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Quái của mười nhiệm vụ</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Mười nhiệm vụ của Nữ Binh Tiên yêu cầu đúng loại quái và đúng số lượng (Summoner cấp 15 đến 25; cấp 80 đến 100, 141 đến 160 và 206 đến 209). Nhiệm vụ chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Sửa bộ thần Karis và Berserker, thêm chỉ số bộ cho giáp may mắn, sửa phần thưởng nhiệm vụ, số hiển thị của tám kỹ năng Master, vị trí của một kỹ năng Master và tỉ lệ dòng hoàn hảo của cánh cấp 3 (trừ Season 9). Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bộ thần 50 đến 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên kỹ năng tiếng Việt</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
-  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm trong Hộp Kundun +3 và +4</value></data>
-  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Hộp +3 cho Trượng Phục Sinh thay vì Trượng Sấm Sét, và hộp +4 không còn cho bốn vũ khí thần của Đại Thiên Sứ. Hộp nào bạn đã đổi vật phẩm thì giữ nguyên.</value></data>
-  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
-  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Lucky Coin (xu may mắn) vào danh sách vật phẩm; việc đổi xu ở Delgado và lệnh /luckycoin cần vật phẩm này.</value></data>
-  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Đồ rơi của trùm, Quà tặng GM và quái vàng</value></data>
-  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Cho chín trùm (từ Kundun đến Medusa) đồ rơi riêng, thêm vật phẩm vào hộp Quà tặng GM đang trống và thêm các quái vàng 493 đến 502. Trùm và hộp đã có đồ rơi thì giữ nguyên.</value></data>
-  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm cổ xưa của Kundun</value></data>
-  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun rơi một vật phẩm cổ xưa trong 60 % số lần bị hạ, ngoài các đồ rơi khác. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
-  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Quái vàng 493 đến 502 xuất hiện</value></data>
-  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
-  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
-  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
-  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: thương nhân Chợ Loren (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Trang bị cửa hàng Season 9 và đặt sáu thương nhân (683–688) trên bản đồ Chợ Loren khi chạy Season 9.</value></data>
 </root>

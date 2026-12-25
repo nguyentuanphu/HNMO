@@ -11,7 +11,7 @@
 
 import { Guild, GuildStatus, markCellColor, type GuildMark } from './guild.js';
 import { Messenger } from './messenger.js';
-import { GuildInfoWindow, GuildMakeWindow } from '../ui/guildWindows.js';
+import { GuildInfoWindow, GuildMakeWindow, GuildWarScoreHud } from '../ui/guildWindows.js';
 import { FriendWindow } from '../ui/friendWindows.js';
 import { audioSystem } from '../audio/audioSystem.js';
 import { confirmInGame } from '../ui/confirmDialog.js';
@@ -45,7 +45,7 @@ export interface SocialOptions {
   friendWindowToggled?: (open: boolean) => void;
 }
 
-export interface Social { guild: Guild; messenger: Messenger; guildWindow: GuildInfoWindow; guildMakeWindow: GuildMakeWindow; friendWindow: FriendWindow; whisperTo(name: string): void }
+export interface Social { guild: Guild; messenger: Messenger; guildWindow: GuildInfoWindow; guildMakeWindow: GuildMakeWindow; guildWarScoreHud: GuildWarScoreHud; friendWindow: FriendWindow; whisperTo(name: string): void }
 
 const CSS = `
 .label .guild-tag { display: flex; align-items: center; justify-content: center; gap: 3px; color: #ffe08a; font-size: 11px; }
@@ -87,6 +87,8 @@ export function setupSocial(options: SocialOptions): Social {
     hero: () => { const h = options.hero(); return { level: h.level, leadership: h.leadership, darkLord: h.classIndex === 4 }; },
   });
   const guildMakeWindow: GuildMakeWindow = new GuildMakeWindow({ ...docked, guild, onOpen: () => { options.closeDocked(); guildWindow.close(); } });
+  const guildWarScoreHud = new GuildWarScoreHud(guild);
+  guildWarScoreHud.sync();
 
   // Whispers: the input box's whisper box (game/chat.ts) sends a line to the name in it.
   let lastWhisperTarget = '';
@@ -130,6 +132,13 @@ export function setupSocial(options: SocialOptions): Social {
     if (command === '/union' || command === '/alliance') { guild.relationshipCommand(1, 1, hero, options.players()); return; }
     if (command === '/rival') { guild.relationshipCommand(2, 1, hero, options.players()); return; }
     if (command === '/rivaloff') { guild.relationshipCommand(2, 2, hero, options.players()); return; }
+    const warMatch = /^\/(?:guildwar|war|battlesoccer)(?:\s+(.*))?$/i.exec(text.trim());
+    if (warMatch) {
+      const battleSoccer = text.trim().toLowerCase().startsWith('/battlesoccer');
+      const formatted = guild.declareWarCommand(warMatch[1] ?? '', battleSoccer);
+      if (formatted) send?.(formatted);
+      return;
+    }
     const w = /^\/w\s+(\S+)\s+(.+)$/i.exec(text.trim());
     if (w) { whisper(w[1].slice(0, MAX_NAME), w[2]); return; }
     send?.(text);
@@ -148,7 +157,7 @@ export function setupSocial(options: SocialOptions): Social {
     }
   });
 
-  current = { guild, messenger, guildWindow, guildMakeWindow, friendWindow, whisperTo };
+  current = { guild, messenger, guildWindow, guildMakeWindow, guildWarScoreHud, friendWindow, whisperTo };
   return current;
 }
 
