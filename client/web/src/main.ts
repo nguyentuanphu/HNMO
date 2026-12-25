@@ -3362,7 +3362,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
   });
   window.addEventListener('hnmo-gremory-open', () => { gremoryCase.open(); });
-  window.addEventListener('hnmo-rummy-open', () => { rummyWindow.open(); });
+  window.addEventListener('hnmo-rummy-open', () => { if (currentSeason() === 's9') rummyWindow.open(); });
   window.addEventListener('hnmo-matching-open', () => { matchingWindow.open(); });
   window.addEventListener('hnmo-store-search-open', () => { storeSearch.open(); });
   // HNMO's guild levels: a panel next to the guild window (G) with the level, the experience, this week's ladder rank and

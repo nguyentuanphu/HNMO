@@ -78,6 +78,7 @@ public class ChatCommandController : IDataService<ChatCommandViewItem>, ISupport
 
             return gameConfiguration.PlugInConfigurations
                 .Where(configuration => commandPlugIns.ContainsKey(configuration.TypeId))
+                .Where(configuration => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || commandPlugIns[configuration.TypeId] != typeof(HNMO.GameLogic.PlugIns.S6Events.RummyChatCommandPlugIn))
                 .Select(configuration => this.BuildViewItem(commandPlugIns[configuration.TypeId], gameConfiguration, configuration))
                 .Where(item => item is { })
                 .Select(item => item!)

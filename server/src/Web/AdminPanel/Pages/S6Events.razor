@@ -151,7 +151,7 @@ else
             </EventCard>
         }
 
-        @if (this.Shows(this._rummy, GamePictureKind.Item, 14, CardPieceNumber))
+        @if (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine && this.Shows(this._rummy, GamePictureKind.Item, 14, CardPieceNumber))
         {
             <EventCard Id="s6-rummy" Title="@L("Card Game (Rummy)", "Trò Chơi Bài (Rummy)")" About="@L("Monsters drop card pieces; a full deck is one game, with /rummy.", "Quái rơi mảnh bài; đủ một bộ bài được chơi một ván bằng /rummy.")"
                        @bind-IsOn="this._rummy.IsOn" Summary="@this.RummySummary">
