@@ -291,6 +291,11 @@ public sealed class TestToolsService : IDisposable
     public int StartBots(int count, IReadOnlyList<byte> maps, TestBotBehaviour behaviour, bool startBackgroundTimer = true)
     {
         this.EnsureTestToolsAllowed();
+        if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
+        {
+            throw new InvalidOperationException("Simulated bots need a linked HNMO account.");
+        }
+
         var clamped = Math.Clamp(count, 1, 100);
         var mapList = maps.Count > 0 ? maps : new byte[] { 0 };
 
