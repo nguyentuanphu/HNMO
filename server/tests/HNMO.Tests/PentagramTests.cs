@@ -306,7 +306,56 @@ public class PentagramTests
         Assert.That(player.Inventory!.GetItem((byte)(FirstBagSlot + 3)), Is.Null, "the second errtel is used up");
     }
 
-    /// <summary>Drops are off by default; with a chance set, a pentagram with an element drops.</summary>
+    /// <summary>
+    /// Without a chance of the host, the monsters of the table drop their pentagrams with its chances; the host can turn
+    /// it off, and a chance of the host replaces it.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task MonstersDropTheirPentagramsAsync()
+    {
+        var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var items = player.GameContext.Configuration.Items;
+        foreach (var number in Enumerable.Range(200, 12).Where(n => !items.Any(i => i.Group == 12 && i.Number == n)))
+        {
+            items.Add(new BasicModel.ItemDefinition { Group = 12, Number = (short)number, Width = 3, Height = 3, Durability = 1 });
+        }
+
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        Dictionary<int, int> Count(short monster)
+        {
+            // One kill for each possible number of the roll, so the counts are exact.
+            var counts = new Dictionary<int, int>();
+            for (var roll = 0; roll < 10000; roll++)
+            {
+                if (PentagramDrops.Roll(player.GameContext, configuration, monster, max => roll % max) is { } drop)
+                {
+                    Assert.That(drop.PentagramElement, Is.InRange(1, 5));
+                    counts[drop.Definition!.Number] = counts.GetValueOrDefault(drop.Definition.Number) + 1;
+                }
+            }
+
+            return counts;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Count(25), Is.EquivalentTo(new Dictionary<int, int> { [200] = 5000, [201] = 1000 }), "Ice Queen");
+            Assert.That(Count(592), Is.EquivalentTo(new Dictionary<int, int> { [203] = 100 }), "Undine");
+            Assert.That(Count(608), Is.EquivalentTo(new Dictionary<int, int> { [202] = 50, [203] = 20, [204] = 50, [205] = 20, [206] = 50, [207] = 20 }), "Debenter");
+            Assert.That(Count(3), Is.Empty, "another monster");
+            Assert.That(PentagramDrops.DropTable.Values.Max(drops => drops.Sum(drop => drop.Chance)), Is.LessThan(10000));
+            Assert.That(PentagramDrops.DropTable, Has.Count.EqualTo(28));
+        });
+
+        configuration.PentagramDropsOfMonsters = false;
+        Assert.That(Count(25), Is.Empty);
+        configuration.PentagramDropsOfMonsters = true;
+        configuration.PentagramDropChance = 1;
+        Assert.That(Count(25).Values.Sum(), Is.EqualTo(1), "the chance of the host replaces the table");
+    }
+
+    /// <summary>With a chance set, a pentagram with an element drops from any monster.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task DropsAreOffByDefaultAndFollowTheChanceAsync()
@@ -314,16 +363,16 @@ public class PentagramTests
         var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
         var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
         PentagramActions.NextRandom = _ => 0;
-        Assert.That(PentagramDrops.Roll(player.GameContext, configuration), Is.Null);
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, PentagramActions.NextRandom), Is.Null);
 
         configuration.PentagramDropChance = 10;
-        var drop = PentagramDrops.Roll(player.GameContext, configuration);
+        var drop = PentagramDrops.Roll(player.GameContext, configuration, 3, PentagramActions.NextRandom);
         Assert.That(Pentagram.IsPentagram(drop?.Definition), Is.True);
         Assert.That(drop!.PentagramElement, Is.InRange(1, 5));
 
         configuration.PentagramDropChance = 0;
         configuration.ErrtelDropChance = 10;
-        var errtel = PentagramDrops.Roll(player.GameContext, configuration);
+        var errtel = PentagramDrops.Roll(player.GameContext, configuration, 3, PentagramActions.NextRandom);
         Assert.That(Pentagram.IsErrtel(errtel?.Definition), Is.True);
         Assert.That(Pentagram.ReadErrtel(errtel!).Options, Has.Count.EqualTo(1));
     }
@@ -338,16 +387,24 @@ public class PentagramTests
         var first = player.GameContext.Configuration.Items.First(Pentagram.IsPentagram);
         first.IsActive = false;
         configuration.PentagramDropChance = 10;
-        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, _ => 0)?.Definition, Is.Not.SameAs(first));
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0)?.Definition, Is.Not.SameAs(first));
 
+        // A monster of the table (25 drops the pentagram 200 with a roll of 0).
         configuration.PentagramDropChance = 0;
+        configuration.PentagramDropsOfMonsters = true;
+        var ofTheTable = PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0)?.Definition ?? first;
+        ofTheTable.IsActive = true;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0)?.Definition, Is.SameAs(ofTheTable));
+        ofTheTable.IsActive = false;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0), Is.Null);
+
         configuration.ErrtelDropChance = 10;
         foreach (var errtel in player.GameContext.Configuration.Items.Where(Pentagram.IsErrtel))
         {
             errtel.IsActive = false;
         }
 
-        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, _ => 0), Is.Null);
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0), Is.Null);
     }
 
     /// <summary>The admin's tables replace the built-in ones: an option's values and a monster's element.</summary>

@@ -19,6 +19,9 @@ using HNMO.Interfaces;
 /// </remarks>
 internal sealed class PortReservation : IDisposable
 {
+    /// <summary>The fixed connect port of the classic Season 6.3 client; the other seasons add their offset.</summary>
+    internal const int ClassicClientPort = 44405;
+
     private const string RangeFile = "/proc/sys/net/ipv4/ip_local_port_range";
 
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(1);
@@ -117,7 +120,7 @@ internal sealed class PortReservation : IDisposable
     internal static IReadOnlyList<int> PortsOf(int connectPort, int databasePort)
     {
         // Another connect port than the normal one moves only itself: the game ports stand in the database.
-        int[] perSeason = [44405, connectPort - 1, connectPort, .. Enumerable.Range(45901, 6), 45980];
+        int[] perSeason = [ClassicClientPort, connectPort - 1, connectPort, .. Enumerable.Range(45901, 6), 45980];
         string[] seasons = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
         return [.. seasons.SelectMany(s => perSeason.Select(p => p + HnmoSeasonInstance.PortOffsetFor(s))).Append(databasePort).Where(p => p is > 0 and <= IPEndPoint.MaxPort).Distinct()];
     }

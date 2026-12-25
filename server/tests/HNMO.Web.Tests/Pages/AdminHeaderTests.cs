@@ -93,6 +93,39 @@ public class AdminHeaderTests
         }
     }
 
+    /// <summary>On the Shared Host's own panel, the switcher marks it, and Season 6.3 is one of the seasons, off here.</summary>
+    [Test]
+    public void SeasonSwitcherNamesTheSharedHost()
+    {
+        using var context = new BunitContext();
+        var hostSettings = new Mock<IHostSettingsService>();
+        hostSettings.Setup(s => s.Load()).Returns(new HostSettings { AdminPort = 8095, StandaloneSharedHostMode = true, SeasonSixEnabled = false, SeasonNineEnabled = true });
+        context.Services.AddSingleton(hostSettings.Object);
+        var previousMode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            var cut = context.Render<SeasonSwitcher>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#season-switch-shared").TextContent, Is.EqualTo("Shared Host"));
+                Assert.That(cut.Find("#season-switch-shared").GetAttribute("aria-current"), Is.EqualTo("page"));
+                Assert.That(cut.Find("#season-switch-s6").ClassList, Does.Contain("is-off"));
+                Assert.That(cut.Find("#season-switch-s9").GetAttribute("href"), Is.EqualTo("http://localhost:8096/"));
+            });
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            Assert.That(context.Render<SeasonSwitcher>().Find("#season-switch-shared").TextContent, Is.EqualTo("Máy chủ dùng chung"));
+
+            var chooser = context.Render<HNMO.Web.AdminPanel.Components.Dashboard.SeasonChooser>();
+            Assert.That(chooser.FindAll("#season-button-shared"), Has.Count.EqualTo(1), "one button for the shared settings");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>When Classic 0.97d is enabled in HostSettings, SeasonSwitcher shows Classic 0.97d across AdminPanel pages.</summary>
     [Test]
     public void SeasonSwitcherIncludesClassicWhenEnabled()
