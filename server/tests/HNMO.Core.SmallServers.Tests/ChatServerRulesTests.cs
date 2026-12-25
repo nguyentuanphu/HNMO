@@ -205,6 +205,16 @@ public sealed class ChatServerRulesTests
         Assert.DoesNotThrow(server.Dispose);
     }
 
+    /// <summary>A running server is stopped when it's disposed.</summary>
+    [Test]
+    public async Task DisposeStopsServerAsync()
+    {
+        var server = this.CreateServer(new());
+        await server.StartAsync();
+        server.Dispose();
+        Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
+    }
+
     /// <summary>With port 0 the system chooses one, and the overview of all ports has that one.</summary>
     [Test]
     public async Task ChosenPortIsKnownAsync()
@@ -218,11 +228,14 @@ public sealed class ChatServerRulesTests
         using var client = await ConnectAsync(listener.BoundPort);
     }
 
-    /// <summary>Without a time limit a quiet client stays.</summary>
-    [Test]
-    public async Task QuietClientStaysWithoutLimitAsync()
+    /// <summary>A quiet client is disconnected after the time limit. Without one it stays.</summary>
+    /// <param name="milliseconds">The time limit.</param>
+    /// <param name="isConnected">Whether the client stays.</param>
+    [TestCase(0, true)]
+    [TestCase(100, false)]
+    public async Task TimeLimitAsync(int milliseconds, bool isConnected)
     {
-        using var listener = CreateListener(new());
+        using var listener = CreateListener(new(), milliseconds);
         var accepted = new TaskCompletionSource<IConnection>();
         listener.ClientAccepted += e =>
         {
@@ -233,8 +246,15 @@ public sealed class ChatServerRulesTests
         listener.Start();
         using var client = await ConnectAsync(listener.BoundPort);
         var connection = await accepted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await Task.Delay(300);
-        Assert.That(connection.Connected, Is.True);
+        if (isConnected)
+        {
+            await Task.Delay(300);
+            Assert.That(connection.Connected, Is.True);
+        }
+        else
+        {
+            await WaitAsync(() => !connection.Connected);
+        }
     }
 
     /// <summary>A client which sends nonsense is blocked.</summary>
@@ -263,12 +283,13 @@ public sealed class ChatServerRulesTests
     {
         var gate = CreateGate();
         using var listener = CreateListener(gate);
-        var accepted = 0;
+        var (accepting, accepted) = (0, 0);
         listener.ClientAccepting += (_, e) =>
         {
-            if (isBlocked && e.RemoteEndPoint is { } address)
+            // The gate has already let the client in when this is asked for the second time.
+            if (++accepting == 2 && isBlocked)
             {
-                gate.RecordMalformedPacket(address);
+                gate.RecordMalformedPacket(e.RemoteEndPoint);
             }
         };
         listener.ClientAccepted += _ =>
@@ -279,7 +300,7 @@ public sealed class ChatServerRulesTests
         listener.Start();
         using var client = await ConnectAsync(listener.BoundPort);
         await CheckIsClosedAsync(client);
-        Assert.That(accepted, Is.EqualTo(isBlocked ? 0 : 1));
+        Assert.That((accepting, accepted), Is.EqualTo((2, isBlocked ? 0 : 1)));
     }
 
     internal static PreAuthIpGate CreateGate() => new(new PreAuthGateOptions { ExemptLoopback = false, MalformedStrikeThreshold = 1, MalformedIpStrikeThreshold = 1 });
@@ -318,8 +339,8 @@ public sealed class ChatServerRulesTests
         }
     }
 
-    private static ChatServerListener CreateListener(PreAuthIpGate gate)
-        => new(new ChatServerEndpoint(0, new ClientVersion(6, 3, ClientLanguage.English)), null, NullLoggerFactory.Instance, TimeSpan.Zero, gate);
+    private static ChatServerListener CreateListener(PreAuthIpGate gate, int milliseconds = 0)
+        => new(new ChatServerEndpoint(0, new ClientVersion(6, 3, ClientLanguage.English)), null, NullLoggerFactory.Instance, TimeSpan.FromMilliseconds(milliseconds), gate);
 
     private static byte[] CreateMessage(string text)
     {

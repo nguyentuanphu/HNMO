@@ -37,6 +37,11 @@ internal class CrywolfRulesTests
         Assert.That(this._settings.GetExperience(rank, false), Is.EqualTo(occupied));
     }
 
+    /// <summary>While the fortress is lost, jewels are rarer and everyone gets the usual experience.</summary>
+    [Test]
+    public void DefaultPenalties()
+        => Assert.That((this._settings.JewelDropPenaltyPercentage, this._settings.ExperiencePenaltyPercentage), Is.EqualTo((70, 100)));
+
     /// <summary>RSS-28: the barrier has the health of everybody who protects an altar, together.</summary>
     [Test]
     public void Shield()
