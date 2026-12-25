@@ -25,6 +25,7 @@ public partial class BotsSettings : ComponentBase
     private byte _mostCharactersPerAccount;
     private bool _isActive;
     private bool _savedActive;
+    private int _savedAccounts;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _botMonitorAvailable;
@@ -88,6 +89,7 @@ public partial class BotsSettings : ComponentBase
                 this._configuration = new BotConfiguration();
             }
 
+            this._savedAccounts = this._configuration.NumberOfAccounts;
             if (this.ServiceProvider.GetService(typeof(BotAccountService)) is BotAccountService botService)
             {
                 this._botMonitorAvailable = botService.IsBotFeatureAvailable();
@@ -113,7 +115,8 @@ public partial class BotsSettings : ComponentBase
             return L("No bots come online.", "Không có bot nào online.");
         }
 
-        var most = Math.Clamp(cfg.NumberOfAccounts, 0, 1000) * cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var charactersPerAccount = cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var most = BotLimit.GetAccounts(Math.Clamp(cfg.NumberOfAccounts, 0, 1000), charactersPerAccount) * charactersPerAccount;
         var share = cfg.GetEffectiveBotCapacityPercent();
         if (most == 0)
         {
@@ -157,8 +160,14 @@ public partial class BotsSettings : ComponentBase
             return;
         }
 
-        cfg.NumberOfAccounts = Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
         cfg.MaxCharactersPerAccount = BotConfiguration.ClampCharactersPerAccount(cfg.MaxCharactersPerAccount);
+        cfg.NumberOfAccounts = Math.Clamp(cfg.NumberOfAccounts, 0, 1000);
+        if (cfg.NumberOfAccounts != this._savedAccounts)
+        {
+            // A higher number which was saved before stays, it counts again when the host linked an account.
+            cfg.NumberOfAccounts = BotLimit.GetAccounts(cfg.NumberOfAccounts, cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount));
+        }
+
         cfg.BotCapacityPercent = cfg.GetEffectiveBotCapacityPercent();
         cfg.MinOnlineSharePercent = Math.Clamp(cfg.MinOnlineSharePercent, 0, 100);
         cfg.JewelStockPerKind = cfg.GetEffectiveJewelStockPerKind();

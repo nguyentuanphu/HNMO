@@ -87,7 +87,7 @@ public class CreateCharacterAction
         if (account.Characters.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
             || await player.PersistenceContext.CharacterNameExistsAsync(name).ConfigureAwait(false))
         {
-            await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharacterWithNameAlreadyExists)).ConfigureAwait(false);
             return null;
         }
 
@@ -150,7 +150,7 @@ public class CreateCharacterAction
                 || message.Contains("ix_character_name_lower", StringComparison.OrdinalIgnoreCase)
                 || message.Contains("23505"))
             {
-                await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharacterWithNameAlreadyExists)).ConfigureAwait(false);
             }
 
             return null;

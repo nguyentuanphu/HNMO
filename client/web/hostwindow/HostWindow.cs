@@ -32,6 +32,7 @@ internal sealed partial class HostWindow : Window
     private readonly TextBlock _meta = Ui.Text(string.Empty, 12, Ui.Muted);
     private readonly TextBlock _statusLine = Ui.Text(string.Empty, 12.5, Ui.Amber, true);
     private readonly TextBlock _result = Ui.Inline(string.Empty, 12, Ui.Muted);
+    private readonly TextBlock _startTitle;
     private readonly TextBlock _startStep = Ui.Text(string.Empty, 12.5, Ui.Amber, true);
     private readonly ProgressBar _startBar = new() { Minimum = 0, Maximum = 100, Height = 14, Foreground = Ui.Green, Background = Ui.CardInner };
     private readonly TextBlock _firstRun = Ui.Text(string.Empty, 12.5, Ui.Muted);
@@ -133,7 +134,7 @@ internal sealed partial class HostWindow : Window
         this.Localize(this._firstRun, "First start creates the save game database and takes about 5 minutes (later starts take about a minute).", "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
         this._startCard = Ui.CardOf(
             Ui.Card,
-            this.Say("HNMO is starting...", "HNMO đang khởi động...", 17, null, true),
+            this._startTitle = this.Say("HNMO is starting...", "HNMO đang khởi động...", 17, null, true),
             this._startBar,
             this._startStep,
             this._firstRun);
@@ -321,6 +322,9 @@ internal sealed partial class HostWindow : Window
     internal bool IsStarting => this._data?.Startup is { } startup
         ? startup.Stage == "starting"
         : this._session.Status == TrayStatus.Starting && this._summaryError is null;
+
+    /// <summary>Gets a value indicating whether HNMO reported that its start failed and no season came up since.</summary>
+    internal bool StartupFailed => this._data is { Startup.Stage: "failed" } data && !data.Realms.Any(r => r.IsUp);
 
     internal bool HasStartupReport => this._data?.Startup is not null;
 

@@ -112,6 +112,11 @@ else
             <span class="badge bg-secondary" id="test-tools-bot-count">@L($"Active: {this._service?.ActiveBotCount ?? 0}", $"Đang chạy: {this._service?.ActiveBotCount ?? 0}")</span>
         </div>
         <div class="card-body">
+            @if (HNMO.GameLogic.Bots.BotLimit.IsLimited)
+            {
+                <p class="small text-muted" id="test-tools-bots-locked">@L("Simulated bots need a linked HNMO account.", "Bot mô phỏng cần tài khoản HNMO đã liên kết.") <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a></p>
+            }
+
             <div class="row g-2 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label small" for="tt-bot-count">@L("Count (1–100)", "Số lượng (1–100)")</label>
@@ -135,7 +140,7 @@ else
                     </select>
                 </div>
                 <div class="col-md-3 d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-success" id="test-tools-start-bots" title="@L("Start simulated bots", "Bật bot mô phỏng")" @onclick="this.StartBots">@L("Start bots", "Bật bot")</button>
+                    <button type="button" class="btn btn-sm btn-success" id="test-tools-start-bots" disabled="@HNMO.GameLogic.Bots.BotLimit.IsLimited" title="@L("Start simulated bots", "Bật bot mô phỏng")" @onclick="this.StartBots">@L("Start bots", "Bật bot")</button>
                     <button type="button" class="btn btn-sm btn-outline-danger" id="test-tools-stop-bots" title="@L("Stop all simulated bots", "Dừng toàn bộ bot mô phỏng")" @onclick="this.StopBots">@L("Stop all bots", "Dừng tất cả")</button>
                 </div>
             </div>

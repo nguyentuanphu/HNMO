@@ -30,6 +30,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// </summary>
     private readonly bool _wasItemPersisted;
 
+    /// <summary>
+    /// The durability of the item when it was dropped, which is the one stored in the database.
+    /// </summary>
+    private readonly double _droppedDurability;
+
     // K3: the owners named at the drop, kept even after the drop is disposed (which clears _owners), so a bound item is
     // never free for anyone because of the timing.
     private readonly IReadOnlyList<object>? _namedOwners;
@@ -72,7 +77,8 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         this._owners = owners;
         this._namedOwners = owners?.ToList();
         this._wasItemPersisted = wasItemPersisted;
-        this._removeTimer = new Timer(this.DisposeAndDelete, null, (int)map.ItemDropDuration.TotalMilliseconds, Timeout.Infinite);
+        this._droppedDurability = item.Durability;
+        this._removeTimer = new Timer(this.OnRemoveTimerElapsed, null, (int)map.ItemDropDuration.TotalMilliseconds, Timeout.Infinite);
     }
 
     /// <summary>
@@ -97,6 +103,12 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public GameMap CurrentMap { get; }
 
     /// <summary>
+    /// Gets a value indicating whether only the owners may ever pick the item up, also after the
+    /// owner-pickup priority period.
+    /// </summary>
+    public bool OwnersOnly { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the owner-pickup priority period is still active.
     /// </summary>
     public bool IsOwnerPickupPriorityActive => DateTime.UtcNow < this._dropTimestamp.Add(TimeUntilDropIsFree);
@@ -109,9 +121,16 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// <param name="position">The position.</param>
     /// <param name="map">The map.</param>
     /// <param name="dropper">The player who lost it.</param>
+    /// <param name="participants">
+    /// The only players who may pick the item up, during its whole lifetime on the ground;
+    /// <c>null</c>, if anyone may.
+    /// </param>
+    /// <param name="wasItemPersisted">If set to <c>true</c>, the item exists on the database (see <see cref="PlayerItemExtensions.ReleaseItemForDrop"/>).</param>
     /// <returns>The dropped item.</returns>
-    public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper)
-        => new(item, position, map, dropper, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) ? dropper.GetAsEnumerable() : null);
+    public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper, IEnumerable<Player>? participants = null, bool wasItemPersisted = false)
+        => HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
+            ? new(item, position, map, dropper, dropper.GetAsEnumerable(), wasItemPersisted)
+            : new(item, position, map, dropper, participants, wasItemPersisted) { OwnersOnly = participants is not null };
 
     /// <summary>
     /// Tries to pick the item up by the specified player.
@@ -133,6 +152,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         }
 
         if (this.Item.Definition!.IsBoundToCharacter && !this.IsPlayerAnOwner(player))
+        {
+            return (false, stackTarget);
+        }
+
+        if (this.OwnersOnly && this._namedOwners?.Contains(player) is not true)
         {
             return (false, stackTarget);
         }
@@ -195,6 +219,28 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         return $"{this.Id}: {this.Item} at {this.CurrentMap.Definition.Name} ({this.Position})";
     }
 
+    /// <summary>
+    /// Removes the item from the ground and deletes it, unless a player picked it up before.
+    /// It's called when the item lay on the ground long enough.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask ExpireAsync()
+    {
+        using (await this._pickupLock.LockAsync().ConfigureAwait(false))
+        {
+            if (!this._availableToPick)
+            {
+                // A player picked it up in the meantime, so the item belongs to that player and must not be deleted.
+                // The pickup disposes this instance on its own.
+                return;
+            }
+
+            this._availableToPick = false;
+        }
+
+        await this.DisposeAndDeleteAsync(true).ConfigureAwait(false);
+    }
+
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
     {
@@ -212,7 +258,21 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
-    private async void DisposeAndDelete(object? state)
+    private async void OnRemoveTimerElapsed(object? state)
+    {
+        var dropper = this._dropper;
+        try
+        {
+            await this.ExpireAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // we have to catch all errors, because it runs under a pooled thread without an additional safety net ;-)
+            dropper?.Logger.LogError(ex, "Error when the dropped item expired.");
+        }
+    }
+
+    private async ValueTask DisposeAndDeleteAsync(bool expired)
     {
         var player = this._dropper;
         try
@@ -220,12 +280,12 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
             await this.DisposeAsync().ConfigureAwait(false);
             if (player != null)
             {
-                await this.DeleteItemAsync(player).ConfigureAwait(false);
+                await this.DeleteItemAsync(player, expired).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
-            // we have to catch all errors, because it runs under a pooled thread without an additional safety net ;-)
+            // A failed deletion must fail neither the expiry nor the pickup, so it's only logged.
             player?.Logger.LogError(ex, "Error during DroppedItem.DisposeAndDeleteAsync");
         }
     }
@@ -249,12 +309,14 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
                 return false;
             }
 
-            this.Item.EnsureSerial();
             if (!itemWasTemporary)
             {
                 // We already attach it here so that the next changes are in the context.
-                player.PersistenceContext.Attach(this.Item);
+                this.AttachTo(player);
             }
+
+            // After attaching, so that the context saves a serial which is assigned here.
+            this.Item.EnsureSerial();
 
             if (!await player.Inventory!.AddItemAsync((byte)slot, this.Item).ConfigureAwait(false))
             {
@@ -299,6 +361,29 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Attaches the item to the persistence context of the player who picks it up.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <remarks>
+    /// A partial stack lowers the durability of the item while it lies on the ground, where no context tracks it.
+    /// An attached item is unchanged for the context, so it's attached with the durability stored in the database and
+    /// gets its current durability afterwards. This way, the context saves the lowered durability.
+    /// </remarks>
+    private void AttachTo(Player player)
+    {
+        var durability = this.Item.Durability;
+        this.Item.Durability = this._droppedDurability;
+        try
+        {
+            player.PersistenceContext.Attach(this.Item);
+        }
+        finally
+        {
+            this.Item.Durability = durability;
+        }
     }
 
     private async ValueTask TryFillPartialStackAsync(Player player)
@@ -352,6 +437,12 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
 
         player.Logger.LogInformation("Item '{0}' partially stacked on '{1}' of player '{2}', durability of the stack is now {3}.", this, partialTarget, player, partialTarget.Durability);
         await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(partialTarget, false)).ConfigureAwait(false);
+
+        // Like on the other stacking paths, the stack could be complete now (e.g. symbols of kundun which turn into a lost map).
+        if (player.GameContext.PlugInManager.GetPlugInPoint<PlugIns.IItemStackedPlugIn>() is { } itemStackedPlugIn)
+        {
+            await itemStackedPlugIn.ItemStackedAsync(player, this.Item, partialTarget).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<bool> TryStackOnItemAsync(Player player, Item stackTarget)
@@ -382,7 +473,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
 
         // K3: a bound stack picked up into another stack makes that stack bound (it doesn't lose the binding).
         PlayerActions.Items.BoundItemInheritance.BindResults(PlayerActions.Items.BoundItemInheritance.FindBound([this.Item]), [stackTarget], "PickupStack");
-        this.DisposeAndDelete(null);
+        await this.DisposeAndDeleteAsync(false).ConfigureAwait(false);
         if (player.GameContext.PlugInManager.GetPlugInPoint<PlugIns.IItemStackedPlugIn>() is { } itemStackedPlugIn)
         {
             await itemStackedPlugIn.ItemStackedAsync(player, this.Item, stackTarget).ConfigureAwait(false);
@@ -391,7 +482,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         return true;
     }
 
-    private async ValueTask DeleteItemAsync(Player player)
+    private async ValueTask DeleteItemAsync(Player player, bool expired)
     {
         player.Logger.LogDebug("Item '{0}' which was dropped by player '{1}' is getting deleted.", this, player);
         if (!this._wasItemPersisted)
@@ -410,7 +501,10 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
             context.Attach(this.Item);
             await context.DeleteAsync(this.Item).ConfigureAwait(false);
             await context.SaveChangesAsync().ConfigureAwait(false);
-            player.Logger.LogInformation("Item expired: '{DroppedItem}', dropped by {Player}, wasn't picked up and got deleted.", this, player);
+            if (expired)
+            {
+                player.Logger.LogInformation("Item expired: '{DroppedItem}', dropped by {Player}, wasn't picked up and got deleted.", this, player);
+            }
         }
         catch (Exception e)
         {

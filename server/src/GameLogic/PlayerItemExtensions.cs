@@ -67,6 +67,36 @@ public static class PlayerItemExtensions
     }
 
     /// <summary>
+    /// Releases an item, which is in none of the player's storages anymore, from the persistence context of the
+    /// player, so that it can be dropped on the ground.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item, which must have been removed from the storages of the player before.</param>
+    /// <returns>The item which should be dropped, and whether it exists on the database.</returns>
+    /// <remarks>
+    /// The player who picks the item up tracks it in its own context. If the context of the dropping player still
+    /// tracked it, one of them would update or delete a row which the other one changed or deleted, and every later
+    /// save of it would fail. An item which was never saved is dropped as a copy, a <see cref="TemporaryItem"/>,
+    /// which the context of the player who picks it up inserts. Otherwise, that context would update a row which
+    /// doesn't exist.
+    /// This doesn't save the dropping player: it's also called when another player causes the drop (e.g. a kill),
+    /// whose flow must not wait for the persistence lock of the dropping player. Until the item is picked up or
+    /// expires, a row which was saved before still belongs to the inventory of the dropping player. As it's the same
+    /// row, the item is never doubled on the database.
+    /// </remarks>
+    public static (Item Item, bool WasPersisted) ReleaseItemForDrop(this Player player, Item item)
+    {
+        if (player.PersistenceContext.Detach(item))
+        {
+            return (item, true);
+        }
+
+        var temporaryItem = new TemporaryItem();
+        temporaryItem.AssignValues(item);
+        return (temporaryItem, false);
+    }
+
+    /// <summary>
     /// Logs the items of the vault of the account which have no item definition.
     /// </summary>
     /// <param name="player">The player.</param>
