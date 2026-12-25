@@ -101,8 +101,8 @@
       <div id="accountAuthLinks"><p data-auth-text="newHere">No account yet?</p><button type="button" id="accountCreateButton" data-auth-text="register">Create an account</button></div>
       <div id="accountGoogle"><div id="google-button" hidden></div><p id="google-message" role="status"></p></div>
     </section>
-    <p id="accountMessage" role="status" aria-live="polite"></p>
-    <button type="button" id="accountRetrySession" hidden>Refresh</button>
+    <p id="accountMessage" class="message" role="status" aria-live="polite"></p>
+    <button type="button" id="accountRetrySession" hidden data-at="tryAgain" data-at-title="tryAgainHint">Try again</button>
     <button type="button" id="accountRetryLogout" hidden>Log out</button>
     <div id="accountDashboard" data-no-i18n hidden>
       <div id="accountToolbar" hidden>

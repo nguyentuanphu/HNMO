@@ -404,6 +404,14 @@
   <data name="AddRageFighterAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>This update adds the ancient sets Vega and Chamer of the Sacred items.</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>Configure Castle Siege guards</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>The guardsmen at the bridge of the Castle Siege map open the registration window, and the guard at the Land of Trials entrance becomes a passive NPC which opens the Land of Trials dialog.</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Lightning resistance of the monsters (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>The lightning resistance of 47 monsters was stored as water resistance, so lightning skills ignored it. Values the host changed are kept.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>No newer skills in Classic</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>New Magic Gladiators no longer get Mana Rays, and characters no longer learn HNMO's own skills by level: both are newer than Classic. Known skills are kept; the host can switch both plug-ins on again.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Golden monsters in Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>The Golden Goblin, Golden Lizard King, Golden Vepar, Golden Tantallos and Golden Wheel appear in the golden invasion of Classic.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Respawn times in Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon and Dark Phoenix come back after 150 seconds. A time which you changed stays.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Add item stat profiles</value>
   </data>
@@ -452,6 +460,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>Narrows the original Kanturu Ruins 3 warp landing area to walkable terrain. Customized destinations and unrelated settings are kept.</value></data>
   <data name="AdjustIceArrowFreezeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Adjust Ice Arrow freeze duration</value></data>

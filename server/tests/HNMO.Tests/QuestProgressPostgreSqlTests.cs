@@ -425,6 +425,44 @@ internal class QuestProgressPostgreSqlTests
         });
     }
 
+    /// <summary>
+    /// The finished quests of a character are still known after a restart.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FinishedQuestsAreKnownAfterARestartAsync()
+    {
+        const short group = 1;
+        using (var context = this._contextProvider.CreateNewContext())
+        {
+            var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            using var playerContext = this._contextProvider.CreateNewPlayerContext(config);
+            var account = await playerContext.GetAccountByLoginNameAsync("test1").ConfigureAwait(false);
+            var state = playerContext.CreateNew<CharacterQuestState>();
+            state.Group = group;
+            account!.Characters.OrderBy(c => c.CharacterSlot).First().QuestStates.Add(state);
+            state.SetFinished(FindQuest(config, 77));
+            state.SetFinished(FindQuest(config, 80));
+            await playerContext.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var restartedProvider = new PersistenceContextProvider(new NullLoggerFactory(), null);
+        using var restartedContext = restartedProvider.CreateNewContext();
+        var restartedConfig = (await restartedContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        using var restartedPlayerContext = restartedProvider.CreateNewPlayerContext(restartedConfig);
+        var restartedAccount = await restartedPlayerContext.GetAccountByLoginNameAsync("test1").ConfigureAwait(false);
+        var restartedState = restartedAccount!.Characters.OrderBy(c => c.CharacterSlot).First().QuestStates.Single(s => s.Group == group);
+        Assert.Multiple(() =>
+        {
+            Assert.That(restartedState.LastFinishedQuest?.Number, Is.EqualTo(80));
+            Assert.That(restartedState.HasFinishedForGood(FindQuest(restartedConfig, 77)), Is.True);
+            Assert.That(restartedState.HasFinishedForGood(FindQuest(restartedConfig, 74)), Is.False);
+        });
+
+        static QuestDefinition FindQuest(GameConfiguration config, short number)
+            => config.Monsters.SelectMany(m => m.Quests).First(q => q.Group == group && q.Number == number);
+    }
+
     private static async ValueTask<GameContext> CreateGameContextAsync(PersistenceContextProvider provider)
     {
         using var configContext = provider.CreateNewContext();

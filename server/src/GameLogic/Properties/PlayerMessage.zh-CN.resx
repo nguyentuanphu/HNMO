@@ -33,4 +33,10 @@
   <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
     <value>参数 {0} 必须在 {1} 和 {2} 之间。</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>此服务器已关闭五芒星系统。</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>在这里可以合成艾尔特。五芒星窗口也可以用 Ctrl+P 打开。</value>
+  </data>
 </root>

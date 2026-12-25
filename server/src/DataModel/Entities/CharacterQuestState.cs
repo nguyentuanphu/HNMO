@@ -28,6 +28,13 @@ public class CharacterQuestState
     public virtual QuestDefinition? LastFinishedQuest { get; set; }
 
     /// <summary>
+    /// Gets or sets the numbers of all finished quests of the <see cref="Group"/> which can be done only once,
+    /// separated by commas. Characters which finished quests before this list existed only have those which were
+    /// finished since then, and the <see cref="LastFinishedQuest"/>.
+    /// </summary>
+    public string? FinishedQuestNumbers { get; set; }
+
+    /// <summary>
     /// Gets or sets the active quest.
     /// </summary>
     public virtual QuestDefinition? ActiveQuest { get; set; }
