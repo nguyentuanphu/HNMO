@@ -262,7 +262,7 @@ else
                 <ItemTemplate Context="item">
                     <td>@item.LoginName</td>
                     <td>@(item.CharacterName ?? Resources.EmptyValue)</td>
-                    <td>@item.ServerId</td>
+                    <td>@ServerDisplayName.Format(this.ServiceProvider, item.ServerId)</td>
                     <td>@(item.GuildName ?? Resources.EmptyValue)</td>
                     <td><PartyBadge PartyMaster="@item.PartyMaster" PartySize="@item.PartySize" /></td>
                     <td>@item.StartedAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</td>
