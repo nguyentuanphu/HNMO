@@ -31,7 +31,7 @@ public sealed class TradeSaver : ITradeSaver
         foreach (var item in items)
         {
             from.PersistenceContext.Detach(item);
-            to.PersistenceContext.Attach(item);
+            to.PersistenceContext.AttachWithoutParent(item);
         }
     }
 }

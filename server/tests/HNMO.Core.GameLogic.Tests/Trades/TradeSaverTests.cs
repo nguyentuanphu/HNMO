@@ -85,8 +85,8 @@ internal class TradeSaverTests
                 case nameof(IPlayerContext.SaveChangesAsync):
                     this.Log.Add($"{this.Name} save");
                     return this.IsSaved is { } isSaved ? new ValueTask<bool>(isSaved) : ValueTask.FromException<bool>(new TimeoutException("Test"));
-                case nameof(IPlayerContext.Attach) or nameof(IPlayerContext.Detach) when args is [Item item, ..]:
-                    this.Log.Add($"{this.Name} {(targetMethod.Name == nameof(IPlayerContext.Attach) ? "attach" : "detach")} {this.NameOf(item)}");
+                case nameof(IPlayerContext.AttachWithoutParent) or nameof(IPlayerContext.Detach) when args is [Item item, ..]:
+                    this.Log.Add($"{this.Name} {(targetMethod.Name == nameof(IPlayerContext.AttachWithoutParent) ? "attach" : "detach")} {this.NameOf(item)}");
                     break;
             }
 

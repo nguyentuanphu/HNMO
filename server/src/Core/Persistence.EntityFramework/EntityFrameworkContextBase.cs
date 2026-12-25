@@ -1,0 +1,426 @@
+// <copyright file="EntityFrameworkContextBase.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework;
+
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+
+/// <summary>A context whose objects are stored in the database (sections 2.3 and 4.3 of the persistence-ef spec).</summary>
+/// <remarks>
+/// Missing: the origins of new items, which are stored with them. Their table is created by a later part.
+/// </remarks>
+public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditContext, ISaveBlockingContext
+{
+    private const int MaximumAttempts = 3;
+
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>Objects which left a context with changes which weren't saved. The next context has to save them.</summary>
+    private static readonly ConditionalWeakTable<object, StrongBox<EntityState>> UnsavedStates = [];
+
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly IConfigurationChangeListener? _changeListener;
+    private readonly ILogger _logger;
+    private readonly bool _isOwner;
+    private volatile bool _savesBlocked;
+    private int _suspensions;
+    private ConfigurationEdit? _edit;
+
+    /// <summary>Initializes a new instance of the <see cref="EntityFrameworkContextBase"/> class.</summary>
+    /// <param name="context">The context of the database.</param>
+    /// <param name="repositoryProvider">The provider of the repositories.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="changeListener">Is told about stored changes of the configuration.</param>
+    /// <param name="isOwner">If set to <c>true</c>, the context of the database is disposed with this one.</param>
+    protected EntityFrameworkContextBase(DbContext context, IContextAwareRepositoryProvider repositoryProvider, ILogger logger, IConfigurationChangeListener? changeListener = null, bool isOwner = true)
+    {
+        this.Context = context;
+        this.RepositoryProvider = repositoryProvider;
+        this._logger = logger;
+        this._changeListener = changeListener;
+        this._isOwner = isOwner;
+    }
+
+    /// <inheritdoc />
+    public bool HasChanges => this.Context.ChangeTracker.HasChanges();
+
+    /// <inheritdoc />
+    public bool SavesBlocked => this._savesBlocked;
+
+    /// <summary>Gets the context of the database.</summary>
+    public DbContext Context { get; }
+
+    /// <summary>Gets the provider of the repositories.</summary>
+    protected IContextAwareRepositoryProvider RepositoryProvider { get; }
+
+    /// <inheritdoc />
+    public void BlockSaves() => this._savesBlocked = true;
+
+    /// <summary>Saves the changes.</summary>
+    /// <returns><c>true</c>, if they were saved.</returns>
+    public bool SaveChanges()
+    {
+#pragma warning disable VSTHRD002 // The caller can't wait in another way. The save runs on another thread, so that it can't wait for this one.
+        return !this._savesBlocked && Task.Run(() => this.SaveChangesAsync().AsTask()).GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="PersistenceConflictException">The database has certainly stored nothing.</exception>
+    /// <remarks>
+    /// Any other error of the database means that nobody knows whether the changes were stored. During an edit of the configuration it isn't
+    /// tried again, because the transaction of the edit can't go on after an error (BUG-EF-06, kept as it is).
+    /// </remarks>
+    public async ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        List<ConfigurationChange> changes;
+        await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                if (this._savesBlocked)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    changes = await this.SaveOnceAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+                catch (Exception ex) when (attempt < MaximumAttempts && this._edit is null && SaveErrors.IsTransient(ex))
+                {
+                    this._logger.LogDebug(ex, "The save failed in attempt {Attempt} and is tried again.", attempt);
+                    await Task.Delay(RetryDelay * attempt, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            if (this._edit is { } edit)
+            {
+                edit.Changes.AddRange(changes);
+                return true;
+            }
+        }
+        finally
+        {
+            this._lock.Release();
+        }
+
+        await this.PublishAsync(changes).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">There is already an edit.</exception>
+    public async ValueTask<IConfigurationEdit> BeginConfigurationEditAsync(CancellationToken cancellationToken = default)
+    {
+        await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this._edit is not null)
+            {
+                throw new InvalidOperationException("The context has already begun an edit of the configuration.");
+            }
+
+            return this._edit = new(this, await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false));
+        }
+        finally
+        {
+            this._lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Unconfirmed: that the pause means the changes of the configuration, and that they aren't told later.</remarks>
+    public IDisposable SuspendChangeNotifications()
+    {
+        Interlocked.Increment(ref this._suspensions);
+        return new Suspension(this);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>What belongs to the object leaves with it.</remarks>
+    public bool Detach(object item)
+    {
+        var hadChanges = false;
+        AggregateParts.Change(this.Context, item, entry =>
+        {
+            hadChanges |= entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted;
+            Leave(entry, EntityState.Detached);
+        });
+        return hadChanges;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>An object which was deleted in this context isn't deleted anymore. Everything it refers to comes with it.</remarks>
+    public void Attach(object item) => this.Attach(item, null, EntityState.Unchanged);
+
+    /// <inheritdoc />
+    public void RestoreDeleted(object item)
+    {
+        foreach (var entry in AggregateParts.GetEntries(this.Context, item))
+        {
+            if (UnsavedStates.Remove(entry.Entity, out var unsaved))
+            {
+                entry.State = unsaved.Value;
+            }
+            else if (entry.State is EntityState.Deleted)
+            {
+                entry.State = EntityState.Modified;
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The former owner would bring everything else it has. The reference to it is only put back if the context knows it, because the next look
+    /// for changes would find it again.
+    /// </remarks>
+    public void AttachWithoutParent(object item)
+    {
+        var link = this.Context.Model.FindEntityType(item.GetType())?.GetNavigations()
+            .FirstOrDefault(x => x.PropertyInfo is { } property && Attribute.IsDefined(property, typeof(IsLinkToParentAttribute)));
+        this.Attach(item, link, EntityState.Modified);
+    }
+
+    /// <inheritdoc />
+    public T CreateNew<T>(params object?[] args)
+        where T : class
+        => (T)this.CreateNew(typeof(T), args);
+
+    /// <inheritdoc />
+    public object CreateNew(Type type, params object?[] args) => this.Add(typeof(EntityFrameworkContextBase).Assembly.CreateNew(type, args));
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">The identifier is empty, or an object of this type has none.</exception>
+    public object CreateNewWithId(Type type, Guid id)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("The identifier is empty.", nameof(id));
+        }
+
+        if (typeof(EntityFrameworkContextBase).Assembly.CreateNew(type) is not IIdentifiable item)
+        {
+            throw new ArgumentException($"An object of the type {type} can't get an identifier.", nameof(type));
+        }
+
+        item.Id = id;
+        return this.Add(item);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>What belongs to the object is deleted with it, but only what is in the memory, and never a definition which others use too.</remarks>
+    public ValueTask<bool> DeleteAsync<T>(T obj)
+        where T : class
+    {
+        if (!this.IsSupporting(obj.GetType()))
+        {
+            return ValueTask.FromResult(false);
+        }
+
+        AggregateParts.Change(this.Context, obj, entry => Leave(entry, EntityState.Deleted));
+        return ValueTask.FromResult(true);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<T?> GetByIdAsync<T>(Guid id, CancellationToken cancellationToken = default)
+        where T : class
+        => (T?)await this.GetByIdAsync(id, typeof(T), cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask<object?> GetByIdAsync(Guid id, Type type, CancellationToken cancellationToken = default)
+    {
+        using var usage = this.RepositoryProvider.ContextStack.UseContext(this);
+        return await this.GetRepository(type).GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IEnumerable<T>> GetAsync<T>(CancellationToken cancellationToken = default)
+        where T : class
+        => (await this.GetAsync(typeof(T), cancellationToken).ConfigureAwait(false)).Cast<T>();
+
+    /// <inheritdoc />
+    public async ValueTask<IEnumerable> GetAsync(Type type, CancellationToken cancellationToken = default)
+    {
+        using var usage = this.RepositoryProvider.ContextStack.UseContext(this);
+        return await this.GetRepository(type).GetAllAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public bool IsSupporting(Type type)
+        => typeof(EntityFrameworkContextBase).Assembly.GetPersistentTypeOf(type) is { } stored && this.Context.Model.FindEntityType(stored) is not null;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what the context holds.</summary>
+    /// <param name="disposing">If set to <c>true</c>, the context is disposed by its owner.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing && this._isOwner)
+        {
+            this.Context.Dispose();
+        }
+    }
+
+    /// <summary>Lets an object leave the context, and remembers what wasn't saved.</summary>
+    private static void Leave(EntityEntry entry, EntityState state)
+    {
+        if (entry.State is EntityState.Added or EntityState.Modified)
+        {
+            UnsavedStates.AddOrUpdate(entry.Entity, new(entry.State));
+        }
+
+        // The database doesn't have a new object, so that there's nothing to delete.
+        entry.State = entry.State is EntityState.Added ? EntityState.Detached : state;
+    }
+
+    private object Add(object item)
+    {
+        // Only this object. The context would add everything else which it finds there as new, too.
+        this.Context.Entry(item).State = EntityState.Added;
+        return item;
+    }
+
+    private void Attach(object item, INavigation? parentLink, EntityState state)
+    {
+        var entry = this.Context.Entry(item);
+        if (entry.State is EntityState.Detached)
+        {
+            var parent = parentLink?.PropertyInfo!.GetValue(item);
+            parentLink?.PropertyInfo!.SetValue(item, null);
+            this.Context.Attach(item);
+            entry.State = state;
+            if (parent is not null && this.Context.Entry(parent).State is not EntityState.Detached)
+            {
+                parentLink!.PropertyInfo!.SetValue(item, parent);
+            }
+        }
+
+        this.RestoreDeleted(item);
+    }
+
+    private IRepository GetRepository(Type type) => this.RepositoryProvider.GetRepository(type) ?? throw new RepositoryNotFoundException(type);
+
+    private async ValueTask<List<ConfigurationChange>> SaveOnceAsync(CancellationToken cancellationToken)
+    {
+        var changes = this.CollectChanges();
+        try
+        {
+            await this.Context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return changes;
+        }
+        catch (Exception ex) when (SaveErrors.IsRejected(ex))
+        {
+            var objects = string.Join(", ", (ex as DbUpdateException)?.Entries.Select(x => $"{x.Metadata.ClrType.Name} {(x.Entity as IIdentifiable)?.Id} ({x.State})") ?? []);
+            this._logger.LogWarning(ex, "The database has rejected the changes. Objects: {Objects}", objects);
+            throw new PersistenceConflictException($"The database has rejected the changes. Objects: {objects}", ex);
+        }
+    }
+
+    private List<ConfigurationChange> CollectChanges()
+    {
+        if (this._changeListener is null || Volatile.Read(ref this._suspensions) > 0)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. this.Context.ChangeTracker.Entries()
+                .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && x.Entity is IIdentifiable && x.Metadata.ClrType.IsConfigurationType())
+                .Select(x => new ConfigurationChange(x.State, x.Metadata.ClrType, x.Entity)),
+        ];
+    }
+
+    private async ValueTask PublishAsync(List<ConfigurationChange> changes)
+    {
+        foreach (var (state, type, item) in changes)
+        {
+            var id = item.GetId();
+            await (state switch
+            {
+                EntityState.Added => this._changeListener!.ConfigurationAddedAsync(type, id, item),
+                EntityState.Deleted => this._changeListener!.ConfigurationRemovedAsync(type, id),
+                _ => this._changeListener!.ConfigurationChangedAsync(type, id, item),
+            }).ConfigureAwait(false);
+        }
+    }
+
+    private sealed record ConfigurationChange(EntityState State, Type Type, object Item);
+
+    private sealed class Suspension(EntityFrameworkContextBase owner) : IDisposable
+    {
+        private int _isDisposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._isDisposed, 1) == 0)
+            {
+                Interlocked.Decrement(ref owner._suspensions);
+            }
+        }
+    }
+
+    private sealed class ConfigurationEdit(EntityFrameworkContextBase owner, IDbContextTransaction transaction) : IConfigurationEdit
+    {
+        private bool _isDisposed;
+
+        public List<ConfigurationChange> Changes { get; } = [];
+
+        public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
+        {
+            await owner._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                await this.EndAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                owner._lock.Release();
+            }
+
+            await owner.PublishAsync(this.Changes).ConfigureAwait(false);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await owner._lock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await this.EndAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                owner._lock.Release();
+            }
+        }
+
+        /// <summary>Without a commit before, the database takes everything back.</summary>
+        private async ValueTask EndAsync()
+        {
+            if (!this._isDisposed)
+            {
+                this._isDisposed = true;
+                owner._edit = null;
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+}

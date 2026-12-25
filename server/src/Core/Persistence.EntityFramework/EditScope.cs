@@ -5,7 +5,6 @@
 namespace HNMO.Persistence.EntityFramework;
 
 using System.Collections.Generic;
-using HNMO.DataModel.Composition;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -71,8 +70,5 @@ public sealed record EditScope(IReadOnlySet<Type> Edited, IReadOnlySet<Type> Rea
     /// <returns><c>true</c>, if it is.</returns>
     public bool Contains(Type type) => this.Edited.Contains(type) || this.ReadOnly.Contains(type);
 
-    private static bool IsOwned(INavigation navigation)
-        => navigation.IsCollection
-           || (navigation.DeclaringType.ClrType.GetProperty(navigation.Name.StartsWith("Raw", StringComparison.Ordinal) ? navigation.Name[3..] : navigation.Name) is { } property
-               && Attribute.IsDefined(property, typeof(MemberOfAggregateAttribute), true));
+    private static bool IsOwned(INavigation navigation) => navigation.IsCollection || AggregateParts.IsPart(navigation);
 }
