@@ -310,16 +310,23 @@ function activeSeasonParam(): string {
 }
 
 function applySeasonFieldVisibility(): void {
-  const isClassic = activeSeasonParam() === 'classic';
+  const hasServerMeta = Boolean(meta?.classes?.length);
+  const hideMaster = hasServerMeta
+    ? !meta!.classes.some((c) => c.isMaster)
+    : activeSeasonParam() === 'classic';
+  const hideLeadership = hasServerMeta
+    ? !meta!.classes.some((c) => (c.defaults?.leadership ?? c.defaults?.cmd ?? 0) > 0)
+    : activeSeasonParam() === 'classic';
+
   const mlevelEl = document.getElementById('calc-mlevel') as HTMLInputElement | null;
   if (mlevelEl?.parentElement) {
-    mlevelEl.parentElement.hidden = isClassic;
-    if (isClassic) mlevelEl.value = '0';
+    mlevelEl.parentElement.hidden = hideMaster;
+    if (hideMaster) mlevelEl.value = '0';
   }
   const cmdEl = document.getElementById('calc-cmd') as HTMLInputElement | null;
   if (cmdEl?.parentElement) {
-    cmdEl.parentElement.hidden = isClassic;
-    if (isClassic) cmdEl.value = '0';
+    cmdEl.parentElement.hidden = hideLeadership;
+    if (hideLeadership) cmdEl.value = '0';
   }
 }
 
@@ -365,6 +372,7 @@ async function init(): Promise<void> {
           clsSel.value = requestedClass;
         }
         renderSlots();
+        applySeasonFieldVisibility();
         await runCalculation();
       }
     } catch {
