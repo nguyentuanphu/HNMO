@@ -92,6 +92,8 @@ internal class CachingRepositoryProvider : RepositoryProvider
         this.RegisterRepository(new ConfigurationTypeRepository<JewelMix>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawJewelMixes));
         this.RegisterRepository(new ConfigurationTypeRepository<MagicEffectDefinition>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMagicEffects));
         this.RegisterRepository(new ConfigurationTypeRepository<GameMapDefinition>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMaps));
+        this.RegisterRepository(new ConfigurationTypeRepository<EnterGate>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMaps.SelectMany(m => m.RawEnterGates).ToList()));
+        this.RegisterRepository(new ConfigurationTypeRepository<ExitGate>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMaps.SelectMany(m => m.RawExitGates).ToList()));
         this.RegisterRepository(new ConfigurationTypeRepository<MasterSkillRoot>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMasterSkillRoots));
         this.RegisterRepository(new ConfigurationTypeRepository<MonsterDefinition>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawMonsters));
         this.RegisterRepository(new ConfigurationTypeRepository<Skill>(this._parent, this.LoggerFactory, this.ConfigurationReferences, config => config.RawSkills));

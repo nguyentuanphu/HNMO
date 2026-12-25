@@ -476,6 +476,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: items which do nothing yet</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Switches off 12 Season 9 items which aren't finished: the Bloody Dragon set and seven items without a function, for example the Magic Backpacks. Monsters no longer drop them. Items which players already have stay. You can switch each of them on again in the item list.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
@@ -550,6 +552,18 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the missing Episode 1 starter tutorial/supply steps and Episode 2 Chaos Castle preparation steps for NPC 257 and synchronizes all 120 Episode 19 random quest Experience and Zen rewards to the Season 6 server suite.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Add 1.0.8 reserved name rules to Banned Words Filter</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Adds name-only reserved staff/admin terms with WholeOrPrefix and Substring match modes once across existing databases without re-enabling a disabled filter.</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Fix the Crywolf entrance in Valley of Loren</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Makes the south entry of the gate to Crywolf Fortress in Valley of Loren walkable, which players use outside of Castle Siege. The north entry and all other tiles are kept.</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Illusion Temple: add the missing arena monsters of temples 5 and 6</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Adds the arena monsters of Illusion Temple 6 and the third variant of temple 5, so that players can earn skill points there. Spawns which were changed by the server owner are kept.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Flame of Condor drops in the Barracks of Balgass</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Lets the Flame of Condor drop from the monsters of the Barracks of Balgass. Its drop level was above the level of these monsters, so it never dropped. A drop level which you changed is kept.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Item drop rate of the Seals of Wealth and Divinity</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Adds 50 % more item drops, as shown in the game, to the Seal of Wealth, the Seal of Divinity and the Master Seal of Wealth. Zen drops do not change.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Correct values in master skill tooltips</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Shows the percentage in the tooltips of Mace, Spear, Fire Tome, Wind Tome and Lightning Tome Mastery and Summoned Monster Strengthener. They showed 0.09 instead of 9. The effect of the skills does not change.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Apples heal at every level</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Apples heal 10 % of the maximum health, as in the original game. They healed nothing from level 50 on. Settings which you changed are kept.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>

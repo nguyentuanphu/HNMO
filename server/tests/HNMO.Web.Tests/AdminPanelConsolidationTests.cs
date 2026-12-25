@@ -168,6 +168,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots, day and night, but never more than 60% of a server's places."));
         page.Find("#bots-map-0").Change(true);
         page.Find("#bots-poc-accounts").Change("Ann, Bob");
+        Assert.That(page.FindAll("#bots-limit"), Is.Empty);
         page.Find("#bots-save").Click();
 
         page.WaitForAssertion(() => Assert.That(page.Find("#bots-status-badge").TextContent.Trim(), Is.EqualTo("On now")), LoadTimeout);
@@ -181,6 +182,58 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(saved.NumberOfAccounts, Is.EqualTo(25));
         Assert.That(saved.MapsForbiddenForBots.Select(m => m.Number), Does.Contain((short)0));
         Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
+    }
+
+    private static (int Accounts, int Share) SavedAccounts(InMemoryPersistenceContextProvider provider)
+    {
+        using var context = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var row = context.GetAsync<PlugInConfiguration>().GetAwaiter().GetResult().Single(p => p.TypeId == typeof(BotFeaturePlugIn).GUID);
+        var json = System.Text.Json.Nodes.JsonNode.Parse(row.CustomConfiguration!)!.AsObject();
+        return (json["NumberOfAccounts"]!.GetValue<int>(), json["MinOnlineSharePercent"]!.GetValue<int>());
+    }
+
+    /// <summary>Without a linked account, the page of the bots says why there are ten at most, and saves that number.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BotsSettingsLimitsAHostWithoutAccountAsync()
+    {
+        BotLimit.LinkCheck = () => false;
+        try
+        {
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var botPlugin = setup.CreateNew<PlugInConfiguration>();
+                botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
+                botPlugin.IsActive = true;
+                botPlugin.CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { Enabled = true, NumberOfAccounts = 40, MinOnlineSharePercent = 100 });
+                config.PlugInConfigurations.Add(botPlugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using var bunit = CreateBunitContext(provider, config, m => m.RegisterPlugIn<HNMO.GameLogic.IFeaturePlugIn, BotFeaturePlugIn>());
+            var page = bunit.Render<BotsSettings>();
+            page.WaitForElement("#bots-limit", LoadTimeout);
+            Assert.That(page.Find("#bots-limit").TextContent, Does.Contain("up to 10 bots"));
+            Assert.That(page.Find("#bots-limit a").GetAttribute("href"), Is.EqualTo("host-profile"));
+            Assert.That(page.Find("#bots-summary").TextContent, Does.StartWith("Up to 10 bots"));
+            Assert.That(page.Find("#bots-poc-accounts").HasAttribute("disabled"), Is.True);
+
+            // Another setting is saved: the higher number stays. A new number is cut.
+            page.Find("#bots-min-share").Change("90");
+            await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+            page.WaitForAssertion(() => Assert.That(SavedAccounts(provider), Is.EqualTo((40, 90))), LoadTimeout);
+            page.WaitForElement("#bots-accounts", LoadTimeout);
+            page.Find("#bots-accounts").Change("30");
+            await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+            page.WaitForAssertion(() => Assert.That(SavedAccounts(provider), Is.EqualTo((2, 90))), LoadTimeout);
+        }
+        finally
+        {
+            BotLimit.LinkCheck = () => true;
+        }
     }
 
     /// <summary><see cref="BotsSettings"/> exposes and round-trips all 6 fairness, gear-cap, and load-indicator controls directly on <see cref="BotConfiguration"/>.</summary>

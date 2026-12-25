@@ -176,8 +176,9 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                             ? await separateSource.CreateSharedContextAsync().ConfigureAwait(false)
                             : null;
                         var context = sharedContext ?? await this._dataSource.GetContextAsync().ConfigureAwait(false);
-                        if (context is IPlayerContext playerContext
-                            && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null)
+                        if (AccountDeletionStore.IsPurgedTombstone(accountParameters.LoginName)
+                            || (context is IPlayerContext playerContext
+                                && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null))
                         {
                             throw new AdminOperationException($"Account '{accountParameters.LoginName}' already exists.", AdminOperationErrorKind.Conflict);
                         }

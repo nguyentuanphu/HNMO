@@ -311,7 +311,7 @@ public sealed class S6EventsPlugIn :
 
         if (killed is Monster killedMonster
             && killedMonster.CurrentMap is { } map
-            && killer is Player monsterKiller
+            && killer.GetResponsiblePlayer() is { } monsterKiller
             && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } dropped)
         {
             var origin = dropped.Definition is { Group: 14, Number: 215 } ? "MuRummy card piece" : "Lucky Coin";
@@ -330,7 +330,7 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (killer is Player killerPlayer && this._lmsContestants.ContainsKey(killerPlayer))
+        if (killer.GetResponsiblePlayer() is { } killerPlayer && this._lmsContestants.ContainsKey(killerPlayer))
         {
             this._lmsContestants.AddOrUpdate(killerPlayer, 1, (_, count) => count + 1);
         }

@@ -29,6 +29,14 @@ else
             </span>
         </div>
         <div class="card-body">
+            @if (BotLimit.IsLimited)
+            {
+                <div class="alert alert-info" id="bots-limit" role="status">
+                    @string.Format(L("Without a linked HNMO account, a host can have up to {0} bots. A higher number you saved before is kept and counts again after linking.", "Chưa liên kết tài khoản HNMO thì chỉ có tối đa {0} bot. Số lớn hơn đã lưu trước đây vẫn được giữ và có tác dụng lại sau khi liên kết."), BotLimit.MaximumWithoutAccount)
+                    <a href="host-profile">@L("Link an account", "Liên kết tài khoản")</a>
+                </div>
+            }
+
             <p class="event-card__summary" id="bots-summary" aria-live="polite">@this.Summary(cfg)</p>
             <div class="d-flex flex-wrap gap-3 mb-3">
                 <div class="form-check form-switch">
@@ -154,7 +162,7 @@ else
 
             <div class="mb-3">
                 <label class="form-label" for="bots-poc-accounts">@L("Accounts which bots play as well (login names, separated by commas)", "Tài khoản có sẵn cho bot chơi (tên đăng nhập, cách nhau bằng dấu phẩy)")</label>
-                <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" @bind="cfg.ProofOfConceptAccounts" />
+                <input id="bots-poc-accounts" class="form-control form-control-sm" placeholder="Ann, Bob" disabled="@BotLimit.IsLimited" @bind="cfg.ProofOfConceptAccounts" />
                 <div class="form-text">@L("A bot plays the first character of each account. Normally this stays empty.", "Bot chơi nhân vật đầu tiên của mỗi tài khoản. Bình thường để trống.")</div>
             </div>
         </div>
