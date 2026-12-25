@@ -90,6 +90,9 @@ public sealed class S6EventsPlugIn :
     /// <summary>Gets or sets the clock of the Christmas event; the tests set it.</summary>
     internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
+    /// <summary>Gets or sets the Season 9 realm check (tests); defaults to <see cref="HnmoSeasonInstance.IsSeasonNine"/>.</summary>
+    internal Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
     /// <summary>Gets a value indicating whether an LMS registration or combat round is live.</summary>
     public bool IsLmsActive => this._lmsPhase != LmsPhase.Idle;
 
@@ -278,9 +281,10 @@ public sealed class S6EventsPlugIn :
     }
 
     /// <inheritdoc />
-    /// <remarks>A MuRummy card piece, with the chance of the settings.</remarks>
+    /// <remarks>A MuRummy card piece, with the chance of the settings (Season 9 only).</remarks>
     public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
-        => this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
+        => this.IsSeasonNineRealm()
+           && this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
            && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
            && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef
             ? new TemporaryItem { Definition = cardPieceDef, Durability = 1 }
@@ -565,7 +569,7 @@ public sealed class S6EventsPlugIn :
             invalidJson = true;
         }
 
-        if (this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
+        if (!this.IsSeasonNineRealm() || this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
         {
             var disabledMsg = IsVietnamese(player) ? "Sự kiện Mu Rummy đang tắt." : "Mu Rummy is disabled on this server.";
             await SendMuRummyStatePacketAsync(player, action, ok: false, enabled: false, error: "disabled", disabledMsg, cfg: null, game: null, reward: null).ConfigureAwait(false);
@@ -594,7 +598,7 @@ public sealed class S6EventsPlugIn :
     /// <returns>True when command mutated game/inventory state.</returns>
     public async ValueTask<bool> HandleRummyCommandAsync(Player player, string command)
     {
-        if (this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
+        if (!this.IsSeasonNineRealm() || this.Configuration is not { Enabled: true, MuRummyEnabled: true } cfg)
         {
             await this.SendLocalizedBlueAsync(player, "Mu Rummy is disabled on this server.", "Sự kiện Mu Rummy đang tắt.").ConfigureAwait(false);
             return false;
