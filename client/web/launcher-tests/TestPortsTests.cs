@@ -19,12 +19,13 @@ public class TestPortsTests
     {
         for (var i = 0; i < 20; i++)
         {
-            var (connect, admin, database) = TestPorts.FindForAllSeasons();
+            var (connect, admin, database, web) = TestPorts.FindForAllSeasonsAndWeb();
             int[] ports =
             [
                 connect, connect + HnmoSeasonInstance.SeasonNinePortOffset, connect + HnmoSeasonInstance.ArenaPortOffset, connect + HnmoSeasonInstance.ClassicPortOffset,
                 admin, admin + 1, admin + 2, admin + 3,
                 database,
+                web,
             ];
             Assert.That(ports, Is.Unique);
             Assert.That(ports, Has.All.LessThan(32_768));
