@@ -1293,4 +1293,7 @@ Extensões de inventário: {18}</value>
   <data name="GiftBoxGiftsWaiting" xml:space="preserve">
     <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Sua mochila está cheia. Seu prêmio está no chão ao seu lado: pegue-o antes de sair.</value>
+  </data>
 </root>
