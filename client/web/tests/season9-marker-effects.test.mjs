@@ -207,7 +207,16 @@ test('the reduced effects budget is smaller everywhere', () => {
 
 test('every marker kind\'s particles are made, live and die in the real effect system', async () => {
   const warn = console.warn;
+  const random = Math.random;
   console.warn = () => {};
+  // The same numbers in every run (mulberry32): with real ones a rare kind was missing now and then.
+  let seed = 109;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   try {
     const { EffectSystem } = await import(js('render/effects/index.js'));
     const fx = new EffectSystem(new THREE.Group());
@@ -223,9 +232,9 @@ test('every marker kind\'s particles are made, live and die in the real effect s
     const effects = new MarkerEffects(emitters);
     const budget = { ...FULL_BUDGET, markers: emitters.length, particlesPerTick: 1000, particleCeiling: 100000 };
     const types = new Set();
-    fx.schedule((tick) => { effects.tick(fx, 5000, 5000, tick, budget); return tick < 250; });
+    fx.schedule((tick) => { effects.tick(fx, 5000, 5000, tick, budget); return tick < 1000; });
     let peak = 0;
-    for (let i = 0; i < 250; i++) {
+    for (let i = 0; i < 1000; i++) { // long enough for the rare kinds checked below
       fx.update(0.04);
       for (const key of Object.keys(fx.census())) types.add(key);
       peak = Math.max(peak, fx.counts().particles);
@@ -239,6 +248,7 @@ test('every marker kind\'s particles are made, live and die in the real effect s
     assert.equal(fx.counts().particles, 0, 'every marker particle dies');
   } finally {
     console.warn = warn;
+    Math.random = random;
   }
 });
 
