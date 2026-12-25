@@ -481,6 +481,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
@@ -569,9 +571,6 @@
   <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
   <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
-  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
-    <value>此更新添加角斗士的荣耀，在 30 分钟内使囚禁之岛的经验增加 20%。</value>
-  </data>
   <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
     <value>领主合成</value>
   </data>
@@ -581,13 +580,24 @@
   <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
     <value>为城堡的长老添加领主合成：每天一次，占领城堡的战盟的盟主可将30个守护宝石、一个祝福宝石组合和一个灵魂宝石组合（各30个宝石）以及1,000,000,000金币合成为一件带有两到四个卓越属性的卓越武器或防具，或一件普通物品。如果还没有限制，则设置每天一次的限制。</value>
   </data>
-  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
-    <value>添加角斗士的荣耀</value>
-  </data>
   <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
     <value>Classic 0.97d：果实等级表</value>
   </data>
   <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
     <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>将幸运币加入物品列表；德尔加多处的兑换和 /luckycoin 需要它。</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>首领掉落、GM礼物宝箱和黄金怪物</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>为九个首领（从昆顿到美杜莎）添加专属掉落，为空的GM礼物宝箱添加物品，并添加黄金怪物493至502。已有掉落的首领和宝箱保持不变。</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿的远古物品</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>击杀昆顿有 60% 的几率额外掉落一件远古物品。主机设置的掉落保持不变。</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>黄金怪物493至502出现</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>樱花游戏箱的几率</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>樱花游戏箱有 10% 的几率给出物品，最常见的是黄色樱花树枝，否则给出 30,000 金币。主机修改过的箱子保持不变。</value></data>
 </root>

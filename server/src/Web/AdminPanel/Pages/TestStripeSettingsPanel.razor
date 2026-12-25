@@ -4,7 +4,7 @@
 
 @if (this._settings is not null)
 {
-    <h3 class="h6 mt-4">Stripe Checkout</h3>
+    <h3 class="h6 mt-4">@Text("Stripe Checkout", "Thanh toán Stripe", "Stripe Checkout", "Stripe 结账")</h3>
     <form @onsubmit="this.Save" @onsubmit:preventDefault>
         <div class="form-check mb-2">
             <input id="test-stripe-on" type="checkbox" class="form-check-input" title="@EnabledLabel" @bind="this._enabled" />

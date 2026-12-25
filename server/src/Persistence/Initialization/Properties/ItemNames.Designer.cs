@@ -4473,6 +4473,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets LuckyCoin from the configuration name resources.</summary>
+        public static string LuckyCoin {
+            get {
+                return ResourceManager.GetString("LuckyCoin", resourceCulture);
+            }
+        }
+
         /// <summary>Gets ChristmasFirecracker from the configuration name resources.</summary>
         public static string ChristmasFirecracker {
             get {
@@ -5594,6 +5601,9 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized WornHorseshoe text.</summary>
         public static string WornHorseshoe => ResourceManager.GetString("WornHorseshoe", resourceCulture);
 
+        /// <summary>Gets the localized GladiatorsHonor text.</summary>
+        public static string GladiatorsHonor => ResourceManager.GetString("GladiatorsHonor", resourceCulture);
+
         /// <summary>Gets the localized TalismanOfResurrection text.</summary>
         public static string TalismanOfResurrection => ResourceManager.GetString("TalismanOfResurrection", resourceCulture);
 
@@ -5605,14 +5615,5 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized GoblinGoldCoin text.</summary>
         public static string GoblinGoldCoin => ResourceManager.GetString("GoblinGoldCoin", resourceCulture);
-
-        /// <summary>
-        ///   Looks up a localized string similar to Gladiator's Honor.
-        /// </summary>
-        public static string GladiatorsHonor {
-            get {
-                return ResourceManager.GetString("GladiatorsHonor", resourceCulture);
-            }
-        }
     }
 }

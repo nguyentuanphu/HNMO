@@ -70,7 +70,10 @@ else
             </table>
         <div class="event-fields mt-3">
             <AmountField TValue="int" Id="guilds-online-minutes" Label="@L("Points for playing, every", "Điểm khi chơi, mỗi")" Unit="@L("minutes", "phút")" Min="1" Max="1440" @bind-Value="c.OnlineMinutes" />
-            <AmountField TValue="int" Id="guilds-siege-bonus" Label="@L("Castle siege winner, extra in the weekly ladder", "Bang thắng công thành, cộng thêm trong bảng tuần")" Min="0" @bind-Value="c.CastleSiegeLadderBonus" />
+            @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+            {
+                <AmountField TValue="int" Id="guilds-siege-bonus" Label="@L("Castle siege winner, extra in the weekly ladder", "Bang thắng công thành, cộng thêm trong bảng tuần")" Min="0" @bind-Value="c.CastleSiegeLadderBonus" />
+            }
         </div>
     </EventCard>
 

@@ -128,12 +128,6 @@ public class Stats
     public static AttributeDefinition BonusExperienceRate { get; } = new(new Guid("D48A9D05-533A-4556-9FC3-F71C8BEC4B8E"), "Bonus Experience Rate", "The bonus experience rate which is added to the base experience rate multiplier.");
 
     /// <summary>
-    /// Gets the experience rate which is added while the player is in Vulcanus, e.g. by the Gladiator's Honor.
-    /// </summary>
-    /// <remarks>The experience is multiplied by one plus this rate by the <c>VulcanusExperiencePlugIn</c>.</remarks>
-    public static AttributeDefinition VulcanusExperienceRate { get; } = new(new Guid("199015AC-3139-4E6B-A7C0-5439DD4F7052"), "Vulcanus Experience Rate", "The experience rate which is added while the player is in Vulcanus.");
-
-    /// <summary>
     /// Gets the master level definition.
     /// </summary>
     public static AttributeDefinition MasterLevel { get; } = new(new Guid("70CD8C10-391A-4C51-9AA4-A854600E3A9F"), "Master Level", "The level of the character.");
@@ -1634,6 +1628,12 @@ public class Stats
     /// Gets the <see cref="IsUnderwater"/> attribute which defines if the character is located on an underwater game map.
     /// </summary>
     public static AttributeDefinition IsUnderwater { get; } = new(new Guid("72A684C1-102B-4FDE-B637-2665ADD5F4AE"), "Flag, if the character is located on an underwater game map", "Characters on underwater maps use underwater movement speed attributes.");
+
+    /// <summary>
+    /// Gets the <see cref="IsInVulcanus"/> attribute which defines if the character is located on the map Vulcanus.
+    /// </summary>
+    /// <remarks>It's set by a power-up of the map. Effects which only work there, multiply their value with it.</remarks>
+    public static AttributeDefinition IsInVulcanus { get; } = new(new Guid("5C0E9D37-6A42-4B18-9F65-D1837B2E40AC"), "Flag, if the character is located in Vulcanus", "Effects such as Gladiator's Honor only work on this map.");
 
     /// <summary>
     /// Gets the attribute definition, which defines if a player has MU Helper activated.

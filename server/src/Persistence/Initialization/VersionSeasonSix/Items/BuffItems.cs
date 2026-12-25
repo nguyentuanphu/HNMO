@@ -58,14 +58,20 @@ internal class BuffItems : InitializerBase
     private const byte ItemProtectionTalismanSubType = 78;
 
     /// <summary>
-    /// The sub type of the effect of the Gladiator's Honor.
+    /// The sub type of the effect of Gladiator's Honor.
     /// </summary>
-    private const byte GladiatorsHonorSubType = 79;
+    private const byte GladiatorsHonorSubType = 51;
 
     /// <summary>
-    /// The experience rate which the Gladiator's Honor adds in Vulcanus, as the game client describes it.
+    /// The additional normal experience of Gladiator's Honor in Vulcanus: 20 %, as the client's text says.
     /// </summary>
-    private const float GladiatorsHonorExperienceRate = 0.2f;
+    private const float GladiatorsHonorExperienceBonus = 0.2f;
+
+    /// <summary>
+    /// The additional item drop rate of Gladiator's Honor in Vulcanus. The original game names this bonus without a
+    /// number, so it's the value of the Worn Horseshoe.
+    /// </summary>
+    private const float GladiatorsHonorItemDropRateBonus = 0.2f;
 
     /// <summary>
     /// The defense which the game client shows for the scroll of defense.
@@ -82,6 +88,8 @@ internal class BuffItems : InitializerBase
     internal const float SealItemDropRateBonus = 0.5f;
 
     private static readonly TimeSpan SealDuration = TimeSpan.FromMinutes(30);
+
+    private static readonly TimeSpan GladiatorsHonorDuration = TimeSpan.FromHours(1);
 
     private static readonly TimeSpan ScrollDuration = TimeSpan.FromMinutes(30);
 
@@ -125,11 +133,11 @@ internal class BuffItems : InitializerBase
             this.CreateItem(13, 93, 1, 1, () => ItemNames.MasterSealOfAscension, MagicEffectNumber.MasterSealOfAscension, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.MasterExperienceRate, 1.5f)),
             this.CreateItem(13, 94, 1, 1, () => ItemNames.MasterSealOfWealth, MagicEffectNumber.MasterSealOfWealth, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.MasterExperienceRate, 2f), Boost.Add(Stats.BonusItemDropRate, SealItemDropRateBonus)),
 
+            this.CreateGladiatorsHonor(),
+
             // Talismans, which protect from the death penalty and from the durability loss of the equipped items.
             this.CreateItem(13, 81, 1, 1, () => ItemNames.TalismanOfGuardian, MagicEffectNumber.TalismanOfGuardian, DeathPenaltyTalismanSubType, TalismanDuration, false, Boost.Add(Stats.DeathPenaltyProtection, 1f)),
             this.CreateItem(13, 82, 1, 1, () => ItemNames.TalismanOfItemProtection, MagicEffectNumber.TalismanOfItemProtection, ItemProtectionTalismanSubType, TalismanDuration, false, Boost.Add(Stats.ItemDurabilityProtection, 1f)),
-
-            this.CreateGladiatorsHonor(),
 
             // Auras, which increase the maximum by the character level.
             this.CreateItem(13, 104, 1, 1, () => ItemNames.MaxAgBoostAura, MagicEffectNumber.MaxAbilityBoostAura, 58, AuraDuration, false, Boost.PerLevel(Stats.MaximumAbility, 1f)),
@@ -158,13 +166,13 @@ internal class BuffItems : InitializerBase
     }
 
     /// <summary>
-    /// Creates the Gladiator's Honor with its effect, if it doesn't exist yet. It can only be used in Vulcanus and only
-    /// increases the experience there. The game client doesn't define its duration, so it lasts like a seal.
+    /// Creates Gladiator's Honor with its effect, if it doesn't exist yet. It works for the normal experience and only in
+    /// Vulcanus, together with a seal.
     /// </summary>
     /// <returns>The created item; <c>null</c>, if it already exists.</returns>
     internal ItemDefinition? CreateGladiatorsHonor()
     {
-        return this.CreateItem(13, 95, 1, 1, () => ItemNames.GladiatorsHonor, MagicEffectNumber.GladiatorsHonor, GladiatorsHonorSubType, SealDuration, false, Boost.Add(Stats.VulcanusExperienceRate, GladiatorsHonorExperienceRate));
+        return this.CreateItem(13, 95, 1, 1, () => ItemNames.GladiatorsHonor, MagicEffectNumber.GladiatorsHonor, GladiatorsHonorSubType, GladiatorsHonorDuration, false, Boost.Per(Stats.IsInVulcanus, Stats.ExperienceRate, GladiatorsHonorExperienceBonus), Boost.Per(Stats.IsInVulcanus, Stats.BonusItemDropRate, GladiatorsHonorItemDropRateBonus));
     }
 
     private ItemDefinition? CreateItem(byte group, short number, byte width, byte height, Expression<Func<string>> name, MagicEffectNumber effectNumber, byte subType, TimeSpan duration, bool stopByDeath, params Boost[] boosts)
@@ -214,14 +222,14 @@ internal class BuffItems : InitializerBase
             powerUp.TargetAttribute = this.GetOrCreateAttribute(boost.Target);
             powerUp.Boost = this.Context.CreateNew<PowerUpDefinitionValue>();
             powerUp.Boost.ConstantValue.AggregateType = boost.AggregateType;
-            if (boost.IsPerLevel)
+            if (boost.Factor is { } factor)
             {
-                var perLevel = this.Context.CreateNew<AttributeRelationship>();
-                perLevel.InputAttribute = Stats.Level.GetPersistent(this.GameConfiguration);
-                perLevel.InputOperator = InputOperator.Multiply;
-                perLevel.InputOperand = boost.Value;
-                perLevel.AggregateType = boost.AggregateType;
-                powerUp.Boost.RelatedValues.Add(perLevel);
+                var relation = this.Context.CreateNew<AttributeRelationship>();
+                relation.InputAttribute = this.GetOrCreateAttribute(factor);
+                relation.InputOperator = InputOperator.Multiply;
+                relation.InputOperand = boost.Value;
+                relation.AggregateType = boost.AggregateType;
+                powerUp.Boost.RelatedValues.Add(relation);
             }
             else
             {
@@ -254,17 +262,19 @@ internal class BuffItems : InitializerBase
     /// A boost of an effect.
     /// </summary>
     /// <param name="Target">The target attribute.</param>
-    /// <param name="Value">The value, or the value per character level.</param>
+    /// <param name="Value">The value, or the value per point of the <paramref name="Factor"/>.</param>
     /// <param name="AggregateType">The aggregate type.</param>
-    /// <param name="IsPerLevel">If set to <c>true</c>, the value is multiplied with the character level.</param>
-    private sealed record Boost(AttributeDefinition Target, float Value, AggregateType AggregateType, bool IsPerLevel)
+    /// <param name="Factor">The attribute with which the value is multiplied, if any, e.g. the character level.</param>
+    private sealed record Boost(AttributeDefinition Target, float Value, AggregateType AggregateType, AttributeDefinition? Factor = null)
     {
-        public static Boost Add(AttributeDefinition target, float value) => new(target, value, AggregateType.AddRaw, false);
+        public static Boost Add(AttributeDefinition target, float value) => new(target, value, AggregateType.AddRaw);
 
-        public static Boost AddFinal(AttributeDefinition target, float value) => new(target, value, AggregateType.AddFinal, false);
+        public static Boost AddFinal(AttributeDefinition target, float value) => new(target, value, AggregateType.AddFinal);
 
-        public static Boost Multiply(AttributeDefinition target, float value) => new(target, value, AggregateType.Multiplicate, false);
+        public static Boost Multiply(AttributeDefinition target, float value) => new(target, value, AggregateType.Multiplicate);
 
-        public static Boost PerLevel(AttributeDefinition target, float valuePerLevel) => new(target, valuePerLevel, AggregateType.AddRaw, true);
+        public static Boost PerLevel(AttributeDefinition target, float valuePerLevel) => Per(Stats.Level, target, valuePerLevel);
+
+        public static Boost Per(AttributeDefinition factor, AttributeDefinition target, float value) => new(target, value, AggregateType.AddRaw, factor);
     }
 }

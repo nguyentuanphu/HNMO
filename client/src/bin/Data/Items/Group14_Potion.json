@@ -1456,7 +1456,19 @@
       "repairable": false
     },
     {
-      "number": 27
+      "number": 27,
+      "name": {
+        "en": "Ancient Metal",
+        "de": "Antikes Metall",
+        "vi": "Kim Loại Cổ Đại",
+        "zh-CN": "远古金属"
+      },
+      "width": 1,
+      "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "personalShopSellable": false
     },
     {
       "number": 28,
@@ -5725,6 +5737,54 @@
       "sellable": false
     },
     {
+      "number": 172,
+      "name": {
+        "en": "Magic Backpack1",
+        "de": "Magischer Rucksack 1",
+        "vi": "Túi Ma Pháp 1",
+        "zh-CN": "魔法背包1"
+      },
+      "width": 1,
+      "height": 1,
+      "repairable": false
+    },
+    {
+      "number": 173,
+      "name": {
+        "en": "Magic Backpack2",
+        "de": "Magischer Rucksack 2",
+        "vi": "Túi Ma Pháp 2",
+        "zh-CN": "魔法背包2"
+      },
+      "width": 1,
+      "height": 1,
+      "repairable": false
+    },
+    {
+      "number": 174,
+      "name": {
+        "en": "Magic Backpack3",
+        "de": "Magischer Rucksack 3",
+        "vi": "Túi Ma Pháp 3",
+        "zh-CN": "魔法背包3"
+      },
+      "width": 1,
+      "height": 1,
+      "repairable": false
+    },
+    {
+      "number": 175,
+      "name": {
+        "en": "Magic Backpack4",
+        "de": "Magischer Rucksack 4",
+        "vi": "Túi Ma Pháp 4",
+        "zh-CN": "魔法背包4"
+      },
+      "width": 1,
+      "height": 1,
+      "repairable": false
+    },
+    {
       "number": 176,
       "name": {
         "en": "Death King's Bone",
@@ -6074,6 +6134,19 @@
         "de": "Seelen-Kombinationsnotiz",
         "vi": "Ghi Chú Kết Hợp Linh Hồn",
         "zh-CN": "灵魂合成笔记"
+      },
+      "width": 1,
+      "height": 1,
+      "droppable": false,
+      "sellable": false
+    },
+    {
+      "number": 203,
+      "name": {
+        "en": "Greater Combination Note",
+        "de": "Große Kombinationsnotiz",
+        "vi": "Ghi Chú Kết Hợp Cao Cấp",
+        "zh-CN": "高级合成笔记"
       },
       "width": 1,
       "height": 1,

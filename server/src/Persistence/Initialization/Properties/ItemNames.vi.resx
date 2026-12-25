@@ -634,6 +634,7 @@
   <data name="CherryBlossomRiceCake" xml:space="preserve"><value>Bánh gạo hoa anh đào</value></data>
   <data name="CherryBlossomFlowerPetal" xml:space="preserve"><value>Cánh hoa anh đào</value></data>
   <data name="GoldenCherryBlossomBranch" xml:space="preserve"><value>Nhánh hoa anh đào vàng</value></data>
+  <data name="LuckyCoin" xml:space="preserve"><value>Lucky Coin</value></data>
   <data name="ChristmasFirecracker" xml:space="preserve"><value>Pháo giáng sinh</value></data>
   <data name="SuspiciousScrapOfPaper" xml:space="preserve"><value>Mảnh Giấy Đáng Ngờ</value></data>
   <data name="GaionSOrder" xml:space="preserve"><value>Mệnh lệnh của Gaion</value></data>
@@ -797,11 +798,11 @@
   <data name="OakCharm" xml:space="preserve"><value>Bùa Sồi</value></data>
   <data name="GoldenOakCharm" xml:space="preserve"><value>Bùa Sồi Vàng</value></data>
   <data name="WornHorseshoe" xml:space="preserve"><value>Móng Ngựa Mòn</value></data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Vinh Quang Đấu Sĩ</value>
+  </data>
   <data name="TalismanOfResurrection" xml:space="preserve"><value>Bùa Hồi Sinh</value></data>
   <data name="TalismanOfMobility" xml:space="preserve"><value>Bùa Dịch Chuyển</value></data>
   <data name="OpenAccessTicketToVarka7" xml:space="preserve"><value>Vé Tự Do Varka Tầng 7</value></data>
   <data name="GoblinGoldCoin" xml:space="preserve"><value>Đồng Vàng Goblin</value></data>
-  <data name="GladiatorsHonor" xml:space="preserve">
-    <value>Gladiator's Honor</value>
-  </data>
 </root>

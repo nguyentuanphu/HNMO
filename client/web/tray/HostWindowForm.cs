@@ -1312,6 +1312,9 @@ internal sealed class HostWindowForm : Form
     /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
     internal IReadOnlyList<string> SeasonsNotOpen => this._realms.Where(r => r.NotOpen).Select(r => r.Name).ToList();
 
+    /// <summary>Gets a value indicating whether HNMO reported that its start failed and no season came up since.</summary>
+    internal bool StartupFailed => this._startupStage == "failed" && !this._realms.Any(r => r.State is "ready" or "starting" or "restarting");
+
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
         || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
@@ -1558,6 +1561,15 @@ internal sealed class HostWindowForm : Form
         this._startupProgressCard.Visible = showStartup;
         if (showStartup)
         {
+            if (this._startupStage == "failed")
+            {
+                this.Loc(this._startupProgressTitle, "HNMO did not start", "HNMO chưa khởi động được");
+            }
+            else
+            {
+                this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
+            }
+
             if (this._startupStage == "failed")
             {
                 this._startupProgressBar.Style = ProgressBarStyle.Continuous;

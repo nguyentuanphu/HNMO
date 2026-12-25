@@ -89,10 +89,10 @@ export const MIX_NPC_WINDOWS: Partial<Record<number, MixType>> = {
 };
 
 // A line of the window's lists (MixInventoryRmlModel::MixLine).
-interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
+export interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
 
 // mix_inventory.rml's data model (MixInventoryRmlModel).
-interface MixModel extends ItemWindowModel {
+export interface MixModel extends ItemWindowModel {
   mix_visible: boolean; mix_locked: boolean; mix_tooltip: string;
   show_tax_rate: boolean; tax_rate_text: string; tax_rate_fit: number;
   show_recipe: boolean; recipe_line1: string; recipe_line2: string; show_recipe_line2: boolean; recipe_ready: boolean;
@@ -117,8 +117,20 @@ function fitScale(text: string, box: number): number {
   return width <= box ? 1 : Math.max(box / width, 0.75);
 }
 
-const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
+export const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
   ({ text, kind, row, align_left: alignLeft, fit: box ? fitScale(text, box) : 1 });
+
+/** The window's data model before anything is in the grid. */
+export const emptyMixModel = (onClose: () => void, onMix: () => void): MixModel => ({
+  text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: onClose,
+  mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
+  show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
+  show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
+  show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
+  show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
+  descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
+  mix_inventory_mix_click: onMix, mix_inventory_select_socket: () => undefined,
+});
 
 /** The mix window: the grid, the recipe text, the mix button. */
 export class MixWindow extends ItemWindow<MixModel> {
@@ -146,18 +158,9 @@ export class MixWindow extends ItemWindow<MixModel> {
 
   constructor({ inventory, picked, onClose, onMix }: { inventory: Inventory; picked: PickedItem; onClose: () => void; onMix: () => void }) {
     let self: MixWindow | null = null;
-    const model: MixModel = {
-      text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: () => onClose(),
-      mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
-      show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
-      show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
-      show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
-      show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
-      descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
-      // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
-      mix_inventory_mix_click: () => { if (self?.state !== MixState.FINISHED) onMix(); },
-      mix_inventory_select_socket: (index) => { if (self?.state === MixState.READY && self.socketChoice.select(index)) self.updateModel(); },
-    };
+    // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
+    const model = emptyMixModel(onClose, () => { if (self?.state !== MixState.FINISHED) onMix(); });
+    model.mix_inventory_select_socket = (index) => { if (self?.state === MixState.READY && self.socketChoice.select(index)) self.updateModel(); };
     super({ inventory, picked, documentName: 'mix_inventory', grid: MIX, storage: Storage.CHAOS_MACHINE, model });
     self = this;
   }

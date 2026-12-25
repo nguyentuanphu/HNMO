@@ -1908,6 +1908,9 @@
   <data name="GoldenCherryBlossomBranch" xml:space="preserve">
     <value>黄色樱花树枝</value>
   </data>
+  <data name="LuckyCoin" xml:space="preserve">
+    <value>幸运币</value>
+  </data>
   <data name="ChristmasFirecracker" xml:space="preserve">
     <value>圣诞烟花</value>
   </data>
@@ -2397,6 +2400,9 @@
   <data name="WornHorseshoe" xml:space="preserve">
     <value>破旧马蹄铁</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>角斗士的荣誉</value>
+  </data>
   <data name="TalismanOfResurrection" xml:space="preserve">
     <value>复活护身符</value>
   </data>
@@ -2408,8 +2414,5 @@
   </data>
   <data name="GoblinGoldCoin" xml:space="preserve">
     <value>哥布林金币</value>
-  </data>
-  <data name="GladiatorsHonor" xml:space="preserve">
-    <value>角斗士的荣耀</value>
   </data>
 </root>

@@ -2610,19 +2610,10 @@
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>Cộng Goblin Points của gói vào tài khoản. Số lượng của sản phẩm là số điểm.</value>
   </data>
-  <data name="GladiatorsHonorConsumeHandlerPlugIn_Name" xml:space="preserve">
-    <value>Xử lý dùng Gladiator's Honor</value>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Bảng tin Cửa hàng cá nhân (NPC 651)</value>
   </data>
-  <data name="GladiatorsHonorConsumeHandlerPlugIn_Description" xml:space="preserve">
-    <value>Kích hoạt hiệu ứng của Gladiator's Honor, chỉ dùng được tại Vulcanus.</value>
-  </data>
-  <data name="VulcanusExperiencePlugIn_Name" xml:space="preserve">
-    <value>Thưởng kinh nghiệm Vulcanus</value>
-  </data>
-  <data name="VulcanusExperiencePlugIn_Description" xml:space="preserve">
-    <value>Tăng kinh nghiệm của người chơi tại Vulcanus theo tỷ lệ kinh nghiệm Vulcanus của họ, ví dụ từ Gladiator's Honor.</value>
-  </data>
-  <data name="VulcanusMapConfiguration_MapNumber_Name" xml:space="preserve">
-    <value>Số bản đồ</value>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa sổ tìm kiếm Cửa hàng cá nhân khi nói chuyện với Bảng tin ở Chợ Loren.</value>
   </data>
 </root>

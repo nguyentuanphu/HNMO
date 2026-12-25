@@ -161,6 +161,37 @@ public class CashShopCharmTests
         AssertCharacterIsAt(player, Place);
     }
 
+    /// <summary>
+    /// After a change of the character on the same connection, the next one doesn't get to a place of the first one. The
+    /// first one still has its own place.
+    /// </summary>
+    [Test]
+    public async Task PlacesBelongToTheCharacterAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var first = player.SelectedCharacter!;
+        var resurrection = new TalismanOfResurrectionConsumeHandlerPlugIn();
+        var mobility = new TalismanOfMobilityConsumeHandlerPlugIn();
+        var resurrectionTalisman = await AddTalismanAsync(player, 69, 1).ConfigureAwait(false);
+        var mobilityTalisman = await AddTalismanAsync(player, 70, 2, BagSlot + 1).ConfigureAwait(false);
+        player.Position = Place;
+        await resurrection.AttackableGotKilledAsync(player, null).ConfigureAwait(false);
+        await mobility.ConsumeItemAsync(player, mobilityTalisman, null, FruitUsage.Undefined).ConfigureAwait(false);
+
+        SelectCharacter(player, new BasicModel.Character { Id = Guid.NewGuid(), Name = "Second", CharacterClass = first.CharacterClass, CurrentMap = first.CurrentMap });
+        player.Position = OtherPlace;
+        Assert.That(await resurrection.ConsumeItemAsync(player, resurrectionTalisman, null, FruitUsage.Undefined).ConfigureAwait(false), Is.False);
+        Assert.That(resurrectionTalisman.Durability, Is.EqualTo(1));
+        await mobility.ConsumeItemAsync(player, mobilityTalisman, null, FruitUsage.Undefined).ConfigureAwait(false);
+        Assert.That(mobilityTalisman.Durability, Is.EqualTo(1), "it saves the own place of this character");
+        AssertCharacterIsAt(player, OtherPlace);
+
+        SelectCharacter(player, first);
+        player.Position = OtherPlace;
+        Assert.That(await resurrection.ConsumeItemAsync(player, resurrectionTalisman, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
+        AssertCharacterIsAt(player, Place);
+    }
+
     /// <summary>On other maps, e.g. of an event, the talismans are refused and stay.</summary>
     /// <param name="number">The item number of the talisman.</param>
     /// <param name="durability">The durability.</param>
@@ -213,6 +244,9 @@ public class CashShopCharmTests
         product.Duration = TimeSpan.FromDays(1);
         Assert.That(delivery.CanDeliver(product), Is.False);
     }
+
+    private static void SelectCharacter(Player player, Character character)
+        => typeof(Player).GetField("_selectedCharacter", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(player, character);
 
     private static void AssertCharacterIsAt(Player player, Point place)
     {

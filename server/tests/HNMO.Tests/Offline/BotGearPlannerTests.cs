@@ -175,6 +175,28 @@ public class BotGearPlannerTests
     }
 
     /// <summary>
+    /// Tests that a bot doesn't plan (and save up) for a piece which is switched off: it never drops.
+    /// </summary>
+    [Test]
+    public void SwitchedOffItemIsNotPlanned()
+    {
+        // The candidates are cached per build, so a build which no other test asks for.
+        var bladeKnight = this.GetClass(BotClassNumbers.BladeKnightNumber);
+        var armors = this._configuration.Items.Where(i => i.Group == ArmorGroup && i.IsActive && i.QualifiedCharacters.Contains(bladeKnight)).ToList();
+        armors.ForEach(a => a.IsActive = false);
+        try
+        {
+            var planned = BotGearPlanner.ChooseCandidates(this._configuration, bladeKnight, NameOfVariant(1), 400, 5000);
+            Assert.That(planned, Is.Not.Empty, "the other pieces");
+            Assert.That(planned.Where(c => c.Definition.Group == ArmorGroup), Is.Empty);
+        }
+        finally
+        {
+            armors.ForEach(a => a.IsActive = true);
+        }
+    }
+
+    /// <summary>
     /// Tests that an item whose level requirement the character doesn't meet yet is not planned for,
     /// although its drop level is low enough (the second class sets require level 380).
     /// </summary>

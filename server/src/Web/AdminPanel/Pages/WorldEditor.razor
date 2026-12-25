@@ -301,6 +301,7 @@ else
                     }
                     else if (this._activeTab == "enterGates")
                     {
+                        <p class="small text-muted mb-2">@L("Gates work in the web game as soon as they are saved; a player on the map gets them at the next map change. The desktop game reads gates from its own files: there, a new or moved gate doesn't work, and a removed one leads nowhere.", "Cổng có tác dụng ở game trên web ngay khi lưu; người đang đứng trong bản đồ nhận cổng mới ở lần đổi bản đồ kế tiếp. Game trên máy tính đọc cổng từ tệp riêng: ở đó cổng mới hoặc cổng đã dời chưa dùng được, cổng đã xóa không đưa đi đâu.")</p>
                         @foreach (var gate in this._selectedMap.EnterGates)
                         {
                             <div class="border rounded p-2 mb-2 small">

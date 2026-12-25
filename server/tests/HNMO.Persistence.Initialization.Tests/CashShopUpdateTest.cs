@@ -25,7 +25,7 @@ internal class CashShopUpdateTest
     /// <summary>
     /// The packages which a new server sells: 72 permanent ones and the time-limited ones whose items exist.
     /// </summary>
-    private const int PackagesForSale = 196;
+    private const int PackagesForSale = 197;
 
     private const int PermanentPackagesForSale = 72;
 
@@ -129,7 +129,7 @@ internal class CashShopUpdateTest
         Assert.That(configuration!.ScriptSaleZone, Is.EqualTo(512));
         Assert.That(configuration.ScriptYear, Is.EqualTo(2012));
         Assert.That(configuration.ScriptYearId, Is.EqualTo(84));
-        Assert.That(configuration.Packages, Has.Count.EqualTo(196));
+        Assert.That(configuration.Packages, Has.Count.EqualTo(PackagesForSale));
         Assert.That(configuration.Packages.Select(p => p.PackageSequence), Is.Unique);
         Assert.That(configuration.Packages, Has.All.Matches<CashShopPackage>(p => p.Products.Select(product => product.PriceSequence).Distinct().Count() == p.Products.Count));
         Assert.That(
@@ -164,7 +164,7 @@ internal class CashShopUpdateTest
 
         Assert.That(configuration, Is.Not.Null);
         Assert.That(gameConfiguration.CashShopConfiguration, Is.SameAs(configuration));
-        Assert.That(configuration!.Packages, Has.Count.EqualTo(196));
+        Assert.That(configuration!.Packages, Has.Count.EqualTo(PackagesForSale));
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ internal class CashShopUpdateTest
 
         Assert.That(sold, Has.Count.EqualTo(PermanentPackagesForSale));
         Assert.That(configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(sold));
-        Assert.That(configuration.Packages, Has.Count.EqualTo(196));
+        Assert.That(configuration.Packages, Has.Count.EqualTo(PackagesForSale));
     }
 
     /// <summary>

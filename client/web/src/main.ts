@@ -42,7 +42,7 @@ import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, parseServerCooldownsPacket, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
-import { loadItemValueData, repairAllCost } from './game/itemValue.js';
+import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
 import { PetInfoWindow } from './ui/petInfoWindow.js';
 import { setupMasterLevel } from './ui/masterLevelWindow.js';
@@ -2678,7 +2678,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   itemWindows.bag.onDropOnItem = onBagDropOnItem;
   itemWindows.extension.onDropOnItem = onBagDropOnItem;
-  // What repairing everything costs at a repair shop (RepairAllGold, the NPC's price).
+  // What "repair all" costs at a repair shop (RepairAllGold, the NPC's price).
   void loadItemValueData().then(() => { itemWindows.shop.repairAllCost = () => repairAllCost(inventory.items, false); itemWindows.refresh(); })
     .catch((error: unknown) => console.warn('Item prices', error));
   // The smiths and weapon merchants also repair (SetRepairShop: Eo, Zienna, Hanzo, Rhea, Bolo).
@@ -2855,7 +2855,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     worn: () => {
       const result: { slot: number; percent: number; cost: number }[] = [];
       for (let slot = 0; slot < 12; slot++) {
-        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        if (!isRepairedWithAll(slot)) continue; // the pet cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {
@@ -2921,6 +2921,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     busy: () => mapsLoading > 0,
     enter: (gate) => connection.send('ClientToServer', 'EnterGateRequest', { GateNumber: gate, TeleportTargetX: 0, TeleportTargetY: 0 }),
     message: (text) => chat.add(text, 'system'),
+    realm: columnOf(server),
   });
   // The mini map (Tab): the whole map with its NPCs and gates, the hero's arrow in the middle.
   const miniMap = new MiniMap({
@@ -3329,6 +3330,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
+    inventory, itemWindows,
   });
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {
@@ -4042,7 +4044,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       }
       const slots: number[] = [];
       for (let slot = 0; slot < 12; slot++) {
-        if (slot === 8) continue; // pet slot cannot be self-repaired away from an NPC
+        if (!isRepairedWithAll(slot)) continue; // the pet cannot be self-repaired away from an NPC
         const item = inventory.items.get(slot);
         if (!item) continue;
         try {

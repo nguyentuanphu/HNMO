@@ -154,7 +154,7 @@ public sealed class EventRewardsOperations(
                     await context.DeleteAsync(old).ConfigureAwait(false);
                 }
 
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
 
                 // Keep cached owner synchronized in memory if owner instance differs from configuration context.
                 var cachedOwner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);

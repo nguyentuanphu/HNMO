@@ -17411,6 +17411,7 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string CastleSiegeErrorSaveFailed => ResourceManager.GetString("CastleSiegeErrorSaveFailed", resourceCulture)!;
+
         /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
         public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
 
@@ -17431,5 +17432,8 @@ namespace HNMO.Web.AdminPanel.Properties {
                 return ResourceManager.GetString("SocketCountTableHint", resourceCulture);
             }
         }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string WebsiteAdminPanelClosedNotice => ResourceManager.GetString("WebsiteAdminPanelClosedNotice", resourceCulture)!;
     }
 }

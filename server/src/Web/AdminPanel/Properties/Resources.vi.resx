@@ -6095,7 +6095,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Các giá trị này giống nhau ở Season 6.3, Season 9, Arena và Classic. Chúng được lưu vào tài khoản dùng chung, tách riêng với nhân vật và kho đồ của {0} bên dưới. Người chơi phải thoát game.</value>
   </data>
   <data name="SharedAccountLoginNameHint" xml:space="preserve">
-    <value>Không đổi được tên đăng nhập ở đây: các mùa dùng tên này để tìm nhân vật.</value>
+    <value>Giống nhau ở mọi mùa. Muốn đổi thì dùng nút ở đầu trang này.</value>
   </data>
   <data name="SharedAccountChangeCoins" xml:space="preserve">
     <value>Đổi coin</value>
@@ -6225,5 +6225,8 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="SocketCountTableHint" xml:space="preserve">
     <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
+  </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
   </data>
 </root>

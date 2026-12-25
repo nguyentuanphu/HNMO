@@ -540,7 +540,9 @@ public sealed class RawEditorsUiSafetyTests
             accCtx.Services.AddSingleton<NavigationHistory>();
             accCtx.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
             accCtx.Services.AddSingleton(Mock.Of<ILookupController>());
-            accCtx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            var executor = AdminOperationTestServices.CreateExecutor();
+            accCtx.Services.AddSingleton(executor);
+            accCtx.Services.AddSingleton(s => new LoginRenameOperations(executor, s));
             accCtx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
             accCtx.Services.AddScoped<AdminPolicyGuard>();
             accCtx.Services.AddLogging();
@@ -1089,7 +1091,9 @@ public sealed class RawEditorsUiSafetyTests
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
             ctx.Services.AddSingleton(Mock.Of<ILookupController>());
-            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            var executor = AdminOperationTestServices.CreateExecutor();
+            ctx.Services.AddSingleton(executor);
+            ctx.Services.AddSingleton(s => new LoginRenameOperations(executor, s));
             ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
             ctx.Services.AddScoped<AdminPolicyGuard>();
             ctx.Services.AddLogging();

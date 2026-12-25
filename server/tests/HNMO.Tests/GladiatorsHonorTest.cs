@@ -4,121 +4,140 @@
 
 namespace HNMO.Tests;
 
-using Moq;
-using HNMO.DataModel.Entities;
-using HNMO.GameLogic;
+using Microsoft.Extensions.Logging.Abstractions;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
-using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
-using HNMO.GameLogic.PlugIns;
-using BasicModel = HNMO.Persistence.BasicModel;
+using HNMO.Persistence;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.InMemory;
 
 /// <summary>
-/// Tests the plugins of the Gladiator's Honor: the <see cref="GladiatorsHonorConsumeHandlerPlugIn"/>
-/// and the <see cref="VulcanusExperiencePlugIn"/>.
+/// Tests Gladiator's Honor: its effect only works in Vulcanus, and existing servers get it by an update.
 /// </summary>
 [TestFixture]
 public class GladiatorsHonorTest
 {
-    private const byte ItemSlot = 12;
-
-    private const float ExperienceRate = 0.2f;
-
-    /// <summary>
-    /// Tests that the item can't be used outside of Vulcanus, so it isn't used up.
-    /// </summary>
-    [Test]
-    public async Task CanNotBeUsedOutsideOfVulcanusAsync()
-    {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var item = await AddItemAsync(player).ConfigureAwait(false);
-
-        var consumed = await new GladiatorsHonorConsumeHandlerPlugIn().ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false);
-
-        Assert.That(consumed, Is.False);
-        Assert.That(player.Inventory!.GetItem(ItemSlot), Is.SameAs(item));
-        Assert.That(player.Attributes![Stats.VulcanusExperienceRate], Is.Zero);
-    }
+    private const short EffectNumber = 103;
+    private const int PackageNumber = 2225;
+    private const short Vulcanus = 63;
+    private const short Lorencia = 0;
 
     /// <summary>
-    /// Tests that the item applies its effect in the configured map and is used up.
+    /// The effect raises the normal experience and the item drops by 20 % while the character is in Vulcanus, also when
+    /// the character comes and goes while it runs. The master experience stays as it is, and a seal works with it.
     /// </summary>
     [Test]
-    public async Task AppliesEffectInVulcanusAsync()
+    public async Task WorksOnlyInVulcanusAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var item = await AddItemAsync(player).ConfigureAwait(false);
-        var plugIn = new GladiatorsHonorConsumeHandlerPlugIn
+        var (context, configuration) = await CreateConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var attributes = new AttributeSystem([], [], []);
+        attributes.AddElement(new ConstantElement(1), Stats.ExperienceRate);
+        attributes.AddElement(new ConstantElement(1), Stats.MasterExperienceRate);
+        using var mapPowerUps = new MapPowerUps();
+        mapPowerUps.Apply(Map(configuration, Lorencia), attributes);
+
+        AddEffect(EffectNumber);
+        AssertRates(1f, 0f);
+
+        mapPowerUps.Apply(Map(configuration, Vulcanus), attributes);
+        AssertRates(1.2f, 0.2f);
+
+        AddEffect(0x1D); // Seal of Ascension
+        AssertRates(1.2f * 1.5f, 0.2f);
+
+        mapPowerUps.Apply(Map(configuration, Lorencia), attributes);
+        AssertRates(1.5f, 0f);
+
+        void AddEffect(short number)
         {
-            Configuration = new VulcanusMapConfiguration { MapNumber = (short)player.CurrentMap!.MapId },
-        };
+            foreach (var powerUp in configuration.MagicEffects.Single(effect => effect.Number == number).PowerUpDefinitions)
+            {
+                attributes.AddElement(attributes.CreateElement(powerUp), powerUp.TargetAttribute!);
+            }
+        }
 
-        var consumed = await plugIn.ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false);
-
-        Assert.That(consumed, Is.True);
-        Assert.That(item.Durability, Is.Zero);
-        Assert.That(player.Attributes![Stats.VulcanusExperienceRate], Is.EqualTo(ExperienceRate).Within(0.001f));
-    }
-
-    /// <summary>
-    /// Tests that the experience is increased by the rate in Vulcanus.
-    /// </summary>
-    [Test]
-    public async Task IncreasesExperienceInVulcanusAsync()
-    {
-        var player = await CreatePlayerWithEffectAsync().ConfigureAwait(false);
-        var plugIn = new VulcanusExperiencePlugIn
+        void AssertRates(float experience, float drops)
         {
-            Configuration = new VulcanusMapConfiguration { MapNumber = (short)player.CurrentMap!.MapId },
-        };
-        var args = new ExperienceCalculationArgs(Mock.Of<IAttackable>(), false, 1000);
-
-        await plugIn.CalculateExperienceAsync(player, args).ConfigureAwait(false);
-
-        Assert.That(args.Experience, Is.EqualTo(1200).Within(0.01));
+            Assert.That(attributes[Stats.ExperienceRate], Is.EqualTo(experience).Within(0.001f));
+            Assert.That(attributes[Stats.BonusItemDropRate], Is.EqualTo(drops).Within(0.001f));
+            Assert.That(attributes[Stats.MasterExperienceRate], Is.EqualTo(1f));
+            Assert.That(attributes[Stats.BonusExperienceRate], Is.Zero);
+        }
     }
 
     /// <summary>
-    /// Tests that the experience isn't increased outside of Vulcanus.
+    /// A new server sells it for one hour. An existing server gets the item, the effect, the mark of the map and the
+    /// package by the update, which is off until the host turns it on. Applying it twice adds nothing, and what the
+    /// host changed since then stays.
     /// </summary>
     [Test]
-    public async Task DoesNotIncreaseExperienceOutsideOfVulcanusAsync()
+    public async Task ExistingServersGetItOnceAsync()
     {
-        var player = await CreatePlayerWithEffectAsync().ConfigureAwait(false);
-        var args = new ExperienceCalculationArgs(Mock.Of<IAttackable>(), false, 1000);
+        var (context, configuration) = await CreateConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var shop = configuration.CashShopConfiguration!;
+        var package = shop.Packages.Single(p => p.PackageSequence == PackageNumber);
+        Assert.That(package.IsForSale, Is.True);
+        Assert.That(package.Products.Single().Duration, Is.EqualTo(TimeSpan.FromHours(1)));
 
-        await new VulcanusExperiencePlugIn().CalculateExperienceAsync(player, args).ConfigureAwait(false);
+        // The state of a server from before. Its host deleted the Elixir of Strength.
+        configuration.Items.Remove(configuration.Items.Single(IsElixirOfStrength));
+        shop.Packages.Remove(package);
+        configuration.Items.Remove(configuration.Items.Single(IsGladiatorsHonor));
+        configuration.MagicEffects.Remove(configuration.MagicEffects.Single(effect => effect.Number == EffectNumber));
+        Map(configuration, Vulcanus).CharacterPowerUpDefinitions.Clear();
+        configuration.Attributes.Remove(configuration.Attributes.Single(a => a.Id == Stats.IsInVulcanus.Id));
 
-        Assert.That(args.Experience, Is.EqualTo(1000));
+        var update = new AddGladiatorsHonorUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        package = shop.Packages.Single(p => p.PackageSequence == PackageNumber);
+        var product = package.Products.Single();
+        Assert.That(package.IsForSale, Is.False);
+        Assert.That(product.ItemDefinition, Is.SameAs(configuration.Items.Single(IsGladiatorsHonor)));
+        Assert.That(product.ItemDefinition!.IsTradable, Is.False);
+        package.IsForSale = true;
+        product.Price = 777;
+
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        Assert.That(shop.Packages.Count(p => p.PackageSequence == PackageNumber), Is.EqualTo(1));
+        Assert.That((package.IsForSale, product.Price), Is.EqualTo((true, 777)));
+        Assert.That(configuration.Items.Count(IsGladiatorsHonor), Is.EqualTo(1));
+        Assert.That(configuration.Items.Any(IsElixirOfStrength), Is.False);
+        Assert.That(configuration.MagicEffects.Count(effect => effect.Number == EffectNumber), Is.EqualTo(1));
+        Assert.That(Map(configuration, Vulcanus).CharacterPowerUpDefinitions, Has.Count.EqualTo(1));
+        Assert.That(configuration.Attributes.Count(a => a.Id == Stats.IsInVulcanus.Id), Is.EqualTo(1));
     }
 
-    private static async ValueTask<Player> CreatePlayerWithEffectAsync()
+    /// <summary>
+    /// The item is only sold in the cash shop: no monster and no box drops it.
+    /// </summary>
+    [Test]
+    public async Task NothingDropsItAsync()
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var item = await AddItemAsync(player).ConfigureAwait(false);
-        var plugIn = new GladiatorsHonorConsumeHandlerPlugIn
-        {
-            Configuration = new VulcanusMapConfiguration { MapNumber = (short)player.CurrentMap!.MapId },
-        };
-        Assert.That(await plugIn.ConsumeItemAsync(player, item, null, FruitUsage.Undefined).ConfigureAwait(false), Is.True);
-        return player;
+        var (context, configuration) = await CreateConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var item = configuration.Items.Single(IsGladiatorsHonor);
+
+        Assert.That(item.DropsFromMonsters, Is.False);
+        Assert.That(configuration.DropItemGroups.Where(group => group.PossibleItems.Contains(item)), Is.Empty);
+        Assert.That(configuration.Items.SelectMany(i => i.DropItems).Where(group => group.PossibleItems.Contains(item)), Is.Empty);
     }
 
-    private static async ValueTask<Item> AddItemAsync(Player player)
+    private static bool IsGladiatorsHonor(HNMO.DataModel.Configuration.Items.ItemDefinition item) => item is { Group: 13, Number: 95 };
+
+    private static bool IsElixirOfStrength(HNMO.DataModel.Configuration.Items.ItemDefinition item) => item is { Group: 14, Number: 78 };
+
+    private static GameMapDefinition Map(GameConfiguration configuration, short number) => configuration.Maps.First(map => map.Number == number);
+
+    private static async Task<(IContext Context, GameConfiguration Configuration)> CreateConfigurationAsync()
     {
-        var effect = new BasicModel.MagicEffectDefinition
-        {
-            Number = 0x67,
-            SubType = 79,
-            Duration = new BasicModel.PowerUpDefinitionValue { ConstantValue = { Value = 1800 } },
-        };
-        effect.PowerUpDefinitions.Add(new BasicModel.PowerUpDefinition
-        {
-            TargetAttribute = Stats.VulcanusExperienceRate,
-            Boost = new BasicModel.PowerUpDefinitionValue { ConstantValue = { Value = ExperienceRate } },
-        });
-        var definition = new BasicModel.ItemDefinition { Group = 13, Number = 95, Width = 1, Height = 1, Durability = 1, ConsumeEffect = effect };
-        var item = new BasicModel.Item { Definition = definition, Durability = 1 };
-        await player.Inventory!.AddItemAsync(ItemSlot, item).ConfigureAwait(false);
-        return item;
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        var context = contextProvider.CreateNewContext();
+        return (context, (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First());
     }
 }

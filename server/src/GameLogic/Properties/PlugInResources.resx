@@ -2381,19 +2381,10 @@
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>Pays the Goblin Points of a package to the account. The quantity of the product is the amount.</value>
   </data>
-  <data name="GladiatorsHonorConsumeHandlerPlugIn_Description" xml:space="preserve">
-    <value>Applies the effect of the Gladiator's Honor, which can only be used in Vulcanus.</value>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Private Store Bulletin Board (NPC 651)</value>
   </data>
-  <data name="VulcanusExperiencePlugIn_Name" xml:space="preserve">
-    <value>Vulcanus experience bonus</value>
-  </data>
-  <data name="VulcanusExperiencePlugIn_Description" xml:space="preserve">
-    <value>Increases the experience of players in Vulcanus by their Vulcanus experience rate, e.g. of the Gladiator's Honor.</value>
-  </data>
-  <data name="VulcanusMapConfiguration_MapNumber_Name" xml:space="preserve">
-    <value>Map number</value>
-  </data>
-  <data name="GladiatorsHonorConsumeHandlerPlugIn_Name" xml:space="preserve">
-    <value>Gladiator's Honor consume handler</value>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.</value>
   </data>
 </root>

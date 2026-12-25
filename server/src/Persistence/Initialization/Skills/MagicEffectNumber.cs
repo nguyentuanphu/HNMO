@@ -366,7 +366,7 @@ internal enum MagicEffectNumber : short
     MasterSealOfWealth = 0x66,
 
     /// <summary>
-    /// The Gladiator's Honor effect, which increases the experience in Vulcanus.
+    /// The effect of Gladiator's Honor.
     /// </summary>
     GladiatorsHonor = 0x67,
 
