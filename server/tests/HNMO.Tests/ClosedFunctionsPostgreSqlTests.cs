@@ -42,7 +42,7 @@ using Moq;
 [NonParallelizable]
 internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
 {
-    private const byte Slot = InventoryConstants.EquippableSlotsCount;
+    private static readonly byte Slot = InventoryConstants.EquippableSlotsCount;
     private string _folder = null!;
 
     [SetUp]
@@ -178,7 +178,7 @@ internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
         var stored = (await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account.GetId()).ConfigureAwait(false)).ToList();
         Assert.That(stored, Has.Count.EqualTo(1));
 
-        await actions.UseStorageItemAsync(player, 1, 11).ConfigureAwait(false);
+        await actions.UseStorageItemAsync(player, 0, 11).ConfigureAwait(false);
         await player.SaveProgressAsync().ConfigureAwait(false);
         Assert.That(await this.ReadAsync("test1").ConfigureAwait(false), Is.EqualTo((StartMoney, 1)), "the bought item is in the bag");
     }

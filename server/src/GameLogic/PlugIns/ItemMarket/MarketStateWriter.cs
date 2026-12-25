@@ -156,7 +156,6 @@ public static class MarketStateWriter
         {
             v = 1,
             enabled = engine.Enabled,
-            closing = isClosing,
             accessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasAccess(loginName),
             buyerAccessPaid = string.IsNullOrWhiteSpace(loginName) ? (bool?)null : engine.HasBuyerAccess(loginName),
             allowWebsite = cfg.AllowWebsite,

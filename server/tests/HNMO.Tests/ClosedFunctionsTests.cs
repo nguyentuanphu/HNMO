@@ -9,12 +9,12 @@ using System.Reflection;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.Missions;
-using HNMO.GameLogic.PlugIns.PlayerShop;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Integrity;
 using HNMO.Web.AdminPanel.API;
@@ -78,8 +78,8 @@ public sealed class ClosedFunctionsTests
         player.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "owner" };
         var game = player.GameContext;
         game.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn { Configuration = new CashShopSettings() }, true);
-        game.FeaturePlugIns.AddPlugIn(new MarketPlugIn { Configuration = new MarketConfiguration { FileName = Path.Combine(this._folder, "market.json") } }, true);
-        game.FeaturePlugIns.AddPlugIn(new EscrowContractsPlugIn { Configuration = new EscrowConfiguration { Enabled = true, FileName = Path.Combine(this._folder, "escrow.json") } }, true);
+        game.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerStateChangedPlugIn>(new MarketPlugIn { Configuration = new MarketConfiguration { FileName = Path.Combine(this._folder, "market.json") } });
+        game.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerStateChangedPlugIn>(new EscrowContractsPlugIn { Configuration = new EscrowConfiguration { Enabled = true, FileName = Path.Combine(this._folder, "escrow.json") } });
         Assert.That(await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false), Is.Empty, "nothing is hidden while nothing is locked");
 
         Lock();
