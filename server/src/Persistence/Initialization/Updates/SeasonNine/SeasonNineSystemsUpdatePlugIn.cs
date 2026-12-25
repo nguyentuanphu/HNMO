@@ -175,7 +175,7 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         {
             try
             {
-                cfg = plugInConfig.GetConfiguration<SeasonNineSystemsConfiguration>(null);
+                cfg = SavedPlugInSettings.Read<SeasonNineSystemsConfiguration>(plugInConfig);
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
