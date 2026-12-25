@@ -834,6 +834,14 @@
   <data name="AddRageFighterAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Dieses Update fügt die Ancient-Sets Vega und Chamer der Sacred-Gegenstände hinzu.</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>Wachen von Castle Siege konfigurieren</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>Die Gardisten an der Brücke der Karte von Castle Siege öffnen das Anmeldefenster, und die Wache am Eingang zum Land der Prüfungen wird zu einem passiven NPC, der den Dialog des Landes der Prüfungen öffnet.</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Blitzresistenz der Monster (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Die Blitzresistenz von 47 Monstern war als Wasserresistenz gespeichert, daher ignorierten Blitzfertigkeiten sie. Vom Betreiber geänderte Werte bleiben erhalten.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Keine neueren Fertigkeiten in Classic</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Magic Gladiators erhalten Mana Rays nicht mehr, und Charaktere lernen HNMOs eigene Fertigkeiten nicht mehr durch Stufen: Beides ist neuer als Classic. Bekannte Fertigkeiten bleiben; der Betreiber kann beide Plug-ins wieder einschalten.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Goldene Monster in Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Goldener Goblin, Goldener Echsenkönig, Goldener Vepar, Goldener Tantallos und Goldenes Rad erscheinen in der goldenen Invasion von Classic.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Wiederkehrzeiten in Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon und Dunkler Phönix kommen nach 150 Sekunden wieder. Eine Zeit, die du geändert hast, bleibt.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Gegenstands-Werteprofile hinzufügen</value>
   </data>
@@ -1016,6 +1024,8 @@
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs ohne Funktion</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
