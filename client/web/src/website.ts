@@ -7,6 +7,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { resolveWebsiteCopy, shouldHideMasterForSeason } from "./websiteSeasonCopy.js";
 import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
@@ -960,30 +961,6 @@ const copy = {
   },
 };
 type CopyKey = keyof typeof copy.en;
-const arenaCopy: Record<Language, Partial<Record<CopyKey, string>>> = {
-  en: {
-    eyebrow: "Cross-server PvP Arena",
-    hero: "Equal gear.\nPure skill.",
-    intro:
-      "Step into the HNMO Arena with standardized characters of your class: ranked 1v1 duels, 5v5 team battles, battle royale, and weekend guild wars.",
-    explore: "View Arena rankings",
-    worldTitle: "Arena battlegrounds.",
-    maps: "Arena maps",
-    adventure: "Step into the Arena",
-    startTitle: "Join the fight in minutes.",
-  },
-  vi: {
-    eyebrow: "Đấu trường PvP liên máy chủ",
-    hero: "Cùng trang bị.\nĐọ kỹ năng.",
-    intro:
-      "Bước vào Đấu trường HNMO với nhân vật chuẩn hóa theo từng class: đấu hạng 1v1, đấu đội 5v5, sinh tồn và bang chiến cuối tuần.",
-    explore: "Xem bảng xếp hạng Đấu trường",
-    worldTitle: "Chiến trường Đấu trường.",
-    maps: "Bản đồ Đấu trường",
-    adventure: "Bước vào Đấu trường",
-    startTitle: "Vào trận chỉ trong vài phút.",
-  },
-};
 interface Named {
   name: string | null;
 }
@@ -1091,11 +1068,7 @@ function refreshSeasonFeeds(): void {
 }
 const REFRESH_MS = 30000;
 function t(key: CopyKey): string {
-  if (activeSeason() === "arena") {
-    const arenaText = arenaCopy[language][key];
-    if (arenaText !== undefined) return arenaText;
-  }
-  return copy[language][key];
+  return resolveWebsiteCopy(copy, language, activeSeason(), key);
 }
 function element(id: string): HTMLElement {
   return document.getElementById(id)!;
@@ -1164,7 +1137,7 @@ function empty(id: string): void {
 function renderStats(realm: Realm): void {
   const stats = clear("stats");
   const season = realm.season ?? activeSeason();
-  const hideMaster = season === "classic" || season === "arena";
+  const hideMaster = shouldHideMasterForSeason(season);
   const accessLabel = realm.vipOnly ? `🔒 ${t("vipOnlyBadge")}` : t("openAccessBadge");
   const pvpLabel = realm.pvpEnabled === false ? "Non-PvP" : "PvP";
   const fields: [string, string][] = [
@@ -1603,7 +1576,7 @@ function renderDetails(): void {
   for (const event of events ?? []) upcomingTarget.append(renderUpcomingEvent(event));
   // Character ranking.
   const characters = details?.characters;
-  const hideMasterDetails = activeSeason() === "classic" || activeSeason() === "arena";
+  const hideMasterDetails = shouldHideMasterForSeason(activeSeason());
   if (characters === null || characters === undefined) table("ranking", [], [], details ? t("partUnavailable") : "");
   else if (hideMasterDetails) {
     table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true]],
