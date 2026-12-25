@@ -37,6 +37,8 @@ public partial class Captions : IDisposable
 
     private bool _isBusy;
 
+    private bool _isComparing;
+
     private bool _isLinking;
 
     private CaptionLinkStep _linkStep;
@@ -106,7 +108,7 @@ public partial class Captions : IDisposable
     }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         if (this.SetupService.IsInstalled && !this.SetupService.IsUpdateRequired)
         {
@@ -122,17 +124,16 @@ public partial class Captions : IDisposable
                         _ = this.CheckLinkableCaptionsAsync(this._disposeCts.Token);
                     }
 
-                    return;
+                    return Task.CompletedTask;
                 }
             }
 
-            await this.LoadAsync().ConfigureAwait(true);
-            if (this._comparison?.LinkedCaptions > 0)
-            {
-                // Checking takes a while when the data initialization has to be executed in memory, so the page is shown in the meantime.
-                _ = this.CheckLinkableCaptionsAsync(this._disposeCts.Token);
-            }
+            // Comparing captions scans all configuration sources, so render the page at once and compare in the background.
+            this._isComparing = true;
+            _ = this.LoadInBackgroundAsync(this._disposeCts.Token);
         }
+
+        return Task.CompletedTask;
     }
 
     private sealed record CaptionsDraw(CaptionComparison Comparison, List<ChangeViewModel> Changes);
@@ -180,11 +181,32 @@ public partial class Captions : IDisposable
         builder.OpenElement(0, "button");
         builder.AddAttribute(1, "class", $"btn {cssClass}");
         builder.AddAttribute(2, "type", "button");
-        builder.AddAttribute(3, "disabled", this._isBusy);
+        builder.AddAttribute(3, "disabled", this._isBusy || this._isComparing);
         builder.AddAttribute(4, "onclick", EventCallback.Factory.Create(this, this.OnLinkClickAsync));
         builder.AddContent(5, Resources.LinkBuiltInCaptions);
         builder.CloseElement();
     };
+
+    private async Task LoadInBackgroundAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await this.LoadAsync().ConfigureAwait(true);
+            if (!cancellationToken.IsCancellationRequested && this._comparison?.LinkedCaptions > 0)
+            {
+                // Checking takes a while when the data initialization has to be executed in memory, so the page is shown in the meantime.
+                _ = this.CheckLinkableCaptionsAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            this._isComparing = false;
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+            }
+        }
+    }
 
     private async Task LoadAsync()
     {
