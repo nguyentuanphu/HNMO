@@ -79,7 +79,7 @@ test('in the game: L opens Daily Lucky Number, sends pick and claim commands', a
 
   const modal = page.locator('#hnmoLuckyNumber');
   await expect(modal).toBeVisible();
-  await expect(modal).toContainText('100 WCoinC + 2x Jewel of Bless');
+  await expect(modal).toContainText('100 W Coin (C) + 2x Jewel of Bless');
   await expect(modal).toContainText('2026-11-15');
 
   await modal.locator('input[type="number"]').fill('42');

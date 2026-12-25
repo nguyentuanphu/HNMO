@@ -16,7 +16,7 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static InstallerAdminPort? _open;
-    private static int _releasedPort;
+    private static readonly HashSet<int> ReleasedPorts = [];
 
     private WebApplication? _app;
     private int _port;
@@ -36,7 +36,7 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            _releasedPort = port;
+            ReleasedPorts.Add(port);
             if (_open is { } open && open._port == port)
             {
                 await open.CloseAsync().ConfigureAwait(false);
@@ -58,7 +58,7 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
         try
         {
             this._adminPort = adminPort;
-            var port = plannedPort == adminPort || plannedPort == _releasedPort || plannedPort is < 1 or > 65535 ? 0 : plannedPort;
+            var port = plannedPort == adminPort || ReleasedPorts.Contains(plannedPort) || plannedPort is < 1 or > 65535 ? 0 : plannedPort;
             if (port == this._port)
             {
                 return null;
@@ -87,8 +87,8 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
         }
     }
 
-    /// <summary>Forgets a released port (tests).</summary>
-    internal static void ResetForTest() => _releasedPort = 0;
+    /// <summary>Forgets the released ports (tests).</summary>
+    internal static void ResetForTest() => ReleasedPorts.Clear();
 
     private async Task<string?> OpenAsync(int port)
     {

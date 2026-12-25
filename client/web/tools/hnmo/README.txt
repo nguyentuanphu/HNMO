@@ -112,6 +112,10 @@ ACCOUNTS AND COINS
        (Start HNMO.bat --create-admin --email ... on Windows); it shows the host agreement
        (--language vi for Vietnamese), asks whether you accept it, then asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
+       Going back to an HNMO older than 1.0.9? First, with HNMO running: ./start-hnmo.sh --move-world-data-back
+       ("Start HNMO.bat" --move-world-data-back on Windows). It puts the Season 6.3 data back where the older
+       version looks for it, with everything played since and the current settings of the shared admin panel,
+       and asks before it starts. The older version doesn't start without it.
     The website connection (the Administrator API key players' registration and sign-in need) is made
     together with the host account and saved in save/api-key.txt: nothing more to do. Only if
     setup says it could not be made, or you upgraded from a version which did not make it:

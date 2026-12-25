@@ -189,6 +189,13 @@
                 }
             }
         </ul>
+        @if (this.SharedHostPanel is { } sharedHost)
+        {
+            <div class="mx-3 my-2 small" id="nav-shared-host-hint" role="note">
+                @L("Host and shared settings are on the Shared Host's panel.", "Cài đặt máy chủ và cài đặt dùng chung nằm ở trang của Máy chủ dùng chung.")
+                <a class="d-block" id="nav-shared-host-link" href="@sharedHost.Url" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Máy chủ dùng chung")">@L("Open Shared Host", "Mở Máy chủ dùng chung")</a>
+            </div>
+        }
         @if (!this.IsLimitedMenu && this.CanToggleAdvancedTools)
         {
             <div class="hn-nav-advanced-toggle px-3 py-2">

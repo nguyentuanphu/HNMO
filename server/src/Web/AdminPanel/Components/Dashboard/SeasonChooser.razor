@@ -13,7 +13,7 @@
         <a class="btn btn-sm btn-outline-primary" id="season-manage-link" href="seasons">@Resources.SeasonsManageLink</a>
     </div>
     <div class="season-chooser-grid">
-        @foreach (var panel in this._panels)
+        @foreach (var panel in this._panels.Where(p => p.Season != SeasonPanels.SharedHost))
         {
             var title = panel.Season switch
             {
@@ -93,20 +93,8 @@
 
     private void LoadPanels()
     {
-        var uri = new Uri(this.Navigation.Uri);
-        // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
-        HostSettings settings;
-        try
-        {
-            settings = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            settings = new HostSettings();
-        }
-
         // Through the website's admin path or a reverse-proxied domain, the panels stay under the domain; on the host computer, on their ports.
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     /// <inheritdoc />

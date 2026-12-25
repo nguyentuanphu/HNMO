@@ -70,7 +70,7 @@ public static partial class WebsitePrefixMiddleware
         });
     }
 
-    // The website's admin path, and under it Classic, Season 9's, and the Arena's panels.
-    [GeneratedRegex("^/[A-Za-z0-9][A-Za-z0-9_-]{2,39}(/(classic|s9|arena))?$")]
+    // The website's admin path, and under it standalone Season 6.3, Classic, Season 9's, and the Arena's panels.
+    [GeneratedRegex("^/[A-Za-z0-9][A-Za-z0-9_-]{2,39}(/(s6|classic|s9|arena))?$")]
     private static partial Regex PrefixPattern();
 }

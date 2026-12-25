@@ -276,6 +276,9 @@ public partial class NavMenu : IDisposable
     /// <summary>Gets the season of this panel; pages for other seasons only are left out or marked.</summary>
     private string Season { get; set; } = HNMO.Interfaces.HnmoSeasonInstance.Current;
 
+    /// <summary>Gets the Shared Host's panel when this is the panel of a season next to it.</summary>
+    private SeasonPanel? SharedHostPanel { get; set; }
+
     private Guid? GameConfigurationId { get; set; }
 
     /// <summary>
@@ -319,6 +322,8 @@ public partial class NavMenu : IDisposable
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
+        this.SharedHostPanel = SeasonPanels.SharedHostOfSeason(
+            SeasonPanels.ForServices(this.ServiceProvider, this.NavigationManager.BaseUri, this.NavigationManager.Uri));
         this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
         if (this._uiPrefs is not null)
         {
@@ -468,8 +473,11 @@ public partial class NavMenu : IDisposable
             Interlocked.Exchange(ref this._isLoadingConfigInProgress, 0);
             await this.RenderIfAliveAsync(() =>
             {
-                this.GameConfigurationId = gameConfigurationId;
-                this._onlyShowSetup = gameConfigurationId is null;
+                // The Shared Host never has a world of its own (its database can still hold the old copy of one): its
+                // menu isn't waiting for a setup and counts no updates of game data.
+                var sharedHost = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+                this.GameConfigurationId = sharedHost ? null : gameConfigurationId;
+                this._onlyShowSetup = gameConfigurationId is null && !sharedHost;
                 this._isLoadingConfig = false;
             }).ConfigureAwait(false);
         }
