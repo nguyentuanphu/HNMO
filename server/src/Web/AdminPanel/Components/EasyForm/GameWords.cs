@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.EasyForm;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.Persistence;
 using HNMO.Web.Shared.Components.Form;
 using HNMO.Web.Shared.Components.GamePictures;
 
@@ -16,6 +17,12 @@ using HNMO.Web.Shared.Components.GamePictures;
 public sealed class GameWords(GameConfiguration? configuration)
 {
     private readonly Dictionary<(GamePictureKind Kind, int Group, int Number), string?> _names = new();
+
+    /// <summary>Creates the words of the program's own game data. The Shared Host has none, so it shows numbers.</summary>
+    /// <param name="source">The source of the game data.</param>
+    /// <returns>The words.</returns>
+    public static async Task<GameWords> LoadAsync(IDataSource<GameConfiguration> source) =>
+        new(await source.GetOwnerUnlessSharedHostAsync().ConfigureAwait(false));
 
     /// <summary>Gets the name of a monster, map, item or skill.</summary>
     /// <param name="kind">What it is.</param>
@@ -28,6 +35,11 @@ public sealed class GameWords(GameConfiguration? configuration)
         {
             name = configuration is null ? null : GameObjectChoice.Find(configuration, kind, group, number)?.DisplayName;
             this._names[(kind, group, number)] = name;
+        }
+
+        if (configuration is null)
+        {
+            return group > 0 ? $"{group}/{number}" : number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         return name ?? EventText.L("something unknown in this season", "thứ không có trong mùa này");

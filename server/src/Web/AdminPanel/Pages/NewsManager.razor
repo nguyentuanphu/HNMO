@@ -28,6 +28,7 @@
 }
 else
 {
+    <SharedSettings Route="news">
     <section class="card mb-3" id="news-settings-card">
         <div class="card-body">
             <h2 class="h5">@L("Display & notification settings", "Cài đặt hiển thị & thông báo")</h2>
@@ -76,7 +77,9 @@ else
             </div>
         </div>
     </section>
+    </SharedSettings>
 
+    <SeasonData Id="news-in-seasons" Route="news" Text="@L("The posts are kept by each season, and the website shows those of the season a visitor looks at. Open a season to write or change its posts:", "Bài viết do từng mùa giữ, và website hiện bài của mùa mà khách đang xem. Hãy mở một mùa để viết hoặc sửa bài:")">
     <section class="card mb-3" id="news-editor-card">
         <div class="card-body">
             <h2 class="h5">
@@ -192,4 +195,5 @@ else
             }
         </div>
     </section>
+    </SeasonData>
 }
