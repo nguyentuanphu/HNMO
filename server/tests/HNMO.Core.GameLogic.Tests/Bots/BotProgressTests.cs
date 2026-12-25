@@ -12,6 +12,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Resets;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Persistence;
@@ -95,9 +96,15 @@ internal sealed class BotProgressTests : BotProgressTestBase
 
         this.Knight.NextGenerationClass!.IsActive = problem != "inactive";
         this.Knight.NextGenerationClass.StatAttributes.Add(new Model.StatAttributeDefinition(ModelBuilder.Stored(Stats.BaseLeadership), 25, true) { Id = Guid.NewGuid() });
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Inner, provider.Root) = (this.World.PersistenceContextProvider, provider);
+        this.World.PersistenceContextProvider = proxy;
         var bot = await this.SpawnAsync(level, 0, classNumber).ConfigureAwait(false);
         var isNew = expected != classNumber;
+        provider.Log.Clear();
         Assert.That(await BotMasterHandler.TryEvolveAsync(bot).ConfigureAwait(false), Is.EqualTo(isNew));
+        Assert.That(provider.Log.Contains(nameof(IContext.SaveChangesAsync)), Is.EqualTo(isNew));
         Assert.That((bot.SelectedCharacter!.CharacterClass!.Number, bot.AwaitsMasterRestart), Is.EqualTo(((byte)expected, isNew)));
         Assert.That(await BotMasterHandler.TryEvolveAsync(bot).ConfigureAwait(false), Is.False, "It has to come again first.");
         using (var context = this.World.PersistenceContextProvider.CreateNewPlayerContext(this.World.Configuration))

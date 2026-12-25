@@ -54,6 +54,14 @@ public class SeedIdTests
     public void StoredClassCountsAsItsModel()
         => Assert.That(SeedIds.Create<BasicModel.GameMapDefinition>(3), Is.EqualTo(SeedIds.Create<GameMapDefinition>(3)));
 
+    /// <summary>The second and the third number are 0 if they aren't given.</summary>
+    [Test]
+    public void MissingNumbersAreZero()
+    {
+        Assert.That(SeedIds.Create<GameMapDefinition>(3), Is.EqualTo(new Guid("00000300-0003-0000-0000-000000000000")));
+        Assert.That(SeedIds.Create(typeof(GameMapDefinition), 3), Is.EqualTo(new Guid("00000300-0003-0000-0000-000000000000")));
+    }
+
     /// <summary>Another kind of object is an error, not a random identifier.</summary>
     [Test]
     public void UnknownKindIsAnError() => Assert.That(() => SeedIds.Create<Account>(1), Throws.InvalidOperationException);

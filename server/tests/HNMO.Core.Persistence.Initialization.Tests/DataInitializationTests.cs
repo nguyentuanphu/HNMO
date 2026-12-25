@@ -68,8 +68,8 @@ public class DataInitializationTests
     {
         await this.InitializeAsync(classic, accounts: accounts).ConfigureAwait(false);
         string[] expected = classic
-            ? ["add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "safezones changes=3", "accounts plugins=0", "updates 0.97d plugins=True"]
-            : ["add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "safezones changes=3", "accounts plugins=0", "updates season6 plugins=True"];
+            ? ["save", "add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "save", "safezones changes=3", "accounts plugins=0", "updates 0.97d plugins=True", "save"]
+            : ["save", "add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "save", "safezones changes=3", "accounts plugins=0", "updates season6 plugins=True", "save"];
         Assert.That(this._content.Calls, Is.EqualTo(expected.Where(x => accounts || !x.StartsWith("accounts", StringComparison.Ordinal))));
     }
 
@@ -103,6 +103,7 @@ public class DataInitializationTests
             Assert.That(servers.Select(x => x.GameConfiguration), Is.All.SameAs(configuration));
             Assert.That(servers.Select(x => x.ServerConfiguration), Is.All.SameAs(servers[0].ServerConfiguration).And.All.Not.Null);
             Assert.That(servers[0].ServerConfiguration!.MaximumPlayers, Is.EqualTo(1000));
+            Assert.That(servers[0].ServerConfiguration!.GetId(), Is.EqualTo(SeedIds.Create<GameServerConfiguration>(0)));
             Assert.That(servers[0].ServerConfiguration!.Maps, Has.Count.EqualTo(3));
             Assert.That(servers.SelectMany(x => x.Endpoints).Select(x => (x.NetworkPort, x.Client!.Season)), Is.EqualTo(new[] { (45901, 6), (45902, 106), (45903, 6), (45904, 106), (45905, 6), (45906, 106) }));
             Assert.That(servers[2].Endpoints.Last().GetId(), Is.EqualTo(new Guid("00000005-0002-0001-0000-000000000000")));
@@ -113,6 +114,23 @@ public class DataInitializationTests
             Assert.That(chat.Endpoints.Single().GetId(), Is.EqualTo(SeedIds.Create<ChatServerEndpoint>(0)));
             Assert.That(configuration.Maps.Select(x => x.SafezoneMap), Is.All.SameAs(configuration.Maps.First()));
         });
+    }
+
+    /// <summary>The chat server takes the client of Season 6, else the web game, else the oldest one from Season 6 on, else the oldest.</summary>
+    /// <param name="clients">The season and episode of each client.</param>
+    /// <param name="expected">The number of the selected one.</param>
+    /// <returns>The task.</returns>
+    [TestCase("0.97 9.1 106.3 6.3", 3)]
+    [TestCase("0.97 6.2 106.2 106.3", 3)]
+    [TestCase("0.97 6.2 106.2 9.1", 1)]
+    [TestCase("0.97 5.3 7.0 6.0", 3)]
+    [TestCase("0.97 5.3", 0)]
+    public async Task ClientOfTheChatServerAsync(string clients, int expected)
+    {
+        var profiles = clients.Split(' ').Select((x, i) => new GameClientProfile((short)i, byte.Parse(x.Split('.')[0]), byte.Parse(x.Split('.')[1]), ClientLanguage.English, "10404", TestContent.SerialHash, x));
+        await new SeasonSix(this._provider, this._content, NullLoggerFactory.Instance) { Profiles = [.. profiles] }.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        var chat = (await this.GetAsync<ChatServerDefinition>().ConfigureAwait(false)).Single();
+        Assert.That(chat.Endpoints.Single().Client!.Description, Is.EqualTo(clients.Split(' ')[expected]));
     }
 
     /// <summary>Checks what is different in Classic.</summary>
@@ -254,7 +272,8 @@ public class DataInitializationTests
 
     private Task InitializeAsync(bool classic, byte servers = 1, bool accounts = false)
     {
-        DataInitializationBase initialization = classic ? new Classic(this._provider, this._content, NullLoggerFactory.Instance) : new SeasonSix(this._provider, this._content, NullLoggerFactory.Instance);
+        var provider = SaveRecorder.Create<IPersistenceContextProvider>(this._provider, this._content.Calls);
+        DataInitializationBase initialization = classic ? new Classic(provider, this._content, NullLoggerFactory.Instance) : new SeasonSix(provider, this._content, NullLoggerFactory.Instance);
         initialization.IpResolver = IpResolverType.Custom;
         initialization.IpResolverParameter = "192.0.2.1";
         return initialization.CreateInitialDataAsync(servers, accounts);
@@ -262,7 +281,9 @@ public class DataInitializationTests
 
     private sealed class SeasonSix(IPersistenceContextProvider contextProvider, IGameContent content, ILoggerFactory loggerFactory) : SeasonSixDataInitialization(contextProvider, content, loggerFactory)
     {
-        protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Reverse().Select(x => x with { SerialHash = TestContent.SerialHash })];
+        public IReadOnlyList<GameClientProfile>? Profiles { get; init; }
+
+        protected override IReadOnlyList<GameClientProfile> Clients => this.Profiles ?? [.. base.Clients.Reverse().Select(x => x with { SerialHash = TestContent.SerialHash })];
     }
 
     private sealed class Classic(IPersistenceContextProvider contextProvider, IGameContent content, ILoggerFactory loggerFactory) : ClassicDataInitialization(contextProvider, content, loggerFactory)

@@ -612,7 +612,9 @@ internal sealed class BotNavigatorTests
     {
         var bot = await this.SpawnAsync().ConfigureAwait(false);
         var delays = new List<double> { await this.BeginAsync().ConfigureAwait(false) };
-        for (var i = 0; i < 12; i++)
+
+        // It ends as soon as an early and a late one were there. That 60 tries aren't enough is practically impossible.
+        for (var i = 0; i < 60 && (delays.Min() >= 2500 || delays.Max() <= 3000); i++)
         {
             Assert.That(await this._manager.RestartBotAsync(this._world, bot).ConfigureAwait(false), Is.True);
             bot = this._manager.Bots.Single();

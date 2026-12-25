@@ -21,6 +21,7 @@ public class TerrainFilesTests
     [TestCase(1, "Lost Tower 2", "", 1, "Terrain2_1 Terrain2 Terrain1_1 Terrain1")]
     [TestCase(17, "Blood Castle 7", "", 0, "Terrain18 Terrain17 Terrain16 Terrain15 Terrain14 Terrain13 Terrain12 Terrain11 Terrain10 Terrain9 Terrain8")]
     [TestCase(5, "", "", 0, "Terrain6")]
+    [TestCase(1, "2", "", 0, "Terrain2 Terrain1")]
     public void OrderOfTheFiles(short map, string name, string prefix, int discriminator, string expected)
     {
         var asked = new List<string>();
@@ -32,6 +33,10 @@ public class TerrainFilesTests
 
         Assert.That(files.Find(map, name, prefix, discriminator), Is.Null);
         Assert.That(asked, Is.EqualTo(expected.Split(' ').Select(x => x + ".att")));
+
+        asked.Clear();
+        files.Find(3, "Dungeon");
+        Assert.That(asked, Is.EqualTo(new[] { "Terrain4.att" }), "There is no prefix and no discriminator without a word.");
     }
 
     /// <summary>The first file which is there counts.</summary>
