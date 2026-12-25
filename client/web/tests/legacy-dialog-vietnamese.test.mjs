@@ -16,3 +16,10 @@ test('the web shows the class change dialogs in the same Vietnamese as the deskt
   assert.deepEqual([...english].filter(([name, text]) => texts[text] !== vietnamese.get(name))
     .map(([name, text]) => `${name}: ${texts[text]} / ${vietnamese.get(name)}`), []);
 });
+
+test('the names of the class change quests, the titles of the window, have a Vietnamese text', () => {
+  const { texts } = JSON.parse(read('web/public/data/lang/vi.json'));
+  // As the quest file spells them.
+  for (const name of ["Find the 'Scroll of Emperor'!", 'Three Treasures of Mu', "Gain'Hero status'!", "Secret of'Dark Stone'",
+    'Evidence of Strength', 'Infiltrate into Balgass Barrack', "Into the 'Darkness' zone"]) assert.ok(texts[name], name);
+});

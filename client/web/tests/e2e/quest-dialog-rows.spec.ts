@@ -7,8 +7,14 @@ type Win = Window & { __quests: { log: Log | null; npcQuest: { view: { open(): P
 interface Log { showDialogText(index: number): void; dialogAnswers(): string[]; dialogText(): string; legacyState(index: number): number }
 
 // With a quest in progress (ING) the answers stand under the message in the same band, else below the divider.
-for (const [font, state] of [['usual', 'open'], ['wide', 'open'], ['usual', 'in progress'], ['wide', 'in progress']] as const) test(`the texts of the class change dialogs show whole inside the window, ${font} font, quest ${state}`, async ({ page }) => {
+const PHONE = { width: 844, height: 390 }, UPRIGHT = { width: 390, height: 844 };
+for (const [font, state, language, size] of [
+  ['usual', 'open', 'en'], ['wide', 'open', 'en'], ['usual', 'in progress', 'en'], ['wide', 'in progress', 'en'],
+  ['usual', 'open', 'vi', PHONE], ['usual', 'in progress', 'vi', PHONE], ['usual', 'in progress', 'vi', UPRIGHT],
+] as [string, string, string, typeof PHONE?][]) test(`the texts of the class change dialogs show whole inside the window, ${font} font, quest ${state}, ${language}${size ? ` ${size.width} wide` : ''}`, async ({ page }) => {
+  if (size) await page.setViewportSize(size);
   await page.goto('/index.html');
+  await page.evaluate(async (next) => (await import('/js/i18n.js' as string)).setLanguage(next), language);
   await page.evaluate(async () => {
     const { QuestWindows } = await import('/js/ui/questWindows.js' as string) as { QuestWindows: new (options: unknown) => Win['__quests'] };
     const hero = { baseClass: 1, characterClass: 1, level: 400, money: 0, bagItems: () => [] };
@@ -19,6 +25,7 @@ for (const [font, state] of [['usual', 'open'], ['wide', 'open'], ['usual', 'in 
 
   // Every page of the dialogs, so also the ones whose answers are longest.
   const pages = await page.evaluate(async ([wide, ing]) => {
+    const { localText } = await import('/js/i18n.js' as string) as { localText(text: string): string };
     const { LEGACY_DIALOGS } = await import('/js/game/legacyQuestDialog.generated.js' as string) as { LEGACY_DIALOGS: Record<number, unknown> };
     const w = window as unknown as Win;
     if (ing) w.__quests.log!.legacyState = () => 1;
@@ -31,6 +38,7 @@ for (const [font, state] of [['usual', 'open'], ['wide', 'open'], ['usual', 'in 
     for (const index of Object.keys(LEGACY_DIALOGS).map(Number)) {
       w.__quests.log!.showDialogText(index);
       w.__quests.npcQuest.sync();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); // the dictionary's turn
       const panel = root.querySelector('#content_root')!.getBoundingClientRect();
       const answers = [...root.querySelectorAll('.nq-answer-row')] as HTMLElement[];
       const message = root.querySelector('.nq-message-line') as HTMLElement;
@@ -41,9 +49,9 @@ for (const [font, state] of [['usual', 'open'], ['wide', 'open'], ['usual', 'in 
       const text = box(ing ? root.querySelector('#nq_dialogue')! : message).getBoundingClientRect();
       const over = text.top < root.querySelector('.nq-quest-title')!.getBoundingClientRect().top || text.bottom > root.querySelector('.nq-divider-dialogue')!.getBoundingClientRect().bottom;
       found.push({
-        index, outside, wanted: w.__quests.log!.dialogAnswers(),
+        index, outside, wanted: w.__quests.log!.dialogAnswers().map(localText),
         shown: answers.map((row) => row.textContent ?? ''), rows: answers.map((row) => new Set([...box(row).getClientRects()].map(({ top }) => Math.round(top))).size),
-        message: message.textContent ?? '', wantedMessage: w.__quests.log!.dialogText(), over,
+        message: message.textContent ?? '', wantedMessage: localText(w.__quests.log!.dialogText()), over,
       });
     }
     return found;
