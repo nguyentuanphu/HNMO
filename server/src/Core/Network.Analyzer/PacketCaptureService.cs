@@ -14,19 +14,19 @@ public sealed class PacketCaptureService : IPacketCaptureService
 {
     private readonly Dictionary<Guid, RunningCapture> _captures = [];
     private readonly Lock _syncRoot = new();
-    private readonly IReadOnlyList<IConnectionSource> _sources;
+    private readonly IEnumerable<IConnectionSource> _sources;
     private readonly PacketAnalyzerProvider _analyzers;
     private readonly ILogger<PacketCaptureService> _logger;
     private readonly Lazy<int> _maximumPacketCount;
 
     /// <summary>Initializes a new instance of the <see cref="PacketCaptureService"/> class.</summary>
-    /// <param name="sources">The servers.</param>
+    /// <param name="sources">The servers. They are looked up each time, because servers can come and go.</param>
     /// <param name="analyzers">Know the packets.</param>
     /// <param name="contextProvider">Gives the setting for the number of packets.</param>
     /// <param name="logger">The logger.</param>
     public PacketCaptureService(IEnumerable<IConnectionSource> sources, PacketAnalyzerProvider analyzers, IPersistenceContextProvider contextProvider, ILogger<PacketCaptureService> logger)
     {
-        this._sources = [.. sources];
+        this._sources = sources;
         this._analyzers = analyzers;
         this._logger = logger;
         this._maximumPacketCount = new(() => this.ReadMaximumPacketCount(contextProvider));

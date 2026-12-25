@@ -237,6 +237,39 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
         Assert.That((await this._service.DetermineAvailableUpdatesAsync().ConfigureAwait(false)).Select(x => x.DataInitializationKey), Is.EqualTo(new[] { expected }));
     }
 
+    /// <summary>A database from another server can have notes of updates which aren't there. They stay, and are no error.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnknownNotesStayAsync()
+    {
+        var update = new FakeUpdate(Guid.NewGuid(), this._log) { DataInitializationKey = "season6" };
+        this.Register([update]);
+        var unknown = Guid.NewGuid();
+        using (var context = this._storage.CreateNewContext())
+        {
+            context.CreateNew<GameConfiguration>();
+            context.CreateNew<ConfigurationUpdateState>().InitializationKey = "season6";
+            var note = context.CreateNew<ConfigurationUpdate>();
+            (note.Key, note.Version, note.InstalledAt) = (unknown, 3, DateTime.UnixEpoch);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var pending = await this._service.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
+        Assert.That(pending, Is.EqualTo(new[] { update }));
+        await this._service.ApplyUpdatesAsync(pending, this).ConfigureAwait(false);
+        var notes = await this.GetAsync<ConfigurationUpdate>().ConfigureAwait(false);
+        Assert.That(notes.Select(x => (x.Key, x.Version)), Is.EquivalentTo(new[] { (unknown, 3), (update.Key, 1) }));
+        Assert.That(await this._service.DetermineAvailableUpdatesAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>An update which only has what it must have gets the usual values, too.</summary>
+    [Test]
+    public void UsualValuesWithoutBase()
+    {
+        IConfigurationUpdatePlugIn update = new SmallUpdate();
+        Assert.That((update.UpdatedAt, update.RunsOnNewDatabase, update.Version, update.DependsOn.Count()), Is.EqualTo((DateTime.UnixEpoch, false, 1, 0)));
+    }
+
     /// <summary>The base writes what was installed into the note which is there, or into a new one.</summary>
     /// <param name="installedBefore">The version before, if there is a note.</param>
     /// <param name="isInstalled">Whether the note says that it's installed.</param>
@@ -410,5 +443,22 @@ internal sealed class DataUpdateTests : IProgress<(Guid CurrentUpdatingKey, bool
     {
         using var context = this._storage.CreateNewContext();
         return [.. await context.GetAsync<T>().ConfigureAwait(false)];
+    }
+
+    private sealed class SmallUpdate : IConfigurationUpdatePlugIn
+    {
+        public Guid Key => Guid.Empty;
+
+        public string DataInitializationKey => string.Empty;
+
+        public string Name => string.Empty;
+
+        public string Description => string.Empty;
+
+        public bool IsMandatory => false;
+
+        public DateTime CreatedAt => DateTime.UnixEpoch;
+
+        public ValueTask ApplyUpdateAsync(IContext context, GameConfiguration gameConfiguration) => default;
     }
 }

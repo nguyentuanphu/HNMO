@@ -51,6 +51,9 @@ internal sealed class TestConnection(EndPoint? endPoint = null) : IConnection, I
     /// <summary>Gets a value indicating whether somebody handles the packets.</summary>
     public bool IsHeard => this.PacketReceived is not null;
 
+    /// <summary>Gets who gets a copy of the packets.</summary>
+    public List<IPacketCaptureSink> Sinks { get; } = [];
+
     /// <summary>Takes what was sent to the client since the last call.</summary>
     /// <returns>The packets.</returns>
     public List<byte[]> TakePackets()
@@ -102,10 +105,10 @@ internal sealed class TestConnection(EndPoint? endPoint = null) : IConnection, I
     }
 
     /// <inheritdoc />
-    public void AddCaptureSink(IPacketCaptureSink sink) => throw new NotSupportedException();
+    public void AddCaptureSink(IPacketCaptureSink sink) => this.Sinks.Add(sink);
 
     /// <inheritdoc />
-    public void RemoveCaptureSink(IPacketCaptureSink sink) => throw new NotSupportedException();
+    public void RemoveCaptureSink(IPacketCaptureSink sink) => this.Sinks.Remove(sink);
 
     /// <inheritdoc />
     public void Dispose() => this.IsDisposed = true;

@@ -7,6 +7,7 @@ namespace HNMO.GameServer.Tests;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
+using HNMO.Network.Analyzer.Archive;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>A whole server with a listener without a network.</summary>
@@ -48,7 +49,7 @@ internal abstract class GameServerTestBase : ServerTestBase
     /// <summary>Makes a server.</summary>
     /// <param name="definition">Its stored settings.</param>
     /// <returns>The server.</returns>
-    protected GameServer CreateServer(GameServerDefinition definition) => new(
+    protected GameServer CreateServer(GameServerDefinition definition, IPacketArchive? archive = null) => new(
         definition,
         this.Servers.Guilds,
         this.Servers.Events,
@@ -57,7 +58,8 @@ internal abstract class GameServerTestBase : ServerTestBase
         this.Servers.Friends,
         this.World,
         this.World.PlugInManager,
-        clock: this.World.Clock);
+        clock: this.World.Clock,
+        packetArchive: archive);
 
     /// <summary>Waits for something.</summary>
     /// <param name="condition">What has to happen.</param>

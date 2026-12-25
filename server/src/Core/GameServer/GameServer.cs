@@ -10,7 +10,11 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Login;
+using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
+using HNMO.Network;
+using HNMO.Network.Analyzer;
+using HNMO.Network.Analyzer.Archive;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -19,13 +23,14 @@ using Microsoft.Extensions.Logging;
 /// Missing: the live administration, the accounts of the website, and the observation of the network; they come with their own parts.
 /// The archive of the network then becomes a parameter between the one for changes of the configuration and the one for maps of other servers.
 /// </remarks>
-public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IDisposable, IAsyncDisposable
+public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IConnectionSource, IDisposable, IAsyncDisposable
 {
     private const int MaximumItemsInWarning = 10;
 
     private readonly GameServerDefinition _definition;
     private readonly GameServerContext _context;
     private readonly ILogger<GameServer> _logger;
+    private readonly NetworkObservationHandler _observation;
     private readonly List<IGameServerListener> _listeners = [];
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServerState _state;
@@ -44,6 +49,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <param name="mapHostLocator">Finds maps on other servers.</param>
     /// <param name="realm">The realm.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
+    /// <param name="packetArchive">Keeps the packets of the players, if it is there.</param>
     public GameServer(
         GameServerDefinition definition,
         IGuildServer guildServer,
@@ -56,12 +62,14 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
         IConfigurationChangeMediator? changeMediator = null,
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
-        IClock? clock = null)
+        IClock? clock = null,
+        IPacketArchive? packetArchive = null)
     {
         this._definition = definition;
         this._logger = loggerFactory.CreateLogger<GameServer>();
         this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock);
         this._administration = new(this._context);
+        this._observation = new(definition.ServerID, packetArchive, this._logger);
         this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));
     }
 
@@ -118,6 +126,15 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <summary>Gets what the server list shows of this server.</summary>
     /// <returns>The number, the name and the players.</returns>
     public ServerInfo CreateServerInfo() => new(this.Id, this.Description, this.CurrentConnections, this.MaximumConnections);
+
+    /// <inheritdoc />
+    public IEnumerable<ICapturedConnectionInfo> GetConnections() => this._observation.GetConnections();
+
+    /// <inheritdoc />
+    public bool AttachCaptureSink(Guid connectionId, IPacketCaptureSink sink) => this._observation.AttachCaptureSink(connectionId, sink);
+
+    /// <inheritdoc />
+    public void DetachCaptureSink(Guid connectionId, IPacketCaptureSink sink) => this._observation.DetachCaptureSink(connectionId, sink);
 
     /// <inheritdoc />
     Task Microsoft.Extensions.Hosting.IHostedService.StartAsync(CancellationToken cancellationToken) => this.StartAsync().AsTask();
@@ -184,6 +201,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
             var players = await this._context.GetPlayersAsync().ConfigureAwait(false);
             await Task.WhenAll(players.Select(x => this.RunLoggedAsync(x.DisconnectAsync))).ConfigureAwait(false);
             await this.MoveGuestsAwayAsync().ConfigureAwait(false);
+            await this._observation.CompleteAsync().ConfigureAwait(false);
             this.ServerState = ServerState.Stopped;
         }
         finally
@@ -275,6 +293,11 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     {
         var player = args.ConntectedPlayer;
         player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
+        if (player is RemotePlayer remote)
+        {
+            this._observation.Watch(remote);
+        }
+
         if (this.ServerState is not (ServerState.Started or ServerState.Starting) || !this._context.TryAddPlayer(player))
         {
             await player.DisconnectAsync().ConfigureAwait(false);

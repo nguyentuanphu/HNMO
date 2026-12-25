@@ -255,8 +255,8 @@ public class DataInitializationTests
     {
         await this.InitializeAsync(classic).ConfigureAwait(false);
         var configuration = (await this.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        Assert.That(configuration.DropItemGroups, Has.Count.EqualTo(4));
-        Assert.That(configuration.Maps.Select(x => x.DropItemGroups.Count), Is.All.EqualTo(4));
+        Assert.That(configuration.DropItemGroups, Has.Count.EqualTo(3));
+        Assert.That(configuration.Maps.Select(x => x.DropItemGroups.Count), Is.All.EqualTo(3));
         Assert.That(configuration.Monsters.Single(x => x.Number == BaseContent.ArenaHeraldNumber).IsActive, Is.EqualTo(!classic));
     }
 
