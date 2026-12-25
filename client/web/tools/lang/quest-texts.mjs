@@ -27,6 +27,35 @@ export function questsOf(source) {
   });
 }
 
+/** The monsters each quest in a C# source asks for, with the step which tells the player about them. */
+export function killsOf(source) {
+  const starts = [...source.matchAll(/\b(?:CreateQuest|EnsureQuest)\((?=[^;{]*?QuestNames\.)/g)].map((match) => match.index);
+  const groups = source.match(/const \w+ \w+Group = \d+;/g)?.join('\n') ?? '';
+  return starts.flatMap((start, i) => {
+    const part = source.slice(start, starts[i + 1]), [quest] = questsOf(`${groups}\n${part}`);
+    const step = Number(part.match(/QuestNames\.\w+\), *\w+, *\d+, *(\d+),/)?.[1]);
+    const kills = [...part.matchAll(/WithMonsterKillRequirement\((\d+), (\d+),/g)].map(([, count, monster]) => ({ count: Number(count), monster: Number(monster) }));
+    return quest && kills.length ? [{ place: `${quest.group}/${step}`, kills }] : [];
+  });
+}
+
+/** The summaries and NPC texts of a translation which name another monster or number than the quest asks for. */
+export function wrongKills(quests, texts, translation, monsterNames) {
+  const faults = new Set();
+  const byPlace = new Map([...texts].flatMap(([english, places]) => [...places].map((place) => [place, english])));
+  for (const { place, kills } of quests) {
+    for (const role of ['summary', 'npc']) {
+      if (SHARED_SUMMARY.includes(`${place} ${role}`)) continue;
+      const text = translation[byPlace.get(`${place} ${role}`)] ?? '';
+      for (const { count, monster } of kills) {
+        const name = monsterNames.get(monster);
+        if (!text.toLowerCase().includes(`${count} ${name}`.toLowerCase())) faults.add(`${place} ${role}: the server asks for ${count} ${name}: ${text}`);
+      }
+    }
+  }
+  return [...faults];
+}
+
 /** QuestWords_*.bmd: the texts by number. */
 export function readWords(file) {
   const words = new Map();
@@ -72,6 +101,13 @@ export function collect(quests, steps, words, texts = new Map()) {
   return without;
 }
 
+/** An English summary of the game with a wrong number: the server and the NPC's text say 30 Death Gorgons. The
+ *  translation tells what the server asks for, which `wrongKills` checks. */
+const WRONG_NUMBER = ['Go to the Lost Tower Level 7 and defeat 50 Death Knights and 50 Death Gorgons.'];
+/** These two steps ask for 30 Poison Shadows, but share their summary with 15/42 and 15/44, which ask for 50. One text
+ *  can't say both; the NPC's text and the list of the quest window say 30. */
+const SHARED_SUMMARY = ['15/67 summary', '15/69 summary'];
+
 const marks = {
   'line marks (;)': (text) => text.match(/;/g) ?? [],
   numbers: (text) => (text.match(/\d+(?:[.,]\d{3})*/g) ?? []).map((number) => number.replace(/[.,]/g, '')).sort(),
@@ -86,6 +122,7 @@ export function check(texts, translation) {
     const place = [...places][0], text = translation[english];
     if (typeof text !== 'string' || !text.trim()) { faults.push(`${place}: missing: ${english}`); continue; }
     for (const [name, of] of Object.entries(marks)) {
+      if (name === 'numbers' && WRONG_NUMBER.some((start) => english.startsWith(start))) continue;
       if (of(english).join(' ') !== of(text).join(' ')) faults.push(`${place}: other ${name}: ${english} => ${text}`);
     }
     if (text.split(';').some((line, i) => !line.trim() && english.split(';')[i]?.trim())) faults.push(`${place}: an empty line: ${text}`);
@@ -96,7 +133,10 @@ export function check(texts, translation) {
 
 /** All quests of the server and their texts in every data folder that is there. */
 export function load(repository = REPOSITORY) {
-  const quests = QUEST_FILES.flatMap((file) => questsOf(readFileSync(path.join(repository, SERVER, file), 'utf8')));
+  const sources = QUEST_FILES.map((file) => readFileSync(path.join(repository, SERVER, file), 'utf8'));
+  const quests = sources.flatMap(questsOf), kills = sources.flatMap(killsOf);
+  const { monsters } = JSON.parse(readFileSync(path.join(repository, DATA_FOLDERS[0], 'Monsters/Monsters.json'), 'utf8'));
+  const monsterNames = new Map(monsters.flatMap(({ name, numbers }) => numbers.map(({ number }) => [number, name.en])));
   const texts = new Map(), without = [];
   for (const folder of DATA_FOLDERS) {
     const local = path.join(repository, folder, 'Local'), words = path.join(local, 'Eng/QuestWords_eng.bmd');
@@ -105,11 +145,11 @@ export function load(repository = REPOSITORY) {
     const progress = existsSync(own) ? own : path.join(repository, DATA_FOLDERS[0], 'Local/QuestProgress.bmd');
     without.push(...collect(quests, readProgress(new Uint8Array(readFileSync(progress))), readWords(new Uint8Array(readFileSync(words))), texts));
   }
-  return { quests, texts, without };
+  return { quests, texts, without, kills, monsterNames };
 }
 
 function main([command, file]) {
-  const { quests, texts, without } = load();
+  const { quests, texts, without, kills, monsterNames } = load();
   if (command === 'list') {
     for (const [text, places] of texts) console.log(`${[...places].join(', ')}\t${text}`);
     return 0;
@@ -118,7 +158,8 @@ function main([command, file]) {
   console.log(`${texts.size} texts of ${steps.size} different quests.`);
   for (const step of without) console.error(`No script: ${step}`);
   if (command !== 'check') return without.length ? 1 : 0;
-  const faults = check(texts, JSON.parse(readFileSync(file, 'utf8')));
+  const translation = JSON.parse(readFileSync(file, 'utf8'));
+  const faults = [...check(texts, translation), ...wrongKills(kills, texts, translation, monsterNames)];
   for (const fault of faults) console.error(fault);
   console.log(`${faults.length} faults.`);
   return faults.length || without.length ? 1 : 0;

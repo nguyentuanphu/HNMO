@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { check, collect, load, questsOf } from '../tools/lang/quest-texts.mjs';
+import { check, collect, killsOf, load, questsOf, wrongKills } from '../tools/lang/quest-texts.mjs';
 
 const texts = new Map([['Defeat 1,000 Spiders;and press (C).', new Set(['18/1 npc'])], ['Yes.', new Set(['18/1 answer 1'])]]);
 const good = { 'Defeat 1,000 Spiders;and press (C).': 'Hạ 1.000 Spider;rồi bấm (C).', 'Yes.': 'Vâng.' };
@@ -47,6 +47,27 @@ const file = JSON.parse(readFileSync(new URL('../../src/bin/Data/Local/QuestWord
 
 test('the file of the web and the desktop has every quest text, with its line marks and numbers', () => {
   assert.deepEqual(check(load().texts, file), []);
+});
+
+test('a text names the monsters and numbers which the server asks for', () => {
+  const kills = killsOf(`
+    this.CreateQuest(LocalizedString.FromResource(() => QuestNames.A), 15, 1, 2, 3, 1, 14, 257)
+      .WithMonsterKillRequirement(50, 36, this.Context, this.GameConfiguration)
+      .WithMonsterKillRequirement(30, 39, this.Context, this.GameConfiguration);
+    this.CreateQuest(LocalizedString.FromResource(() => QuestNames.B), 15, 70, 71, 72, 1, 14, 257);`);
+  assert.deepEqual(kills, [{ place: '15/2', kills: [{ count: 50, monster: 36 }, { count: 30, monster: 39 }] }]);
+  const names = new Map([[36, 'Shadow'], [39, 'Poison Shadow']]);
+  const both = new Map([['S', new Set(['15/2 summary'])], ['N', new Set(['15/2 npc'])]]);
+  const right = 'Hạ 50 Shadow và 30 Poison Shadow.';
+  assert.deepEqual(wrongKills(kills, both, { S: right, N: right }, names), []);
+  assert.match(wrongKills(kills, both, { S: right.replace('30', '50'), N: right }, names).join(), /^15\/2 summary: the server asks for 30 Poison Shadow/);
+  assert.match(wrongKills(kills, both, { S: right, N: right.replace('Poison', 'Dark') }, names).join(), /^15\/2 npc/);
+});
+
+test('the Vietnamese texts say what the server asks for', () => {
+  const { texts: all, kills, monsterNames } = load();
+  assert.ok(kills.length > 200, `${kills.length} quests with monsters`);
+  assert.deepEqual(wrongKills(kills, all, file, monsterNames), []);
 });
 
 test('the desktop finds each text by the exact English, so the keys are the words of the game', () => {
