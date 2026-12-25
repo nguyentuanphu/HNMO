@@ -93,6 +93,27 @@ public class CharacterCreatedPlugInTest
     }
 
     /// <summary>
+    /// Tests that an item which is switched off (like the Wizard's Ring in Classic) isn't given to a new character.
+    /// </summary>
+    [Test]
+    public void SwitchedOffItemIsNotAdded()
+    {
+        this.AddItemDefinition(group: 13, number: 20);
+        var ring = this._gameConfiguration.Items.Single(i => i.Group == 13);
+        var plugInManager = CreatePlugInManager(typeof(AddRingOfWarriorLevel40ForNewCharacters), typeof(AddRingOfWarriorLevel80ForNewCharacters));
+
+        ring.IsActive = false;
+        var character = this.CreateCharacter(DarkKnightNumber);
+        this.InvokePlugIns(plugInManager, character);
+        Assert.That(character.Inventory!.Items, Is.Empty);
+
+        ring.IsActive = true;
+        character = this.CreateCharacter(DarkKnightNumber);
+        this.InvokePlugIns(plugInManager, character);
+        Assert.That(character.Inventory!.Items.Select(i => i.Level), Is.EquivalentTo(new[] { 1, 2 }));
+    }
+
+    /// <summary>
     /// Tests that a plugin for another character class doesn't add its item.
     /// </summary>
     [Test]

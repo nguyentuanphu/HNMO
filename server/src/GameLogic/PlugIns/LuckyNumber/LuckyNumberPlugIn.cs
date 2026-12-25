@@ -135,7 +135,7 @@ public sealed class LuckyNumberPlugIn :
         LuckyNumberEngine engine,
         LuckyNumberDrawOutcome outcome,
         LuckyNumberPlugIn plugin) =>
-        PayAndAnnounceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, [gameContext], engine, outcome);
+        PayAndAnnounceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, EventChannels.Running(gameContext), engine, outcome);
 
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)

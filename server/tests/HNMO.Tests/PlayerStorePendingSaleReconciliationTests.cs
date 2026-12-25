@@ -37,6 +37,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
 {
     private const byte StoreSlot = 204;
     private readonly ItemDefinition _swordDef = new Persistence.BasicModel.ItemDefinition { Number = 1, Group = 0, Width = 1, Height = 2, Durability = 20 };
+    private readonly List<IDisposable> _createdContexts = [];
 
     /// <summary>Isolates the in-memory row backend before each test.</summary>
     [SetUp]
@@ -50,6 +51,12 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     [TearDown]
     public void TearDown()
     {
+        foreach (var ctx in this._createdContexts)
+        {
+            ctx.Dispose();
+        }
+
+        this._createdContexts.Clear();
         PlayerStorePendingSaleStore.ClearActiveAttemptsForTests();
         HnmoPlayerStateRowStoreRegistry.ResetForTests();
     }
@@ -1252,6 +1259,10 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         [
             new PlugInConfiguration { TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID, IsActive = false },
         ]);
+        if (gameContext is IDisposable disposable)
+        {
+            this._createdContexts.Add(disposable);
+        }
         gameContext.FeaturePlugIns.AddPlugIn(new PlayerShopCurrenciesFeaturePlugIn { Configuration = cfg }, true);
         gameContext.Configuration.Items.Add(this._swordDef);
 

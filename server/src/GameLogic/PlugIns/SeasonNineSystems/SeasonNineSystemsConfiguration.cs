@@ -100,8 +100,17 @@ public sealed class SeasonNineSystemsConfiguration
     /// </summary>
     public int PentagramMixNpcNumber { get; set; }
 
-    /// <summary>Gets or sets the chance (n/10000) that a monster drops a pentagram; 0 (default): no drops.</summary>
+    /// <summary>
+    /// Gets or sets the chance (n/10000) that any monster drops any pentagram; 0 (default): the monsters of
+    /// <see cref="PentagramDropsOfMonsters"/> drop theirs.
+    /// </summary>
     public int PentagramDropChance { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether certain monsters (Acheron, Debenter, Uruk Mountain and some bosses) drop
+    /// certain pentagrams, as long as <see cref="PentagramDropChance"/> is 0.
+    /// </summary>
+    public bool PentagramDropsOfMonsters { get; set; } = true;
 
     /// <summary>Gets or sets the chance (n/10000) that a monster drops an errtel; 0 (default): no drops.</summary>
     public int ErrtelDropChance { get; set; }

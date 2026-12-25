@@ -21,10 +21,11 @@
     nav a { color: var(--text); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
     nav a:hover { border-color: var(--gold); }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    @media (max-width: 600px) { table { display: block; overflow-x: auto; max-width: 100%; } }
     th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
     kbd { font: 12px/1 ui-monospace, monospace; background: #1d2333; border: 1px solid #333c52; border-bottom-width: 2px; border-radius: 4px; padding: 3px 6px; white-space: nowrap; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 10px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
     .card h3 { margin-top: 0; }
     #combat-guide select { display: block; width: min(100%, 24rem); min-height: 40px; margin: 4px 0 14px; padding-inline: 8px; color: var(--text); background: var(--panel); border: 1px solid var(--muted); border-radius: 4px; }
@@ -36,7 +37,7 @@
     ul { margin: 6px 0; padding-left: 20px; }
     li { margin: 3px 0; }
     .muted { color: var(--muted); }
-    .class-guide-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .class-guide-fields:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
     .class-guide-fields > div { display: grid; gap: 4px; min-width: 0; }
     .class-guide select, .class-guide button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
     .class-guide button, .class-guide summary { cursor: pointer; }
