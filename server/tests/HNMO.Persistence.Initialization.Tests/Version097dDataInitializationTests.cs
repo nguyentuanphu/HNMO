@@ -263,6 +263,19 @@ internal class Version097dDataInitializationTests
             Assert.That(updatedDaily.TitleEn, Does.Not.Contain("Chaos Castle"));
             Assert.That(updatedDaily.TitleVi, Does.Not.Contain("Hỗn Nguyên Lâu"));
         });
+
+        // A second run changes nothing.
+        var afterFirstRun = missionsPlugIn.CustomConfiguration;
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(missionsPlugIn.CustomConfiguration, Is.EqualTo(afterFirstRun));
+
+        // A mission edited by the host stays untouched.
+        updatedDaily.TitleEn = "Host custom event mission";
+        updatedDaily.TitleVi = "Nhiệm vụ sự kiện riêng";
+        HNMO.PlugIns.PlugInConfigurationExtensions.SetConfiguration(missionsPlugIn, updated, null);
+        var hostEditedJson = missionsPlugIn.CustomConfiguration;
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(missionsPlugIn.CustomConfiguration, Is.EqualTo(hostEditedJson));
     }
 
     /// <summary>

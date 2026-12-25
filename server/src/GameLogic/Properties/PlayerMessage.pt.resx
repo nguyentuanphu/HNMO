@@ -1293,4 +1293,7 @@ Extensões de inventário: {18}</value>
   <data name="GiftBoxGiftsWaiting" xml:space="preserve">
     <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
   </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Sua conta atingiu o número máximo de personagens.</value>
+  </data>
 </root>
