@@ -608,3 +608,18 @@ footer {
 .phone-qr-wrap img { display: block; width: 136px; height: 136px; border-radius: 6px; background: #fff; padding: 4px; border: 1px solid var(--line); }
 .season-picker button { min-height: 32px; padding: 0 12px; }
 .season-picker button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+
+@media (max-width: 767.98px) {
+  button,
+  a.primary,
+  a.secondary,
+  a.small-button,
+  .languages button,
+  .season-picker button {
+    min-height: 40px;
+    min-width: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
