@@ -678,10 +678,7 @@ public class ConnectServerAndChatServerReliabilityTests
         {
             await container.StartAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(servers, Does.Contain(chatServer));
-            Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Stopped), "Listeners stay unbound until explicit StartListenersAsync / autoStart.");
-
-            await container.RestartAllAsync(true).ConfigureAwait(false);
-            Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Started));
+            Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Started), "Normal StartAsync starts the initialized chat server.");
             Assert.That(servers, Does.Contain(chatServer));
         }
         finally
