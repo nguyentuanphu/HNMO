@@ -94,13 +94,14 @@ internal sealed class MiniGameRewardService
     /// An optional filter which selects the rewards to give, for games which hand out their rewards
     /// in more than one step. When it's <c>null</c>, every applying reward is given.
     /// </param>
-    /// <returns>The bonus score and the given money.</returns>
-    public async Task<(int BonusScore, int GivenMoney)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
+    /// <returns>The bonus score, the given money and the given experience.</returns>
+    public async Task<(int BonusScore, int GivenMoney, int GivenExperience)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
     {
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             int bonusScore = 0;
             int givenMoney = 0;
+            long givenExperience = 0;
             var rewards = this._definition.Rewards
                 .Where(r => rewardFilter?.Invoke(r) is not false)
                 .Where(r => this.DoesRewardApply(player, rank, r));
@@ -115,9 +116,10 @@ internal sealed class MiniGameRewardService
                 var result = await this.GiveRewardAsync(player, reward).ConfigureAwait(false);
                 bonusScore += result.BonusScore;
                 givenMoney += result.GivenMoney;
+                givenExperience += result.GivenExperience;
             }
 
-            return (bonusScore, givenMoney);
+            return (bonusScore, givenMoney, (int)Math.Min(givenExperience, int.MaxValue));
         }).ConfigureAwait(false);
     }
 
@@ -158,20 +160,19 @@ internal sealed class MiniGameRewardService
         }
     }
 
-    private async ValueTask<(int BonusScore, int GivenMoney)> GiveRewardAsync(Player player, MiniGameReward reward)
+    private async ValueTask<(int BonusScore, int GivenMoney, long GivenExperience)> GiveRewardAsync(Player player, MiniGameReward reward)
     {
         switch (reward.RewardType)
         {
             case MiniGameRewardType.Experience:
                 // Times the server's experience rate, and master experience at the maximum level, as in the classic
                 // events; it was the plain amount, and lost at the maximum level.
-                await player.AddRewardExperienceAsync(reward.RewardAmount).ConfigureAwait(false);
-                break;
+                return (0, 0, await player.AddRewardExperienceAsync(reward.RewardAmount).ConfigureAwait(false));
             case MiniGameRewardType.ExperiencePerRemainingSeconds:
                 var seconds = (int)this._remainingTimeProvider().TotalSeconds;
                 if (seconds > 0)
                 {
-                    await player.AddRewardExperienceAsync((long)seconds * reward.RewardAmount).ConfigureAwait(false);
+                    return (0, 0, await player.AddRewardExperienceAsync((long)seconds * reward.RewardAmount).ConfigureAwait(false));
                 }
 
                 break;
@@ -190,7 +191,7 @@ internal sealed class MiniGameRewardService
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AwardMoneyFailByFullInventory)).ConfigureAwait(false);
                 }
 
-                return (0, paidMoney);
+                return (0, paidMoney, 0);
             case MiniGameRewardType.Item:
                 await this.GiveItemRewardAsync(player, reward).ConfigureAwait(false);
                 break;
@@ -198,7 +199,7 @@ internal sealed class MiniGameRewardService
                 await this.GiveItemRewardAsync(player, reward, true).ConfigureAwait(false);
                 break;
             case MiniGameRewardType.Score:
-                return (reward.RewardAmount, 0);
+                return (reward.RewardAmount, 0, 0);
             case MiniGameRewardType.Undefined:
                 this._logger.LogWarning($"Undefined reward type in {reward.GetId()}");
                 break;
@@ -207,7 +208,7 @@ internal sealed class MiniGameRewardService
                 throw new NotImplementedException($"Reward type {reward.RewardType} is not implemented");
         }
 
-        return (0, 0);
+        return (0, 0, 0);
     }
 
     private async ValueTask GiveItemRewardAsync(Player player, MiniGameReward reward, bool drop = false)

@@ -25,6 +25,11 @@ public sealed class SeasonNineEventsConfiguration
     /// <summary>Gets or sets persistent state file path passed to <see cref="HnmoStateStore"/>.</summary>
     public string FileName { get; set; } = "save/hnmo-s9-events.json";
 
+    /// <summary>
+    /// Gets or sets the id of the channel (game server) on which the events take place; -1 is the first one which is on.
+    /// </summary>
+    public int GameServerId { get; set; } = EventChannels.First;
+
     // ---- 1. Acheron Guardian ----
 
     /// <summary>Gets or sets a value indicating whether Acheron Guardian is enabled.</summary>
