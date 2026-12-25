@@ -73,15 +73,56 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
             candidate.Level,
             candidate.MasterLevel,
             candidate.Resets,
-            utcNow);
+            utcNow,
+            candidate.CharacterId);
         backend.UpsertBatch([new(Feature, monthKey, JsonSerializer.Serialize(entry, JsonOptions), utcNow)], []);
         return true;
     }
 
     /// <summary>Reads all recorded monthly champions, newest first, with cumulative win counts.</summary>
     /// <param name="showNames">Whether character names may be shown publicly.</param>
+    /// <param name="currentNamesById">Optional map of character ID to current character name after renames.</param>
+    /// <param name="isNameVisible">Optional per-character visibility filter (for example, privacy opt-out).</param>
     /// <returns>The ordered Hall of Fame rows.</returns>
-    public IReadOnlyList<HallOfFameRow> ReadAll(bool showNames)
+    public IReadOnlyList<HallOfFameRow> ReadAll(
+        bool showNames,
+        IReadOnlyDictionary<Guid, string>? currentNamesById = null,
+        Func<string, bool>? isNameVisible = null)
+    {
+        var entries = this.ReadEntries();
+        if (entries.Count == 0)
+        {
+            return [];
+        }
+
+        var resolved = entries
+            .Select(e => (
+                Entry: e,
+                CurrentName: e.CharacterId is { } id && currentNamesById is not null && currentNamesById.TryGetValue(id, out var currentName)
+                    ? currentName
+                    : e.Name))
+            .ToList();
+
+        var winsByName = resolved
+            .GroupBy(x => x.CurrentName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        return resolved
+            .OrderByDescending(x => x.Entry.Month, StringComparer.Ordinal)
+            .Select(x => new HallOfFameRow(
+                x.Entry.Month,
+                showNames && (isNameVisible is null || isNameVisible(x.CurrentName)) ? x.CurrentName : null,
+                x.Entry.ClassName,
+                x.Entry.Level,
+                x.Entry.MasterLevel,
+                x.Entry.Resets,
+                winsByName.GetValueOrDefault(x.CurrentName, 1)))
+            .ToList();
+    }
+
+    /// <summary>Reads all stored monthly champion entries.</summary>
+    /// <returns>The stored entries.</returns>
+    public IReadOnlyList<HallOfFameEntry> ReadEntries()
     {
         var entries = new List<HallOfFameEntry>();
         foreach (var row in backend.LoadAll(Feature))
@@ -104,26 +145,7 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
             }
         }
 
-        if (entries.Count == 0)
-        {
-            return [];
-        }
-
-        var winsByName = entries
-            .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-
-        return entries
-            .OrderByDescending(e => e.Month, StringComparer.Ordinal)
-            .Select(e => new HallOfFameRow(
-                e.Month,
-                showNames ? e.Name : null,
-                e.ClassName,
-                e.Level,
-                e.MasterLevel,
-                e.Resets,
-                winsByName.GetValueOrDefault(e.Name, 1)))
-            .ToList();
+        return entries;
     }
 
     internal static void TryRecordCurrentMonthSafely(DateTime utcNow, HallOfFameCandidate candidate)
@@ -138,11 +160,26 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
         }
     }
 
-    internal static IReadOnlyList<HallOfFameRow> ReadAllSafely(bool showNames)
+    internal static IReadOnlyList<HallOfFameEntry> ReadEntriesSafely()
     {
         try
         {
-            return Open().ReadAll(showNames);
+            return Open().ReadEntries();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    internal static IReadOnlyList<HallOfFameRow> ReadAllSafely(
+        bool showNames,
+        IReadOnlyDictionary<Guid, string>? currentNamesById = null,
+        Func<string, bool>? isNameVisible = null)
+    {
+        try
+        {
+            return Open().ReadAll(showNames, currentNamesById, isNameVisible);
         }
         catch
         {
@@ -170,10 +207,10 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
     }
 
     /// <summary>Candidate champion for a monthly Hall of Fame snapshot.</summary>
-    public sealed record HallOfFameCandidate(string Name, string ClassName, int Level, int MasterLevel, int Resets);
+    public sealed record HallOfFameCandidate(string Name, string ClassName, int Level, int MasterLevel, int Resets, Guid? CharacterId = null);
 
     /// <summary>Persisted monthly champion record.</summary>
-    public sealed record HallOfFameEntry(string Month, string Name, string ClassName, int Level, int MasterLevel, int Resets, DateTime RecordedAtUtc);
+    public sealed record HallOfFameEntry(string Month, string Name, string ClassName, int Level, int MasterLevel, int Resets, DateTime RecordedAtUtc, Guid? CharacterId = null);
 
     /// <summary>Public Hall of Fame row with cumulative win count.</summary>
     public sealed record HallOfFameRow(string Month, string? Name, string ClassName, int Level, int MasterLevel, int Resets, int Wins);

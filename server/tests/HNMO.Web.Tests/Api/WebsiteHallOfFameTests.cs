@@ -74,4 +74,43 @@ public sealed class WebsiteHallOfFameTests
         Assert.That(ban.ReasonVi, Is.EqualTo("Hack tốc độ"));
         Assert.That(ban.ExpiresAtUtc, Is.EqualTo(expiry));
     }
+
+    /// <summary>A past champion who opts out later keeps their Hall of Fame row without their name.</summary>
+    [Test]
+    public void PastChampionWhoOptsOutLaterKeepsRowWithoutName()
+    {
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        var store = new WebsiteHallOfFameStore(HnmoPlayerStateRowStoreRegistry.GetBackend(statePath));
+
+        store.TryRecordMonth(new DateTime(2026, 11, 1, 1, 0, 0, DateTimeKind.Utc), new("OptedOutChamp", "Blade Knight", 400, 10, 5));
+        store.TryRecordMonth(new DateTime(2026, 12, 1, 1, 0, 0, DateTimeKind.Utc), new("PublicChamp", "Soul Master", 400, 20, 6));
+
+        var rows = store.ReadAll(showNames: true, isNameVisible: name => !string.Equals(name, "OptedOutChamp", StringComparison.OrdinalIgnoreCase));
+        Assert.That(rows, Has.Count.EqualTo(2));
+        Assert.That(rows[0].Month, Is.EqualTo("2026-12"));
+        Assert.That(rows[0].Name, Is.EqualTo("PublicChamp"));
+        Assert.That(rows[1].Month, Is.EqualTo("2026-11"));
+        Assert.That(rows[1].Name, Is.Null);
+        Assert.That(rows[1].ClassName, Is.EqualTo("Blade Knight"));
+        Assert.That(rows[1].Wins, Is.EqualTo(1));
+    }
+
+    /// <summary>A renamed character keeps its historical Hall of Fame wins under the new name.</summary>
+    [Test]
+    public void RenamedCharacterKeepsWinsUnderNewName()
+    {
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        var store = new WebsiteHallOfFameStore(HnmoPlayerStateRowStoreRegistry.GetBackend(statePath));
+        var charId = Guid.NewGuid();
+
+        store.TryRecordMonth(new DateTime(2026, 11, 1, 1, 0, 0, DateTimeKind.Utc), new("OldName", "Blade Knight", 400, 10, 5, charId));
+        store.TryRecordMonth(new DateTime(2026, 12, 1, 1, 0, 0, DateTimeKind.Utc), new("NewName", "Blade Knight", 400, 50, 10, charId));
+
+        var rows = store.ReadAll(showNames: true, currentNamesById: new Dictionary<Guid, string> { [charId] = "NewName" });
+        Assert.That(rows, Has.Count.EqualTo(2));
+        Assert.That(rows[0].Name, Is.EqualTo("NewName"));
+        Assert.That(rows[0].Wins, Is.EqualTo(2));
+        Assert.That(rows[1].Name, Is.EqualTo("NewName"));
+        Assert.That(rows[1].Wins, Is.EqualTo(2));
+    }
 }

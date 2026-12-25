@@ -122,13 +122,23 @@ public sealed class WebsiteDetailsController(
                 return BanManagerService.Default.Search(null, BanTargetKind.CharacterBan, true, now, limit: RankingSize).Items;
             }) ?? []
             : [];
+        var hofEntries = WebsiteHallOfFameStore.ReadEntriesSafely();
+        var hofIds = hofEntries.Where(e => e.CharacterId is { } id && id != Guid.Empty)
+            .Select(e => e.CharacterId!.Value)
+            .Distinct()
+            .ToArray();
+        using var context = persistence.CreateNewPlayerContext(configuration);
+        var hofOwnersById = hofIds.Length > 0
+            ? await context.ReadCharactersByIdsAsync(hofIds, cancellationToken).ConfigureAwait(false)
+            : [];
         var names = (data.Characters ?? []).Select(entry => entry.Name)
             .Concat((data.EventRankings ?? []).SelectMany(board => board.Entries).Select(entry => entry.CharacterName))
-            .Concat(bans.Select(ban => ban.TargetDisplay));
-        using var context = persistence.CreateNewPlayerContext(configuration);
+            .Concat(bans.Select(ban => ban.TargetDisplay))
+            .Concat(hofEntries.Select(entry => entry.Name))
+            .Concat(hofOwnersById.Select(owner => owner.Character));
         var owners = await context.ReadRankingOwnersAsync(names, cancellationToken).ConfigureAwait(false);
         var privacy = WebsiteTrackerPrivacyStore.Open();
-        var blocked = privacy.ReadOptOuts(owners.Select(owner => owner.Account));
+        var blocked = privacy.ReadOptOuts(owners.Select(owner => owner.Account).Concat(hofOwnersById.Select(owner => owner.Account)));
         var visible = owners.GroupBy(owner => owner.Character, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
@@ -141,6 +151,9 @@ public sealed class WebsiteDetailsController(
                 .ToArray();
         if (eligibleCharacters is [{ Entry: var champion }, ..])
         {
+            var championId = visible.TryGetValue(champion.Name, out var championOwner) && championOwner.CharacterId != Guid.Empty
+                ? championOwner.CharacterId
+                : (Guid?)null;
             WebsiteHallOfFameStore.TryRecordCurrentMonthSafely(
                 now,
                 new WebsiteHallOfFameStore.HallOfFameCandidate(
@@ -148,10 +161,15 @@ public sealed class WebsiteDetailsController(
                     champion.CharacterClassName,
                     champion.Level,
                     champion.MasterLevel,
-                    champion.Resets));
+                    champion.Resets,
+                    championId));
         }
 
-        var hallOfFame = WebsiteHallOfFameStore.ReadAllSafely(showNames);
+        var currentNamesById = hofOwnersById.ToDictionary(owner => owner.CharacterId, owner => owner.Character);
+        var hallOfFame = WebsiteHallOfFameStore.ReadAllSafely(
+            showNames,
+            currentNamesById,
+            name => !visible.TryGetValue(name, out var owner) || !blocked.Contains(WebsiteTrackerPrivacyStore.Key(owner.Account)));
         var characters = eligibleCharacters?
                 .Select(row => new { row.Rank, name = showNames ? row.Entry.Name : null, className = row.Entry.CharacterClassName, row.Entry.Level, row.Entry.MasterLevel, row.Entry.Resets }).ToArray();
         var eventRankings = data.EventRankings?.Select(board => new
