@@ -200,6 +200,13 @@ public class BotConfiguration
     public bool TeamPlay { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots step back when they are nearly dead, and avoid places and maps where
+    /// monsters killed them repeatedly (see <see cref="BotCaution"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_CarefulFighting_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_CarefulFighting_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool CarefulFighting { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
     /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
     /// </summary>

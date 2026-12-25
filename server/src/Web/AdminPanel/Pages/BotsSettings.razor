@@ -56,6 +56,10 @@ else
                     <label class="form-check-label" for="bots-team-play">@L("In a party with a player, bots attack the player's target and wait when the leading player dies", "Khi chung nhóm với người chơi, bot đánh cùng mục tiêu và chờ khi người dẫn nhóm bị chết")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-careful" @bind="cfg.CarefulFighting" />
+                    <label class="form-check-label" for="bots-careful">@L("Nearly dead bots step back; bots leave crowded places, and avoid places where monsters killed them repeatedly", "Bot gần chết thì lùi lại, bỏ chỗ đông bot, và tránh chỗ quái đã giết nó nhiều lần")</label>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-guilds" @bind="cfg.BotGuilds" />
                     <label class="form-check-label" for="bots-guilds">@L("Bots found small guilds of their own", "Bot tự lập các bang hội nhỏ")</label>
                     <div class="form-text">@L("Players can't join them. Guilds which exist already stay when this is off.", "Người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt.")</div>

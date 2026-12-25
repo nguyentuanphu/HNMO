@@ -329,6 +329,11 @@ In a party with a player, a bot attacks the monster the player attacks, if it is
 leads the party dies, the bot says so and holds the place for up to two minutes, until the player is back. The host can switch
 this off.
 
+A bot which is nearly dead steps back from the monsters for a few seconds and heals itself. Where monsters killed it twice within
+half an hour, it hunts somewhere else for a while; after three deaths on a map it leaves the map for 45 minutes. It also
+leaves a place where two or more other bots have hunted for a while. The host can switch
+this off.
+
 Bots found small guilds of their own, at most one for every 15 bots of the population and up to 10 members each, and join
 them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and
 players can't join them. The host can switch this off; guilds which exist already stay.

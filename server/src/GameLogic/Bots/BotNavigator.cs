@@ -147,6 +147,12 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     private const int PartyRegroupDistance = 2;
 
+    /// <summary>The number of other bots within the hunting range which make a place crowded.</summary>
+    private const int CrowdSize = 2;
+
+    /// <summary>How many checks in a row have to find the place crowded, at least.</summary>
+    private const int MinimumCrowdedChecks = 4;
+
     /// <summary>
     /// Distance (tiles) from its leader beyond which a follower walks back even while there are monsters
     /// near the leader. Twice the hunting range: the combat handler only fights targets within
@@ -231,6 +237,9 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <summary>Minimum time between two cross-map warps, so a bot does not bounce between maps (a real player does not hop maps every minute either).</summary>
     private static readonly TimeSpan WarpCooldown = TimeSpan.FromMinutes(3);
 
+    /// <summary>How often a bot looks if its place is crowded.</summary>
+    private static readonly TimeSpan CrowdCheckInterval = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// How long a bot waits after it found no better map, on average. The searches of the bots are spread by a quarter
     /// around it, so they don't come all at once.
@@ -302,6 +311,12 @@ internal sealed class BotNavigator : AsyncDisposable
     private readonly TimeProvider _timeProvider;
 
     private readonly BotTeamPlay _teamPlay;
+
+    private Point? _retreatTo;
+
+    private DateTimeOffset _nextCrowdCheckUtc = DateTimeOffset.MinValue;
+
+    private int _crowdedChecks;
     private readonly CancellationTokenSource _cts = new();
 
     private Timer? _timer;
@@ -829,6 +844,70 @@ internal sealed class BotNavigator : AsyncDisposable
         this._emptyGroundSince = null;
     }
 
+    /// <summary>
+    /// Steps back from the monsters when the bot is nearly dead (see <see cref="BotCaution.BeginRetreat"/>).
+    /// </summary>
+    /// <returns>True, if the bot steps back right now.</returns>
+    private async ValueTask<bool> TryRetreatAsync(GameMap map, CancellationToken cancellationToken)
+    {
+        if (this._player.Caution.IsRetreating)
+        {
+            if (!this._player.IsWalking && this._retreatTo is { } goal && this._player.GetDistanceTo(goal) > 1)
+            {
+                await this.TravelTowardAsync(map, goal, cancellationToken).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        if (BotFeaturePlugIn.GetConfiguration(this._player.GameContext) is { CarefulFighting: false }
+            || this._player.Caution.BeginRetreat(this._player, map, DateTime.UtcNow) is not { } place)
+        {
+            return false;
+        }
+
+        this._retreatTo = place;
+        this._hasDestination = false;
+        this._travelPath = null;
+        await this.TravelTowardAsync(map, place, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether other bots, which aren't in the party, have hunted here for a while. The bots lose patience after different
+    /// times, so not all of them leave.
+    /// </summary>
+    private bool IsTooCrowded(GameMap map)
+    {
+        var now = this._timeProvider.GetUtcNow();
+        if (now < this._nextCrowdCheckUtc)
+        {
+            return false;
+        }
+
+        this._nextCrowdCheckUtc = now + CrowdCheckInterval;
+        if (BotFeaturePlugIn.GetConfiguration(this._player.GameContext) is { CarefulFighting: false }
+            || map.GetAttackablesInRange(this._player.Position, HuntingRange)
+                .OfType<Player>()
+                .Count(other => HuntingSpotOccupancy.IsCompetingBot(this._player, other) && !other.IsAtSafezone()) < CrowdSize)
+        {
+            this._crowdedChecks = 0;
+            return false;
+        }
+
+        if (++this._crowdedChecks < Rand.NextInt(MinimumCrowdedChecks, 3 * MinimumCrowdedChecks))
+        {
+            return false;
+        }
+
+        this._crowdedChecks = 0;
+        return true;
+    }
+
+    private bool IsAvoided(GameMapDefinition map)
+        => this._player.Caution.IsMapAvoided(map.Number, DateTime.UtcNow)
+           && map.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number;
+
     private async ValueTask WaitForLeaderAsync(GameMap map, Point place, CancellationToken cancellationToken)
     {
         if (this._player.GetDistanceTo(place) > HuntingRange)
@@ -1075,6 +1154,12 @@ internal sealed class BotNavigator : AsyncDisposable
             this._lastMoveUtc = DateTime.UtcNow;
         }
 
+        // A nearly dead bot steps back from the monsters before anything else.
+        if (!inSafezone && await this.TryRetreatAsync(map, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         // Only monsters the bot would actually fight count (the combat AI ignores ones failing its
         // damage-based safety check), so a too-strong monster next to the bot neither stops its travel
         // nor suppresses the stuck watchdog.
@@ -1236,6 +1321,16 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._isGivingWay = this._hasDestination;
                 return;
             }
+        }
+
+        if (!inSafezone && this.IsTooCrowded(map))
+        {
+            this._emptyGroundSince = null;
+            this._player.HuntingSpot = null;
+            this._hasDestination = false;
+            await this.PickGroundAndTravelAsync(map, cancellationToken).ConfigureAwait(false);
+            this._isGivingWay = this._hasDestination;
+            return;
         }
 
         // Inside the safezone the bot can't fight anyway, so it must keep walking out of town instead of
@@ -1930,7 +2025,9 @@ internal sealed class BotNavigator : AsyncDisposable
         // kind among ones it must refuse, or stronger bots empty the grounds before it arrives. The bot
         // notices the way a player would - it has not landed a hit in minutes - and steps DOWN to easier
         // ground to earn its way back up, instead of walking between hunting grounds forever.
-        var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BarrenMapDuration;
+        // The same goes for a map where monsters killed the bot repeatedly.
+        var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BarrenMapDuration
+                          || (currentMap is not null && this.IsAvoided(currentMap));
 
         if (plainLevel < this.GetMinWarpLevel() && !mustEscape && !mapIsBarren)
         {
@@ -2619,6 +2716,7 @@ internal sealed class BotNavigator : AsyncDisposable
             }
 
             if (!candidate.TryGetRequirementError(this._player, out _)
+                && !this.IsAvoided(candidate)
                 && this.TryGetLegalWarp(candidate, out var candidateWarp)
                 && this.CanAffordWarp(candidateWarp)
                 && HasWalkableSpawnGate(candidate))
@@ -2693,7 +2791,7 @@ internal sealed class BotNavigator : AsyncDisposable
             }
 
             var best = BestSafeLevel(judge, candidate, minimumMonsterLevel);
-            if (best < threshold || candidate.TryGetRequirementError(this._player, out _))
+            if (best < threshold || this.IsAvoided(candidate) || candidate.TryGetRequirementError(this._player, out _))
             {
                 continue;
             }

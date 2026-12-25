@@ -145,11 +145,11 @@ public class BotTeamPlayTests
         Assert.That(leader.Attributes[Stats.CurrentHealth], isOnSameMap ? Is.GreaterThan(1) : Is.EqualTo(1));
     }
 
-    private static async ValueTask<(OfflinePlayer Bot, Player Leader, GameMap Map)> CreatePartyAsync(bool teamPlay)
+    internal static async ValueTask<(OfflinePlayer Bot, Player Leader, GameMap Map)> CreatePartyAsync(bool teamPlay, bool carefulFighting = true)
     {
         var gameContext = GameContextTestHelper.CreateGameContext(
         [
-            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { TeamPlay = teamPlay }) },
+            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { TeamPlay = teamPlay, CarefulFighting = carefulFighting }) },
         ]);
         var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
         await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);

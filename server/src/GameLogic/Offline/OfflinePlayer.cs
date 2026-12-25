@@ -165,6 +165,11 @@ public class OfflinePlayer : Player
     internal Bots.HuntingSpot? HuntingSpot { get; set; }
 
     /// <summary>
+    /// Gets what this bot learned from danger.
+    /// </summary>
+    internal Bots.BotCaution Caution { get; } = new();
+
+    /// <summary>
     /// Gets or sets a value indicating whether the bot is currently on a shopping trip (walking to
     /// or trading with a merchant), maintained by <see cref="Bots.BotNavigator"/>. While on an errand
     /// the bot declines party invitations, like a busy player would.
@@ -374,6 +379,25 @@ public class OfflinePlayer : Player
 
         deathSite = site.Position;
         return true;
+    }
+
+    /// <summary>
+    /// Remembers that a monster killed this bot. After a repeated death near the same place it avoids the hunting grounds
+    /// there for a while (see <see cref="TryGetDeathSiteToAvoid"/>).
+    /// </summary>
+    internal void RegisterDeathByMonster()
+    {
+        if (this.CurrentMap?.Definition is not { } map)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (this.Caution.RegisterDeath(map.Number, this.Position, now))
+        {
+            this._deathSiteToAvoid = new DeathSite(this.Position, map, now + DeathSiteAvoidanceDuration);
+            this.Logger.LogDebug("Bot '{Name}' died near {Position} again; it avoids the place for a while.", this.Name, this.Position);
+        }
     }
 
     /// <summary>
