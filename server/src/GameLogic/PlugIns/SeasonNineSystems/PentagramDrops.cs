@@ -25,7 +25,7 @@ public static class PentagramDrops
     {
         if (configuration.PentagramDropChance > 0 && nextRandom(10000) < configuration.PentagramDropChance)
         {
-            var pentagrams = gameContext.Configuration.Items.Where(Pentagram.IsPentagram).ToList();
+            var pentagrams = gameContext.Configuration.Items.Where(item => item.IsActive && Pentagram.IsPentagram(item)).ToList();
             if (pentagrams.Count > 0)
             {
                 return new TemporaryItem
@@ -40,7 +40,7 @@ public static class PentagramDrops
         if (configuration.ErrtelDropChance > 0 && nextRandom(10000) < configuration.ErrtelDropChance)
         {
             var number = ErrtelNumbers[nextRandom(ErrtelNumbers.Length)];
-            var definition = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
+            var definition = gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == 12 && d.Number == number);
             var firstRank = PentagramData.Options(configuration).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
             if (definition is not null && firstRank.Count > 0)
             {

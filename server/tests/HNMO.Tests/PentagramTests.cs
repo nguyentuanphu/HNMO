@@ -328,6 +328,28 @@ public class PentagramTests
         Assert.That(Pentagram.ReadErrtel(errtel!).Options, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A pentagram or an errtel which the host switched off doesn't drop.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SwitchedOffPiecesDontDropAsync()
+    {
+        var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        var first = player.GameContext.Configuration.Items.First(Pentagram.IsPentagram);
+        first.IsActive = false;
+        configuration.PentagramDropChance = 10;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, _ => 0)?.Definition, Is.Not.SameAs(first));
+
+        configuration.PentagramDropChance = 0;
+        configuration.ErrtelDropChance = 10;
+        foreach (var errtel in player.GameContext.Configuration.Items.Where(Pentagram.IsErrtel))
+        {
+            errtel.IsActive = false;
+        }
+
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, _ => 0), Is.Null);
+    }
+
     /// <summary>The admin's tables replace the built-in ones: an option's values and a monster's element.</summary>
     /// <returns>A task.</returns>
     [Test]

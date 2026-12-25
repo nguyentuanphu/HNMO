@@ -144,6 +144,19 @@ public sealed class ShopEditorTests
         cut.WaitForAssertion(() => Assert.That(ItemCatalogueFilter.RequiredLevel(cut.Instance.Matches.First()), Is.Zero));
     }
 
+    /// <summary>A switched off item isn't offered; only its exact group:number finds it.</summary>
+    [Test]
+    public void SwitchedOffItemIsNotOffered()
+    {
+        var hidden = this._definitions[0];
+        hidden.IsActive = false;
+        var stocked = new HashSet<(byte Group, short Number)>();
+
+        Assert.That(new ItemCatalogueFilter().Apply(this._definitions, stocked), Has.No.Member(hidden));
+        Assert.That(new ItemCatalogueFilter { Search = hidden.Name.ValueInNeutralLanguage! }.Apply(this._definitions, stocked), Has.No.Member(hidden));
+        Assert.That(new ItemCatalogueFilter { Search = $"{hidden.Group}:{hidden.Number}" }.Apply(this._definitions, stocked), Is.EqualTo(new[] { hidden }));
+    }
+
     /// <summary>A catalogue click uses the first fitting rectangle and never changes the source before save.</summary>
     /// <returns>The task.</returns>
     [Test]
