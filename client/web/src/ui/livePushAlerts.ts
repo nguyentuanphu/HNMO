@@ -18,10 +18,10 @@ export const LIVE_ALERT_LABELS: Readonly<Record<LiveAlertKind, { en: string; vi:
   PkKilled: { en: 'Killed by player (PK)', vi: 'Bị người chơi hạ gục (PK)' },
   BagFull: { en: 'Inventory bag full', vi: 'Túi đồ đã đầy' },
   RareDrop: { en: 'Rare / Excellent / Ancient / Jewel drop', vi: 'Nhặt đồ Hiếm / Hoàn Hảo / Thần / Ngọc' },
-  Disconnected: { en: 'OffLevel session disconnected', vi: 'Mất kết nối phiên OffLevel' },
+  Disconnected: { en: 'Offline levelling disconnected', vi: 'Mất kết nối phiên treo máy' },
   OfflineTimeEnding: { en: 'Low Zen runway (< 30 min)', vi: 'Sắp hết Zen (dưới 30 phút)' },
   LevelUp: { en: 'Character leveled up', vi: 'Nhân vật lên cấp' },
-  Stopped: { en: 'OffLevel stopped (out of Zen / error)', vi: 'Phiên OffLevel đã dừng (hết Zen / lỗi)' },
+  Stopped: { en: 'Offline levelling stopped (out of Zen / error)', vi: 'Phiên treo máy đã dừng (hết Zen / lỗi)' },
 };
 
 const DEFAULT_ALERT_EVENTS: readonly LiveAlertKind[] = [
@@ -142,7 +142,7 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
     wrap.className = 'hnmo-live-push';
 
     const title = document.createElement('h3');
-    title.textContent = tx('Live Phone / Browser Push Alerts', 'Thông Báo Đẩy Về Điện Thoại / Trình Duyệt');
+    title.textContent = tx('Push alerts on the phone / in the browser', 'Thông báo đẩy về điện thoại / trình duyệt');
     wrap.append(title);
 
     const capability = evaluateLivePushCapability();
@@ -191,7 +191,7 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
     const enableBtn = document.createElement('button');
     enableBtn.type = 'button';
     enableBtn.disabled = busy;
-    enableBtn.textContent = tx('Enable Live Alerts', 'Bật Thông Báo Trực Tiếp');
+    enableBtn.textContent = tx('Turn on live alerts', 'Bật thông báo trực tiếp');
     enableBtn.addEventListener('click', async () => {
       if (busy) return;
       busy = true;
@@ -242,7 +242,7 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
     disableBtn.type = 'button';
     disableBtn.className = 'secondary';
     disableBtn.disabled = busy;
-    disableBtn.textContent = tx('Turn Off', 'Tắt Thông Báo');
+    disableBtn.textContent = tx('Turn off alerts', 'Tắt thông báo');
     disableBtn.addEventListener('click', async () => {
       if (busy) return;
       busy = true;

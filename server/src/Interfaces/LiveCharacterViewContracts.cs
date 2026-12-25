@@ -367,6 +367,7 @@ public sealed record LiveCharacterState(
 /// <param name="Options">Human-readable option labels.</param>
 /// <param name="Serial">Unique item serial string, if assigned.</param>
 /// <param name="DataPack">Owning realm data pack key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+/// <param name="IsStackable">Whether several pieces are in one item; its durability is their number.</param>
 public sealed record LiveItemSnapshot(
     int Slot,
     int GridX,
@@ -393,7 +394,8 @@ public sealed record LiveItemSnapshot(
     string NameVi,
     IReadOnlyList<string> Options,
     string? Serial,
-    string DataPack);
+    string DataPack,
+    bool IsStackable = false);
 
 /// <summary>
 /// Live snapshot of a character's 8x8 inventory bag grid with real artwork rendering metadata.

@@ -45,6 +45,7 @@ export interface LiveApiItemSnapshot {
   level?: number;
   durability?: number;
   maxDurability?: number;
+  isStackable?: boolean;
   hasSkill?: boolean;
   hasLuck?: boolean;
   optionLevel?: number;
@@ -307,6 +308,7 @@ export function normalizeLiveApiItem(raw: LiveApiItemSnapshot): LiveItemSnapshot
     height: raw.height,
     durability: raw.durability,
     maxDurability: raw.maxDurability,
+    isStackable: Boolean(raw.isStackable),
     nameEn: raw.nameEn || `Item ${raw.group}:${raw.index ?? raw.number ?? 0}`,
     nameVi: raw.nameVi ?? null,
     isAncient,
@@ -804,7 +806,8 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     if (!snapshot.history30d.length) return [title, element('p', '', tx('No offline levelling yet.', 'Chưa có phiên treo máy nào.'))];
     const table = element('table');
     const headRow = element('tr');
-    for (const text of [tx('Day', 'Ngày'), tx('Minutes', 'Số phút'), 'EXP', tx('Zen gained', 'Zen nhận'), tx('Zen spent', 'Zen đã dùng'), tx('Kills', 'Hạ quái'), tx('Deaths', 'Số lần chết'), tx('Rare items', 'Đồ hiếm')]) {
+    const names = [tx('Day', 'Ngày'), tx('Minutes', 'Số phút'), 'EXP', tx('Zen gained', 'Zen nhận'), tx('Zen spent', 'Zen đã dùng'), tx('Kills', 'Hạ quái'), tx('Deaths', 'Số lần chết'), tx('Rare items', 'Đồ hiếm')];
+    for (const text of names) {
       headRow.append(element('th', '', text));
     }
     const head = element('thead');
@@ -813,9 +816,13 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     for (const day of snapshot.history30d.slice(0, 30)) {
       const row = element('tr');
       row.append(element('td', '', day.dateSydney ?? day.startedAtIso));
-      for (const value of [day.durationMinutes, day.expGained, day.zenGained ?? 0, day.zenSpent, day.kills ?? 0, day.deaths ?? 0, day.rareDrops ?? 0]) {
-        row.append(element('td', '', count(value)));
-      }
+      const values = [day.durationMinutes, day.expGained, day.zenGained ?? 0, day.zenSpent, day.kills ?? 0, day.deaths ?? 0, day.rareDrops ?? 0];
+      values.forEach((value, index) => {
+        const cell = element('td', '', count(value));
+        // On a phone the rows are boxes, and each value has its name in front.
+        cell.setAttribute('data-label', names[index + 1]);
+        row.append(cell);
+      });
       body.append(row);
     }
     table.append(head, body);

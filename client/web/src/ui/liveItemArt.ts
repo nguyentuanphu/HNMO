@@ -13,6 +13,7 @@ export interface LiveItemSnapshot {
   height?: number;
   durability?: number;
   maxDurability?: number;
+  isStackable?: boolean;
   nameEn: string;
   nameVi?: string | null;
   isAncient?: boolean;
@@ -56,7 +57,9 @@ export function formatLiveItemTitle(item: LiveItemSnapshot, lang: LiveLanguage):
 
 export function buildLiveItemTooltipLines(item: LiveItemSnapshot, lang: LiveLanguage): string[] {
   const lines: string[] = [formatLiveItemTitle(item, lang)];
-  if (item.durability !== undefined && item.maxDurability !== undefined && item.maxDurability > 0) {
+  if (item.isStackable) {
+    if ((item.durability ?? 0) > 1) lines.push(lang === 'vi' ? `Số lượng: ${item.durability}` : `Pieces: ${item.durability}`);
+  } else if (item.durability !== undefined && item.maxDurability !== undefined && item.maxDurability > 1) {
     lines.push(lang === 'vi' ? `Độ bền: ${item.durability}/${item.maxDurability}` : `Durability: ${item.durability}/${item.maxDurability}`);
   }
   if (item.hasSkill) lines.push(lang === 'vi' ? '+ Tuyệt chiêu vũ khí (Skill)' : '+ Weapon Skill');

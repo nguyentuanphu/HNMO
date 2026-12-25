@@ -179,6 +179,11 @@ test('items have the picture of their season, and their name when the game has n
     assert.equal(vi[0], '[Hoàn Hảo] Cánh Bão Tố +13');
     assert.ok(vi.includes('Hoàn Hảo: Ignore Defense'));
 
+    const jewel = { group: 14, number: 13, durability: 7, maxDurability: 1, isStackable: true, nameEn: 'Jewel of Bless' };
+    assert.deepEqual(art.buildLiveItemTooltipLines(jewel, 'vi').slice(1), ['Số lượng: 7']);
+    assert.deepEqual(art.buildLiveItemTooltipLines({ ...jewel, durability: 1 }, 'vi').slice(1), []);
+    assert.ok(vi.includes('Độ bền: 220/255'));
+
     const tile = art.createLiveItemTile(item, 'vi', { season: 's9' });
     const img = tile.querySelectorAll('img')[0];
     const name = tile.querySelectorAll('.hnmo-live-item-name')[0];
@@ -465,7 +470,7 @@ test('each season has its own subscription of the browser, apart from the event 
     for (const season of SEASONS) {
       const host = globalThis.document.createElement('div');
       push.mountLivePushAlertsControl(host, { getLanguage: () => 'en', getVapidPublicKey: () => 'key', getSeason: () => season, subscribe: async () => {}, unsubscribe: async () => {} });
-      host.findAll(el => el.tagName === 'BUTTON' && el.textContent === 'Turn Off')[0].click();
+      host.findAll(el => el.tagName === 'BUTTON' && el.textContent === 'Turn off alerts')[0].click();
       await new Promise(resolve => setTimeout(resolve, 5));
     }
     assert.deepEqual(scopes, SEASONS.map(season => `/sw-alerts/live/${season}/`));
