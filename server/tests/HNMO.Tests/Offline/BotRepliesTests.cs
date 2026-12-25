@@ -257,7 +257,7 @@ public class BotRepliesTests
     {
         var gameContext = GameContextTestHelper.CreateGameContext(
         [
-            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { AnswerPlayers = answerPlayers, LongConversations = longConversations }) },
+            new PlugInConfiguration { TypeId = typeof(BotFeaturePlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { AnswerPlayers = answerPlayers, LongConversations = longConversations, OwnNature = false }) },
         ]);
         var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
         bot.Account!.IsBot = true;

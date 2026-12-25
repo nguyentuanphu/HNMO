@@ -1398,6 +1398,8 @@
   <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>Khi chung nhóm với người chơi, bot đánh cùng con quái với người đó, và chờ tối đa 2 phút khi người dẫn nhóm bị chết.</value></data>
   <data name="BotConfiguration_CarefulFighting_Name" xml:space="preserve"><value>Đánh cẩn thận</value></data>
   <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bot lùi lại khi gần chết, bỏ chỗ đông bot, và tránh chỗ hoặc bản đồ mà quái đã giết nó nhiều lần trong một thời gian.</value></data>
+  <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Tính cách riêng</value></data>
+  <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Mỗi bot có giờ chơi quen của mình, và thiên về luyện cấp, đánh nhau hoặc nói chuyện. Số bot trực tuyến không đổi.</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bot trả lời người chơi</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bot trả lời tin nhắn riêng và lời mời giao dịch, đấu tay đôi hoặc kết bạn bằng một tin nhắn riêng ngắn.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Bang hội của bot</value></data>

@@ -461,7 +461,7 @@ internal static class BotReplies
     private static int GetMaximumAnswers(OfflinePlayer bot)
         => BotFeaturePlugIn.GetConfiguration(bot.GameContext) is { LongConversations: false }
             ? MaximumAnswers
-            : MaximumAnswersOfLongConversations;
+            : (int)Math.Round(MaximumAnswersOfLongConversations * (BotNature.Of(bot)?.Talkativeness ?? 1));
 
     private static TimeSpan GetDelay(string answer)
         => MinimumDelay

@@ -338,6 +338,10 @@ Bots found small guilds of their own, at most one for every 15 bots of the popul
 them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and
 players can't join them. The host can switch this off; guilds which exist already stay.
 
+Each bot has its own character, which stays the same after a restart: its usual hours to play, and a leaning to training, fighting
+or talking. It decides who comes and goes in the rotation below, how long a bot talks, and how often it comes back for revenge. The
+number of bots online doesn't change. The host can switch this off.
+
 Over the day, the presence rotation logs bots in and out: fewest in the early
 morning, most in the evening, one at a time and at irregular intervals, so the
 population ebbs and flows instead of appearing and vanishing in blocks. A bot which is in a

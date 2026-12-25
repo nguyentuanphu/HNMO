@@ -207,6 +207,13 @@ public class BotConfiguration
     public bool CarefulFighting { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether each bot has its own usual hours to play and leans to training, fighting or
+    /// talking (see <see cref="BotNature"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_OwnNature_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_OwnNature_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool OwnNature { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
     /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
     /// </summary>

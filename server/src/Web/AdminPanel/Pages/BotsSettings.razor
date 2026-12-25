@@ -60,6 +60,10 @@ else
                     <label class="form-check-label" for="bots-careful">@L("Nearly dead bots step back; bots leave crowded places, and avoid places where monsters killed them repeatedly", "Bot gần chết thì lùi lại, bỏ chỗ đông bot, và tránh chỗ quái đã giết nó nhiều lần")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-nature" @bind="cfg.OwnNature" />
+                    <label class="form-check-label" for="bots-nature">@L("Each bot has its own hours to play and leans to training, fighting or talking", "Mỗi bot có giờ chơi riêng và thiên về luyện cấp, đánh nhau hoặc nói chuyện")</label>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-guilds" @bind="cfg.BotGuilds" />
                     <label class="form-check-label" for="bots-guilds">@L("Bots found small guilds of their own", "Bot tự lập các bang hội nhỏ")</label>
                     <div class="form-text">@L("Players can't join them. Guilds which exist already stay when this is off.", "Người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt.")</div>

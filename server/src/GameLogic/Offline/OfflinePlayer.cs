@@ -274,7 +274,18 @@ public class OfflinePlayer : Player
                 ? new DeathRecord(1, now)
                 : new DeathRecord(existing.Count + 1, now));
 
-        if (record.Count >= RepeatedKillThreshold)
+        var threshold = RepeatedKillThreshold;
+        if (Bots.BotNature.Of(this) is { } nature)
+        {
+            threshold += nature.Leaning switch
+            {
+                Bots.BotNature.Leanings.Fighting => 1,
+                Bots.BotNature.Leanings.Training => -1,
+                _ => 0,
+            };
+        }
+
+        if (record.Count >= threshold)
         {
             this._revenge = null;
             this._deathSiteToAvoid = new DeathSite(deathPosition, deathMap, now + DeathSiteAvoidanceDuration);

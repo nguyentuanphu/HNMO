@@ -4714,6 +4714,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_CarefulFighting_Description text.</summary>
         public static string BotConfiguration_CarefulFighting_Description => ResourceManager.GetString("BotConfiguration_CarefulFighting_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_OwnNature_Name text.</summary>
+        public static string BotConfiguration_OwnNature_Name => ResourceManager.GetString("BotConfiguration_OwnNature_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_OwnNature_Description text.</summary>
+        public static string BotConfiguration_OwnNature_Description => ResourceManager.GetString("BotConfiguration_OwnNature_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Name text.</summary>
         public static string BotConfiguration_AnswerPlayers_Name => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Name", resourceCulture)!;
 

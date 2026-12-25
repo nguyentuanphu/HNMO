@@ -641,9 +641,10 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <param name="gameContext">The game context.</param>
     /// <param name="utcNow">The current time in UTC.</param>
     /// <returns>The activity.</returns>
-    internal static double GetPresenceActivity(IGameContext gameContext, DateTime utcNow)
+    internal static double GetPresenceActivity(IGameContext gameContext, DateTime utcNow) => GetPresenceActivity(ResolvePresenceTime(gameContext, utcNow));
+
+    private static double GetPresenceActivity(DateTime time)
     {
-        var time = ResolvePresenceTime(gameContext, utcNow);
         var current = ActivityByHour[time.Hour];
         var next = ActivityByHour[(time.Hour + 1) % ActivityByHour.Length];
         return current + ((next - current) * (time.TimeOfDay.TotalHours - time.Hour));
@@ -695,7 +696,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 }
             }
 
-            if (offline.SelectRandom() is { Login: not null } candidate
+            if (SelectForPresence(offline, gameContext, configuration, isComing: true) is { Login: not null } candidate
                 && await state.Manager.SpawnBotAsync(gameContext, candidate.Login, candidate.Slot).ConfigureAwait(false))
             {
                 logger.LogDebug("Bot presence rotation: +1 (online {Online}/{Target} of {Total}).", online + 1, targetOnline, totalPopulation);
@@ -703,12 +704,38 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         }
         else if (online > targetOnline || (online > 0 && Rand.NextDouble() < PresenceSwapChance))
         {
-            var stopped = await state.Manager.StopRandomBotAsync().ConfigureAwait(false);
+            var stopped = await state.Manager.StopRandomBotAsync(keys => SelectForPresence(keys, gameContext, configuration, isComing: false)).ConfigureAwait(false);
             if (stopped is not null)
             {
                 logger.LogDebug("Bot presence rotation: -1 '{Name}' (online {Online}/{Target} of {Total}).", stopped, online - 1, targetOnline, totalPopulation);
             }
         }
+    }
+
+    /// <summary>
+    /// Selects the character which comes or goes. With an own nature (see <see cref="BotNature"/>) the ones for which it is
+    /// the usual time to play come first and stay the longest; how many bots are online stays the same.
+    /// </summary>
+    /// <param name="characters">The characters.</param>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="isComing">Whether the character comes online; otherwise it leaves.</param>
+    /// <param name="utcNow">The current time (used by tests).</param>
+    /// <returns>The character.</returns>
+    internal static (string Login, byte Slot) SelectForPresence(IReadOnlyList<(string Login, byte Slot)> characters, IGameContext gameContext, BotConfiguration configuration, bool isComing, DateTime? utcNow = null)
+    {
+        if (!configuration.OwnNature)
+        {
+            return characters.SelectRandom();
+        }
+
+        var time = ResolvePresenceTime(gameContext, utcNow ?? DateTime.UtcNow);
+        return characters.SelectWeightedRandom(characters.Select(character =>
+        {
+            var activity = GetPresenceActivity(time.AddHours(-BotNature.Of(character.Login, character.Slot).HourShift));
+            var share = isComing ? activity : 1 - activity;
+            return 1 + (int)(100 * share * share);
+        }));
     }
 
     /// <summary>
