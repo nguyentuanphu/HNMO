@@ -150,6 +150,7 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
       tagName: tag.toUpperCase(),
       id: '',
       className: '',
+      classList: { add() {}, toggle() {} },
       hidden: false,
       disabled: false,
       type: '',

@@ -123,6 +123,7 @@ import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
 import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
+import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
@@ -1113,6 +1114,7 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
       const activeBuffs = buffStripOrder([...(state.buffs?.of(pid) ?? [])]).slice(0, 6).map((b) => ({
+        buff: b,
         label: buffName(b, currentLanguage()) ?? `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
       }));
@@ -3950,6 +3952,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.fieldEvents = setUpFieldEvents({ connection, online, hero: () => ({ level: stats.level, classIndex: character.classIndex }), inventory, mapNumber: () => state.mapNumber, world: () => state.world, worldGroup: () => state.worldGroup ?? null, camera, canvas: ui.canvas, audio: sounds.audio, music: sounds.musicStates, message: (text) => chat.add(text, 'system'), safeZone: inSafeZone, closeOthers: () => { itemWindows.closeAll(); characterWindow.close(); partyWindow.close(); }, bag: itemWindows.bag, guild: () => state.social?.guild ?? null, openMix: (type) => { void state.chaosMachine?.open(type); } });
   chat.add(`Welcome to ${mapName(info.MapId)}. Try /move devias or /move noria.`, 'system');
   heroClassIndex = character.classIndex;
+  installWindowFold(() => document.body.classList.contains('hnmo-modern-hud'));
   state.mobileHud = new MobileHud({
     chat,
     stickMove: (nx, ny) => { stickVector = { nx, ny }; },
@@ -4123,39 +4126,25 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     document.getElementById('hnmoTouchAssign')?.remove();
     const box = document.createElement('div');
     box.id = 'hnmoTouchAssign';
-    Object.assign(box.style, {
-      position: 'fixed', right: '16px', bottom: '180px', zIndex: '60',
-      minWidth: '180px', maxWidth: '260px', maxHeight: '240px', overflowY: 'auto',
-      padding: '8px', borderRadius: '10px', border: '1px solid rgba(255,220,150,.55)',
-      background: 'rgba(12,16,26,.94)', color: '#f3e2bd', display: 'grid', gap: '4px',
-      font: '600 12px system-ui, sans-serif',
-    });
+    // Its look: the touch controls' style (mobileHud.ts, touchArt.ts).
     const header = document.createElement('div');
-    header.style.display = 'flex';
-    header.style.justifyContent = 'space-between';
-    header.style.alignItems = 'center';
+    header.className = 'head';
     header.textContent = title;
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.textContent = '×';
-    Object.assign(closeBtn.style, { all: 'unset', cursor: 'pointer', padding: '0 6px', fontSize: '16px' });
+    closeBtn.textContent = currentLanguage() === 'vi' ? 'Đóng' : 'Close';
     closeBtn.onclick = () => box.remove();
     header.append(closeBtn);
     box.append(header);
     if (choices.length === 0) {
       const empty = document.createElement('div');
-      empty.style.color = '#9aa0b2';
-      empty.textContent = 'None available';
+      empty.textContent = currentLanguage() === 'vi' ? 'Chưa có gì để chọn' : 'Nothing to choose yet';
       box.append(empty);
     }
     for (const c of choices) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = c.label;
-      Object.assign(btn.style, {
-        textAlign: 'left', padding: '6px 8px', borderRadius: '6px',
-        border: '1px solid rgba(255,220,150,.28)', background: 'rgba(30,36,52,.85)', color: '#f3e2bd',
-      });
       btn.onclick = () => { c.onPick(); box.remove(); };
       box.append(btn);
     }
@@ -4177,7 +4166,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const name = skillInfo(skillNum)?.name || `Skill #${skillNum}`;
       choices.push({ label: name, onPick: () => { skills.setHotkey(hotkey, idx); } });
     }
-    openTouchAssignPicker(`Assign Skill (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn kỹ năng cho ô ${detail.slot + 1}` : `Skill for place ${detail.slot + 1}`, choices);
   });
 
   window.addEventListener('hnmo-assign-potion', (event) => {
@@ -4199,7 +4188,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       seen.add(id);
       choices.push({ label, onPick: () => { hotkeys.bind(detail.slot, item); } });
     }
-    openTouchAssignPicker(`Assign Potion (${detail.key})`, choices);
+    openTouchAssignPicker(currentLanguage() === 'vi' ? `Chọn bình cho ô ${detail.slot + 1}` : `Potion for place ${detail.slot + 1}`, choices);
   });
   earlyPackets.forEach((bytes) => online.handle(bytes));
   cleanupStartupUi = () => {

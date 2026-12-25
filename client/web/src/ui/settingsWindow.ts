@@ -12,6 +12,7 @@
 // kept in the browser (localStorage 'hnmo.settings'; the volumes in the audio system's own key)
 // and applied when the page loads.
 
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
@@ -156,9 +157,6 @@ const EXTRA_CSS = `
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
 .level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
-/* The performance report's button: the window's own dropdown box look. */
-.hnmo-perf-button { pointer-events: auto; cursor: pointer; padding: 0.15rem 0.8rem; border: 1px solid #8a6a30; background: rgba(0, 0, 0, 0.45); color: #ffe9a8; }
-.hnmo-perf-button:hover { background: rgba(80, 60, 20, 0.6); }
 /* The UI size list (8 sizes) opens upward: it stays below the tabs and scrolls. */
 .option-opens-up .option-dropdown-list { max-height: 7.5em; overflow-y: auto; pointer-events: auto; }
 `;
@@ -332,7 +330,9 @@ export class SettingsWindow {
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '60' });
     const style = document.createElement('style');
     style.textContent = EXTRA_CSS;
-    doc.host.shadowRoot?.append(style);
+    doc.host.shadowRoot?.append(style, gameArtStyle(`${gameButtonLook('.hnmo-perf-button')}
+.hnmo-perf-button { border-width: 0 10px; }
+.hnmo-community-row a { color: token(accent-gold); }`));
     this.doc = doc;
     this.leaveOut(doc);
     this.addExtras(doc);
@@ -464,10 +464,11 @@ export class SettingsWindow {
     if (!this.toastEl) {
       this.toastEl = document.createElement('div');
       this.toastEl.id = 'hnmo-perf-toast';
+      this.toastEl.className = 'hnmo-scoreboard';
+      ensureGameArt();
       Object.assign(this.toastEl.style, {
         position: 'fixed', top: '48px', left: '50%', transform: 'translateX(-50%)', zIndex: '95',
-        padding: '6px 14px', borderRadius: '6px', background: 'rgba(12, 18, 28, 0.88)', border: '1px solid #8a6a30',
-        color: '#ffe9a8', fontSize: '13px', pointerEvents: 'none', transition: 'opacity 0.2s',
+        pointerEvents: 'none', transition: 'opacity 0.2s',
       });
       document.body.append(this.toastEl);
     }
@@ -725,7 +726,7 @@ export class SettingsWindow {
       site.textContent = vi ? 'Trang web HNMO' : 'HNMO website';
       site.title = site.textContent;
       site.setAttribute('aria-label', site.textContent);
-      site.style.cssText = 'color:#d4af37;text-decoration:none;';
+      site.style.cssText = 'text-decoration:none;';
       const dot = document.createElement('span');
       dot.textContent = '·';
       dot.setAttribute('aria-hidden', 'true');
@@ -736,7 +737,7 @@ export class SettingsWindow {
       fb.textContent = 'Facebook';
       fb.title = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook';
       fb.setAttribute('aria-label', fb.title);
-      fb.style.cssText = 'color:#d4af37;text-decoration:none;';
+      fb.style.cssText = 'text-decoration:none;';
       linksRow.append(site, dot, fb);
       if (currentSeason() === 's9') {
         const s9Open = (eventName: string) => () => { this.close(); window.dispatchEvent(new CustomEvent(eventName)); };

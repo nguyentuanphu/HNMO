@@ -7,6 +7,7 @@
 // The panel opens by itself for a character whose guide runs; steps done, rewards and the starter kit are told in the
 // chat. The buttons send HnmoOnboardingAction (F5 10).
 
+import { ensureGameArt } from './gameArt.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { onboardingTargetCell } from '../game/sparkleGoal.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -102,13 +103,13 @@ export class OnboardingWindow {
       ob_close: () => this.close(),
     };
     this.arrow = document.createElement('div');
-    this.arrow.className = 'hnmo-guide-arrow';
+    ensureGameArt();
+    this.arrow.className = 'hnmo-guide-arrow hnmo-scoreboard';
     this.arrow.setAttribute('role', 'status');
     this.arrow.hidden = true;
     Object.assign(this.arrow.style, {
       position: 'fixed', left: '50%', top: '130px', transform: 'translateX(-50%)', zIndex: '70', pointerEvents: 'none',
-      padding: '2px 10px', background: 'rgba(0, 0, 0, 0.55)', border: '1px solid #4a7aa0', color: '#cfe8ff',
-      font: '12px Tahoma, Verdana, sans-serif', whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
+      whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
     });
     const pointer = document.createElement('span');
     pointer.className = 'hnmo-guide-pointer';
