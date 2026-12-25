@@ -2791,8 +2791,35 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return false;
         }
 
-        return this.GameContext.PvpEnabled || this.CurrentMap?.Definition.BattleZone != null
-            || this.CurrentMiniGame?.AllowPlayerKilling is not false;
+        var attackingPlayer = attacker as Player ?? (attacker as IPlayerSurrogate)?.Owner ?? (attacker as Monster)?.SummonedBy;
+        return attackingPlayer is null || this.MayBeFoughtBy(attackingPlayer);
+    }
+
+    /// <summary>
+    /// Determines whether the server allows a fight with the other player.
+    /// When the host turned PvP off, only the fights remain which are meant for it: duels, guild wars, the two sides of a
+    /// castle siege, the battle ground of the soccer game, the events between players, and the Arena.
+    /// </summary>
+    /// <param name="other">The other player, who attacks with a weapon, a skill, a pet or a summoned monster.</param>
+    /// <returns><c>true</c> when the fight is allowed.</returns>
+    internal bool MayBeFoughtBy(Player other)
+    {
+        return other == this
+            || this.GameContext.PvpEnabled
+            || PlugIns.Arena.ArenaRules.Active
+            || this.CurrentMap?.Definition.BattleZone is not null
+            || (this.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && other.CurrentMiniGame == miniGame)
+            || (this.DuelRoom is { State: DuelState.DuelStarted } duel && duel.IsDuelist(this) && duel.IsDuelist(other))
+            || this.IsAtGuildWarWith(other)
+            || CastleSiege.CastleSiegeContextResolver.GetContext(this)?.AreOnOpposingSides(this, other) is true;
+    }
+
+    private bool IsAtGuildWarWith(Player other)
+    {
+        return this.GuildWarContext is { State: GuildWarState.Started } war
+            && other.GuildWarContext is { State: GuildWarState.Started } otherWar
+            && war.Score == otherWar.Score
+            && war.Team != otherWar.Team;
     }
 
     private bool IsAttackPreventedByPlugIns(IAttacker attacker)

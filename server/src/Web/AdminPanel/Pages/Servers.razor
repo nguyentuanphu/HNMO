@@ -7,6 +7,7 @@
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Operations
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Components.Toast
 
 @implements IDisposable;
@@ -71,6 +72,9 @@ else if (this._plainServers.Count > 0)
                 @L("High rate warning: one or more servers exceed 1000×.", "Cảnh báo tỉ lệ cao: có máy chủ vượt quá 1000×.")
             </div>
         }
+        <p class="text-muted small mb-2" id="servers-pvp-hint">
+            @this.PvpHint
+        </p>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0" id="servers-plain-table">
                 <thead>
@@ -198,6 +202,13 @@ else if (this._plainServers.Count > 0)
     private List<ServerSettingsModel> _plainServers = [];
     private bool _isRestarting;
     private bool _isSavingPlain;
+
+    private string PvpHint => AdminPanelSeason.Of(this.ServiceProvider) switch
+    {
+        HnmoSeasonInstance.Arena => L("In the Arena, players may always fight each other; the PvP switch changes nothing there.", "Trong Arena, người chơi luôn được đánh nhau; công tắc PvP không có tác dụng ở đây."),
+        HnmoSeasonInstance.Classic => L("With PvP off, players can't hurt each other. Only guild wars and the soccer ground still allow it.", "Khi tắt PvP, người chơi không đánh nhau được. Chỉ chiến tranh bang hội và sân bóng vẫn đánh được."),
+        _ => L("With PvP off, players can't hurt each other. Only duels, guild wars, the castle siege, the soccer ground, Chaos Castle and Illusion Temple still allow it.", "Khi tắt PvP, người chơi không đánh nhau được. Chỉ đấu tay đôi, chiến tranh bang hội, công thành, sân bóng, Hỗn Nguyên Lâu và Đền Ảo Ảnh vẫn đánh được."),
+    };
 
     /// <summary>Gets or sets the <see cref="IServerProvider"/>.</summary>
     [Inject]
