@@ -63,6 +63,7 @@ internal static class BotTestTexts
         BotTestParts.Events => L("Devil Square, Blood Castle, Chaos Castle", "Devil Square, Blood Castle, Chaos Castle"),
         BotTestParts.Pairs => L("Fight in pairs", "Đấu từng cặp"),
         BotTestParts.EventRun => L("Play events to their end", "Chơi sự kiện đến hết"),
+        BotTestParts.LevelRun => L("Level up to a goal", "Lên đến cấp đã chọn"),
         _ => part.ToString(),
     };
 

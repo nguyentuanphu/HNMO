@@ -43,6 +43,9 @@ public enum BotTestParts
     /// <summary>Bots play events from their start to their end. A run of its own, without the other parts.</summary>
     EventRun = 512,
 
+    /// <summary>The bots hunt until they have a chosen level. A run of its own, with what every bot does by itself.</summary>
+    LevelRun = 1024,
+
     /// <summary>What every bot does by itself.</summary>
     ByThemselves = Hunt | Gear | Shop | ChaosMachine,
 

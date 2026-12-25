@@ -59,6 +59,7 @@ public sealed class BotTestRunPanelTests
         Assert.That(context.Render<BotTestBigRunPanel>().Markup.Trim(), Is.Empty);
         Assert.That(context.Render<BotTestPairsPanel>().Markup.Trim(), Is.Empty);
         Assert.That(context.Render<BotTestEventsPanel>().Markup.Trim(), Is.Empty);
+        Assert.That(context.Render<BotTestLevelsPanel>().Markup.Trim(), Is.Empty);
         Assert.That(service.TryPlan(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1, DateTime.UtcNow), Is.False);
         Assert.That(await service.TryStartAsync(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1).ConfigureAwait(false), Is.False);
         Assert.That(service.Current, Is.Null);
@@ -156,6 +157,38 @@ public sealed class BotTestRunPanelTests
         panel.Find("#bot-events-level").Change("1");
         panel.Find("#bot-events-start").Click();
         panel.WaitForState(() => panel.Markup.Contains("no part for this level", StringComparison.Ordinal), TimeSpan.FromSeconds(60));
+    }
+
+    /// <summary>A bot plays until it has the chosen level, the run ends by itself, and the table shows the time; the other panels leave it alone.</summary>
+    [Test]
+    public async Task ABotLevelsUpToTheGoalAsync()
+    {
+        await using var service = new BotTestRunService(await CreateSourceAsync().ConfigureAwait(false), static () => true, static () => new MemoryStream());
+        await using var context = CreateContext(service);
+        var panel = context.Render<BotTestLevelsPanel>();
+        panel.WaitForElement("#bot-levels-class-4");
+        foreach (var box in panel.FindAll("input[id^=bot-levels-class-]").Select(box => box.Id!).Where(id => id is not "bot-levels-class-4").ToList())
+        {
+            panel.Find("#" + box).Change(false);
+        }
+
+        panel.Find("#bot-levels-level").Input("30");
+        panel.Find("#bot-levels-target").Input("30");
+        Assert.That(panel.Find("#bot-levels-start").HasAttribute("disabled"), Is.True, "nothing to reach");
+        panel.Find("#bot-levels-target").Input("31");
+        panel.Find("#bot-levels-count").Input("1");
+        panel.Find("#bot-levels-speed").Input("30");
+        panel.Find("#bot-levels-minutes").Input("5");
+        panel.Find("#bot-levels-start").Click();
+        panel.WaitForState(() => panel.FindAll("#bot-levels-table tbody tr").Count == 1, TimeSpan.FromSeconds(60));
+        var others = new[] { context.Render<BotTestRunPanel>().Markup, context.Render<BotTestBigRunPanel>().Markup, context.Render<BotTestEventsPanel>().Markup };
+        Assert.That(others, Has.None.Contains("bot-test-table").And.None.Contains("bot-big-title").And.None.Contains("bot-events-title"));
+
+        panel.WaitForState(() => panel.FindAll("#bot-levels-end").Count == 1, TimeSpan.FromMinutes(5));
+        Assert.That(service.Current!.End, Is.EqualTo(BotTestEnd.Done));
+        var step = service.Current.Levels.Single().Steps.Single();
+        Assert.That((step.Level, step.Reached), Is.EqualTo((31, 1)));
+        Assert.That(panel.Find("#bot-levels-table tbody tr").TextContent, Does.Contain(" min"));
     }
 
     /// <summary>

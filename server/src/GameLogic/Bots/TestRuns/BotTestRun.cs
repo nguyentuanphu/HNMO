@@ -82,6 +82,9 @@ public sealed class BotTestRun : IAsyncDisposable
     /// <summary>Gets how each event went, in a run of events.</summary>
     public IReadOnlyList<BotTestEventReport> Events => this._events?.GetReport() ?? this._eventReport;
 
+    /// <summary>Gets how fast the classes level up; empty, if that isn't what the run is about.</summary>
+    public IReadOnlyList<BotTestLevelReport> Levels => this._settings.IsLevelRun ? BotTestLevels.GetReport(this._settings, this._participants, this.Speed) : [];
+
     /// <summary>Gets a value indicating whether the bots still play.</summary>
     public bool IsRunning => this._work is { IsCompleted: false };
 
@@ -137,9 +140,18 @@ public sealed class BotTestRun : IAsyncDisposable
                 : settings.Duration > BotTestSettings.MaximumDuration ? BotTestSettings.MaximumDuration
                 : settings.Duration,
             BotsPerClass = Math.Clamp(settings.BotsPerClass, 1, BotTestSettings.MaximumBotsPerClass),
-            Parts = settings.IsPairRun ? BotTestParts.Pairs : settings.IsEventRun ? BotTestParts.EventRun : (settings.Parts & BotTestSettings.AvailableParts) | BotTestParts.Hunt,
+            Parts = settings.IsPairRun ? BotTestParts.Pairs 
+                : settings.IsEventRun ? BotTestParts.EventRun
+                : settings.IsLevelRun ? BotTestParts.LevelRun | BotTestParts.ByThemselves
+                : (settings.Parts & BotTestSettings.AvailableParts) | BotTestParts.Hunt,
+            TargetLevel = Math.Clamp(settings.TargetLevel, 2, world.Configuration.MaximumLevel),
             FightsPerPair = Math.Clamp(settings.FightsPerPair, 1, BotTestSettings.MaximumFightsPerPair),
         };
+        if (settings.IsLevelRun && settings.TargetLevel <= settings.Level)
+        {
+            throw new ArgumentException("The goal has to be above the level at the start.", nameof(settings));
+        }
+
         world.Parts = settings.Parts;
         var run = new BotTestRun(world, settings);
         try
@@ -333,6 +345,12 @@ public sealed class BotTestRun : IAsyncDisposable
                         this.End = this._scripts.IsCompletedSuccessfully ? BotTestEnd.Done : BotTestEnd.Failed;
                     }
 
+                    break;
+                }
+
+                if (this._settings.IsLevelRun && this._participants.TrueForAll(bot => bot.GetTimeTo(this._settings.TargetLevel) is not null))
+                {
+                    this.End = BotTestEnd.Done;
                     break;
                 }
 

@@ -19,6 +19,7 @@ public sealed class BotTestParticipant
     private const int SamePlace = 3;
 
     private readonly HashSet<Guid> _firstItems = [];
+    private readonly List<(int Level, TimeSpan After)> _levels = [];
     private BotTestSample? _latest;
     private long _experience;
     private long _lastExperience;
@@ -112,6 +113,7 @@ public sealed class BotTestParticipant
         }
 
         this._lastExperience = experience;
+        this.KeepLevel(resets > (this._latest?.Resets ?? resets) ? int.MaxValue : (int)attributes[Stats.Level], elapsed);
         var kills = world.Kills.GetKills(this.CharacterName);
         Volatile.Write(ref this._latest, new BotTestSample(
             elapsed,
@@ -170,6 +172,19 @@ public sealed class BotTestParticipant
     /// Copies the list of items while the bot plays on; it can change in the middle of the copy.
     /// </summary>
     /// <returns>The items; <c>null</c> when it changed each time, then the next look will do.</returns>
+    /// <summary>
+    /// Gets when the bot reached a level, from the start of the run on.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <returns>The time; <see langword="null"/>, if it hasn't reached it. A bot which made a reset has reached every level.</returns>
+    internal TimeSpan? GetTimeTo(int level)
+    {
+        lock (this._levels)
+        {
+            return this._levels.Where(reached => reached.Level >= level).Select(reached => (TimeSpan?)reached.After).FirstOrDefault();
+        }
+    }
+
     private static List<Item>? CopyItems(ItemStorage storage)
     {
         for (var i = 0; i < 5; i++)
@@ -191,6 +206,17 @@ public sealed class BotTestParticipant
         => bot.SelectedCharacter is { } character ? character.Experience + character.MasterExperience : 0;
 
     /// <summary>A bot which neither moves nor kills anything for long got stuck; it is written down once for each place.</summary>
+    private void KeepLevel(int level, TimeSpan elapsed)
+    {
+        lock (this._levels)
+        {
+            if (this._levels.Count == 0 || this._levels[^1].Level < level)
+            {
+                this._levels.Add((level, elapsed));
+            }
+        }
+    }
+
     private void LookForProgress(BotTestWorld world, BotPlayer bot, int kills)
     {
         var last = this._lastProgress;

@@ -60,11 +60,20 @@ public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsP
     /// <summary>Gets a value indicating whether the run follows a list, and the bots do nothing before and after their turn.</summary>
     public bool EndsByItself => this.IsPairRun || this.IsEventRun;
 
+    /// <summary>Gets the level which the bots shall reach, in a run about levelling up.</summary>
+    public int TargetLevel { get; init; }
+
+    /// <summary>Gets a value indicating whether the run ends when every bot has reached a level.</summary>
+    public bool IsLevelRun => this.Parts.HasFlag(BotTestParts.LevelRun);
+
+    /// <summary>Gets a value indicating whether one bot plays alone, without a goal.</summary>
+    public bool IsQuickRun => !this.IsBigRun && !this.EndsByItself && !this.IsLevelRun;
+
     /// <summary>Gets the events which bots can play.</summary>
     public static IReadOnlyList<MiniGameType> AvailableEvents => BotTestEvent.Types;
 
     /// <summary>Gets a value indicating whether many bots play, not one.</summary>
-    public bool IsBigRun => !this.EndsByItself && (this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves);
+    public bool IsBigRun => !this.EndsByItself && !this.IsLevelRun && (this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves);
 
     /// <summary>Gets the parts which can be tried in this season: the Arena refuses trades to everybody.</summary>
     public static BotTestParts AvailableParts => ArenaRules.Active ? BotTestParts.All & ~BotTestParts.Trade : BotTestParts.All;
