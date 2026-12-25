@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -32,9 +33,15 @@ public sealed class CaptainSloughTalkPlugIn : IPlayerTalkToNpcPlugIn
         eventArgs.HasBeenHandled = true;
         eventArgs.LeavesDialogOpen = false;
         var acheron = await player.GameContext.GetMapAsync((ushort)AcheronMapNumber).ConfigureAwait(false);
-        if (acheron?.SafeZoneSpawnGate is not { } gate || !acheron.Definition.IsActive)
+        if (acheron?.SafeZoneSpawnGate is not { } gate)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MapIsNotActive)).ConfigureAwait(false);
+            return;
+        }
+
+        if (acheron.Definition.TryGetRequirementError(player, out var error))
+        {
+            await player.ShowBlueMessageAsync(error).ConfigureAwait(false);
             return;
         }
 

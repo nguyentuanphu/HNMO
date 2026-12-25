@@ -1147,6 +1147,9 @@ Extensões de inventário: {18}</value>
   <data name="PentagramSystemIsOff" xml:space="preserve">
     <value>O sistema de pentagrama está desativado neste servidor.</value>
   </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Aqui os errtels são combinados. A janela do pentagrama também abre com Ctrl+P.</value>
+  </data>
   <data name="IllusionTempleBattleStartedMessage" xml:space="preserve">
     <value>A batalha começou!</value>
   </data>

@@ -1201,6 +1201,9 @@ Inventory Extensions: {18}</value>
   <data name="PentagramSystemIsOff" xml:space="preserve">
     <value>The pentagram system is disabled on this server.</value>
   </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Errtels are mixed here. The pentagram window also opens with Ctrl+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Moss the Merchant is currently closed.</value>
   </data>

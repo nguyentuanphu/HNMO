@@ -1740,6 +1740,15 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("PentagramSystemIsOff", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Errtels are mixed here. The pentagram window also opens with Ctrl+P.
+        /// </summary>
+        public static string PentagramWindowHint {
+            get {
+                return ResourceManager.GetString("PentagramWindowHint", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Map {0} not found..

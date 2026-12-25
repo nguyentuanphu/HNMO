@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
@@ -64,34 +65,55 @@ public class SeasonNineNpcTalkTest
         });
     }
 
-    /// <summary>Adniel opens the pentagram window; the dialog stays open only when the mixes are bound to her.</summary>
+    /// <summary>
+    /// Adniel and the chosen mix NPC open the pentagram window. The dialog ends at once: the installed game doesn't end it
+    /// with its window, so the player couldn't trade or talk to anyone any more. A message says how to open the window there.
+    /// </summary>
     /// <param name="mixNpc">The mix NPC of the settings.</param>
     /// <param name="npc">The NPC which is talked to.</param>
     /// <param name="opens">Whether the window opens.</param>
-    /// <param name="staysOpen">Whether the dialog stays open.</param>
     /// <returns>A task.</returns>
-    [TestCase(0, 582, true, false)]
-    [TestCase(582, 582, true, true)]
-    [TestCase(543, 543, true, true)]
-    [TestCase(543, 582, true, false)]
-    [TestCase(0, 543, false, false)]
-    public async Task TheMixNpcOpensThePentagramWindowAsync(short mixNpc, short npc, bool opens, bool staysOpen)
+    [TestCase(0, 582, true)]
+    [TestCase(582, 582, true)]
+    [TestCase(543, 543, true)]
+    [TestCase(543, 582, true)]
+    [TestCase(0, 543, false)]
+    public async Task TheMixNpcOpensThePentagramWindowAsync(short mixNpc, short npc, bool opens)
     {
         var player = await CreatePlayerAsync(settings => settings.PentagramMixNpcNumber = mixNpc).ConfigureAwait(false);
         var states = States(player);
+        var messages = Messages(player);
         await TalkAsync(player, npc).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(states.Any(s => s.GetProperty("open").GetBoolean()), Is.EqualTo(opens));
-            Assert.That(player.OpenedNpc is not null, Is.EqualTo(staysOpen || !opens));
-            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(staysOpen ? PlayerState.NpcDialogOpened : PlayerState.EnteredWorld));
-        });
-        if (staysOpen)
-        {
-            await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+            Assert.That(messages.Any(m => m.Contains("Ctrl+P")), Is.EqualTo(opens));
+            Assert.That(player.OpenedNpc is null, Is.EqualTo(opens));
             Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
-        }
+        });
+    }
+
+    /// <summary>A requirement which the host sets for Acheron counts for the way with Captain Slough, too.</summary>
+    /// <param name="requiredLevel">The level which the map requires.</param>
+    /// <param name="enters">Whether the player gets there.</param>
+    /// <returns>A task.</returns>
+    [TestCase(1, true)]
+    [TestCase(400, false)]
+    public async Task CaptainSloughChecksTheRequirementsOfTheMapAsync(int requiredLevel, bool enters)
+    {
+        var player = await CreatePlayerAsync().ConfigureAwait(false);
+        var messages = Messages(player);
+        player.Attributes![Stats.Level] = 100;
+        player.GameContext.Configuration.Maps.Single(m => m.Number == Acheron).MapRequirements.Add(new BasicModel.AttributeRequirement { Attribute = Stats.Level, MinimumValue = requiredLevel });
+        await TalkAsync(player, 580).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SelectedCharacter!.CurrentMap!.Number == Acheron, Is.EqualTo(enters));
+            Assert.That(messages, Has.Count.EqualTo(enters ? 0 : 1));
+            Assert.That(player.OpenedNpc, Is.Null);
+        });
     }
 
     /// <summary>Adniel says that the system is off instead of "not implemented", and opens no window.</summary>

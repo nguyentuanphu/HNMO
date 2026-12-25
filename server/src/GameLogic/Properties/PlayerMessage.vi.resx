@@ -1090,6 +1090,9 @@ Mở rộng hành trang: {18}</value>
   <data name="PentagramSystemIsOff" xml:space="preserve">
     <value>Hệ thống Ngũ Hành đang tắt trên máy chủ này.</value>
   </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Đây là nơi ghép Errtel. Cửa sổ Ngũ Hành cũng mở bằng Ctrl+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Thương nhân Moss hiện đang đóng cửa.</value>
   </data>

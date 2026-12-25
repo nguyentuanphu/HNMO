@@ -13,8 +13,6 @@ export interface PentagramWindowOptions {
   /** Sends a finished packet (the pentagram command is built by `encodePentagramCommand`). */
   sendBytes: (bytes: Uint8Array) => void;
   message: (text: string) => void;
-  /** Tells the server that the NPC's dialog is closed (CloseNpcRequest). */
-  closeNpc: () => void;
   /** Shows the elemental damage of a hit above its target. */
   elementalHit: (targetId: number, damage: number, element: number) => void;
 }
@@ -55,15 +53,13 @@ export class PentagramWindow {
   private readonly cards = new PentagramCardSession();
   /** Set when the server answered no state to the request: it doesn't know the pentagram window. */
   private unsupported = false;
-  /** Whether an NPC opened the window: its dialog on the server ends with the window. */
-  private openedByNpc = false;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly options: PentagramWindowOptions) {
     // A page restored from the BFCache is a connection that no longer exists: nothing shown may be confirmed.
     window.addEventListener('pageshow', (event) => { if ((event as PageTransitionEvent).persisted) this.reset(); });
     window.addEventListener('hnmo-connection-closed', () => { this.reset(); });
-    this.panel = createHnmoPanel('hnmo-pentagram-panel', tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'), () => this.endNpcDialog());
+    this.panel = createHnmoPanel('hnmo-pentagram-panel', tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
     onLanguageChange(() => {
       this.panel.setTitle(tx('Pentagram (Ctrl+P)', 'Ngũ Hành (Ctrl+P)'));
       if (this.panel.isOpen()) this.render();
@@ -98,17 +94,9 @@ export class PentagramWindow {
     this.panel.close();
   }
 
-  /** The window is gone (its own button and Escape close the panel, too): the NPC's dialog ends. */
-  private endNpcDialog(): void {
-    if (!this.openedByNpc) return;
-    this.openedByNpc = false;
-    this.options.closeNpc();
-  }
-
   /** The connection is gone (or the page came back from the BFCache): the state and any card shown are dropped. */
   public reset(): void {
     this.cards.reset();
-    this.openedByNpc = false;
     this.state = null;
     this.unsupported = false;
     this.clearWait();
@@ -145,11 +133,7 @@ export class PentagramWindow {
         if (text) this.options.message(text);
         // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
         if (this.cards.setState(next, !!next.result)) this.options.message(pentagramResultText('TermsChanged'));
-        if (next.open) {
-          this.openedByNpc = true;
-          this.panel.open();
-        }
-
+        if (next.open) this.panel.open();
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.

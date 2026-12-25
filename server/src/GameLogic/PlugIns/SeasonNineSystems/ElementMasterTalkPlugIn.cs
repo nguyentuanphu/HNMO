@@ -51,8 +51,10 @@ public sealed class ElementMasterTalkPlugIn : IPlayerTalkToNpcPlugIn
             return;
         }
 
-        // Mixes which are bound to this NPC need the dialog; the window closes it.
-        eventArgs.LeavesDialogOpen = isMixNpc;
+        // Mixes which are bound to this NPC need the player next to it, not its dialog: the installed game wouldn't end
+        // the dialog. It doesn't open the window by itself either, so the message says how.
+        eventArgs.LeavesDialogOpen = false;
+        await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PentagramWindowHint)).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player, openWindow: true))).ConfigureAwait(false);
     }
 
