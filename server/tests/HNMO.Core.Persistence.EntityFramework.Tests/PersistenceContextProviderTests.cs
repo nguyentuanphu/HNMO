@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.AdminAuth;
+using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Configuration = HNMO.DataModel.Configuration;
@@ -77,6 +79,43 @@ public class PersistenceContextProviderTests
         Assert.That(await this._provider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false), Is.True);
         await this.ExecuteAsync(null, "UPDATE config.\"SystemConfiguration\" SET \"AutoUpdateSchema\" = false").ConfigureAwait(false);
         Assert.That(await this._provider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>The first data can be written into a real database, and a new server finds it there.</summary>
+    /// <param name="classic">Whether it's Classic.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task FirstDataIsStoredAsync(bool classic)
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var content = new TestContent();
+        DataInitializationBase initialization = classic ? new ClassicForTests(this._provider, content) : new SeasonSixForTests(this._provider, content);
+        await new SetupService(this._provider).CreateDatabaseAsync(() => initialization.CreateInitialDataAsync(2, true)).ConfigureAwait(false);
+
+        using var context = new PersistenceContextProvider(NullLoggerFactory.Instance).CreateNewContext();
+        var configuration = (await context.GetAsync<Configuration.GameConfiguration>().ConfigureAwait(false)).Single();
+        var servers = (await context.GetAsync<Configuration.GameServerDefinition>().ConfigureAwait(false)).OrderBy(x => x.ServerID).ToList();
+        var connect = (await context.GetAsync<Configuration.ConnectServerDefinition>().ConfigureAwait(false)).OrderBy(x => x.ServerId).ToList();
+        var chat = (await context.GetAsync<Configuration.ChatServerDefinition>().ConfigureAwait(false)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(configuration.GetId(), Is.EqualTo(new Guid("00000001-0001-0000-0000-000000000000")));
+            Assert.That(configuration.MaximumLevel, Is.EqualTo(classic ? 350 : 400));
+            Assert.That(configuration.Maps.OrderBy(x => x.Number).Select(x => (x.Number, x.IsActive, x.SafezoneMap?.Number)), Is.EqualTo(new[] { (0, true, 0), (2, true, 0), (30, !classic, 0) }));
+            Assert.That(configuration.Items, Has.Count.EqualTo(7));
+            Assert.That(configuration.PlugInConfigurations, Has.Count.GreaterThan(100));
+            Assert.That(servers.Select(x => x.GameConfiguration), Is.All.SameAs(configuration));
+            Assert.That(servers.SelectMany(x => x.Endpoints).OrderBy(x => x.NetworkPort).Select(x => (x.NetworkPort, x.Client!.Season)), Is.EqualTo(new[] { (45901, classic ? 0 : 6), (45902, 106), (45903, classic ? 0 : 6), (45904, 106) }));
+            Assert.That(servers.Select(x => x.ServerConfiguration!.Maps), Is.All.EquivalentTo(configuration.Maps));
+            Assert.That(servers[0].ServerConfiguration!.MaximumPlayers, Is.EqualTo(1000));
+            Assert.That(context.HasChanges, Is.False);
+            Assert.That(connect.Select(x => (x.ClientListenerPort, x.Client!.Season)), Is.EqualTo(new[] { (44405, classic ? 0 : 6), (44406, 106) }));
+            Assert.That(chat.Endpoints.Single().GetId(), Is.EqualTo(new Guid("00000009-0000-0000-0000-000000000000")));
+            Assert.That(chat.Endpoints.Single().Client!.Season, Is.EqualTo(classic ? 106 : 6));
+        });
+        Assert.That(await this.GetTextAsync("SELECT \"InitializationKey\" FROM config.\"ConfigurationUpdateState\"").ConfigureAwait(false), Is.EqualTo(initialization.Key));
+        Assert.That(await this.GetTextAsync("SELECT count(*) FROM config.\"SystemConfiguration\" WHERE \"AutoStart\" AND \"AutoUpdateSchema\"").ConfigureAwait(false), Is.EqualTo("1"));
     }
 
     /// <summary>A database without tables exists, but isn't up to date and may be updated.</summary>
@@ -444,5 +483,15 @@ public class PersistenceContextProviderTests
             this.Ids.Add(id);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class SeasonSixForTests(IPersistenceContextProvider provider, IGameContent content) : SeasonSixDataInitialization(provider, content, NullLoggerFactory.Instance)
+    {
+        protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Select(x => x with { SerialHash = TestContent.SerialHash })];
+    }
+
+    private sealed class ClassicForTests(IPersistenceContextProvider provider, IGameContent content) : ClassicDataInitialization(provider, content, NullLoggerFactory.Instance)
+    {
+        protected override IReadOnlyList<GameClientProfile> Clients => [.. base.Clients.Select(x => x with { SerialHash = TestContent.SerialHash })];
     }
 }

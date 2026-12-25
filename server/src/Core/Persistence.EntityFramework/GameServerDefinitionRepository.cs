@@ -18,13 +18,38 @@ public class GameServerDefinitionRepository(NonCachingRepositoryProvider provide
     /// <inheritdoc />
     protected override async ValueTask CompleteAsync(IReadOnlyList<GameServerDefinition> items, CancellationToken cancellationToken)
     {
-        var repository = this.Provider.GetRepository(typeof(GameConfiguration))!;
+        // The maps of a server belong to the configuration of the game, so that comes first.
+        var configurations = this.Provider.GetRepository(typeof(GameConfiguration))!;
         foreach (var group in items.Where(x => x.GameConfigurationId is not null).GroupBy(x => x.GameConfigurationId!.Value))
         {
-            var configuration = (GameConfiguration?)await repository.GetByIdAsync(group.Key, cancellationToken).ConfigureAwait(false);
+            var configuration = (GameConfiguration?)await configurations.GetByIdAsync(group.Key, cancellationToken).ConfigureAwait(false);
             foreach (var item in group)
             {
                 item.RawGameConfiguration = configuration;
+            }
+        }
+
+        var serverConfigurations = this.Provider.GetRepository(typeof(GameServerConfiguration))!;
+        foreach (var group in items.Where(x => x.ServerConfigurationId is not null).GroupBy(x => x.ServerConfigurationId!.Value))
+        {
+            var configuration = (GameServerConfiguration?)await serverConfigurations.GetByIdAsync(group.Key, cancellationToken).ConfigureAwait(false);
+            foreach (var item in group)
+            {
+                item.RawServerConfiguration = configuration;
+                ConnectMaps(item);
+            }
+        }
+    }
+
+    /// <summary>Takes the maps from the configuration of the game. Without a context, both were loaded alone and don't know each other.</summary>
+    private static void ConnectMaps(GameServerDefinition server)
+    {
+        var maps = server.RawGameConfiguration?.RawMaps.ToDictionary(x => x.Id) ?? [];
+        foreach (var entry in server.RawServerConfiguration?.JoinedMaps ?? [])
+        {
+            if (maps.TryGetValue(entry.GameMapDefinitionId, out var map) && !ReferenceEquals(entry.GameMapDefinition, map))
+            {
+                entry.GameMapDefinition = map;
             }
         }
     }

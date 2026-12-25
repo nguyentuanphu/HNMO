@@ -29,8 +29,10 @@ public class RepositoryTests
         this._configuration = (GameConfiguration)configuration[0];
         var account = SampleValues.CreateGraph(typeof(Account), configuration);
         this._account = (Account)account[0];
-        var server = new GameServerDefinition { Id = Guid.NewGuid(), Description = "Server", RawGameConfiguration = this._configuration, ExperienceRate = 2 };
-        await this._database.StoreAsync([.. configuration, .. account, server]).ConfigureAwait(false);
+        var serverConfiguration = new GameServerConfiguration { Id = Guid.NewGuid(), MaximumPlayers = 30 };
+        serverConfiguration.Maps.Add(this._configuration.Maps.First());
+        var server = new GameServerDefinition { Id = Guid.NewGuid(), Description = "Server", RawGameConfiguration = this._configuration, RawServerConfiguration = serverConfiguration, ExperienceRate = 2 };
+        await this._database.StoreAsync([.. configuration, .. account, serverConfiguration, server]).ConfigureAwait(false);
     }
 
     /// <summary>Deletes the database.</summary>
@@ -160,6 +162,8 @@ public class RepositoryTests
         var provider = isCaching ? this.CreateCachingProvider() : new NonCachingRepositoryProvider(this.CreateContext);
         var server = (GameServerDefinition)(await provider.GetRepository(typeof(GameServerDefinition))!.GetAllAsync().ConfigureAwait(false)).Cast<object>().Single();
         Assert.That((server.Description, server.ExperienceRate, server.GameConfiguration!.Maps.Count), Is.EqualTo(("Server", 2, 1)));
+        Assert.That(server.ServerConfiguration!.MaximumPlayers, Is.EqualTo(30));
+        Assert.That(server.ServerConfiguration.Maps.Single(), Is.SameAs(server.GameConfiguration.Maps.Single()));
         Assert.That(ReferenceEquals(server.GameConfiguration, (provider as CacheAwareRepositoryProvider)?.LoadedGameConfiguration), Is.EqualTo(isCaching));
     }
 
