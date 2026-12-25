@@ -45,7 +45,7 @@ Before signing off a release, a person checks:
 | # | Step | Desktop Control Support | Commands Used / Gap |
 |---|---|---|---|
 | 1 | Log in | Yes | `login`, `select-char`, `state` |
-| 2 | Create a character | No | No `create-char` control command (UI-only via `click-ui`/`type`) |
+| 2 | Create a character | Yes | `create-char` (when a free slot exists on the account) |
 | 3 | Warp | Yes | `warp`, `state` |
 | 4 | Fight | Yes | `nearby`, `attack` / `skill`, `state` |
 | 5 | Pick up | Yes | `pickup`, `state` |

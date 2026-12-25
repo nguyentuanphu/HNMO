@@ -412,6 +412,77 @@ private:
     std::chrono::steady_clock::time_point m_joiningSince{};
 };
 
+// create-char: create one character on the character-selection screen and wait for it to appear.
+class CreateCharacterAct : public Act
+{
+public:
+    CreateCharacterAct(std::wstring name, int classIndex)
+        : m_name(std::move(name)), m_classIndex(classIndex)
+    {
+    }
+
+    [[nodiscard]] std::string_view Name() const override
+    {
+        return "create-char";
+    }
+    [[nodiscard]] bool ChangesScene() const override
+    {
+        return false;
+    }
+    [[nodiscard]] std::optional<std::chrono::milliseconds> Deadline() const override
+    {
+        return SelectCharacterDeadline;
+    }
+
+    [[nodiscard]] std::string ProgressObject() const override
+    {
+        json progress;
+        progress["name"] = Core::Text::ToUtf8(m_name);
+        progress["scene"] = App::Control::Commands::CurrentSceneName();
+        return progress.dump();
+    }
+
+    [[nodiscard]] Status Tick(std::string& response) override
+    {
+        if (!m_started)
+        {
+            const auto classByte = static_cast<CharacterClassNumber>(m_classIndex << 2);
+            CurrentProtocolState = REQUEST_CREATE_CHARACTER;
+            SocketClient->ToGameServer()->SendCreateCharacter(MU_C16(m_name.c_str()), classByte);
+            m_started = true;
+            return Status::Running;
+        }
+
+        const int slot = Scenes::FindCharacterSlot(m_name.c_str());
+        if (slot >= 0)
+        {
+            json result;
+            result["scene"] = App::Control::Commands::CurrentSceneName();
+            result["slot"] = slot + 1;
+            result["name"] = Core::Text::ToUtf8(m_name);
+            result["characters"] = CharacterList();
+            response = App::Control::EncodeResult(EncodedId(), result.dump());
+            return Status::Finished;
+        }
+
+        if (CurrentProtocolState == RECEIVE_CHARACTERS_LIST)
+        {
+            json details;
+            details["characters"] = CharacterList();
+            response = App::Control::EncodeError(EncodedId(), ErrorCode::BadRequest,
+                                                 "character creation rejected by server", details.dump());
+            return Status::Finished;
+        }
+
+        return Status::Running;
+    }
+
+private:
+    std::wstring m_name;
+    int m_classIndex;
+    bool m_started = false;
+};
+
 // select-char: enter the world with one character and wait for its map.
 class SelectCharacterAct : public Act
 {
@@ -592,6 +663,35 @@ std::string Login(const Request& request, std::unique_ptr<Act>& act)
     }
 
     act = std::make_unique<LoginAct>(account, password, Core::Text::FromUtf8(serverGroup));
+    return {};
+}
+
+std::string CreateCharacter(const Request& request, std::unique_ptr<Act>& act)
+{
+    if (CurrentProtocolState < RECEIVE_CHARACTERS_LIST || SceneFlag != CHARACTER_SCENE)
+    {
+        return EncodeError(request.EncodedId(), ErrorCode::WrongScene, "not on character selection screen: log in first");
+    }
+
+    std::string name;
+    if (!request.GetString("name", name) || name.empty())
+    {
+        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`create-char` needs a `name`");
+    }
+
+    const std::wstring wideName = Core::Text::FromUtf8(name);
+    if (wideName.size() < 4 || wideName.size() > 10)
+    {
+        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`name` must be 4 to 10 characters");
+    }
+
+    int classIndex = 1; // Dark Knight
+    if (request.Has("class") && (!request.GetInt("class", classIndex) || classIndex < 0 || classIndex > 6))
+    {
+        return EncodeError(request.EncodedId(), ErrorCode::BadRequest, "`class` must be 0..6");
+    }
+
+    act = std::make_unique<CreateCharacterAct>(wideName, classIndex);
     return {};
 }
 
