@@ -61,6 +61,10 @@ public class ShopPackagePreviewTests
         using var harness = new PreviewHarness();
         var timed = CreateProduct(10, 1);
         timed.Duration = TimeSpan.FromDays(7);
+        Assert.That(Render(harness, CreatePackage(CreateProduct(10, 1), timed)).FindAll("tbody tr"), Has.Count.EqualTo(2), "an item can be sold for a time");
+
+        // A stack of pieces can't have an end.
+        timed.ItemDefinition!.Durability = 5;
         var package = CreatePackage(CreateProduct(10, 1), timed);
         var cut = Render(harness, package);
         Assert.That(cut.FindAll("tbody tr"), Has.Count.EqualTo(1));

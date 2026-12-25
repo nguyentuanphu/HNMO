@@ -142,5 +142,5 @@ public static class ItemCosts
     }
 
     private static IEnumerable<Item> Usable(IEnumerable<Item> items, Func<Item, bool> matches, Func<Item, bool>? isLocked) =>
-        items.Where(item => IsInBag(item) && matches(item) && isLocked?.Invoke(item) is not true);
+        items.Where(item => IsInBag(item) && !item.IsTimeLimited() && matches(item) && isLocked?.Invoke(item) is not true);
 }

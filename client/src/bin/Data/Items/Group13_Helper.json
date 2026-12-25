@@ -79,7 +79,8 @@
         "de": "Imp",
         "es": "Diablillo",
         "pl": "Chochlik",
-        "pt": "Diabrete"
+        "pt": "Diabrete",
+        "vi": "Imp"
       },
       "description": [
         {
@@ -242,7 +243,8 @@
         "de": "Dunkles Pferd",
         "es": "Caballo Oscuro",
         "pl": "Mroczny Koń",
-        "pt": "Cavalo negro"
+        "pt": "Cavalo negro",
+        "vi": "Dark Horse"
       },
       "tags": ["mount", "flying", "darkLordPet", "valuable"],
       "description": [
@@ -305,7 +307,8 @@
         "de": "Vertrag (Beschwörung)",
         "es": "Contrato (Invocación)",
         "pl": "Kontrakt (przywołanie)",
-        "pt": "Contrato (Invocação)"
+        "pt": "Contrato (Invocação)",
+        "vi": "Hợp Đồng (Triệu Hồi)"
       },
       "description": [
         {
@@ -758,6 +761,7 @@
             "ru": "Герб монарха",
             "tl": "Crest of monarch",
             "uk": "Герб монарха",
+            "vi": "Huy hiệu của vua",
             "zh-TW": "君主的紋章"
           },
           "color": "yellow",
@@ -814,7 +818,7 @@
             "ru": "{stat} Увеличивает 1~3 очка характеристик.",
             "tl": "{stat} Tumataas ng 1~3 stat point",
             "uk": "{stat} Збільшує 1–3 очки статистики",
-            "vi": "{stat}: tăng 1~3 điểm chỉ số",
+            "vi": "{stat} tăng 1~3 điểm chỉ số",
             "zh-CN": "{stat} 增加 1～3 点属性",
             "zh-TW": "{stat} 增加1~3點屬性點"
           },
@@ -832,7 +836,7 @@
             "ru": "{stat} Возможно понижение показателя с 1 по 9.",
             "tl": "{stat} Posibleng bawasan ang stat 1~9 point",
             "uk": "{stat} Можливе зниження характеристики на 1~9 балів",
-            "vi": "{stat}: có thể giảm 1~9 điểm chỉ số",
+            "vi": "{stat} có thể giảm 1~9 điểm chỉ số",
             "zh-CN": "{stat} 可减少 1～9 点属性",
             "zh-TW": "{stat} 可減少屬性1~9點"
           },
@@ -896,6 +900,7 @@
             "ru": "ЭНЕ",
             "tl": "ENG",
             "uk": "ЕНЕ",
+            "vi": "Năng lượng",
             "zh-CN": "智力",
             "zh-TW": "能量"
           },
@@ -910,6 +915,7 @@
             "ru": "ВЫН",
             "tl": "STA",
             "uk": "ВИТ",
+            "vi": "Thể lực",
             "zh-CN": "体力",
             "zh-TW": "體力"
           },
@@ -924,6 +930,7 @@
             "ru": "ЛВК",
             "tl": "AGI",
             "uk": "СПР",
+            "vi": "Nhanh nhẹn",
             "zh-CN": "敏捷",
             "zh-TW": "敏捷"
           },
@@ -938,6 +945,7 @@
             "ru": "СИЛ",
             "tl": "STR",
             "uk": "СИЛ",
+            "vi": "Sức mạnh",
             "zh-CN": "力量",
             "zh-TW": "力量"
           },
@@ -1592,6 +1600,7 @@
             "ru": "Абсолютный Посох Архангела",
             "tl": "Ganap na Staff ng Arkanghel",
             "uk": "Абсолютний посох Архангела",
+            "vi": "Trượng Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "大天使的絕對法杖"
           },
           "color": "yellow",
@@ -1609,6 +1618,7 @@
             "ru": "Абсолютный Меч Архангела",
             "tl": "Ganap na Espada ng Arkanghel",
             "uk": "Абсолютний Меч Архангела",
+            "vi": "Kiếm Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "絕對大天使之劍"
           },
           "color": "yellow",
@@ -1626,6 +1636,7 @@
             "ru": "Абсолютный арбалет Архангела",
             "tl": "Ganap na Crossbow ng Arkanghel",
             "uk": "Абсолютний арбалет Архангела",
+            "vi": "Nỏ Tuyệt Đối Tổng Thiên Sứ",
             "zh-TW": "大天使的絕對弩"
           },
           "color": "yellow",
@@ -1745,6 +1756,7 @@
             "ru": "Кольцо Воина",
             "tl": "Singsing ng mandirigma",
             "uk": "Перстень Воїна",
+            "vi": "Nhẫn Chiến Binh",
             "zh-TW": "戰士之戒"
           },
           "color": "yellow",
@@ -1762,6 +1774,7 @@
             "ru": "Кольцо славы",
             "tl": "Singsing ng kaluwalhatian",
             "uk": "Перстень слави",
+            "vi": "Nhẫn Danh Dự",
             "zh-TW": "榮耀之戒"
           },
           "color": "yellow",
@@ -2213,6 +2226,7 @@
             "ru": "{name} (Темная лошадка)",
             "tl": "{name} (Maitim na kabayo)",
             "uk": "{name} (Темна конячка)",
+            "vi": "{name} Dark Horse",
             "zh-TW": "{name} (黑馬)"
           },
           "levels": [0, 0]
@@ -2229,6 +2243,7 @@
             "ru": "{name} (Темный ворон)",
             "tl": "{name} (Dark Raven)",
             "uk": "{name} (Темний ворон)",
+            "vi": "{name} Quạ Tinh",
             "zh-TW": "{name} (暗鴉)"
           },
           "levels": [1, 1]
@@ -3750,7 +3765,8 @@
         "de": "Siegel der Mobilität",
         "es": "Sello de Movilidad",
         "pl": "Pieczęć Mobilności",
-        "pt": "Selo da mobilidade"
+        "pt": "Selo da mobilidade",
+        "vi": "Ấn Dịch Chuyển"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3798,7 +3814,8 @@
         "de": "Ablassbrief",
         "es": "Indulgencia",
         "pl": "Odpust",
-        "pt": "Indulgência"
+        "pt": "Indulgência",
+        "vi": "Giấy Xá Tội"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4355,7 +4372,8 @@
         "de": "Talisman der Wiederbelebung",
         "es": "Talismán de Resurrección",
         "pl": "Talizman Wskrzeszenia",
-        "pt": "Talismã da ressurreição"
+        "pt": "Talismã da ressurreição",
+        "vi": "Bùa Hồi Sinh"
       },
       "tags": ["cashShop"],
       "tooltipLayout": "noClassLines",
@@ -4383,7 +4401,8 @@
         "de": "Talisman der Mobilität",
         "es": "Talismán de Movilidad",
         "pl": "Talizman Mobilności",
-        "pt": "Talismã da mobilidade"
+        "pt": "Talismã da mobilidade",
+        "vi": "Bùa Dịch Chuyển"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5017,7 +5036,8 @@
         "de": "Talisman der Satansflügel",
         "es": "Talismán de Alas de Satán",
         "pl": "Talizman Skrzydeł Szatana",
-        "pt": "Talismã das Asas de Satã"
+        "pt": "Talismã das Asas de Satã",
+        "vi": "Bùa Cánh Satan"
       },
       "description": [
         {
@@ -5056,7 +5076,8 @@
         "de": "Talisman der Himmelsflügel",
         "es": "Talismán de Alas de Cielo",
         "pl": "Talizman Skrzydeł Niebios",
-        "pt": "Talismã das Asas do Paraíso"
+        "pt": "Talismã das Asas do Paraíso",
+        "vi": "Bùa Cánh Thiên Đường"
       },
       "description": [
         {
@@ -5095,7 +5116,8 @@
         "de": "Talisman der Elfenflügel",
         "es": "Talismán de Alas de Elfo",
         "pl": "Talizman Skrzydeł Elfa",
-        "pt": "Talismã das Asas do Elfo"
+        "pt": "Talismã das Asas do Elfo",
+        "vi": "Bùa Cánh Tiên Nữ"
       },
       "description": [
         {
@@ -5134,7 +5156,8 @@
         "de": "Talisman der Fluchflügel",
         "es": "Talismán de Alas de Maldición",
         "pl": "Talizman Skrzydła Klątwy",
-        "pt": "Talismã da Asa da Maldição"
+        "pt": "Talismã da Asa da Maldição",
+        "vi": "Bùa Cánh Nguyền Rủa"
       },
       "description": [
         {
@@ -5173,7 +5196,8 @@
         "de": "Talisman des Umhangs des Imperators",
         "es": "Talismán de Capa de Emperador",
         "pl": "Talizman Peleryny Cesarza",
-        "pt": "Talismã da Capa do Imperador"
+        "pt": "Talismã da Capa do Imperador",
+        "vi": "Bùa Áo Choàng Hoàng Đế"
       },
       "description": [
         {
@@ -5212,7 +5236,8 @@
         "de": "Talisman der Drachenflügel",
         "es": "Talismán de Alas de Dragón",
         "pl": "Talizman Skrzydeł Smoka",
-        "pt": "Talismã das Asas do Dragão"
+        "pt": "Talismã das Asas do Dragão",
+        "vi": "Bùa Cánh Rồng"
       },
       "description": [
         {
@@ -5251,7 +5276,8 @@
         "de": "Talisman der Seelenflügel",
         "es": "Talismán de Alas del Alma",
         "pl": "Talizman Skrzydeł Duszy",
-        "pt": "Talismã das Asas da Alma"
+        "pt": "Talismã das Asas da Alma",
+        "vi": "Bùa Cánh Linh Hồn"
       },
       "description": [
         {
@@ -5290,7 +5316,8 @@
         "de": "Talisman der Geisterflügel",
         "es": "Talismán de Alas de Espíritus",
         "pl": "Talizman Skrzydeł Duchów",
-        "pt": "Talismã das Asas dos Esp."
+        "pt": "Talismã das Asas dos Esp.",
+        "vi": "Bùa Cánh Tinh Linh"
       },
       "description": [
         {
@@ -5329,7 +5356,8 @@
         "de": "Talisman der Flügel der Verzweiflung",
         "es": "Talismán Alas de Desolación",
         "pl": "Talizman Skrzydła Rozpaczy",
-        "pt": "Talismã da Asa do Desespero"
+        "pt": "Talismã da Asa do Desespero",
+        "vi": "Bùa Cánh Tuyệt Vọng"
       },
       "description": [
         {
@@ -5368,7 +5396,8 @@
         "de": "Talisman der Flügel der Dunkelheit",
         "es": "Talismán de Alas de Oscuridad",
         "pl": "Talizman Skrzydeł Ciemności",
-        "pt": "Talismã das Asas da Escuridão"
+        "pt": "Talismã das Asas da Escuridão",
+        "vi": "Bùa Cánh Bóng Tối"
       },
       "description": [
         {
@@ -5492,11 +5521,34 @@
         "de": "Ehre des Gladiators",
         "es": "Honor de Gladiador",
         "pl": "Honor Gladiatora",
-        "pt": "Honra do Gladiador"
+        "pt": "Honra do Gladiador",
+        "vi": "Vinh Quang Đấu Sĩ"
       },
+      "tags": ["cashShop"],
+      "description": [
+        {
+          "text": "@increasesExperienceAndDrops",
+          "color": "blue"
+        },
+        {
+          "text": "@onlyInVulcanus",
+          "color": "blue"
+        },
+        {
+          "text": "@noMasterExperience",
+          "color": "yellow"
+        }
+      ],
+      "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
-      "durability": 255,
+      "durability": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
+      "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -5514,7 +5566,8 @@
         "de": "Siegel der Stärke",
         "es": "Sello de Fuerza",
         "pl": "Pieczęć Siły",
-        "pt": "Selo da Força"
+        "pt": "Selo da Força",
+        "vi": "Ấn Sức Mạnh"
       },
       "width": 1,
       "height": 1,
@@ -5535,7 +5588,8 @@
         "de": "Charakterkarte: Magischer Gladiator",
         "es": "Tarjeta de Personaje del Gladiador Mago",
         "pl": "Karta postaci: Magic Gladiator",
-        "pt": "Carta de Personagem - Gladiador Mágico"
+        "pt": "Carta de Personagem - Gladiador Mágico",
+        "vi": "Thẻ nhân vật Đấu sĩ"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "tradable": false,
@@ -5549,7 +5603,8 @@
         "de": "Charakterkarte: Dunkler Lord",
         "es": "Tarjeta de Personaje del Señor Oscuro",
         "pl": "Karta postaci: Dark Lord",
-        "pt": "Carta de Personagem - Lorde Sombrio"
+        "pt": "Carta de Personagem - Lorde Sombrio",
+        "vi": "Thẻ nhân vật Chúa tể"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "tradable": false,
@@ -5563,7 +5618,8 @@
         "de": "Charakterplatz-Schlüssel",
         "es": "Clave de Ranura de Personaje",
         "pl": "Klucz miejsca na postać",
-        "pt": "Fenda de Chave de Personagem"
+        "pt": "Fenda de Chave de Personagem",
+        "vi": "Chìa Khóa Ô Nhân Vật"
       },
       "groundLabels": [{"style": "cashShopService"}],
       "slot": "mainHand",
@@ -5578,7 +5634,8 @@
         "de": "Schriftrolle der Party-Erfahrung",
         "es": "Rollo EXP de Participación",
         "pl": "Zwój doświadczenia grupy",
-        "pt": "Pergaminho de EXP de grupo"
+        "pt": "Pergaminho de EXP de grupo",
+        "vi": "Cuộn Kinh Nghiệm Nhóm"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6183,7 +6240,8 @@
         "de": "Siegel des Wohlstands",
         "es": "Sello de Riqueza",
         "pl": "Pieczęć Bogactwa",
-        "pt": "Selo da riqueza"
+        "pt": "Selo da riqueza",
+        "vi": "Ấn Thịnh Vượng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6231,7 +6289,8 @@
         "de": "Minimaler Vitalitätstrank",
         "es": "Pócima de Vitalidad Mínima",
         "pl": "Minimalna mikstura witalności",
-        "pt": "Poção de vitalidade mínima"
+        "pt": "Poção de vitalidade mínima",
+        "vi": "Bình Sinh Lực Rất Nhỏ"
       },
       "width": 1,
       "height": 1,
@@ -6252,7 +6311,8 @@
         "de": "Niedriger Vitalitätstrank",
         "es": "Pócima de Vitalidad Baja",
         "pl": "Słaba mikstura witalności",
-        "pt": "Poção de vitalidade baixa"
+        "pt": "Poção de vitalidade baixa",
+        "vi": "Bình Sinh Lực Nhỏ"
       },
       "width": 1,
       "height": 1,
@@ -6273,7 +6333,8 @@
         "de": "Mittlerer Vitalitätstrank",
         "es": "Pócima de Vitalidad Media",
         "pl": "Średnia mikstura witalności",
-        "pt": "Poção de vitalidade média"
+        "pt": "Poção de vitalidade média",
+        "vi": "Bình Sinh Lực Vừa"
       },
       "width": 1,
       "height": 1,
@@ -6294,7 +6355,8 @@
         "de": "Hoher Vitalitätstrank",
         "es": "Pócima de Vitalidad Alta",
         "pl": "Silna mikstura witalności",
-        "pt": "Poção de vitalidade alta"
+        "pt": "Poção de vitalidade alta",
+        "vi": "Bình Sinh Lực Lớn"
       },
       "width": 1,
       "height": 1,
@@ -6628,7 +6690,8 @@
         "de": "Zugangsticket für Bezahlkanal",
         "es": "Boleto Canal de Acceso Pago",
         "pl": "Bilet wstępu na płatny kanał",
-        "pt": "Bilhete Ac. a Canal Pago"
+        "pt": "Bilhete Ac. a Canal Pago",
+        "vi": "Vé Vào Kênh Trả Phí"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6726,7 +6789,6 @@
       "height": 1,
       "durability": 10,
       "tradable": false,
-      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -6747,7 +6809,8 @@
         "de": "Freikarte für Varka",
         "es": "Boleto Acceso a Varka",
         "pl": "Bilet wolnego wstępu do Varka",
-        "pt": "Bilhete Ac. Livre Varka"
+        "pt": "Bilhete Ac. Livre Varka",
+        "vi": "Vé Tự Do Varka"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6818,7 +6881,8 @@
         "de": "Freikarte für Varka, Karte 7",
         "es": "Boleto Acceso Mapa 7 de Varka",
         "pl": "Bilet wolnego wstępu do Varka (mapa 7)",
-        "pt": "Bil. Ac. Livre Mapa 7 Varka"
+        "pt": "Bil. Ac. Livre Mapa 7 Varka",
+        "vi": "Vé Tự Do Varka Tầng 7"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6889,13 +6953,14 @@
         "de": "Falkenfigur",
         "es": "Figura de Halcón",
         "pl": "Figurka jastrzębia",
-        "pt": "Estatueta de falcão"
+        "pt": "Estatueta de falcão",
+        "vi": "Tượng Chim Ưng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6913,13 +6978,14 @@
         "de": "Ziegenfigur",
         "es": "Figura de Cabra",
         "pl": "Figurka kozy",
-        "pt": "Estatueta de bode"
+        "pt": "Estatueta de bode",
+        "vi": "Tượng Dê"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6937,13 +7003,14 @@
         "de": "Eichen-Glücksbringer",
         "es": "Amuleto de Roble",
         "pl": "Dębowy amulet",
-        "pt": "Amuleto de carvalho"
+        "pt": "Amuleto de carvalho",
+        "vi": "Bùa Sồi"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6961,7 +7028,8 @@
         "de": "Ahorn-Glücksbringer",
         "es": "Amuleto de Arce",
         "pl": "Klonowy amulet",
-        "pt": "Amuleto de bordo"
+        "pt": "Amuleto de bordo",
+        "vi": "Bùa Phong"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6985,13 +7053,14 @@
         "de": "Goldener Eichen-Glücksbringer",
         "es": "Amuleto Dorado de Roble",
         "pl": "Złoty dębowy amulet",
-        "pt": "Amuleto de carvalho dourado"
+        "pt": "Amuleto de carvalho dourado",
+        "vi": "Bùa Sồi Vàng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 2,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7009,7 +7078,8 @@
         "de": "Goldener Ahorn-Glücksbringer",
         "es": "Amuleto Dorado de Arce",
         "pl": "Złoty klonowy amulet",
-        "pt": "Amuleto de bordo dourado"
+        "pt": "Amuleto de bordo dourado",
+        "vi": "Bùa Phong Vàng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -7033,13 +7103,14 @@
         "de": "Abgenutztes Hufeisen",
         "es": "Herradura usada",
         "pl": "Zużyta podkowa",
-        "pt": "Ferradura gasta"
+        "pt": "Ferradura gasta",
+        "vi": "Móng Ngựa Mòn"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7491,7 +7562,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7513,7 +7583,6 @@
       "width": 1,
       "height": 1,
       "durability": 255,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7535,7 +7604,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -8080,7 +8148,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 122
       },
@@ -8107,7 +8174,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 110
       },
@@ -8134,7 +8200,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 98
       },
@@ -8161,7 +8226,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 86
       },
@@ -8188,7 +8252,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 74
       },
@@ -8215,7 +8278,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 62
       },

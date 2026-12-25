@@ -370,6 +370,9 @@
   <data name="LoginTrustWarning" xml:space="preserve">
     <value>Chỉ lưu mật khẩu trên máy tính mà bạn tin cậy.</value>
   </data>
+  <data name="LoginCredentialAsciiOnly" xml:space="preserve">
+    <value>Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).</value>
+  </data>
   <data name="Verifying your account" xml:space="preserve">
     <value>Đang kiểm tra tài khoản</value>
   </data>
@@ -2885,7 +2888,7 @@
     <value>Zen</value>
   </data>
   <data name="Type /party with the mouse cursor on" xml:space="preserve">
-    <value>Gõ /party khi đang chỉ chuột vào</value>
+    <value>Gõ /party khi trỏ chuột vào</value>
   </data>
   <data name="the player you would like" xml:space="preserve">
     <value>người chơi mà bạn muốn</value>
@@ -2900,10 +2903,10 @@
     <value>nhóm với họ.</value>
   </data>
   <data name="You can share more Exp with" xml:space="preserve">
-    <value>Bạn có thể chia thêm kinh nghiệm với</value>
+    <value>Chia được nhiều EXP hơn với</value>
   </data>
   <data name="your party members based on level." xml:space="preserve">
-    <value>thành viên nhóm tùy theo cấp độ.</value>
+    <value>thành viên nhóm tùy cấp độ.</value>
   </data>
   <data name="Close Party Window (P)" xml:space="preserve">
     <value>Đóng cửa sổ Nhóm (P)</value>
@@ -4040,7 +4043,7 @@
     <value>Tốc độ hồi AG đã tăng %d.</value>
   </data>
   <data name="Socket option" xml:space="preserve">
-    <value>Thuộc tính Socket</value>
+    <value>Dòng Socket</value>
   </data>
   <data name="Duel Finished. You will be warped back to the viallage in %d seconds." xml:space="preserve">
     <value>Quyết đấu kết thúc. Bạn sẽ về làng sau %d giây.</value>
@@ -4169,7 +4172,7 @@
     <value>Hệ thống</value>
   </data>
   <data name="Save Setting" xml:space="preserve">
-    <value>Lưu thiết lập</value>
+    <value>Lưu</value>
   </data>
   <data name="Initialization" xml:space="preserve">
     <value>Đặt lại</value>
@@ -4487,7 +4490,7 @@
     <value>Gõ /guild trước mặt</value>
   </data>
   <data name="the guild master you want to join" xml:space="preserve">
-    <value>Chủ Hội mà bạn muốn gia nhập</value>
+    <value>Chủ Hội bạn muốn gia nhập</value>
   </data>
   <data name="and you can join the guild." xml:space="preserve">
     <value>để vào hội.</value>

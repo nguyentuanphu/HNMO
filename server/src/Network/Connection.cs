@@ -109,6 +109,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         this._logger = logger;
         this._idleTimeout = idleTimeout;
         this.Source = decryptionPipe?.Reader ?? this._duplexPipe!.Input;
+        this.IsRelayed = remoteEndPoint is not null;
         this._remoteEndPoint = remoteEndPoint ?? this.SocketConnection?.Socket.RemoteEndPoint ?? new IPEndPoint(IPAddress.Any, 0);
         this.LocalEndPoint = this.SocketConnection?.Socket.LocalEndPoint;
         this.OutputLock = new();
@@ -138,6 +139,12 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
 
     /// <inheritdoc />
     public EndPoint? EndPoint => this._remoteEndPoint;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="EndPoint"/> is the player's address as HNMO's web bridge told it (see
+    /// <see cref="ProxyHeader"/>), and not the address of the socket.
+    /// </summary>
+    public bool IsRelayed { get; }
 
     /// <inheritdoc />
     public EndPoint? LocalEndPoint { get; }

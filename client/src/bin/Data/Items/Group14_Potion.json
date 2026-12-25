@@ -303,6 +303,7 @@
             "ru": "Зелье благословения",
             "tl": "Gayuma ng pagpapala",
             "uk": "Зілля благословення",
+            "vi": "Thuốc Ước Nguyện",
             "zh-TW": "祝福藥水"
           },
           "levels": [0, 0]
@@ -319,6 +320,7 @@
             "ru": "Зелье души",
             "tl": "Gayuma ng kaluluwa",
             "uk": "Зілля душі",
+            "vi": "Thuốc Tâm Linh",
             "zh-TW": "靈魂藥水"
           },
           "levels": [1, 1]
@@ -545,6 +547,7 @@
             "ru": "Звезда Священного Рождения",
             "tl": "Bituin ng Sagradong Kapanganakan",
             "uk": "Зірка священного народження",
+            "vi": "Ngôi sao may mắn",
             "zh-TW": "神聖誕生之星"
           },
           "levels": [1, 1]
@@ -561,6 +564,7 @@
             "ru": "Петарда",
             "tl": "Paputok",
             "uk": "петарда",
+            "vi": "Pháo nổ",
             "zh-TW": "鞭炮"
           },
           "levels": [2, 2]
@@ -577,6 +581,7 @@
             "ru": "Сердце любви",
             "tl": "Puso ng pag-ibig",
             "uk": "Серце кохання",
+            "vi": "Trái tim tình yêu",
             "zh-TW": "愛的心"
           },
           "levels": [3, 3]
@@ -597,6 +602,7 @@
             "ru": "Серебряная медаль",
             "tl": "medalyang pilak",
             "uk": "Срібна медаль",
+            "vi": "Huy chương bạc",
             "zh-TW": "銀牌"
           },
           "levels": [5, 5]
@@ -613,6 +619,7 @@
             "ru": "Золотая медаль",
             "tl": "Gintong medalya",
             "uk": "Золота медаль",
+            "vi": "Huy chương vàng",
             "zh-TW": "金牌"
           },
           "levels": [6, 6]
@@ -629,6 +636,7 @@
             "ru": "Коробка Небес",
             "tl": "Kahon ng Langit",
             "uk": "Скринька Неба",
+            "vi": "Hộp của Vua",
             "zh-TW": "天堂之盒"
           },
           "levels": [7, 7]
@@ -645,6 +653,7 @@
             "ru": "Коробка Кундуна +1",
             "tl": "Kahon ng Kundun +1",
             "uk": "Коробка Кундуна +1",
+            "vi": "Hộp Kundun +1",
             "zh-TW": "昆頓之盒 +1"
           },
           "levels": [8, 8]
@@ -661,6 +670,7 @@
             "ru": "Коробка Кундуна +2",
             "tl": "Kahon ng Kundun +2",
             "uk": "Коробка Кундуна +2",
+            "vi": "Hộp Kundun +2",
             "zh-TW": "昆頓之盒 +2"
           },
           "levels": [9, 9]
@@ -677,6 +687,7 @@
             "ru": "Коробка Кундуна +3",
             "tl": "Kahon ng Kundun +3",
             "uk": "Коробка Кундуна +3",
+            "vi": "Hộp Kundun +3",
             "zh-TW": "昆頓之盒 +3"
           },
           "levels": [10, 10]
@@ -693,6 +704,7 @@
             "ru": "Коробка Кундуна +4",
             "tl": "Kahon ng Kundun +4",
             "uk": "Коробка Кундуна +4",
+            "vi": "Hộp Kundun +4",
             "zh-TW": "昆頓之盒 +4"
           },
           "levels": [11, 11]
@@ -709,6 +721,7 @@
             "ru": "Коробка Кундуна +5",
             "tl": "Kahon ng Kundun +5",
             "uk": "Коробка Кундуна +5",
+            "vi": "Hộp Kundun +5",
             "zh-TW": "昆頓之盒 +5"
           },
           "levels": [12, 12]
@@ -725,6 +738,7 @@
             "ru": "Сердце Темного Лорда",
             "tl": "Puso ng Dark Lord",
             "uk": "Серце Темного Лорда",
+            "vi": "Trái tim Chúa tể",
             "zh-TW": "黑暗領主之心"
           },
           "levels": [13, 13]
@@ -741,6 +755,7 @@
             "ru": "Синий счастливый мешочек",
             "tl": "Blue lucky pouch",
             "uk": "Синій мішечок на щастя",
+            "vi": "Túi may mắn xanh dương",
             "zh-TW": "藍色福袋"
           },
           "levels": [14, 14]
@@ -757,6 +772,7 @@
             "ru": "Красный счастливый мешочек",
             "tl": "Pulang lucky pouch",
             "uk": "Червоний щасливчик",
+            "vi": "Túi may mắn đỏ",
             "zh-TW": "紅色福袋"
           },
           "levels": [15, 15]
@@ -775,7 +791,8 @@
         "de": "Herz",
         "es": "Corazón",
         "pl": "Serce",
-        "pt": "Coração"
+        "pt": "Coração",
+        "vi": "Trái tim"
       },
       "description": [
         {
@@ -809,6 +826,7 @@
             "ru": "Дзен",
             "tl": "Zen",
             "uk": "Дзен",
+            "vi": "Zen",
             "zh-TW": "禪"
           },
           "levels": [0, 0]
@@ -825,6 +843,7 @@
             "ru": "Сердце",
             "tl": "Puso",
             "uk": "серце",
+            "vi": "Trái tim",
             "zh-TW": "心"
           },
           "levels": [1, 1]
@@ -841,6 +860,7 @@
             "ru": "Подарочный сертификат на событие Хаоса",
             "tl": "Chaos Event Gift Certificate",
             "uk": "Подарунковий сертифікат на подію Chaos",
+            "vi": "Phiếu Quà Sự Kiện Hỗn Nguyên",
             "zh-TW": "混沌活動禮券"
           },
           "levels": [2, 2]
@@ -942,7 +962,8 @@
         "de": "Zen",
         "es": "Zen",
         "pl": "Zen",
-        "pt": "Zen"
+        "pt": "Zen",
+        "vi": "Zen"
       },
       "groundLabels": [{"style": "zen"}],
       "width": 1,
@@ -1077,7 +1098,8 @@
         "de": "Heilmittel der Liebe",
         "es": "Remedio de Amor",
         "pl": "Lek Miłości",
-        "pt": "Remédio do amor"
+        "pt": "Remédio do amor",
+        "vi": "Phương thuốc tình yêu"
       },
       "width": 1,
       "height": 1,
@@ -1090,7 +1112,8 @@
         "de": "Rena",
         "es": "Rena",
         "pl": "Rena",
-        "pt": "Rena"
+        "pt": "Rena",
+        "vi": "Rena"
       },
       "description": [
         {
@@ -1170,6 +1193,7 @@
             "ru": "Камень",
             "tl": "Bato",
             "uk": "Камінь",
+            "vi": "Đá",
             "zh-TW": "結石"
           },
           "color": "yellow",
@@ -1187,6 +1211,7 @@
             "ru": "Камень Дружбы",
             "tl": "Bato ng Pagkakaibigan",
             "uk": "Камінь Дружби",
+            "vi": "Đá Tình Bạn",
             "zh-TW": "友誼之石"
           },
           "color": "yellow",
@@ -1204,6 +1229,7 @@
             "ru": "Знак лорда",
             "tl": "Tanda ng panginoon",
             "uk": "Знак владики",
+            "vi": "Dấu Hiệu Chúa Tể",
             "zh-TW": "主的標誌"
           },
           "color": "yellow",
@@ -1306,6 +1332,7 @@
             "ru": "Кольцо Почета",
             "tl": "Ring of Honor",
             "uk": "Перстень Пошани",
+            "vi": "Chiếc Nhẫn Vinh Quang",
             "zh-TW": "榮譽戒指"
           },
           "color": "yellow",
@@ -1368,6 +1395,7 @@
             "ru": "Темный камень",
             "tl": "Madilim na Bato",
             "uk": "Темний камінь",
+            "vi": "Viên Ngọc Cổ",
             "zh-TW": "暗黑石"
           },
           "color": "yellow",
@@ -1625,6 +1653,7 @@
             "ru": "Коробка конфет сиреневого цвета",
             "tl": "Lilac na kahon ng kendi",
             "uk": "Бузкова цукерниця",
+            "vi": "Hộp kẹo tím nhạt",
             "zh-TW": "紫丁香糖果盒"
           },
           "levels": [1, 1]
@@ -1675,6 +1704,7 @@
             "ru": "Коробочка апельсиновых конфет",
             "tl": "Kahon ng orange na kendi",
             "uk": "Помаранчева цукерниця",
+            "vi": "Hộp kẹo cam",
             "zh-TW": "橘色糖果盒"
           },
           "levels": [1, 1]
@@ -1725,6 +1755,7 @@
             "ru": "Коробка конфет темно-синего цвета",
             "tl": "Navy na kahon ng kendi",
             "uk": "Темно-синя цукерниця",
+            "vi": "Hộp kẹo xanh đậm",
             "zh-TW": "海軍藍糖果盒"
           },
           "levels": [1, 1]
@@ -2406,6 +2437,7 @@
       "width": 1,
       "height": 1,
       "tradable": false,
+      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -2418,7 +2450,8 @@
         "de": "Grüne Chaosbox",
         "es": "Caja de Caos Verde",
         "pl": "Zielona Szkatuła Chaosu",
-        "pt": "Caixa do caos verde"
+        "pt": "Caixa do caos verde",
+        "vi": "Hộp Hỗn Nguyên Xanh Lá"
       },
       "width": 1,
       "height": 1,
@@ -2431,7 +2464,8 @@
         "de": "Rote Chaosbox",
         "es": "Caja de Caos Roja",
         "pl": "Czerwona Szkatuła Chaosu",
-        "pt": "Caixa do caos vermelha"
+        "pt": "Caixa do caos vermelha",
+        "vi": "Hộp Hỗn Nguyên Đỏ"
       },
       "width": 1,
       "height": 1,
@@ -2444,7 +2478,8 @@
         "de": "Lila Chaosbox",
         "es": "Caja de Caos Púrpura",
         "pl": "Fioletowa Szkatuła Chaosu",
-        "pt": "Caixa do caos roxa"
+        "pt": "Caixa do caos roxa",
+        "vi": "Hộp Hỗn Nguyên Tím"
       },
       "width": 1,
       "height": 1,
@@ -2457,7 +2492,8 @@
         "de": "Ticket für seltenen Gegenstand 1",
         "es": "Boleto de Ítem Raro1",
         "pl": "Bilet na rzadki przedmiot 1",
-        "pt": "Bilhete de item raro1"
+        "pt": "Bilhete de item raro1",
+        "vi": "Vé vật phẩm hiếm 1"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2483,7 +2519,8 @@
         "de": "Ticket für seltenen Gegenstand 2",
         "es": "Boleto de Ítem Raro2",
         "pl": "Bilet na rzadki przedmiot 2",
-        "pt": "Bilhete de item raro2"
+        "pt": "Bilhete de item raro2",
+        "vi": "Vé vật phẩm hiếm 2"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2509,7 +2546,8 @@
         "de": "Ticket für seltenen Gegenstand 3",
         "es": "Boleto de Ítem Raro3",
         "pl": "Bilet na rzadki przedmiot 3",
-        "pt": "Bilhete de item raro3"
+        "pt": "Bilhete de item raro3",
+        "vi": "Vé vật phẩm hiếm 3"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2535,7 +2573,8 @@
         "de": "Ticket für seltenen Gegenstand 4",
         "es": "Boleto de Ítem Raro4",
         "pl": "Bilet na rzadki przedmiot 4",
-        "pt": "Bilhete de item raro4"
+        "pt": "Bilhete de item raro4",
+        "vi": "Vé vật phẩm hiếm 4"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2561,7 +2600,8 @@
         "de": "Ticket für seltenen Gegenstand 5",
         "es": "Boleto de Ítem Raro5",
         "pl": "Bilet na rzadki przedmiot 5",
-        "pt": "Bilhete de item raro5"
+        "pt": "Bilhete de item raro5",
+        "vi": "Vé vật phẩm hiếm 5"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3463,7 +3503,8 @@
         "de": "Ticket für seltenen Gegenstand",
         "es": "Boleto de Ítem Raro",
         "pl": "Bilet na rzadki przedmiot",
-        "pt": "Bilhete de item raro"
+        "pt": "Bilhete de item raro",
+        "vi": "Vé vật phẩm hiếm"
       },
       "description": [
         {
@@ -3624,7 +3665,8 @@
         "de": "Weißer Kirschblütenzweig",
         "es": "Rama Blanca Flor de Cerezo",
         "pl": "Biała gałązka kwitnącej wiśni",
-        "pt": "Galho de cereja branco"
+        "pt": "Galho de cereja branco",
+        "vi": "Nhánh hoa anh đào trắng"
       },
       "description": [
         {
@@ -3648,7 +3690,8 @@
         "de": "Roter Kirschblütenzweig",
         "es": "Rama Roja de Flor de Cerezo",
         "pl": "Czerwona gałązka kwitnącej wiśni",
-        "pt": "Galho de cereja vermelho"
+        "pt": "Galho de cereja vermelho",
+        "vi": "Nhánh hoa anh đào đỏ"
       },
       "description": [
         {
@@ -3706,7 +3749,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false
@@ -4019,7 +4061,8 @@
         "de": "Glücksmünze",
         "es": "Moneda de la Suerte",
         "pl": "Szczęśliwa moneta",
-        "pt": "Moeda da sorte"
+        "pt": "Moeda da sorte",
+        "vi": "Đồng Xu May Mắn"
       },
       "description": [
         {
@@ -4560,7 +4603,8 @@
         "de": "Rücksetzung der Meisterfähigkeiten",
         "es": "Reinicio de Habilidad Maestra",
         "pl": "Reset umiejętności mistrzowskich",
-        "pt": "Reinic. de Habilidade Mestre"
+        "pt": "Reinic. de Habilidade Mestre",
+        "vi": "Tẩy Kỹ Năng Bậc Thầy"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4579,7 +4623,8 @@
         "de": "Anpassung der Werte",
         "es": "Ajuste de Estadísticas",
         "pl": "Korekta statystyk",
-        "pt": "Ajuste de atributos"
+        "pt": "Ajuste de atributos",
+        "vi": "Điều Chỉnh Chỉ Số"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4598,7 +4643,8 @@
         "de": "Charakter-Umzugsdienst",
         "es": "Cuarto Fragmento Secromicon",
         "pl": "Usługa przeniesienia postaci",
-        "pt": "Serviço Nova Local. de Pers."
+        "pt": "Serviço Nova Local. de Pers.",
+        "vi": "Dịch Vụ Chuyển Nhân Vật"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4617,7 +4663,8 @@
         "de": "Charakter-Umbenennungsdienst",
         "es": "Servicio Renombrar Personaje",
         "pl": "Usługa zmiany imienia postaci",
-        "pt": "Serviço Novo Nome do Pers."
+        "pt": "Serviço Novo Nome do Pers.",
+        "vi": "Dịch Vụ Đổi Tên Nhân Vật"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4636,7 +4683,8 @@
         "de": "Server-Umzugsdienst",
         "es": "Servicio Reubicar Servidor",
         "pl": "Usługa przeniesienia na inny serwer",
-        "pt": "Serviço Nova Local. de Serv."
+        "pt": "Serviço Nova Local. de Serv.",
+        "vi": "Dịch Vụ Chuyển Máy Chủ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4655,7 +4703,8 @@
         "de": "Premiumpaket",
         "es": "Paquete Premium",
         "pl": "Pakiet Premium",
-        "pt": "Pacote Premium"
+        "pt": "Pacote Premium",
+        "vi": "Gói Cao Cấp"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4674,7 +4723,8 @@
         "de": "Goblin-Goldmünze",
         "es": "Moneda de Oro de Duendes",
         "pl": "Złota moneta goblina",
-        "pt": "Moeda dourada do goblin"
+        "pt": "Moeda dourada do goblin",
+        "vi": "Đồng Vàng Goblin"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4831,7 +4881,8 @@
         "de": "Paketbox",
         "es": "Caja de Paquete",
         "pl": "Paczka",
-        "pt": "Caixa de pacote"
+        "pt": "Caixa de pacote",
+        "vi": "Hộp Quà"
       },
       "width": 1,
       "height": 1,
@@ -4844,7 +4895,8 @@
         "de": "30-Tage-Pass",
         "es": "Pase por 30 días",
         "pl": "Karnet 30-dniowy",
-        "pt": "Passe de 30 dias"
+        "pt": "Passe de 30 dias",
+        "vi": "Thẻ 30 Ngày"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4863,7 +4915,8 @@
         "de": "90-Tage-Pass",
         "es": "Pase por 90 días",
         "pl": "Karnet 90-dniowy",
-        "pt": "Passe de 90 dias"
+        "pt": "Passe de 90 dias",
+        "vi": "Thẻ 90 Ngày"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4882,7 +4935,8 @@
         "de": "30-Tage-Pass - Punkte",
         "es": "Puntos - Pase por 30 días",
         "pl": "Karnet 30-dniowy – punkty",
-        "pt": "Passe de 30 dias - Pontos"
+        "pt": "Passe de 30 dias - Pontos",
+        "vi": "Thẻ 30 Ngày - Điểm"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4901,7 +4955,8 @@
         "de": "90-Tage-Pass - Punkte",
         "es": "Puntos - Pase por 90 días",
         "pl": "Karnet 90-dniowy – punkty",
-        "pt": "Passe de 90 dias - Pontos"
+        "pt": "Passe de 90 dias - Pontos",
+        "vi": "Thẻ 90 Ngày - Điểm"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4920,7 +4975,8 @@
         "de": "3-Stunden-Pass",
         "es": "Pase por 3 horas",
         "pl": "Karnet 3-godzinny",
-        "pt": "Passe de 3 horas"
+        "pt": "Passe de 3 horas",
+        "vi": "Thẻ 3 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4939,7 +4995,8 @@
         "de": "5-Stunden-Pass",
         "es": "Pase por 5 horas",
         "pl": "Karnet 5-godzinny",
-        "pt": "Passe de 5 horas"
+        "pt": "Passe de 5 horas",
+        "vi": "Thẻ 5 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -4958,7 +5015,8 @@
         "de": "10-Stunden-Pass",
         "es": "Pase por 10 horas",
         "pl": "Karnet 10-godzinny",
-        "pt": "Passe de 10 horas"
+        "pt": "Passe de 10 horas",
+        "vi": "Thẻ 10 Giờ"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopService"}],
@@ -5020,7 +5078,8 @@
         "de": "Paketbox A",
         "es": "Caja de Paquete A",
         "pl": "Paczka A",
-        "pt": "Caixa de pacote A"
+        "pt": "Caixa de pacote A",
+        "vi": "Hộp Quà A"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5044,7 +5103,8 @@
         "de": "Paketbox B",
         "es": "Caja de Paquete B",
         "pl": "Paczka B",
-        "pt": "Caixa de pacote B"
+        "pt": "Caixa de pacote B",
+        "vi": "Hộp Quà B"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5068,7 +5128,8 @@
         "de": "Paketbox C",
         "es": "Caja de Paquete C",
         "pl": "Paczka C",
-        "pt": "Caixa de pacote C"
+        "pt": "Caixa de pacote C",
+        "vi": "Hộp Quà C"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5092,7 +5153,8 @@
         "de": "Paketbox D",
         "es": "Caja de Paquete D",
         "pl": "Paczka D",
-        "pt": "Caixa de pacote D"
+        "pt": "Caixa de pacote D",
+        "vi": "Hộp Quà D"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5116,7 +5178,8 @@
         "de": "Paketbox E",
         "es": "Caja de Paquete E",
         "pl": "Paczka E",
-        "pt": "Caixa de pacote E"
+        "pt": "Caixa de pacote E",
+        "vi": "Hộp Quà E"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5140,7 +5203,8 @@
         "de": "Paketbox F",
         "es": "Caja de Paquete F",
         "pl": "Paczka F",
-        "pt": "Caixa de pacote F"
+        "pt": "Caixa de pacote F",
+        "vi": "Hộp Quà F"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5306,7 +5370,8 @@
         "de": "Ticket für seltenen Gegenstand 7",
         "es": "Boleto de Ítem Raro 7",
         "pl": "Bilet na rzadki przedmiot 7",
-        "pt": "Bilhete de item raro7"
+        "pt": "Bilhete de item raro7",
+        "vi": "Vé vật phẩm hiếm 7"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5332,7 +5397,8 @@
         "de": "Ticket für seltenen Gegenstand 8",
         "es": "Boleto de Ítem Raro 8",
         "pl": "Bilet na rzadki przedmiot 8",
-        "pt": "Bilhete de item raro8"
+        "pt": "Bilhete de item raro8",
+        "vi": "Vé vật phẩm hiếm 8"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5358,7 +5424,8 @@
         "de": "Ticket für seltenen Gegenstand 9",
         "es": "Boleto de Ítem Raro 9",
         "pl": "Bilet na rzadki przedmiot 9",
-        "pt": "Bilhete de item raro9"
+        "pt": "Bilhete de item raro9",
+        "vi": "Vé vật phẩm hiếm 9"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5384,7 +5451,8 @@
         "de": "Ticket für seltenen Gegenstand 10",
         "es": "Boleto de Ítem Raro 10",
         "pl": "Bilet na rzadki przedmiot 10",
-        "pt": "Bilhete de item raro10"
+        "pt": "Bilhete de item raro10",
+        "vi": "Vé vật phẩm hiếm 10"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5410,7 +5478,8 @@
         "de": "Ticket für seltenen Gegenstand 11",
         "es": "Boleto de Ítem Raro 11",
         "pl": "Bilet na rzadki przedmiot 11",
-        "pt": "Bilhete de item raro11"
+        "pt": "Bilhete de item raro11",
+        "vi": "Vé vật phẩm hiếm 11"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5436,7 +5505,8 @@
         "de": "Ticket für seltenen Gegenstand 12",
         "es": "Boleto de Ítem Raro 12",
         "pl": "Bilet na rzadki przedmiot 12",
-        "pt": "Bilhete de item raro12"
+        "pt": "Bilhete de item raro12",
+        "vi": "Vé vật phẩm hiếm 12"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5462,7 +5532,8 @@
         "de": "Auftragsschreiben Lv. 1",
         "es": "Nivel 1 Carta de Petición",
         "pl": "List z prośbą (poz. 1)",
-        "pt": "Nvl. 1Carta de Requisição"
+        "pt": "Nvl. 1Carta de Requisição",
+        "vi": "Thư Yêu Cầu Cấp 1"
       },
       "width": 1,
       "height": 2,
@@ -5475,7 +5546,8 @@
         "de": "Abschlusszertifikat Lv. 1",
         "es": "Nivel 1 Certificado",
         "pl": "Świadectwo ukończenia (poz. 1)",
-        "pt": "Nvl. 1 Completada"
+        "pt": "Nvl. 1 Completada",
+        "vi": "Chứng Chỉ Hoàn Thành Cấp 1"
       },
       "width": 1,
       "height": 2,
@@ -5509,7 +5581,8 @@
         "de": "Kalt-Stein",
         "es": "Piedra Kalt",
         "pl": "Kamień Kalt",
-        "pt": "Pedra Kalt"
+        "pt": "Pedra Kalt",
+        "vi": "Đá Kalt"
       },
       "description": [
         {
@@ -5529,7 +5602,8 @@
         "de": "Tantalos' Rüstung",
         "es": "Armadura de Tantalos",
         "pl": "Zbroja Tantalosa",
-        "pt": "Armadura de Tântalos"
+        "pt": "Armadura de Tântalos",
+        "vi": "Giáp của Tantalos"
       },
       "description": [
         {
@@ -5549,7 +5623,8 @@
         "de": "Verbrannte Keule des Mörders",
         "es": "Garrote de Asesinos Calcinados",
         "pl": "Spalona Maczuga Mordercy",
-        "pt": "Porrete de Assassino Queimado"
+        "pt": "Porrete de Assassino Queimado",
+        "vi": "Chùy Cháy của Murderer"
       },
       "description": [
         {
@@ -5569,7 +5644,8 @@
         "de": "Grüne Box",
         "es": "Caja verde",
         "pl": "Zielona szkatuła",
-        "pt": "Caixa verde"
+        "pt": "Caixa verde",
+        "vi": "Hộp Xanh Lá"
       },
       "width": 1,
       "height": 1,
@@ -5583,7 +5659,8 @@
         "de": "Rote Box",
         "es": "Caja roja",
         "pl": "Czerwona szkatuła",
-        "pt": "Caixa vermelha"
+        "pt": "Caixa vermelha",
+        "vi": "Hộp Đỏ"
       },
       "width": 1,
       "height": 1,
@@ -5597,7 +5674,8 @@
         "de": "Lila Box",
         "es": "Caja púrpura",
         "pl": "Fioletowa szkatuła",
-        "pt": "Caixa roxa"
+        "pt": "Caixa roxa",
+        "vi": "Hộp Tím"
       },
       "width": 1,
       "height": 1,
@@ -5913,7 +5991,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5926,7 +6003,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5939,7 +6015,6 @@
       },
       "width": 1,
       "height": 2,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5952,7 +6027,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5965,7 +6039,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5978,7 +6051,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -5991,7 +6063,6 @@
       },
       "width": 1,
       "height": 2,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6004,7 +6075,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6017,7 +6087,6 @@
       },
       "width": 1,
       "height": 4,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6057,7 +6126,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6070,7 +6138,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6083,7 +6150,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6096,7 +6162,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6109,7 +6174,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6122,7 +6186,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6135,7 +6198,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6148,7 +6210,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6161,7 +6222,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6174,7 +6234,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6187,7 +6246,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6200,7 +6258,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6213,7 +6270,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "sellable": false
     },
     {
@@ -6307,7 +6363,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6320,7 +6375,6 @@
       "width": 1,
       "height": 1,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6659,7 +6713,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6792,8 +6845,7 @@
         "zh-CN": "部下之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 256,
@@ -6804,8 +6856,7 @@
         "zh-CN": "骑士之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 257,
@@ -6816,8 +6867,7 @@
         "zh-CN": "高阶骑士之礼"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 258,
@@ -6828,8 +6878,7 @@
         "zh-CN": "小恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 259,
@@ -6840,8 +6889,7 @@
         "zh-CN": "恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 260,
@@ -6852,8 +6900,7 @@
         "zh-CN": "高阶恶魔宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 261,
@@ -6864,8 +6911,7 @@
         "zh-CN": "卫兵宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 262,
@@ -6876,8 +6922,7 @@
         "zh-CN": "卫队长宝箱"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 263,
@@ -6888,8 +6933,7 @@
         "zh-CN": "光之祝福（低级）"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 264,
@@ -6900,8 +6944,7 @@
         "zh-CN": "光之祝福（中级）"
       },
       "width": 1,
-      "height": 1,
-      "droppable": false
+      "height": 1
     },
     {
       "number": 277,
@@ -6913,7 +6956,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     },
@@ -6927,7 +6969,6 @@
       },
       "width": 1,
       "height": 1,
-      "droppable": false,
       "storable": false,
       "sellable": false
     }

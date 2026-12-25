@@ -613,4 +613,7 @@
   <data name="WornHorseshoe" xml:space="preserve">
     <value>磨损的马蹄铁</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>角斗士的荣誉</value>
+  </data>
 </root>

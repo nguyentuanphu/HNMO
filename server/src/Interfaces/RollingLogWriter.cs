@@ -231,6 +231,35 @@ public sealed class RollingLogWriter : IDisposable
             .ToArray();
     }
 
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="fileName"/> is a safe single-segment <c>.log</c> or
+    /// <c>.log.gz</c> file name with no path separators, drive specifiers, alternate data streams, or traversal sequences.
+    /// </summary>
+    /// <param name="fileName">Candidate file name.</param>
+    /// <returns><see langword="true"/> when safe; otherwise <see langword="false"/>.</returns>
+    public static bool IsSafeLogFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 200)
+        {
+            return false;
+        }
+
+        if (fileName.Contains('/')
+            || fileName.Contains('\\')
+            || fileName.Contains(':')
+            || fileName.Contains('\0')
+            || fileName.Any(char.IsControl)
+            || fileName.Contains("..", StringComparison.Ordinal)
+            || Path.IsPathRooted(fileName))
+        {
+            return false;
+        }
+
+        return string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal)
+            && (fileName.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".log.gz", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Searches or tails lines from a single log file (active or gzipped) or across all log files.</summary>
     /// <param name="logDirectory">Log folder.</param>
     /// <param name="fileName">File name or <c>null</c>/<c>all</c> for all logs.</param>
@@ -248,13 +277,17 @@ public sealed class RollingLogWriter : IDisposable
         IEnumerable<string> targetFiles;
         if (!string.IsNullOrWhiteSpace(fileName) && !string.Equals(fileName, "all", StringComparison.OrdinalIgnoreCase))
         {
-            if (fileName.Contains('/') || fileName.Contains('\\') || fileName.Contains("..", StringComparison.Ordinal))
+            var trimmedName = fileName.Trim();
+            if (!IsSafeLogFileName(trimmedName))
             {
                 return Array.Empty<string>();
             }
 
-            var full = Path.Combine(logDirectory, fileName);
-            if (!File.Exists(full))
+            var rootDir = Path.GetFullPath(logDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            var full = Path.GetFullPath(Path.Combine(rootDir, trimmedName));
+            if (!full.StartsWith(rootDir, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                || !File.Exists(full))
             {
                 return Array.Empty<string>();
             }

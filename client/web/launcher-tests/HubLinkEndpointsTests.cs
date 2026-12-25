@@ -942,6 +942,7 @@ public sealed class HubLinkEndpointsTests
         });
 
         var refreshed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var hubClient = new HttpClient(new StubHttpMessageHandler((req, _) =>
         {
             if (req.RequestUri!.AbsolutePath == "/api/account/host-link/refresh")
@@ -968,14 +969,24 @@ public sealed class HubLinkEndpointsTests
             this._publicKeyPem,
             testStoreHooks: new HubLinkService.TestStoreHooks(
                 HNMO.Integrity.HostAccountLinkStore.ReadStatusWithTestKey,
-                HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey));
+                (string stateFile, string? payloadBase64, string? signatureBase64, string? keyId, string? accountToken, string? machineId, string? legacyMachineId, string? folderCode, DateTimeOffset nowUtc, byte[]? overridePublicKeyPem, out HNMO.Integrity.HostLinkValidationResult result, string? expectedNonce) =>
+                {
+                    var ok = HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+                        stateFile, payloadBase64, signatureBase64, keyId, accountToken, machineId, legacyMachineId, folderCode, nowUtc, overridePublicKeyPem, out result, expectedNonce);
+                    if (ok)
+                    {
+                        saved.TrySetResult(true);
+                    }
+
+                    return ok;
+                }));
 
         clock.Advance(TimeSpan.FromDays(24));
         using var stopCts = new CancellationTokenSource();
         service.Start(TimeSpan.FromMilliseconds(20), stopCts.Token);
 
         await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Task.Delay(50);
+        await saved.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await stopCts.CancelAsync();
 
         var updatedLink = HNMO.Integrity.HostAccountLinkStore.TryReadCurrentLink(Path.Combine(this._save, HubFolderLimits.StateFileName));

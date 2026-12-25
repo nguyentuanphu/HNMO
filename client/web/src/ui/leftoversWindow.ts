@@ -176,16 +176,12 @@ export class LeftoversWindow {
     top.style.gap = '8px';
 
     const tabs = document.createElement('div');
-    tabs.style.display = 'flex';
-    tabs.style.gap = '6px';
+    tabs.className = 'hnmo-tabs';
     const mkTab = (key: 'combine' | 'exchange', label: string) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
-      b.className = 'hnmo-panel-close';
-      b.style.width = 'auto';
-      b.style.padding = '0 10px';
-      b.style.background = this.activeTab === key ? '#6e5225' : '#2d2316';
+      b.className = `hnmo-tab${this.activeTab === key ? ' active' : ''}`;
       b.onclick = () => { this.activeTab = key; this.render(); };
       return b;
     };
@@ -208,9 +204,7 @@ export class LeftoversWindow {
     const refresh = document.createElement('button');
     refresh.type = 'button';
     refresh.id = 'hnmo-leftovers-refresh';
-    refresh.className = 'hnmo-panel-close';
-    refresh.style.width = 'auto';
-    refresh.style.padding = '0 10px';
+    refresh.className = 'hnmo-btn';
     refresh.textContent = tx('Update recipes', 'Cập nhật công thức');
     refresh.onclick = () => this.requestState();
     top.append(tabs, meta, refresh);
@@ -219,7 +213,7 @@ export class LeftoversWindow {
     if (this.state.notice) {
       const note = document.createElement('div');
       note.className = 'hnmo-card';
-      note.style.borderColor = this.state.notice.status === 'ok' ? '#4d7c3f' : '#945238';
+      note.classList.add(this.state.notice.status === 'ok' ? 'hnmo-ok' : 'hnmo-err');
       note.textContent = isVi() ? this.state.notice.messageVi : this.state.notice.messageEn;
       body.appendChild(note);
     }
@@ -241,20 +235,16 @@ export class LeftoversWindow {
         const reasonText = this.reasonText(r, reason);
         if (reasonText) {
           const b = document.createElement('div');
-          b.className = 'hnmo-muted hnmo-lock-reason';
+          b.className = 'hnmo-err hnmo-lock-reason';
           b.dataset.reason = reason;
-          b.style.color = '#e79e72';
           b.textContent = reasonText;
           left.appendChild(b);
         }
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'hnmo-panel-close';
-        btn.style.width = 'auto';
-        btn.style.padding = '0 12px';
+        btn.className = 'hnmo-btn';
         btn.disabled = !r.canCombine || !r.enabled;
-        btn.style.opacity = r.canCombine && r.enabled ? '1' : '0.45';
         btn.textContent = tx('Combine', 'Ghép');
         btn.onclick = () => this.send('HnmoLeftoversCommand', { Action: 1, Id: r.id });
 
@@ -275,11 +265,8 @@ export class LeftoversWindow {
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'hnmo-panel-close';
-        btn.style.width = 'auto';
-        btn.style.padding = '0 12px';
+        btn.className = 'hnmo-btn';
         btn.disabled = !o.canExchange;
-        btn.style.opacity = o.canExchange ? '1' : '0.45';
         btn.textContent = tx('Exchange', 'Đổi');
         btn.onclick = () => this.send('HnmoLeftoversCommand', { Action: 2, Id: o.id });
 

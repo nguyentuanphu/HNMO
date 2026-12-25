@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -422,6 +423,29 @@ public class CastleSiegeStateMachineTests
         await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
 
         Assert.That(context.CurrentState, Is.EqualTo(CastleSiegeState.Idle2));
+    }
+
+    /// <summary>Without the function no siege is prepared and its time stands still; it goes on when the function is back.</summary>
+    [Test]
+    [NonParallelizable]
+    public async ValueTask NoSiegeWhenTheHostDoesNotHaveItAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 3, 12, 0, 0, TimeSpan.Zero));
+        var plugIn = new CastleSiegePlugIn(timeProvider);
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now, hostSwitches: new HostFeatureSwitches(new Dictionary<string, bool> { [HostFeatureKeys.CastleSiege] = false })));
+        try
+        {
+            await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+            Assert.That(plugIn.GetContext(fixture.GameContext.Object), Is.Null);
+        }
+        finally
+        {
+            HostFeatureSource.Use(null);
+        }
+
+        await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+        Assert.That(plugIn.GetContext(fixture.GameContext.Object)?.CurrentState, Is.EqualTo(CastleSiegeState.RegisterGuild));
     }
 
     /// <summary>

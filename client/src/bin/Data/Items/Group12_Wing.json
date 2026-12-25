@@ -539,6 +539,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:30"},
@@ -556,6 +557,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:31"},
@@ -573,6 +575,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:32"},
@@ -590,6 +593,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:33"},
@@ -607,6 +611,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:34"},
@@ -624,6 +629,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:35"},
@@ -641,6 +647,7 @@
             "ru": "{skill} Драгоценность",
             "tl": "{skill} Jewel",
             "uk": "{skill} Коштовність",
+            "vi": "Ngọc {skill}",
             "zh-TW": "{skill} 寶石"
           },
           "values": {"skill": "skillName:36"},
@@ -977,7 +984,8 @@
         "de": "Edelstein des Geheimnisses",
         "es": "gema del secreto",
         "pl": "Klejnot tajemnicy",
-        "pt": "gema do segredo"
+        "pt": "gema do segredo",
+        "vi": "Ngọc Bí Mật"
       },
       "tooltipLayout": "noClassLines",
       "width": 1,
@@ -2273,7 +2281,8 @@
         "de": "Sphäre (Mono)",
         "es": "Esfera (Mono)",
         "pl": "Sfera (Mono)",
-        "pt": "Esfera (Mono)"
+        "pt": "Esfera (Mono)",
+        "vi": "Sphere (Mono)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -2306,7 +2315,8 @@
         "de": "Sphäre (Di)",
         "es": "Esfera (Di)",
         "pl": "Sfera (Di)",
-        "pt": "Esfera (Di)"
+        "pt": "Esfera (Di)",
+        "vi": "Sphere (Di)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -2339,7 +2349,8 @@
         "de": "Sphäre (Tri)",
         "es": "Esfera (Tri)",
         "pl": "Sfera (Tri)",
-        "pt": "Esfera (Tri)"
+        "pt": "Esfera (Tri)",
+        "vi": "Sphere (Tri)"
       },
       "tags": ["socketSphere"],
       "nameLines": [
@@ -4057,7 +4068,6 @@
       "height": 1,
       "level": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4080,7 +4090,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4126,7 +4135,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 1500000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4150,7 +4158,6 @@
       "height": 1,
       "level": 1,
       "buyPrice": 3000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4173,7 +4180,6 @@
       "height": 2,
       "level": 1,
       "buyPrice": 9000000,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -4760,7 +4766,6 @@
       "level": 150,
       "durability": 210,
       "defense": 27,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4800,7 +4805,6 @@
       "level": 150,
       "durability": 210,
       "defense": 46,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4840,7 +4844,6 @@
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4881,7 +4884,6 @@
       "level": 150,
       "durability": 210,
       "defense": 37,
-      "droppable": false,
       "requirements": {
         "level": 290
       },
@@ -4921,7 +4923,6 @@
       "durability": 220,
       "defense": 200,
       "tradable": false,
-      "droppable": false,
       "storable": false,
       "requirements": {
         "level": 280
@@ -4968,7 +4969,6 @@
       "durability": 220,
       "defense": 100,
       "tradable": false,
-      "droppable": false,
       "requirements": {
         "level": 350
       },
@@ -5013,7 +5013,6 @@
       "level": 150,
       "durability": 220,
       "defense": 60,
-      "droppable": false,
       "requirements": {
         "level": 400
       },

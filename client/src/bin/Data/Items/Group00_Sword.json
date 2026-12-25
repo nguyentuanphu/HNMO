@@ -9,7 +9,8 @@
         "de": "Kris",
         "es": "Kris",
         "pl": "Kris",
-        "pt": "Cris"
+        "pt": "Cris",
+        "vi": "Kris"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -79,7 +80,8 @@
         "de": "Rapier",
         "es": "Estoque",
         "pl": "Rapier",
-        "pt": "Rapieira"
+        "pt": "Rapieira",
+        "vi": "Rapier"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -213,7 +215,8 @@
         "de": "Gladius",
         "es": "Gladius",
         "pl": "Gladius",
-        "pt": "Gládio"
+        "pt": "Gládio",
+        "vi": "Gladius"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -245,7 +248,8 @@
         "de": "Falchion",
         "es": "Cimitarra",
         "pl": "Falchion",
-        "pt": "Cimitarra"
+        "pt": "Cimitarra",
+        "vi": "Falchion"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -988,7 +992,6 @@
       "damageMin": 109,
       "damageMax": 116,
       "attackSpeed": 35,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 49,
@@ -1019,7 +1022,6 @@
       "damageMax": 140,
       "attackSpeed": 45,
       "magicPower": 112,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 86,
@@ -1207,7 +1209,6 @@
       "damageMin": 129,
       "damageMax": 144,
       "attackSpeed": 40,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 182,
@@ -1238,7 +1239,6 @@
       "damageMin": 163,
       "damageMax": 216,
       "attackSpeed": 30,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 182,
@@ -1269,7 +1269,6 @@
       "damageMin": 98,
       "damageMax": 104,
       "attackSpeed": 25,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 83,
@@ -1350,7 +1349,6 @@
       "statProfile": "weapon",
       "twoHanded": true,
       "durability": 255,
-      "droppable": false,
       "sellable": false,
       "classRequirements": {
         "darkWizard": 1,

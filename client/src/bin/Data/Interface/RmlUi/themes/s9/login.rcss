@@ -176,6 +176,14 @@ body {
 	color: token(accent-gold);
 }
 
+.credential-warning {
+	position: absolute;
+	left: 30dp;
+	top: 274dp;
+	width: 280dp;
+	color: #ff9b7a;
+}
+
 /* Above the box: below it is the place of .trust-warning. */
 .developer-credit {
 	position: absolute;

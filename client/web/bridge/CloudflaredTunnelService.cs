@@ -31,6 +31,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
 {
     /// <summary>Message keys the admin maps to EN/VI text. <see cref="CloudflaredTunnelStatus.Error"/> stays English for old clients.</summary>
     internal const string AutoTunnelDisabledKey = "autoTunnelDisabled";
+    internal const string NeedsGoogleAccountKey = "tunnelNeedsGoogleAccount";
     internal const string CloudflaredNotInstalledKey = "cloudflaredNotInstalled";
     internal const string TunnelStartFailedKey = "tunnelStartFailed";
     internal const string TunnelExitedKey = "tunnelExited";
@@ -40,6 +41,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
     internal const string TunnelInvalidPublicUrlKey = "tunnelInvalidPublicUrl";
 
     /// <summary>User-facing English text for a paused auto-tunnel. Never names the internal feature id.</summary>
+    internal const string NeedsGoogleAccountText = "A public web address needs a Google account. Sign in with Google on the Host profile page.";
     internal const string AutoTunnelDisabledText = "Auto-tunnel is paused on this server. Turn it back on under Paused features in Host settings.";
 
     private const string AutoTunnelFeatureId = "whitelabel-classic:auto-tunnel";
@@ -54,6 +56,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
     private readonly object _gate = new();
     private readonly Queue<string> _recent = new();
     private Process? _process;
+    private readonly Func<string, bool> _isHostFunctionAllowed;
     private string? _mode;
     private string? _publicUrl;
     private string? _error;
@@ -63,8 +66,9 @@ internal sealed class CloudflaredTunnelService : IDisposable
     private bool _intentionalStop;
     private bool _disposed;
 
-    public CloudflaredTunnelService(string contentRoot, ILogger logger, Func<bool>? isAutoTunnelAllowed = null)
+    public CloudflaredTunnelService(string contentRoot, ILogger logger, Func<bool>? isAutoTunnelAllowed = null, Func<string, bool>? isHostFunctionAllowed = null)
     {
+        this._isHostFunctionAllowed = isHostFunctionAllowed ?? (key => SavedHostRules.IsAllowed(key, Path.Combine(contentRoot, "save")));
         this._contentRoot = contentRoot;
         this._logger = logger;
         this._isAutoTunnelAllowed = isAutoTunnelAllowed;
@@ -75,10 +79,19 @@ internal sealed class CloudflaredTunnelService : IDisposable
             ? this._isAutoTunnelAllowed()
             : BridgeRuntimeFeaturePolicy.IsFeatureAllowed(AutoTunnelFeatureId, Path.Combine(this._contentRoot, "save"));
 
+    /// <summary>Whether this host may have such an address: any public one, or for "named" its own domain.</summary>
+    private bool IsHostFunctionAllowed(string? mode)
+        => this._isHostFunctionAllowed(mode == "named" ? HostFeatureKeys.OwnDomain : HostFeatureKeys.PublicWebAddress);
+
+    private (string Text, string Key) DescribeRefusal(string? mode)
+        => this.IsHostFunctionAllowed(mode) ? (AutoTunnelDisabledText, AutoTunnelDisabledKey) : (NeedsGoogleAccountText, NeedsGoogleAccountKey);
+
     public CloudflaredTunnelStatus GetStatus()
     {
         var binary = FindBinaryPath(this._contentRoot);
-        var allowed = this.IsAutoTunnelAllowed();
+        var mode = this._mode;
+        var allowed = this.IsAutoTunnelAllowed() && this.IsHostFunctionAllowed(mode);
+        var (refusalText, refusalKey) = allowed ? (AutoTunnelDisabledText, AutoTunnelDisabledKey) : this.DescribeRefusal(mode);
         Process? disallowedProcess = null;
         CloudflaredTunnelStatus status;
         lock (this._gate)
@@ -91,8 +104,8 @@ internal sealed class CloudflaredTunnelService : IDisposable
                 this._publicUrl = null;
                 this._activeToken = null;
                 this._startedAtUtc = null;
-                this._error = AutoTunnelDisabledText;
-                this._errorKey = AutoTunnelDisabledKey;
+                this._error = refusalText;
+                this._errorKey = refusalKey;
             }
 
             var running = allowed && this._process is { HasExited: false };
@@ -102,10 +115,10 @@ internal sealed class CloudflaredTunnelService : IDisposable
                 Running: running,
                 Mode: this._mode,
                 PublicUrl: this._publicUrl,
-                Error: !allowed ? (this._error ?? AutoTunnelDisabledText) : this._error,
+                Error: !allowed ? (this._error ?? refusalText) : this._error,
                 StartedAtUtc: running ? this._startedAtUtc : null,
                 RecentLines: [.. this._recent],
-                ErrorKey: !allowed ? (this._error is null ? AutoTunnelDisabledKey : this._errorKey) : this._errorKey);
+                ErrorKey: !allowed ? (this._error is null ? refusalKey : this._errorKey) : this._errorKey);
         }
 
         if (disallowedProcess is not null)
@@ -266,19 +279,20 @@ internal sealed class CloudflaredTunnelService : IDisposable
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
 
-        if (!this.IsAutoTunnelAllowed())
+        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "quick" : mode.Trim().ToLowerInvariant();
+        if (!this.IsAutoTunnelAllowed() || !this.IsHostFunctionAllowed(normalizedMode))
         {
+            var (refusalText, refusalKey) = this.DescribeRefusal(normalizedMode);
             await this.StopAsync().ConfigureAwait(false);
             this._logger.LogInformation("Cloudflare tunnel start refused: feature {FeatureId} is paused or not allowed.", AutoTunnelFeatureId);
             return (
                 false,
                 StatusCodes.Status403Forbidden,
-                AutoTunnelDisabledText,
+                refusalText,
                 this.GetStatus(),
-                AutoTunnelDisabledKey);
+                refusalKey);
         }
 
-        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "quick" : mode.Trim().ToLowerInvariant();
         var validationError = ValidateStartRequest(normalizedMode, token, publicUrl, out var normalizedUrl, out var validationKey);
         if (validationError is not null)
         {

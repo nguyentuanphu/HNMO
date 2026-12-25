@@ -613,4 +613,7 @@
   <data name="WornHorseshoe" xml:space="preserve">
     <value>Worn Horseshoe</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Gladiator's Honor</value>
+  </data>
 </root>

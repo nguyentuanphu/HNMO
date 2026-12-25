@@ -390,6 +390,23 @@ public partial class DefaultDropGenerator : IDropGenerator
         return itemDefinition.MaximumDropLevel is not { } maxDropLevel || monsterLevel <= maxDropLevel;
     }
 
+    /// <summary>
+    /// Checks if a monster of the given level can drop the item from a group which isn't its own.
+    /// </summary>
+    /// <param name="group">The drop group.</param>
+    /// <param name="itemDefinition">The configured item of the group.</param>
+    /// <param name="monsterLevel">The monster's level.</param>
+    /// <returns>Whether the item can drop.</returns>
+    /// <remarks>
+    /// A jewel group which starts at a monster level has its own range, which counts instead of the one of the item.
+    /// Otherwise, the Jewel of Life never drops from the monsters of level 10 to 69, for which its groups are meant,
+    /// because the item starts at level 72. Without a start level, the range of the item applies.
+    /// </remarks>
+    public static bool CanDropFromGroup(DropItemGroup group, ItemDefinition itemDefinition, int monsterLevel)
+        => group is { ItemType: SpecialItemType.Jewel, MinimumMonsterLevel: { } minimumLevel }
+            ? monsterLevel >= minimumLevel && (group.MaximumMonsterLevel is not { } maximumLevel || monsterLevel <= maximumLevel)
+            : CanDropAtMonsterLevel(itemDefinition, monsterLevel);
+
     private (IList<Item>? Items, uint Money) GenerateDrops(MonsterDefinition monster, int gainedExperience)
     {
         uint money = 0;
@@ -722,10 +739,10 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         // The items of the group are configured explicitly, so only their own drop level
-        // range applies. The drop level gap is just for randomly selected items, see GetPossibleList.
+        // range (or the one of a jewel group) applies. The drop level gap is just for randomly selected items, see GetPossibleList.
         var monsterLevel = (int)monster[Stats.Level];
         var filteredPossibleItems = selectedGroup.PossibleItems!
-            .Where(it => CanDropAtMonsterLevel(it, monsterLevel))
+            .Where(it => CanDropFromGroup(selectedGroup, it, monsterLevel))
             .ToList();
 
         return this.GenerateItemDrop(selectedGroup, filteredPossibleItems);

@@ -57,9 +57,14 @@ public sealed class ItemClientMetadata
     public byte Durability { get; set; } = 20;
 
     /// <summary>
-    /// Gets or sets the base buy/worth price in zen.
+    /// Gets or sets the price in zen which a player pays for one piece at +0 without options.
     /// </summary>
     public int BuyPrice { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a host set the <see cref="BuyPrice"/>. Only then the web game scales its prices by it.
+    /// </summary>
+    public bool HasOwnPrice { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether monsters can drop this item.
@@ -125,6 +130,12 @@ public sealed class ItemClientMetadata
     /// Gets or sets the UTC timestamp of the last modification.
     /// </summary>
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Gets or sets the values which the item had before its first change on the page; <c>null</c> for an item which was created
+    /// there, and for changes which were saved before these values were kept.
+    /// </summary>
+    public ItemClientMetadata? Original { get; set; }
 
     /// <summary>
     /// Gets the canonical key (<c>group:number</c>).

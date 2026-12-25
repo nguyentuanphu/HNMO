@@ -157,7 +157,7 @@ internal sealed partial class HostWindow : Window
 
         // ---------- Menu ----------
         (string En, string Vi)[] names = [("Overview", "Tổng quan"), ("Players", "Người chơi"), ("Seasons", "Season"), ("Connection", "Kết nối"), ("Events", "Sự kiện"), ("Settings", "Cài đặt")];
-        var menu = new StackPanel { Width = 146, Margin = new Thickness(10, 10, 6, 10), Spacing = 2 };
+        var menu = new StackPanel { MinWidth = 146, Margin = new Thickness(10, 10, 6, 10), Spacing = 2 };
         for (var i = 0; i < names.Length; i++)
         {
             var index = i;

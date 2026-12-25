@@ -118,6 +118,7 @@ public class OfflinePlayerManagerTests
 
         Assert.That(() => manager.IsActive(TestUserLoginName), Is.False.After(20_000, 50), "The session ends.");
         Assert.That(() => session.IsDisposed, Is.True.After(20_000, 50), "The session is cleaned up.");
+        Assert.That(session.LiveSessionTracker.StopReason, Is.EqualTo(LiveStopReason.NoZen), "The player is told the real reason.");
     }
 
     /// <summary>

@@ -67,6 +67,28 @@ public sealed class VipStateStore
         }
     }
 
+    /// <summary>Returns the currently active membership for a login name, if any.</summary>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="nowUtc">The current UTC instant.</param>
+    /// <returns>The active membership, or <see langword="null"/> when none is active.</returns>
+    public VipMembership? GetActiveMembership(string loginName, DateTime nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        lock (this.SyncRoot)
+        {
+            var membership = this.Data.Memberships.TryGetValue(loginName, out var exact)
+                ? exact
+                : this.Data.Memberships.Values.FirstOrDefault(m => string.Equals(m.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
+            return membership is { LevelId: > 0 } && membership.FromUtc <= nowUtc && membership.UntilUtc > nowUtc
+                ? membership
+                : null;
+        }
+    }
+
     /// <summary>Atomically writes the VIP section while retaining all other sections.</summary>
     internal void Save() => this._backend?.WriteSection(SectionName, this.Data, JsonOptions);
 }

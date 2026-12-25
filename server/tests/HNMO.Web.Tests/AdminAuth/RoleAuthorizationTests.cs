@@ -46,6 +46,8 @@ public sealed class RoleAuthorizationTests : System.IDisposable
         new TestCaseData(typeof(EditConnectionServer), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditItemDrops), AdminPolicies.Administrator),
         new TestCaseData(typeof(MerchantShops), AdminPolicies.Administrator),
+        new TestCaseData(typeof(FixedOptions), AdminPolicies.Administrator),
+        new TestCaseData(typeof(HNMO.Web.AdminPanel.Pages.TeleportNpc), AdminPolicies.Administrator),
         new TestCaseData(typeof(ServerLogs), AdminPolicies.Administrator),
         new TestCaseData(typeof(UpdatesPage), AdminPolicies.Administrator),
         new TestCaseData(typeof(EditMap), AdminPolicies.Administrator),

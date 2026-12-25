@@ -634,7 +634,7 @@ export class ArenaWindow {
       const text = inWar && war ? this.guildWarText(war) : inRoyale && royale ? this.royaleText(royale) : team ? this.scoreText(team) : '';
       this.scoreboard.textContent = text;
       this.scoreboard.classList.toggle('arena-outside', inRoyale && text.includes(tx('OUTSIDE', 'NGOÀI')));
-      this.scoreboard.style.color = this.scoreboard.classList.contains('arena-outside') ? '#ff7060' : '#f0e0b0';
+      this.scoreboard.classList.toggle('hnmo-err', this.scoreboard.classList.contains('arena-outside'));
     }
     if (this.battleTimer === undefined) {
       this.battleTimer = window.setInterval(() => {
@@ -646,8 +646,9 @@ export class ArenaWindow {
   private createScoreboard(): HTMLElement {
     const bar = document.createElement('div');
     bar.id = 'arena-scoreboard';
+    bar.className = 'hnmo-box hnmo-scoreboard';
     bar.setAttribute('role', 'status');
-    bar.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;padding:4px 12px;border-radius:6px;background:rgba(0,0,0,.7);color:#f0e0b0;font:600 14px sans-serif;pointer-events:none;white-space:nowrap';
+    bar.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:30;padding:4px 12px;pointer-events:none;white-space:nowrap';
     document.body.append(bar);
     return bar;
   }

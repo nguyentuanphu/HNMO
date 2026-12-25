@@ -5,10 +5,13 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
+using System.IO;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
@@ -142,21 +145,9 @@ public static class AdminPanelEdgeProtection
             options.ForwardLimit = 2;
 
             var knownProxiesRaw = Environment.GetEnvironmentVariable("HNMO_KNOWN_PROXIES") ?? configuration?["AdminPanel:KnownProxies"];
-            if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
-            {
-                foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var trimmed = entry.Trim();
-                    if (IPAddress.TryParse(trimmed, out var ip) && !options.KnownProxies.Contains(ip))
-                    {
-                        options.KnownProxies.Add(ip);
-                    }
-                    else if (System.Net.IPNetwork.TryParse(trimmed, out var network) && !options.KnownIPNetworks.Contains(network))
-                    {
-                        options.KnownIPNetworks.Add(network);
-                    }
-                }
-            }
+            IReadOnlyList<string>? trustedControlProxies = configuration?.GetSection("HostSettings:TrustedControlProxies").Get<string[]>();
+            trustedControlProxies ??= HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.TrustedControlProxies;
+            ApplyKnownProxies(options, knownProxiesRaw, trustedControlProxies);
         });
 
         services.AddRateLimiter(limiter =>
@@ -497,6 +488,234 @@ public static class AdminPanelEdgeProtection
         {
             presentedKey = authorization[(ApiKeyAuthenticationDefaults.AuthorizationHeaderScheme.Length + 1)..].Trim();
             return presentedKey.Length > 0;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Adds the proxies of the host to <paramref name="options"/>. <c>HNMO_KNOWN_PROXIES</c> may name any address or range (a proxy
+    /// can have a public address) but not everything (<c>0.0.0.0/0</c>, <c>::/0</c>); the trusted management proxies have to be private.
+    /// </summary>
+    /// <param name="options">The forwarded headers options.</param>
+    /// <param name="knownProxiesRaw">Comma/semicolon/space separated <c>HNMO_KNOWN_PROXIES</c> string.</param>
+    /// <param name="trustedControlProxies">Optional <c>HostSettings.TrustedControlProxies</c> entries.</param>
+    public static void ApplyKnownProxies(
+        ForwardedHeadersOptions options,
+        string? knownProxiesRaw,
+        IEnumerable<string>? trustedControlProxies = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
+        {
+            foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (IPAddress.TryParse(entry, out var ip))
+                {
+                    if (!options.KnownProxies.Contains(ip))
+                    {
+                        options.KnownProxies.Add(ip);
+                    }
+                }
+                else if (System.Net.IPNetwork.TryParse(entry, out var network) && network.PrefixLength > 0 && !options.KnownIPNetworks.Contains(network))
+                {
+                    options.KnownIPNetworks.Add(network);
+                }
+            }
+        }
+
+        if (trustedControlProxies is not null)
+        {
+            foreach (var entry in trustedControlProxies)
+            {
+                AddValidatedProxyEntry(options, entry);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolves configured <c>HostSettings.TrustedControlProxies</c> from configuration or the host settings store
+    /// without creating a settings file on disk when none exists.
+    /// </summary>
+    /// <param name="services">Optional request service provider.</param>
+    /// <returns>The configured trusted proxy entries, or <see langword="null"/> when none are available.</returns>
+    public static IReadOnlyList<string>? ResolveTrustedControlProxies(IServiceProvider? services)
+    {
+        var config = services?.GetService<IConfiguration>();
+        var fromConfig = config?.GetSection("HostSettings:TrustedControlProxies").Get<string[]>();
+        if (fromConfig is not null)
+        {
+            return fromConfig;
+        }
+
+        var settingsService = services?.GetService<IHostSettingsService>();
+        if (settingsService is HostSettingsService defaultSvc)
+        {
+            return File.Exists(defaultSvc.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(defaultSvc.SettingsFilePath)?.TrustedControlProxies
+                : null;
+        }
+
+        if (settingsService is not null)
+        {
+            return settingsService.Load()?.TrustedControlProxies;
+        }
+
+        var defaultPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        return File.Exists(defaultPath) ? HostSettingsStore.TryLoad(defaultPath)?.TrustedControlProxies : null;
+    }
+
+    /// <summary>
+    /// Validates and parses a private-network proxy IP or CIDR entry, rejecting catch-all and public ranges.
+    /// </summary>
+    /// <param name="raw">Raw IP or CIDR string.</param>
+    /// <param name="network">The parsed network when valid.</param>
+    /// <returns><see langword="true"/> when the entry is a safe private/loopback/CGNAT/link-local/ULA network.</returns>
+    public static bool TryParseTrustedPrivateProxyNetwork(string? raw, out System.Net.IPNetwork network)
+    {
+        network = default;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Contains('/', StringComparison.Ordinal))
+        {
+            if (!System.Net.IPNetwork.TryParse(trimmed, out var parsed))
+            {
+                return false;
+            }
+
+            IPAddress baseIp;
+            int prefixLength;
+            if (parsed.BaseAddress.IsIPv4MappedToIPv6)
+            {
+                // A mapped IPv6 prefix shorter than /96 spans beyond the IPv4 space (::ffff:0.0.0.0/96).
+                if (parsed.PrefixLength < 96)
+                {
+                    return false;
+                }
+
+                baseIp = parsed.BaseAddress.MapToIPv4();
+                prefixLength = parsed.PrefixLength - 96;
+            }
+            else
+            {
+                baseIp = parsed.BaseAddress;
+                prefixLength = parsed.PrefixLength;
+            }
+
+            var maxPrefix = baseIp.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
+            if (prefixLength <= 0 || prefixLength > maxPrefix || !IsPrivateOrLoopbackProxyAddress(baseIp))
+            {
+                return false;
+            }
+
+            if (baseIp.AddressFamily == AddressFamily.InterNetwork && prefixLength < 8)
+            {
+                return false;
+            }
+
+            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength < 7)
+            {
+                return false;
+            }
+
+            network = new System.Net.IPNetwork(baseIp, prefixLength);
+            return true;
+        }
+
+        if (!IPAddress.TryParse(trimmed, out var ip))
+        {
+            return false;
+        }
+
+        var normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+        if (!IsPrivateOrLoopbackProxyAddress(normalized))
+        {
+            return false;
+        }
+
+        network = new System.Net.IPNetwork(normalized, normalized.AddressFamily == AddressFamily.InterNetwork ? 32 : 128);
+        return true;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="address"/> matches any valid private proxy entry.
+    /// </summary>
+    /// <param name="address">Socket remote IP address.</param>
+    /// <param name="entries">Configured proxy IP/CIDR entries.</param>
+    /// <returns><see langword="true"/> if trusted; otherwise <see langword="false"/>.</returns>
+    public static bool IsTrustedPrivateProxy(IPAddress address, IEnumerable<string>? entries)
+    {
+        if (entries is null)
+        {
+            return false;
+        }
+
+        var normalized = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        foreach (var entry in entries)
+        {
+            if (TryParseTrustedPrivateProxyNetwork(entry, out var network) && network.Contains(normalized))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void AddValidatedProxyEntry(ForwardedHeadersOptions options, string? entry)
+    {
+        var trimmed = entry?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return;
+        }
+
+        if (trimmed.Contains('/', StringComparison.Ordinal))
+        {
+            if (TryParseTrustedPrivateProxyNetwork(trimmed, out var network))
+            {
+                options.KnownIPNetworks.Add(network);
+            }
+
+            return;
+        }
+
+        if (IPAddress.TryParse(trimmed, out var ip))
+        {
+            var normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+            if (IsPrivateOrLoopbackProxyAddress(normalized))
+            {
+                options.KnownProxies.Add(normalized);
+            }
+        }
+    }
+
+    private static bool IsPrivateOrLoopbackProxyAddress(IPAddress ip)
+    {
+        if (IPAddress.IsLoopback(ip))
+        {
+            return true;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10
+                || (b[0] == 172 && b[1] is >= 16 and <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254)
+                || (b[0] == 100 && (b[1] & 0xC0) == 64); // Tailscale CGNAT 100.64.0.0/10.
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var b = ip.GetAddressBytes();
+            return (b[0] & 0xFE) == 0xFC // Unique Local Address fc00::/7.
+                || ip.IsIPv6LinkLocal;
         }
 
         return false;

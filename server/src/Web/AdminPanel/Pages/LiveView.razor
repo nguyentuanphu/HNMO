@@ -1,0 +1,63 @@
+@page "/live-view"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Interfaces
+
+<AdminPageTitle>@this.L("Live character view", "Xem nhân vật trực tiếp")</AdminPageTitle>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+    <h1 class="mb-0">
+        @this.L("Live character view", "Xem nhân vật trực tiếp")
+        <span class="badge text-bg-warning align-middle fs-6" title="@this.L("New. Please tell us when something is wrong.", "Tính năng mới. Hãy báo lại khi thấy lỗi.")">@this.L("Beta", "Thử nghiệm")</span>
+    </h1>
+    <PageHelp Text="@Properties.Resources.PageHelpTextLiveView">
+        <ul class="mb-0 mt-1">
+            <li>@this.L("Players see only their own characters, and only after they signed in with Google on the website.", "Người chơi chỉ xem được nhân vật của chính mình, và phải đăng nhập bằng Google trên website.")</li>
+            <li>@this.L("Someone who watches can't be seen in the game, can't play the character and never sees the bag or the chat of others.", "Người xem không hiện trong game, không điều khiển được nhân vật và không thấy túi đồ hay lời chat của người khác.")</li>
+            <li>@this.L("The settings are for this season only. Changes work at once.", "Cài đặt chỉ áp dụng cho mùa này. Thay đổi có tác dụng ngay.")</li>
+        </ul>
+    </PageHelp>
+</div>
+
+@if (!this._isLicensed)
+{
+    <div class="alert alert-warning" role="status">@this.L("Your licence does not include the live character view, so players do not see it.", "Giấy phép của bạn chưa có phần xem nhân vật trực tiếp nên người chơi không thấy tính năng này.")</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="form-check form-switch mb-3" title="@this.L("Show or hide the live view for all players of this season.", "Bật hoặc tắt xem trực tiếp cho mọi người chơi của mùa này.")">
+            <input class="form-check-input" type="checkbox" id="lv-enabled" @bind="this._config.Enabled" />
+            <label class="form-check-label fw-semibold" for="lv-enabled">@this.L("Players can use the live view", "Người chơi được xem trực tiếp")</label>
+        </div>
+
+        <h2 class="h5">@this.L("Who can use which part", "Ai được dùng phần nào")</h2>
+        <p class="text-muted">@this.L("The lowest VIP level for each part. 0 means free for everyone.", "Cấp VIP thấp nhất cho từng phần. 0 nghĩa là miễn phí cho mọi người.")</p>
+        <div class="row g-3 mb-3">
+            @foreach (var part in this.Parts)
+            {
+                <div class="col-md-4" title="@part.Hint">
+                    <label class="form-label" for="@part.Id">@part.Name</label>
+                    <input id="@part.Id" type="number" min="0" max="@MaxVipLevel" class="form-control" value="@part.Get()" @onchange="args => part.Set(ParseNumber(args.Value, part.Get()))" />
+                </div>
+            }
+        </div>
+
+        <h2 class="h5">@this.L("Watching live", "Xem trực tiếp")</h2>
+        <div class="row g-3">
+            <div class="col-md-4" title="@this.L("How many windows may watch the same character at once.", "Bao nhiêu cửa sổ được xem cùng một nhân vật một lúc.")">
+                <label class="form-label" for="lv-per-character">@this.L("Viewers per character (1 or 2)", "Người xem mỗi nhân vật (1 hoặc 2)")</label>
+                <input id="lv-per-character" type="number" min="1" max="2" class="form-control" @bind="this._config.MaxSpectatorsPerCharacter" />
+            </div>
+            <div class="col-md-4" title="@this.L("How many may watch in the whole season at once. Fewer viewers mean less work for this computer.", "Bao nhiêu người được xem cùng lúc trong cả mùa. Ít người xem thì máy chủ nhẹ hơn.")">
+                <label class="form-label" for="lv-per-season">@this.L("Viewers in this season", "Người xem trong mùa này")</label>
+                <input id="lv-per-season" type="number" min="1" max="@LiveViewConfig.MaxAllowedSpectatorsPerRealm" class="form-control" @bind="this._config.MaxSpectatorsPerRealm" />
+            </div>
+            <div class="col-md-4" title="@this.L("After this time the view ends; the player can start it again.", "Hết thời gian này thì ngừng xem; người chơi có thể mở lại.")">
+                <label class="form-label" for="lv-duration">@this.L("Seconds per view (at most 600)", "Số giây mỗi lần xem (tối đa 600)")</label>
+                <input id="lv-duration" type="number" min="@LiveViewConfig.MinSpectatorDurationSeconds" max="@LiveViewConfig.MaxSpectatorDurationSeconds" class="form-control" @bind="this._config.SpectatorMaxDurationSeconds" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<button id="lv-save" type="button" class="btn btn-primary" title="@this.L("Save the settings of this season.", "Lưu cài đặt của mùa này.")" @onclick="this.SaveAsync">@this.L("Save", "Lưu")</button>

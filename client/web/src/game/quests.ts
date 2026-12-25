@@ -11,6 +11,7 @@
 //    ReceiveQuestResult, ReceiveQuestMonKillInfo, ReceiveQuestLimitResult, ReceiveQuestByEtcEPList).
 // The windows (ui/questWindows.ts) are told through QuestEvents.
 
+import { localText } from '../i18n.js';
 import { packetCode } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { decodeItem, type Item } from './inventory.js';
@@ -543,8 +544,8 @@ export class QuestLog {
   dialogText(): string { return LEGACY_DIALOGS[this.dialogIndex]?.text ?? ''; }
   dialogAnswers(): string[] {
     const dialog = LEGACY_DIALOGS[this.dialogIndex];
-    if (!dialog || dialog.numAnswer === 0) return [`1) ${QT.ConversationIsOver}`];
-    return dialog.answers.slice(0, dialog.numAnswer).map((answer, i) => `${i + 1}) ${answer.text}`);
+    if (!dialog || dialog.numAnswer === 0) return [`1) ${localText(QT.ConversationIsOver)}`];
+    return dialog.answers.slice(0, dialog.numAnswer).map((answer, i) => `${i + 1}) ${localText(answer.text)}`);
   }
 
   /** ShowQuestNpcWindow */

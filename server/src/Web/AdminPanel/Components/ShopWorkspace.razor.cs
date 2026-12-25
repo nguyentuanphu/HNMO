@@ -51,6 +51,10 @@ public partial class ShopWorkspace
     [EditorRequired]
     public IContext LookupContext { get; set; } = null!;
 
+    /// <summary>Gets or sets the maximum Zen a player can carry in inventory.</summary>
+    [Parameter]
+    public long MaximumInventoryMoney { get; set; } = int.MaxValue;
+
     /// <summary>Gets or sets a value indicating whether save is in progress.</summary>
     [Parameter]
     public bool Busy { get; set; }
@@ -85,6 +89,42 @@ public partial class ShopWorkspace
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or OverflowException)
         {
             return Resources.ShopEditorPriceUnavailable;
+        }
+    }
+
+    private string? PriceWarningText(Item item)
+    {
+        if (item.Definition is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buyPrice = this._prices.CalculateFinalBuyingPrice(item);
+            var sellPrice = this._prices.CalculateSellingPrice(item);
+            var vi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+            var warnings = new List<string>(2);
+            if (buyPrice > this.MaximumInventoryMoney)
+            {
+                warnings.Add(vi
+                    ? $"Cảnh báo: Giá ({buyPrice:N0} Zen) vượt quá số Zen tối đa người chơi có thể mang ({this.MaximumInventoryMoney:N0})."
+                    : $"Warning: Price ({buyPrice:N0} Zen) exceeds the maximum Zen a player can carry ({this.MaximumInventoryMoney:N0}).");
+            }
+
+            if (buyPrice < sellPrice)
+            {
+                warnings.Add(vi
+                    ? $"Cảnh báo: Giá ({buyPrice:N0} Zen) thấp hơn số Zen thương nhân trả lại ({sellPrice:N0} Zen)."
+                    : $"Warning: Price ({buyPrice:N0} Zen) is less than what the merchant pays back ({sellPrice:N0} Zen).");
+            }
+
+            return warnings.Count == 0 ? null : string.Join(" ", warnings);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or OverflowException)
+        {
+            return null;
         }
     }
 

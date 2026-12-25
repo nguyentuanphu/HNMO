@@ -614,6 +614,25 @@
       "vi": "Tăng kinh nghiệm nhận được và tỉ lệ rơi đồ.",
       "zh-TW": "增加獲得的經驗值和物品掉落率。"
     },
+    "noMasterExperience": {
+      "en": "Doesn't increase the master experience.",
+      "de": "Erhöht die Master-Erfahrung nicht.",
+      "vi": "Không tăng kinh nghiệm Master."
+    },
+    "onlyInVulcanus": {
+      "en": "Only in Vulcanus.",
+      "de": "Nur in Vulkanus.",
+      "es": "Solo en Vulcanus.",
+      "id": "Hanya di Vulcanus.",
+      "ja": "ヴォルカノス限定。",
+      "pl": "Tylko w Vulcanus.",
+      "pt": "Somente em Vulcanus.",
+      "ru": "Только в Вулкане.",
+      "tl": "Sa Vulcanus lamang.",
+      "uk": "Лише у Вулкані.",
+      "vi": "Chỉ có tác dụng ở Vulcanus.",
+      "zh-TW": "僅限武爾坎努斯。"
+    },
     "thirdWingIngredient": {
       "en": "Ingredients for the 3rd wing assembly.",
       "de": "Zutaten für die Herstellung der Flügel der 3. Stufe.",
@@ -910,6 +929,7 @@
       "ru": "Талисман Крыльев Сатаны",
       "tl": "Talisman of Wings of Satanas",
       "uk": "Талісман крил сатани",
+      "vi": "Bùa Cánh Satan",
       "zh-TW": "撒旦之翼護身符"
     },
     "talismanOfWingsOfHeaven": {
@@ -923,6 +943,7 @@
       "ru": "Талисман Крыльев Небес",
       "tl": "Talisman of Wings of Heaven",
       "uk": "Талісман Крила Неба",
+      "vi": "Bùa Cánh Thiên Đường",
       "zh-TW": "天之翼護符"
     },
     "talismanOfWingsOfElf": {
@@ -936,6 +957,7 @@
       "ru": "Талисман Крыльев эльфа",
       "tl": "Talisman ng Wings of Elf",
       "uk": "Талісман Крила Ельфа",
+      "vi": "Bùa Cánh Tiên Nữ",
       "zh-TW": "精靈之翼護身符"
     },
     "talismanOfWingOfCurse": {
@@ -949,6 +971,7 @@
       "ru": "Талисман Крыла Проклятия",
       "tl": "Talisman ng Wing of Curse",
       "uk": "Талісман Крила Прокляття",
+      "vi": "Bùa Cánh Nguyền Rủa",
       "zh-TW": "詛咒之翼護符"
     },
     "talismanOfCapeOfEmperor": {
@@ -962,6 +985,7 @@
       "ru": "Талисман Мыса Императора",
       "tl": "Talisman ng Cape of Emperor",
       "uk": "Талісман накидки імператора",
+      "vi": "Bùa Áo Choàng Hoàng Đế",
       "zh-TW": "帝披風護身符"
     },
     "talismanOfWingsOfDragon": {
@@ -975,6 +999,7 @@
       "ru": "Талисман Крыльев Дракона",
       "tl": "Talisman ng Wings of Dragon",
       "uk": "Талісман Крила Дракона",
+      "vi": "Bùa Cánh Rồng",
       "zh-TW": "龍翼護符"
     },
     "talismanOfWingsOfSoul": {
@@ -988,6 +1013,7 @@
       "ru": "Талисман Крыльев Души",
       "tl": "Talisman ng Wings of Soul",
       "uk": "Талісман Крила Душі",
+      "vi": "Bùa Cánh Linh Hồn",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingsOfSpirits": {
@@ -1001,6 +1027,7 @@
       "ru": "Талисман Крыльев Духов",
       "tl": "Talisman of Wings of Spirits",
       "uk": "Талісман Крила Духів",
+      "vi": "Bùa Cánh Tinh Linh",
       "zh-TW": "靈魂之翼護符"
     },
     "talismanOfWingOfDespair": {
@@ -1014,6 +1041,7 @@
       "ru": "Талисман Крыла Отчаяния",
       "tl": "Talisman of Wing of Despair",
       "uk": "Талісман Крила Відчаю",
+      "vi": "Bùa Cánh Tuyệt Vọng",
       "zh-TW": "絕望之翼護符"
     },
     "talismanOfWingsOfDarkness": {
@@ -1027,6 +1055,7 @@
       "ru": "Талисман Крыльев Тьмы",
       "tl": "Talisman of Wings of Darkness",
       "uk": "Талісман крил темряви",
+      "vi": "Bùa Cánh Bóng Tối",
       "zh-TW": "黑暗之翼護身符"
     },
     "attackRateAndDefenseRateIncrease": {
@@ -1236,6 +1265,7 @@
       "ru": "Лучник",
       "tl": "mamamana",
       "uk": "лучник",
+      "vi": "Cung thủ",
       "zh-TW": "射手"
     },
     "spearman": {
@@ -1249,6 +1279,7 @@
       "ru": "Копейщик",
       "tl": "Spearman",
       "uk": "Списоносець",
+      "vi": "Lính giáo",
       "zh-TW": "斯皮爾曼"
     },
     "scrollOfGuardian": {
@@ -1262,6 +1293,7 @@
       "ru": "Свиток Стража",
       "tl": "Scroll ng Tagapangalaga",
       "uk": "Сувій Охоронця",
+      "vi": "Cuộn Hộ Vệ",
       "zh-TW": "守護者捲軸"
     },
     "placeLifeStone": {
@@ -1275,6 +1307,7 @@
       "ru": "Поместите Камень Жизни",
       "tl": "Place Life Stone",
       "uk": "Помістіть камінь життя",
+      "vi": "Đặt Đá Hồi Sinh",
       "zh-TW": "放置生命石"
     },
     "oliveOfLove": {
@@ -1288,6 +1321,7 @@
       "ru": "Оливка любви",
       "tl": "Olibo ng pag-ibig",
       "uk": "Оливка кохання",
+      "vi": "Rượu tình",
       "zh-TW": "愛的橄欖"
     },
     "cannotBeSold": {
@@ -1403,6 +1437,10 @@
       "uk": "День придатності",
       "vi": "Ngày hết hạn",
       "zh-TW": "到期日"
+    },
+    "expirationRunsOffline": {
+      "en": "The time also runs while you are offline",
+      "vi": "Thời gian vẫn tính khi bạn thoát game"
     }
   },
   "layouts": [
@@ -1460,7 +1498,9 @@
         {"section": "afterOptions"},
         {"text": "@expiredItem", "when": ["timed", "expired"], "color": "red"},
         {"text": "@expirationDay", "when": ["timed", "!expired"], "color": "orange"},
-        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"}
+        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "{timeLeft}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "@expirationRunsOffline", "when": ["timed", "!expired"], "color": "gray"}
       ]
     },
     {

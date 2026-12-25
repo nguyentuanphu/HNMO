@@ -41,6 +41,30 @@ public sealed class EventAlertsPlugIn :
     public static EventAlertsPlugIn? Get(IGameContext gameContext) =>
         gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EventAlertsPlugIn>().FirstOrDefault();
 
+    /// <summary>
+    /// Gets the settings with the server's push keys, also while the event alerts themselves are switched off:
+    /// the alerts of the live view use the same keys.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The settings.</returns>
+    public static EventAlertsConfiguration GetSettings(IGameContext gameContext)
+    {
+        if (Get(gameContext)?.Configuration is { } active)
+        {
+            return active;
+        }
+
+        try
+        {
+            return gameContext.Configuration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(EventAlertsPlugIn).GUID)
+                ?.GetConfiguration<EventAlertsConfiguration>(gameContext.PlugInManager.CustomConfigReferenceHandler) ?? new EventAlertsConfiguration();
+        }
+        catch (JsonException)
+        {
+            return new EventAlertsConfiguration();
+        }
+    }
+
     /// <summary>Dispatches a single <see cref="EventAlertCandidate"/> to Web Push subscribers and optional Discord webhook.</summary>
     /// <param name="config">Active configuration.</param>
     /// <param name="store">Subscription and log store.</param>

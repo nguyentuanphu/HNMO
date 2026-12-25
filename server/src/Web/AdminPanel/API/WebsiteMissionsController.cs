@@ -5,7 +5,9 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.Integrity;
 using HNMO.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -35,6 +37,8 @@ public sealed class WebsiteMissionsController(
         {
             return this.Content("{\"missions\":[]}", "application/json");
         }
+
+        configuration = configuration.For(HostFeatureSource.IsAllowed(HostFeatureKeys.DailyCheckIn), HostFeatureSource.IsAllowed(HostFeatureKeys.CoinQuests));
 
         Func<short, short, string?>? itemName = null;
         try
