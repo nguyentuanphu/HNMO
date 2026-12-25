@@ -31,17 +31,125 @@ public class PlugInResources
     /// <summary>Gets the text <c>AddAgilityStatChatCommandPlugIn_Name</c>.</summary>
     public static string AddAgilityStatChatCommandPlugIn_Name => GetText(nameof(AddAgilityStatChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>AddArrowsForFairyElf_Description</c>.</summary>
+    public static string AddArrowsForFairyElf_Description => GetText(nameof(AddArrowsForFairyElf_Description));
+
+    /// <summary>Gets the text <c>AddArrowsForFairyElf_Name</c>.</summary>
+    public static string AddArrowsForFairyElf_Name => GetText(nameof(AddArrowsForFairyElf_Name));
+
+    /// <summary>Gets the text <c>AddChargeForRageFighter_Description</c>.</summary>
+    public static string AddChargeForRageFighter_Description => GetText(nameof(AddChargeForRageFighter_Description));
+
+    /// <summary>Gets the text <c>AddChargeForRageFighter_Name</c>.</summary>
+    public static string AddChargeForRageFighter_Name => GetText(nameof(AddChargeForRageFighter_Name));
+
     /// <summary>Gets the text <c>AddCommandStatChatCommandPlugIn_Description</c>.</summary>
     public static string AddCommandStatChatCommandPlugIn_Description => GetText(nameof(AddCommandStatChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>AddCommandStatChatCommandPlugIn_Name</c>.</summary>
     public static string AddCommandStatChatCommandPlugIn_Name => GetText(nameof(AddCommandStatChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>AddCrescentMoonSlashForDarkKnight_Description</c>.</summary>
+    public static string AddCrescentMoonSlashForDarkKnight_Description => GetText(nameof(AddCrescentMoonSlashForDarkKnight_Description));
+
+    /// <summary>Gets the text <c>AddCrescentMoonSlashForDarkKnight_Name</c>.</summary>
+    public static string AddCrescentMoonSlashForDarkKnight_Name => GetText(nameof(AddCrescentMoonSlashForDarkKnight_Name));
+
+    /// <summary>Gets the text <c>AddEnergyBallForDarkWizard_Description</c>.</summary>
+    public static string AddEnergyBallForDarkWizard_Description => GetText(nameof(AddEnergyBallForDarkWizard_Description));
+
+    /// <summary>Gets the text <c>AddEnergyBallForDarkWizard_Name</c>.</summary>
+    public static string AddEnergyBallForDarkWizard_Name => GetText(nameof(AddEnergyBallForDarkWizard_Name));
+
     /// <summary>Gets the text <c>AddEnergyStatChatCommandPlugIn_Description</c>.</summary>
     public static string AddEnergyStatChatCommandPlugIn_Description => GetText(nameof(AddEnergyStatChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>AddEnergyStatChatCommandPlugIn_Name</c>.</summary>
     public static string AddEnergyStatChatCommandPlugIn_Name => GetText(nameof(AddEnergyStatChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>AddFireBlastForDarkLord_Description</c>.</summary>
+    public static string AddFireBlastForDarkLord_Description => GetText(nameof(AddFireBlastForDarkLord_Description));
+
+    /// <summary>Gets the text <c>AddFireBlastForDarkLord_Name</c>.</summary>
+    public static string AddFireBlastForDarkLord_Name => GetText(nameof(AddFireBlastForDarkLord_Name));
+
+    /// <summary>Gets the text <c>AddForceForDarkLord_Description</c>.</summary>
+    public static string AddForceForDarkLord_Description => GetText(nameof(AddForceForDarkLord_Description));
+
+    /// <summary>Gets the text <c>AddForceForDarkLord_Name</c>.</summary>
+    public static string AddForceForDarkLord_Name => GetText(nameof(AddForceForDarkLord_Name));
+
+    /// <summary>Gets the text <c>AddLanceForSummoner_Description</c>.</summary>
+    public static string AddLanceForSummoner_Description => GetText(nameof(AddLanceForSummoner_Description));
+
+    /// <summary>Gets the text <c>AddLanceForSummoner_Name</c>.</summary>
+    public static string AddLanceForSummoner_Name => GetText(nameof(AddLanceForSummoner_Name));
+
+    /// <summary>Gets the text <c>AddManaRaysForMagicGladiator_Description</c>.</summary>
+    public static string AddManaRaysForMagicGladiator_Description => GetText(nameof(AddManaRaysForMagicGladiator_Description));
+
+    /// <summary>Gets the text <c>AddManaRaysForMagicGladiator_Name</c>.</summary>
+    public static string AddManaRaysForMagicGladiator_Name => GetText(nameof(AddManaRaysForMagicGladiator_Name));
+
+    /// <summary>Gets the text <c>AddRingOfWarriorLevel40ForNewCharacters_Description</c>.</summary>
+    public static string AddRingOfWarriorLevel40ForNewCharacters_Description => GetText(nameof(AddRingOfWarriorLevel40ForNewCharacters_Description));
+
+    /// <summary>Gets the text <c>AddRingOfWarriorLevel40ForNewCharacters_Name</c>.</summary>
+    public static string AddRingOfWarriorLevel40ForNewCharacters_Name => GetText(nameof(AddRingOfWarriorLevel40ForNewCharacters_Name));
+
+    /// <summary>Gets the text <c>AddRingOfWarriorLevel80ForNewCharacters_Description</c>.</summary>
+    public static string AddRingOfWarriorLevel80ForNewCharacters_Description => GetText(nameof(AddRingOfWarriorLevel80ForNewCharacters_Description));
+
+    /// <summary>Gets the text <c>AddRingOfWarriorLevel80ForNewCharacters_Name</c>.</summary>
+    public static string AddRingOfWarriorLevel80ForNewCharacters_Name => GetText(nameof(AddRingOfWarriorLevel80ForNewCharacters_Name));
+
+    /// <summary>Gets the text <c>AddShortBowForFairyElf_Description</c>.</summary>
+    public static string AddShortBowForFairyElf_Description => GetText(nameof(AddShortBowForFairyElf_Description));
+
+    /// <summary>Gets the text <c>AddShortBowForFairyElf_Name</c>.</summary>
+    public static string AddShortBowForFairyElf_Name => GetText(nameof(AddShortBowForFairyElf_Name));
+
+    /// <summary>Gets the text <c>AddShortSwordForDarkLord_Description</c>.</summary>
+    public static string AddShortSwordForDarkLord_Description => GetText(nameof(AddShortSwordForDarkLord_Description));
+
+    /// <summary>Gets the text <c>AddShortSwordForDarkLord_Name</c>.</summary>
+    public static string AddShortSwordForDarkLord_Name => GetText(nameof(AddShortSwordForDarkLord_Name));
+
+    /// <summary>Gets the text <c>AddShortSwordForMagicGladiator_Description</c>.</summary>
+    public static string AddShortSwordForMagicGladiator_Description => GetText(nameof(AddShortSwordForMagicGladiator_Description));
+
+    /// <summary>Gets the text <c>AddShortSwordForMagicGladiator_Name</c>.</summary>
+    public static string AddShortSwordForMagicGladiator_Name => GetText(nameof(AddShortSwordForMagicGladiator_Name));
+
+    /// <summary>Gets the text <c>AddSmallAxeForDarkKnight_Description</c>.</summary>
+    public static string AddSmallAxeForDarkKnight_Description => GetText(nameof(AddSmallAxeForDarkKnight_Description));
+
+    /// <summary>Gets the text <c>AddSmallAxeForDarkKnight_Name</c>.</summary>
+    public static string AddSmallAxeForDarkKnight_Name => GetText(nameof(AddSmallAxeForDarkKnight_Name));
+
+    /// <summary>Gets the text <c>AddSmallShieldForDarkLord_Description</c>.</summary>
+    public static string AddSmallShieldForDarkLord_Description => GetText(nameof(AddSmallShieldForDarkLord_Description));
+
+    /// <summary>Gets the text <c>AddSmallShieldForDarkLord_Name</c>.</summary>
+    public static string AddSmallShieldForDarkLord_Name => GetText(nameof(AddSmallShieldForDarkLord_Name));
+
+    /// <summary>Gets the text <c>AddSmallShieldForMagicGladiator_Description</c>.</summary>
+    public static string AddSmallShieldForMagicGladiator_Description => GetText(nameof(AddSmallShieldForMagicGladiator_Description));
+
+    /// <summary>Gets the text <c>AddSmallShieldForMagicGladiator_Name</c>.</summary>
+    public static string AddSmallShieldForMagicGladiator_Name => GetText(nameof(AddSmallShieldForMagicGladiator_Name));
+
+    /// <summary>Gets the text <c>AddSpiralSlashForMagicGladiator_Description</c>.</summary>
+    public static string AddSpiralSlashForMagicGladiator_Description => GetText(nameof(AddSpiralSlashForMagicGladiator_Description));
+
+    /// <summary>Gets the text <c>AddSpiralSlashForMagicGladiator_Name</c>.</summary>
+    public static string AddSpiralSlashForMagicGladiator_Name => GetText(nameof(AddSpiralSlashForMagicGladiator_Name));
+
+    /// <summary>Gets the text <c>AddStarfallForFairyElf_Description</c>.</summary>
+    public static string AddStarfallForFairyElf_Description => GetText(nameof(AddStarfallForFairyElf_Description));
+
+    /// <summary>Gets the text <c>AddStarfallForFairyElf_Name</c>.</summary>
+    public static string AddStarfallForFairyElf_Name => GetText(nameof(AddStarfallForFairyElf_Name));
 
     /// <summary>Gets the text <c>AddStatChatCommandPlugIn_Description</c>.</summary>
     public static string AddStatChatCommandPlugIn_Description => GetText(nameof(AddStatChatCommandPlugIn_Description));

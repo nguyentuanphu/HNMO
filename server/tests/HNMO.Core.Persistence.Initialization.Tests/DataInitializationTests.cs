@@ -12,6 +12,7 @@ using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.CharacterCreated;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameServer.MessageHandler;
@@ -246,6 +247,7 @@ public class DataInitializationTests
         [
             typeof(CashShopFeaturePlugIn), typeof(CrywolfPlugIn), typeof(DoppelgangerFeaturePlugIn), typeof(ImperialGuardianFeaturePlugIn), typeof(KanturuStartPlugIn), typeof(RaklionPlugIn),
             typeof(GensFeaturePlugIn), typeof(GensBattleZonePlugIn), typeof(GensMembershipPlugIn), typeof(GensRankingPlugIn), typeof(GensRelationshipRulesPlugIn), typeof(OfflineLevelingChatCommandPlugIn),
+            typeof(AddManaRaysForMagicGladiator),
         ];
         using var source = new GameConfigurationDataSource(NullLogger<GameConfigurationDataSource>.Instance, this._provider);
         await source.GetOwnerAsync().ConfigureAwait(false);

@@ -44,6 +44,7 @@ public class ClassicDataInitialization(IPersistenceContextProvider contextProvid
         new("F08D3B19-7C42-4850-A6B2-2E1C8D503792"), // SeasonPlanPlugIn
         new("A1C4E7F2-3B8D-4A09-8E5C-2D6F0B3A7E14"), // OfflineLevelingChatCommandPlugIn
         new("C4E7B1A2-8D3F-4E91-9A2B-7F5C1E3D8904"), // UltimateAutoPlayPlugIn
+        new("D83347DB-4D33-47E9-B898-5EDB2777B8A1"), // AddManaRaysForMagicGladiator
     ];
 
     /// <inheritdoc />

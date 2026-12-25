@@ -220,7 +220,6 @@ public sealed class GameTableReader
             catch (JsonException ex)
             {
                 this._errors.Add($"{place} ({id}), {table.Columns[i].Name}: {ex.Message}");
-                cells[i] = table.Columns[i].Kind == GameTableColumnKind.List ? Array.Empty<Guid>() : null;
             }
         }
 

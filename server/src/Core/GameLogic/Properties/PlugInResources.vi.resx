@@ -18,17 +18,125 @@
   <data name="AddAgilityStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat cộng Nhanh nhẹn</value>
   </data>
+  <data name="AddArrowsForFairyElf_Description" xml:space="preserve">
+    <value>Fairy Elf mới tạo nhận vật phẩm Arrows.</value>
+  </data>
+  <data name="AddArrowsForFairyElf_Name" xml:space="preserve">
+    <value>Fairy Elf mới: Arrows</value>
+  </data>
+  <data name="AddChargeForRageFighter_Description" xml:space="preserve">
+    <value>Rage Fighter mới tạo có sẵn kỹ năng Charge.</value>
+  </data>
+  <data name="AddChargeForRageFighter_Name" xml:space="preserve">
+    <value>Rage Fighter mới: Charge</value>
+  </data>
   <data name="AddCommandStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Cộng số điểm Mệnh lệnh đã chỉ định cho nhân vật.</value>
   </data>
   <data name="AddCommandStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat cộng Mệnh lệnh</value>
   </data>
+  <data name="AddCrescentMoonSlashForDarkKnight_Description" xml:space="preserve">
+    <value>Dark Knight mới tạo có sẵn kỹ năng Crescent Moon Slash.</value>
+  </data>
+  <data name="AddCrescentMoonSlashForDarkKnight_Name" xml:space="preserve">
+    <value>Dark Knight mới: Crescent Moon Slash</value>
+  </data>
+  <data name="AddEnergyBallForDarkWizard_Description" xml:space="preserve">
+    <value>Dark Wizard mới tạo có sẵn kỹ năng Energy Ball.</value>
+  </data>
+  <data name="AddEnergyBallForDarkWizard_Name" xml:space="preserve">
+    <value>Dark Wizard mới: Energy Ball</value>
+  </data>
   <data name="AddEnergyStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Cộng số điểm Năng lượng đã chỉ định cho nhân vật.</value>
   </data>
   <data name="AddEnergyStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat cộng Năng lượng</value>
+  </data>
+  <data name="AddFireBlastForDarkLord_Description" xml:space="preserve">
+    <value>Dark Lord mới tạo có sẵn kỹ năng Fire Blast.</value>
+  </data>
+  <data name="AddFireBlastForDarkLord_Name" xml:space="preserve">
+    <value>Dark Lord mới: Fire Blast</value>
+  </data>
+  <data name="AddForceForDarkLord_Description" xml:space="preserve">
+    <value>Dark Lord mới tạo có sẵn kỹ năng Force.</value>
+  </data>
+  <data name="AddForceForDarkLord_Name" xml:space="preserve">
+    <value>Dark Lord mới: Force</value>
+  </data>
+  <data name="AddLanceForSummoner_Description" xml:space="preserve">
+    <value>Summoner mới tạo có sẵn kỹ năng Lance.</value>
+  </data>
+  <data name="AddLanceForSummoner_Name" xml:space="preserve">
+    <value>Summoner mới: Lance</value>
+  </data>
+  <data name="AddManaRaysForMagicGladiator_Description" xml:space="preserve">
+    <value>Magic Gladiator mới tạo có sẵn kỹ năng Mana Rays.</value>
+  </data>
+  <data name="AddManaRaysForMagicGladiator_Name" xml:space="preserve">
+    <value>Magic Gladiator mới: Mana Rays</value>
+  </data>
+  <data name="AddRingOfWarriorLevel40ForNewCharacters_Description" xml:space="preserve">
+    <value>Mỗi nhân vật mới tạo nhận Ring of Warrior dành cho cấp 40.</value>
+  </data>
+  <data name="AddRingOfWarriorLevel40ForNewCharacters_Name" xml:space="preserve">
+    <value>Nhân vật mới: Ring of Warrior (cấp 40)</value>
+  </data>
+  <data name="AddRingOfWarriorLevel80ForNewCharacters_Description" xml:space="preserve">
+    <value>Mỗi nhân vật mới tạo nhận Ring of Warrior dành cho cấp 80.</value>
+  </data>
+  <data name="AddRingOfWarriorLevel80ForNewCharacters_Name" xml:space="preserve">
+    <value>Nhân vật mới: Ring of Warrior (cấp 80)</value>
+  </data>
+  <data name="AddShortBowForFairyElf_Description" xml:space="preserve">
+    <value>Fairy Elf mới tạo nhận vật phẩm Short Bow.</value>
+  </data>
+  <data name="AddShortBowForFairyElf_Name" xml:space="preserve">
+    <value>Fairy Elf mới: Short Bow</value>
+  </data>
+  <data name="AddShortSwordForDarkLord_Description" xml:space="preserve">
+    <value>Dark Lord mới tạo nhận vật phẩm Short Sword.</value>
+  </data>
+  <data name="AddShortSwordForDarkLord_Name" xml:space="preserve">
+    <value>Dark Lord mới: Short Sword</value>
+  </data>
+  <data name="AddShortSwordForMagicGladiator_Description" xml:space="preserve">
+    <value>Magic Gladiator mới tạo nhận vật phẩm Short Sword.</value>
+  </data>
+  <data name="AddShortSwordForMagicGladiator_Name" xml:space="preserve">
+    <value>Magic Gladiator mới: Short Sword</value>
+  </data>
+  <data name="AddSmallAxeForDarkKnight_Description" xml:space="preserve">
+    <value>Dark Knight mới tạo nhận vật phẩm Small Axe.</value>
+  </data>
+  <data name="AddSmallAxeForDarkKnight_Name" xml:space="preserve">
+    <value>Dark Knight mới: Small Axe</value>
+  </data>
+  <data name="AddSmallShieldForDarkLord_Description" xml:space="preserve">
+    <value>Dark Lord mới tạo nhận vật phẩm Small Shield.</value>
+  </data>
+  <data name="AddSmallShieldForDarkLord_Name" xml:space="preserve">
+    <value>Dark Lord mới: Small Shield</value>
+  </data>
+  <data name="AddSmallShieldForMagicGladiator_Description" xml:space="preserve">
+    <value>Magic Gladiator mới tạo nhận vật phẩm Small Shield.</value>
+  </data>
+  <data name="AddSmallShieldForMagicGladiator_Name" xml:space="preserve">
+    <value>Magic Gladiator mới: Small Shield</value>
+  </data>
+  <data name="AddSpiralSlashForMagicGladiator_Description" xml:space="preserve">
+    <value>Magic Gladiator mới tạo có sẵn kỹ năng Spiral Slash.</value>
+  </data>
+  <data name="AddSpiralSlashForMagicGladiator_Name" xml:space="preserve">
+    <value>Magic Gladiator mới: Spiral Slash</value>
+  </data>
+  <data name="AddStarfallForFairyElf_Description" xml:space="preserve">
+    <value>Fairy Elf mới tạo có sẵn kỹ năng Starfall.</value>
+  </data>
+  <data name="AddStarfallForFairyElf_Name" xml:space="preserve">
+    <value>Fairy Elf mới: Starfall</value>
   </data>
   <data name="AddStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/add (ene|agi|vit|str|cmd) (amount)'. Cộng số điểm đã chỉ định vào chỉ số đã chọn của nhân vật.</value>

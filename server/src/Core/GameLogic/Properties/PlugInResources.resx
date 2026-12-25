@@ -18,17 +18,125 @@
   <data name="AddAgilityStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Add agility chat command</value>
   </data>
+  <data name="AddArrowsForFairyElf_Description" xml:space="preserve">
+    <value>A new Fairy Elf gets the item Arrows.</value>
+  </data>
+  <data name="AddArrowsForFairyElf_Name" xml:space="preserve">
+    <value>New Fairy Elf: Arrows</value>
+  </data>
+  <data name="AddChargeForRageFighter_Description" xml:space="preserve">
+    <value>A new Rage Fighter knows the skill Charge from the start.</value>
+  </data>
+  <data name="AddChargeForRageFighter_Name" xml:space="preserve">
+    <value>New Rage Fighter: Charge</value>
+  </data>
   <data name="AddCommandStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Adds the specified amount of command points to the character.</value>
   </data>
   <data name="AddCommandStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Add command chat command</value>
   </data>
+  <data name="AddCrescentMoonSlashForDarkKnight_Description" xml:space="preserve">
+    <value>A new Dark Knight knows the skill Crescent Moon Slash from the start.</value>
+  </data>
+  <data name="AddCrescentMoonSlashForDarkKnight_Name" xml:space="preserve">
+    <value>New Dark Knight: Crescent Moon Slash</value>
+  </data>
+  <data name="AddEnergyBallForDarkWizard_Description" xml:space="preserve">
+    <value>A new Dark Wizard knows the skill Energy Ball from the start.</value>
+  </data>
+  <data name="AddEnergyBallForDarkWizard_Name" xml:space="preserve">
+    <value>New Dark Wizard: Energy Ball</value>
+  </data>
   <data name="AddEnergyStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Adds the specified amount of energy points to the character.</value>
   </data>
   <data name="AddEnergyStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Add energy chat command</value>
+  </data>
+  <data name="AddFireBlastForDarkLord_Description" xml:space="preserve">
+    <value>A new Dark Lord knows the skill Fire Blast from the start.</value>
+  </data>
+  <data name="AddFireBlastForDarkLord_Name" xml:space="preserve">
+    <value>New Dark Lord: Fire Blast</value>
+  </data>
+  <data name="AddForceForDarkLord_Description" xml:space="preserve">
+    <value>A new Dark Lord knows the skill Force from the start.</value>
+  </data>
+  <data name="AddForceForDarkLord_Name" xml:space="preserve">
+    <value>New Dark Lord: Force</value>
+  </data>
+  <data name="AddLanceForSummoner_Description" xml:space="preserve">
+    <value>A new Summoner knows the skill Lance from the start.</value>
+  </data>
+  <data name="AddLanceForSummoner_Name" xml:space="preserve">
+    <value>New Summoner: Lance</value>
+  </data>
+  <data name="AddManaRaysForMagicGladiator_Description" xml:space="preserve">
+    <value>A new Magic Gladiator knows the skill Mana Rays from the start.</value>
+  </data>
+  <data name="AddManaRaysForMagicGladiator_Name" xml:space="preserve">
+    <value>New Magic Gladiator: Mana Rays</value>
+  </data>
+  <data name="AddRingOfWarriorLevel40ForNewCharacters_Description" xml:space="preserve">
+    <value>Each new character gets the Ring of Warrior for level 40.</value>
+  </data>
+  <data name="AddRingOfWarriorLevel40ForNewCharacters_Name" xml:space="preserve">
+    <value>New characters: Ring of Warrior (level 40)</value>
+  </data>
+  <data name="AddRingOfWarriorLevel80ForNewCharacters_Description" xml:space="preserve">
+    <value>Each new character gets the Ring of Warrior for level 80.</value>
+  </data>
+  <data name="AddRingOfWarriorLevel80ForNewCharacters_Name" xml:space="preserve">
+    <value>New characters: Ring of Warrior (level 80)</value>
+  </data>
+  <data name="AddShortBowForFairyElf_Description" xml:space="preserve">
+    <value>A new Fairy Elf gets the item Short Bow.</value>
+  </data>
+  <data name="AddShortBowForFairyElf_Name" xml:space="preserve">
+    <value>New Fairy Elf: Short Bow</value>
+  </data>
+  <data name="AddShortSwordForDarkLord_Description" xml:space="preserve">
+    <value>A new Dark Lord gets the item Short Sword.</value>
+  </data>
+  <data name="AddShortSwordForDarkLord_Name" xml:space="preserve">
+    <value>New Dark Lord: Short Sword</value>
+  </data>
+  <data name="AddShortSwordForMagicGladiator_Description" xml:space="preserve">
+    <value>A new Magic Gladiator gets the item Short Sword.</value>
+  </data>
+  <data name="AddShortSwordForMagicGladiator_Name" xml:space="preserve">
+    <value>New Magic Gladiator: Short Sword</value>
+  </data>
+  <data name="AddSmallAxeForDarkKnight_Description" xml:space="preserve">
+    <value>A new Dark Knight gets the item Small Axe.</value>
+  </data>
+  <data name="AddSmallAxeForDarkKnight_Name" xml:space="preserve">
+    <value>New Dark Knight: Small Axe</value>
+  </data>
+  <data name="AddSmallShieldForDarkLord_Description" xml:space="preserve">
+    <value>A new Dark Lord gets the item Small Shield.</value>
+  </data>
+  <data name="AddSmallShieldForDarkLord_Name" xml:space="preserve">
+    <value>New Dark Lord: Small Shield</value>
+  </data>
+  <data name="AddSmallShieldForMagicGladiator_Description" xml:space="preserve">
+    <value>A new Magic Gladiator gets the item Small Shield.</value>
+  </data>
+  <data name="AddSmallShieldForMagicGladiator_Name" xml:space="preserve">
+    <value>New Magic Gladiator: Small Shield</value>
+  </data>
+  <data name="AddSpiralSlashForMagicGladiator_Description" xml:space="preserve">
+    <value>A new Magic Gladiator knows the skill Spiral Slash from the start.</value>
+  </data>
+  <data name="AddSpiralSlashForMagicGladiator_Name" xml:space="preserve">
+    <value>New Magic Gladiator: Spiral Slash</value>
+  </data>
+  <data name="AddStarfallForFairyElf_Description" xml:space="preserve">
+    <value>A new Fairy Elf knows the skill Starfall from the start.</value>
+  </data>
+  <data name="AddStarfallForFairyElf_Name" xml:space="preserve">
+    <value>New Fairy Elf: Starfall</value>
   </data>
   <data name="AddStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/add (ene|agi|vit|str|cmd) (amount)'. Adds the specified amount of stat points to the specified attribute of the character.</value>
