@@ -112,6 +112,50 @@ public class BotTestWorldTests
             Is.EqualTo(new[] { (true, "Some", 1, "tick failed"), (false, "Some", 2, "A is stuck") }));
     }
 
+    /// <summary>A problem names the bot for which the code worked, also in what was started from there, and nobody else's.</summary>
+    [Test]
+    public async Task AProblemNamesItsBotAsync()
+    {
+        var log = new BotTestProblemLog();
+        var logger = log.CreateLogger("Some");
+        async Task WorkForAsync(string name)
+        {
+            log.WorkFor(new BotTestParticipant("Class") { CharacterName = name });
+            await Task.Yield();
+            logger.LogWarning("problem of " + name);
+        }
+
+        await Task.WhenAll(WorkForAsync("A"), WorkForAsync("B")).ConfigureAwait(false);
+        logger.LogWarning("problem of the world");
+        Assert.That(log.Problems.Select(problem => (problem.Text, problem.Bot)), Is.EquivalentTo(new[] { ("problem of A", "A"), ("problem of B", "B"), ("problem of the world", (string?)null) }));
+    }
+
+    /// <summary>The report has a line for each part which the host chose, also for one which never came up, and a fault is in the list of problems too.</summary>
+    [Test]
+    public async Task EveryChosenPartIsInTheReportAsync()
+    {
+        var problems = new BotTestProblemLog();
+        var log = new BotTestPartLog(problems);
+        log.Work(BotTestParts.Hunt, "A");
+        log.Work(BotTestParts.Hunt, "A");
+        log.Work(BotTestParts.Hunt, "B");
+        var bot = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        log.Fail(BotTestParts.Trade, bot, "It failed", "first");
+        log.Fail(BotTestParts.Trade, bot, "It failed", "second");
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                log.GetReport(BotTestParts.Hunt | BotTestParts.Trade | BotTestParts.Quests),
+                Is.EqualTo(new[]
+                {
+                    new BotTestPartReport(BotTestParts.Hunt, 3, 2, 0, null),
+                    new BotTestPartReport(BotTestParts.Trade, 0, 0, 2, "It failed (second)"),
+                    new BotTestPartReport(BotTestParts.Quests, 0, 0, 0, null),
+                }));
+            Assert.That(problems.Problems.Select(problem => (problem.IsError, problem.Source, problem.Text, problem.Count)), Is.EqualTo(new[] { (true, "Trade", "It failed (first)", 2) }));
+        });
+    }
+
     /// <summary>A flood of different problems doesn't fill the memory.</summary>
     [Test]
     public void TheListOfProblemsHasAnEnd()

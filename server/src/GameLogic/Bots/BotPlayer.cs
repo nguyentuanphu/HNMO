@@ -60,6 +60,15 @@ public sealed class BotPlayer : OfflinePlayer
     /// </summary>
     public bool AwaitsFaultRestart { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a test run plays the character itself for a moment (see
+    /// <see cref="TestRuns.BotTestScript"/>). The bot neither walks nor fights meanwhile.
+    /// </summary>
+    internal bool IsPaused { get; set; }
+
+    /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
+    internal bool IsNavigating => this._navigator?.IsEvaluating is true;
+
     /// <inheritdoc />
     public override async ValueTask StopAsync()
     {

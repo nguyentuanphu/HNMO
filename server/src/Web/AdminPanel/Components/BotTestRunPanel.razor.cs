@@ -4,7 +4,6 @@
 
 namespace HNMO.Web.AdminPanel.Components;
 
-using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots.TestRuns;
@@ -12,6 +11,7 @@ using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using static HNMO.Web.AdminPanel.Components.BotTestTexts;
 
 /// <summary>
 /// The quick test run with one bot on the page of the bots. It shows nothing at all on a host which may not use it.
@@ -38,7 +38,7 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
     [Inject]
     private ILogger<BotTestRunPanel> Logger { get; set; } = null!;
 
-    private bool IsLocked => this._isStarting || this._service?.Current is { IsRunning: true };
+    private bool IsLocked => this._isStarting || this._service is { Current.IsRunning: true } or { Plan.IsOver: false };
 
     /// <inheritdoc />
     public void Dispose() => this._refresh?.Dispose();
@@ -57,10 +57,10 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
         this._maps = BotTestSettings.GetMaps(configuration);
         this._maximumLevel = configuration.MaximumLevel;
         this._class = this._classes.FirstOrDefault()?.Number ?? 0;
-        if (service.Current is { } run)
+        if (service.Current is { Settings.IsBigRun: false } run)
         {
             // The boxes show what the run below them was started with, not the defaults of a new one.
-            this._class = run.Settings.ClassNumber;
+            this._class = run.Settings.ClassNumbers[0];
             this._level = run.Settings.Level;
             this._map = run.Settings.MapNumber ?? -1;
             this._speed = run.Speed;
@@ -70,33 +70,10 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
         this._refresh = new Timer(_ => this.Refresh(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
-
-    private static string Format(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
-
-    private static string? GetEnd(BotTestEnd end) => end switch
-    {
-        BotTestEnd.TimeOver => L("Finished", "Đã xong"),
-        BotTestEnd.Stopped => L("Stopped early", "Đã dừng sớm"),
-        BotTestEnd.ProcessorLimit => L("Stopped by itself: it needed too much of the processor", "Tự dừng: dùng quá nhiều CPU"),
-        BotTestEnd.ServerSlow => L("Stopped by itself: the server became slow", "Tự dừng: máy chủ bị chậm"),
-        BotTestEnd.Failed => L("Ended with an error", "Dừng vì lỗi"),
-        _ => null,
-    };
-
-    private static string GetActivity(BotTestActivity activity) => activity switch
-    {
-        BotTestActivity.Walking => L("walks", "đang đi"),
-        BotTestActivity.Fighting => L("fights", "đang đánh"),
-        BotTestActivity.Dead => L("is dead", "đang chết"),
-        _ => L("stands", "đang đứng"),
-    };
-
     private void Refresh()
     {
         // Once more after the end: the last look shows the finished report.
-        var isRunning = this._service?.Current is { IsRunning: true };
+        var isRunning = this.IsLocked;
         if (isRunning || this._wasRunning)
         {
             this._wasRunning = isRunning;
@@ -118,7 +95,7 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
             var settings = new BotTestSettings(this._class, this._level, this._map < 0 ? null : (short)this._map, TimeSpan.FromMinutes(Math.Clamp(this._minutes, 1, 120)));
             if (!await service.TryStartAsync(settings, this._speed).ConfigureAwait(true))
             {
-                this._message = L("Another test run goes on.", "Đang có một lượt thử khác.");
+                this._message = L("Another test run goes on, here or in another season.", "Đang có một lượt thử khác, ở đây hoặc ở mùa khác.");
             }
         }
         catch (Exception ex)

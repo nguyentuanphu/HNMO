@@ -30,6 +30,7 @@ public sealed class BotTestWorld : GameContext
     {
         this.Speed = speed;
         this.Problems = problems;
+        this.PartLog = new BotTestPartLog(problems);
         this.BotSettings = botSettings;
         this.Scope = scope;
         this.Clock = speed > 1 ? new BotTestClock(speed) : TimeProvider.System;
@@ -46,6 +47,12 @@ public sealed class BotTestWorld : GameContext
 
     /// <summary>Gets what went wrong so far.</summary>
     public BotTestProblemLog Problems { get; }
+
+    /// <summary>Gets or sets what the bots try here.</summary>
+    internal BotTestParts Parts { get; set; } = BotTestParts.ByThemselves;
+
+    /// <summary>Gets how the parts went so far.</summary>
+    internal BotTestPartLog PartLog { get; }
 
     /// <summary>Gets the mark of all code of this world: it keeps the data which there is once per program apart.</summary>
     internal TestWorldScope Scope { get; }
@@ -108,6 +115,41 @@ public sealed class BotTestWorld : GameContext
     /// <returns>1 for everybody else.</returns>
     internal static int GetSpeed(Player player)
         => player.GameContext is BotTestWorld ? player.CurrentMap?.TestSpeed ?? 1 : 1;
+
+    /// <summary>
+    /// Whether two traders are bots of the same test world. Bots can't trade anywhere else.
+    /// </summary>
+    /// <param name="one">The one.</param>
+    /// <param name="other">The other.</param>
+    /// <returns><c>true</c> when they are.</returns>
+    internal static bool AreInSameWorld(ITrader one, ITrader other)
+        => one is Player { GameContext: BotTestWorld world } && other is Player second && ReferenceEquals(second.GameContext, world);
+
+    /// <summary>
+    /// Whether the host left a part out of the test run to which a bot belongs.
+    /// </summary>
+    /// <param name="player">The bot.</param>
+    /// <param name="part">The part.</param>
+    /// <returns><c>false</c> for everybody outside of a test run.</returns>
+    internal static bool IsLeftOut(Player player, BotTestParts part)
+        => player.GameContext is BotTestWorld world && !world.Parts.HasFlag(part);
+
+    /// <summary>
+    /// Writes down that something worked for a bot of a test run. Does nothing for everybody else.
+    /// </summary>
+    /// <param name="player">The bot.</param>
+    /// <param name="part">The part.</param>
+    internal static void Worked(Player player, BotTestParts part) => (player.GameContext as BotTestWorld)?.PartLog.Work(part, player.Name);
+
+    /// <summary>
+    /// Writes down that something didn't work for a bot of a test run. Does nothing for everybody else.
+    /// </summary>
+    /// <param name="player">The bot.</param>
+    /// <param name="part">The part.</param>
+    /// <param name="fault">What went wrong.</param>
+    /// <param name="details">What it was about.</param>
+    internal static void Failed(Player player, BotTestParts part, string fault, string? details = null)
+        => (player.GameContext as BotTestWorld)?.PartLog.Fail(part, player, fault, details);
 
     /// <summary>
     /// Finds the place where a bot starts on a map: a walkable tile of a gate through which players come in.

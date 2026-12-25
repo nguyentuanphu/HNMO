@@ -1,6 +1,6 @@
-@using System.Globalization
 @using HNMO.GameLogic.Bots.TestRuns
 @using HNMO.Web.AdminPanel.Services
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
 @implements IDisposable
 
 @if (this._service is { IsAvailable: true } service)
@@ -68,7 +68,7 @@
                 </button>
             </div>
 
-            @if (service.Current is { Latest: { } latest } run)
+            @if (service.Current is { Settings.IsBigRun: false, Latest: { } latest } run)
             {
                 <hr />
                 <h3 class="h6" id="bot-test-title">
@@ -119,41 +119,7 @@
                         </tbody>
                     </table>
                 </div>
-                <h3 class="h6">@L("What went wrong", "Lỗi gặp phải")</h3>
-                @if (run.Problems is { Count: > 0 } problems)
-                {
-                    <div class="table-responsive">
-                        <table class="table table-sm" id="bot-test-problems">
-                            <thead>
-                                <tr>
-                                    <th>@L("Kind", "Loại")</th>
-                                    <th>@L("First after", "Lần đầu sau")</th>
-                                    <th>@L("Times", "Số lần")</th>
-                                    <th>@L("What", "Nội dung")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var problem in problems)
-                                {
-                                    <tr>
-                                        <td><span class="badge @(problem.IsError ? "text-bg-danger" : "text-bg-warning")">@(problem.IsError ? L("Error", "Lỗi") : L("Warning", "Cảnh báo"))</span></td>
-                                        <td>@Format(problem.FirstAfter)</td>
-                                        <td>@problem.Count.ToString("N0")</td>
-                                        <td class="text-break">@problem.Source: @problem.Text</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                    @if (run.DroppedProblems > 0)
-                    {
-                        <p class="form-text">@L($"{run.DroppedProblems} more didn't fit into the list.", $"Còn {run.DroppedProblems} mục không đủ chỗ trong bảng.")</p>
-                    }
-                }
-                else
-                {
-                    <p id="bot-test-no-problems">@L("Nothing so far.", "Chưa có gì.")</p>
-                }
+                <BotTestProblems Run="run" />
             }
         </div>
     </section>

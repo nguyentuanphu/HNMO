@@ -21,12 +21,16 @@ public sealed class BotTestProblem
     /// <param name="source">Where it came from.</param>
     /// <param name="text">What happened.</param>
     /// <param name="firstAfter">How long after the start of the run it came first.</param>
-    internal BotTestProblem(bool isError, string source, string text, TimeSpan firstAfter)
+    /// <param name="bot">The bot which had it first, if one had.</param>
+    /// <param name="map">The map it was on.</param>
+    internal BotTestProblem(bool isError, string source, string text, TimeSpan firstAfter, string? bot, string? map)
     {
         this.IsError = isError;
         this.Source = source;
         this.Text = text;
         this.FirstAfter = firstAfter;
+        this.Bot = bot;
+        this.Map = map;
         this._lastAfterTicks = firstAfter.Ticks;
     }
 
@@ -38,6 +42,12 @@ public sealed class BotTestProblem
 
     /// <summary>Gets what happened, with the values of the first time.</summary>
     public string Text { get; }
+
+    /// <summary>Gets the name of the bot which had it first; <c>null</c> when it came from the world itself.</summary>
+    public string? Bot { get; }
+
+    /// <summary>Gets the map this bot was on.</summary>
+    public string? Map { get; }
 
     /// <summary>Gets how long after the start of the run it came first.</summary>
     public TimeSpan FirstAfter { get; }

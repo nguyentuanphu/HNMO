@@ -35,12 +35,14 @@ public class TradeRequestAction
             return false;
         }
 
-        if (player.IsTemplatePlayer
+        // The bots of a test run live in a world without players, where they try the trade.
+        var isTestRun = Bots.TestRuns.BotTestWorld.AreInSameWorld(player, partner);
+        if (!isTestRun && (player.IsTemplatePlayer
             || partner.IsTemplatePlayer
             || player is Offline.OfflinePlayer
             || partner is Offline.OfflinePlayer
             || (player is Player requesterBot && Bots.BotFairnessRules.IsBot(requesterBot))
-            || (partner is Player partnerBot && Bots.BotFairnessRules.IsBot(partnerBot)))
+            || (partner is Player partnerBot && Bots.BotFairnessRules.IsBot(partnerBot))))
         {
             player.Logger.LogWarning("This or the requested player is template/bot player, cannot trade.");
             return false;
@@ -99,7 +101,7 @@ public class TradeRequestAction
             }
         }
 
-        if (player.ViewPlugIns.GetPlugIn<IShowTradeRequestPlugIn>() is null || partner.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>() is null)
+        if (!isTestRun && (player.ViewPlugIns.GetPlugIn<IShowTradeRequestPlugIn>() is null || partner.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>() is null))
         {
             return false;
         }

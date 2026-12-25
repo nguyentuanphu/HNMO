@@ -6,35 +6,35 @@ namespace HNMO.GameLogic.Bots.TestRuns;
 
 using System.Diagnostics;
 using System.Threading;
-using HNMO.GameLogic.Attributes;
-using HNMO.Persistence;
+using HNMO.DataModel.Configuration;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// A quick test run: one bot plays in its own world (see <see cref="BotTestWorld"/>), and what it reached and what went wrong
-/// is written down.
+/// A test run: one bot or many play in their own world (see <see cref="BotTestWorld"/>), and what they reached and what went
+/// wrong is written down.
 /// </summary>
 public sealed class BotTestRun : IAsyncDisposable
 {
+    /// <summary>How often the bots without a group look for one.</summary>
+    private static readonly TimeSpan GroupInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>In a shorter run a bot may not have come to its first monster yet.</summary>
+    private static readonly TimeSpan ShortestFairTime = TimeSpan.FromMinutes(2);
+
     private readonly BotTestProblemLog _problems;
-    private readonly BotTestKillCounter _kills;
+    private readonly BotTestPartLog _partLog;
     private readonly BotTestSettings _settings;
     private readonly BotManager _bots = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly List<BotTestSample> _samples = [];
-    private readonly HashSet<Guid> _firstItems = [];
+    private readonly List<BotTestParticipant> _participants = [];
     private readonly Lock _sync = new();
     private readonly long _start = Stopwatch.GetTimestamp();
 
     /// <summary>The world with its copy of all settings is big, so an ended run lets go of it and keeps only its report.</summary>
     private BotTestWorld? _world;
-    private string _loginName = string.Empty;
-    private BotPlayer? _bot;
-    private BotTestSample? _latest;
     private Task? _work;
-    private long _experience;
-    private long _lastExperience;
-    private int _deaths;
+    private Task _scripts = Task.CompletedTask;
     private int _disposed;
     private BotTestLoadGuard? _load;
 
@@ -42,12 +42,12 @@ public sealed class BotTestRun : IAsyncDisposable
     {
         this._world = world;
         this._problems = world.Problems;
-        this._kills = world.Kills;
+        this._partLog = world.PartLog;
         this.Speed = world.Speed;
         this._settings = settings;
     }
 
-    /// <summary>Gets or sets how often the bot is looked at.</summary>
+    /// <summary>Gets or sets how often the bots are looked at.</summary>
     internal static TimeSpan LookInterval { get; set; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Gets or sets a value indicating whether a busy computer ends a run. Off in tests, whose computer is always busy.</summary>
@@ -62,10 +62,16 @@ public sealed class BotTestRun : IAsyncDisposable
     /// <summary>Gets how many times faster than normal it runs.</summary>
     public int Speed { get; }
 
-    /// <summary>Gets the name of the bot.</summary>
-    public string CharacterName { get; private set; } = string.Empty;
+    /// <summary>Gets the bots.</summary>
+    public IReadOnlyList<BotTestParticipant> Bots => this._participants;
 
-    /// <summary>Gets a value indicating whether the bot still plays.</summary>
+    /// <summary>Gets the name of the first bot.</summary>
+    public string CharacterName => this._participants.FirstOrDefault()?.CharacterName ?? string.Empty;
+
+    /// <summary>Gets how each part of the game went so far.</summary>
+    public IReadOnlyList<BotTestPartReport> Parts => this._partLog.GetReport(this._settings.Parts);
+
+    /// <summary>Gets a value indicating whether the bots still play.</summary>
     public bool IsRunning => this._work is { IsCompleted: false };
 
     /// <summary>Gets why the run ended.</summary>
@@ -86,7 +92,7 @@ public sealed class BotTestRun : IAsyncDisposable
     /// <summary>Gets how many further kinds of problems didn't fit into the list.</summary>
     public int DroppedProblems => this._problems.Dropped;
 
-    /// <summary>Gets how far the bot got, once a tenth of the run.</summary>
+    /// <summary>Gets how far the first bot got, once a tenth of the run.</summary>
     public IReadOnlyList<BotTestSample> Samples
     {
         get
@@ -98,8 +104,8 @@ public sealed class BotTestRun : IAsyncDisposable
         }
     }
 
-    /// <summary>Gets how far the bot is now, or was at the end.</summary>
-    public BotTestSample? Latest => Volatile.Read(ref this._latest);
+    /// <summary>Gets how far the first bot is now, or was at the end.</summary>
+    public BotTestSample? Latest => this._participants.FirstOrDefault()?.Latest;
 
     /// <summary>
     /// Starts a run.
@@ -119,7 +125,10 @@ public sealed class BotTestRun : IAsyncDisposable
             Duration = settings.Duration < BotTestSettings.MinimumDuration ? BotTestSettings.MinimumDuration
                 : settings.Duration > BotTestSettings.MaximumDuration ? BotTestSettings.MaximumDuration
                 : settings.Duration,
+            BotsPerClass = Math.Clamp(settings.BotsPerClass, 1, BotTestSettings.MaximumBotsPerClass),
+            Parts = settings.Parts | BotTestParts.Hunt,
         };
+        world.Parts = settings.Parts;
         var run = new BotTestRun(world, settings);
         try
         {
@@ -127,21 +136,27 @@ public sealed class BotTestRun : IAsyncDisposable
             var beforeStart = Stopwatch.GetTimestamp();
             await Task.Delay(LookInterval, cancellationToken).ConfigureAwait(false);
             run._load = new BotTestLoadGuard(GetShare(Environment.CpuUsage.TotalTime - before, Stopwatch.GetElapsedTime(beforeStart)));
-            var characterClass = BotTestSettings.GetClasses(world.Configuration).FirstOrDefault(c => c.Number == settings.ClassNumber)
-                ?? throw new ArgumentException("This class can't be created.", nameof(settings));
+            var classes = BotTestSettings.GetClasses(world.Configuration).Where(c => settings.ClassNumbers.Contains(c.Number)).ToList();
+            if (classes.Count == 0 || classes.Count != settings.ClassNumbers.Distinct().Count())
+            {
+                throw new ArgumentException("This class can't be created.", nameof(settings));
+            }
+
             var map = settings.MapNumber is { } number
                 ? BotTestSettings.GetMaps(world.Configuration).FirstOrDefault(m => m.Number == number) ?? throw new ArgumentException("A bot can't start on this map.", nameof(settings))
                 : null;
-            (run._loginName, run.CharacterName) = await BotGenerator.CreateForTestAsync(world, characterClass, settings.Level, map, 1, cancellationToken).ConfigureAwait(false);
-            if (!await run._bots.SpawnBotAsync(world, run._loginName).ConfigureAwait(false))
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < settings.BotsPerClass; i++)
             {
-                throw new InvalidOperationException("The bot couldn't enter its world.");
+                foreach (var characterClass in classes)
+                {
+                    await run.AddBotAsync(world, characterClass, map, names, i, cancellationToken).ConfigureAwait(false);
+                }
             }
 
-            run.Watch(run._bots.Bots.First());
-            foreach (var item in run._bot!.SelectedCharacter!.Inventory!.Items)
+            if (settings.Parts.HasFlag(BotTestParts.Groups))
             {
-                run._firstItems.Add(item.GetId());
+                await run._bots.FormPartiesAsync(world).ConfigureAwait(false);
             }
 
             run.Look();
@@ -187,10 +202,31 @@ public sealed class BotTestRun : IAsyncDisposable
         this._stop.Dispose();
     }
 
+    private async ValueTask AddBotAsync(BotTestWorld world, CharacterClass characterClass, GameMapDefinition? map, ISet<string> names, int indexInClass, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var participant = new BotTestParticipant(characterClass.Name.ToString()!);
+        this._problems.WorkFor(participant);
+
+        // Every second elf helps the others; without one, the bots make no groups.
+        var isHelper = this._settings.Parts.HasFlag(BotTestParts.Groups) && indexInClass % 2 == 0;
+        (participant.LoginName, participant.CharacterName) = await BotGenerator.CreateForTestAsync(world, characterClass, this._settings.Level, map, this._participants.Count + 1, names, isHelper, cancellationToken).ConfigureAwait(false);
+        if (!await this._bots.SpawnBotAsync(world, participant.LoginName).ConfigureAwait(false)
+            || this._bots.Bots.FirstOrDefault(bot => bot.Account?.LoginName == participant.LoginName) is not { } bot)
+        {
+            throw new InvalidOperationException("The bot couldn't enter its world.");
+        }
+
+        participant.Watch(bot);
+        this._participants.Add(participant);
+    }
+
     private async Task WorkAsync()
     {
         try
         {
+            var script = new BotTestScript(this._world!, this._participants, this._settings.Duration);
+            var nextGroups = GroupInterval;
             var keepEvery = this._settings.Duration / 10;
             var nextKeep = keepEvery;
             var processor = Environment.CpuUsage.TotalTime;
@@ -199,8 +235,20 @@ public sealed class BotTestRun : IAsyncDisposable
                 var lookStart = Stopwatch.GetTimestamp();
                 await Task.Delay(LookInterval, this._stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 var waited = Stopwatch.GetElapsedTime(lookStart);
-                await this.CareForBotAsync().ConfigureAwait(false);
+                await this.CareForBotsAsync().ConfigureAwait(false);
                 this.Look();
+                if (this.Elapsed >= nextGroups && this._settings.Parts.HasFlag(BotTestParts.Groups))
+                {
+                    nextGroups += GroupInterval;
+                    await this._bots.FormPartiesAsync(this._world!).ConfigureAwait(false);
+                }
+
+                if (this._scripts.IsCompleted)
+                {
+                    // Beside the looks: a trade or a quest waits for its bots.
+                    this._scripts = script.PlayAsync(this.Elapsed, this._stop.Token).AsTask();
+                }
+
                 if (this.Elapsed >= nextKeep)
                 {
                     nextKeep += keepEvery;
@@ -230,68 +278,56 @@ public sealed class BotTestRun : IAsyncDisposable
                 this.End = BotTestEnd.TimeOver;
             }
 
+            await this._stop.CancelAsync().ConfigureAwait(false);
+            await this._scripts.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             this.Look();
             this.Keep();
+            if (this.End == BotTestEnd.TimeOver && this.Elapsed >= ShortestFairTime && this._world is { } world)
+            {
+                this._participants.ForEach(bot => bot.LookBack(world));
+            }
+
             await this.LeaveWorldAsync().ConfigureAwait(false);
         }
     }
 
     /// <summary>What the bot feature does for its bots every minute: a new class needs a new login, and so does a broken bot.</summary>
-    private async ValueTask CareForBotAsync()
+    private async ValueTask CareForBotsAsync()
     {
         if (this._world is not { } world)
         {
             return;
         }
 
-        if (this._bot is { } bot && (bot.AwaitsMasterRestart || bot.AwaitsFaultRestart))
+        foreach (var participant in this._participants.Where(p => p.Bot is { IsPaused: false } bot && (bot.AwaitsMasterRestart || bot.AwaitsFaultRestart)))
         {
-            await this._bots.RestartBotAsync(world, bot).ConfigureAwait(false);
+            await this.RestartAsync(world, participant).ConfigureAwait(false);
         }
 
         await this._bots.RespawnDisconnectedAsync(world).ConfigureAwait(false);
-        if (this._bots.Bots.FirstOrDefault() is { } current && !ReferenceEquals(current, this._bot))
+        var current = this._bots.Bots.Where(bot => bot.Account is not null).ToDictionary(bot => bot.Account!.LoginName, StringComparer.Ordinal);
+        foreach (var participant in this._participants)
         {
-            this.Watch(current);
+            if (current.TryGetValue(participant.LoginName, out var bot) && !ReferenceEquals(bot, participant.Bot))
+            {
+                participant.Watch(bot);
+            }
         }
     }
 
-    private void Watch(BotPlayer bot)
+    private async ValueTask RestartAsync(BotTestWorld world, BotTestParticipant participant)
     {
-        this._bot = bot;
-        this._lastExperience = bot.SelectedCharacter?.Experience ?? 0;
-        bot.Died += (_, _) => Interlocked.Increment(ref this._deaths);
+        this._problems.WorkFor(participant);
+        await this._bots.RestartBotAsync(world, participant.Bot!).ConfigureAwait(false);
     }
 
     private void Look()
     {
         this.Elapsed = Stopwatch.GetElapsedTime(this._start);
-        if (this._bot is not { SelectedCharacter: { Inventory: { } inventory } character, Attributes: { } attributes } bot)
+        if (this._world is { } world)
         {
-            return;
+            this._participants.ForEach(bot => bot.Look(world, this.Elapsed));
         }
-
-        var experience = character.Experience + character.MasterExperience;
-        this._experience += experience >= this._lastExperience ? experience - this._lastExperience : experience;
-        this._lastExperience = experience;
-        var items = inventory.Items.ToList();
-        Volatile.Write(ref this._latest, new BotTestSample(
-            this.Elapsed,
-            (int)attributes[Stats.Level],
-            (int)attributes[Stats.Resets],
-            this._experience,
-            this._kills.GetKills(this.CharacterName),
-            bot.Money,
-            items.Count(item => item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex),
-            items.Count(item => !this._firstItems.Contains(item.GetId())),
-            Volatile.Read(ref this._deaths),
-            bot.CurrentMap?.Definition.Name.ToString() ?? string.Empty,
-            bot.Position.X,
-            bot.Position.Y,
-            !bot.IsAlive ? BotTestActivity.Dead
-                : DateTime.UtcNow - bot.LastAttackUtc < TimeSpan.FromSeconds(2) ? BotTestActivity.Fighting
-                : bot.IsWalking ? BotTestActivity.Walking
-                : BotTestActivity.Standing));
     }
 
     private static double GetShare(TimeSpan processorTime, TimeSpan time)
@@ -325,7 +361,7 @@ public sealed class BotTestRun : IAsyncDisposable
         }
         finally
         {
-            this._bot = null;
+            this._participants.ForEach(static bot => bot.Watch(null));
             await world.DisposeAsync().ConfigureAwait(false);
         }
     }

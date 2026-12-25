@@ -229,7 +229,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <returns>A value indicating whether entering had success.</returns>
     public async ValueTask<EnterResult> TryEnterAsync(Player player)
     {
-        if (player.Account?.IsBot == true)
+        if (player.Account?.IsBot == true && player.GameContext is not Bots.TestRuns.BotTestWorld)
         {
             return EnterResult.Failed;
         }

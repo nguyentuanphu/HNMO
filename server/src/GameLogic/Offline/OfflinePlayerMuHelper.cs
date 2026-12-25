@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
 
 /// <summary>
@@ -225,6 +226,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private async ValueTask TickAsync(CancellationToken cancellationToken)
     {
+        if (this._player is BotPlayer { IsPaused: true })
+        {
+            return;
+        }
+
         // Actions queued from outside the tick (e.g. skill learning on level-up) run here, serialized
         // with the combat handler - so nothing mutates the skill list while combat is enumerating it.
         await this._player.DrainPendingBotActionsAsync().ConfigureAwait(false);

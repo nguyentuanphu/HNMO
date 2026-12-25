@@ -77,6 +77,57 @@ public class BotTestRunTest
         Assert.That(DescribeSaveFolder(), Is.EqualTo(saved), "the save folder stays as it was");
     }
 
+    /// <summary>
+    /// Many bots of every class play at once: they trade, do quests and enter an event, and the items and the zen are right
+    /// afterwards.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <param name="classes">How many classes the season has at the start.</param>
+    /// <param name="level">The level the bots start with.</param>
+    [TestCase("s6", 7, 220)]
+    [TestCase("classic", 4, 80)]
+    public async Task ManyBotsTryEveryPartAsync(string season, int classes, int level)
+    {
+        var (_, original) = await CreateAsync(season).ConfigureAwait(false);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        var classNumbers = BotTestSettings.GetClasses(copy).Select(c => c.Number).ToList();
+        Assert.That(classNumbers, Has.Count.GreaterThanOrEqualTo(classes));
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 10);
+        var watch = Stopwatch.StartNew();
+        var minutes = double.TryParse(Environment.GetEnvironmentVariable("HNMO_BIG_RUN_MINUTES"), out var chosen) ? chosen : 1.5;
+        var perClass = int.TryParse(Environment.GetEnvironmentVariable("HNMO_BIG_RUN_BOTS"), out var number) ? number : 2;
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings(classNumbers, perClass, level, null, TimeSpan.FromMinutes(minutes), BotTestParts.All)).ConfigureAwait(false);
+        TestContext.Out.WriteLine($"start: {watch.ElapsedMilliseconds} ms, {run.Bots.Count} bots");
+        while (run.IsRunning)
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+        }
+
+        TestContext.Out.WriteLine($"end: {run.End}, share {run.HighestShare:P0}, delay {run.LongestDelay.TotalMilliseconds:0} ms");
+        foreach (var part in run.Parts)
+        {
+            TestContext.Out.WriteLine(part);
+        }
+
+        foreach (var bot in run.Bots)
+        {
+            TestContext.Out.WriteLine($"{bot.CharacterName} {bot.ClassName}: {bot.Latest}");
+        }
+
+        foreach (var problem in run.Problems)
+        {
+            TestContext.Out.WriteLine($"{(problem.IsError ? "ERROR" : "warning")} x{problem.Count} {problem.FirstAfter:mm\\:ss} {problem.Bot} {problem.Map} {problem.Source}: {problem.Text}");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.End, Is.EqualTo(BotTestEnd.TimeOver));
+            Assert.That(run.Bots.Select(bot => bot.CharacterName).Distinct().Count(), Is.EqualTo(classNumbers.Count * perClass));
+            Assert.That(run.Parts.Where(part => part.Part is BotTestParts.Hunt or BotTestParts.Trade or BotTestParts.Quests && part.Worked == 0), Is.Empty);
+            Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+        });
+    }
+
     /// <summary>Every file of the save folder with its content.</summary>
     /// <returns>One line for each file.</returns>
     internal static IReadOnlyList<string> DescribeSaveFolder()

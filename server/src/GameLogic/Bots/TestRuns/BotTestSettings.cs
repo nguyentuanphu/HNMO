@@ -7,19 +7,39 @@ namespace HNMO.GameLogic.Bots.TestRuns;
 using HNMO.DataModel.Configuration;
 
 /// <summary>
-/// What the host chose for a quick run with one bot.
+/// What the host chose for a test run.
 /// </summary>
-/// <param name="ClassNumber">The number of the character class.</param>
-/// <param name="Level">The level it starts with.</param>
-/// <param name="MapNumber">The number of the map it starts on; <c>null</c> for the home of its class.</param>
+/// <param name="ClassNumbers">The numbers of the character classes.</param>
+/// <param name="BotsPerClass">How many bots of each class play.</param>
+/// <param name="Level">The level they start with.</param>
+/// <param name="MapNumber">The number of the map they start on; <c>null</c> for the home of their class.</param>
 /// <param name="Duration">How long the run takes.</param>
-public sealed record BotTestSettings(byte ClassNumber, int Level, short? MapNumber, TimeSpan Duration)
+/// <param name="Parts">What is tried.</param>
+public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsPerClass, int Level, short? MapNumber, TimeSpan Duration, BotTestParts Parts)
 {
     /// <summary>The shortest run.</summary>
     public static readonly TimeSpan MinimumDuration = TimeSpan.FromMinutes(1);
 
     /// <summary>The longest run.</summary>
     public static readonly TimeSpan MaximumDuration = TimeSpan.FromHours(2);
+
+    /// <summary>The most bots of one class.</summary>
+    public const int MaximumBotsPerClass = 10;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="BotTestSettings"/> class for a quick run with one bot.
+    /// </summary>
+    /// <param name="classNumber">The number of the character class.</param>
+    /// <param name="level">The level it starts with.</param>
+    /// <param name="mapNumber">The number of the map it starts on; <c>null</c> for the home of its class.</param>
+    /// <param name="duration">How long the run takes.</param>
+    public BotTestSettings(byte classNumber, int level, short? mapNumber, TimeSpan duration)
+        : this([classNumber], 1, level, mapNumber, duration, BotTestParts.ByThemselves)
+    {
+    }
+
+    /// <summary>Gets a value indicating whether many bots play, not one.</summary>
+    public bool IsBigRun => this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves;
 
     /// <summary>
     /// Gets the classes a bot can start with.
