@@ -194,6 +194,11 @@ public class PersistenceContextProviderTests
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
         var sample = (Configuration.GameConfiguration)SampleValues.CreateGraph(typeof(Model.GameConfiguration), [])[0];
+        foreach (var buff in sample.Monsters.SelectMany(x => x.Buffs))
+        {
+            buff.MagicEffectDefinition = sample.MagicEffects.First();
+        }
+
         var files = GameTableWriter.Write(sample);
         Assert.That(files.Where(x => x.Value.AsSpan().IndexOf("\"rows\": []"u8) >= 0).Select(x => x.Key), Is.Empty, "Each table has a row.");
         using (var context = this._provider.CreateNewContext())
