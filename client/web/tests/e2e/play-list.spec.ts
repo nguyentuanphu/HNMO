@@ -85,16 +85,15 @@ for (const realm of selectedRealms()) {
       const accountA = process.env.HNMO_PLAYLIST_ACCOUNT_A ?? 'test3';
       const accountCreate = process.env.HNMO_PLAYLIST_ACCOUNT_CREATE ?? 'test6';
 
-      // 1. Log in + 2. Create a character (when a slot is free), then enter world on main test character.
+      // 1. Log in + 2. Create a character, then enter world on main test character.
       await loginToRealm(page, accountCreate, realm);
       const createBtn = page.locator('#characters .choice', { hasText: 'Create a character' });
-      if ((await createBtn.count()) > 0) {
-        const tempName = `Pl${Date.now() % 1_000_000}`;
-        await createBtn.click();
-        await page.fill('#newName', tempName);
-        await page.click('#createIt');
-        await expect(page.locator('#characters .choice', { hasText: tempName })).toHaveCount(1, { timeout: 30_000 });
-      }
+      await expect(createBtn, `free character slot on ${accountCreate} (${realm})`).toHaveCount(1, { timeout: 30_000 });
+      const tempName = `Pl${Date.now() % 1_000_000}`;
+      await createBtn.click();
+      await page.fill('#newName', tempName);
+      await page.click('#createIt');
+      await expect(page.locator('#characters .choice', { hasText: tempName })).toHaveCount(1, { timeout: 30_000 });
 
       await enterSeasonAccount(page, accountA, 0, realm);
       const compat = await detectTargetCompatibility(page, realm);
@@ -111,68 +110,71 @@ for (const realm of selectedRealms()) {
       expect(combat.damageCount + combat.killedIds.length).toBeGreaterThan(0);
       await collectMatchingDrops(page, 'any', 15_000);
 
-      // 6. Drop (if an item is in the bag)
+      // 6. NPC shop (Hanzo Blacksmith) — buy an item so Drop and Vault always have a real item to move.
       await moveAndLand(page, 'lorencia');
-      await openInventory(page);
-      const beforeDrop = await bagSnapshot(page);
-      if (beforeDrop.length > 0) {
-        const target = beforeDrop[0]!;
-        const pt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, target.slot);
-        await clickAt(page, pt);
-        await page.mouse.click(400, 320);
-        await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBeLessThanOrEqual(beforeDrop.length);
-      }
-
-      // 7. NPC shop (Hanzo Blacksmith)
       const zenBeforeShop = await moneyOf(page);
-      await walkAndTalkNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop');
+      expect(zenBeforeShop).toBeGreaterThan(100);
+      await walkAndTalkNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop #panel');
       const firstShopItem = await page.evaluate(() => {
         const g = (window as unknown as LiveGameWindow).__game;
         const first = [...g.inventory.shop.entries()][0];
         return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
       });
-      if (firstShopItem && zenBeforeShop > 100) {
-        const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, 15, 110, firstShopItem.slot);
-        await clickAt(page, shopPt);
-        await confirmPrimaryDialog(page, 10_000).catch(() => undefined);
-      }
+      expect(firstShopItem).not.toBeNull();
+      const bagBeforeShop = await bagSnapshot(page);
+      const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, 15, 110, firstShopItem!.slot);
+      await clickAt(page, shopPt);
+      await confirmPrimaryDialog(page, 10_000).catch(() => undefined);
+      await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBeGreaterThan(bagBeforeShop.length);
       await page.keyboard.press('Escape');
 
+      // 7. Drop
+      await openInventory(page);
+      const beforeDrop = await bagSnapshot(page);
+      expect(beforeDrop.length).toBeGreaterThan(0);
+      const dropTarget = beforeDrop[0]!;
+      const pt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, dropTarget.slot);
+      await clickAt(page, pt);
+      await page.mouse.click(400, 320);
+      await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBe(beforeDrop.length - 1);
+
       // 8. Vault (Safety Guardian)
-      await walkAndTalkNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage');
+      await walkAndTalkNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage #panel');
       const bagBeforeVault = await bagSnapshot(page);
-      if (bagBeforeVault.length > 0) {
-        const item = bagBeforeVault[0]!;
-        await page.evaluate(
-          ({ slot }) => {
-            const g = (window as unknown as LiveGameWindow).__game;
-            const bagItem = g.inventory.items.get(slot);
-            if (!bagItem) return;
-            const empty = g.inventory.firstEmptySlot(g.inventory.vault, VAULT, bagItem);
-            if (empty !== null) g.inventory.move(0, slot, 1, empty);
-          },
-          { slot: item.slot },
-        );
-      }
+      expect(bagBeforeVault.length).toBeGreaterThan(0);
+      const vaultBefore = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size);
+      const vaultItem = bagBeforeVault[0]!;
+      await page.evaluate(
+        ({ slot }) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const bagItem = g.inventory.items.get(slot);
+          if (!bagItem) return;
+          const empty = g.inventory.firstEmptySlot(g.inventory.vault, VAULT, bagItem);
+          if (empty !== null) g.inventory.move(0, slot, 1, empty);
+        },
+        { slot: vaultItem.slot },
+      );
+      await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBe(bagBeforeVault.length - 1);
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size), { timeout: 15_000 }).toBe(vaultBefore + 1);
       await page.keyboard.press('Escape');
 
       // 9. Mix (Chaos Goblin in Noria; skipped on Classic if disabled)
       if (compat.seasonColumn !== 'classic') {
         await moveAndSettle(page, 'noria');
-        await walkAndTalkNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix, .confirm-dialog');
+        await walkAndTalkNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel, .confirm-dialog');
         await page.waitForTimeout(1_000);
         await page.keyboard.press('Escape');
       }
 
       // 10. Quest (Elf Soldier in Lorencia)
       await moveAndSettle(page, 'lorencia');
-      await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialog, .confirm-dialog');
+      await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialogue #panel, .confirm-dialog');
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
       // 11. Guild (Guild Master in Devias)
       await moveAndSettle(page, 'devias');
-      await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild, .rml-npc_dialog, .confirm-dialog');
+      await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog');
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
@@ -183,7 +185,7 @@ for (const realm of selectedRealms()) {
         expect(eventPlan.expectedMaps.length).toBeGreaterThan(0);
       }
 
-      // 13. Log out and in again with everything still there
+      // 13. Log out and in again with zen, level, and exact bag items persisted
       const savedBag = await bagSnapshot(page);
       const savedZen = await moneyOf(page);
       const savedLevel = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
@@ -191,7 +193,7 @@ for (const realm of selectedRealms()) {
       await enterSeasonAccount(page, accountA, 0, realm);
       expect(await moneyOf(page)).toBe(savedZen);
       expect(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0)).toBe(savedLevel);
-      expect((await bagSnapshot(page)).length).toBe(savedBag.length);
+      expect(await bagSnapshot(page)).toEqual(savedBag);
 
       await expectNoPageErrors(errors);
     });
@@ -238,8 +240,10 @@ for (const realm of selectedRealms()) {
         await a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.cancel());
 
         // 16. Personal store: verify store window opens and closes cleanly
+        const levelA = await a.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
+        expect(levelA, 'personal store requires level >= 6').toBeGreaterThanOrEqual(6);
         await a.keyboard.press('s');
-        await expect(a.locator('.rml-my_shop')).toBeVisible({ timeout: 30_000 });
+        await expect(a.locator('.rml-my_shop #panel')).toBeVisible({ timeout: 30_000 });
         await a.keyboard.press('Escape');
 
         await expectNoPageErrors(errors);
