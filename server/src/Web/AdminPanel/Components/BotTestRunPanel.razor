@@ -28,7 +28,7 @@
                     <select id="bot-test-class" class="form-select" @bind="this._class" disabled="@this.IsLocked">
                         @foreach (var item in this._classes)
                         {
-                            <option value="@item.Number">@item.Name</option>
+                            <option value="@item.Number">@item.Name.ToString()</option>
                         }
                     </select>
                 </div>
@@ -42,7 +42,7 @@
                         <option value="-1">@L("Home of its class", "Quê của lớp nhân vật")</option>
                         @foreach (var item in this._maps)
                         {
-                            <option value="@item.Number">@item.Name</option>
+                            <option value="@item.Number">@item.Name.ToString()</option>
                         }
                     </select>
                 </div>

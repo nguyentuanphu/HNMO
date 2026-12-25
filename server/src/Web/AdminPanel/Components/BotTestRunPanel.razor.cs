@@ -57,6 +57,16 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
         this._maps = BotTestSettings.GetMaps(configuration);
         this._maximumLevel = configuration.MaximumLevel;
         this._class = this._classes.FirstOrDefault()?.Number ?? 0;
+        if (service.Current is { } run)
+        {
+            // The boxes show what the run below them was started with, not the defaults of a new one.
+            this._class = run.Settings.ClassNumber;
+            this._level = run.Settings.Level;
+            this._map = run.Settings.MapNumber ?? -1;
+            this._speed = run.Speed;
+            this._minutes = (int)run.Settings.Duration.TotalMinutes;
+        }
+
         this._refresh = new Timer(_ => this.Refresh(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
