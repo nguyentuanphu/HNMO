@@ -57,6 +57,9 @@
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>Không thể nhận zen thưởng, hành trang đã đầy.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Hành trang đã đầy. Phần thưởng nằm dưới đất cạnh bạn, hãy nhặt trước khi rời đi.</value>
+  </data>
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>Giao dịch đã bị hủy: một người sẽ mang nhiều zen hơn mức hành trang cho phép.</value>
   </data>
@@ -680,6 +683,9 @@
   </data>
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>Tham số {0} sai kiểu, cần giá trị kiểu {1}.</value>
+  </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>Tham số {0} phải nằm trong khoảng từ {1} đến {2}.</value>
   </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>Lệnh cần {0} tham số nhưng nhận được {1}.</value>

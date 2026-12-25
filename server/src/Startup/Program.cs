@@ -1242,6 +1242,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
 
+        if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)
+        {
+            builder.Services.AddSingleton<IFinalAccountDeletion>(provider => new PostgresFinalAccountDeletion(
+                ConnectionConfigurator.SharedDatabaseConnectionString(databaseConnection, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
+                provider.GetRequiredService<ILogger<PostgresFinalAccountDeletion>>()));
+        }
+
         RegisterDemoAwareHostedServices(builder.Services, isDemo, StartupDevPreset.IsEnabled(args));
 
         builder.Services

@@ -96,6 +96,7 @@ public sealed class HnmoUpdateProgressTests
         try
         {
             using var context = new BunitContext();
+            context.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
             var page = context.Render<HnmoUpdate>();
             page.WaitForAssertion(() => Assert.That(page.FindAll(element), Is.Not.Empty, page.Markup), TimeSpan.FromSeconds(10));
             return page.Find(element).TextContent;

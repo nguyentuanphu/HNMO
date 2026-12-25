@@ -47,8 +47,11 @@ public sealed class PoisonMagicEffect : MagicEffect
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        this._damageTimer.Stop();
-        this._damageTimer.Dispose();
+        if (disposing)
+        {
+            this._damageTimer.Stop();
+            this._damageTimer.Dispose();
+        }
     }
 
     /// <summary>

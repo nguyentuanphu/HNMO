@@ -6,10 +6,15 @@ namespace HNMO.Web.AdminPanel;
 
 using System.Net;
 using System.Text.RegularExpressions;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 /// <summary>
 /// The admin panel behind the public website: the website (on the same computer) forwards
@@ -23,6 +28,8 @@ public static partial class WebsitePrefixMiddleware
     /// The header with the path prefix, set only by the website (which removes it from visitors' requests).
     /// </summary>
     public const string HeaderName = "X-HNMO-Website-Prefix";
+
+    private static readonly IOptions<RequestLocalizationOptions> NoticeLocalization = CreateNoticeLocalization();
 
     /// <summary>
     /// Determines whether a request came through the website (from a visitor anywhere), not straight from the host computer.
@@ -57,17 +64,30 @@ public static partial class WebsitePrefixMiddleware
             var setupMode = context.RequestServices.GetService<AdminPanelSetupMode>();
             if (setupMode is null || await setupMode.IsActiveAsync(context.RequestAborted).ConfigureAwait(false))
             {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                context.Response.ContentType = "text/plain; charset=utf-8";
-                await context.Response.WriteAsync(
-                    "The admin panel isn't open through the website yet: create an admin user first, on the host computer (http://127.0.0.1:8095).",
-                    context.RequestAborted).ConfigureAwait(false);
+                // The language is usually chosen later in the pipeline, which this request doesn't reach.
+                await new RequestLocalizationMiddleware(WriteClosedNoticeAsync, NoticeLocalization, NullLoggerFactory.Instance)
+                    .Invoke(context).ConfigureAwait(false);
                 return;
             }
 
             context.Request.PathBase = prefix;
             await next(context).ConfigureAwait(false);
         });
+    }
+
+    private static Task WriteClosedNoticeAsync(HttpContext context)
+    {
+        var adminPort = HostSettingsStore.TryLoad(HostAccountReadyMarker.ResolveSettingsPath(context.RequestServices))?.GetPrimaryAdminPort() ?? 8095;
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        return context.Response.WriteAsync(string.Format(Resources.WebsiteAdminPanelClosedNotice, $"http://127.0.0.1:{adminPort}"), context.RequestAborted);
+    }
+
+    private static IOptions<RequestLocalizationOptions> CreateNoticeLocalization()
+    {
+        var options = new RequestLocalizationOptions();
+        WebApplicationExtensions.ConfigureRequestLocalization(options);
+        return Options.Create(options);
     }
 
     // The website's admin path, and under it standalone Season 6.3, Classic, Season 9's, and the Arena's panels.

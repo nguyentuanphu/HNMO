@@ -23,7 +23,7 @@ public class UpdateDuelScorePlugIn : IAttackableGotKilledPlugIn
     /// <param name="killer">The killer.</param>
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killer is Player { DuelRoom: not null } killerPlayer
+        if (killer.GetResponsiblePlayer() is { DuelRoom: not null } killerPlayer
             && killed is Player { DuelRoom: not null } killedPlayer
             && killerPlayer.DuelRoom == killedPlayer.DuelRoom)
         {

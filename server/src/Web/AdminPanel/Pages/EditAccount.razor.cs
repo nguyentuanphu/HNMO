@@ -4,6 +4,9 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -166,8 +169,37 @@ public partial class EditAccount : EditBase
     /// <remarks>
     /// K3: new items, or more money, level-up points or stats than when the page loaded, are a gift. Only the host may
     /// make them here (this editor has no reason field; delegated admins use the Gift Box), and the save is audited.
+    /// The account is reserved while it's saved: the game server holds its own copy of an account which is in the game
+    /// and would overwrite the change with its next save.
     /// </remarks>
     protected override async ValueTask<bool> SaveContextAsync(IContext context)
+    {
+        if (this._snapshot is not { LoginName: { Length: > 0 } loginName }
+            || this.ServiceProvider.GetService(typeof(ILoginServer)) is not ILoginServer loginServer)
+        {
+            return await this.SaveOfflineAccountAsync(context).ConfigureAwait(true);
+        }
+
+        var reservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
+        try
+        {
+            if (!await loginServer.TryReserveAccountAsync(loginName, reservation).ConfigureAwait(true))
+            {
+                throw new ValidationException(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                    ? "Tài khoản đang trong game nên chưa lưu gì. Khi tài khoản đã thoát game, hãy tải lại trang này rồi sửa lại."
+                    : "The account is in the game, so nothing was saved. When it has left the game, refresh this page and make the change again.");
+            }
+
+            return await this.SaveOfflineAccountAsync(context).ConfigureAwait(true);
+        }
+        finally
+        {
+            // Only the own reservation is released, so this is also right when the account wasn't reserved.
+            await loginServer.ReleaseAccountReservationAsync(loginName, reservation).ConfigureAwait(true);
+        }
+    }
+
+    private async ValueTask<bool> SaveOfflineAccountAsync(IContext context)
     {
         if (this._account is not { } account || this._snapshot is not { } before)
         {

@@ -834,21 +834,94 @@
 .s9w-muun_window .s9-note { top: 588px; }
 .s9w-muun_window .s9-note .sharp-text { text-align: center; }
 
-/* pentagram: the worn one and its slots above the line, the bag's below it */
-.s9w-pentagram_window .s9-summary { top: 84px; }
-.s9w-pentagram_window .s9-card { top: 102px; height: 254px; }
-.s9w-pentagram_window .s9-card > .s9-line { width: 190px; margin-top: 8px; }
-.s9w-pentagram_window .s9-card > .s9-btn-row { position: absolute; right: 0px; top: 0px; }
-.s9w-pentagram_window .s9-slot-list { position: absolute; left: 0px; top: 34px; width: 266px; height: 220px; max-height: none; pointer-events: auto; }
-.s9w-pentagram_window .s9-slot-list .s9-row { display: flex; align-items: center; padding: 3px 4px 3px 8px; }
-.s9w-pentagram_window .s9-slot-list .s9-line { flex: 1 1 0px; }
-.s9w-pentagram_window .s9-slot-list .s9-btn-row { flex: 0 0 auto; flex-wrap: nowrap; }
-.s9w-pentagram_window .s9-slot-list .s9-btn { width: 50px; height: 24px; }
-.s9w-pentagram_window .s9-slot-list .s9-btn-label { line-height: 24px; font-size: 10px; }
-.s9w-pentagram_window .s9-slot-list .s9-row.selected .s9-text { color: #ffe0a0; }
-.s9w-pentagram_window .s9-body > .s9-list { top: 384px; height: 200px; }
-.s9w-pentagram_window .s9-note { top: 590px; }
-.s9w-pentagram_window .s9-note .sharp-text { text-align: center; }
+/* pentagram: the disc is the frame's own; its places, their lights and pictures are HNMO's to show or leave out */
+.s9w-pentagram_window .pg-part { display: block; position: absolute; pointer-events: none; }
+.s9w-pentagram_window .pg-hit { display: block; position: absolute; pointer-events: auto; cursor: pointer; }
+.s9w-pentagram_window #pg_items { left: 0px; top: 73px; width: 327px; height: 288px; }
+.s9w-pentagram_window #pg_middle, .s9w-pentagram_window #pg_middle_item { left: 94px; top: 150px; width: 75px; height: 75px; }
+.s9w-pentagram_window .pg-item { width: 50px; height: 50px; }
+.s9w-pentagram_window .pg-place { width: 72px; height: 69px; }
+.s9w-pentagram_window .pg-place.fits { decorator: image(s9tex://slot_green.png fill); }
+.s9w-pentagram_window .pg-place.refuses { decorator: image(s9tex://slot_red.png fill); }
+.s9w-pentagram_window .pg-light { width: 11px; height: 11px; }
+.s9w-pentagram_window .pg-open-0 { left: 174px; top: 81px; width: 106px; height: 85px; decorator: image(s9tex://bg_3_5.png fill); }
+.s9w-pentagram_window .pg-place-0 { left: 206px; top: 84px; }
+.s9w-pentagram_window #pg_item_0 { left: 216px; top: 95px; }
+.s9w-pentagram_window .pg-light-0 { decorator: image(s9tex://light_green.png fill); }
+.s9w-pentagram_window .pg-light-0-0 { left: 235px; top: 85px; }
+.s9w-pentagram_window .pg-light-0-1 { left: 264px; top: 107px; }
+.s9w-pentagram_window .pg-light-0-2 { left: 253px; top: 139px; }
+.s9w-pentagram_window .pg-light-0-3 { left: 219px; top: 139px; }
+.s9w-pentagram_window .pg-light-0-4 { left: 208px; top: 107px; }
+.s9w-pentagram_window .pg-open-1 { left: 181px; top: 164px; width: 118px; height: 78px; decorator: image(s9tex://bg_3_4.png fill); }
+.s9w-pentagram_window .pg-place-1 { left: 225px; top: 166px; }
+.s9w-pentagram_window #pg_item_1 { left: 236px; top: 178px; }
+.s9w-pentagram_window .pg-light-1 { decorator: image(s9tex://light_red.png fill); }
+.s9w-pentagram_window .pg-light-1-0 { left: 254px; top: 168px; }
+.s9w-pentagram_window .pg-light-1-1 { left: 283px; top: 190px; }
+.s9w-pentagram_window .pg-light-1-2 { left: 272px; top: 222px; }
+.s9w-pentagram_window .pg-light-1-3 { left: 238px; top: 222px; }
+.s9w-pentagram_window .pg-light-1-4 { left: 227px; top: 190px; }
+.s9w-pentagram_window .pg-open-2 { left: 165px; top: 221px; width: 98px; height: 97px; decorator: image(s9tex://bg_3_3.png fill); }
+.s9w-pentagram_window .pg-place-2 { left: 188px; top: 242px; }
+.s9w-pentagram_window #pg_item_2 { left: 199px; top: 254px; }
+.s9w-pentagram_window .pg-light-2 { decorator: image(s9tex://light_orange.png fill); }
+.s9w-pentagram_window .pg-light-2-0 { left: 217px; top: 244px; }
+.s9w-pentagram_window .pg-light-2-1 { left: 245px; top: 266px; }
+.s9w-pentagram_window .pg-light-2-2 { left: 235px; top: 298px; }
+.s9w-pentagram_window .pg-light-2-3 { left: 201px; top: 298px; }
+.s9w-pentagram_window .pg-light-2-4 { left: 190px; top: 266px; }
+.s9w-pentagram_window .pg-open-3 { left: 107px; top: 236px; width: 78px; height: 122px; decorator: image(s9tex://bg_3_2.png fill); }
+.s9w-pentagram_window .pg-place-3 { left: 111px; top: 282px; }
+.s9w-pentagram_window #pg_item_3 { left: 122px; top: 294px; }
+.s9w-pentagram_window .pg-light-3 { decorator: image(s9tex://light_blue.png fill); }
+.s9w-pentagram_window .pg-light-3-0 { left: 140px; top: 284px; }
+.s9w-pentagram_window .pg-light-3-1 { left: 169px; top: 306px; }
+.s9w-pentagram_window .pg-light-3-2 { left: 158px; top: 338px; }
+.s9w-pentagram_window .pg-light-3-3 { left: 124px; top: 338px; }
+.s9w-pentagram_window .pg-light-3-4 { left: 113px; top: 306px; }
+.s9w-pentagram_window .pg-open-4 { left: 23px; top: 228px; width: 88px; height: 113px; decorator: image(s9tex://bg_3_1.png fill); }
+.s9w-pentagram_window .pg-place-4 { left: 27px; top: 265px; }
+.s9w-pentagram_window #pg_item_4 { left: 37px; top: 277px; }
+.s9w-pentagram_window .pg-light-4 { decorator: image(s9tex://light_purple.png fill); }
+.s9w-pentagram_window .pg-light-4-0 { left: 56px; top: 267px; }
+.s9w-pentagram_window .pg-light-4-1 { left: 85px; top: 289px; }
+.s9w-pentagram_window .pg-light-4-2 { left: 74px; top: 321px; }
+.s9w-pentagram_window .pg-light-4-3 { left: 40px; top: 321px; }
+.s9w-pentagram_window .pg-light-4-4 { left: 29px; top: 289px; }
+.s9w-pentagram_window .pg-line { left: 17px; top: 406px; width: 293px; height: 9px; decorator: image(s9tex://popup_line_m.png fill); }
+.s9w-pentagram_window .pg-tab { display: block; position: absolute; top: 378px; width: 96px; height: 31px; line-height: 31px; font-size: 12px; text-align: center; white-space: nowrap; color: #d8c8a0; pointer-events: auto; cursor: pointer; decorator: image(s9tex://miniwindow_tap01.png fill); }
+.s9w-pentagram_window .pg-tab:hover, .s9w-pentagram_window .pg-tab.selected { color: #ffe0a0; decorator: image(s9tex://miniwindow_tap02.png fill); }
+.s9w-pentagram_window .pg-tab-0 { left: 19px; }
+.s9w-pentagram_window .pg-tab-1 { left: 116px; }
+.s9w-pentagram_window .pg-tab-2 { left: 213px; }
+.s9w-pentagram_window .pg-page { display: block; position: absolute; left: 29px; top: 420px; width: 272px; height: 190px; overflow-y: auto; pointer-events: auto; }
+.s9w-pentagram_window .pg-note { white-space: normal; pointer-events: none; }
+.s9w-pentagram_window .pg-text { display: block; width: 246px; line-height: 17px; }
+.s9w-pentagram_window .pg-mix { display: flex; align-items: center; box-sizing: border-box; width: 246px; margin-bottom: 4px; padding: 3px 4px 3px 10px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-pentagram_window .pg-mix-label { flex: 1 1 0px; }
+.s9w-pentagram_window .pg-elements { display: block; position: absolute; left: 15px; top: 378px; width: 293px; height: 235px; pointer-events: none; }
+.s9w-pentagram_window .pg-elements span { display: block; position: absolute; top: 42px; white-space: nowrap; }
+.s9w-pentagram_window .pg-weak { left: 13px; width: 100px; text-align: left; }
+.s9w-pentagram_window .pg-own { left: 106px; width: 84px; text-align: center; }
+.s9w-pentagram_window .pg-strong { left: 182px; width: 100px; text-align: right; }
+.s9w-pentagram_window .pg-colorbar { left: 14px; top: 60px; width: 268px; height: 18px; decorator: image(s9tex://colorbar.png fill); }
+.s9w-pentagram_window .pg-attack { left: 13px; top: 161px; width: 23px; height: 26px; decorator: image(s9tex://iconmini_01.png fill); }
+.s9w-pentagram_window .pg-defense { left: 13px; top: 201px; width: 23px; height: 26px; decorator: image(s9tex://iconmini_02.png fill); }
+.s9w-pentagram_window .pg-columns { display: flex; position: absolute; left: 36px; top: 86px; width: 245px; height: 140px; }
+.s9w-pentagram_window .pg-column { display: block; position: relative; flex: 0 0 auto; width: 49px; height: 140px; text-align: center; }
+.s9w-pentagram_window .pg-column > div { display: block; position: absolute; left: 0px; width: 49px; }
+.s9w-pentagram_window .pg-element-name { top: 0px; font-size: 11px; white-space: nowrap; }
+.s9w-pentagram_window .pg-column > .pg-element { left: 7px; top: 19px; width: 34px; height: 34px; }
+.s9w-pentagram_window .pg-element-attack { top: 80px; }
+.s9w-pentagram_window .pg-element-defense { top: 120px; }
+.s9w-pentagram_window .pg-element.fire { decorator: image(s9tex://fire.png fill); }
+.s9w-pentagram_window .pg-element.water { decorator: image(s9tex://water.png fill); }
+.s9w-pentagram_window .pg-element.earth { decorator: image(s9tex://land.png fill); }
+.s9w-pentagram_window .pg-element.wind { decorator: image(s9tex://wind.png fill); }
+.s9w-pentagram_window .pg-element.darkness { decorator: image(s9tex://dark.png fill); }
 
 /* gremory case: S9's own row, words left and the button right */
 .s9w-gremory_case .s9-body > *:nth-child(1) { left: 29px; top: 165px; width: 154px; }
