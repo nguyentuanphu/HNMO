@@ -219,6 +219,7 @@ public sealed partial class NoRawHttpErrorTextTests
             }));
 
         using var ctx = new BunitContext();
+        ctx.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var cut = ctx.Render<HnmoUpdate>();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#hnmo-update-error"), Has.Count.EqualTo(1)));
         var text = cut.Find("#hnmo-update-error").TextContent;

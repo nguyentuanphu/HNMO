@@ -5,8 +5,11 @@
 namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.Pathfinding;
+using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
 /// Tests for the area skill query center selection.
@@ -106,5 +109,72 @@ internal class AreaSkillTargetSelectorTest
             Assert.That(AreaSkillTargetSelector.ConvertAngleToRotation(90f), Is.EqualTo(64), "63.75 rounds up, truncation gives 63");
             Assert.That(AreaSkillTargetSelector.ConvertAngleToRotation(359.9f), Is.EqualTo(255));
         });
+    }
+
+    /// <summary>
+    /// Tests that area skills hit the opponent of a started duel, but neither spectators nor bystanders,
+    /// when <see cref="GameConfiguration.AreaSkillHitsPlayer"/> is <c>false</c>.
+    /// </summary>
+    [Test]
+    public async Task AreaSkillsHitTheDuelOpponentOnlyAsync()
+    {
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var gameContext = requester.GameContext;
+        var opponent = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var spectator = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var bystander = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        gameContext.Configuration.AreaSkillHitsPlayer = false;
+
+        var duelRoom = new DuelRoom(new BasicModel.DuelArea { Index = 0 }, requester, opponent)
+        {
+            State = DuelState.DuelStarted,
+        };
+        requester.DuelRoom = duelRoom;
+        opponent.DuelRoom = duelRoom;
+        duelRoom.Spectators.Add(spectator);
+        spectator.DuelRoom = duelRoom;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GetHitTargets(requester, requester, opponent, spectator, bystander), Is.EquivalentTo(new[] { opponent }));
+            Assert.That(GetHitTargets(spectator, requester, opponent, spectator, bystander), Is.Empty);
+        });
+
+        duelRoom.State = DuelState.DuelFinished;
+        Assert.That(GetHitTargets(requester, requester, opponent, spectator, bystander), Is.Empty);
+    }
+
+    /// <summary>
+    /// Tests that area skills hit the enemies of a started guild war, but neither the own guild nor bystanders,
+    /// when <see cref="GameConfiguration.AreaSkillHitsPlayer"/> is <c>false</c>.
+    /// </summary>
+    [Test]
+    public async Task AreaSkillsHitTheGuildWarEnemiesOnlyAsync()
+    {
+        var attacker = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var gameContext = attacker.GameContext;
+        var guildMate = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var enemy = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var bystander = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        gameContext.Configuration.AreaSkillHitsPlayer = false;
+
+        // Like in the game, each guild has its own context, and both share the score.
+        var score = new GuildWarScore { MaximumScore = 20 };
+        var ownContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.First, null) { State = GuildWarState.Started };
+        var enemyContext = new GuildWarContext(GuildWarType.Normal, score, GuildWarTeam.Second, null) { State = GuildWarState.Started };
+        attacker.GuildWarContext = ownContext;
+        guildMate.GuildWarContext = ownContext;
+        enemy.GuildWarContext = enemyContext;
+
+        Assert.That(GetHitTargets(attacker, attacker, guildMate, enemy, bystander), Is.EquivalentTo(new[] { enemy }));
+
+        enemyContext.State = GuildWarState.Ended;
+        ownContext.State = GuildWarState.Ended;
+        Assert.That(GetHitTargets(attacker, attacker, guildMate, enemy, bystander), Is.Empty);
+    }
+
+    private static List<IAttackable> GetHitTargets(Player attacker, params Player[] candidates)
+    {
+        return AreaSkillTargetSelector.WhereAttackableByDefault(candidates, attacker, new Skill { SkillType = SkillType.AreaSkillAutomaticHits }).ToList();
     }
 }

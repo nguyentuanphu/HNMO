@@ -564,41 +564,8 @@ public class I304AdmissionAndSyncTests
             typeof(GameLauncher).GetField("_databaseMaxConnections", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, null);
 
             var serverDir = options.ServerPath;
-            var delayDirective = Path.Combine(serverDir, "s6.start-delay-ms");
-            var failDirective = Path.Combine(serverDir, "s6.fail-early-exit");
-            var eventsLog = Path.Combine(serverDir, "s6.events.log");
-            await File.WriteAllTextAsync(delayDirective, "400", watcherCts.Token);
-            await File.WriteAllTextAsync(failDirective, "1", watcherCts.Token);
-
-            var clearOnceTask = Task.Run(
-                async () =>
-                {
-                    while (!watcherCts.IsCancellationRequested)
-                    {
-                        if (File.Exists(eventsLog))
-                        {
-                            string logText;
-                            try
-                            {
-                                logText = await File.ReadAllTextAsync(eventsLog, watcherCts.Token);
-                            }
-                            catch (IOException)
-                            {
-                                logText = string.Empty;
-                            }
-
-                            if (logText.Contains("EARLY_EXIT:", StringComparison.Ordinal))
-                            {
-                                File.Delete(failDirective);
-                                File.Delete(delayDirective);
-                                return;
-                            }
-                        }
-
-                        await Task.Delay(10, watcherCts.Token);
-                    }
-                },
-                watcherCts.Token);
+            var failOnceDirective = Path.Combine(serverDir, "s6.fail-early-exit-once");
+            await File.WriteAllTextAsync(failOnceDirective, "1", watcherCts.Token);
 
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -613,7 +580,6 @@ public class I304AdmissionAndSyncTests
             });
 
             var outcome = await launcher.SyncSecondaryProgramsDetailedAsync();
-            await clearOnceTask;
 
             var s9 = launcher.FindSecondary(HnmoSeasonInstance.SeasonNine)!;
             var arena = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;

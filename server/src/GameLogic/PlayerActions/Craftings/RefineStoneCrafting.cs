@@ -134,6 +134,10 @@ public class RefineStoneCrafting : SimpleItemCraftingHandler
         return base.RequiredItemMatches(item, requiredItem)
                && item.IsWearable()
                && !item.IsAncient()
+
+               // Excellent items make a higher refine stone. The order of the required items isn't kept by the database, so
+               // the lower refine stone must not take them, no matter which one is checked first.
+               && (requiredItem.Reference != LowerRefineStoneReference || !item.IsExcellent())
                && !item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)
                && (!ExcludedItems.Contains((item.Definition!.Group, item.Definition.Number)) || item.Level > 3);
     }

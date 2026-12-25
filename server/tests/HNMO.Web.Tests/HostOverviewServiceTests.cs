@@ -466,6 +466,105 @@ public sealed class HostOverviewServiceTests
         public HttpClient CreateClient(string name) => new();
     }
 
+    /// <summary>Verifies that AdvertisedIp is resolved per enabled realm across s6, s9, arena, and classic and populates host fallback when current process is backgrounded.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task LoadAsync_MultiRealm_ResolvesAdvertisedIpPerRealmAndBackgroundFallbackAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-host-adv-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var settingsPath = Path.Combine(dir, "hnmo-settings.json");
+            var settings = new HostSettings
+            {
+                WebPort = 8080,
+                AdminPort = 8095,
+                DatabasePort = 5432,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+                GameAddress = "public",
+            };
+            HostSettingsStore.Save(settingsPath, settings);
+
+            var service = new HostOverviewService(
+                new StubHostSettingsService(settingsPath, settings),
+                new StubHttpClientFactory(),
+                inspectRemoteRealm: (realm, adminPort, _) => Task.FromResult<(bool, string?)>(realm switch
+                {
+                    HnmoSeasonInstance.SeasonNine => (true, "198.51.100.9"),
+                    HnmoSeasonInstance.Arena => (true, "198.51.100.12"),
+                    HnmoSeasonInstance.Classic => (true, "198.51.100.97"),
+                    _ => (false, null),
+                }));
+
+            var overview = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.Seasons.Single(s => s.Season == HnmoSeasonInstance.SeasonSix).AdvertisedIp, Is.Null);
+                Assert.That(overview.Seasons.Single(s => s.Season == HnmoSeasonInstance.SeasonNine).AdvertisedIp, Is.EqualTo("198.51.100.9"));
+                Assert.That(overview.Seasons.Single(s => s.Season == HnmoSeasonInstance.Arena).AdvertisedIp, Is.EqualTo("198.51.100.12"));
+                Assert.That(overview.Seasons.Single(s => s.Season == HnmoSeasonInstance.Classic).AdvertisedIp, Is.EqualTo("198.51.100.97"));
+                Assert.That(overview.Addresses.AdvertisedIp, Is.EqualTo("198.51.100.9"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    /// <summary>Verifies FetchRealmAdvertisedIpAsync parses GameServer advertisedHost ahead of ChatServer from /api/internal/endpoints.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task FetchRealmAdvertisedIpAsync_PrefersGameServerEndpointAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-host-ep-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var settingsPath = Path.Combine(dir, "hnmo-settings.json");
+            var settings = new HostSettings();
+            var handler = new StubEndpointsHandler("""
+                {
+                  "realm": "classic",
+                  "endpoints": [
+                    { "role": "ConnectServer", "advertisedHost": null },
+                    { "role": "ChatServer", "advertisedHost": "203.0.113.10" },
+                    { "role": "GameServer", "advertisedHost": "203.0.113.20" }
+                  ]
+                }
+                """);
+            var service = new HostOverviewService(
+                new StubHostSettingsService(settingsPath, settings),
+                new DelegateHttpClientFactory(handler));
+
+            var ip = await service.FetchRealmAdvertisedIpAsync(8098, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(ip, Is.EqualTo("203.0.113.20"));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class DelegateHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class StubEndpointsHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+            });
+    }
+
     /// <summary>On Classic solo, LoadAsync probes ConnectServerPort + 300 and AdminPort + 3 and reports no Season 6.3 problem.</summary>
     [Test]
     public async Task LoadAsync_ClassicSoloProbes44706And8098AndReportsNoSeasonSixProblemAsync()

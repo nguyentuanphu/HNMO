@@ -25,6 +25,7 @@ using HNMO.Persistence.EntityFramework;
 /// Items which change their owner in a trade or a personal store, against a real PostgreSQL database: items and changes
 /// which their owner didn't save yet are written with the handover, and when it isn't written, both players go on with
 /// what they had and can still save.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]

@@ -48,6 +48,12 @@ public class ChangeLanguageChatCommandPlugIn : ChatCommandPlugInBase<ChangeLangu
         else
         {
             player.Culture = requestedCulture;
+            if (player.Account is { } account)
+            {
+                // The next login takes the language from the account.
+                account.LanguageIsoCode = requestedCulture.TwoLetterISOLanguageName;
+            }
+
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LanguageChanged), requestedCulture.NativeName, requestedCulture.Name).ConfigureAwait(false);
         }
     }

@@ -924,6 +924,60 @@ public class SpeedHackAntiCheatTests
     }
 
     /// <summary>
+    /// Tests that a walk which another validation plugin already rejected stays rejected,
+    /// even if the speed hack check itself finds no violation. The plugin point calls all
+    /// active plugins, in the order in which they were activated.
+    /// </summary>
+    [Test]
+    public async Task TestCleanWalkCheckKeepsRejectionOfAnotherPlugInAsync()
+    {
+        var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+        var plugin = player.GameContext.FeaturePlugIns.GetPlugIn<SpeedHackDetectPlugIn>()!;
+        var targetPoint = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
+        WalkingStep[] steps = [new() { From = StartPoint, To = targetPoint, Direction = Direction.East }];
+
+        var allowedArgs = new WalkRequestValidationArgs();
+        await plugin.ValidateWalkRequestAsync(player, steps, allowedArgs).ConfigureAwait(false);
+        var rejectedArgs = new WalkRequestValidationArgs { IsWalkAllowed = false };
+        await plugin.ValidateWalkRequestAsync(player, steps, rejectedArgs).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allowedArgs.IsWalkAllowed, Is.True);
+            Assert.That(rejectedArgs.IsWalkAllowed, Is.False);
+        });
+    }
+
+    /// <summary>
+    /// Tests that a refused walk start stops the walk which was running, so the server doesn't carry on
+    /// along the old path, and pulls the client back to the server position.
+    /// </summary>
+    [Test]
+    public async Task TestRefusedWalkStartStopsRunningWalkAsync()
+    {
+        var player = await CreatePlayerWithSpeedAttributesAsync().ConfigureAwait(false);
+        player.Position = StartPoint;
+
+        Point P(int offset) => new((byte)(StartPoint.X + offset), StartPoint.Y);
+        WalkingStep[] steps = Enumerable.Range(0, 8).Select(i => new WalkingStep { From = P(i), To = P(i + 1), Direction = Direction.East }).ToArray();
+        await player.WalkToAsync(P(8), steps).ConfigureAwait(false);
+        Assert.That(player.IsWalking, Is.True);
+
+        WalkingStep[] refused = [new() { From = P(20), To = P(21), Direction = Direction.East }];
+        await player.WalkToAsync(P(21), refused).ConfigureAwait(false);
+
+        var positionAfterRefusal = player.Position;
+        await Task.Delay(700).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.IsWalking, Is.False);
+            Assert.That(player.Position, Is.EqualTo(positionAfterRefusal));
+        });
+        Mock.Get<IObjectMovedPlugIn>(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).Verify(m => m.ObjectMovedAsync(player, MoveType.Instant), Times.Once);
+    }
+
+    /// <summary>
     /// Tests that a real <see cref="PlayerMovement"/> and <see cref="Walker"/> detect a client which
     /// keeps reporting a position ahead without waiting for the server step, while the server still
     /// paces the player's own steps.
@@ -942,15 +996,13 @@ public class SpeedHackAntiCheatTests
         player.Position = StartPoint;
 
         var clientPosition = StartPoint;
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromMilliseconds(800))
+        for (var step = 0; step < 60; step++)
         {
             var from = clientPosition;
             var to = new Point((byte)(from.X + 1), from.Y);
             WalkingStep[] steps = [new() { From = from, To = to, Direction = Direction.East }];
             await player.WalkToAsync(to, steps).ConfigureAwait(false);
             clientPosition = to;
-            await Task.Delay(10).ConfigureAwait(false);
         }
 
         Assert.That(plugin.GetWarningCount(player), Is.GreaterThan(0), "The fast client should be detected.");

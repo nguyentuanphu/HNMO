@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.Views.World;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
 using HNMO.Pathfinding;
@@ -54,6 +55,9 @@ internal class WarpGateHandlerPlugIn : IPacketHandlerPlugIn
         if (gate is null)
         {
             player.Logger.LogWarning("Gate {0} not found in current map {1}", gateNumber, player.SelectedCharacter?.CurrentMap);
+
+            // The game client waits for an answer: without one it stays on its loading screen, e.g. at a gate the host removed.
+            await player.InvokeViewPlugInAsync<IMapChangePlugIn>(p => p.MapChangeFailedAsync()).ConfigureAwait(false);
             return;
         }
 

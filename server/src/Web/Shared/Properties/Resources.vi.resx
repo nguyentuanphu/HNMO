@@ -90,6 +90,9 @@
   <data name="AccountCreatedWithoutWelcomeCoins" xml:space="preserve">
     <value>Đã tạo tài khoản '{0}', nhưng chưa tặng được coin chào mừng.</value>
   </data>
+  <data name="NameOfDeletedAccount" xml:space="preserve">
+    <value>Tên '{0}' thuộc về một tài khoản đã bị xóa vĩnh viễn nên không dùng lại được.</value>
+  </data>
   <data name="NameRestrictedByRule" xml:space="preserve">
     <value>Tên trùng quy tắc từ bị cấm '{0}' ({1}).</value>
   </data>
