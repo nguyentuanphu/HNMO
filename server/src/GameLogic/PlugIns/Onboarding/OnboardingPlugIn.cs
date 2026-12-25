@@ -397,6 +397,13 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             return false;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return false;
+        }
+
         var added = new List<Item>();
         async ValueTask TakeBackAsync()
         {

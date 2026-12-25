@@ -1,0 +1,7 @@
+.s9-systems { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.s9-list { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1.5rem 0 .6rem; }
+.s9-list h3 { flex: 1 1 14rem; }
+.s9-list input { flex: 0 1 14rem; width: auto; }
+.s9-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .75rem; }
+.s9-card { min-width: 0; padding: .75rem; border: 1px solid var(--omu-border, #c5cedf); border-radius: 8px; }
+.s9-card__line { display: flex; gap: .5rem; margin-top: .5rem; }

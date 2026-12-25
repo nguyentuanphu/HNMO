@@ -1,0 +1,72 @@
+@* Times of the day as time fields; the settings keep their "HH:mm" texts. A text the game can't read stays and is shown. *@
+@using System.Globalization
+<div class="daily-times">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    <div class="daily-times__list">
+        @for (var i = 0; i < this.Times.Count; i++)
+        {
+            var index = i;
+            var time = EventText.ParseTime(this.Times[index]);
+            <span class="daily-times__item">
+                @if (time is null && !string.IsNullOrWhiteSpace(this.Times[index]))
+                {
+                    <span class="text-danger px-2" title="@EventText.L("The game can't read this time, so nothing starts then.", "Trò chơi không đọc được giờ này nên sẽ không có gì bắt đầu.")">@this.Times[index]</span>
+                }
+                else
+                {
+                    <input type="time" class="form-control form-control-sm" value="@time?.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="args => this.ChangeAsync(index, args)" aria-label="@string.Format(EventText.L("{0}, number {1}", "{0}, số {1}"), this.Label, index + 1)" />
+                }
+                <button type="button" class="btn btn-sm btn-link daily-times__remove" @onclick="() => this.RemoveAsync(index)" title="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), this.Times[index])" aria-label="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), this.Times[index])">&times;</button>
+            </span>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.AddAsync" title="@EventText.L("Add one more time of the day", "Thêm một giờ trong ngày")">+ @EventText.L("Add a time", "Thêm giờ")</button>
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the stored times; the list itself is changed.</summary>
+    [Parameter, EditorRequired]
+    public List<string> Times { get; set; } = [];
+
+    /// <summary>Gets or sets the callback after a change.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private Task ChangeAsync(int index, ChangeEventArgs args)
+    {
+        // Browsers may add seconds. An emptied field keeps the time, the cross removes it.
+        if (args.Value?.ToString() is { Length: >= 5 } text && EventText.ParseTime(text[..5]) is not null)
+        {
+            this.Times[index] = text[..5];
+        }
+
+        return this.Changed.InvokeAsync();
+    }
+
+    private Task RemoveAsync(int index)
+    {
+        this.Times.RemoveAt(index);
+        return this.Changed.InvokeAsync();
+    }
+
+    private Task AddAsync()
+    {
+        var used = this.Times.Select(EventText.ParseTime).OfType<TimeOnly>().ToHashSet();
+        var next = used.Count == 0 ? new TimeOnly(20, 0) : used.Max().AddHours(1);
+        for (var i = 0; i < 24 && used.Contains(next); i++)
+        {
+            next = next.AddHours(1);
+        }
+
+        this.Times.Add(next.ToString("HH:mm", CultureInfo.InvariantCulture));
+        return this.Changed.InvokeAsync();
+    }
+}

@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { loadTexture } from '../bmd.js';
 import type { AnimatedModel, LightFactor, ModelPart } from '../bmd.js';
 import type { AppearanceItem, ItemGlowData } from './items.js';
+import { glowLevelOf } from './itemVariants.js';
 
 // Texture coordinate modes of the skinning shader (SkinningTextureCoordinates).
 const Mode = { MESH: 0, CHROME: 1, CHROME2: 2, CHROME3: 3, CHROME4: 4, CHROME5: 5, CHROME6: 6, CHROME7: 7, OIL: 8, METAL: 9 } as const;
@@ -221,7 +222,7 @@ export type GlowPlace = 'worn' | 'inventory' | 'ground';
 // Adds the glow of an item (level, excellent, ancient) to the given parts of a model.
 // `glow` is the item model's "glow" data; `item` holds glowLevel, excellent and ancient.
 export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow: ItemGlowData = {}, item: AppearanceItem, place: GlowPlace = 'worn'): Promise<void> {
-  const level = glow.level === undefined ? item.glowLevel ?? 0 : (Array.isArray(glow.level) ? glow.level[Math.min(item.glowLevel ?? 0, glow.level.length - 1)] : glow.level);
+  const level = glowLevelOf(glow, item.glowLevel ?? 0);
   const passes = levelPasses(level);
   const excellent = item.excellent && glow.excellent !== false;
   const ancient = item.ancient && !excellent;
@@ -249,7 +250,10 @@ export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow
     if (!map) continue;
     const filter = tint === 'shine' ? onShine : onGlow;
     const passColor = tint === 'shine' ? (glow.shineWhite ? shineColor : shineColor.clone().multiplyScalar(0.9)) : glowColor;
-    for (const part of parts.filter((p) => filter(p.meshIndex) && shown(p))) add(part, passMaterial(mode, map, passColor, 'still', icon), 'level');
+    const times = mode === Mode.METAL ? glow.metalDraws ?? 1 : 1;
+    for (const part of parts.filter((p) => filter(p.meshIndex) && shown(p))) {
+      for (let draw = 0; draw < times; draw++) add(part, passMaterial(mode, map, passColor, 'still', icon), 'level');
+    }
     // RenderGlow: the mesh of "glowAgainInWhite" glows once more, in white.
     if (tint === 'glow' && glow.glowAgainInWhite !== undefined) {
       const again = parts.find((p) => p.meshIndex === glow.glowAgainInWhite && shown(p));

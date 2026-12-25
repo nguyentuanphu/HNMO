@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -39,6 +40,7 @@ public sealed class S6EventsPlugIn :
     IPeriodicTaskPlugIn,
     IPlayerTalkToNpcPlugIn,
     IAttackableGotKilledPlugIn,
+    IExtraKillDrop,
     IPlayerStateChangedPlugIn,
     ISupportCustomConfiguration<S6EventsConfiguration>,
     ISupportDefaultCustomConfiguration,
@@ -246,6 +248,15 @@ public sealed class S6EventsPlugIn :
     }
 
     /// <inheritdoc />
+    /// <remarks>A MuRummy card piece, with the chance of the settings.</remarks>
+    public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
+           && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
+           && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef
+            ? new TemporaryItem { Definition = cardPieceDef, Durability = 1 }
+            : null;
+
+    /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
         if (this.Configuration is not { Enabled: true } cfg)
@@ -253,15 +264,11 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (cfg.MuRummyEnabled
-            && killed is Monster killedMonster
+        if (killed is Monster killedMonster
             && killedMonster.CurrentMap is { } map
             && killer is Player monsterKiller
-            && cfg.MuRummyCardPieceDropRatePer10k > 0
-            && Rand.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
-            && monsterKiller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef)
+            && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } droppedCard)
         {
-            var droppedCard = new TemporaryItem { Definition = cardPieceDef, Durability = 1 };
             ItemTraceHelper.RecordFloorDrop(droppedCard, HNMO.Interfaces.ItemOriginKinds.Event, "MuRummy card piece", map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
             var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(droppedCard, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
