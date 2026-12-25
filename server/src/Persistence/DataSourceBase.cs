@@ -57,6 +57,12 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
 
     private TOwner Owner => this._owner ?? throw new InvalidOperationException("owner is not loaded.");
 
+    /// <summary>
+    /// Gets a value indicating whether this program has an owner object at all; without one, <see cref="GetOwnerAsync"/>
+    /// throws the <see cref="OwnerNotFoundException"/> and never reads the database.
+    /// </summary>
+    protected virtual bool HasOwner => true;
+
     private IDictionary<Guid, IIdentifiable> SubObjects => this._subObjects ??= this.BuildDictionary();
 
     /// <inheritdoc />
@@ -80,6 +86,11 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     /// <inheritdoc />
     public async ValueTask<object> GetOwnerAsync(Guid ownerId = default, CancellationToken cancellationToken = default)
     {
+        if (!this.HasOwner)
+        {
+            throw new OwnerNotFoundException(typeof(TOwner), ownerId);
+        }
+
         using var l = await this._loadLock.LockAsync(cancellationToken).ConfigureAwait(false);
 
         if (this._invalidated && this._context?.HasChanges is not true)

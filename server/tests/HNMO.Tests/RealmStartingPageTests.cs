@@ -40,6 +40,16 @@ public class RealmStartingPageTests
         Assert.That(page, Does.Not.Contain("id=\"elapsed\""));
     }
 
+    /// <summary>While the data of the worlds is moved, the page says that instead of talking about a first start.</summary>
+    [Test]
+    public void SaysAnotherReasonInBothLanguages()
+    {
+        var page = RealmStartingPage.Render("Season 6.3", "Season 6.3", null, "The data is being moved (40%).", "Đang chuyển dữ liệu <40%>.");
+        Assert.That(page, Does.Contain("<p>The data is being moved (40%). This page opens"));
+        Assert.That(page, Does.Contain("&lt;40%&gt;. Trang này"));
+        Assert.That(page, Does.Not.Contain("first start").And.Not.Contain("thiết lập cơ sở dữ liệu"));
+    }
+
     /// <summary>A name is text, never HTML.</summary>
     [Test]
     public void EncodesTheName()

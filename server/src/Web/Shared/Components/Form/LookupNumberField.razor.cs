@@ -32,6 +32,8 @@ public partial class LookupNumberField
     private string _search = string.Empty;
     private int? _category;
     private int _shown = PageSize;
+    private int _typedGroup;
+    private int _typedNumber;
     private bool _isLoaded;
     private bool _isOpen;
     private bool _focusSearch;
@@ -109,6 +111,9 @@ public partial class LookupNumberField
 
     private bool HasCategories => this.Kind == GamePictureKind.Item;
 
+    /// <summary>Gets a value indicating whether there are only numbers: the Shared Host has no game data to take names from.</summary>
+    private bool IsByNumber => this._isLoaded && this._configuration is null;
+
     private string? ValueHint => this.IsSpecial
         ? this.Hint ?? this.DialogTitle
         : this.Kind == GamePictureKind.Item
@@ -127,13 +132,13 @@ public partial class LookupNumberField
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
-        this._configuration ??= await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+        this._configuration ??= await this.ConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
         this._isLoaded = true;
         var key = (this.Kind, this.Group, this.Number);
         if (this._currentKey != key)
         {
             this._currentKey = key;
-            this._current = GameObjectChoice.Find(this._configuration, this.Kind, this.Group, this.Number);
+            this._current = this._configuration is null ? null : GameObjectChoice.Find(this._configuration, this.Kind, this.Group, this.Number);
         }
     }
 
@@ -163,7 +168,14 @@ public partial class LookupNumberField
 
     private async Task OpenAsync()
     {
-        this._configuration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+        this._configuration = await this.ConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+        if (this._configuration is null)
+        {
+            (this._typedGroup, this._typedNumber) = (this.Group, Math.Max(0, this.Number));
+            this._isOpen = true;
+            return;
+        }
+
         this._all = GameObjectChoice.GetAll(this._configuration, this.Kind);
         if (this.Filter is { } filter)
         {
@@ -213,6 +225,10 @@ public partial class LookupNumberField
             .Where(choice => NameSearch.Matches(choice.Name, this._search))
             .ToList();
     }
+
+    private Task ChooseTypedAsync() => this._typedGroup is < 0 or > 15 || this._typedNumber is < 0 or > 511
+        ? Task.CompletedTask
+        : this.ChooseAsync(new GameObjectChoice(this.Kind, this.HasCategories ? this._typedGroup : 0, this._typedNumber, default, string.Empty, true));
 
     private Task ChooseSpecialAsync() => this.StoreAsync(this.Group, this.SpecialNumber!.Value);
 
