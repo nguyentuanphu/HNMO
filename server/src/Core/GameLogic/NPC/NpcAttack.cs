@@ -13,7 +13,8 @@ using Microsoft.Extensions.Logging;
 /// The attack of a monster or a trap.
 /// </summary>
 /// <remarks>
-/// Unconfirmed: distances are rounded down, so that a diagonal neighbour is at distance 1.
+/// Unconfirmed: distances are rounded down, so that a diagonal neighbour is at distance 1. The skill of an attacker without a skill factor
+/// of its own doesn't change the damage; by the formula alone, all these monsters would do none.
 /// Not here yet: the effects of the attack skill, and the settings of the host which change damage.
 /// </remarks>
 internal static class NpcAttack
@@ -37,7 +38,7 @@ internal static class NpcAttack
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
-        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var attack = new Attack(realm, attacker, target, GetSkillOfDamage(attacker, skill)) { MapNumber = attacker.CurrentMap.Definition.Number };
         var hit = DamageCalculator.CalculateHit(attack, randomizer);
         var direction = attacker.Rotation;
         await attacker.CurrentMap.NotifyAsync(
@@ -58,7 +59,7 @@ internal static class NpcAttack
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
-        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var attack = new Attack(realm, attacker, target, GetSkillOfDamage(attacker, skill)) { MapNumber = attacker.CurrentMap.Definition.Number };
         await HitAsync(attacker, target, skill, effects, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
     }
 
@@ -76,6 +77,8 @@ internal static class NpcAttack
         var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
         await HitAsync(attacker, target, skill, null, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
     }
+
+    private static AttackSkill? GetSkillOfDamage(IAttacker attacker, AttackSkill? skill) => attacker.Attributes[CombatAttribute.SkillMultiplier] > 0 ? skill : null;
 
     private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, SkillEffects? effects, HitResult hit)
         where TAttacker : NonPlayerCharacter, IAttacker

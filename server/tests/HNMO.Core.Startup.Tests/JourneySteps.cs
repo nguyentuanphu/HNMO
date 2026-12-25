@@ -4,6 +4,7 @@
 
 namespace HNMO.Startup.Tests;
 
+using System.Text;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameServer;
@@ -140,6 +141,54 @@ internal static class JourneySteps
 
         await client.SendAsync(packet).ConfigureAwait(false);
         await WaitUntilAsync(() => Task.FromResult(player.Position == steps[^1].Point || !player.IsAlive), $"The walk from {from} to {steps[^1].Point} ended at {player.Position}.").ConfigureAwait(false);
+    }
+
+    /// <summary>Logs in and enters the game with a character which exists.</summary>
+    /// <param name="realm">The realm.</param>
+    /// <param name="client">The client.</param>
+    /// <param name="account">The name of the account.</param>
+    /// <param name="character">The name of the character.</param>
+    /// <returns>Its player.</returns>
+    public static async Task<Player> EnterAsync(RunningRealm realm, TestClient client, string account, string character)
+    {
+        Assert.That(await client.LogInAsync(account).ConfigureAwait(false), Is.EqualTo(1), "The login");
+        Assert.That(Encoding.ASCII.GetString(await client.GetCharactersAsync().ConfigureAwait(false)), Does.Contain(character));
+        await client.EnterAsync(character).ConfigureAwait(false);
+        return await GetPlayerAsync(realm, character).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks to move an item, in the way of the version.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="from">Where it is.</param>
+    /// <param name="fromSlot">Its slot.</param>
+    /// <param name="to">Where it should go.</param>
+    /// <param name="toSlot">The slot there.</param>
+    /// <returns>The task.</returns>
+    public static async Task MoveItemAsync(TestClient client, ItemStorageKind from, byte fromSlot, ItemStorageKind to, byte toSlot)
+    {
+        if (client.IsExtended)
+        {
+            await client.Connection.SendItemMoveRequestExtendedAsync(from, fromSlot, to, toSlot).ConfigureAwait(false);
+            return;
+        }
+
+        // The data of the item is as long as this version writes it. The server doesn't look at it.
+        var length = client.ItemLength;
+        await client.SendAsync([0xC3, (byte)(7 + length), 0x24, (byte)from, fromSlot, .. new byte[length], (byte)to, toSlot]).ConfigureAwait(false);
+    }
+
+    /// <summary>Walks until a target is near enough to talk with it.</summary>
+    /// <param name="client">The client.</param>
+    /// <param name="player">The player at the server.</param>
+    /// <param name="target">The target.</param>
+    /// <returns>The task.</returns>
+    public static async Task WalkNearAsync(TestClient client, Player player, ILocateable target)
+    {
+        while (GetDistance(player.Position, target.Position) > 3)
+        {
+            await client.PingAsync().ConfigureAwait(false);
+            await WalkAsync(client, player, target.Position).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Makes the real rows of a realm available, as they stand in the folder of the variable HNMO_GAME_DATA.</summary>

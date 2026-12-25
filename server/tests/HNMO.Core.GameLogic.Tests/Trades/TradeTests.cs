@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Trades;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.PlugIns;
@@ -59,6 +60,22 @@ internal class TradeTests
         Assert.That(await RequestAsync(this[2], this[1]).ConfigureAwait(false), Is.False);
         Assert.That(await RequestAsync(this[2], this[2]).ConfigureAwait(false), Is.False);
         Assert.That((this[2].PlayerState.CurrentState, this[2].TradeSession), Is.EqualTo((PlayerState.EnteredWorld, (TradeSession?)null)));
+    }
+
+    /// <summary>Nobody trades in a realm which refuses it, nor as long as the own account is locked for it. Then nobody else is asked.</summary>
+    /// <param name="isLocked">Whether it's the account.</param>
+    /// <param name="reason">What the player is told.</param>
+    [TestCase(false, "realm")]
+    [TestCase(true, "locked")]
+    public async Task RefusedAsync(bool isLocked, string reason)
+    {
+        var restrictions = new TestRestrictions();
+        this._world.Restrictions = restrictions;
+        (isLocked ? restrictions.Locked : restrictions.Refused).Add(RestrictedAction.Trade);
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.False);
+        Assert.That((this[0].TradeSession, this[1].TradeSession, this[0].PlayerState.CurrentState), Is.EqualTo(((TradeSession?)null, (TradeSession?)null, PlayerState.EnteredWorld)));
+        Assert.That(this._all[0].Views.TakeLog(), Has.One.Contains(reason));
+        Assert.That(this._all[1].Views.TakeLog(), Has.None.StartsWith("trade with"));
     }
 
     /// <summary>Only the asked player answers. After a no both are free again.</summary>

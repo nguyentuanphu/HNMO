@@ -85,6 +85,12 @@ internal sealed class ConnectionPlugInTests : GameContextTestBase
         var player = await this.ConnectAsync(address).ConfigureAwait(false);
         Assert.That(() => IsGone(player), Is.EqualTo(!isAllowed).After(1000, isAllowed ? 1000 : 5));
         Assert.That(others.Select(x => IsGone(x)), Has.All.False);
+
+        // Only the beginning of a connection counts.
+        plugIn.Configuration = new() { MaximumConnectionsPerIp = 1 };
+        await plugIn.PlayerStateChangedAsync(others[0], PlayerState.Authenticated, PlayerState.LoginScreen).ConfigureAwait(false);
+        await plugIn.PlayerStateChangedAsync(others[0], PlayerState.Initial, PlayerState.Finished).ConfigureAwait(false);
+        Assert.That(IsGone(others[0]), Is.False);
     }
 
     /// <summary>Each player in the world is saved once per interval.</summary>

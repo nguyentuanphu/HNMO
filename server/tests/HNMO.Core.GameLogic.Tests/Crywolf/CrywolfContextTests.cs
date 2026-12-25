@@ -51,7 +51,7 @@ internal class CrywolfContextTests : CrywolfTestBase
         var data = await this.LoadAsync().ConfigureAwait(false);
         Assert.That((data.IsWarRunning, data.WarStart), Is.EqualTo((true, this.World.Clock.UtcNow)));
         Assert.That(await this.TryAsync(player).ConfigureAwait(false), Is.EqualTo(CrywolfContractResult.NotActive));
-        views.TakeLog();
+        Assert.That(views.TakeLog(), Has.Some.Contains(PlayerMessage.CrywolfNotify2));
         await this.UpdateAsync(70).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Has.Some.Contains("The altars open in 4 minutes."));
 
@@ -63,6 +63,7 @@ internal class CrywolfContextTests : CrywolfTestBase
         Assert.That(log, Has.Some.EqualTo("leaders 0 1"));
         Assert.That(log, Has.Some.EqualTo("crywolf time 150"));
         Assert.That(log, Has.Some.Contains("The attack on Crywolf starts in 3 minutes."));
+        Assert.That(log, Has.Some.Contains(PlayerMessage.CrywolfReady));
     }
 
     /// <summary>It begins by its timetable, only once.</summary>

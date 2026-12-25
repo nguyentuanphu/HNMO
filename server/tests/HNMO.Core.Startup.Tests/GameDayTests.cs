@@ -140,14 +140,6 @@ internal sealed class GameDayTests
         CheckProblems(extensions);
     }
 
-    private static async Task<Player> EnterAsync(RunningRealm realm, TestClient client, string account, string character)
-    {
-        Assert.That(await client.LogInAsync(account).ConfigureAwait(false), Is.EqualTo(1), "The login");
-        Assert.That(Encoding.ASCII.GetString(await client.GetCharactersAsync().ConfigureAwait(false)), Does.Contain(character));
-        await client.EnterAsync(character).ConfigureAwait(false);
-        return await GetPlayerAsync(realm, character).ConfigureAwait(false);
-    }
-
     private static async Task CheckAsync(RunningRealm realm, int money, short map)
     {
         var player = await GetPlayerAsync(realm, Trader).ConfigureAwait(false);
@@ -221,17 +213,7 @@ internal sealed class GameDayTests
     {
         var helm = player.Inventory!.GetItem(HelmSlot)!;
         var free = player.Inventory.CheckInvSpace(helm)!.Value;
-        if (client.IsExtended)
-        {
-            await client.Connection.SendItemMoveRequestExtendedAsync(ItemStorageKind.Inventory, HelmSlot, ItemStorageKind.Inventory, free).ConfigureAwait(false);
-        }
-        else
-        {
-            // The data of the item is as long as this version writes it. The server doesn't look at it.
-            var length = client.ItemLength;
-            await client.SendAsync([0xC3, (byte)(7 + length), 0x24, 0, HelmSlot, .. new byte[length], 0, free]).ConfigureAwait(false);
-        }
-
+        await MoveItemAsync(client, ItemStorageKind.Inventory, HelmSlot, ItemStorageKind.Inventory, free).ConfigureAwait(false);
         await WaitUntilAsync(client, () => player.Inventory.GetItem(free) is not null, "The helm isn't in the bag.").ConfigureAwait(false);
         Assert.That(player.Inventory.GetItem(HelmSlot), Is.Null);
     }
@@ -273,15 +255,6 @@ internal sealed class GameDayTests
         Assert.That(player.Money, Is.LessThan(money), "A merchant pays less than he takes.");
 
         long GetPrice(Item x) => player.GameContext.ItemPrices.GetBuyingPrice(x) is { } price && price < player.Money ? price : 0;
-    }
-
-    private static async Task WalkNearAsync(TestClient client, Player player, ILocateable target)
-    {
-        while (GetDistance(player.Position, target.Position) > 3)
-        {
-            await client.PingAsync().ConfigureAwait(false);
-            await WalkAsync(client, player, target.Position).ConfigureAwait(false);
-        }
     }
 
     private static async Task KillWithSkillAsync(TestClient client, Player player)

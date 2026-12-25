@@ -82,6 +82,29 @@ internal class MonsterTests
         Assert.That(player.Hits, Has.Count.EqualTo(1));
     }
 
+    /// <summary>The skill of a monster only changes its damage if the monster has a skill factor of its own.</summary>
+    /// <param name="type">The type of the damage of the skill.</param>
+    /// <param name="factor">The skill factor of the monster.</param>
+    /// <param name="minimum">The lowest damage.</param>
+    /// <param name="maximum">The highest damage.</param>
+    [TestCase(DamageType.Wizardry, 0, 10, 20)]
+    [TestCase(DamageType.None, 0, 10, 20)]
+    [TestCase(DamageType.Physical, 0, 10, 20)]
+    [TestCase(DamageType.Physical, 2, 220, 340)]
+    public async Task AttacksWithItsSkillAsync(DamageType type, float factor, int minimum, int maximum)
+    {
+        var map = this.CreateMap();
+        var player = await AddAsync(map, new TestTarget(11, 11)).ConfigureAwait(false);
+        await this.SpawnAsync(map, x =>
+        {
+            x.AttackSkill = new Model.Skill { Id = Guid.NewGuid(), AttackDamage = 100, DamageType = type };
+            x.Attributes.Add(new Model.MonsterAttribute { Id = Guid.NewGuid(), AttributeDefinition = Stats.SkillMultiplier, Value = factor });
+        }).ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        await this.PassAsync(1600).ConfigureAwait(false);
+        Assert.That(player.Hits.Select(x => x.Hit.Hit.HealthDamage), Has.Exactly(2).InRange(minimum, maximum).And.Exactly(2).Items);
+    }
+
     /// <summary>Who can't be attacked is left alone.</summary>
     [TestCase("dead")]
     [TestCase("invisible")]

@@ -169,6 +169,9 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That((await this.Administration.RemoveRegistrationAsync(this.Game, gone).ConfigureAwait(false)).IsSuccess, Is.True);
         Assert.That((await this.Administration.RemoveRegistrationAsync(this.Game, gone).ConfigureAwait(false)).Error, Is.EqualTo(CastleSiegeAdministrationError.RegistrationMissing));
         Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Select(x => x.GuildId), Is.EqualTo(new[] { bears.Id }));
+
+        // The name comes from the guild server also when there is only one.
+        Assert.That((await this.Administration.GetSnapshotAsync(this.Game).ConfigureAwait(false))!.Registrations, Is.EqualTo(new[] { new CastleSiegeRegistrationSnapshot(bears.Id, "Bears", 5, 1) }));
     }
 
     /// <summary>As long as nothing is stored, there are no taxes, no money and no health.</summary>

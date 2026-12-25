@@ -528,6 +528,7 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
     [TestCase(0, false, 4)]
     [TestCase(0, false, 1)]
     [TestCase(49, true, 0, 50)]
+    [TestCase(0, true, 0, 1)]
     [TestCase(0, false, 0, 0)]
     [TestCase(99, true, 0, 100)]
     public async Task IronKnightAsync(int drawn, bool stabs, int tile = 0, int chance = 30)
@@ -543,7 +544,7 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
         IronKnightIntelligence? intelligence = null;
         var knight = new Monster(Area(kind, this.EventMap, new(100, 100)), kind, map, RealmKind.SeasonSix, x => intelligence = new(x), this.World.Clock, this._random);
         await knight.SpawnAsync().ConfigureAwait(false);
-        this._random.Draw = (min, max) => max == 100 ? drawn : min;
+        this._random.Draw = (min, max) => max == 100 ? Math.Max(min, drawn) : min;
         var health = player.Attributes![Stats.CurrentHealth];
         views.TakeLog();
         await intelligence!.ActAsync().ConfigureAwait(false);

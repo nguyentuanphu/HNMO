@@ -8,8 +8,8 @@ using HNMO.GameLogic.Views.Trade;
 
 /// <summary>Asks another player for a trade.</summary>
 /// <remarks>
-/// Missing until their parts are there: the arena, accounts for tests, players who don't want any
-/// requests, and the lock for the safety of an account.
+/// Missing until their parts are there: accounts for tests, which can't trade with others, players who don't want any requests, and the lock for the
+/// safety of the account of the other player.
 /// </remarks>
 public class TradeRequestAction : BaseTradeAction
 {
@@ -19,7 +19,16 @@ public class TradeRequestAction : BaseTradeAction
     /// <returns><c>false</c> if it's not possible now.</returns>
     public async ValueTask<bool> RequestTradeAsync(ITrader player, ITrader partner)
     {
-        if (ReferenceEquals(player, partner) || player is not Player requester || partner is not Player receiver || CannotTrade(requester) || CannotTrade(receiver))
+        if (ReferenceEquals(player, partner) || player is not Player requester || partner is not Player receiver)
+        {
+            return false;
+        }
+
+        var restrictions = requester.GameContext.Restrictions;
+        if (await restrictions.RefuseInRealmAsync(requester, RestrictedAction.Trade).ConfigureAwait(false)
+            || CannotTrade(requester)
+            || CannotTrade(receiver)
+            || await restrictions.RefuseLockedAsync(requester, RestrictedAction.Trade, null).ConfigureAwait(false))
         {
             return false;
         }
