@@ -23,6 +23,7 @@ public sealed class EscrowDirectVndEngine
     /// <summary>Mode discriminator for Direct P2P VND contracts.</summary>
     public const string ModeName = "DirectVnd";
 
+    private const string DisputeOpenedBySystem = "SYSTEM";
     private const int MaxStoredNonces = 1000;
     private const long MaxWebhookSkewSeconds = 300;
     private const int MaxFeeLedgerEntries = 500;
@@ -267,12 +268,20 @@ public sealed class EscrowDirectVndEngine
                 ReceiptMime = showReceipt ? contract.DirectVnd.ReceiptMime : string.Empty,
                 ReceiptBase64 = showReceipt && !redactForList ? contract.DirectVnd.ReceiptBase64 : string.Empty,
                 DisputeOpenedAtUtc = contract.DirectVnd.DisputeOpenedAtUtc,
-                DisputeOpenedBy = contract.DirectVnd.DisputeOpenedBy,
+                DisputeOpenedBy = ProjectDisputeOpenedBy(contract.DirectVnd.DisputeOpenedBy, viewerLogin, isAdmin),
                 DisputeReason = contract.DirectVnd.DisputeReason,
                 DisputeResolution = contract.DirectVnd.DisputeResolution,
             },
         };
     }
+
+    /// <summary>A login name is half of an account's credentials: a player sees only the own one (or SYSTEM), an admin every one.</summary>
+    private static string ProjectDisputeOpenedBy(string openedBy, string viewerLogin, bool isAdmin)
+        => isAdmin
+            || openedBy == DisputeOpenedBySystem
+            || (!string.IsNullOrWhiteSpace(viewerLogin) && string.Equals(openedBy, viewerLogin, StringComparison.OrdinalIgnoreCase))
+            ? openedBy
+            : string.Empty;
 
     /// <summary>Creates a Direct P2P VND escrow contract atomically.</summary>
     /// <param name="sellerLogin">Seller account login.</param>
@@ -922,7 +931,7 @@ public sealed class EscrowDirectVndEngine
                 {
                     c.Status = EscrowContractStatus.Disputed;
                     dv.DisputeOpenedAtUtc = utcNow;
-                    dv.DisputeOpenedBy = "SYSTEM";
+                    dv.DisputeOpenedBy = DisputeOpenedBySystem;
                     dv.DisputeReason = "Auto-disputed after seller confirmation timeout.";
                     changed++;
                 }
