@@ -1621,21 +1621,28 @@ public partial class MainForm : Form
         entry.PingMs = pingMs;
         if (fetchedLive && live is not null)
         {
+            entry.WebsiteUnreachable = false;
             ServerCatalog.ApplyLauncherInfo(entry, live);
         }
         else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
+            entry.WebsiteUnreachable = false;
             entry.Status = entry.PingMs.HasValue ? "online" : "offline";
         }
         else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
         {
             // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
+            entry.WebsiteUnreachable = true;
             entry.Status = "offline";
         }
-        else if (entry.PingMs.HasValue && string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+        else if (entry.PingMs.HasValue)
         {
-            // Game port responded after an earlier outage, so do not leave the server stuck as offline.
-            entry.Status = "online";
+            entry.WebsiteUnreachable = true;
+            if (string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+            {
+                // Game port responded after an earlier outage, so do not leave the server stuck as offline.
+                entry.Status = "online";
+            }
         }
 
         if (entry.Port != initialPort)
@@ -2235,7 +2242,8 @@ public partial class MainForm : Form
             s.PlayersOnline);
         var normalizedVer = ServerCatalog.NormalizeVersionString(s.ServerVersion);
         var verPart = normalizedVer is null ? string.Empty : $"  ·  v{normalizedVer}";
-        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}";
+        var webPart = s.WebsiteUnreachable ? $"  ·  {LauncherLocalization.Get("WebsiteDoesNotAnswer", this._language)}" : string.Empty;
+        this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}{webPart}";
         this._serverDescriptionLabel.Text = s.Description;
 
         this.BindHeroBanner(s, needsUpdate);
