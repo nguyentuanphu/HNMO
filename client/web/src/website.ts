@@ -44,6 +44,7 @@ const copy = {
     newOffline: "The new-player guide is unavailable: the server didn't answer.",
     newOff: "The new-player guide and starter kit are switched off on this server.",
     newLevel: "Characters up to level %d count as new too.",
+    newGiftsPerAccount: "Each account gets the gifts of the guide once.",
     bossesNav: "World bosses",
     bossesTitle: "World bosses",
     bossesHint: "Strong bosses appear on a schedule (Sydney time; your own time in brackets). Everyone who deals damage shares the rewards by rank: the top 3, the top 10, everyone with enough damage, and the last hit. No damage, no reward. Kills give boss-hunt points for the weekly ranking.",
@@ -516,6 +517,7 @@ const copy = {
     newOffline: "Không xem được hướng dẫn tân thủ: máy chủ không trả lời.",
     newOff: "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.",
     newLevel: "Nhân vật tới cấp %d cũng được tính là mới.",
+    newGiftsPerAccount: "Mỗi tài khoản nhận quà của hướng dẫn một lần.",
     bossesNav: "Boss thế giới",
     bossesTitle: "Boss thế giới",
     bossesHint: "Các boss mạnh xuất hiện theo lịch (giờ Sydney; giờ của bạn trong ngoặc). Mọi người gây sát thương đều được chia thưởng theo hạng: top 3, top 10, người đủ sát thương và đòn cuối. Không gây sát thương thì không có thưởng. Hạ boss được điểm săn boss cho bảng xếp hạng tuần.",
@@ -1704,7 +1706,7 @@ setInterval(() => {
 interface PublicKitItem { group: number; number: number; level: number; count: number; durability: number; skill: boolean; luck: boolean; optionLevel: number; excellent: number; classNumber: number; className?: string | null; name?: string | null }
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
-  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
+  enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; giftsPerAccount?: boolean; steps?: PublicStep[] | null; final?: PublicReward | null;
   kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
@@ -1767,6 +1769,7 @@ function renderOnboarding(): void {
   const extra: string[] = [];
   const final = onboarding.final ? rewardLine(onboarding.final) : "";
   if (steps.length && final) extra.push(`${t("newFinal")}: ${final}.`);
+  if (steps.length && onboarding.giftsPerAccount) extra.push(t("newGiftsPerAccount"));
   if (onboarding.newCharacterMaxLevel) extra.push(t("newLevel").replace("%d", String(onboarding.newCharacterMaxLevel)));
   element("newplayers-extra").textContent = extra.join(" ");
 }

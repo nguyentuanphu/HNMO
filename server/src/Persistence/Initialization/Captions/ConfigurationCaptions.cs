@@ -16,6 +16,45 @@ using HNMO.Interfaces;
 public static class ConfigurationCaptions
 {
     /// <summary>
+    /// Compares all captions of the configuration in a single pass.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The comparison result.</returns>
+    public static CaptionComparison Compare(GameConfiguration gameConfiguration)
+    {
+        var linkedCaptions = 0;
+        var changes = new List<CaptionChange>();
+        var unresolved = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var caption in LocalizedCaption.FindAll(gameConfiguration))
+        {
+            if (caption.Value.SourceKey is not null)
+            {
+                linkedCaptions++;
+            }
+
+            if (caption.Value.GetFromSource() is { } source)
+            {
+                changes.AddRange(DetermineChanges(caption, source));
+            }
+            else if (caption.Value.SourceKey is { } key)
+            {
+                unresolved.Add(key);
+            }
+        }
+
+        var orderedChanges = changes
+            .OrderBy(change => change.OwnerType, StringComparer.Ordinal)
+            .ThenBy(change => change.NeutralText, StringComparer.CurrentCulture)
+            .ThenBy(change => change.PropertyName, StringComparer.Ordinal)
+            .ThenBy(change => change.CultureName, StringComparer.Ordinal)
+            .ToList();
+        var orderedUnresolved = unresolved.Order(StringComparer.Ordinal).ToList();
+
+        return new CaptionComparison(linkedCaptions, orderedChanges, orderedUnresolved);
+    }
+
+    /// <summary>
     /// Determines the differences between the captions of the configuration and their sources.
     /// </summary>
     /// <param name="gameConfiguration">The game configuration.</param>

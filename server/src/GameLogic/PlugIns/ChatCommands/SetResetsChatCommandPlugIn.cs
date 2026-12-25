@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
 using HNMO.PlugIns;
 
@@ -30,8 +31,11 @@ public class SetResetsChatCommandPlugIn : ChatCommandPlugInBase<SetResetsChatCom
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, Arguments arguments)
     {
+        // HNMO's reset options count while they're on, like for /reset; 0 is their "no maximum".
+        var options = ResetOptionsPlugIn.Get(player.GameContext)?.GetEngine().Configuration;
         var configuration = player.GameContext.FeaturePlugIns.GetPlugIn<ResetFeaturePlugIn>()?.Configuration;
-        if (configuration is null)
+        var resetLimit = options is null ? configuration?.ResetLimit : options.MaximumResets > 0 ? options.MaximumResets : null;
+        if (options is null && configuration is null)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ResetSystemInactive)).ConfigureAwait(false);
             return;
@@ -54,7 +58,7 @@ public class SetResetsChatCommandPlugIn : ChatCommandPlugInBase<SetResetsChatCom
             return;
         }
 
-        if (configuration.ResetLimit is null)
+        if (resetLimit is null)
         {
             if (arguments is null || arguments.Resets < 0)
             {
@@ -64,9 +68,9 @@ public class SetResetsChatCommandPlugIn : ChatCommandPlugInBase<SetResetsChatCom
         }
         else
         {
-            if (arguments is null || arguments.Resets < 0 || arguments.Resets > configuration.ResetLimit)
+            if (arguments is null || arguments.Resets < 0 || arguments.Resets > resetLimit)
             {
-                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidResetsWithLimits), configuration.ResetLimit).ConfigureAwait(false);
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InvalidResetsWithLimits), resetLimit).ConfigureAwait(false);
                 return;
             }
         }

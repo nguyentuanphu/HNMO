@@ -55,12 +55,12 @@ public static class OnboardingStateWriter
                 s.Optional,
                 Done = completed.Contains(s.Id),
                 Skipped = skipped.Contains(s.Id),
-                Reward = Reward(s.Reward),
+                Reward = Reward(engine.IsGiftGivenBefore(characterId, s.Id) ? new MissionReward() : s.Reward),
             }).ToList(),
             Current = progress is { } p ? new { p.Step.Id, p.Value, p.Target, Where = target } : null,
             Done = steps.Count(s => completed.Contains(s.Id)),
             Total = steps.Count,
-            Final = Reward(configuration.FinalReward),
+            Final = Reward(engine.IsGiftGivenBefore(characterId, null) ? new MissionReward() : configuration.FinalReward),
             Owed = engine.Owed(characterId).Select(o => new
             {
                 o.Kind,
@@ -93,6 +93,7 @@ public static class OnboardingStateWriter
             Enabled = true,
             configuration.GuideEnabled,
             configuration.NewCharacterMaxLevel,
+            configuration.GiftsPerAccount,
             Steps = configuration.GuideEnabled
                 ? configuration.EnabledSteps().Select(s => new { s.Id, s.Kind, s.TitleEn, s.TitleVi, s.HintEn, s.HintVi, Target = Math.Max(1, s.Target), s.Optional, Reward = Reward(s.Reward, itemName) }).ToList()
                 : null,

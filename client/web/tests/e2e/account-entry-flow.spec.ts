@@ -205,3 +205,47 @@ for (const path of ['/account.html', '/topup.html']) {
     expect(fixture.calls).not.toContain('POST');
   });
 }
+
+test('loading shows neutral waiting text, red only for errors, and server busy offers Try again in EN and VI', async ({ page }) => {
+  await sessionFixture(page, true);
+  let releaseOverview: () => void = () => {};
+  let overviewArrived: () => void = () => {};
+  let overviewPending = new Promise<void>(resolve => { releaseOverview = resolve; });
+  let overviewRequested = new Promise<void>(resolve => { overviewArrived = resolve; });
+  let mode: 'hold' | 'busy' | 'ok' = 'hold';
+
+  await page.route('**/portal/account/overview', async route => {
+    if (mode === 'hold') {
+      overviewArrived();
+      await overviewPending;
+      return route.fulfill({ status: 503, json: { error: 'temporary' } });
+    }
+    if (mode === 'busy') {
+      return route.fulfill({ status: 503, json: { error: 'temporary' } });
+    }
+    return route.fallback();
+  });
+
+  await page.goto('/account.html');
+  await overviewRequested;
+  const msg = page.locator('#accountMessage');
+  await expect(msg).toHaveText('Loading your account…');
+  await expect(msg).not.toHaveClass(/\berror\b/);
+
+  releaseOverview();
+  await expect(msg).toHaveText('The server is busy. Please try again.');
+  await expect(msg).toHaveClass(/\berror\b/);
+  const retry = page.locator('#accountRetrySession');
+  await expect(retry).toBeVisible();
+  await expect(retry).toHaveText('Try again');
+
+  await page.locator('header [data-account-language=vi]').click();
+  await expect(msg).toHaveText('Máy chủ đang bận. Vui lòng thử lại.');
+  await expect(retry).toHaveText('Thử lại');
+
+  mode = 'ok';
+  await retry.click();
+  await expect(page.locator('#account-overview')).toBeVisible();
+  await expect(msg).toHaveText('');
+  await expect(retry).toBeHidden();
+});
