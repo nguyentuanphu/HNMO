@@ -124,7 +124,8 @@ public sealed class WebsiteAccountController(
         var (cashShopExists, cashShopStoredActive, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
         var cashShopInConfig = configuration?.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
         var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)
-            && HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
+            && (HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop")
+                || (CashShopFeaturePlugIn.IsClosing && (wCoinC > 0 || wCoinP > 0 || goblinPoints > 0)));
         var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
@@ -363,7 +364,7 @@ public sealed class WebsiteAccountController(
         IReadOnlyList<object> marketHistory = [];
         try
         {
-            var mktCfg = await PlugInSettings.ReadActiveAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
+            var mktCfg = await PlugInSettings.ReadActiveOrClosingAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
             if (mktCfg is { AllowWebsite: true } && ResolveExistingStorePath(mktCfg.FileName) is { } mktPath)
             {
                 marketHistory = MarketStateWriter.ProjectHistory(new MarketEngine(mktCfg, MarketStore.Open(mktPath), enabled: true), loginName);

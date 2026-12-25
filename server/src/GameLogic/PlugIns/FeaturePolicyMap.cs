@@ -48,6 +48,19 @@ using HNMO.Security.Core;
 /// </summary>
 public static class FeaturePolicyMap
 {
+    /// <summary>
+    /// The plug-ins which only bring new coins or new business: they go off at once when their feature is being closed.
+    /// All others stay on, so one which is added later never locks away what players have.
+    /// </summary>
+    private static readonly IReadOnlySet<Guid> OffWhileClosing = new HashSet<Guid>
+    {
+        typeof(BankTopUpPlugIn).GUID, // the notice of a payment is read from the saved settings, see TopUpController
+        typeof(GoblinPointsForPlayTimePlugIn).GUID,
+        typeof(PlayerShopCurrenciesFeaturePlugIn).GUID,
+        typeof(ShowShopCurrenciesAfterEnterWorldPlugIn).GUID,
+        new("ED74E1F8-85EC-42E8-BC03-07CB7221E767"), // ShowShopCurrenciesExtendedPlugIn
+    };
+
     /// <summary>All 7 canonical top-level Hub feature group identifiers.</summary>
     public static IReadOnlyList<string> AllGroupIds => FeatureGateCatalog.AllGroupIds;
 
@@ -110,6 +123,14 @@ public static class FeaturePolicyMap
             .Select(kv => kv.Key)
             .ToList();
     }
+
+    /// <summary>
+    /// Determines whether a plug-in stays on while its feature is being closed, see <see cref="IHubFeatureGate.IsFeatureClosing"/>.
+    /// The ones which only bring new coins or new business go off at once; the others refuse new business themselves.
+    /// </summary>
+    /// <param name="plugInId">The plugin GUID.</param>
+    /// <returns><c>true</c>, if it stays on.</returns>
+    public static bool StaysWhileClosing(Guid plugInId) => !OffWhileClosing.Contains(plugInId);
 
     /// <summary>Determines whether <paramref name="plugInId"/> is permitted under <paramref name="policyState"/>.</summary>
     /// <param name="plugInId">The plugin GUID.</param>

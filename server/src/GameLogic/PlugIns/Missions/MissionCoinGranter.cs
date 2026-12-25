@@ -71,11 +71,14 @@ public static class MissionCoinGranter
         return result == CoinGrantResult.Granted;
     }
 
-    /// <summary>Whether coins earned in the game are given and shown on this season (its cash shop is on).</summary>
+    /// <summary>
+    /// Whether coins earned in the game are given and shown on this season: its cash shop is on, and not only open to spend
+    /// the coins players already have (<see cref="IHubFeatureGate.IsFeatureClosing"/>).
+    /// </summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns><c>true</c>, if they are.</returns>
     public static bool CoinRewardsAllowed(IGameContext? gameContext) =>
-        gameContext is not null && CashShopFeaturePlugIn.GetSettings(gameContext) is not null;
+        gameContext is not null && CashShopFeaturePlugIn.GetSettings(gameContext) is not null && !CashShopFeaturePlugIn.IsClosing;
 
     /// <summary>
     /// Gives a grant.

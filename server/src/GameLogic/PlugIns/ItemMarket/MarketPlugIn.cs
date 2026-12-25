@@ -48,6 +48,12 @@ public sealed class MarketPlugIn :
     /// <inheritdoc />
     public MarketConfiguration? Configuration { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether the market takes no new listings and purchases, but still gives back what players have
+    /// in it. See <see cref="IHubFeatureGate.IsFeatureClosing"/>.
+    /// </summary>
+    public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:market");
+
     /// <summary>Gets the active <see cref="MarketPlugIn"/> for a game context, or <c>null</c> when disabled.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns>The active plug-in, or <c>null</c>.</returns>
@@ -230,6 +236,11 @@ public sealed class MarketPlugIn :
             return;
         }
 
+        if (await this.RefuseWhileClosingAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
         if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
         {
             await this.NotifyAsync(player, "TestSpeedUp", "A test account can't trade on the Item Market after the speed-up was used on this server.", "Tài khoản thử không thể mua bán trên Chợ Vật Phẩm sau khi máy chủ này đã dùng tăng tốc.").ConfigureAwait(false);
@@ -404,6 +415,18 @@ public sealed class MarketPlugIn :
         await this.NotifyAsync(player, "Listed", $"Listed {snapshot.NameEn} for {price:N0} {currency}!", $"Đã đăng bán {snapshot.NameVi} với giá {price:N0} {currency}!").ConfigureAwait(false);
     }
 
+    /// <summary>The market takes nothing new while it is being closed: no listing, no purchase, no access fee.</summary>
+    private async ValueTask<bool> RefuseWhileClosingAsync(Player player)
+    {
+        if (!IsClosing)
+        {
+            return false;
+        }
+
+        await this.NotifyAsync(player, "Closing", "The Item Market is closed for new listings and purchases. You can still cancel your listings and collect what is yours.", "Chợ Vật Phẩm đã ngừng đăng bán và mua mới. Bạn vẫn hủy tin đăng và nhận lại đồ, tiền của mình được.").ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Atomically claims and purchases an active market listing in-game.</summary>
     /// <param name="player">The buyer.</param>
     /// <param name="listingId">Listing identifier.</param>
@@ -415,6 +438,11 @@ public sealed class MarketPlugIn :
     {
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is null)
+        {
+            return;
+        }
+
+        if (await this.RefuseWhileClosingAsync(player).ConfigureAwait(false))
         {
             return;
         }
@@ -821,6 +849,11 @@ public sealed class MarketPlugIn :
     private async ValueTask PayAccessLockedAsync(Player player, bool seller = true)
     {
         if (player.Account is not { LoginName: { Length: > 0 } login } account)
+        {
+            return;
+        }
+
+        if (await this.RefuseWhileClosingAsync(player).ConfigureAwait(false))
         {
             return;
         }

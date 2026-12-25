@@ -121,6 +121,37 @@ using HNMO.Web.AdminPanel.Operations;
     }
 
     /// <summary>
+    /// Reads the saved settings of an active plug-in like <see cref="ReadActiveAsync{T}(IPersistenceContextProvider, Type, Func{T}, CancellationToken)"/>,
+    /// also while its feature is being closed (<see cref="IHubFeatureGate.IsFeatureClosing"/>). Only for what ends or gives back.
+    /// </summary>
+    /// <typeparam name="T">The settings type.</typeparam>
+    /// <param name="contextProvider">The persistence context provider.</param>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="defaults">The settings of an active plug-in without saved settings, or null for none.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The settings, or null when the plug-in is off.</returns>
+    public static async Task<T?> ReadActiveOrClosingAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, Func<T>? defaults, CancellationToken cancellationToken)
+        where T : class
+    {
+        if (!FeaturePolicyMap.TryGetFeatureId(plugInType.GUID, out var featureId) || !HubFeatureGate.Default.IsFeatureClosing(featureId))
+        {
+            return await ReadActiveAsync(contextProvider, plugInType, defaults, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var (exists, isActive, settings) = await SharedPlugInSettingsAccess
+                .ReadStoredAsync<T>(contextProvider, plugInType, null, cancellationToken)
+                .ConfigureAwait(false);
+            return exists && !isActive ? null : settings ?? defaults?.Invoke();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Reads a plug-in's row straight from the database (not the admin panel's cached configuration, which
     /// can miss a row the game server added after the panel loaded it).
     /// </summary>

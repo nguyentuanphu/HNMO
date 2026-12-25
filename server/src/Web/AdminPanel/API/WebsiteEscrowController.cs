@@ -84,6 +84,7 @@ public sealed class WebsiteEscrowController(
     /// <param name="request">Credentials.</param>
     /// <returns>Account escrow view.</returns>
     [HttpPost("account")]
+    [OpenWhileClosing]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> AccountAsync([FromBody] EscrowAccountRequest request)
     {
@@ -177,6 +178,7 @@ public sealed class WebsiteEscrowController(
     /// <param name="request">Credentials and contract identifier.</param>
     /// <returns>Updated contract state.</returns>
     [HttpPost("cancel")]
+    [OpenWhileClosing]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> CancelAsync([FromBody] EscrowCancelRequest request)
     {
@@ -236,6 +238,7 @@ public sealed class WebsiteEscrowController(
     /// <param name="contractId">Target Direct P2P VND contract identifier.</param>
     /// <returns>Verification outcome JSON.</returns>
     [HttpPost("direct/webhook/{contractId}")]
+    [OpenWhileClosing]
     [AllowAnonymous]
     public async Task<IActionResult> DirectWebhookAsync(string contractId)
     {
@@ -347,6 +350,7 @@ public sealed class WebsiteEscrowController(
     /// <param name="request">Credentials, contract ID, and optional PNG/JPG/WEBP receipt image.</param>
     /// <returns>Updated status JSON.</returns>
     [HttpPost("direct/receipt")]
+    [OpenWhileClosing]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> DirectReceiptAsync([FromBody] EscrowReceiptRequest request)
     {
@@ -393,6 +397,7 @@ public sealed class WebsiteEscrowController(
     /// <summary>Exports the full double-entry Trade Credit accounting ledger and reconciliation summary as CSV (Admin only).</summary>
     /// <returns>CSV file download.</returns>
     [HttpGet("trade-credit/export.csv")]
+    [OpenWhileClosing]
     [Authorize(Policy = AdminPolicies.Administrator)]
     public async Task<IActionResult> ExportTradeCreditCsvAsync()
     {

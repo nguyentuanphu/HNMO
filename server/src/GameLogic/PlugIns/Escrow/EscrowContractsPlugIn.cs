@@ -56,11 +56,36 @@ public sealed class EscrowContractsPlugIn :
     /// <inheritdoc />
     public EscrowConfiguration? Configuration { get; set; }
 
+    /// <summary>
+    /// Gets a value indicating whether escrow takes no new contracts, but carries the running ones to their end. See
+    /// <see cref="IHubFeatureGate.IsFeatureClosing"/>.
+    /// </summary>
+    public static bool IsClosing => HubFeatureGate.Default.IsFeatureClosing("payments-vip:escrow");
+
     /// <summary>Gets the active <see cref="EscrowContractsPlugIn"/> for <paramref name="gameContext"/>, or <c>null</c>.</summary>
     /// <param name="gameContext">Game context.</param>
     /// <returns>Active plug-in instance or <c>null</c>.</returns>
     public static EscrowContractsPlugIn? Get(IGameContext? gameContext) =>
         gameContext?.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EscrowContractsPlugIn>().FirstOrDefault();
+
+    /// <summary>
+    /// Whether an account still has something in escrow: a contract which isn't over, goods to collect, trade credit or a
+    /// payment for a sale which ran out.
+    /// </summary>
+    /// <param name="login">The login name.</param>
+    /// <returns><c>true</c>, if it has.</returns>
+    public bool HasSomethingFor(string login)
+    {
+        var utcNow = DateTime.UtcNow;
+        var credit = this.GetTradeCreditEngine().GetAccount(login);
+        return credit.SpendableUnits > 0
+            || credit.LockedCashOutUnits > 0
+            || this.GetEngine().Store.Read(data =>
+                data.OwedDeliveries.Any(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
+                || data.Contracts.Any(c => EscrowDirectVndEngine.FindLapsedReservation(c, login, utcNow) is not null
+                    || (c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid or EscrowContractStatus.Disputed
+                        && (string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase) || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)))));
+    }
 
     /// <summary>Checks whether <paramref name="item"/> is blocked from re-trading or re-escrowing due to post-escrow cooldown.</summary>
     /// <param name="player">Holding player.</param>
@@ -438,6 +463,19 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
+            // 1 create, 2 accept, 5 and 6 direct payment, 11 and 12 payment to the host: these begin something new. Everything
+            // else ends, extends or pays out what is there.
+            if (action is 1 or 2 or 5 or 6 or 11 or 12 && IsClosing)
+            {
+                await this.SendStateAsync(
+                    player,
+                    requested: true,
+                    noticeEn: "Escrow is closed for new contracts. Contracts which are already running go on to their end.",
+                    noticeVi: "Ký gửi đã ngừng nhận hợp đồng mới. Các hợp đồng đang chạy vẫn tiếp tục tới khi xong.",
+                    isError: true).ConfigureAwait(false);
+                return;
+            }
+
             var root = doc?.RootElement;
             switch (action)
             {
@@ -555,6 +593,7 @@ public sealed class EscrowContractsPlugIn :
         var tcEnabled = EscrowTradeCreditEngine.IsCompliantAndEnabled(cfg);
         var tcAcct = this.GetTradeCreditEngine().GetAccount(login);
         var nowUtc = DateTime.UtcNow;
+        var isClosing = IsClosing;
 
         var snapshot = engine.Store.Read(data => new
         {
@@ -618,7 +657,7 @@ public sealed class EscrowContractsPlugIn :
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.TargetBuyer, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.TargetBuyer, charName, StringComparison.OrdinalIgnoreCase))
-                .Where(c => c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
+                .Where(c => (!isClosing && c.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen)
                     || string.Equals(c.SellerLogin, login, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .Take(100)
