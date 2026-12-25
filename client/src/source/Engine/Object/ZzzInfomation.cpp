@@ -6,6 +6,7 @@
 #include "UI/Core/UIManager.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Data/DataHandler/DataFileIO.h"
+#include "World/MapInfra/SeasonNineGates.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Utilities/FileHandle.h"
 
@@ -182,6 +183,20 @@ void OpenGateScript(const wchar_t* FileName)
     else
     {
         DataFileIO::ReportUnusableFile(FileName, L"File not exist.");
+    }
+
+    for (const auto& entrance : World::SeasonNineGates::Entrances)
+    {
+        GATE_ATTRIBUTE& gate = GateAttribute[entrance.Number];
+        gate.Flag = 1;
+        gate.Map = entrance.Map;
+        gate.x1 = entrance.X1;
+        gate.y1 = entrance.Y1;
+        gate.x2 = entrance.X2;
+        gate.y2 = entrance.Y2;
+        gate.Target = static_cast<WORD>(entrance.Target);
+        gate.Level = static_cast<WORD>(entrance.Level);
+        GateAttribute[entrance.Target].Map = entrance.TargetMap;
     }
 }
 
