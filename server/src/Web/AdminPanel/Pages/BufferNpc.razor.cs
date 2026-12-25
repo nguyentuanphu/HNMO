@@ -25,6 +25,7 @@ public partial class BufferNpc : ComponentBase
 {
     private BufferNpcConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private GameWords _words = new(null);
@@ -118,6 +119,7 @@ public partial class BufferNpc : ComponentBase
                 typeof(BufferNpcPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(BufferNpcPlugIn), saved, this._isActive);
             var cfg = saved ?? new BufferNpcConfiguration();
             cfg = JsonSerializer.Deserialize<BufferNpcConfiguration>(JsonSerializer.Serialize(cfg)) ?? new BufferNpcConfiguration();
             this._configuration = cfg;
@@ -166,25 +168,7 @@ public partial class BufferNpc : ComponentBase
                 cfg.NpcNumbers.Add(257);
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(BufferNpcPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<BufferNpcConfiguration>(this.PersistenceContextProvider, typeof(BufferNpcPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Buffer NPC settings.", "Đã lưu cài đặt NPC Buffer."));
             await this.LoadAsync().ConfigureAwait(true);

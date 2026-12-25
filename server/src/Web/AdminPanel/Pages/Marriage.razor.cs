@@ -29,6 +29,7 @@ public partial class Marriage
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private GameWords _words = new(null);
 
     [Inject]
@@ -106,6 +107,7 @@ public partial class Marriage
                 typeof(MarriagePlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(MarriagePlugIn), saved, this._isActive);
             this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             var cfg = saved ?? new MarriageConfiguration();
             this._configuration = JsonSerializer.Deserialize<MarriageConfiguration>(JsonSerializer.Serialize(cfg)) ?? new MarriageConfiguration();
@@ -129,21 +131,7 @@ public partial class Marriage
         this._isSaving = true;
         try
         {
-            var holder = new PlugInConfiguration();
-            holder.SetConfiguration(this._configuration, null);
-            var json = holder.CustomConfiguration ?? "{}";
-            var id = typeof(MarriagePlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-            if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-            {
-                await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Marriage settings.", "Đã lưu cài đặt Kết hôn."));
             await this.LoadAsync().ConfigureAwait(true);

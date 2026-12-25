@@ -86,6 +86,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         this.Context.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
         this.Context.Services.AddLogging();
         this.Context.Services.AddSingleton(Mock.Of<IServerProvider>());
+        this.Context.Services.AddSingleton(Mock.Of<ILoginServer>());
         this.Context.AddAdministratorAuthorization();
         this.Context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
