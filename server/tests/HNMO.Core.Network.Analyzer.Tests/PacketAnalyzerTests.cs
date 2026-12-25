@@ -189,6 +189,7 @@ internal class PacketAnalyzerTests
         ]);
         Assert.That(Describe([0xC1, 15, 1, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1]), Is.EqualTo(new[] { "Four: 16909060", "Eight: 72057594037927937", "Cut: 00 00 00 01" }));
         Assert.That(Describe([0xC1, 15, 2, 0, 0, 0xC0, 0x3F, 0, 0, 0, 0, 0, 0, 4, 0x40]), Is.EqualTo(new[] { "Real: 1.5", "Large: 2.5", "Cut: 00 04 40", "CutLarge: 00 00 00 00 00 04 40" }));
+        Assert.That(Describe([0xC1, 7, 2, 0, 0, 0xC0, 0x3F])[0], Is.EqualTo("Real: 1.5"));
         Assert.That(Describe([0xC1, 6, 3, 0, (byte)'a', (byte)'b']), Is.EqualTo(new[] { "Empty: ", "Full: ab" }));
 
         static PacketField Value(string name, int offset, string type) => new(name, offset, type, false, null, null, null, false, null, null, null, null, null);
@@ -202,6 +203,11 @@ internal class PacketAnalyzerTests
         using var analyzer = new PacketAnalyzer([Define("List", fields: [Field("Count", 3), List("Items", 4, new("Item", null, [new("Data", 0, "bytes", false, null, null, null, false, null, null, null, null, null)]), "Count")])]);
         var text = analyzer.ExtractInformation(new(default, [0xC1, 10, 1, 2, 1, 2, 3, 4, 5, 6], true));
         Assert.That(text.Split("Data: ").Skip(1).Select(x => x.Split(Environment.NewLine)[0]), Is.EqualTo(new[] { "01 02 03", "04 05 06" }));
+
+        // Without a number of elements, the first one takes everything.
+        using var single = new PacketAnalyzer([Define("List", fields: [List("Items", 3, new("Item", null, [new("Data", 0, "bytes", false, null, null, null, false, null, null, null, null, null)]))])]);
+        text = single.ExtractInformation(new(default, [0xC1, 7, 1, 1, 2, 3, 4], true));
+        Assert.That(text.Split("Data: ").Skip(1).Select(x => x.Split(Environment.NewLine)[0]), Is.EqualTo(new[] { "01 02 03 04" }));
     }
 
     [Test]
@@ -226,6 +232,7 @@ internal class PacketAnalyzerTests
     [Test]
     public void KnownPackets()
     {
+        Assert.That(Enum.GetValues<PacketDefinitionSet>().Select(x => (int)x), Is.EqualTo(new[] { 0, 1, 2 }));
         using var provider = new PacketAnalyzerProvider();
         var game = provider.GetAnalyzer(3);
         Assert.That(provider.GetAnalyzer(0), Is.SameAs(game));

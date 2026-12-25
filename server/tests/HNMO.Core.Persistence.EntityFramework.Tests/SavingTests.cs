@@ -28,6 +28,7 @@ public class SavingTests
     public async Task CreateDatabaseAsync()
     {
         this._database = await TestDatabase.CreateAsync().ConfigureAwait(false);
+        await this._database.CreateHnmoTablesAsync().ConfigureAwait(false);
         using var context = this.OpenAll();
         this._definition = (ItemDefinition)context.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
         await context.SaveChangesAsync().ConfigureAwait(false);
@@ -359,6 +360,12 @@ public class SavingTests
         await context.SaveChangesAsync().ConfigureAwait(false);
         Assert.That(this._published, Is.EqualTo(new[] { $"removed Skill {id}" }));
         Assert.That(await this.CountAsync<Skill>(x => x.Id == id).ConfigureAwait(false), Is.Zero);
+
+        // A save with origins tells the servers, too.
+        this._published.Clear();
+        id = context.CreateNew<HNMO.DataModel.Configuration.Skill>().GetId();
+        await context.SaveChangesWithItemOriginsAsync([new(Guid.NewGuid(), "drop", "x", null, null, null, null, DateTimeOffset.UtcNow, 1, 2, 3, "Sword")]).ConfigureAwait(false);
+        Assert.That(this._published, Is.EqualTo(new[] { $"added Skill {id} True" }));
     }
 
     /// <summary>An edit which isn't saved leaves nothing, also if the context of the database isn't disposed with it.</summary>

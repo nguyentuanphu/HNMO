@@ -159,6 +159,14 @@ internal class PacketArchiveTests
         Assert.That(input.Texts("sessionIds").Select(x => archive.GetSession(x) is not null), Is.EqualTo(Cases.Expected("ARC-07").GetProperty("resolvedFound").EnumerateArray().Select(x => x.GetBoolean())));
         Assert.That(archive.GetSession(secret), Is.Null);
         Assert.That(archive.GetSession("../captures-old/a/1"), Is.Null);
+        if (OperatingSystem.IsLinux())
+        {
+            var upperCase = Path.Combine(this._folder, "CAPTURES", "a", "1");
+            Directory.CreateDirectory(upperCase);
+            File.WriteAllText(Path.Combine(upperCase, "session.json"), "{}");
+            Assert.That(archive.GetSession("../CAPTURES/a/1"), Is.Null);
+        }
+
         Assert.That(archive.GetSession("a\0b"), Is.Null);
         Assert.That(archive.GetSession(string.Empty), Is.Null);
     }
@@ -206,6 +214,19 @@ internal class PacketArchiveTests
         File.WriteAllBytes(Path.Combine(folder, "part-000.mucap"), new byte[rest + 1]);
         this.Create().RunHousekeeping();
         Assert.That(this.Create().GetSessions(), Is.Empty);
+    }
+
+    /// <summary>What was too old doesn't count for the size any more, so the newer sessions stay.</summary>
+    [Test]
+    public void OldSessionsDoNotCountTwice()
+    {
+        this._options.RetentionDays = 30;
+        this._options.MaximumTotalSizeMb = 1;
+        var old = this.WriteSession("a/1", Start.AddDays(-31), Start.AddDays(-31)).DirectoryPath;
+        File.WriteAllBytes(Path.Combine(old, "part-000.mucap"), new byte[1048576]);
+        this.WriteSession("a/2", Start, Start);
+        this.Create().RunHousekeeping();
+        Assert.That(this.Create().GetSessions().Select(x => x.Metadata.SessionId), Is.EqualTo(new[] { "a/2" }));
     }
 
     [Test]

@@ -263,6 +263,7 @@ public class PlayerContextTests
             database.AddRange(
                 new Model.JewelBankBalance { Id = Guid.NewGuid(), AccountId = account.Id, JewelKey = "Bless", Count = 3 },
                 new Model.JewelBankBalance { Id = Guid.NewGuid(), AccountId = account.Id, JewelKey = "Soul" },
+                new Model.JewelBankBalance { Id = Guid.NewGuid(), AccountId = account.Id, JewelKey = "Life", Count = 1 },
                 new Model.JewelBankBalance { Id = Guid.NewGuid(), AccountId = other.Id, JewelKey = "Chaos", Count = 1 });
             await database.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -286,7 +287,7 @@ public class PlayerContextTests
         Assert.That(await this._database.GetTextAsync("""SELECT count(*) FROM data."CashShopCoinGrant" WHERE "AppliedAt" IS NULL""").ConfigureAwait(false), Is.EqualTo("2"));
 
         var jewels = await context.GetJewelBankBalancesAsync(account.Id).ConfigureAwait(false);
-        Assert.That((jewels.Count, jewels["bLESS"]), Is.EqualTo((1, 3)));
+        Assert.That((jewels.Count, jewels["bLESS"], jewels["Life"]), Is.EqualTo((2, 3, 1)));
 
         static int GetNumber(object item) => BitConverter.ToInt32(item.GetId().ToByteArray());
     }
@@ -400,8 +401,17 @@ public class PlayerContextTests
         Assert.That(await context.SaveChangesWithItemOriginsAsync([origin, origin with { ItemName = "other" }]).ConfigureAwait(false), Is.True);
         Assert.That(await GetAsync().ConfigureAwait(false), Is.EqualTo("1|ab:drop:1/2/3"));
 
+        // Without origins, it's a usual save; a single one is stored like many. It also ends an open edit.
+        Assert.That(await context.SaveChangesWithItemOriginsAsync([]).ConfigureAwait(false), Is.True);
+        await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+        context.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
+        Assert.That(await context.SaveChangesWithItemOriginsAsync([CreateOrigin("c")]).ConfigureAwait(false), Is.True);
+        Assert.That(context.HasChanges, Is.False);
+        Assert.That(await GetAsync().ConfigureAwait(false), Is.EqualTo("2|ab:drop:1/2/3,c:drop:1/2/3"));
+        await context.BeginConfigurationEditAsync(CancellationToken.None).ConfigureAwait(false);
+
         Task<string?> GetAsync() => this._database.GetTextAsync(
-            """SELECT concat((SELECT count(*) FROM data."ItemStorage"), '|', (SELECT string_agg(item_name || ':' || source_kind || ':' || concat_ws('/', item_group, item_number, item_level), ',') FROM hnmo.item_origin))""");
+            """SELECT concat((SELECT count(*) FROM data."ItemStorage"), '|', (SELECT string_agg(item_name || ':' || source_kind || ':' || concat_ws('/', item_group, item_number, item_level), ',' ORDER BY item_name) FROM hnmo.item_origin))""");
     }
 
     /// <summary>An item which was given away stays, if the trade is cancelled. The reward of a castle siege can be stored with the account.</summary>
