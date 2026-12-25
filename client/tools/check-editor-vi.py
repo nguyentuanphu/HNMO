@@ -53,6 +53,32 @@ def identifier(key):
     return ('_' + name if name[:1].isdigit() else name)[:64]
 
 
+# The dialog window (CSQuest::ShowDialogText): rows of this size, some for the text, one for an answer.
+DEFINES = ROOT / 'src/source/Core/Globals/_define.h'
+
+
+def rows(text, size):
+    """The rows SeparateTextIntoLines (Core/Text/TextLineWrap.cpp) makes of a text without wide characters."""
+    count, line = 1, ''
+    for word in text.split(' '):
+        if line and len(line) + 1 + len(word) > size:
+            count, line = count + 1, word
+        else:
+            line = f'{line} {word}' if line else word
+    return count
+
+
+def check_dialog_rows(errors):
+    source = DEFINES.read_text(encoding='utf-8', errors='ignore')
+    row, text_rows, answer_rows = (
+        int(re.search(rf'#define {name}\s+\(\s*(\d+)\)', source).group(1))
+        for name in ['MAX_LENGTH_CMB', 'NUM_LINE_CMB', 'NUM_LINE_DA'])
+    for key, text in read(CATALOGS / 'Dialog.vi.resx').items():
+        answer = key.startswith('Answer_')
+        if rows(f'1) {text}' if answer else text, row - 1) > (answer_rows if answer else text_rows):
+            errors.append(f'Dialog: too long for the dialog window, its end would be cut: {key}')
+
+
 def check_game_texts(errors):
     """The game's own texts are translated in part; what is translated must fit its English text."""
     total = 0
@@ -99,6 +125,7 @@ def check():
             if 'ZXQ' in translated:
                 errors.append(f'{group}: unresolved translation marker: {key}')
     total += check_game_texts(errors)
+    check_dialog_rows(errors)
     print(f'Checked {total} Vietnamese editor/metadata entries; {len(errors)} errors.')
     for error in errors:
         print(error, file=sys.stderr)

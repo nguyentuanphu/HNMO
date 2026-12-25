@@ -38,7 +38,7 @@
     <value>Nghe nói 'Cuộn giấy của Hoàng đế', kể về Muren, vị hoàng đế đầu tiên, đã được nhìn thấy quanh Tháp Thất Lạc, Atlans và Ngục Tối.</value>
   </data>
   <data name="Answer_50_Slot_0" xml:space="preserve">
-    <value>Tôi không hề biết có vật như vậy...</value>
+    <value>Tôi không biết có vật như vậy...</value>
   </data>
   <data name="Text_51" xml:space="preserve">
     <value>Lễ vật dâng lên thần linh chưa đủ. Nếu bạn dâng 1.000.000 Zen, tôi sẽ kể cho bạn về lời sấm.</value>
@@ -164,7 +164,7 @@
     <value>Với sức mạnh của bạn, tôi chắc bạn sẽ tìm được 'Linh hồn của pháp sư'. Giờ hãy đi tìm 'Linh hồn của pháp sư' và quay lại gặp tôi khi đã tìm thấy.</value>
   </data>
   <data name="Answer_68_Slot_0" xml:space="preserve">
-    <value>Tôi sẽ đi tìm 'Linh hồn của pháp sư'.</value>
+    <value>Tôi đi tìm 'Linh hồn của pháp sư'.</value>
   </data>
   <data name="Text_69" xml:space="preserve">
     <value>Tôi biết bạn sẽ tìm thấy 'Linh hồn của pháp sư' mà! Etramu, pháp sư vĩ đại nhất của Arka, đã tạo ra viên đá phép bảo vệ linh hồn vì lo rằng các Chiến Binh yếu ớt sẽ nao núng trước cuộc tấn công của Kundun.</value>
@@ -365,7 +365,7 @@
     <value>Giờ đã tìm thấy 'Chiếc Nhẫn Vinh Quang', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
   </data>
   <data name="Answer_112_Slot_0" xml:space="preserve">
-    <value>Tôi thấy sức mạnh của mình đang tăng lên!</value>
+    <value>Tôi thấy mình mạnh hơn!</value>
   </data>
   <data name="Text_113" xml:space="preserve">
     <value>Bạn sẽ trở nên vĩ đại hơn trước rất nhiều. Xin hãy dùng sức mạnh của mình vì hòa bình của đế quốc.</value>
@@ -437,7 +437,7 @@
     <value>Giờ đã tìm thấy 'Chiếc Nhẫn Vinh Quang', bạn sẽ còn mạnh hơn nữa trên con đường chiến binh.</value>
   </data>
   <data name="Answer_134_Slot_0" xml:space="preserve">
-    <value>Tôi thấy sức mạnh của mình đang tăng lên!</value>
+    <value>Tôi thấy mình mạnh hơn!</value>
   </data>
   <data name="Text_135" xml:space="preserve">
     <value>Nếu muốn có sức mạnh mới, hãy nghe tôi thật kỹ. 'Viên Ngọc Cổ', vật được cho là ban sức mạnh mới cho chiến binh, đã được tìm thấy trên lục địa.</value>
