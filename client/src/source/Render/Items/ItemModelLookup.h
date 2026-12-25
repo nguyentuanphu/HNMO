@@ -19,10 +19,14 @@ inline const Data::Items::ItemModelDefinition* FindItemModel(int modelType)
 inline int GetItemTypeOfModel(int modelType)
 {
     static_assert(MODEL_SWORD_35_RIGHT - MODEL_SWORD_32_LEFT == 7 && ITEM_PHOENIX_SOUL_STAR - ITEM_SACRED_GLOVE == 3,
-                  "a left and a right model for each of the four gloves");
+                  "a left and a right model for each of the four gloves of Season 6");
     if (modelType >= MODEL_SWORD_32_LEFT && modelType <= MODEL_SWORD_35_RIGHT)
     {
         return ITEM_SACRED_GLOVE + (modelType - MODEL_SWORD_32_LEFT) / 2;
+    }
+    if (modelType == MODEL_SWORD_38_LEFT || modelType == MODEL_SWORD_38_RIGHT)
+    {
+        return ITEM_FRICK_LARGE_GLOVE;
     }
     const int itemType = Data::Items::ToItemType(modelType);
     return Data::Items::IsValidItemType(itemType) ? itemType : -1;
