@@ -1,0 +1,1656 @@
+table config.AreaSkillSettings key(Id)
+  column DelayBetweenHits interval not null
+  column DelayPerOneDistance interval not null
+  column EffectRange integer not null
+  column FrustumDistance real not null
+  column FrustumEndWidth real not null
+  column FrustumStartWidth real not null
+  column HitChancePerDistanceMultiplier real not null
+  column Id uuid not null
+  column MaximumNumberOfHitsPerAttack integer not null
+  column MaximumNumberOfHitsPerTarget integer not null
+  column MinimumNumberOfHitsPerAttack integer not null
+  column MinimumNumberOfHitsPerTarget integer not null
+  column ProjectileCount integer not null
+  column TargetAreaDiameter real not null
+  column UseDeferredHits boolean not null
+  column UseFrustumFilter boolean not null
+  column UseTargetAreaFilter boolean not null
+table config.AttributeDefinition key(Id)
+  column Description text
+  column Designation text
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column MaximumValue real
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.AttributeRelationship key(Id)
+  column AggregateType integer not null
+  column CharacterClassId uuid
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column InputAttributeId uuid
+  column InputOperand real not null
+  column InputOperator integer not null
+  column OperandAttributeId uuid
+  column PowerUpDefinitionValueId uuid
+  column SkillId uuid
+  column TargetAttributeId uuid
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(InputAttributeId) config.AttributeDefinition(Id) NoAction
+  reference(OperandAttributeId) config.AttributeDefinition(Id) NoAction
+  reference(PowerUpDefinitionValueId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(SkillId) config.Skill(Id) Cascade
+  reference(TargetAttributeId) config.AttributeDefinition(Id) NoAction
+  index(CharacterClassId)
+  index(GameConfigurationId)
+  index(InputAttributeId)
+  index(OperandAttributeId)
+  index(PowerUpDefinitionValueId)
+  index(SkillId)
+  index(TargetAttributeId)
+table config.AttributeRequirement key(Id)
+  column AttributeId uuid
+  column GameMapDefinitionId uuid
+  column GameServerDefinitionId uuid
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column MinimumItemLevel smallint
+  column MinimumValue integer not null
+  column SkillId uuid
+  column SkillId1 uuid
+  reference(AttributeId) config.AttributeDefinition(Id) NoAction
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  reference(GameServerDefinitionId) config.GameServerDefinition(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(SkillId) config.Skill(Id) Cascade
+  reference(SkillId1) config.Skill(Id) Cascade
+  index(AttributeId)
+  index(GameMapDefinitionId)
+  index(GameServerDefinitionId)
+  index(ItemDefinitionId)
+  index(SkillId)
+  index(SkillId1)
+table config.BattleZoneDefinition key(Id)
+  column GroundId uuid
+  column Id uuid not null
+  column LeftGoalId uuid
+  column LeftTeamSpawnPointX smallint
+  column LeftTeamSpawnPointY smallint not null
+  column RightGoalId uuid
+  column RightTeamSpawnPointX smallint
+  column RightTeamSpawnPointY smallint not null
+  column Type integer not null
+  reference(GroundId) config.Rectangle(Id) Cascade
+  reference(LeftGoalId) config.Rectangle(Id) Cascade
+  reference(RightGoalId) config.Rectangle(Id) Cascade
+  index(GroundId) unique
+  index(LeftGoalId) unique
+  index(RightGoalId) unique
+table config.Buff key(Id)
+  column Id uuid not null
+  column MagicEffectDefinitionId uuid
+  column MaximumLevel integer
+  column MinimumLevel integer
+  column MonsterDefinitionId uuid
+  reference(MagicEffectDefinitionId) config.MagicEffectDefinition(Id) Cascade
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Cascade
+  index(MagicEffectDefinitionId) unique
+  index(MonsterDefinitionId)
+table config.CashShopConfiguration key(Id)
+  column BannerSaleZone smallint not null
+  column BannerYear smallint not null
+  column BannerYearId smallint not null
+  column Id uuid not null
+  column ScriptSaleZone smallint not null
+  column ScriptYear smallint not null
+  column ScriptYearId smallint not null
+table config.CashShopPackage key(Id)
+  column CashShopConfigurationId uuid
+  column CoinType integer not null
+  column Id uuid not null
+  column IsBundle boolean not null
+  column IsForSale boolean not null
+  column IsGiftable boolean not null
+  column Name text not null
+  column PackageSequence integer not null
+  column Price integer not null
+  reference(CashShopConfigurationId) config.CashShopConfiguration(Id) Cascade
+  index(CashShopConfigurationId)
+table config.CashShopProduct key(Id)
+  column CashShopPackageId uuid
+  column Duration interval not null
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column ItemLevel smallint not null
+  column Price integer not null
+  column PriceSequence integer not null
+  column ProductSequence integer not null
+  column Quantity integer not null
+  reference(CashShopPackageId) config.CashShopPackage(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) NoAction
+  index(CashShopPackageId)
+  index(ItemDefinitionId)
+table config.CastleSiegeConfiguration key(Id)
+  column AttackRespawnAreaId uuid
+  column CastleSiegeMapDefinitionId uuid
+  column CrownHoldTimeSeconds integer not null default 30
+  column DefenseRespawnAreaId uuid
+  column Enabled boolean not null
+  column GateBuyPrice integer not null
+  column GateRepairCostPerHealthPoint integer not null
+  column GuildScoreCastleSiege integer not null
+  column GuildScoreCastleSiegeMembers integer not null
+  column Id uuid not null
+  column LandOfTrialsMapDefinitionId uuid
+  column MaxAttackingGuilds integer not null default 3
+  column ParticipantRewardMinSeconds integer not null
+  column RegisterMinLevel integer not null default 200
+  column RegisterMinMembers integer not null default 20
+  column RepairCostPerUpgradeLevel integer not null
+  column RewardItemDefinitionId uuid
+  column SignOfLordItemDefinitionId uuid
+  column SignOfLordItemLevel smallint not null default 3
+  column StatueBuyPrice integer not null
+  column StatueRepairCostPerHealthPoint integer not null
+  reference(AttackRespawnAreaId) config.CastleSiegeZoneDefinition(Id) Cascade
+  reference(CastleSiegeMapDefinitionId) config.GameMapDefinition(Id) Restrict
+  reference(DefenseRespawnAreaId) config.CastleSiegeZoneDefinition(Id) Cascade
+  reference(LandOfTrialsMapDefinitionId) config.GameMapDefinition(Id) Restrict
+  reference(RewardItemDefinitionId) config.ItemDefinition(Id) Restrict
+  reference(SignOfLordItemDefinitionId) config.ItemDefinition(Id) Restrict
+  index(AttackRespawnAreaId) unique
+  index(CastleSiegeMapDefinitionId)
+  index(DefenseRespawnAreaId) unique
+  index(LandOfTrialsMapDefinitionId)
+  index(RewardItemDefinitionId)
+  index(SignOfLordItemDefinitionId)
+table config.CastleSiegeNpcDefinition key(Id)
+  column CastleSiegeConfigurationId uuid
+  column DefaultSide smallint not null
+  column Direction integer not null
+  column Id uuid not null
+  column InstanceId smallint not null
+  column IsPersistedToDatabase boolean not null
+  column MonsterDefinitionId uuid not null
+  column SpawnX smallint not null
+  column SpawnY smallint not null
+  reference(CastleSiegeConfigurationId) config.CastleSiegeConfiguration(Id) Cascade
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Restrict
+  index(CastleSiegeConfigurationId)
+  index(MonsterDefinitionId, InstanceId)
+table config.CastleSiegeStateScheduleEntry key(Id)
+  column CastleSiegeConfigurationId uuid
+  column DayOfWeek integer not null
+  column Hour smallint not null
+  column Id uuid not null
+  column Minute smallint not null
+  column State smallint not null
+  reference(CastleSiegeConfigurationId) config.CastleSiegeConfiguration(Id) Cascade
+  index(CastleSiegeConfigurationId)
+table config.CastleSiegeUpgradeDefinition key(Id)
+  column CastleSiegeConfigurationId uuid
+  column CastleSiegeConfigurationId1 uuid
+  column CastleSiegeConfigurationId2 uuid
+  column CastleSiegeConfigurationId3 uuid
+  column CastleSiegeConfigurationId4 uuid
+  column Id uuid not null
+  column Level smallint not null
+  column RequiredJewelOfGuardianCount integer not null
+  column RequiredZen integer not null
+  column Value integer not null
+  reference(CastleSiegeConfigurationId) config.CastleSiegeConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId1) config.CastleSiegeConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId2) config.CastleSiegeConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId3) config.CastleSiegeConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId4) config.CastleSiegeConfiguration(Id) Cascade
+  index(CastleSiegeConfigurationId)
+  index(CastleSiegeConfigurationId1)
+  index(CastleSiegeConfigurationId2)
+  index(CastleSiegeConfigurationId3)
+  index(CastleSiegeConfigurationId4)
+table config.CastleSiegeZoneDefinition key(Id)
+  column CastleSiegeConfigurationId uuid
+  column CastleSiegeConfigurationId1 uuid
+  column Id uuid not null
+  column X1 smallint not null
+  column X2 smallint not null
+  column Y1 smallint not null
+  column Y2 smallint not null
+  reference(CastleSiegeConfigurationId) config.CastleSiegeConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId1) config.CastleSiegeConfiguration(Id) Cascade
+  index(CastleSiegeConfigurationId)
+  index(CastleSiegeConfigurationId1)
+table config.CharacterClass key(Id)
+  column CanGetCreated boolean not null
+  column ComboDefinitionId uuid
+  column CreationAllowedFlag smallint not null
+  column FruitCalculation integer not null
+  column GameConfigurationId uuid
+  column HomeMapId uuid
+  column Id uuid not null
+  column IntroducedIn integer not null
+  column IsActive boolean not null
+  column IsMasterClass boolean not null
+  column LevelRequirementByCreation smallint not null
+  column LevelWarpRequirementReductionPercent integer not null
+  column Name text not null
+  column NextGenerationClassId uuid
+  column Number smallint not null
+  reference(ComboDefinitionId) config.SkillComboDefinition(Id) Cascade
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(HomeMapId) config.GameMapDefinition(Id) NoAction
+  reference(NextGenerationClassId) config.CharacterClass(Id) NoAction
+  index(ComboDefinitionId) unique
+  index(GameConfigurationId)
+  index(HomeMapId)
+  index(NextGenerationClassId)
+table config.ChatServerDefinition key(Id)
+  column ClientCleanUpInterval interval not null
+  column ClientTimeout interval not null
+  column Description text not null
+  column Id uuid not null
+  column MaximumConnections integer not null
+  column RoomCleanUpInterval interval not null
+  column ServerId smallint not null
+table config.ChatServerEndpoint key(Id)
+  column ChatServerDefinitionId uuid
+  column ClientId uuid
+  column Id uuid not null
+  column NetworkPort integer not null
+  reference(ChatServerDefinitionId) config.ChatServerDefinition(Id) Cascade
+  reference(ClientId) config.GameClientDefinition(Id) NoAction
+  index(ChatServerDefinitionId)
+  index(ClientId)
+table config.CombinationBonusRequirement key(Id)
+  column Id uuid not null
+  column ItemOptionCombinationBonusId uuid
+  column MinimumCount integer not null
+  column OptionTypeId uuid
+  column SubOptionType integer not null
+  reference(ItemOptionCombinationBonusId) config.ItemOptionCombinationBonus(Id) Cascade
+  reference(OptionTypeId) config.ItemOptionType(Id) NoAction
+  index(ItemOptionCombinationBonusId)
+  index(OptionTypeId)
+table config.ConfigurationUpdate key(Id)
+  column CreatedAt timestamp with time zone
+  column Description text not null
+  column Id uuid not null
+  column InstalledAt timestamp with time zone
+  column Key uuid not null
+  column Name text not null
+  column UpdatedAt timestamp with time zone
+  column Version integer not null
+table config.ConfigurationUpdateState key(Id)
+  column Id uuid not null
+  column InitializationKey text
+table config.ConnectServerDefinition key(Id)
+  column CheckMaxConnectionsPerAddress boolean not null
+  column ClientId uuid
+  column ClientListenerPort integer not null
+  column CurrentPatchVersion bytea
+  column Description text not null
+  column DisconnectOnUnknownPacket boolean not null
+  column Id uuid not null
+  column ListenerBacklog integer not null
+  column MaxConnections integer not null
+  column MaxConnectionsPerAddress integer not null
+  column MaxFtpRequests integer not null
+  column MaxIpRequests integer not null
+  column MaxServerListRequests integer not null
+  column MaximumReceiveSize smallint not null
+  column PatchAddress text not null
+  column ServerId smallint not null
+  column Timeout interval not null
+  reference(ClientId) config.GameClientDefinition(Id) NoAction
+  index(ClientId)
+table config.ConstValueAttribute key(Id)
+  column AggregateType integer not null
+  column CharacterClassId uuid
+  column DefinitionId uuid
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Value real not null
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  reference(DefinitionId) config.AttributeDefinition(Id) NoAction
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(CharacterClassId)
+  index(DefinitionId)
+  index(GameConfigurationId)
+table config.DropItemGroup key(Id)
+  column Chance double precision not null
+  column Description text not null
+  column ExcellentOptionsAddChance real
+  column ExcellentOptionsMaximumOptionsPerItem integer
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column ItemLevel smallint
+  column ItemType integer not null
+  column MaximumMonsterLevel smallint
+  column MinimumMonsterLevel smallint
+  column MonsterId uuid
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(MonsterId) config.MonsterDefinition(Id) NoAction
+  index(GameConfigurationId)
+  index(MonsterId)
+table config.DropItemGroupItemDefinition key(DropItemGroupId, ItemDefinitionId)
+  column DropItemGroupId uuid not null
+  column ItemDefinitionId uuid not null
+  reference(DropItemGroupId) config.DropItemGroup(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  index(ItemDefinitionId)
+table config.DuelArea key(Id)
+  column DuelConfigurationId uuid
+  column FirstPlayerGateId uuid
+  column Id uuid not null
+  column Index smallint not null
+  column SecondPlayerGateId uuid
+  column SpectatorsGateId uuid
+  reference(DuelConfigurationId) config.DuelConfiguration(Id) Cascade
+  reference(FirstPlayerGateId) config.ExitGate(Id) NoAction
+  reference(SecondPlayerGateId) config.ExitGate(Id) NoAction
+  reference(SpectatorsGateId) config.ExitGate(Id) NoAction
+  index(DuelConfigurationId)
+  index(FirstPlayerGateId)
+  index(SecondPlayerGateId)
+  index(SpectatorsGateId)
+table config.DuelConfiguration key(Id)
+  column EntranceFee integer not null
+  column ExitId uuid
+  column Id uuid not null
+  column MaximumScore integer not null
+  column MaximumSpectatorsPerDuelRoom integer not null
+  column MinimumCharacterLevel integer not null
+  reference(ExitId) config.ExitGate(Id) NoAction
+  index(ExitId)
+table config.EnterGate key(Id)
+  column GameMapDefinitionId uuid
+  column Id uuid not null
+  column LevelRequirement smallint not null
+  column Number smallint not null
+  column TargetGateId uuid
+  column X1 smallint not null
+  column X2 smallint not null
+  column Y1 smallint not null
+  column Y2 smallint not null
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  reference(TargetGateId) config.ExitGate(Id) NoAction
+  index(GameMapDefinitionId)
+  index(TargetGateId)
+table config.ExitGate key(Id)
+  column Direction integer not null
+  column Id uuid not null
+  column IsSpawnGate boolean not null
+  column MapId uuid
+  column X1 smallint not null
+  column X2 smallint not null
+  column Y1 smallint not null
+  column Y2 smallint not null
+  reference(MapId) config.GameMapDefinition(Id) Cascade
+  index(MapId)
+table config.GameClientDefinition key(Id)
+  column Description text not null
+  column Episode smallint not null
+  column Id uuid not null
+  column Language integer not null
+  column Season smallint not null
+  column Serial bytea
+  column Version bytea
+table config.GameConfiguration key(Id)
+  column AncientDropLevelBonus smallint not null
+  column AreaSkillHitsPlayer boolean not null
+  column CashShopConfigurationId uuid
+  column CastleSiegeConfigurationId uuid
+  column CharacterNameRegex text
+  column ClampMoneyOnPickup boolean not null
+  column DamagePerOneItemDurability double precision not null
+  column DamagePerOnePetDurability double precision not null
+  column DuelConfigurationId uuid
+  column ExcellentDropLevelBonus smallint not null
+  column ExcellentItemDropLevelDelta smallint not null default 25
+  column ExperienceFormula text default if(level == 0, 0, if(level < 256, 10 * (level + 8) * (level - 1) * (level - 1), (10 * (level + 8) * (level - 1) * (level - 1)) + (1000 * (level - 247) * (level - 256) * (level - 256))))
+  column ExperienceRate real not null
+  column HitsPerOneItemDurability double precision not null
+  column Id uuid not null
+  column InfoRange smallint not null
+  column ItemDropDuration interval not null default 00:01:00
+  column LetterSendPrice integer not null
+  column MasterExperienceFormula text default (505 * level * level * level) + (35278500 * level) + (228045 * level * level)
+  column MasterExperienceRate real not null
+  column MaximumCharactersPerAccount smallint not null
+  column MaximumInventoryMoney integer not null
+  column MaximumItemOptionLevelDrop smallint not null
+  column MaximumLetters integer not null
+  column MaximumLevel smallint not null
+  column MaximumMasterLevel smallint not null
+  column MaximumPartySize smallint not null
+  column MaximumPasswordLength integer not null
+  column MaximumVaultMoney integer not null
+  column MinimumMonsterLevelForMasterExperience smallint not null
+  column MoneyDropDuration interval not null default 00:00:15
+  column PreventExperienceOverflow boolean not null
+  column RecoveryInterval integer not null
+  column ShouldDropMoney boolean not null
+  reference(CashShopConfigurationId) config.CashShopConfiguration(Id) Cascade
+  reference(CastleSiegeConfigurationId) config.CastleSiegeConfiguration(Id) Cascade
+  reference(DuelConfigurationId) config.DuelConfiguration(Id) Cascade
+  index(CashShopConfigurationId) unique
+  index(CastleSiegeConfigurationId) unique
+  index(DuelConfigurationId) unique
+table config.GameMapDefinition key(Id)
+  column BattleZoneId uuid
+  column Discriminator integer not null
+  column ExpMultiplier double precision not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column IntroducedIn integer not null
+  column IsActive boolean not null
+  column Name text not null
+  column Number smallint not null
+  column SafezoneMapId uuid
+  column TerrainData bytea
+  reference(BattleZoneId) config.BattleZoneDefinition(Id) Cascade
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(SafezoneMapId) config.GameMapDefinition(Id) NoAction
+  index(BattleZoneId) unique
+  index(GameConfigurationId)
+  index(SafezoneMapId)
+table config.GameMapDefinitionDropItemGroup key(GameMapDefinitionId, DropItemGroupId)
+  column DropItemGroupId uuid not null
+  column GameMapDefinitionId uuid not null
+  reference(DropItemGroupId) config.DropItemGroup(Id) Cascade
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  index(DropItemGroupId)
+table config.GameMapTerrainVariant key(Id)
+  column Description text not null
+  column GameMapDefinitionId uuid
+  column Id uuid not null
+  column Number smallint not null
+  column TerrainData bytea
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  index(GameMapDefinitionId)
+table config.GameServerConfiguration key(Id)
+  column Id uuid not null
+  column MaximumPlayers smallint not null
+table config.GameServerConfigurationGameMapDefinition key(GameServerConfigurationId, GameMapDefinitionId)
+  column GameMapDefinitionId uuid not null
+  column GameServerConfigurationId uuid not null
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  reference(GameServerConfigurationId) config.GameServerConfiguration(Id) Cascade
+  index(GameMapDefinitionId)
+table config.GameServerDefinition key(Id)
+  column Description text not null
+  column ExperienceRate real not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column PvpEnabled boolean not null default True
+  column ServerConfigurationId uuid
+  column ServerID smallint not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) NoAction
+  reference(ServerConfigurationId) config.GameServerConfiguration(Id) NoAction
+  index(GameConfigurationId)
+  index(ServerConfigurationId)
+table config.GameServerEndpoint key(Id)
+  column AlternativePublishedPort integer not null
+  column ClientId uuid
+  column GameServerDefinitionId uuid
+  column Id uuid not null
+  column NetworkPort integer not null
+  reference(ClientId) config.GameClientDefinition(Id) NoAction
+  reference(GameServerDefinitionId) config.GameServerDefinition(Id) Cascade
+  index(ClientId)
+  index(GameServerDefinitionId)
+table config.IncreasableItemOption key(Id)
+  column Id uuid not null
+  column ItemOptionDefinitionId uuid
+  column LevelType integer not null
+  column Number integer not null
+  column OptionTypeId uuid
+  column PowerUpDefinitionId uuid
+  column SubOptionType integer not null
+  column Weight smallint not null
+  reference(ItemOptionDefinitionId) config.ItemOptionDefinition(Id) Cascade
+  reference(OptionTypeId) config.ItemOptionType(Id) NoAction
+  reference(PowerUpDefinitionId) config.PowerUpDefinition(Id) Cascade
+  index(ItemOptionDefinitionId)
+  index(OptionTypeId)
+  index(PowerUpDefinitionId) unique
+table config.ItemBasePowerUpDefinition key(Id)
+  column AggregateType integer not null
+  column BaseValue real not null
+  column BonusPerLevelTableId uuid
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column TargetAttributeId uuid
+  reference(BonusPerLevelTableId) config.ItemLevelBonusTable(Id) NoAction
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(TargetAttributeId) config.AttributeDefinition(Id) NoAction
+  index(BonusPerLevelTableId)
+  index(ItemDefinitionId)
+  index(TargetAttributeId)
+table config.ItemCrafting key(Id)
+  column Id uuid not null
+  column ItemCraftingHandlerClassName text not null
+  column MonsterDefinitionId uuid
+  column Name text not null
+  column Number smallint not null
+  column SimpleCraftingSettingsId uuid
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Cascade
+  reference(SimpleCraftingSettingsId) config.SimpleCraftingSettings(Id) Cascade
+  index(MonsterDefinitionId)
+  index(SimpleCraftingSettingsId) unique
+table config.ItemCraftingRequiredItem key(Id)
+  column AddPercentage smallint not null
+  column FailResult integer not null
+  column Id uuid not null
+  column MaximumAmount smallint not null
+  column MaximumItemLevel smallint not null
+  column MinimumAmount smallint not null
+  column MinimumItemLevel smallint not null
+  column NpcPriceDivisor integer not null
+  column Reference smallint not null
+  column SimpleCraftingSettingsId uuid
+  column SuccessResult integer not null
+  reference(SimpleCraftingSettingsId) config.SimpleCraftingSettings(Id) Cascade
+  index(SimpleCraftingSettingsId)
+table config.ItemCraftingRequiredItemItemDefinition key(ItemCraftingRequiredItemId, ItemDefinitionId)
+  column ItemCraftingRequiredItemId uuid not null
+  column ItemDefinitionId uuid not null
+  reference(ItemCraftingRequiredItemId) config.ItemCraftingRequiredItem(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  index(ItemDefinitionId)
+table config.ItemCraftingRequiredItemItemOptionType key(ItemCraftingRequiredItemId, ItemOptionTypeId)
+  column ItemCraftingRequiredItemId uuid not null
+  column ItemOptionTypeId uuid not null
+  reference(ItemCraftingRequiredItemId) config.ItemCraftingRequiredItem(Id) Cascade
+  reference(ItemOptionTypeId) config.ItemOptionType(Id) Cascade
+  index(ItemOptionTypeId)
+table config.ItemCraftingResultItem key(Id)
+  column AddLevel smallint not null
+  column Durability smallint
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column RandomMaximumLevel smallint not null
+  column RandomMinimumLevel smallint not null
+  column Reference smallint not null
+  column SimpleCraftingSettingsId uuid
+  reference(ItemDefinitionId) config.ItemDefinition(Id) NoAction
+  reference(SimpleCraftingSettingsId) config.SimpleCraftingSettings(Id) Cascade
+  index(ItemDefinitionId)
+  index(SimpleCraftingSettingsId)
+table config.ItemDefinition key(Id)
+  column ConsumeEffectId uuid
+  column DropLevel smallint not null
+  column DropsFromMonsters boolean not null
+  column Durability smallint not null
+  column ExcellentBonus smallint not null
+  column ExcellentRaisesLevel boolean not null
+  column GameConfigurationId uuid
+  column Group smallint not null
+  column Height smallint not null
+  column Id uuid not null
+  column IntroducedIn integer not null
+  column IsActive boolean not null
+  column IsAmmunition boolean not null
+  column IsBoundToCharacter boolean not null
+  column IsDroppable boolean not null
+  column IsPersonalStoreSellable boolean not null
+  column IsQuestItem boolean not null
+  column IsRepairable boolean not null
+  column IsSellableToNpc boolean not null
+  column IsStorable boolean not null
+  column IsTradable boolean not null
+  column ItemSlotId uuid
+  column MaximumDropLevel smallint
+  column MaximumItemLevel smallint not null
+  column MaximumSockets integer not null
+  column Name text not null
+  column Number smallint not null
+  column PetExperienceFormula text
+  column PriceDefinitionId uuid
+  column SkillId uuid
+  column StatProfileId uuid
+  column StorageLimitPerCharacter integer not null
+  column Value integer not null
+  column Width smallint not null
+  reference(ConsumeEffectId) config.MagicEffectDefinition(Id) NoAction
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(ItemSlotId) config.ItemSlotType(Id) NoAction
+  reference(PriceDefinitionId) config.ItemPriceDefinition(Id) NoAction
+  reference(SkillId) config.Skill(Id) NoAction
+  reference(StatProfileId) config.ItemStatProfile(Id) Restrict
+  index(ConsumeEffectId)
+  index(GameConfigurationId)
+  index(ItemSlotId)
+  index(PriceDefinitionId)
+  index(SkillId)
+  index(StatProfileId)
+table config.ItemDefinitionCharacterClass key(ItemDefinitionId, CharacterClassId)
+  column CharacterClassId uuid not null
+  column ItemDefinitionId uuid not null
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  index(CharacterClassId)
+table config.ItemDefinitionItemOptionDefinition key(ItemDefinitionId, ItemOptionDefinitionId)
+  column ItemDefinitionId uuid not null
+  column ItemOptionDefinitionId uuid not null
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(ItemOptionDefinitionId) config.ItemOptionDefinition(Id) Cascade
+  index(ItemOptionDefinitionId)
+table config.ItemDefinitionItemSetGroup key(ItemDefinitionId, ItemSetGroupId)
+  column ItemDefinitionId uuid not null
+  column ItemSetGroupId uuid not null
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(ItemSetGroupId) config.ItemSetGroup(Id) Cascade
+  index(ItemSetGroupId)
+table config.ItemDropItemGroup key(Id)
+  column Chance double precision not null
+  column Description text not null
+  column DropEffect integer not null
+  column ExcellentOptionsAddChance real
+  column ExcellentOptionsMaximumOptionsPerItem integer
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column ItemLevel smallint
+  column ItemType integer not null
+  column MaximumLevel smallint not null
+  column MaximumMonsterLevel smallint
+  column MinimumLevel smallint not null
+  column MinimumMonsterLevel smallint
+  column MoneyAmount integer not null
+  column MonsterId uuid
+  column RequiredCharacterLevel smallint not null
+  column SourceItemLevel smallint not null
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(MonsterId) config.MonsterDefinition(Id) NoAction
+  index(ItemDefinitionId)
+  index(MonsterId)
+table config.ItemDropItemGroupItemDefinition key(ItemDropItemGroupId, ItemDefinitionId)
+  column ItemDefinitionId uuid not null
+  column ItemDropItemGroupId uuid not null
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
+  reference(ItemDropItemGroupId) config.ItemDropItemGroup(Id) Cascade
+  index(ItemDefinitionId)
+table config.ItemLevelBonusTable key(Id)
+  column Description text not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.ItemLevelPrice key(Id)
+  column Id uuid not null
+  column ItemPriceDefinitionId uuid
+  column Level integer not null
+  column Price bigint not null
+  reference(ItemPriceDefinitionId) config.ItemPriceDefinition(Id) Cascade
+  index(ItemPriceDefinitionId)
+table config.ItemOfItemSet key(Id)
+  column AncientSetDiscriminator integer not null
+  column BonusOptionId uuid
+  column Id uuid not null
+  column ItemDefinitionId uuid
+  column ItemSetGroupId uuid
+  reference(BonusOptionId) config.IncreasableItemOption(Id) NoAction
+  reference(ItemDefinitionId) config.ItemDefinition(Id) NoAction
+  reference(ItemSetGroupId) config.ItemSetGroup(Id) Cascade
+  index(BonusOptionId)
+  index(ItemDefinitionId)
+  index(ItemSetGroupId)
+table config.ItemOption key(Id)
+  column Id uuid not null
+  column Number integer not null
+  column OptionTypeId uuid
+  column PowerUpDefinitionId uuid
+  column SubOptionType integer not null
+  reference(OptionTypeId) config.ItemOptionType(Id) NoAction
+  reference(PowerUpDefinitionId) config.PowerUpDefinition(Id) Cascade
+  index(OptionTypeId)
+  index(PowerUpDefinitionId) unique
+table config.ItemOptionCombinationBonus key(Id)
+  column AppliesMultipleTimes boolean not null
+  column BonusId uuid
+  column Description text not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Number integer not null
+  reference(BonusId) config.PowerUpDefinition(Id) Cascade
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(BonusId) unique
+  index(GameConfigurationId)
+table config.ItemOptionDefinition key(Id)
+  column AddChance real not null
+  column AddsRandomly boolean not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column MaximumOptionsPerItem integer not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.ItemOptionOfLevel key(Id)
+  column Id uuid not null
+  column IncreasableItemOptionId uuid
+  column Level integer not null
+  column PowerUpDefinitionId uuid
+  column RequiredItemLevel integer not null
+  reference(IncreasableItemOptionId) config.IncreasableItemOption(Id) Cascade
+  reference(PowerUpDefinitionId) config.PowerUpDefinition(Id) Cascade
+  index(IncreasableItemOptionId)
+  index(PowerUpDefinitionId) unique
+table config.ItemOptionType key(Id)
+  column Description text not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column IsVisible boolean not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.ItemPriceDefinition key(Id)
+  column BasePriceFormula text
+  column CraftingReferencePrice bigint
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Modifiers integer not null
+  column Name text not null
+  column QuantityScaling integer not null
+  column SellingPriceRounding integer not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.ItemRequirementFormula key(Id)
+  column Add integer not null
+  column AttributeId uuid
+  column Id uuid not null
+  column ItemStatProfileId uuid
+  column KeepBase boolean not null
+  column LevelRequirementBasis boolean not null
+  column LevelWeight integer not null
+  column Percent integer not null
+  reference(AttributeId) config.AttributeDefinition(Id) NoAction
+  reference(ItemStatProfileId) config.ItemStatProfile(Id) Cascade
+  index(AttributeId)
+  index(ItemStatProfileId, AttributeId) unique
+table config.ItemSetGroup key(Id)
+  column AlwaysApplies boolean not null
+  column CountDistinct boolean not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column MinimumItemCount integer not null
+  column Name text not null
+  column OptionsId uuid
+  column SetLevel integer not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(OptionsId) config.ItemOptionDefinition(Id) NoAction
+  index(GameConfigurationId)
+  index(OptionsId)
+table config.ItemSlotType key(Id)
+  column Description text not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column ItemSlots text
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.ItemStatProfile key(Id)
+  column ExcellentLevelAdd integer
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column LevelPerItemLevel integer
+  column Name text not null
+  column StrengthPerOptionLevel integer
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId, Name) unique
+table config.ItemStatTerms key(Id)
+  column AncientAdd integer not null
+  column AncientAfterLevelBonus boolean not null
+  column AncientDropLevelDivisor integer not null
+  column AncientState integer not null
+  column AncientTimes integer not null
+  column AttributeId uuid
+  column ExcellentAdd integer not null
+  column ExcellentDropLevelDivisor integer not null
+  column ExcellentState integer not null
+  column ExcellentTimes integer not null
+  column Id uuid not null
+  column ItemStatProfileId uuid
+  column PerLevelAfterHalving integer
+  column TableId uuid
+  column TableState integer not null
+  reference(AttributeId) config.AttributeDefinition(Id) NoAction
+  reference(ItemStatProfileId) config.ItemStatProfile(Id) Cascade
+  reference(TableId) config.ItemLevelBonusTable(Id) NoAction
+  index(AttributeId)
+  index(ItemStatProfileId, AttributeId) unique
+  index(TableId)
+table config.JewelMix key(Id)
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column MixedJewelId uuid
+  column Number smallint not null
+  column SingleJewelId uuid
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(MixedJewelId) config.ItemDefinition(Id) NoAction
+  reference(SingleJewelId) config.ItemDefinition(Id) NoAction
+  index(GameConfigurationId)
+  index(MixedJewelId)
+  index(SingleJewelId)
+table config.LevelBonus key(Id)
+  column AdditionalValue real not null
+  column Id uuid not null
+  column ItemLevelBonusTableId uuid
+  column Level integer not null
+  reference(ItemLevelBonusTableId) config.ItemLevelBonusTable(Id) Cascade
+  index(ItemLevelBonusTableId)
+table config.MagicEffectDefinition key(Id)
+  column ChanceId uuid
+  column ChancePvpId uuid
+  column DurationDependsOnTargetLevel boolean not null
+  column DurationId uuid
+  column DurationPvpId uuid
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column InformObservers boolean not null
+  column MonsterTargetLevelDivisor real not null
+  column Name text not null
+  column Number smallint not null
+  column PlayerTargetLevelDivisor real not null
+  column SendDuration boolean not null
+  column StopByDeath boolean not null
+  column SubType smallint not null
+  reference(ChanceId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(ChancePvpId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(DurationId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(DurationPvpId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(ChanceId) unique
+  index(ChancePvpId) unique
+  index(DurationId) unique
+  index(DurationPvpId) unique
+  index(GameConfigurationId)
+table config.MasterSkillDefinition key(Id)
+  column Aggregation integer not null
+  column DisplayValueFormula text not null
+  column ExtendsDuration boolean not null
+  column Id uuid not null
+  column MaximumLevel smallint not null
+  column MinimumLevel smallint not null
+  column Rank smallint not null
+  column ReplacedSkillId uuid
+  column RootId uuid
+  column TargetAttributeId uuid
+  column ValueFormula text not null
+  reference(ReplacedSkillId) config.Skill(Id) NoAction
+  reference(RootId) config.MasterSkillRoot(Id) NoAction
+  reference(TargetAttributeId) config.AttributeDefinition(Id) NoAction
+  index(ReplacedSkillId)
+  index(RootId)
+  index(TargetAttributeId)
+table config.MasterSkillDefinitionSkill key(MasterSkillDefinitionId, SkillId)
+  column MasterSkillDefinitionId uuid not null
+  column SkillId uuid not null
+  reference(MasterSkillDefinitionId) config.MasterSkillDefinition(Id) Cascade
+  reference(SkillId) config.Skill(Id) Cascade
+  index(SkillId)
+table config.MasterSkillRoot key(Id)
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+table config.MiniGameChangeEvent key(Id)
+  column Description text not null
+  column Id uuid not null
+  column Index integer not null
+  column Message text not null
+  column MiniGameDefinitionId uuid
+  column MinimumTargetLevel smallint
+  column MultiplyKillsByPlayers boolean not null
+  column NumberOfKills smallint not null
+  column SpawnAreaId uuid
+  column Target integer not null
+  column TargetDefinitionId uuid
+  reference(MiniGameDefinitionId) config.MiniGameDefinition(Id) Cascade
+  reference(SpawnAreaId) config.MonsterSpawnArea(Id) Cascade
+  reference(TargetDefinitionId) config.MonsterDefinition(Id) NoAction
+  index(MiniGameDefinitionId)
+  index(SpawnAreaId) unique
+  index(TargetDefinitionId)
+table config.MiniGameDefinition key(Id)
+  column AllowParty boolean not null
+  column ArePlayerKillersAllowedToEnter boolean not null
+  column Description text not null
+  column EnterDuration interval not null
+  column EntranceFee integer not null
+  column EntranceId uuid
+  column ExitDuration interval not null
+  column FreeTicketItemId uuid
+  column GameConfigurationId uuid
+  column GameDuration interval not null
+  column GameLevel smallint not null
+  column Id uuid not null
+  column IntroducedIn integer not null
+  column IsActive boolean not null
+  column MapCreationPolicy integer not null
+  column MaximumCharacterLevel integer not null
+  column MaximumPlayerCount integer not null
+  column MaximumSpecialCharacterLevel integer not null
+  column MinimumCharacterLevel integer not null
+  column MinimumPlayerCount integer not null
+  column MinimumSpecialCharacterLevel integer not null
+  column Name text not null
+  column RequiresMasterClass boolean not null
+  column SaveRankingStatistics boolean not null
+  column TicketItemId uuid
+  column TicketItemLevel integer not null
+  column Type integer not null
+  reference(EntranceId) config.ExitGate(Id) NoAction
+  reference(FreeTicketItemId) config.ItemDefinition(Id) NoAction
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(TicketItemId) config.ItemDefinition(Id) NoAction
+  index(EntranceId)
+  index(FreeTicketItemId)
+  index(GameConfigurationId)
+  index(TicketItemId)
+table config.MiniGameReward key(Id)
+  column Id uuid not null
+  column ItemRewardId uuid
+  column MiniGameDefinitionId uuid
+  column Rank integer
+  column RequiredKillId uuid
+  column RequiredSuccess integer not null
+  column RewardAmount integer not null
+  column RewardType integer not null
+  reference(ItemRewardId) config.DropItemGroup(Id) NoAction
+  reference(MiniGameDefinitionId) config.MiniGameDefinition(Id) Cascade
+  reference(RequiredKillId) config.MonsterDefinition(Id) NoAction
+  index(ItemRewardId)
+  index(MiniGameDefinitionId)
+  index(RequiredKillId)
+table config.MiniGameSpawnWave key(Id)
+  column Description text not null
+  column EndTime interval not null
+  column Id uuid not null
+  column Message text not null
+  column MiniGameDefinitionId uuid
+  column StartTime interval not null
+  column WaveNumber smallint not null
+  reference(MiniGameDefinitionId) config.MiniGameDefinition(Id) Cascade
+  index(MiniGameDefinitionId)
+table config.MiniGameTerrainChange key(Id)
+  column EndX smallint not null
+  column EndY smallint not null
+  column Id uuid not null
+  column IsClientUpdateRequired boolean not null
+  column MiniGameChangeEventId uuid
+  column SetTerrainAttribute boolean not null
+  column StartX smallint not null
+  column StartY smallint not null
+  column TerrainAttribute integer not null
+  reference(MiniGameChangeEventId) config.MiniGameChangeEvent(Id) Cascade
+  index(MiniGameChangeEventId)
+table config.MonsterAttribute key(Id)
+  column AttributeDefinitionId uuid
+  column Id uuid not null
+  column MonsterDefinitionId uuid
+  column Value real not null
+  reference(AttributeDefinitionId) config.AttributeDefinition(Id) NoAction
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Cascade
+  index(AttributeDefinitionId)
+  index(MonsterDefinitionId)
+table config.MonsterDefinition key(Id)
+  column AttackDelay interval not null
+  column AttackRange smallint not null
+  column AttackSkillId uuid
+  column Attribute smallint not null
+  column Designation text not null
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column IntelligenceTypeName text
+  column IntroducedIn integer not null
+  column IsActive boolean not null
+  column MerchantStoreId uuid
+  column MoveDelay interval not null
+  column MoveRange smallint not null
+  column NpcWindow integer not null
+  column Number smallint not null
+  column NumberOfMaximumItemDrops integer not null
+  column ObjectKind integer not null
+  column RespawnDelay interval not null
+  column ViewRange smallint not null
+  reference(AttackSkillId) config.Skill(Id) NoAction
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(MerchantStoreId) data.ItemStorage(Id) Cascade
+  index(AttackSkillId)
+  index(GameConfigurationId)
+  index(MerchantStoreId) unique
+table config.MonsterDefinitionDropItemGroup key(MonsterDefinitionId, DropItemGroupId)
+  column DropItemGroupId uuid not null
+  column MonsterDefinitionId uuid not null
+  reference(DropItemGroupId) config.DropItemGroup(Id) Cascade
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Cascade
+  index(DropItemGroupId)
+table config.MonsterSpawnArea key(Id)
+  column Direction integer not null
+  column GameMapId uuid
+  column Id uuid not null
+  column MaximumHealthOverride integer
+  column MonsterDefinitionId uuid
+  column Quantity smallint not null
+  column SpawnTrigger integer not null
+  column WaveNumber smallint not null
+  column X1 smallint not null
+  column X2 smallint not null
+  column Y1 smallint not null
+  column Y2 smallint not null
+  reference(GameMapId) config.GameMapDefinition(Id) Cascade
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) NoAction
+  index(GameMapId)
+  index(MonsterDefinitionId)
+table config.PlugInConfiguration key(Id)
+  column CustomConfiguration text
+  column CustomPlugInSource text
+  column ExternalAssemblyName text
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column IsActive boolean not null
+  column TypeId uuid not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
+  index(GameConfigurationId, TypeId) unique
+table config.PowerUpDefinition key(Id)
+  column BoostId uuid
+  column GameMapDefinitionId uuid
+  column Id uuid not null
+  column MagicEffectDefinitionId uuid
+  column MagicEffectDefinitionId1 uuid
+  column MasterSkillDefinitionId uuid
+  column TargetAttributeId uuid
+  reference(BoostId) config.PowerUpDefinitionValue(Id) Cascade
+  reference(GameMapDefinitionId) config.GameMapDefinition(Id) Cascade
+  reference(MagicEffectDefinitionId) config.MagicEffectDefinition(Id) Cascade
+  reference(MagicEffectDefinitionId1) config.MagicEffectDefinition(Id) Cascade
+  reference(MasterSkillDefinitionId) config.MasterSkillDefinition(Id) Cascade
+  reference(TargetAttributeId) config.AttributeDefinition(Id) NoAction
+  index(BoostId) unique
+  index(GameMapDefinitionId)
+  index(MagicEffectDefinitionId)
+  index(MagicEffectDefinitionId1)
+  index(MasterSkillDefinitionId)
+  index(TargetAttributeId)
+table config.PowerUpDefinitionValue key(Id)
+  column AggregateType integer not null
+  column Id uuid not null
+  column MaximumValue real
+  column Value real not null
+table config.QuestDefinition key(Id)
+  column Group smallint not null
+  column Id uuid not null
+  column MaximumCharacterLevel integer not null
+  column MinimumCharacterLevel integer not null
+  column MonsterDefinitionId uuid
+  column Name text not null
+  column Number smallint not null
+  column QualifiedCharacterId uuid
+  column QuestGiverId uuid
+  column RefuseNumber smallint not null
+  column Repeatable boolean not null
+  column RequiredStartMoney integer not null
+  column RequiresClientAction boolean not null
+  column StartingNumber smallint not null
+  reference(MonsterDefinitionId) config.MonsterDefinition(Id) Cascade
+  reference(QualifiedCharacterId) config.CharacterClass(Id) NoAction
+  reference(QuestGiverId) config.MonsterDefinition(Id) NoAction
+  index(MonsterDefinitionId)
+  index(QualifiedCharacterId)
+  index(QuestGiverId)
+table config.QuestItemRequirement key(Id)
+  column DropItemGroupId uuid
+  column Id uuid not null
+  column ItemId uuid
+  column MinimumNumber integer not null
+  column QuestDefinitionId uuid
+  reference(DropItemGroupId) config.DropItemGroup(Id) NoAction
+  reference(ItemId) config.ItemDefinition(Id) NoAction
+  reference(QuestDefinitionId) config.QuestDefinition(Id) Cascade
+  index(DropItemGroupId)
+  index(ItemId)
+  index(QuestDefinitionId)
+table config.QuestMonsterKillRequirement key(Id)
+  column Id uuid not null
+  column MinimumNumber integer not null
+  column MonsterId uuid
+  column QuestDefinitionId uuid
+  reference(MonsterId) config.MonsterDefinition(Id) NoAction
+  reference(QuestDefinitionId) config.QuestDefinition(Id) Cascade
+  index(MonsterId)
+  index(QuestDefinitionId)
+table config.QuestReward key(Id)
+  column AttributeRewardId uuid
+  column Id uuid not null
+  column ItemRewardId uuid
+  column QuestDefinitionId uuid
+  column RewardType integer not null
+  column SkillRewardId uuid
+  column Value integer not null
+  reference(AttributeRewardId) config.AttributeDefinition(Id) NoAction
+  reference(ItemRewardId) data.Item(Id) Cascade
+  reference(QuestDefinitionId) config.QuestDefinition(Id) Cascade
+  reference(SkillRewardId) config.Skill(Id) NoAction
+  index(AttributeRewardId)
+  index(ItemRewardId) unique
+  index(QuestDefinitionId)
+  index(SkillRewardId)
+table config.Rectangle key(Id)
+  column Id uuid not null
+  column X1 smallint not null
+  column X2 smallint not null
+  column Y1 smallint not null
+  column Y2 smallint not null
+table config.SimpleCraftingSettings key(Id)
+  column Id uuid not null
+  column MaximumSuccessPercent smallint not null
+  column Money integer not null
+  column MoneyPerFinalSuccessPercentage integer not null
+  column MultipleAllowed boolean not null
+  column NpcPriceDivisor integer not null
+  column ResultItemExcellentOptionChance smallint not null
+  column ResultItemLuckOptionChance smallint not null
+  column ResultItemMaxExcOptionCount smallint not null
+  column ResultItemSelect integer not null
+  column ResultItemSkillChance smallint not null
+  column SuccessPercent smallint not null
+  column SuccessPercentageAdditionForAncientItem integer not null
+  column SuccessPercentageAdditionForExcellentItem integer not null
+  column SuccessPercentageAdditionForGuardianItem integer not null
+  column SuccessPercentageAdditionForLuck integer not null
+  column SuccessPercentageAdditionForSocketItem integer not null
+table config.Skill key(Id)
+  column AreaSkillSettingsId uuid
+  column AttackDamage integer not null
+  column DamageType integer not null
+  column ElementalModifierTargetId uuid
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column ImplicitTargetRange smallint not null
+  column MagicEffectDefId uuid
+  column MasterDefinitionId uuid
+  column MovesTarget boolean not null
+  column MovesToTarget boolean not null
+  column Name text not null
+  column Number smallint not null
+  column NumberOfHitsPerAttack smallint not null
+  column Range smallint not null
+  column SkillType integer not null
+  column SkipElementalModifier boolean not null
+  column Target integer not null
+  column TargetRestriction integer not null
+  reference(AreaSkillSettingsId) config.AreaSkillSettings(Id) Cascade
+  reference(ElementalModifierTargetId) config.AttributeDefinition(Id) NoAction
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(MagicEffectDefId) config.MagicEffectDefinition(Id) NoAction
+  reference(MasterDefinitionId) config.MasterSkillDefinition(Id) Cascade
+  index(AreaSkillSettingsId) unique
+  index(ElementalModifierTargetId)
+  index(GameConfigurationId)
+  index(MagicEffectDefId)
+  index(MasterDefinitionId) unique
+table config.SkillCharacterClass key(SkillId, CharacterClassId)
+  column CharacterClassId uuid not null
+  column SkillId uuid not null
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  reference(SkillId) config.Skill(Id) Cascade
+  index(CharacterClassId)
+table config.SkillComboDefinition key(Id)
+  column Id uuid not null
+  column MaximumCompletionTime interval not null
+  column Name text not null
+table config.SkillComboStep key(Id)
+  column Id uuid not null
+  column IsFinalStep boolean not null
+  column Order integer not null
+  column SkillComboDefinitionId uuid
+  column SkillId uuid
+  reference(SkillComboDefinitionId) config.SkillComboDefinition(Id) Cascade
+  reference(SkillId) config.Skill(Id) NoAction
+  index(SkillComboDefinitionId)
+  index(SkillId)
+table config.StatAttributeDefinition key(Id)
+  column AttributeId uuid
+  column BaseValue real not null
+  column CharacterClassId uuid
+  column Id uuid not null
+  column IncreasableByPlayer boolean not null
+  reference(AttributeId) config.AttributeDefinition(Id) NoAction
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  index(AttributeId)
+  index(CharacterClassId)
+table config.SystemConfiguration key(Id)
+  column AutoStart boolean not null
+  column AutoUpdateSchema boolean not null
+  column Id uuid not null
+  column IpResolver integer not null
+  column IpResolverParameter text
+  column NetworkAnalyzerLiveBufferSize integer not null
+  column NetworkObservationArchivePath text
+  column NetworkObservationMaxSessionSizeMb integer not null
+  column NetworkObservationMaxTotalSizeMb integer not null
+  column NetworkObservationRetentionDays integer not null
+  column ReadConsoleInput boolean not null
+  column TimeZoneId text
+table config.WarpInfo key(Id)
+  column Costs integer not null
+  column GameConfigurationId uuid
+  column GateId uuid
+  column Id uuid not null
+  column Index integer not null
+  column LevelRequirement integer not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  reference(GateId) config.ExitGate(Id) NoAction
+  index(GameConfigurationId)
+  index(GateId)
+table data.Account key(Id)
+  column ChatBanUntil timestamp with time zone
+  column EMail text not null
+  column GoblinPoints integer not null
+  column Id uuid not null
+  column IsBot boolean not null
+  column IsNetworkObservationActive boolean not null
+  column IsTemplate boolean not null
+  column IsVaultExtended boolean not null
+  column LanguageIsoCode character varying(3) not null default en
+  column LoginName character varying(10) not null
+  column PasswordHash text not null
+  column RegistrationDate timestamp with time zone not null
+  column SecurityCode text not null
+  column State integer not null
+  column TimeZone smallint not null
+  column VaultId uuid
+  column VaultPassword text not null
+  column WCoinC integer not null
+  column WCoinP integer not null
+  reference(VaultId) data.ItemStorage(Id) Cascade
+  index(LoginName) unique
+  index(VaultId) unique
+table data.AccountAttributeGrant key(Id)
+  column AccountId uuid
+  column AttributeId uuid
+  column Id uuid not null
+  column ValidUntil timestamp with time zone
+  column Value real not null
+  reference(AccountId) data.Account(Id) Cascade
+  reference(AttributeId) config.AttributeDefinition(Id) NoAction
+  index(AccountId)
+  index(AttributeId)
+table data.AccountCharacterClass key(AccountId, CharacterClassId)
+  column AccountId uuid not null
+  column CharacterClassId uuid not null
+  reference(AccountId) data.Account(Id) Cascade
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  index(CharacterClassId)
+table data.AccountExternalLink key(Id)
+  column AccountId uuid not null
+  column CharacterName text
+  column CodeExpiresAt timestamp with time zone
+  column CodeHash text
+  column ExternalUserId text
+  column ExternalUserName text
+  column Id uuid not null
+  column LinkedAt timestamp with time zone
+  column Notifications integer not null
+  column Provider text not null
+  reference(AccountId) data.Account(Id) Cascade
+  index(AccountId, Provider) unique
+  index(CodeHash)
+  index(Provider, ExternalUserId) unique
+table data.AppearanceData key(Id)
+  column CharacterClassId uuid
+  column FullAncientSetEquipped boolean not null
+  column Id uuid not null
+  column Pose smallint not null
+  reference(CharacterClassId) config.CharacterClass(Id) NoAction
+  index(CharacterClassId)
+table data.AssetOperation key(Id)
+  column AccountId uuid not null
+  column CreatedAt timestamp with time zone not null
+  column Detail text
+  column Id uuid not null
+  column Kind character varying(64) not null
+  column PayloadHash character varying(128) not null
+  column PendingCount integer not null
+  column PendingKey character varying(64)
+  column Source character varying(32) not null
+  reference(AccountId) data.Account(Id) Cascade
+  index(AccountId, PendingCount)
+table data.CashShopCoinGrant key(Id)
+  column AccountId uuid not null
+  column Amount integer not null
+  column AppliedAt timestamp with time zone
+  column CoinType integer not null
+  column CreatedAt timestamp with time zone not null
+  column GrantedBy text
+  column Id uuid not null
+  column Reason text
+  column Reference text
+  reference(AccountId) data.Account(Id) Cascade
+  index(AccountId, AppliedAt)
+  index(Reference) unique
+table data.CashShopStorageItem key(Id)
+  column AccountId uuid not null
+  column AddedAt timestamp with time zone not null
+  column GiftMessage text
+  column GiftSenderName text
+  column Id uuid not null
+  column IsGift boolean not null
+  column PriceSequence integer not null
+  column ProductSequence integer not null
+  reference(AccountId) data.Account(Id) Cascade
+  index(AccountId)
+table data.CastleSiegeData key(Id)
+  column Id uuid not null
+  column IsHuntZoneEnabled boolean not null
+  column IsOccupied boolean not null
+  column OwnerGuildId uuid
+  column TaxChaos smallint not null
+  column TaxHunt integer not null
+  column TaxStore smallint not null
+  column TributeMoney bigint not null
+  reference(OwnerGuildId) guild.Guild(Id) SetNull
+  index(OwnerGuildId)
+table data.CastleSiegeGuild key(Id)
+  column CastleSiegeDataId uuid
+  column GuildId uuid not null
+  column GuildName character varying(8) not null
+  column Id uuid not null
+  column IsAllianceMaster boolean not null
+  column Score integer not null
+  column Side smallint not null
+  reference(CastleSiegeDataId) data.CastleSiegeData(Id) Cascade
+  reference(GuildId) guild.Guild(Id) Cascade
+  index(CastleSiegeDataId)
+  index(GuildId) unique
+table data.CastleSiegeGuildRegistration key(Id)
+  column GuildId uuid not null
+  column GuildName character varying(8) not null
+  column Id uuid not null
+  column Marks integer not null
+  column RegistrationOrder integer not null
+  reference(GuildId) guild.Guild(Id) Cascade
+  index(GuildId) unique
+table data.CastleSiegeNpcState key(Id)
+  column CastleSiegeDataId uuid
+  column CurrentHp integer not null
+  column DefenseLevel smallint not null
+  column Id uuid not null
+  column InstanceId smallint not null
+  column LifeLevel smallint not null
+  column MonsterNumber smallint not null
+  column RegenLevel smallint not null
+  reference(CastleSiegeDataId) data.CastleSiegeData(Id) Cascade
+  index(CastleSiegeDataId)
+  index(MonsterNumber, InstanceId) unique
+table data.CastleSiegePendingReward key(Id)
+  column CharacterId uuid not null
+  column Id uuid not null
+  column ItemDefinitionId uuid not null
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(ItemDefinitionId) config.ItemDefinition(Id) Restrict
+  index(CharacterId)
+  index(ItemDefinitionId)
+table data.Character key(Id)
+  column AccountId uuid
+  column CharacterClassId uuid not null
+  column CharacterSlot smallint not null
+  column CharacterStatus integer not null
+  column CreateDate timestamp with time zone not null
+  column CurrentMapId uuid
+  column Experience bigint not null
+  column Id uuid not null
+  column InventoryExtensions integer not null
+  column InventoryId uuid
+  column IsStoreOpened boolean not null
+  column KeyConfiguration bytea
+  column LevelUpPoints integer not null
+  column MasterExperience bigint not null
+  column MasterLevelUpPoints integer not null
+  column MuHelperConfiguration bytea
+  column Name character varying(10) not null
+  column PlayerKillCount integer not null
+  column Pose smallint not null
+  column PositionX smallint not null
+  column PositionY smallint not null
+  column State integer not null
+  column StateRemainingSeconds integer not null
+  column StoreName text
+  column UsedFruitPoints integer not null
+  column UsedNegFruitPoints integer not null
+  reference(AccountId) data.Account(Id) Cascade
+  reference(CharacterClassId) config.CharacterClass(Id) Cascade
+  reference(CurrentMapId) config.GameMapDefinition(Id) NoAction
+  reference(InventoryId) data.ItemStorage(Id) Cascade
+  index(AccountId)
+  index(CharacterClassId)
+  index(CurrentMapId)
+  index(InventoryId) unique
+  index(Name) unique
+table data.CharacterDropItemGroup key(CharacterId, DropItemGroupId)
+  column CharacterId uuid not null
+  column DropItemGroupId uuid not null
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(DropItemGroupId) config.DropItemGroup(Id) Cascade
+  index(DropItemGroupId)
+table data.CharacterQuestState key(Id)
+  column ActiveQuestId uuid
+  column CharacterId uuid
+  column ClientActionPerformed boolean not null
+  column Group smallint not null
+  column Id uuid not null
+  column LastFinishedQuestId uuid
+  reference(ActiveQuestId) config.QuestDefinition(Id) NoAction
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(LastFinishedQuestId) config.QuestDefinition(Id) NoAction
+  index(ActiveQuestId)
+  index(CharacterId)
+  index(LastFinishedQuestId)
+table data.CharacterTimedEffect key(Id)
+  column CharacterId uuid
+  column EffectNumber smallint not null
+  column ExpiresAtUtc timestamp with time zone not null
+  column Id uuid not null
+  column Value real not null
+  reference(CharacterId) data.Character(Id) Cascade
+  index(CharacterId)
+table data.CrywolfData key(Id)
+  column Id uuid not null
+  column IsOccupied boolean not null
+  column IsWarRunning boolean not null
+  column LastBattleEnd timestamp with time zone
+  column WarStart timestamp with time zone
+table data.GensAbuse key(Id)
+  column Id uuid not null
+  column KillCount integer not null
+  column KillerId uuid not null
+  column LastKillAt timestamp with time zone not null
+  column VictimId uuid not null
+  reference(KillerId) data.Character(Id) Cascade
+  reference(VictimId) data.Character(Id) Cascade
+  index(KillerId, VictimId) unique
+  index(VictimId)
+table data.GensMember key(Id)
+  column CharacterId uuid not null
+  column Contribution integer not null
+  column Gens integer not null
+  column Id uuid not null
+  column JoinedAt timestamp with time zone
+  column LeftAt timestamp with time zone
+  column Rank smallint not null
+  column RankingPosition integer not null
+  column RewardClaimedAt timestamp with time zone
+  reference(CharacterId) data.Character(Id) Cascade
+  index(CharacterId) unique
+table data.GuildChatBinding key(Id)
+  column BoundAt timestamp with time zone not null
+  column BoundBy text
+  column ExternalChannelId text not null
+  column ExternalServerId text not null
+  column GuildId uuid not null
+  column Id uuid not null
+  column IsHosted boolean not null
+  column Provider text not null
+  column Scope integer not null
+  reference(GuildId) guild.Guild(Id) Cascade
+  index(GuildId, Scope, Provider) unique
+  index(Provider, ExternalChannelId) unique
+table data.Item key(Id)
+  column DefinitionId uuid
+  column Durability double precision not null
+  column HasSkill boolean not null
+  column Id uuid not null
+  column ItemSlot smallint not null
+  column ItemStorageId uuid
+  column Level smallint not null
+  column PentagramElement smallint not null
+  column PentagramErrtels text
+  column PetExperience integer not null
+  column Serial uuid
+  column SocketCount integer not null
+  column StorePrice integer
+  column StorePriceCoinType integer
+  column StorePriceItemDefinitionId uuid
+  reference(DefinitionId) config.ItemDefinition(Id) NoAction
+  reference(ItemStorageId) data.ItemStorage(Id) Cascade
+  reference(StorePriceItemDefinitionId) config.ItemDefinition(Id) NoAction
+  index(DefinitionId)
+  index(ItemStorageId)
+  index(Serial)
+  index(StorePriceItemDefinitionId)
+table data.ItemAppearance key(Id)
+  column AppearanceDataId uuid
+  column DefinitionId uuid
+  column Id uuid not null
+  column ItemSlot smallint not null
+  column Level smallint not null
+  reference(AppearanceDataId) data.AppearanceData(Id) Cascade
+  reference(DefinitionId) config.ItemDefinition(Id) NoAction
+  index(AppearanceDataId)
+  index(DefinitionId)
+table data.ItemAppearanceItemOptionType key(ItemAppearanceId, ItemOptionTypeId)
+  column ItemAppearanceId uuid not null
+  column ItemOptionTypeId uuid not null
+  reference(ItemAppearanceId) data.ItemAppearance(Id) Cascade
+  reference(ItemOptionTypeId) config.ItemOptionType(Id) Cascade
+  index(ItemOptionTypeId)
+table data.ItemItemOfItemSet key(ItemId, ItemOfItemSetId)
+  column ItemId uuid not null
+  column ItemOfItemSetId uuid not null
+  reference(ItemId) data.Item(Id) Cascade
+  reference(ItemOfItemSetId) config.ItemOfItemSet(Id) Cascade
+  index(ItemOfItemSetId)
+table data.ItemOptionLink key(Id)
+  column Id uuid not null
+  column Index integer not null
+  column ItemId uuid
+  column ItemOptionId uuid
+  column Level integer not null
+  reference(ItemId) data.Item(Id) Cascade
+  reference(ItemOptionId) config.IncreasableItemOption(Id) NoAction
+  index(ItemId)
+  index(ItemOptionId)
+table data.ItemStorage key(Id)
+  column Id uuid not null
+  column Money integer not null
+table data.JewelBankBalance key(Id)
+  column AccountId uuid not null
+  column Count integer not null
+  column Id uuid not null
+  column JewelKey character varying(64) not null
+  reference(AccountId) data.Account(Id) Cascade
+  index(AccountId, JewelKey) unique
+table data.LetterBody key(Id)
+  column Animation smallint not null
+  column HeaderId uuid
+  column Id uuid not null
+  column Message text not null
+  column Rotation smallint not null
+  column SenderAppearanceId uuid
+  reference(HeaderId) data.LetterHeader(Id) NoAction
+  reference(SenderAppearanceId) data.AppearanceData(Id) Cascade
+  index(HeaderId)
+  index(SenderAppearanceId) unique
+table data.LetterHeader key(Id)
+  column Id uuid not null
+  column LetterDate timestamp with time zone not null
+  column ReadFlag boolean not null
+  column ReceiverId uuid not null
+  column SenderName text
+  column Subject text
+  reference(ReceiverId) data.Character(Id) Cascade
+  index(ReceiverId)
+table data.MiniGameRankingEntry key(Id)
+  column CharacterId uuid
+  column GameInstanceId uuid not null
+  column Id uuid not null
+  column MiniGameId uuid
+  column Rank integer not null
+  column Score integer not null
+  column Timestamp timestamp with time zone
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(MiniGameId) config.MiniGameDefinition(Id) Cascade
+  index(CharacterId)
+  index(MiniGameId)
+table data.QuestMonsterKillRequirementState key(Id)
+  column CharacterQuestStateId uuid
+  column Id uuid not null
+  column KillCount integer not null
+  column RequirementId uuid
+  reference(CharacterQuestStateId) data.CharacterQuestState(Id) Cascade
+  reference(RequirementId) config.QuestMonsterKillRequirement(Id) NoAction
+  index(CharacterQuestStateId)
+  index(RequirementId)
+table data.SkillEntry key(Id)
+  column CharacterId uuid
+  column Id uuid not null
+  column Level integer not null
+  column SkillId uuid
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(SkillId) config.Skill(Id) NoAction
+  index(CharacterId)
+  index(SkillId)
+table data.StatAttribute key(Id)
+  column AccountId uuid
+  column CharacterId uuid
+  column DefinitionId uuid
+  column Id uuid not null
+  column Value real not null
+  reference(AccountId) data.Account(Id) Cascade
+  reference(CharacterId) data.Character(Id) Cascade
+  reference(DefinitionId) config.AttributeDefinition(Id) NoAction
+  index(AccountId)
+  index(CharacterId)
+  index(DefinitionId)
+table friend.Friend key(Id)
+  alternate(CharacterId, FriendId)
+  column Accepted boolean not null
+  column CharacterId uuid not null
+  column FriendId uuid not null
+  column Id uuid not null
+  column RequestOpen boolean not null
+table guild.Guild key(Id)
+  column AllianceGuildId uuid
+  column HostilityId uuid
+  column Id uuid not null
+  column Logo bytea
+  column Name character varying(8) not null
+  column Notice text
+  column Score integer not null
+  reference(AllianceGuildId) guild.Guild(Id) NoAction
+  reference(HostilityId) guild.Guild(Id) NoAction
+  index(AllianceGuildId)
+  index(HostilityId)
+  index(Name) unique
+table guild.GuildMember key(Id)
+  column GuildId uuid not null
+  column Id uuid not null
+  column Status smallint not null
+  reference(GuildId) guild.Guild(Id) Cascade
+  reference(Id) data.Character(Id) Cascade
+  index(GuildId)
