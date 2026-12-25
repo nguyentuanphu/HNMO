@@ -105,8 +105,11 @@ public class EntityModelGenerator : IUnboundSourceGenerator
         if (element.IsPrimitive)
         {
             members.Add($"private string _textOf{name};");
+
+            // The database gives the text under the name of the column, so that it can't be read into the numbers.
             members.Add($$"""
                 [Column("{{name}}")]
+                [global::System.Text.Json.Serialization.JsonPropertyName("{{name}}")]
                 public string Raw{{name}}
                 {
                     get => this._textOf{{name}};
@@ -136,7 +139,7 @@ public class EntityModelGenerator : IUnboundSourceGenerator
 
         members.Add($"private {property.PropertyType.FullName()} _adapterOf{name};");
         members.Add($$"""
-            [NotMapped]
+            [NotMapped]{{(element.IsPrimitive ? "\n[global::System.Text.Json.Serialization.JsonIgnore]" : string.Empty)}}
             public override {{property.PropertyType.FullName()}} {{name}}
             {
                 get => this._adapterOf{{name}} ??= new {{adapter}};

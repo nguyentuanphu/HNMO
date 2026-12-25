@@ -37,7 +37,7 @@ public abstract class ReferenceResolvingConverterBase<T> : JsonConverter<T>
     public IReadOnlyList<ReferenceResolvingProperty> Properties { get; }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: an object without any property is an error, too.</remarks>
+    /// <remarks>Unconfirmed: an object without any property is an error, too. And one whose identifier is <c>null</c> is no object.</remarks>
     public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Null)
@@ -57,6 +57,17 @@ public abstract class ReferenceResolvingConverterBase<T> : JsonConverter<T>
         }
 
         reader.Read();
+        if (reader.TokenType == JsonTokenType.Null)
+        {
+            // The database writes the reference to an owner also when there is none.
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                Skip(ref reader);
+            }
+
+            return null;
+        }
+
         var target = GetTarget(ref reader, options);
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {

@@ -248,7 +248,7 @@ internal class JsonModelTests
         var child = Guid.NewGuid();
         var read = Read<Sample>($$"""
             {"$id":"{{SomeId}}","Number":null,"Text":null,"Optional":null,
-            "rawChildren":{{start}}{"$id":"{{child}}"},null,{"$ref":"{{child}}"}{{end}},
+            "rawChildren":{{start}}{"$id":"{{child}}"},null,{"$ref":null},{"$ref":null,"Tags":[1],"Number":2},{"$ref":"{{child}}"}{{end}},
             "Tags":{{start}}7,7,9{{end}},"Fixed":{{start}}1,2{{end}},"Links":{{start}}{"$id":"{{child}}"}{{end}}}
             """)!;
         Assert.That((read.Number, read.Text, read.Optional), Is.EqualTo((0, "default", (int?)3)));

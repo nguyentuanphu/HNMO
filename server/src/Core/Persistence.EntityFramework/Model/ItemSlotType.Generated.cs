@@ -18,6 +18,7 @@ public partial class ItemSlotType : global::HNMO.DataModel.Configuration.Items.I
     private string _textOfItemSlots;
 
     [Column("ItemSlots")]
+    [global::System.Text.Json.Serialization.JsonPropertyName("ItemSlots")]
     public string RawItemSlots
     {
         get => this._textOfItemSlots;
@@ -31,6 +32,7 @@ public partial class ItemSlotType : global::HNMO.DataModel.Configuration.Items.I
     private global::System.Collections.Generic.ICollection<global::System.Int32> _adapterOfItemSlots;
 
     [NotMapped]
+    [global::System.Text.Json.Serialization.JsonIgnore]
     public override global::System.Collections.Generic.ICollection<global::System.Int32> ItemSlots
     {
         get => this._adapterOfItemSlots ??= new CollectionToStringAdapter<global::System.Int32>(this._textOfItemSlots, text => this._textOfItemSlots = text);

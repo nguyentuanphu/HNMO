@@ -50,11 +50,11 @@ public class DatabaseTests
             var entry = context.Entry(Activator.CreateInstance(type.ClrType)!);
             foreach (var property in type.GetProperties())
             {
-                entry.Property(property.Name).CurrentValue = GetSample(property, ++number);
+                entry.Property(property.Name).CurrentValue = SampleValues.GetSample(property, ++number);
             }
 
             entry.State = EntityState.Added;
-            expected.Add((type, GetKey(entry)), [.. type.GetProperties().Select(x => entry.Property(x.Name).CurrentValue)]);
+            expected.Add((type, SampleValues.GetKey(entry)), [.. type.GetProperties().Select(x => entry.Property(x.Name).CurrentValue)]);
         }
 
         Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.EqualTo(132));
@@ -272,21 +272,4 @@ public class DatabaseTests
             Assert.That((friend.Id.Version, await context.Set<Friend>().CountAsync(x => x.CharacterId == master.Id && x.Accepted).ConfigureAwait(false)), Is.EqualTo((7, 1)));
         }
     }
-
-    private static string GetKey(EntityEntry entry)
-        => string.Join(';', entry.Metadata.FindPrimaryKey()!.Properties.Select(x => entry.Property(x.Name).CurrentValue));
-
-    private static object GetSample(IProperty property, int number) => (Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType) switch
-    {
-        var type when type.IsEnum => Enum.GetValues(type).GetValue(Enum.GetValues(type).Length - 1)!,
-        var type when type == typeof(Guid) => Guid.NewGuid(),
-        var type when type == typeof(string) => property.Name == nameof(ItemSlotType.RawItemSlots) ? "1;2;70" : $"{number}"[^Math.Min($"{number}".Length, 3)..],
-        var type when type == typeof(LocalizedString) => new LocalizedString($"{number}||vi={number} ơ"),
-        var type when type == typeof(DateTime) => new DateTime(2026, 12, 25, 1, 2, 3, DateTimeKind.Utc).AddSeconds(number),
-        var type when type == typeof(TimeSpan) => TimeSpan.FromSeconds(number),
-        var type when type == typeof(byte[]) => BitConverter.GetBytes(number),
-        var type when type == typeof(bool) => true,
-        var type when type == typeof(float) => number + 0.25f,
-        var type => Convert.ChangeType(number % 100 + 1, type, System.Globalization.CultureInfo.InvariantCulture),
-    };
 }
