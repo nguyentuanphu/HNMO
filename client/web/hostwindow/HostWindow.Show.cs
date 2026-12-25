@@ -371,6 +371,15 @@ internal sealed partial class HostWindow
         var startup = this._data?.Startup;
         var failed = startup?.Stage == "failed";
         this._startCard.IsVisible = (this.IsStarting || failed) && !this._session.StoppedByHost;
+        if (failed)
+        {
+            this.Localize(this._startTitle, "HNMO did not start", "HNMO chưa khởi động được");
+        }
+        else
+        {
+            this.Localize(this._startTitle, "HNMO is starting...", "HNMO đang khởi động...");
+        }
+
         this._startBar.IsIndeterminate = startup is null;
         this._startBar.Value = Math.Clamp(startup?.Percent ?? 0, 0, 100);
         this._startStep.Foreground = failed ? Ui.Red : Ui.Amber;

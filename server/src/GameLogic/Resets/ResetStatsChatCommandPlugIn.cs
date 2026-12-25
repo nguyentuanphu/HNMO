@@ -31,7 +31,7 @@ public class ResetStatsChatCommandPlugIn : IChatCommandPlugIn
         var statResetFeature = player.GameContext.FeaturePlugIns.GetPlugIn<StatResetFeaturePlugIn>();
         if (statResetFeature?.Configuration is { } configuration && !configuration.ChatCommandEnabled)
         {
-            await player.ShowLocalizedBlueMessageAsync(PlayerMessage.StatResetChatCommandDisabled).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StatResetChatCommandDisabled)).ConfigureAwait(false);
             return;
         }
 

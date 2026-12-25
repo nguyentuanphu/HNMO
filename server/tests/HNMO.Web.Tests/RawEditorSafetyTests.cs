@@ -1026,6 +1026,7 @@ public sealed class RawEditorSafetyTests
 
         var services = new ServiceCollection()
             .AddSingleton(executor)
+            .AddSingleton(s => new LoginRenameOperations(executor, s))
             .AddSingleton(new AdminPanelSeason("s9"))
             .BuildServiceProvider();
         await using (services.ConfigureAwait(false))
@@ -1115,6 +1116,7 @@ public sealed class RawEditorSafetyTests
         bunit.Services.AddSingleton(Mock.Of<ILookupController>());
         bunit.Services.AddSingleton<IAdminAuditRepository>(audit);
         bunit.Services.AddSingleton(executor);
+        bunit.Services.AddSingleton(s => new LoginRenameOperations(executor, s));
         bunit.Services.AddSingleton(NullLogger<EditBase>.Instance);
         bunit.Services.AddSingleton(NullLogger<EditConfigGrid>.Instance);
         if (season is not null)

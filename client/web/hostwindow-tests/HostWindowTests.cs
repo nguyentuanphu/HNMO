@@ -353,6 +353,23 @@ public sealed class HostWindowTests
         Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
     });
 
+    /// <summary>A start which failed is not called ready: the window names it and shows the reason.</summary>
+    [Test]
+    public Task AFailedStartIsNotReadyAndShowsItsReason() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.Summary["startup"] = System.Text.Json.Nodes.JsonNode.Parse("""{"stage":"failed","percent":10,"phase":"creatingDatabase","text":"","firstRun":true,"elapsedSeconds":3,"error":"The disk is full."}""");
+        foreach (var realm in hnmo.Summary["realmStatuses"]!.AsArray())
+        {
+            realm!["state"] = "stopped";
+        }
+
+        await session.PollAsync();
+
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Error));
+        Assert.That(texts, Does.Contain("HNMO did not start").And.Contain("The disk is full.").And.Not.Contain("HNMO is starting..."));
+    });
+
     [Test]
     public Task AnUpdateIsNotAStop() => this.RunAsync("en", async (hnmo, session, window) =>
     {
