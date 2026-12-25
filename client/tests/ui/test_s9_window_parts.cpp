@@ -49,7 +49,7 @@ const std::vector<S9Window>& Windows()
         {"gold_bowman", {"#frame_corner_close", ".entry-btn"}},
         {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},
         {"muun_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
-        {"pentagram_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"pentagram_window", {"#btn_exit", ".pg-open-0", ".pg-open-4", ".pg-light", ".pg-tab", ".pg-line", ".pg-colorbar", ".pg-attack", ".pg-defense", ".pg-mix", ".s9-btn"}},
         {"gremory_case", {"#btn_exit", ".s9-row", ".s9-btn"}},
         {"event_inventory", {"#btn_exit", ".s9-btn"}},
         {"matching_window", {"#btn_exit", ".s9-list .s9-row", ".s9-btn", ".s9-input"}},

@@ -517,20 +517,13 @@ public class NameRulesWebTests
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
 
-        // Clean rename succeeds; GM status exemption preserved; invalid/reserved account rename rejected.
+        // Clean rename succeeds; GM status exemption preserved.
         ch.Name = "Hostel";
         await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
 
-        account.LoginName = "user_1";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
-        account.LoginName = "playertwo";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
-        account.LoginName = "HostHN";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        // The login name is in the data of all seasons and has its own button.
         account.LoginName = "Moody";
-        await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
     }
 }

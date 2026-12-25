@@ -54,11 +54,10 @@ public sealed class HnmoStateOwnershipTests
         this._dir.Delete(recursive: true);
     }
 
-    /// <summary>Every section and feature in the code is either the Shared Host's or a season's, decided by somebody.</summary>
-    [Test]
-    public void EveryStateHasAnOwner()
-    {
-        var keys = AppDomain.CurrentDomain.GetAssemblies()
+    /// <summary>Finds the names of the sections and features in the code.</summary>
+    /// <returns>The names, and where they are.</returns>
+    internal static List<(string Key, string Where)> StatesInTheCode()
+        => AppDomain.CurrentDomain.GetAssemblies()
             .Concat([typeof(HNMO.Web.AdminPanel.Pages.NewsManager).Assembly, typeof(BankTopUpPendingStore).Assembly, typeof(HNMO.Persistence.StorageOverflowRecoveryStore).Assembly])
             .Distinct()
             .Where(a => a.GetName().Name is { } name && name.StartsWith("HNMO.", StringComparison.Ordinal) && !name.EndsWith("Tests", StringComparison.Ordinal))
@@ -73,6 +72,12 @@ public sealed class HnmoStateOwnershipTests
                 || f.DeclaringType == typeof(HnmoStateOwnership))
             .Select(f => (Key: (string)f.GetRawConstantValue()!, Where: $"{f.DeclaringType!.Name}.{f.Name}"))
             .ToList();
+
+    /// <summary>Every section and feature in the code is either the Shared Host's or a season's, decided by somebody.</summary>
+    [Test]
+    public void EveryStateHasAnOwner()
+    {
+        var keys = StatesInTheCode();
         var undecided = keys.Where(k => !SeasonState.Contains(k.Key) && !HnmoStateOwnership.IsSharedSection(k.Key) && !HnmoStateOwnership.IsSharedFeature(k.Key))
             .Select(k => $"{k.Key} ({k.Where})");
         Assert.Multiple(() =>
@@ -137,7 +142,7 @@ public sealed class HnmoStateOwnershipTests
             Throws.TypeOf<AdminOperationException>().With.Message.Contains("each season").And.Message.Contains("từng mùa"));
     }
 
-    private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+    internal static IEnumerable<Type> LoadableTypes(Assembly assembly)
     {
         try
         {
