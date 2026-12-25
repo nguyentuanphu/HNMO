@@ -163,6 +163,12 @@ export const BITMAPS = {
   ghostCloud: 'ghosteffect01.jpg', // BITMAP_GHOST_CLOUD1
   waterfall1: 'waterFall1.jpg', // BITMAP_WATERFALL_1
   waterfall2: 'waterFall2.jpg', // BITMAP_WATERFALL_2
+  waterfall4: 'waterFall4.jpg', // BITMAP_WATERFALL_4
+  trueFire: 'fantaF.jpg', // BITMAP_TRUE_FIRE
+  trueBlue: 'fantaB.jpg', // BITMAP_TRUE_BLUE
+  fireMono1: 'firehik_mono01.jpg', // BITMAP_FIRE_HIK1_MONO
+  fireMono2: 'firehik_mono02.jpg', // BITMAP_FIRE_HIK2_MONO
+  fireMono3: 'firehik_mono03.jpg', // BITMAP_FIRE_HIK3_MONO
   // Season 9's own textures of the rank 6-9 master skills (masterSkillEffects.ts): "s9:" files come from the Season 9
   // pack (/data/s9/Effect, /data/s9/Skill), whatever season the world plays.
   ironDefenseMark: 's9:mzine_irondefence.jpg', // Iron Defense's emblem

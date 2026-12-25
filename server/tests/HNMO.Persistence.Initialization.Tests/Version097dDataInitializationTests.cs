@@ -96,7 +96,11 @@ internal class Version097dDataInitializationTests
             .Where(i => i.IsActive && (i.IntroducedIn == GameVersion.Unknown || i.IntroducedIn > GameVersion.Version097d))
             .Select(i => $"{i.Group}:{i.Number} {i.Name} ({i.IntroducedIn})")
             .ToList();
+
+        // The golden invasion has these five, although no version is recorded for them (owner, 25 Dec 2026).
+        short[] goldenMonsters = [78, 80, 81, 82, 83];
         var activeUnknownMonsters = config.Monsters
+            .Where(m => !goldenMonsters.Contains(m.Number))
             .Where(m => m.IsActive && (m.IntroducedIn == GameVersion.Unknown || m.IntroducedIn > GameVersion.Version097d))
             .Select(m => $"{m.Number} {m.Designation} ({m.IntroducedIn})")
             .ToList();
@@ -105,6 +109,7 @@ internal class Version097dDataInitializationTests
         {
             Assert.That(activeUnknownItems, Is.Empty, "Unknown or post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
             Assert.That(activeUnknownMonsters, Is.Empty, "Unknown or post-0.97d monsters must start inactive: " + string.Join(", ", activeUnknownMonsters.Take(20)));
+            Assert.That(config.Monsters.Where(m => goldenMonsters.Contains(m.Number) && m.IsActive).Select(m => m.Number), Is.EquivalentTo(goldenMonsters), "The monsters of the golden invasion must be active.");
             Assert.That(config.Items.Any(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown && i.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d items must stay active.");
             Assert.That(config.Monsters.Any(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown && m.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d monsters must stay active.");
         });

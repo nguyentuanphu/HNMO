@@ -5,12 +5,19 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Text.Json;
+using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.Resets;
+using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Tests for HNMO's reset options: tiers, costs (zen, coins, items), daily limits on the Sydney day, VIP advantages, the
@@ -351,6 +358,112 @@ public class ResetEngineTest
         Assert.That(back, Is.EqualTo(72 + 20));
         Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(97));
         Assert.That((int)attributes[Stats.BaseStrength], Is.EqualTo(28));
+    }
+
+    /// <summary>
+    /// No reset or relife asks for more than the realm's highest level (Classic ends at 350); the VIP reduction counts from there.
+    /// </summary>
+    /// <param name="resets">The resets which the character has.</param>
+    [TestCase(49)]
+    [TestCase(50)]
+    [TestCase(100)]
+    public void NothingAsksForMoreThanTheHighestLevelOfTheRealm(int resets)
+    {
+        var configuration = new ResetOptionsConfiguration { FileName = string.Empty, Vip = new ResetVipOptions { Enabled = true, LevelReduction = 10 } };
+        configuration.Relife.Enabled = true;
+        configuration.Relife.ResetsNeeded = 1;
+        var engine = Engine(configuration);
+        var subject = Subject(level: 350, resets, zen: int.MaxValue);
+        subject.Coins = Enum.GetValues<CashShopCoinType>().ToDictionary(c => c, _ => 1_000_000);
+        subject.CountItems = cost => cost.Count;
+        subject.MaximumLevel = 350;
+
+        var reset = engine.PlanReset(subject, SydneyMidnight, ResetSource.Game);
+        Assert.That((reset.Result, reset.RequiredLevel), Is.EqualTo((ResetResult.Ok, 350)));
+        var relife = engine.PlanRelife(subject, SydneyMidnight);
+        Assert.That((relife.Result, relife.RequiredLevel), Is.EqualTo((ResetResult.Ok, 350)));
+
+        subject.VipLevel = 1;
+        Assert.That(engine.PlanReset(subject, SydneyMidnight, ResetSource.Game).RequiredLevel, Is.EqualTo(340));
+        Assert.That(configuration.Tiers.Select(t => t.RequiredLevel), Is.EqualTo(new[] { 350, 380, 400 }), "the saved settings stay as they are");
+    }
+
+    /// <summary>
+    /// The rules on the website show the levels which are asked for, not the higher ones of the settings.
+    /// </summary>
+    [Test]
+    public void TheWebsiteShowsTheLimitedLevels()
+    {
+        var configuration = new ResetOptionsConfiguration { FileName = string.Empty };
+        configuration.Relife.Enabled = true;
+        using var classic = JsonDocument.Parse(ResetStateWriter.WritePublic(Engine(configuration), SydneyMidnight, 350));
+        using var seasonSix = JsonDocument.Parse(ResetStateWriter.WritePublic(Engine(configuration), SydneyMidnight, 400));
+
+        Assert.That(Levels(classic), Is.EqualTo(new[] { 350, 350, 350, 350 }));
+        Assert.That(Levels(seasonSix), Is.EqualTo(new[] { 350, 380, 400, 400 }));
+
+        static int[] Levels(JsonDocument document)
+        {
+            var rules = document.RootElement.GetProperty("rules");
+            return rules.GetProperty("tiers").EnumerateArray().Append(rules.GetProperty("relife")).Select(t => t.GetProperty("level").GetInt32()).ToArray();
+        }
+    }
+
+    /// <summary>
+    /// The highest level of the realm reaches the plan of a player in the game.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ThePlayersRealmLimitsTheLevelAsync()
+    {
+        var player = await PlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumLevel = 350;
+        Assert.That(ResetOptionsPlugIn.SubjectOf(player)!.MaximumLevel, Is.EqualTo(350));
+    }
+
+    /// <summary>
+    /// /resetinfo tells the rules of the reset options, like /reset follows them, and doesn't say that resets are off.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheInfoCommandFollowsTheResetOptionsAsync()
+    {
+        var player = await PlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Resets] = 10;
+        var manager = player.GameContext.PlugInManager;
+        manager.RegisterPlugIn<IPlayerStateChangedPlugIn, ResetOptionsPlugIn>();
+        ResetOptionsPlugIn.Get(player.GameContext)!.Configuration = Configuration();
+        var messages = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+
+        await new ResetInfoChatCommandPlugIn().HandleCommandAsync(player, "/resetinfo").ConfigureAwait(false);
+
+        messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.StartsWith("Reset 11: level 350")), MessageType.BlueNormal), Times.Once);
+        messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.Contains("not enabled")), It.IsAny<MessageType>()), Times.Never);
+    }
+
+    /// <summary>
+    /// The game master commands for resets work with the reset options, and follow their maximum.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheGameMasterCommandsFollowTheResetOptionsAsync()
+    {
+        var player = await PlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
+        player.Attributes![Stats.Resets] = 7;
+        player.GameContext.PlugInManager.RegisterPlugIn<IPlayerStateChangedPlugIn, ResetOptionsPlugIn>();
+        var configuration = Configuration();
+        configuration.MaximumResets = 20;
+        ResetOptionsPlugIn.Get(player.GameContext)!.Configuration = configuration;
+        var messages = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+
+        await new GetResetsChatCommandPlugIn().HandleCommandAsync(player, "/getresets").ConfigureAwait(false);
+        messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.Contains("AnnKnight") && t.Contains('7')), MessageType.BlueNormal), Times.Once);
+
+        await new SetResetsChatCommandPlugIn().HandleCommandAsync(player, "/setresets 21").ConfigureAwait(false);
+        messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.Contains("20")), MessageType.BlueNormal), Times.Once);
+        Assert.That((int)player.Attributes[Stats.Resets], Is.EqualTo(7));
+        messages.Verify(m => m.ShowMessageAsync(It.Is<string>(t => t.Contains("not enabled")), It.IsAny<MessageType>()), Times.Never);
     }
 
     private static void Do(ResetEngine engine, ResetSubject subject, DateTime nowUtc)

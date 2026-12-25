@@ -48,9 +48,18 @@ public static class PlayerQuestExtensions
                 .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
                 .Where(q => !q.EvolvesIntoInactiveClass(player))
                 .Where(q => !q.LeadsToEvolutionOfLastClass(player))
-                .OrderBy(q => q.Number);
+                .OrderBy(q => q.Number)
+                .ToList();
+        if (possibleQuestsOfGroup is null)
+        {
+            return null;
+        }
 
-        return possibleQuestsOfGroup?.FirstOrDefault(q => q.StartingNumber == number || q.Number == number);
+        // Several quests can have the same starting number; then the next one which isn't finished counts.
+        var questState = player.GetQuestState(group);
+        return possibleQuestsOfGroup.Find(q => q.Number == number)
+               ?? possibleQuestsOfGroup.Find(q => q.StartingNumber == number && !questState.HasFinishedForGood(q))
+               ?? possibleQuestsOfGroup.Find(q => q.StartingNumber == number);
     }
 
     /// <summary>
@@ -65,6 +74,7 @@ public static class PlayerQuestExtensions
                                || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
                    .Where(q => q.MinimumCharacterLevel <= player.Level
                                && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
+                   .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                    .Where(q => !q.LeadsToEvolutionOfLastClass(player))
                ?? Enumerable.Empty<QuestDefinition>();
