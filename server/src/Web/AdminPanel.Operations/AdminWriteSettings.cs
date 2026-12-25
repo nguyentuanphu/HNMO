@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using HNMO.Interfaces;
+
 /// <summary>Shared safety limits for administrative writes.</summary>
 public class AdminWriteSettings
 {
@@ -24,4 +26,7 @@ public class AdminWriteSettings
 
     /// <summary>Gets or sets exact write operation names explicitly allowed by the owner, keyed by plugin type GUID. Empty denies all plugin writes.</summary>
     public Dictionary<string, string[]> AllowedPluginWrites { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets the active host mode used to enforce shared vs per-realm plug-in write boundaries.</summary>
+    public HnmoHostMode HostMode { get; init; } = HnmoHostMode.AllInOne;
 }

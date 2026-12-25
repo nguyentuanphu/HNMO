@@ -9,8 +9,11 @@ cd /d "%~dp0"
 rem Host account commands for a computer without a browser (HNMO must be running):
 rem   "Start HNMO.bat" --create-admin --email you@example.com [--name admin]
 rem   "Start HNMO.bat" --reset-admin-password [--name admin]
+rem Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
+rem   "Start HNMO.bat" --move-world-data-back
 if /i "%~1"=="--create-admin" goto :hostaccount
 if /i "%~1"=="--reset-admin-password" goto :hostaccount
+if /i "%~1"=="--move-world-data-back" goto :hostaccount
 
 rem A zip downloaded from the internet marks every file it holds ("Mark of the Web"): Windows then checks each
 rem program and slows the first start a lot. When the marker is there, take it off (once; the save folder is not touched).

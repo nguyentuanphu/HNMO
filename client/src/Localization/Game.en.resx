@@ -9525,6 +9525,9 @@
   <data name="QuestRewardItem" xml:space="preserve">
     <value>Item: %ls x %lu</value>
   </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Skill: %ls</value>
+  </data>
   <data name="OperationRefining" xml:space="preserve">
     <value>Refining</value>
   </data>
@@ -9844,10 +9847,13 @@
     <value>Finish &amp; Claim</value>
   </data>
   <data name="S9 Rummy Select" xml:space="preserve">
-    <value>Select 3 hand slots (1-5) to match:</value>
+    <value>Select 3 hand slots (1-5) to match, or 1 to throw away:</value>
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Match Selected 3 Cards</value>
+  </data>
+  <data name="S9 Rummy Throw" xml:space="preserve">
+    <value>Throw Away 1 Card</value>
   </data>
   <data name="DeveloperCredit" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>

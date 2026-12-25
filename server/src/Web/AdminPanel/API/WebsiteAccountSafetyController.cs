@@ -51,7 +51,7 @@ public sealed class WebsiteAccountSafetyController(
     /// <param name="stored">The new stored value (a hash, or empty to clear it).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>"ok", "online" (in a game this process can't reach) or "missing".</returns>
-    public static async Task<string> WritePinAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, ILoginServer loginServer, IEnumerable<IGameContext> contexts, string login, string stored, CancellationToken cancellationToken)
+    public static async Task<string> WritePinAsync(IPersistenceContextProvider persistence, GameConfiguration? configuration, ILoginServer loginServer, IEnumerable<IGameContext> contexts, string login, string stored, CancellationToken cancellationToken)
     {
         if (await AccountSafetyPlugIn.FindPlayerAsync(contexts, login).ConfigureAwait(false) is { Account: { } live } player)
         {
@@ -70,7 +70,7 @@ public sealed class WebsiteAccountSafetyController(
 
         try
         {
-            using var context = persistence.CreateNewPlayerContext(configuration);
+            using var context = persistence.CreateNewPlayerContext(configuration!);
             if (await context.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false) is not { } account)
             {
                 return "missing";

@@ -46,6 +46,18 @@ public class MiniGameMapReleaseTest
     }
 
     /// <summary>
+    /// Tests that a closed game server doesn't stay in memory with its maps and players. The maps which are always open
+    /// aren't torn down, so nothing on them may be kept by a thread or a static field.
+    /// </summary>
+    [Test]
+    public async Task ClosedGameContextIsCollectedAsync()
+    {
+        var contextReference = await RunAndCloseGameContextAsync().ConfigureAwait(false);
+
+        await CollectibleAssert.IsCollectedAsync(contextReference, "closed game context", CollectionTimeout).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Tests that the weather plug-in alone doesn't keep the map of a finished mini game alive.
     /// </summary>
     [Test]
@@ -149,6 +161,18 @@ public class MiniGameMapReleaseTest
         weatherPlugIn.ForceStart();
         await weatherPlugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
         return mapReference;
+    }
+
+    /// <summary>Opens a map with an NPC and a player, and closes the game context (see <see cref="RunAndFinishMiniGameAsync"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<WeakReference> RunAndCloseGameContextAsync()
+    {
+        var (gameContext, _, _) = CreateGameContext(withConfigurationChangeMediator: true);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        Assert.That(player.CurrentMap!.GetNpcsInRange(SpawnPoint, 1), Has.Count.EqualTo(1));
+        await player.DisposeAsync().ConfigureAwait(false);
+        await gameContext.DisposeAsync().ConfigureAwait(false);
+        return new WeakReference(gameContext);
     }
 
     private static (GameContext GameContext, MapInitializer MapInitializer, ConfigurationChangeMediator? Mediator) CreateGameContext(bool withConfigurationChangeMediator)

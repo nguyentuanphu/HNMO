@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Resets;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -29,6 +30,13 @@ public class ResetInfoChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        if (ResetOptionsPlugIn.Get(player.GameContext) is { } options)
+        {
+            // HNMO's reset options are on: /reset follows them, so the info has to come from them, too.
+            await options.InfoAsync(player).ConfigureAwait(false);
+            return;
+        }
+
         var configuration = player.GameContext.FeaturePlugIns.GetPlugIn<ResetFeaturePlugIn>()?.Configuration;
         if (configuration is null)
         {
@@ -42,6 +50,7 @@ public class ResetInfoChatCommandPlugIn : IChatCommandPlugIn
             return;
         }
 
+        var requiredLevel = ResetLevel.Limit(configuration.RequiredLevel, player.GameContext.Configuration.MaximumLevel);
         var progression = ResetProgressionCalculator.Calculate(
             (int)player.Attributes[Stats.Resets],
             (int)player.Attributes[Stats.PointsPerReset],
@@ -52,7 +61,7 @@ public class ResetInfoChatCommandPlugIn : IChatCommandPlugIn
             await player.ShowLocalizedBlueMessageAsync(
                     nameof(PlayerMessage.NextResetInfoCompactWithItem),
                     progression.NextResetCount,
-                    configuration.RequiredLevel,
+                    requiredLevel,
                     progression.RequiredZen,
                     itemName,
                     progression.RequiredItemAmount,
@@ -65,7 +74,7 @@ public class ResetInfoChatCommandPlugIn : IChatCommandPlugIn
         await player.ShowLocalizedBlueMessageAsync(
                 nameof(PlayerMessage.NextResetInfoCompactNoItem),
                 progression.NextResetCount,
-                configuration.RequiredLevel,
+                requiredLevel,
                 progression.RequiredZen,
                 progression.PointsForReset,
                 progression.TotalPointsAfterReset)

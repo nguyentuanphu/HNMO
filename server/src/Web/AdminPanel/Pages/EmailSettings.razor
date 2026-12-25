@@ -12,6 +12,7 @@
 }
 @if (this._settings is { } settings)
 {
+    <SharedSettings Route="email-settings">
     <form @onsubmit="this.SaveAsync" @onsubmit:preventDefault>
         <div class="form-check mb-3">
             <input class="form-check-input" id="mail-enabled" type="checkbox" title="@Resources.WebsiteMailEnabledHint" @bind="settings.Enabled" />
@@ -43,4 +44,5 @@
         </div>
         <button type="submit" class="btn btn-primary" title="@Resources.WebsiteMailSaveHint" disabled="@this._saving">@Resources.Save</button>
     </form>
+    </SharedSettings>
 }
