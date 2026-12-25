@@ -174,7 +174,7 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
 
   // 1. One top row: auto play on / off and the menu; the mini map opens from its round button.
   await expect(page.locator('#mobileAutoToggle')).toContainText('Auto ON');
-  // The menu: ☰ of the HUD, or the key bar's ⋯ (☰) when the touch key bar shows on this page.
+  // The menu: the HUD's button, or the key bar's when the touch key bar shows on this page.
   const menuButton = page.locator('#mobileMenuBtn:visible, #touchBar button.more:visible');
   await expect(menuButton).toHaveCount(1);
   await page.locator('#mobileMiniMapToggle').click();
@@ -208,7 +208,7 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
   await expect(page.locator('#mobileTargetLock')).toHaveAttribute('title', /Golden Dragon/);
   await expect(page.locator('#mobileTargetLock')).toHaveClass(/on/);
 
-  // 5. Chat opens from 💬; macros (click + edit & save) and EN/VI language switch
+  // 5. Chat opens from its button; macros (click + edit & save) and EN/VI language switch
   await page.locator('#mobileChatToggle').click();
   await expect(page.locator('#mobileChatBox')).toBeVisible();
   await page.locator('#mobileMacroBar button[data-macro="0"]').click();
