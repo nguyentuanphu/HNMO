@@ -100,7 +100,16 @@ public static class SeasonNineSystemsCatalog
     public readonly record struct PentagramComboOptionSpec(
         int OptionNum,
         string Name,
-        string Requirements);
+        IReadOnlyList<PentagramComboRequirement> Requirements);
+
+    /// <summary>
+    /// One condition of a pentagram combo option: an errtel of this kind whose option of this rank has at least this
+    /// level. The client's file counts the kinds from 0 (12/221) and marks an unused condition with 255.
+    /// </summary>
+    public readonly record struct PentagramComboRequirement(
+        short ErrtelNumber,
+        byte Rank,
+        byte Level);
 
     /// <summary>Gets all 76 Season 9 Muun pet definitions.</summary>
     public static IReadOnlyList<MuunSpec> Muuns { get; } =
@@ -420,13 +429,13 @@ public static class SeasonNineSystemsCatalog
     /// <summary>Gets all 7 Pentagram combo option definitions.</summary>
     public static IReadOnlyList<PentagramComboOptionSpec> PentagramComboOptions { get; } =
     [
-        new(1, "Pentagram damage +10%%", ""),
-        new(2, "Pentagram defense +10%%", ""),
-        new(3, "Elemental critical damage chance +10%%", ""),
-        new(4, "Defense to elemental defense +5%%", "errtel=1:minRank=3:minLv=5"),
-        new(5, "Damage to elemental attack +1%%", "errtel=1:minRank=3:minLv=5"),
-        new(6, "Resistance against stronger element +5%%", "errtel=1:minRank=3:minLv=6;errtel=2:minRank=3:minLv=6"),
-        new(7, "Resistance against elemental attack +5%%", "errtel=1:minRank=3:minLv=6;errtel=2:minRank=3:minLv=6;errtel=3:minRank=3:minLv=6"),
+        new(1, "Pentagram damage +10%%", [new(221, 2, 3)]),
+        new(2, "Pentagram defense +10%%", [new(221, 2, 3)]),
+        new(3, "Elemental critical damage chance +10%%", [new(221, 2, 3)]),
+        new(4, "Defense to elemental defense +5%%", [new(221, 3, 5), new(231, 3, 5)]),
+        new(5, "Damage to elemental attack +1%%", [new(221, 3, 5), new(231, 3, 5)]),
+        new(6, "Resistance against stronger element +5%%", [new(231, 3, 6), new(241, 3, 6)]),
+        new(7, "Resistance against elemental attack +5%%", [new(231, 3, 6), new(241, 3, 6), new(251, 3, 6)]),
     ];
 
     /// <summary>Gets the 47 Season 9 monsters that have elemental attributes.</summary>

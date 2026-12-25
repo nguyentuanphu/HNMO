@@ -206,7 +206,8 @@ else
                 <AmountField TValue="int" Label="@this.T("More against the weaker element", "Thêm khi khắc hệ")" Unit="%" Min="0" Max="100" @bind-Value="c.PentagramElementalAdvantageBonusPct" />
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Drops from monsters", "Rơi từ quái")</h3>
-                <AmountField Id="pentagram-drop" TValue="double" Label="@this.T("Pentagram", "Pentagram")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.PentagramDropChance / 100.0" ValueChanged="value => c.PentagramDropChance = FromPercent(value)" />
+                <label class="event-fields__all form-check form-switch"><input id="pentagram-monsters" class="form-check-input" type="checkbox" role="switch" @bind="c.PentagramDropsOfMonsters" /><span class="form-check-label">@this.T("The monsters of Acheron, Debenter and Uruk Mountain and some bosses drop their own pentagrams, as long as the chance below is 0", "Quái ở Acheron, Debenter, Uruk Mountain và vài boss rơi Pentagram riêng của chúng, khi tỉ lệ bên dưới là 0")</span></label>
+                <AmountField Id="pentagram-drop" TValue="double" Label="@this.T("Any pentagram, from any monster", "Pentagram bất kỳ, từ mọi quái")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.PentagramDropChance / 100.0" ValueChanged="value => c.PentagramDropChance = FromPercent(value)" />
                 <AmountField TValue="double" Label="@EventText.L("Errtel", "Errtel")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.ErrtelDropChance / 100.0" ValueChanged="value => c.ErrtelDropChance = FromPercent(value)" />
                 <AmountField TValue="int" Label="@this.T("From monsters of level", "Từ quái cấp")" Min="1" Max="1000" @bind-Value="c.PentagramDropMinimumMonsterLevel" />
 
@@ -215,6 +216,8 @@ else
                 <AmountField TValue="int" Label="@this.T("Extra chance to make one", "Cộng tỉ lệ ép")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelMixBonusPct" />
                 <AmountField TValue="int" Label="@this.T("Extra chance to take one out", "Cộng tỉ lệ tháo")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelExtractBonusPct" />
                 <AmountField TValue="int" Label="@this.T("Zen to take one out", "Zen để tháo")" Min="0" @bind-Value="c.ErrtelExtractZen" />
+
+                <label class="event-fields__all form-check form-switch"><input id="pentagram-materials" class="form-check-input" type="checkbox" role="switch" @bind="c.PentagramMaterialsEnabled" /><span class="form-check-label">@this.T("Monsters drop materials, Adniel (or the NPC above) mixes them, and an errtel needs them for a level or a rank. Off: just Zen, and a second errtel for a rank", "Quái rơi nguyên liệu, Adniel (hoặc NPC ở trên) ghép chúng, và Errtel cần chúng để lên cấp hoặc lên hạng. Tắt: chỉ cần Zen, và thêm một Errtel thứ hai khi lên hạng")</span></label>
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Raising an errtel", "Nâng cấp Errtel")</h3>
                 <AmountField TValue="int" Label="@this.T("Zen for each level", "Zen cho mỗi cấp")" Min="0" @bind-Value="c.ErrtelLevelUpZenPerLevel" />

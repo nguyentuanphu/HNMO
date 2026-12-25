@@ -158,6 +158,36 @@ public sealed class CastleSiegeManagementService
             : administration.RemoveRegistrationAsync(context, guildId);
     }
 
+    /// <summary>
+    /// Updates the Castle Siege reward item, guild scores, and minimum participation time.
+    /// </summary>
+    /// <param name="gameServerId">The game-server identifier.</param>
+    /// <param name="rewardItemGroup">The reward item group, or <see langword="null"/> for no item reward.</param>
+    /// <param name="rewardItemNumber">The reward item number, or <see langword="null"/> for no item reward.</param>
+    /// <param name="guildScoreCastleSiege">The guild score awarded to the winning guild.</param>
+    /// <param name="guildScoreCastleSiegeMembers">The guild score awarded to winning alliance member guilds.</param>
+    /// <param name="participantRewardMinSeconds">The minimum participation time in seconds for the item reward.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public ValueTask<CastleSiegeAdministrationResult> SetRewardsAsync(
+        int gameServerId,
+        byte? rewardItemGroup,
+        short? rewardItemNumber,
+        int guildScoreCastleSiege,
+        int guildScoreCastleSiegeMembers,
+        int participantRewardMinSeconds)
+    {
+        var (administration, context, error) = this.Resolve(gameServerId);
+        return administration is null || context is null
+            ? ValueTask.FromResult(CastleSiegeAdministrationResult.Failed(error))
+            : administration.SetRewardsAsync(
+                context,
+                rewardItemGroup,
+                rewardItemNumber,
+                guildScoreCastleSiege,
+                guildScoreCastleSiegeMembers,
+                participantRewardMinSeconds);
+    }
+
     private static bool RunsTheSiege(IGameServerContext? context)
         => context?.PlugInManager
             .GetActivePlugInsOf<IPeriodicTaskPlugIn>()

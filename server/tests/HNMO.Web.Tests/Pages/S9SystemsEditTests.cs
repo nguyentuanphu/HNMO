@@ -120,6 +120,17 @@ public sealed class S9SystemsEditTests
         });
     }
 
+    /// <summary>The pentagrams of certain monsters are on at first and can be switched off.</summary>
+    [Test]
+    public void PentagramsOfMonstersCanBeSwitchedOff()
+    {
+        var cut = this.Render();
+        Assert.That(cut.Find("#pentagram-monsters").HasAttribute("checked"), Is.True);
+        cut.Find("#pentagram-monsters").Change(false);
+        this.Save(cut);
+        Assert.That(this.Saved().PentagramDropsOfMonsters, Is.False);
+    }
+
     /// <summary>The NPC fields offer the NPCs and no monsters; the default NPC is one of them.</summary>
     /// <param name="field">The field.</param>
     [TestCase("muun-npc")]

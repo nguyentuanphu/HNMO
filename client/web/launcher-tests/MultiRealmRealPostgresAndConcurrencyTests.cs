@@ -35,7 +35,21 @@ namespace HNMO.Launcher.Tests;
 public sealed class MultiRealmRealPostgresAndConcurrencyTests
 {
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
-    private const string TestPassword = "launcher-test";
+    internal const string TestPassword = "launcher-test";
+
+    /// <summary>Writes what the launcher does with the time into the test's output.</summary>
+    internal sealed class TimedLogger : ILogger<GameLauncher>
+    {
+        private readonly TextWriter _output = TestContext.Out;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this._output.WriteLine($"{DateTime.Now:HH:mm:ss.f} {formatter(state, exception)}");
+    }
 
     [Test]
     public async Task RealPostgres_EnsureRunning_AllFourRealmDbs_ConnectionLimits_GracefulStop_And_RestartRecoveryAsync()
@@ -215,7 +229,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         int? pgPid = null;
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), new TimedLogger())
             {
                 OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };
@@ -1189,7 +1203,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return false;
     }
 
-    private static string PostgresBin()
+    internal static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);
         if (string.IsNullOrWhiteSpace(bin)
@@ -1206,7 +1220,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
     private static string ToolName(string baseName) => OperatingSystem.IsWindows() ? baseName + ".exe" : baseName;
 
-    private static string NewTempFolder(string prefix)
+    internal static string NewTempFolder(string prefix)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -1229,63 +1243,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         throw new InvalidOperationException("Could not allocate an ephemeral test port.");
     }
 
-    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var connectBase = Random.Shared.Next(22000, 40000);
-            var adminBase = connectBase + 1000;
-            var dbPort = connectBase + 2000;
-            var webPort = connectBase + 3000;
-            int[] ports =
-            [
-                connectBase,
-                connectBase + HnmoSeasonInstance.SeasonNinePortOffset,
-                connectBase + HnmoSeasonInstance.ArenaPortOffset,
-                connectBase + 300,
-                adminBase,
-                adminBase + 1,
-                adminBase + 2,
-                dbPort,
-                webPort,
-            ];
-
-            if (ports.Any(p => p is 5432 or 8080 or 8095 or 56530))
-            {
-                continue;
-            }
-
-            var listeners = new List<TcpListener>(ports.Length);
-            var allFree = true;
-            try
-            {
-                foreach (var p in ports)
-                {
-                    var listener = new TcpListener(IPAddress.Loopback, p);
-                    listener.Start();
-                    listeners.Add(listener);
-                }
-            }
-            catch (SocketException)
-            {
-                allFree = false;
-            }
-            finally
-            {
-                foreach (var l in listeners)
-                {
-                    try { l.Stop(); } catch { }
-                }
-            }
-
-            if (allFree)
-            {
-                return (connectBase, adminBase, dbPort, webPort);
-            }
-        }
-
-        throw new InvalidOperationException("Unable to reserve a collision-free multi-realm port block.");
-    }
+    internal static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup() => TestPorts.FindForAllSeasonsAndWeb();
 
     private static GameLauncher NewRealPostgresLauncher(string folder, string bin, int port)
     {
@@ -1339,7 +1297,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return proc.ExitCode;
     }
 
-    private static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
+    internal static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
         QueryScalarAsync(bin, port, database, sql);
 
     private static async Task<string> QueryScalarAsync(string bin, int port, string database, string sql)
@@ -1395,7 +1353,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
+    internal static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
     {
         try
         {
@@ -1439,7 +1397,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void KillPidFilesBestEffort(string saveDir)
+    internal static void KillPidFilesBestEffort(string saveDir)
     {
         foreach (var pidFile in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
         {
@@ -1465,7 +1423,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void DeleteTempFolder(string folder)
+    internal static void DeleteTempFolder(string folder)
     {
         try
         {

@@ -84,6 +84,16 @@ public static class MarketReconciler
                             : $"market-buy:{p.Listing.Id}";
                         if (string.Equals(p.Source, "website", StringComparison.OrdinalIgnoreCase))
                         {
+                            // Coins kept in another database are taken in one step with an operation of this season's database, whose
+                            // number is the attempt. It decides the outcome, there is no receipt with the payment reference then.
+                            using (var operationCtx = persistence.CreateNewPlayerContext(gameConfiguration))
+                            {
+                                if (await operationCtx.GetAssetOperationAsync(p.AttemptId, token).ConfigureAwait(false) is not null)
+                                {
+                                    return true;
+                                }
+                            }
+
                             using var sharedCtx = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(gameConfiguration);
                             return await sharedCtx.GetCashShopCoinGrantByReferenceAsync(paymentRef, token).ConfigureAwait(false) is not null;
                         }

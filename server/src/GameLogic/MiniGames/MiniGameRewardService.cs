@@ -124,6 +124,30 @@ internal sealed class MiniGameRewardService
     }
 
     /// <summary>
+    /// Gives a winner the Zen and the drawn item of a prize bag.
+    /// </summary>
+    /// <param name="player">The winner.</param>
+    /// <param name="prize">The prize bag.</param>
+    public async ValueTask GivePrizeAsync(Player player, PrizeBag prize)
+    {
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            await GiveMoneyAsync(player, prize.Zen).ConfigureAwait(false);
+            var randomizer = Rand.GetRandomizer();
+            if (prize.Draw(this._gameContext.Configuration, randomizer) is not { } item)
+            {
+                return;
+            }
+
+            PlugIns.FixedItemOptions.FixedItemOptionsPlugIn.ApplyToItems(this._gameContext, [item], "box_event", null, randomizer);
+            if (await this.GiveItemAsync(player, item, false).ConfigureAwait(false))
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PrizeOnTheGround)).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Saves the ranking of this game.
     /// </summary>
     /// <param name="scoreEntries">The entries of the ranking.</param>
@@ -160,6 +184,27 @@ internal sealed class MiniGameRewardService
         }
     }
 
+    /// <summary>
+    /// When the whole amount doesn't fit, the player gets as much as fits up to the maximum inventory money.
+    /// The score table shows what was actually paid.
+    /// </summary>
+    private static async ValueTask<int> GiveMoneyAsync(Player player, int amount)
+    {
+        var maximumMoney = player.GameContext.Configuration?.MaximumInventoryMoney ?? int.MaxValue;
+        var paidMoney = (int)Math.Clamp((long)maximumMoney - player.Money, 0, Math.Max(0, amount));
+        if (paidMoney > 0 && !player.TryAddMoney(paidMoney))
+        {
+            paidMoney = 0;
+        }
+
+        if (paidMoney < amount)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AwardMoneyFailByFullInventory)).ConfigureAwait(false);
+        }
+
+        return paidMoney;
+    }
+
     private async ValueTask<(int BonusScore, int GivenMoney, long GivenExperience)> GiveRewardAsync(Player player, MiniGameReward reward)
     {
         switch (reward.RewardType)
@@ -177,21 +222,7 @@ internal sealed class MiniGameRewardService
 
                 break;
             case MiniGameRewardType.Money:
-                // When the whole amount doesn't fit, the player gets as much as fits up to the maximum
-                // inventory money. The score table shows what was actually paid.
-                var maximumMoney = player.GameContext.Configuration?.MaximumInventoryMoney ?? int.MaxValue;
-                var paidMoney = (int)Math.Clamp((long)maximumMoney - player.Money, 0, Math.Max(0, reward.RewardAmount));
-                if (paidMoney > 0 && !player.TryAddMoney(paidMoney))
-                {
-                    paidMoney = 0;
-                }
-
-                if (paidMoney < reward.RewardAmount)
-                {
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AwardMoneyFailByFullInventory)).ConfigureAwait(false);
-                }
-
-                return (0, paidMoney, 0);
+                return (0, await GiveMoneyAsync(player, reward.RewardAmount).ConfigureAwait(false), 0);
             case MiniGameRewardType.Item:
                 await this.GiveItemRewardAsync(player, reward).ConfigureAwait(false);
                 break;
@@ -236,48 +267,56 @@ internal sealed class MiniGameRewardService
                 return;
             }
 
-            var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
-            if (activity?.IsEnabled == true)
-            {
-                item.EnsureSerial();
-            }
-
-            if (!drop && player.Inventory is { } inventory
-                && inventory.CheckInvSpace(item) is { } slot
-                && await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
-            {
-                var inventoryItem = inventory.GetItem(slot)!;
-                activity?.RecordGrant(player, inventoryItem, "MiniGame");
-                ItemTraceHelper.RecordOrigin(inventoryItem, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
-                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
-                continue;
-            }
-
-            // Season 9: an item reward which doesn't fit in the bag waits in the character's Gremory Case instead of
-            // lying on the ground. A reward meant to be dropped (ItemDrop) is still dropped.
-            if (!drop && GremoryCaseService.KeepsMiniGameRewards)
-            {
-                var stored = await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseService.SourceOf(this._definition.Type), GremoryCaseService.EventRewardExpiryDays).ConfigureAwait(false);
-                if (stored.Added)
-                {
-                    this._logger.LogDebug("{context}: Reward {item} for {player} didn't fit in the bag; it waits in the Gremory Case.", this._owner, item, player);
-                    continue;
-                }
-
-                if (stored.Uncertain)
-                {
-                    // It may be in the case already: dropping it too could give it twice. The host checks the log.
-                    this._logger.LogError("{context}: Reward {item} for {player} may or may not be in the Gremory Case (reward {reward}); it wasn't dropped. The host should check it.", this._owner, item, player.Name, stored.Id);
-                    continue;
-                }
-            }
-
-            var droppedItem = new DroppedItem(item, player.RandomPosition, this._map, player, player.GetAsEnumerable());
-            this._logger.LogDebug("{context}: Reward {item} for {player} has been dropped by players coordinates {position}.", this._owner, item, player, player.Position);
-            await this._map.AddAsync(droppedItem).ConfigureAwait(false);
-            activity?.RecordGrant(player, item, "MiniGame");
-            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
+            await this.GiveItemAsync(player, item, drop).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Gives an item: into the bag, else (Season 9) into the Gremory Case, else on the ground next to the player.</summary>
+    /// <returns><c>true</c>, if it lies on the ground.</returns>
+    private async ValueTask<bool> GiveItemAsync(Player player, Item item, bool drop)
+    {
+        var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);
+        if (activity?.IsEnabled == true)
+        {
+            item.EnsureSerial();
+        }
+
+        if (!drop && player.Inventory is { } inventory
+            && inventory.CheckInvSpace(item) is { } slot
+            && await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+        {
+            var inventoryItem = inventory.GetItem(slot)!;
+            activity?.RecordGrant(player, inventoryItem, "MiniGame");
+            ItemTraceHelper.RecordOrigin(inventoryItem, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(view => view.ItemAppearAsync(inventoryItem)).ConfigureAwait(false);
+            return false;
+        }
+
+        // Season 9: an item reward which doesn't fit in the bag waits in the character's Gremory Case instead of
+        // lying on the ground. A reward meant to be dropped (ItemDrop) is still dropped.
+        if (!drop && GremoryCaseService.KeepsMiniGameRewards)
+        {
+            var stored = await GremoryCaseService.AddForCharacterAsync(player, item, GremoryCaseService.SourceOf(this._definition.Type), GremoryCaseService.EventRewardExpiryDays).ConfigureAwait(false);
+            if (stored.Added)
+            {
+                this._logger.LogDebug("{context}: Reward {item} for {player} didn't fit in the bag; it waits in the Gremory Case.", this._owner, item, player);
+                return false;
+            }
+
+            if (stored.Uncertain)
+            {
+                // It may be in the case already: dropping it too could give it twice. The host checks the log.
+                this._logger.LogError("{context}: Reward {item} for {player} may or may not be in the Gremory Case (reward {reward}); it wasn't dropped. The host should check it.", this._owner, item, player.Name, stored.Id);
+                return false;
+            }
+        }
+
+        var droppedItem = new DroppedItem(item, player.RandomPosition, this._map, player, player.GetAsEnumerable());
+        this._logger.LogDebug("{context}: Reward {item} for {player} has been dropped by players coordinates {position}.", this._owner, item, player, player.Position);
+        await this._map.AddAsync(droppedItem).ConfigureAwait(false);
+        activity?.RecordGrant(player, item, "MiniGame");
+        ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.MiniGame, this._owner.ToString() ?? "MiniGame", player);
+        return true;
     }
 
     private bool DoesRewardApply(Player player, int playerRank, MiniGameReward reward)

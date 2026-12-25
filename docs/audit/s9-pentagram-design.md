@@ -35,6 +35,7 @@ The old socket seed system (`SocketCount`, seed spheres) is separate and untouch
     - "+% defense against an element" (60–64, 160–164);
     - in PvP: "+% damage" (140), "−% damage" (90) and "absorb" (190).
   - Option values come from HNMO's own data: at levels 0/5/10, linear in between.
+- **Set options.** `PentagramSetOptions`: up to two for each kind of pentagram, from `PentagramOption_eng.bmd` (268 bytes per option; up to three conditions of errtel kind counted from 0, rank and level, 255 = unused). 1: attack +10 %, 2: defense +10 %, 3: 10 % chance of a critical elemental hit, 4: 5 % of the character's PvP defense counts as elemental defense, 5: 1 % of the hit counts as elemental attack, 6: 5 % less from the stronger element, 7: 5 % less from every element. The file has no value for the critical damage: `PentagramCriticalBonusPct` (default 20) is HNMO's own.
 - **Season gate.** Everything only when `SeasonNineSystemsPlugIn.IsActive()` (Season 9 realm) and `PentagramEnabled`.
 
 ## Where each value comes from (rule 9, owner 27 Nov: "Rà lại, làm theo desktop")
@@ -49,8 +50,8 @@ The old socket seed system (`SocketCount`, seed spheres) is separate and untouch
 | Element advantage cycle and +15 % / −7.5 % | #403 engine (`SeasonNineSystemsEngine.cs:175-213`) | **admin**: `PentagramElementalAdvantageBonusPct`, `PentagramElementalDamageMultiplier` |
 | Monster elements | not in HNMO's data | **admin**: `MonsterElements` (default: none); **waiting for the S9 pack** |
 | Pentagram / errtel drops | not in HNMO's data | **admin**: `PentagramDropChance`, `ErrtelDropChance` (default 0 = off), `PentagramDropMinimumMonsterLevel`; **waiting for the S9 pack** |
-| Mix costs and rates (level-up, rank-up, extraction Zen) | not in HNMO's data | **admin**, HNMO defaults: level-up 100,000 Zen × new level at 90 % − 5 % per level (min 40 %), rank-up 1,000,000 Zen at 60 %, extraction 100,000 Zen; **waiting for the S9 pack** |
-| Mix NPC | not in HNMO's data | **admin**: `PentagramMixNpcNumber` (default 0 = any safe zone); **waiting for the S9 pack** |
+| Mix costs and rates | `SeasonNineSystemsCatalog.PentagramMixes`, `PentagramMixes.cs` | **admin**: the 18 mixes (100,000 Zen each), level-up (one frame and one Bless), rank-up (Spirit Powder, Bless and Soul, 1 to 4 of each; 100,000 to 200,000 Zen at 50 %), extraction 100,000 Zen. `PentagramMaterialsEnabled` off: a level-up needs just Zen, a rank-up Zen and a second errtel |
+| Mix NPC | Adniel (582) | the 18 mixes always need the NPC next to the player: `PentagramMixNpcNumber`, or Adniel while it is 0. Level-up, rank-up and extraction: that NPC, or any safe zone while it is 0 |
 | Desktop UI | the desktop client has no pentagram window or slot handling (`client/src/source`: no use of the `pentagram` slot; `_enum.h:4162-4173` only buff effect ids) | the web follows its own HNMO panel pattern (`ui/pentagramWindow.ts`, as `ui/jewelBankWindow.ts`) |
 
 The local Claude reads the pack's values and posts them on #428. They then go into the admin settings: no code change is needed, because every table above is a setting.
@@ -58,13 +59,15 @@ The local Claude reads the pack's values and posts them on #428. They then go in
 ## Network and web (this branch, second step)
 
 - **Packets** (XML + generated code):
-  - `HnmoPentagramCommand` (C1 F5 5B): request, wear, take off, put in, take out, level up, rank up.
+  - `HnmoPentagramCommand` (C1 F5 5B): request, wear, take off, put in, take out, level up, rank up, mix.
   - `HnmoPentagramState` (C2 F5 5C): JSON state with the worn pentagram, the bag's pentagrams and errtels, the costs and the last result.
   - `HnmoElementalHit` (C1 F5 5D): target id, elemental damage, element.
   - The state is sent on entering the world (S9 realms) and after each action.
   - Terms before confirming (`details: 1` in the state): each bag errtel has `levelUp` and `rankUp` (`zen`, `successRate` out of 10,000, `terms`, plus `toLevel` / `toRank`, `partnerSlot`, `partnerOptions`), and the worn pentagram has `extract` (one entry per filled slot). The numbers come from `PentagramData.LevelUpTerms / RankUpTerms / ExtractTerms`, the same code the actions use. F5 5B carries the `terms` token the window showed (11 bytes); the server refuses a mix or extraction whose terms or items changed (`TermsChanged`) and takes nothing. An older server sends no `details`: the window says "no details yet" and hides Level up, Rank up and Take out.
+  - With the materials in use the state has `details: 2`: `levelUp` and `rankUp` name their `materials` (`need`, `have`) and no second errtel, and `mixes` lists the mixes with their materials and the share of each result. A page which only knows `details: 1` hides the actions. `open` is set after a click at the mix NPC, which also makes a bunch of each 5 equal fragments.
 - **Web:**
-  - `ui/pentagramWindow.ts` (Ctrl+P): the worn pentagram and its slots, and the bag's pentagrams and errtels with wear / take off / put in / take out / level up / rank up.
+  - `ui/pentagramWindow.ts` (Ctrl+P): the game's own window (`Interface/GFx/Pentagram.ozg`), built from its pictures (`ui/seasonNinePictures.ts` decodes them): the disc with the worn pentagram and its five places, the rank lights, and two tabs (what it does; the elements by strength). A click puts an item in or takes it out, also with one on the cursor.
+  - `ui/pentagramMixWindow.ts`: mixes, level up and rank up in the game's mixing window (`mix_inventory.rml`) next to the bag, opened by the window's button or by Adniel. The items stay in the bag; the server takes them from there.
   - `game/pentagram.ts`: element and errtel lines on item tooltips.
   - Elemental damage shows above the target in the element's colour.
   - EN and VI texts.

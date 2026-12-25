@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using System.Globalization;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 
 /// <summary>
 /// The Season 9 pentagram and errtel rules: which items they are, how the errtels sit in the pentagram's five slots
@@ -17,7 +18,7 @@ using HNMO.DataModel.Entities;
 /// levels 0, 5 and 10, linear in between). A hit's elemental damage is the attacker's elemental attack less the
 /// defender's elemental defense, scaled by the element advantage
 /// (<see cref="SeasonNineSystemsEngine.CalculateElementalMultiplier"/>) and the errtels' "against an element" and PvP
-/// bonuses. Only a character wearing a pentagram of an element deals it. A monster's element is an admin setting
+/// bonuses, and the set options of both pentagrams (<see cref="PentagramSetOptions"/>). Only a character wearing a pentagram of an element deals it. A monster's element is an admin setting
 /// (<see cref="SeasonNineSystemsConfiguration.MonsterElements"/>, none by default).
 /// </remarks>
 public static class Pentagram
@@ -198,8 +199,9 @@ public static class Pentagram
     /// <param name="attacker">The attacker.</param>
     /// <param name="defender">The defender.</param>
     /// <param name="isPvp">Whether a player hits a player.</param>
+    /// <param name="hitDamage">The damage of the hit without it, of which a set option turns a part into elemental attack.</param>
     /// <returns>The elemental damage.</returns>
-    public static int ElementalDamage(IAttacker attacker, IAttackable defender, bool isPvp)
+    public static int ElementalDamage(IAttacker attacker, IAttackable defender, bool isPvp, int hitDamage = 0)
     {
         var gameContext = attacker switch
         {
@@ -258,6 +260,10 @@ public static class Pentagram
             NPC.Monster => Math.Max(0, defenderMonsterEntry?.Defense ?? 0),
             _ => 0,
         };
+        var attackSet = PentagramSetOptions.Active(configuration, pentagram);
+        var defenseSet = PentagramSetOptions.Active(configuration, defenderPentagram);
+        attack = WithSetOptions(attack, attackSet, PentagramSetOptions.Attack, PentagramSetOptions.DamageToElemental, 1, hitDamage);
+        defense = WithSetOptions(defense, defenseSet, PentagramSetOptions.Defense, PentagramSetOptions.DefenseToElemental, 5, defender.Attributes?[Stats.DefensePvp] ?? 0);
         var damage = Math.Max(0, attack - defense);
         if (damage == 0)
         {
@@ -288,6 +294,21 @@ public static class Pentagram
             {
                 multiplier *= Math.Max(0, 1 - ((SumPercent(configuration, defenderPentagram, 90) + SumPercent(configuration, defenderPentagram, 190)) / 100.0));
             }
+        }
+
+        if (defenseSet.Contains(PentagramSetOptions.ResistAll))
+        {
+            multiplier *= 0.95;
+        }
+
+        if (defenseSet.Contains(PentagramSetOptions.ResistStronger) && SeasonNineSystemsEngine.IsStrongAgainst(attackerElement, defenderElement))
+        {
+            multiplier *= 0.95;
+        }
+
+        if (attackSet.Contains(PentagramSetOptions.Critical) && Rand.NextRandomBool(10))
+        {
+            multiplier *= 1 + (Math.Max(0, configuration.PentagramCriticalBonusPct) / 100.0);
         }
 
         return Math.Max(0, (int)Math.Round(damage * multiplier));
@@ -350,6 +371,18 @@ public static class Pentagram
         }
 
         return Math.Max(0, (int)Math.Round(damage * multiplier));
+    }
+
+    // One set option adds 10 % to the value, another one adds a part (percent) of a value of the character.
+    private static int WithSetOptions(int value, HashSet<int> active, int more, int converted, int percent, float source)
+    {
+        var result = active.Contains(more) ? value * 1.1 : value;
+        if (active.Contains(converted))
+        {
+            result += Math.Max(0, source) * percent / 100.0;
+        }
+
+        return (int)Math.Round(result);
     }
 
     private static int Sum(SeasonNineSystemsConfiguration configuration, Item pentagram, bool isPvp, int always, int pvp1, int pvp2)

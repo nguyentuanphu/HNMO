@@ -309,7 +309,7 @@ public static class AttackableExtensions
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
 
         // Season 9: the elemental damage of the attacker's pentagram/errtels or elemental monster (none outside Season 9 realms).
-        var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp);
+        var elemental = PlugIns.SeasonNineSystems.Pentagram.ElementalDamage(attacker, defender, isPvp, dmg);
         if (elemental > 0)
         {
             dmg += elemental;
