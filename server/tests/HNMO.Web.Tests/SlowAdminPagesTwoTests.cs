@@ -88,6 +88,7 @@ public class SlowAdminPagesTwoTests
         bunit.Services.AddSingleton(new SetupService(contextProvider.Object, plugInManager));
         bunit.Services.AddSingleton(new ConfigurationCaptionService(contextProvider.Object, plugInManager, NullLoggerFactory.Instance));
         bunit.Services.AddSingleton<NavigationHistory>();
+        bunit.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
 
         var cut = bunit.Render<Captions>();
 
@@ -130,6 +131,7 @@ public class SlowAdminPagesTwoTests
         HnmoUpdate.HttpForTests = new HttpClient(new PendingHandler(checkGate.Task));
 
         using var bunit = new BunitContext();
+        bunit.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
         var cut = bunit.Render<HnmoUpdate>();
 
         Assert.That(cut.FindAll("#hnmo-update-card"), Has.Count.EqualTo(1));
@@ -154,9 +156,71 @@ public class SlowAdminPagesTwoTests
         }, TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// Verifies the non-interactive prerender pass of <see cref="Captions"/> shows the comparing note
+    /// without starting <see cref="ConfigurationCaptionService.CompareAsync"/>.
+    /// </summary>
+    [Test]
+    public void CaptionsPagePrerenderDoesNotStartComparison()
+    {
+        var contextProvider = new Mock<IMigratableDatabaseContextProvider>();
+        contextProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        contextProvider.Setup(p => p.DatabaseExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        contextProvider.Setup(p => p.IsDatabaseUpToDateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var configurationContext = new Mock<IConfigurationContext>();
+        configurationContext.Setup(c => c.GetDefaultGameConfigurationIdAsync(It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<Guid?>(Guid.NewGuid()));
+        contextProvider.Setup(p => p.CreateNewConfigurationContext()).Returns(configurationContext.Object);
+
+        var readContext = new Mock<IContext>();
+        contextProvider.Setup(p => p.CreateNewContext()).Returns(readContext.Object);
+
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        using var bunit = new BunitContext();
+        bunit.Services.AddSingleton<IPersistenceContextProvider>(contextProvider.Object);
+        bunit.Services.AddSingleton(new SetupService(contextProvider.Object, plugInManager));
+        bunit.Services.AddSingleton(new ConfigurationCaptionService(contextProvider.Object, plugInManager, NullLoggerFactory.Instance));
+        bunit.Services.AddSingleton<NavigationHistory>();
+        bunit.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Static", false));
+
+        var cut = bunit.Render<Captions>();
+
+        Assert.That(cut.FindAll("#captions-comparing-note"), Has.Count.EqualTo(1));
+        readContext.Verify(c => c.GetAsync<GameConfiguration>(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Verifies the non-interactive prerender pass of <see cref="HnmoUpdate"/> shows the checking note
+    /// without calling the launcher endpoint.
+    /// </summary>
+    [Test]
+    public void HnmoUpdatePrerenderDoesNotCallLauncher()
+    {
+        var calls = 0;
+        HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";
+        HnmoUpdate.HttpForTests = new HttpClient(new CountingHandler(() => Interlocked.Increment(ref calls)));
+
+        using var bunit = new BunitContext();
+        bunit.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Static", false));
+        var cut = bunit.Render<HnmoUpdate>();
+
+        Assert.That(cut.FindAll("#hnmo-update-checking"), Has.Count.EqualTo(1));
+        Assert.That(calls, Is.Zero);
+    }
+
     private sealed class PendingHandler(Task<HttpResponseMessage> responseTask) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => responseTask;
+    }
+
+    private sealed class CountingHandler(Action onCall) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            onCall();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        }
     }
 }

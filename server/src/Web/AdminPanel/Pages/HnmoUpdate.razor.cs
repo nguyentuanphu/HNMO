@@ -52,8 +52,12 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     protected override Task OnInitializedAsync()
     {
         this._isChecking = true;
-        _ = this.RefreshAsync(true);
-        _ = this.PollAsync();
+        if (this.RendererInfo.IsInteractive)
+        {
+            _ = this.RefreshAsync(true);
+            _ = this.PollAsync();
+        }
+
         return Task.CompletedTask;
     }
 

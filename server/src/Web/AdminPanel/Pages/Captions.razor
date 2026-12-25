@@ -184,8 +184,11 @@ else
     }
 }
 
-<details class="mt-4">
-    <summary class="text-body-secondary">@Resources.CaptionsLinkAgainTitle</summary>
-    <p class="mt-2 small">@Resources.CaptionsLinkAgainDescription</p>
-    @this.RenderLinkButton("btn-outline-secondary")
-</details>
+@if (this._comparison is null || this._comparison.LinkedCaptions > 0)
+{
+    <details class="mt-4">
+        <summary class="text-body-secondary">@Resources.CaptionsLinkAgainTitle</summary>
+        <p class="mt-2 small">@Resources.CaptionsLinkAgainDescription</p>
+        @this.RenderLinkButton("btn-outline-secondary")
+    </details>
+}

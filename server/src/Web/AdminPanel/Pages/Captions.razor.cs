@@ -21,11 +21,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class Captions : IDisposable
 {
-    private const string FirstDrawName = "captions";
-
     private readonly CancellationTokenSource _disposeCts = new();
-
-    private IDisposable? _firstDraw;
 
     private CaptionComparison? _comparison;
 
@@ -78,12 +74,6 @@ public partial class Captions : IDisposable
     private const string NeutralFilterValue = "-";
 
     /// <summary>
-    /// Gets or sets the service provider.
-    /// </summary>
-    [Inject]
-    public IServiceProvider? ServiceProvider { get; set; }
-
-    /// <summary>
     /// Gets or sets the logger.
     /// </summary>
     [Inject]
@@ -100,7 +90,6 @@ public partial class Captions : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        this._firstDraw?.Dispose();
         this._disposeCts.Cancel();
         this._disposeCts.Dispose();
         this._linkProgressRefresh?.Cancel();
@@ -112,31 +101,16 @@ public partial class Captions : IDisposable
     {
         if (this.SetupService.IsInstalled && !this.SetupService.IsUpdateRequired)
         {
-            if (this.ServiceProvider is { } services)
-            {
-                this._firstDraw = FirstDraw.Keep(services, FirstDrawName, () => this._comparison is { } cmp ? new CaptionsDraw(cmp, this._changes) : null);
-                if (FirstDraw.Take<CaptionsDraw>(services, FirstDrawName) is { } restored)
-                {
-                    this._comparison = restored.Comparison;
-                    this._changes = restored.Changes;
-                    if (this._comparison.LinkedCaptions > 0)
-                    {
-                        _ = this.CheckLinkableCaptionsAsync(this._disposeCts.Token);
-                    }
-
-                    return Task.CompletedTask;
-                }
-            }
-
-            // Comparing captions scans all configuration sources, so render the page at once and compare in the background.
+            // Comparing captions scans all configuration sources, so show the note on first draw and compare only in the interactive pass.
             this._isComparing = true;
-            _ = this.LoadInBackgroundAsync(this._disposeCts.Token);
+            if (this.RendererInfo.IsInteractive)
+            {
+                _ = this.LoadInBackgroundAsync(this._disposeCts.Token);
+            }
         }
 
         return Task.CompletedTask;
     }
-
-    private sealed record CaptionsDraw(CaptionComparison Comparison, List<ChangeViewModel> Changes);
 
     private static string GetLanguageCaption(string? cultureName)
     {
