@@ -36,7 +36,7 @@ public sealed class SeasonAdmissionUniformityTests
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
     }
 

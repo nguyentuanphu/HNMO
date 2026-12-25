@@ -140,6 +140,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             return;
         }
 
+        EnsureWritableHere(upserts.Select(static r => r.Feature).Concat(deletes.Select(static d => d.Feature)));
         this.EnsureSchema();
         using var conn = new NpgsqlConnection(this._connectionString);
         conn.Open();
@@ -255,6 +256,7 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             return true;
         }
 
+        EnsureWritableHere(rows.Select(static r => r.Feature));
         this.EnsureSchema();
         using var conn = new NpgsqlConnection(this._connectionString);
         conn.Open();
@@ -287,6 +289,9 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         IReadOnlyList<(string Feature, string ScopeId)> deletes,
         IReadOnlyList<HnmoFeatureRow> upserts)
     {
+        EnsureWritableHere(appends.Concat(upserts).Select(static r => r.Feature)
+            .Concat(deletes.Select(static d => d.Feature))
+            .Concat(write is null ? [] : [write.Row.Feature]));
         this.EnsureSchema();
         using var conn = new NpgsqlConnection(this._connectionString);
         conn.Open();
@@ -590,6 +595,14 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         }
 
         return rows;
+    }
+
+    private static void EnsureWritableHere(IEnumerable<string> features)
+    {
+        foreach (var feature in features)
+        {
+            HNMO.Interfaces.HnmoStateOwnership.EnsureFeatureWritableHere(feature);
+        }
     }
 
     private static string EscapeLike(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal)

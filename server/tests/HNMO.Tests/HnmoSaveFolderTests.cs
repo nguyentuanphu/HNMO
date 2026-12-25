@@ -8,6 +8,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 
 /// <summary>
 /// <see cref="HnmoSaveFolder"/>: every runtime state file lives in the HNMO folder's <c>save</c> folder, and the files
@@ -283,6 +284,21 @@ public class HnmoSaveFolderTests
 
     private static Dictionary<string, string> Snapshot(string root) =>
         Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.ReadAllText);
+
+    /// <summary>Next to a Shared Host, Season 6.3 keeps its state in <c>save/s6</c>, where the split copies it; the Shared Host keeps the old file.</summary>
+    [Test]
+    public void SplitSeasonSixHasItsOwnStateFile()
+    {
+        var shared = this.Resolve(HnmoStateStore.StateFileName, HnmoSeasonInstance.SeasonSix)!;
+        var split = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName, this._folder, HnmoSeasonInstance.SeasonSix, splitSeasonSix: true)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(shared, Is.EqualTo(Path.Combine(this._folder.Directory, HnmoStateStore.StateFileName)));
+            Assert.That(split, Is.EqualTo(Path.Combine(this._folder.Directory, "s6", HnmoStateStore.StateFileName)));
+            Assert.That(HnmoStateStore.ResolveStateFilePath(split, this._folder, HnmoSeasonInstance.SeasonSix, splitSeasonSix: true), Is.EqualTo(split), "never twice");
+            Assert.That(HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName, this._folder, HnmoSeasonInstance.SeasonNine, splitSeasonSix: true), Is.EqualTo(this.Resolve(HnmoStateStore.StateFileName, HnmoSeasonInstance.SeasonNine)));
+        });
+    }
 
     private string? Resolve(string path, string season) => HnmoStateStore.ResolveStateFilePath(path, this._folder, season);
 }
