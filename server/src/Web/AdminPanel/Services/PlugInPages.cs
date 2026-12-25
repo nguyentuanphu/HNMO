@@ -35,6 +35,7 @@ using HNMO.GameLogic.PlugIns.GameEvents;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
+using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemStacks;
@@ -133,6 +134,7 @@ public static class PlugInPages
         [typeof(LuckyNumberPlugIn).GUID] = "lucky-number",
         [typeof(MapRulesPlugIn).GUID] = "gameplay-rules",
         [typeof(MarketPlugIn).GUID] = "market",
+        [typeof(ItemAuctionPlugIn).GUID] = "auction",
         [typeof(MarriagePlugIn).GUID] = "marriage",
         [typeof(MissionsPlugIn).GUID] = "missions-rewards",
         [typeof(MonsterAiPlugIn).GUID] = "gameplay-rules",

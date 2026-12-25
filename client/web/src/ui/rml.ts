@@ -6,7 +6,7 @@
 
 import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
-import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
+import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
@@ -57,6 +57,21 @@ function ensureBodyClassObserver(): void {
 }
 const activeOverlayDocs = new Set<HTMLElement>();
 
+const DOM_OVERLAYS = '#mobileHudSheet:not([hidden]), #guide:not([hidden]), .hnmo-modal:not([hidden]), .hnmo-panel-backdrop:not([hidden])';
+const overlayListeners = new Set<() => void>();
+
+/** Told after a window opened, closed, or was put away (windowFold.ts). */
+export function onOverlaysChange(listener: () => void): void { overlayListeners.add(listener); }
+
+/** The open windows the player sees; those which are put away (windowFold.ts) aren't among them. */
+export function visibleOverlays(): HTMLElement[] {
+  const documents = [...activeOverlayDocs].filter((el) => {
+    if (!el.isConnected) activeOverlayDocs.delete(el);
+    return el.isConnected && !el.hidden && el.style.display !== 'none';
+  });
+  return [...documents, ...(document.querySelectorAll?.<HTMLElement>(DOM_OVERLAYS) ?? [])].filter((el) => el.dataset?.folded === undefined);
+}
+
 /** Updates `data-panel-open="true"` on `body` and `#mobileHud` when any interactive modal/panel is open. */
 export function syncOpenPanelState(): void {
   if (
@@ -68,20 +83,7 @@ export function syncOpenPanelState(): void {
   ) {
     return;
   }
-  let hasVisibleOverlayDoc = false;
-  for (const el of activeOverlayDocs) {
-    if (!el.isConnected) {
-      activeOverlayDocs.delete(el);
-      continue;
-    }
-    if (!el.hidden && el.style.display !== 'none') {
-      hasVisibleOverlayDoc = true;
-    }
-  }
-  const domOverlayOpen = Boolean(
-    document.querySelector('#mobileHudSheet:not([hidden]), #guide:not([hidden]), .hnmo-modal:not([hidden]), .hnmo-panel-backdrop:not([hidden])'),
-  );
-  const open = hasVisibleOverlayDoc || domOverlayOpen;
+  const open = visibleOverlays().length > 0;
   if (open) document.body.setAttribute('data-panel-open', 'true');
   else document.body.removeAttribute('data-panel-open');
   const hud = document.getElementById('mobileHud');
@@ -89,6 +91,7 @@ export function syncOpenPanelState(): void {
     if (open) hud.setAttribute('data-panel-open', 'true');
     else hud.removeAttribute('data-panel-open');
   }
+  for (const listener of overlayListeners) listener();
 }
 
 // A window's data model: the values the RML binds to and its event handlers. The view calls
@@ -434,7 +437,7 @@ async function imageCss(this: { sprites: Sprites; sheetUrl: string; limit?: Retr
   const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
   const url = decoratorImageUrl(this.sprites, name, this.sheetUrl);
-  const natural = tokens.find((t) => t === 'repeat-x' || t === 'no-repeat');
+  const natural = tokens.find((t) => t === 'repeat-x' || t === 'repeat-y' || t === 'no-repeat');
   if (tokens.includes('cover') || natural) {
     const cut = await spriteUrl(url || null, sprite?.rect ?? null, this.limit);
     if (!cut) return 'background: none;';
@@ -768,11 +771,13 @@ function bindTree(node: Node, model: RmlModel, locals: Locals, updaters: Updater
 
 const BASE_CSS = `
 :host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; }
+.rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; text-rendering: ${TEXT_RENDERING}; }
 :where(.rml-body) :where(div, p, h1, h2, h3) { display: block; margin: 0; padding: 0; box-sizing: content-box; }
 :where(.rml-body) :where(img) { display: block; }
 :where(.rml-body) :where(img:not([src])) { visibility: hidden; }
 :where(.rml-body) :where(.counter-scaled) { transform: scale(calc(1 / var(--root-scale, 1))); }
+/* A stack's count gets no wider than its cell (fitOverflowingLines), so it doesn't touch the next cell's. */
+.rml-body .item-count-text { right: 1px; width: calc(18px * var(--root-scale, 1)); text-align: right; }
 :where(.rml-body) :where(button, input) { font: inherit; }
 .rml-body .hidden { display: none !important; }
 @media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 820px) {
@@ -863,6 +868,20 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
 }
 
+/**
+ * A look for windows built on the page itself, as CSS: `rules` (RCSS) drawn with the pictures which the sheet
+ * `sheetName` of the desktop client names, and those of `morePictures`.
+ */
+export async function compileArtSheet(sheetName: string, morePictures: string, rules: string): Promise<{ css: string; complete: boolean }> {
+  const failuresBefore = pictureFailures;
+  const limit = createRetryLimit();
+  const sheet = await findStylesheet(sheetName, `${ROOT}/window.rml`);
+  if (!sheet) return { css: '', complete: false };
+  const pictures = sheet.text.replace(/\/\*[\s\S]*?\*\//g, '').match(/@spritesheet\s+[\w-]+\s*\{[^}]*\}/g) ?? [];
+  const css = await rcssToCss([...pictures, morePictures, rules].join('\n'), sheet.url, new Map(), limit);
+  return { css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
+}
+
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
 export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
   return scheduler.prepare(name, urgent);
@@ -892,6 +911,13 @@ export interface OpenDocumentOptions {
   sceneWidth?: () => number;
   /** True for non-blocking overlays that must not suppress touch combat controls. */
   passive?: boolean;
+}
+
+/** Adds rules for the web only to a window whose theme file the desktop reads too. */
+export function addWebStyle(doc: RmlDocument, css: string): void {
+  const style = document.createElement('style');
+  style.textContent = css;
+  doc.host.shadowRoot?.append(style);
 }
 
 export async function openDocument(

@@ -7,6 +7,7 @@
 // changes: announcements (told in the chat), damage ranks while the player fights a boss, rewards. The window's
 // button sends HnmoWorldBossesAction (F5 0D).
 
+import { ensureGameArt } from './gameArt.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -108,13 +109,13 @@ export class WorldBossWindow {
       wb_close: () => this.close(),
     };
     this.line = document.createElement('div');
-    this.line.className = 'hnmo-boss-line';
+    ensureGameArt();
+    this.line.className = 'hnmo-boss-line hnmo-scoreboard';
     this.line.setAttribute('role', 'status');
     this.line.hidden = true;
     Object.assign(this.line.style, {
       position: 'fixed', left: '50%', top: '104px', transform: 'translateX(-50%)', zIndex: '70', pointerEvents: 'none',
-      padding: '3px 10px', background: 'rgba(0, 0, 0, 0.55)', border: '1px solid #8a6a30', color: '#ffe9a8',
-      font: '12px Tahoma, Verdana, sans-serif', whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
+      whiteSpace: 'nowrap', textShadow: '1px 1px 0 #000',
     });
     document.body.append(this.line);
     window.addEventListener('resize', () => this.place());

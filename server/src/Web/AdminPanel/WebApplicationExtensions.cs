@@ -72,6 +72,7 @@ public static class WebApplicationExtensions
 
         AdminPanelEnvironment.AreTestToolsAvailable = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
             && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
+        TestModeSpeedController.Default.ConfigureTestMode(AdminPanelEnvironment.AreTestToolsAvailable);
         services.AddAdminPanelControllers();
 
         services.AddToasts();
@@ -112,6 +113,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton<BotTestRunService>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
         services.TryAddSingleton<IWebhookSecretProtector>(provider =>

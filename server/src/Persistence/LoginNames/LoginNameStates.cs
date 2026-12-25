@@ -58,6 +58,7 @@ public static class LoginNameStates
                 Own("Contracts[].CompletedAttemptScope", AsIs, "*:{}:*"),
                 Own("Contracts[].CompletedCreateScope", AsIs, "{}:*"),
                 Own("Contracts[].LapsedBuyers.*"),
+                Own("Contracts[].DirectVnd.LapsedReservations[].BuyerLogin"),
                 Own("Contracts[].LatePayments[].BuyerLogin"),
                 .. Goods("OwedDeliveries[]"),
                 .. Goods("StuckBoundItems[]"),
@@ -140,6 +141,7 @@ public static class LoginNameStates
         new("topRaces", Own("Runs.*.Entries.*.Login"), Own("History[].Tables[].Lines[].Login")),
         new("topRaces.run", Own("Entries.*.Login")),
         new("topUpMilestones", Keys("Accounts", Lower), Reference("Accounts.*.Owed[].Reference")),
+        new("unpaidCoinGrants", Own("[].LoginName"), Reference("[].Reference")),
         new(
             "vip",
             Keys("memberships", Upper),
@@ -175,7 +177,7 @@ public static class LoginNameStates
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
         "server.rates", "serverRates", "stateRetention", "talismans", "talismans.character", "timetable", "topRaces.owed", "topRaces.seen",
-        "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",
+        "websiteHallOfFame.month", "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",
     };
 
     /// <summary>Finds a state.</summary>

@@ -31,8 +31,8 @@ public sealed class HnmoStateOwnershipTests
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
         "news", "offlineWhispers", "onboarding", "partyOptions", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
-        "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones",
-        "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteTracker.optOut", "worldBosses",
+        "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones", "unpaidCoinGrants",
+        "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteHallOfFame.month", "websiteTracker.optOut", "worldBosses",
     ];
 
     private string? _previousHostMode;
@@ -104,6 +104,7 @@ public sealed class HnmoStateOwnershipTests
         {
             Check("news", news, "each season", "từng mùa");
             Check("giftCodes", news, "each season", "từng mùa");
+            Check("unpaidCoinGrants", news, "each season", "từng mùa");
             Check("accountSafety", news, "each season", "từng mùa");
             Check("bankTopUps", topUps, "Shared Host", "dùng chung");
             Check("hostFeaturePauses", true, string.Empty, string.Empty);

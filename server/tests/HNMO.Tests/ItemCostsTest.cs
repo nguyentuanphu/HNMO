@@ -327,7 +327,28 @@ public sealed class ItemCostsTest
         Assert.That(player.Inventory.Items, Is.Empty);
     }
 
-    /// <summary>Clearing the inventory keeps locked and bound items; when nothing else is there, it costs nothing.</summary>
+    /// <summary>A time-limited item is no cost: neither counted nor taken by a quest, a reset or an event exchange.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATimeLimitedItemIsNoCostAsync()
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var timed = await this.AddAsync(player, FirstBagSlot, 1).ConfigureAwait(false);
+        timed.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
+
+        Assert.That(ItemCosts.Count(player.Inventory!.Items, _ => true, null), Is.Zero);
+        Assert.That(ItemCosts.PickFromBag(player, _ => true, 1), Is.Null);
+        Assert.That(S6EventsEngine.CountUsableStackedItems(player, 14, 500), Is.Zero);
+        Assert.That(await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 500, 1).ConfigureAwait(false), Is.False);
+
+        var permanent = await this.AddAsync(player, SecondBagSlot, 3).ConfigureAwait(false);
+        Assert.That(ItemCosts.PickFromBag(player, _ => true, 2)!.Single().Item, Is.SameAs(permanent));
+        Assert.That(await S6EventsEngine.TryConsumeStackedItemsAsync(player, 14, 500, 2).ConfigureAwait(false), Is.True);
+        Assert.That(player.Inventory.Items, Is.EquivalentTo(new[] { timed, permanent }));
+        Assert.That((timed.Durability, permanent.Durability), Is.EqualTo((1d, 1d)));
+    }
+
+    /// <summary>Clearing the inventory keeps locked, bound and time-limited items; when nothing else is there, it costs nothing.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ClearingTheInventoryKeepsProtectedItemsAsync()
@@ -339,18 +360,20 @@ public sealed class ItemCostsTest
         Lock(player, locked);
         var bound = await this.AddAsync(player, SecondBagSlot, 1).ConfigureAwait(false);
         Bind(bound);
+        var timed = await this.AddAsync(player, SecondBagSlot + 2, 1).ConfigureAwait(false);
+        timed.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
         var plugIn = new ClearInventoryChatCommandPlugIn
         {
             Configuration = new ClearInventoryChatCommandPlugIn.ClearInventoryConfiguration { RequireConfirmation = false, MoneyCost = 100 },
         };
 
         await plugIn.HandleCommandAsync(player, "/clearinv").ConfigureAwait(false);
-        Assert.That(player.Inventory!.Items, Is.EquivalentTo(new[] { locked, bound }));
+        Assert.That(player.Inventory!.Items, Is.EquivalentTo(new[] { locked, bound, timed }));
         Assert.That(player.Money, Is.EqualTo(1_000));
 
         await this.AddAsync(player, SecondBagSlot + 1, 1).ConfigureAwait(false);
         await plugIn.HandleCommandAsync(player, "/clearinv").ConfigureAwait(false);
-        Assert.That(player.Inventory.Items, Is.EquivalentTo(new[] { locked, bound }));
+        Assert.That(player.Inventory.Items, Is.EquivalentTo(new[] { locked, bound, timed }));
         Assert.That(player.Money, Is.EqualTo(900));
     }
 

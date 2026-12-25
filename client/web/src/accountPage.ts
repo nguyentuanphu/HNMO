@@ -4,6 +4,7 @@ import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
 import { accountSections, onAccountSectionsChanged, registerAccountSection, type AccountSectionContext } from './accountSections.js';
 import { accountPageTexts, type AccountTextKey } from './accountPageTexts.js';
+import { guardCredentialInput } from './credentialInput.js';
 import { mountAccountPasswordForm } from './accountPassword.js';
 import { AccountIntegrations } from './accountIntegrations.js';
 import { AccountMissions } from './accountMissions.js';
@@ -440,7 +441,7 @@ function historyReason(entry: AccountSnapshot['history'][number]): string {
   if (entry.vipPurchase) return t('vipPurchaseReason').replace('{0}', language === 'vi' ? entry.vipPurchase.nameVi : entry.vipPurchase.nameEn).replace('{1}', String(entry.vipPurchase.days));
   if (entry.vipDaily) return t('vipDailyReason').replace('{0}', language === 'vi' ? entry.vipDaily.nameVi : entry.vipDaily.nameEn);
   if (entry.balanceChange) {
-    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow' };
+    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow', PackageBonus: 'coinPackageBonus' };
     const key = keys[entry.balanceChange.action];
     if (key) return t(key).replace('{0}', entry.balanceChange.otherCharacter || t('unknown'));
   }
@@ -812,6 +813,8 @@ function mount(): void {
     translate();
     if (credentials) void openSection(active);
   });
+  guardCredentialInput(element<HTMLInputElement>('accountUser'), 'account', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
+  guardCredentialInput(element<HTMLInputElement>('accountSecret'), 'password', () => { signInNotice = 'credentialRule'; showMessage('credentialRule'); }, false);
   element<HTMLFormElement>('accountSignIn').addEventListener('submit', async event => {
     event.preventDefault(); if (loading) return;
     const epoch = ++authEpoch;

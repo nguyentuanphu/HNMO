@@ -138,6 +138,7 @@ public sealed class EditAccountOnlineTests
         bunit.Services.AddSingleton(Mock.Of<ILookupController>());
         bunit.Services.AddSingleton<IAdminAuditRepository>(audit);
         bunit.Services.AddSingleton(executor);
+        bunit.Services.AddSingleton(s => new LoginRenameOperations(executor, s));
         bunit.Services.AddSingleton(NullLogger<EditBase>.Instance);
         bunit.Services.AddSingleton(NullLogger<EditConfigGrid>.Instance);
     }

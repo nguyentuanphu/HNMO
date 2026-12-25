@@ -16,6 +16,20 @@ using HNMO.GameServer.MessageHandler;
 [TestFixture]
 public class HnmoPentagramCommandHandlerTest
 {
+    private Func<bool> _isSeasonNine = null!;
+
+    /// <summary>The window belongs to Season 9 only.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._isSeasonNine = HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm;
+        HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = () => true;
+    }
+
+    /// <summary>Puts the check of the season back.</summary>
+    [TearDown]
+    public void TearDown() => HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = this._isSeasonNine;
+
     /// <summary>Only exactly 7 or 11 bytes with a matching C1 header are accepted.</summary>
     /// <param name="length">The real length.</param>
     /// <param name="headerLength">The length in the header.</param>

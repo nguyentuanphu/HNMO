@@ -16,6 +16,7 @@ using HNMO.PlugIns;
 /// back angry. The return march happens in the <see cref="BotNavigator"/>; the counter-attack in
 /// the offline <see cref="CombatHandler"/>, whose re-armed aggressor memory keeps the killer
 /// prioritized - struck only once the game's own rules make it legal (see <see cref="BotPvpRules"/>).
+/// A death by a monster is noted, too, so the bot avoids places where it dies again and again (see <see cref="BotCaution"/>).
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotRevengePlugIn_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotRevengePlugIn_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
@@ -33,6 +34,17 @@ public class BotRevengePlugIn : IAttackableGotKilledPlugIn
             && !ReferenceEquals(killerPlayer, killed))
         {
             bot.RegisterDeathByPlayer(killerPlayer);
+        }
+        else if (killer is NPC.Monster { SummonedBy: null }
+                 && killed is OfflinePlayer { CurrentMiniGame: null } victim
+                 && BotFairnessRules.IsBot(victim)
+                 && BotFeaturePlugIn.GetConfiguration(victim.GameContext) is not { CarefulFighting: false })
+        {
+            victim.RegisterDeathByMonster();
+        }
+        else
+        {
+            // Nothing to learn from.
         }
 
         return ValueTask.CompletedTask;

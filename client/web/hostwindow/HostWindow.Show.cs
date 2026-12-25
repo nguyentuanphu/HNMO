@@ -255,7 +255,7 @@ internal sealed partial class HostWindow
         var all = this._data?.Players ?? [];
         var filter = this._playerSearch.Text?.Trim() ?? string.Empty;
         this._playersCount.Text = this.T($"{all.Count} online now", $"{all.Count} người đang online");
-        if (!this.Changed("players", $"{filter}\n{string.Join('\n', all)}"))
+        if (!this.Changed("players", $"{this.Language}|{filter}\n{string.Join('\n', all)}"))
         {
             return;
         }
@@ -264,10 +264,25 @@ internal sealed partial class HostWindow
         this._playerRows.Children.Clear();
         foreach (var p in all.Where(p => p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
         {
-            this._playerRows.Children.Add(Ui.CardOf(Ui.CardInner, Ui.Flow(
-                Ui.Inline($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}"),
-                this.Action($"player-message:{p.Season}:{p.Name}", "Message", "Nhắn", () => this.MessagePlayerAsync(p.Season, p.Name), fixedText: true),
-                this.Action($"player-kick:{p.Season}:{p.Name}", "✕ Kick", "✕ Đá khỏi game", () => this.KickPlayerAsync(p.Season, p.Name), ButtonKind.Danger, fixedText: true))));
+            var row = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("*,Auto"), ColumnSpacing = 12 };
+            var info = Ui.Text($"{p.Name}  ·  {p.Season.ToUpperInvariant()}  ·  {p.Map}", 12.5, Ui.Light);
+            info.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+            info.Margin = default;
+            var msgBtn = this.Action($"player-message:{p.Season}:{p.Name}", "Message", "Nhắn", () => this.MessagePlayerAsync(p.Season, p.Name), fixedText: true);
+            msgBtn.Margin = default;
+            var kickBtn = this.Action($"player-kick:{p.Season}:{p.Name}", "✕ Kick", "✕ Đá khỏi game", () => this.KickPlayerAsync(p.Season, p.Name), ButtonKind.Danger, fixedText: true);
+            kickBtn.Margin = default;
+            var btns = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            };
+            btns.Children.AddRange([msgBtn, kickBtn]);
+            Grid.SetColumn(info, 0);
+            Grid.SetColumn(btns, 1);
+            row.Children.AddRange([info, btns]);
+            this._playerRows.Children.Add(Ui.CardOf(Ui.CardInner, row));
         }
 
         if (this._playerRows.Children.Count == 0)
@@ -281,7 +296,7 @@ internal sealed partial class HostWindow
     private void ShowBackups()
     {
         var backups = this._data?.Backups ?? [];
-        if (!this.Changed("backups", string.Join('\n', backups)))
+        if (!this.Changed("backups", $"{this.Language}\n{string.Join('\n', backups)}"))
         {
             return;
         }

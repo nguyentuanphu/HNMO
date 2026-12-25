@@ -421,7 +421,7 @@ public partial class EditAccount : EditBase
         }
 
         /// <summary>The state of one item that the account editor can change.</summary>
-        private sealed record ItemState(object? Definition, byte Level, double Durability, bool HasSkill, int SocketCount, string Options, string Sets, string? Errtels)
+        private sealed record ItemState(object? Definition, byte Level, double Durability, bool HasSkill, int SocketCount, string Options, string Sets, string? Errtels, DateTime? ExpiresAtUtc)
         {
             public static ItemState Of(Item item) => new(
                 item.Definition,
@@ -431,7 +431,8 @@ public partial class EditAccount : EditBase
                 item.SocketCount,
                 string.Join(';', item.ItemOptions.Select(o => $"{Ref(o.ItemOption)}:{o.Level}:{o.Index}").Order(StringComparer.Ordinal)),
                 string.Join(';', item.ItemSetGroups.Select(s => $"{Ref(s.ItemSetGroup)}:{Ref(s.ItemDefinition)}").Order(StringComparer.Ordinal)),
-                item.PentagramErrtels);
+                item.PentagramErrtels,
+                item.ExpiresAtUtc);
 
             /// <summary>The identity of a configuration object within the loaded context (the same instance while the page is open).</summary>
             private static int Ref(object? value) => value is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
@@ -445,7 +446,8 @@ public partial class EditAccount : EditBase
                    || this.SocketCount > old.SocketCount
                    || !string.Equals(this.Options, old.Options, StringComparison.Ordinal)
                    || !string.Equals(this.Sets, old.Sets, StringComparison.Ordinal)
-                   || !string.Equals(this.Errtels, old.Errtels, StringComparison.Ordinal);
+                   || !string.Equals(this.Errtels, old.Errtels, StringComparison.Ordinal)
+                   || (this.ExpiresAtUtc ?? DateTime.MaxValue) > (old.ExpiresAtUtc ?? DateTime.MaxValue);
         }
 
         private static IEnumerable<Item> Items(Account account)

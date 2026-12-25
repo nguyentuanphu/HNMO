@@ -9,6 +9,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Network.PlugIns;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>Handles <see cref="HnmoGremoryCaseRequest"/> (<c>F5 61</c>): sends the Gremory Case list.</summary>
@@ -25,12 +26,29 @@ internal sealed class HnmoGremoryCaseRequestHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public byte Key => HnmoGremoryCaseRequest.SubCode;
 
+    /// <summary>Gets or sets the Season 9 check (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine;
+
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null)
+        if (player.SelectedCharacter is null || player.Account is null)
         {
             return;
+        }
+
+        if (!IsSeasonNineRealm())
+        {
+            var entries = await GremoryCaseStore.ListAsync(
+                player.GameContext.PersistenceContextProvider,
+                player.GameContext.Configuration,
+                player.Account.GetId(),
+                player.SelectedCharacter.GetId(),
+                player.Logger).ConfigureAwait(false);
+            if (entries.Count == 0)
+            {
+                return;
+            }
         }
 
         await GremoryCaseService.SendListAsync(player).ConfigureAwait(false);
@@ -54,7 +72,7 @@ internal sealed class HnmoGremoryCaseClaimHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || packet.Length < HnmoGremoryCaseClaim.Length)
+        if (player.SelectedCharacter is null || player.Account is null || packet.Length < HnmoGremoryCaseClaim.Length)
         {
             return;
         }
@@ -63,6 +81,20 @@ internal sealed class HnmoGremoryCaseClaimHandlerPlugIn : ISubPacketHandlerPlugI
         if (!TryReadId(claim.RewardId, out var rewardId))
         {
             return;
+        }
+
+        if (!HnmoGremoryCaseRequestHandlerPlugIn.IsSeasonNineRealm())
+        {
+            var entries = await GremoryCaseStore.ListAsync(
+                player.GameContext.PersistenceContextProvider,
+                player.GameContext.Configuration,
+                player.Account.GetId(),
+                player.SelectedCharacter.GetId(),
+                player.Logger).ConfigureAwait(false);
+            if (!entries.Any(e => e.Id == rewardId))
+            {
+                return;
+            }
         }
 
         var auth = claim.AuthCode;

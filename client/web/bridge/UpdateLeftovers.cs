@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
+using HNMO.Interfaces;
+
 /// <summary>
 /// Takes away what a finished update leaves in save/updates (about 2.6 GB). The installer can't do it: it is the program of
 /// the old version, and it runs from there. So the version which runs cleans, also what an earlier version left:
@@ -12,6 +14,8 @@
 /// <item>the version from before (&lt;version&gt;/backup) <see cref="KeepOldVersion"/> after the update, while the new version
 /// answers. HNMO itself never goes back after an update is confirmed; until then a host can still do it by hand.</item>
 /// </list>
+/// The licence file of 1.0.8 and older goes last, when no such version is left which would need it (see
+/// <see cref="FolderLicenceFiles"/>).
 /// Nothing goes while a journal or a marker says that an update may still go back, while an installer or another start
 /// works, nor for a version newer than the installed one (downloaded for the next quiet time).
 /// </summary>
@@ -73,7 +77,12 @@ internal static class UpdateLeftovers
                 {
                     try
                     {
-                        Clean(root, await runsWell().ConfigureAwait(false), DateTime.UtcNow);
+                        var answers = await runsWell().ConfigureAwait(false);
+                        Clean(root, answers, DateTime.UtcNow);
+                        if (answers)
+                        {
+                            RemoveOldLicenceFiles(root);
+                        }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -189,6 +198,44 @@ internal static class UpdateLeftovers
                 // a file still in use (Windows): the next look takes it
             }
         }
+    }
+
+    /// <summary>
+    /// Takes away the licence files of earlier versions which the server took over (they are in the state file now). They stay
+    /// while the folder still has an earlier version to go back to, and a file which was never taken over always stays.
+    /// </summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns>How many files went.</returns>
+    internal static int RemoveOldLicenceFiles(string root)
+    {
+        var removed = 0;
+        try
+        {
+            var updates = Path.Combine(root, "save", "updates");
+            if (HasUnsettledUpdate(root)
+                || (Directory.Exists(updates) && Directory.EnumerateDirectories(updates).Any(d => Directory.Exists(Path.Combine(d, BackupFolderName)))))
+            {
+                return 0;
+            }
+
+            var serverDir = Path.Combine(root, "server");
+            var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : root);
+            var stateFile = Path.Combine(Path.GetDirectoryName(settingsPath) ?? root, HubFolderLimits.StateFileName);
+            foreach (var file in FolderLicenceFiles.OldFiles(root, serverDir, HostSettingsStore.TryLoad(settingsPath)?.LicenseFilePath).Where(File.Exists))
+            {
+                if (FolderLicenceFiles.IsTakenOver(stateFile, File.ReadAllBytes(file)))
+                {
+                    File.Delete(file);
+                    removed++;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the next look goes on
+        }
+
+        return removed;
     }
 
     /// <summary>Whether an installer works, or an update may still go back; a folder which can't be read counts as one.</summary>

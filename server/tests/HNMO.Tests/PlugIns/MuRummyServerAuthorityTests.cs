@@ -65,6 +65,7 @@ public class MuRummyServerAuthorityTests
         player.GameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
         player.GameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
         var plugIn = S6EventsPlugIn.Get(player.GameContext)!;
+        plugIn.IsSeasonNineRealm = () => true;
 
         // Negative control: disabled event rejects all actions.
         plugIn.Configuration = new S6EventsConfiguration { Enabled = true, MuRummyEnabled = false, FileName = this._statePath };

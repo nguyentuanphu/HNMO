@@ -287,6 +287,7 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_Password_Name))]
         [MaxLength(20)]
         [MinLength(3)]
+        [RegularExpression(@"^[\x20-\x7E]{3,20}$", ErrorMessageResourceType = typeof(Resources), ErrorMessageResourceName = nameof(Resources.AccountCreationParameters_Password_Invalid))]
         [Required]
         [Secret]
         public string Password { get; set; } = string.Empty;

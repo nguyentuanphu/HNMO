@@ -55,7 +55,7 @@ public static class CashShopProductDelivery
                 return null;
             }
 
-            delivery = new InventoryProductDelivery();
+            delivery = product.IsTimedBoost() ? new TimedEffectProductDelivery() : new InventoryProductDelivery();
         }
 
         return delivery.CanDeliver(product) ? delivery : null;

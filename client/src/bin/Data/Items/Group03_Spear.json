@@ -422,7 +422,6 @@
       "damageMin": 135,
       "damageMax": 236,
       "attackSpeed": 35,
-      "droppable": false,
       "requirements": {
         "level": 400,
         "strength": 49,

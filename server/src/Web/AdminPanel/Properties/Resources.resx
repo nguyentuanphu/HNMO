@@ -1066,7 +1066,7 @@
     <value>Chaos Machine tax</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Personal store tax</value>
+    <value>NPC shop tax</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Land of Trials fee</value>
@@ -2045,7 +2045,7 @@
     <value>Product {0} has no item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Product {0} is time-limited, which isn't supported yet.</value>
+    <value>Product {0} can't be sold for a time: only single items and boosts can, not a stack of pieces.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>The bundle price is negative.</value>
@@ -5152,7 +5152,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure password-protected party join (/partypass) and Auto-Party hunting spot listings inside the in-game Party window (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Switch the commands /requests, /srvinfo and /mine on or off and decide what players find when they dig.</value>
+    <value>Switch the commands /requests, /srvinfo and /qolmine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>
@@ -6152,6 +6152,9 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>The database did not save the changes.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Bonus of a cash shop package</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>

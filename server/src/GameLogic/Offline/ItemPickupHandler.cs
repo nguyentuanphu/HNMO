@@ -104,7 +104,13 @@ public sealed class ItemPickupHandler
             var distance = this._player.GetDistanceTo(drop);
             if (distance <= PickupItemAction.MaximumPickupDistance)
             {
+                var ware = drop is DroppedItem droppedItem && !this.ShouldPickUp(droppedItem.Item) ? droppedItem : null;
                 await PickupAction.PickupItemAsync(this._player, drop.Id).ConfigureAwait(false);
+                if (ware is not null && Bots.BotStore.Wants(this._player, ware))
+                {
+                    await Bots.BotStore.KeepAsync(this._player, ware).ConfigureAwait(false);
+                }
+
                 if (ReferenceEquals(map.GetDrop(drop.Id), drop))
                 {
                     this._ignoredDrops[drop.Id] = now + IgnoreDuration;
@@ -157,7 +163,7 @@ public sealed class ItemPickupHandler
 
         if (drop is DroppedItem droppedItem)
         {
-            return this.ShouldPickUp(droppedItem.Item);
+            return this.ShouldPickUp(droppedItem.Item) || Bots.BotStore.Wants(this._player, droppedItem);
         }
 
         return false;
