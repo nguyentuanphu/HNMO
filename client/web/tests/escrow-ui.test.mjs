@@ -20,6 +20,7 @@ class FakeElement {
     this.textContent = '';
     this.id = '';
     this.className = '';
+    this.classList = { add: (...names) => { this.className = [this.className, ...names].join(' ').trim(); }, toggle() {} };
     this.type = '';
     this.title = '';
   }

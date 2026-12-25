@@ -339,6 +339,7 @@ function installDomEnv(width = 844, height = 390) {
     body,
     doc,
     restore() {
+      for (const el of [...head.children]) el.remove(); // a style of the page waits for its pictures while it is part of it
       globalThis.window = prevWindow;
       globalThis.document = prevDocument;
       globalThis.getComputedStyle = prevGetComputedStyle;

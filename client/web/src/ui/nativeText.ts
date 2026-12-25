@@ -83,6 +83,13 @@ export function fittedDockTop(panelHeight: number, scale: number, padY = 20): nu
   return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
 }
 
+/** Top offset of a panel its Season 9 frame puts `top` reference px below the screen's top: never over the HUD, centred when it is too tall. */
+export function framedTop(top: number, panelHeight: number, scale: number, padY = 20): number {
+  const scaledHeight = panelHeight * scale, room = window.innerHeight - HUD_FRAME_HEIGHT * hudScale();
+  if (room >= scaledHeight) return Math.min(top * scale, room - scaledHeight);
+  return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
+}
+
 /** NativeTextPixelSize: the size the native text renderer draws at, in screen pixels. It grows more slowly than the panels. */
 export function nativeTextPx(role: FontRole = 'normal', width = window.innerWidth, height = window.innerHeight): number {
   const [minimum, maximum] = POINT_RANGE[role];
@@ -150,6 +157,8 @@ export function loadThemeFonts(): void {
   style.textContent = `
 @font-face { font-family: "DejaVu Sans"; src: url("/fonts/DejaVuSans.ttf") format("truetype"); font-weight: normal; font-style: normal; font-display: swap; }
 @font-face { font-family: "DejaVu Sans"; src: url("/fonts/DejaVuSans-Bold.ttf") format("truetype"); font-weight: bold; font-style: normal; font-display: swap; }
+@font-face { font-family: "Liberation Sans"; src: url("/fonts/LiberationSans-Regular.ttf") format("truetype"); font-weight: normal; font-style: normal; font-display: swap; }
+@font-face { font-family: "Liberation Sans"; src: url("/fonts/LiberationSans-Bold.ttf") format("truetype"); font-weight: bold; font-style: normal; font-display: swap; }
 `;
   document.head.append(style);
   if (!document.fonts?.load) return;

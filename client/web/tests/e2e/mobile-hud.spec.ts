@@ -484,14 +484,19 @@ test('Should-Fix #1: panel-fit CSS, CommandWindow, and HnmoModalPanel do not dis
         invMaxWidth: getComputedStyle(invPanel).maxWidth,
         invOverflowY: getComputedStyle(invPanel).overflowY,
         cmdOverflow: cmdPanel.style.overflow,
-        modalBottom: getComputedStyle(modal).bottom,
+        modalInside: ((box) => box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight)(modal.getBoundingClientRect()),
+        modalAboveKeyboard: (() => {
+          document.documentElement.style.setProperty('--hnmo-keyboard-inset', '200px');
+          return modal.getBoundingClientRect().bottom <= innerHeight - 200;
+        })(),
       };
     });
 
     expect(touchState.invMaxWidth).not.toBe('none');
     expect(touchState.invOverflowY).toBe('auto');
     expect(touchState.cmdOverflow).toBe('auto');
-    expect(touchState.modalBottom).toBe('0px');
+    expect(touchState.modalInside).toBe(true);
+    expect(touchState.modalAboveKeyboard).toBe(true);
   } finally {
     await ctx.close();
   }
