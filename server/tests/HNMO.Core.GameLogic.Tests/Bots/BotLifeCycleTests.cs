@@ -190,6 +190,39 @@ internal sealed class BotLifeCycleTests
         Assert.That((this.Count(third), this.Count(unknown)), Is.EqualTo((0, 0)));
     }
 
+    /// <summary>A server without settings has no space. So the next one makes the bots.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartitionWithoutSettingsAsync()
+    {
+        await this.StoreServersAsync((2, null), (3, 2)).ConfigureAwait(false);
+        (this._settings.NumberOfAccounts, this._settings.MaxCharactersPerAccount, this._settings.BotCapacityPercent) = (2, 1, 100);
+        await this.BeginAsync().ConfigureAwait(false);
+        Assert.That(this.Names(), Is.EqualTo(new[] { "bot0001", "bot0002" }));
+    }
+
+    /// <summary>A game which isn't a server plays the part of server 0.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartitionWithoutServerAsync()
+    {
+        await this.StoreServersAsync((0, 10), (1, 20)).ConfigureAwait(false);
+        this._settings.NumberOfAccounts = 3;
+        var game = new GameContext(this._world.Configuration, this._world.PersistenceContextProvider, this._world.PlugInManager, this._world, RealmKind.SeasonSix, this._world.Clock);
+        await using var end = game.ConfigureAwait(false);
+        var manager = this._plugIn.GetManager(game);
+        for (var i = 0; i < 2; i++)
+        {
+            await this._plugIn.ExecuteTaskAsync(game).ConfigureAwait(false);
+            Assert.That(() => this._plugIn.IsBusy(game), Is.False.After(20_000, 2));
+            this._world.Clock.Shift += TimeSpan.FromSeconds(15);
+        }
+
+        var names = manager.Bots.Select(x => x.AccountLoginName).ToList();
+        await manager.StopAllAsync().ConfigureAwait(false);
+        Assert.That(names, Is.EqualTo(new[] { "bot0001", "bot0001" }));
+    }
+
     /// <summary>Further accounts are played too, also those of players, as long as there is space.</summary>
     /// <param name="maximumPlayers">The size of the server.</param>
     /// <param name="expected">The bots.</param>
@@ -444,15 +477,18 @@ internal sealed class BotLifeCycleTests
         await this.PulseAsync(game).ConfigureAwait(false);
     }
 
-    private async Task StoreServersAsync(params (byte Id, short MaximumPlayers)[] servers)
+    private async Task StoreServersAsync(params (byte Id, short? MaximumPlayers)[] servers)
     {
         using var context = this._world.PersistenceContextProvider.CreateNewContext();
         foreach (var (id, maximumPlayers) in servers)
         {
             var server = context.CreateNew<GameServerDefinition>();
             server.ServerID = id;
-            server.ServerConfiguration = context.CreateNew<GameServerConfiguration>();
-            server.ServerConfiguration.MaximumPlayers = maximumPlayers;
+            if (maximumPlayers is { } maximum)
+            {
+                server.ServerConfiguration = context.CreateNew<GameServerConfiguration>();
+                server.ServerConfiguration.MaximumPlayers = maximum;
+            }
         }
 
         await context.SaveChangesAsync().ConfigureAwait(false);

@@ -230,6 +230,21 @@ internal sealed class BotGeneratorTests
         Assert.That(await this.GetAsync(1).ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>After 200 names which aren't allowed, it gives up.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NameTriesAsync()
+    {
+        var rules = new Rules { ForbidsNames = true };
+        this._world.CharacterRules = rules;
+
+        // For an elf, only some of the names are possible.
+        this._world.Configuration.CharacterClasses.Remove(this._elf);
+        Assert.That(await this._generator.EnsureBotsAsync(1, 1, Fresh).ConfigureAwait(false), Is.Zero);
+        this._world.Logger.Errors.Clear();
+        Assert.That((rules.Names.Count, rules.Names.Distinct().Count()), Is.EqualTo((200, 200)));
+    }
+
     /// <summary>From level 200 on, a character has the second class, but never the master class.</summary>
     /// <param name="level">The level.</param>
     /// <param name="problem">What stands against it.</param>
@@ -589,11 +604,17 @@ internal sealed class BotGeneratorTests
 
         public bool ForbidsNames { get; set; }
 
+        public List<string> Names { get; } = [];
+
         public bool IsClassAllowed(RealmKind realm, DataModel.Configuration.CharacterClass characterClass) => characterClass.Number != this.ForbiddenClass;
 
         public bool IsMapAllowed(RealmKind realm, DataModel.Configuration.GameMapDefinition map) => map.Number != this.ForbiddenMap;
 
-        public ValueTask<bool> IsNameAllowedAsync(string name) => new(!this.ForbidsNames);
+        public ValueTask<bool> IsNameAllowedAsync(string name)
+        {
+            this.Names.Add(name);
+            return new(!this.ForbidsNames);
+        }
 
         public ValueTask RefundMasterSkillsAsync(Player player, Character character) => default;
 

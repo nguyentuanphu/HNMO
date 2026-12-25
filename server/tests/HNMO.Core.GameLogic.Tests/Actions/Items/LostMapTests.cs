@@ -60,6 +60,7 @@ internal sealed class LostMapTests : ActionTestBase
         this.AddGateKind((short)(151 + level));
         await this.DropAsync(level).ConfigureAwait(false);
         Assert.That((this.Gate()?.Definition.Number, this.Gate()?.Target.Map?.Number), Is.EqualTo(((short?)(151 + level), (short?)map)));
+        Assert.That(this.Gate()!.SpawnArea.Quantity, Is.EqualTo(1));
         Assert.That((KalimaGate.IsKalimaMap(map), KalimaGate.IsKalimaMap(map + 20)), Is.EqualTo((true, false)));
     }
 

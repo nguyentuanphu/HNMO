@@ -18,6 +18,9 @@ internal sealed class TestChatRules : IChatRules
     /// <summary>Gets or sets a value indicating whether the answers are yes.</summary>
     public bool Answer { get; set; } = true;
 
+    /// <summary>Gets or sets what happens while an item is written down which somebody gets.</summary>
+    public Func<Player, Item, ValueTask>? WhileGranting { get; set; }
+
     /// <inheritdoc />
     public ValueTask<bool> IsAllowedAsync(Player sender, string message) => this.Note($"allowed {sender.Name} {message}");
 
@@ -38,7 +41,13 @@ internal sealed class TestChatRules : IChatRules
 
     /// <inheritdoc />
     public async ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification)
-        => await this.Note($"granted {player.Name} {item.Serial is not null} {player.Inventory!.Items.Contains(item)} {specification.GrantedBy} {specification.GrantReason} {specification.Bound}").ConfigureAwait(false);
+    {
+        await this.Note($"granted {player.Name} {item.Serial is not null} {player.Inventory!.Items.Contains(item)} {specification.GrantedBy} {specification.GrantReason} {specification.Bound}").ConfigureAwait(false);
+        if (this.WhileGranting is { } action)
+        {
+            await action(player, item).ConfigureAwait(false);
+        }
+    }
 
     private ValueTask<bool> Note(string entry)
     {

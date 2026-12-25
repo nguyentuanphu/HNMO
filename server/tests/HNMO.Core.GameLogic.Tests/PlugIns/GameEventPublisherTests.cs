@@ -67,6 +67,7 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
     /// <returns>The task.</returns>
     [TestCase(true, "Lorencia", "Lorencia")]
     [TestCase(true, "Lorencia,,Noria", "Lorencia, Noria")]
+    [TestCase(true, "X", "X")]
     [TestCase(true, "", null)]
     [TestCase(false, "Lorencia", null)]
     public async Task InvasionAsync(bool isEnabled, string maps, string? expected)
@@ -200,6 +201,20 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
         }
 
         this.Expect(isExpected ? [new CharacterLevelMilestoneEvent(3, this.World.Clock.UtcNow, "Bob", "Knight", level, isMaster)] : []);
+    }
+
+    /// <summary>Who has left has no level any more, and that isn't a milestone.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LevelWithoutValuesAsync()
+    {
+        this._publisher.Configuration = new() { LevelMilestones = [1], MasterLevelMilestones = [1] };
+        var (player, _) = await this.ComeAsync("Bob", level: 1).ConfigureAwait(false);
+        await player.DisposeAsync().ConfigureAwait(false);
+        Assert.That(player.Attributes, Is.Null);
+        await this._publisher.CharacterLeveledUpAsync(player).ConfigureAwait(false);
+        await this._publisher.CharacterMasterLeveledUpAsync(player).ConfigureAwait(false);
+        this.Expect();
     }
 
     /// <summary>Messages for a guild, an alliance and the world are told if the host wants it; the others never are.</summary>

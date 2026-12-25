@@ -40,6 +40,7 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
     public async Task SetUpAdministrationAsync()
     {
         this._rules.Log.Clear();
+        this._rules.WhileGranting = null;
         await this.Game.DisposeAsync().ConfigureAwait(false);
         this.World.StoredValues.Add((Stats.Level, 50));
         this.World.StoredValues.Add((Stats.MasterLevel, 3));
@@ -206,6 +207,45 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         Assert.That(player.Inventory.Items.Select(x => x.Serial), Is.Unique.And.All.Not.Null);
         this._sword.IsActive = false;
         Assert.That(await this._administration.GiveItemAsync("Tester", id, new(0, 3), default).ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(false, "The item doesn't exist.")));
+    }
+
+    /// <summary>The item is stored exactly once. Nothing stays of it if its place was taken while it was written down, or if that failed.</summary>
+    /// <param name="problem">What happens meanwhile.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null)]
+    [TestCase("full")]
+    [TestCase("failure")]
+    public async Task GivenItemIsStoredAsync(string? problem)
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        Item? given = null;
+        this._rules.WhileGranting = async (receiver, item) =>
+        {
+            given = item;
+            while (problem == "full" && receiver.Inventory!.CheckInvSpace(item) is not null)
+            {
+                Assert.That(await receiver.Inventory.AddItemAsync(ModelBuilder.Item(this._sword)).ConfigureAwait(false), Is.True);
+            }
+
+            if (problem == "failure")
+            {
+                throw new InvalidOperationException("no");
+            }
+        };
+        var result = this._administration.GiveItemAsync("Tester", player.SelectedCharacter!.GetId(), new(0, 3), default);
+        if (problem == "failure")
+        {
+            Assert.That(async () => await result.ConfigureAwait(false), Throws.InvalidOperationException);
+        }
+        else
+        {
+            Assert.That(await result.ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(problem is null, problem is null ? null : "The bag has no room for this item.")));
+        }
+
+        Assert.That(player.Inventory!.Items.Contains(given), Is.EqualTo(problem is null));
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        using var context = this.World.PersistenceContextProvider.CreateNewPlayerContext(this.World.Configuration);
+        Assert.That(await context.GetByIdAsync<Item>(given!.GetId()).ConfigureAwait(false), problem is null ? Is.Not.Null : Is.Null);
     }
 
     /// <summary>Only what the kind of item can have is possible.</summary>
@@ -412,7 +452,7 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         Assert.That(async () => await RunAsync("{\"a\":\"" + new string('é', 8_192) + "\"}").ConfigureAwait(false), Throws.ArgumentException, "Bytes count, not letters.");
         Assert.That(await RunAsync(Deep(15)).ConfigureAwait(false), Is.Positive);
         Assert.That(async () => await RunAsync(Deep(16)).ConfigureAwait(false), Throws.ArgumentException);
-        Assert.That(async () => await RunAsync("""{"more":1}""").ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await RunAsync("""{"more":1}""").ConfigureAwait(false), Throws.InvalidOperationException.With.Message.Contains("16 KiB"));
 
         async Task<int> RunAsync(string arguments)
             => System.Text.Encoding.UTF8.GetByteCount((await this._administration.ReadAdminOperationAsync(typeof(SizeOperation).GUID, "size", arguments, default).ConfigureAwait(false)).ToJsonString());

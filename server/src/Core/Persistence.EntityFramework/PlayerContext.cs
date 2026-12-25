@@ -171,7 +171,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: keys which only differ in upper and lower case are stored apart, but the result has their sum.</remarks>
+    /// <remarks>Keys which only differ in upper and lower case are stored apart, but the result has their sum.</remarks>
     public async ValueTask<IReadOnlyDictionary<string, int>> GetJewelBankBalancesAsync(Guid accountId, CancellationToken cancellationToken = default)
         => (await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == accountId && x.Count > 0)
             .Select(x => new { x.JewelKey, x.Count }).ToListAsync(cancellationToken).ConfigureAwait(false))

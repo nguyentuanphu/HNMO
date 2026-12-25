@@ -396,7 +396,7 @@ internal sealed class BotErrandTests : BotProgressTestBase
         await this.PassAsync(20).ConfigureAwait(false);
         Assert.That(bot.Inventory!.Items, Is.Empty, "It waits half a minute.");
         await this.PassUntilAsync(() => bot.Inventory.Items.Sum(x => (int)x.Durability) == 120 && bot.OpenedNpc is null, 60).ConfigureAwait(false);
-        Assert.That((int)bot.Position.X, Is.GreaterThanOrEqualTo(118));
+        Assert.That((int)bot.Position.X, Is.GreaterThanOrEqualTo(124), "It talks at most 6 steps away.");
         foreach (var item in bot.Inventory.Items.ToList())
         {
             await bot.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
@@ -407,6 +407,45 @@ internal sealed class BotErrandTests : BotProgressTestBase
         Assert.That(bot.Inventory.Items, Is.Empty);
         this.World.Clock.Shift += TimeSpan.FromMinutes(10);
         await this.PassUntilAsync(() => bot.Inventory.Items.Any(), 40).ConfigureAwait(false);
+    }
+
+    /// <summary>It looks for the first time after 30 seconds, and goes for the same thing again after 6 to 14 minutes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CooldownAsync()
+    {
+        await this.AddBuffNpcAsync(10, 50).ConfigureAwait(false);
+        var bot = await this.SpawnFullAsync().ConfigureAwait(false);
+
+        // One of 481 possible times is drawn by each. So nearly surely each of them occurs.
+        var groups = Enumerable.Range(0, 4).Select(_ => Enumerable.Range(0, 8000).Select(_ => new BotErrands(bot)).ToList()).ToList();
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(29_999);
+        Assert.That(await CountAsync(groups[0].Take(1)).ConfigureAwait(false), Is.Zero);
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(1);
+        foreach (var group in groups)
+        {
+            Assert.That(await CountAsync(group).ConfigureAwait(false), Is.EqualTo(8000));
+        }
+
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(359_999);
+        Assert.That(await CountAsync(groups[0]).ConfigureAwait(false), Is.Zero);
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(1);
+        Assert.That(await CountAsync(groups[1]).ConfigureAwait(false), Is.Positive.And.LessThan(100));
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(479_999);
+        Assert.That(await CountAsync(groups[2]).ConfigureAwait(false), Is.LessThan(8000).And.GreaterThan(7900));
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(1);
+        Assert.That(await CountAsync(groups[3]).ConfigureAwait(false), Is.EqualTo(8000));
+
+        static async Task<int> CountAsync(IEnumerable<BotErrands> all)
+        {
+            var result = 0;
+            foreach (var errands in all)
+            {
+                result += await errands.ChooseAsync(_ => true).ConfigureAwait(false) is { Errand: BotBuffHandler } ? 1 : 0;
+            }
+
+            return result;
+        }
     }
 
     /// <summary>It goes for a repair to a merchant who has nothing else for it.</summary>

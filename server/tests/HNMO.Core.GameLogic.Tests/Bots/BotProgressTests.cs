@@ -100,6 +100,12 @@ internal sealed class BotProgressTests : BotProgressTestBase
         Assert.That(await BotMasterHandler.TryEvolveAsync(bot).ConfigureAwait(false), Is.EqualTo(isNew));
         Assert.That((bot.SelectedCharacter!.CharacterClass!.Number, bot.AwaitsMasterRestart), Is.EqualTo(((byte)expected, isNew)));
         Assert.That(await BotMasterHandler.TryEvolveAsync(bot).ConfigureAwait(false), Is.False, "It has to come again first.");
+        using (var context = this.World.PersistenceContextProvider.CreateNewPlayerContext(this.World.Configuration))
+        {
+            var stored = (await context.GetAccountByLoginNameAsync("bot0001").ConfigureAwait(false))!.Characters.Single();
+            Assert.That(stored.CharacterClass!.Number, Is.EqualTo(expected), "It's saved at once.");
+        }
+
         if (isNew && classNumber == 4)
         {
             Assert.That(bot.SelectedCharacter.Attributes.Single(x => x.Definition == Stats.BaseLeadership).Value, Is.EqualTo(25));
@@ -196,6 +202,7 @@ internal sealed class BotProgressTests : BotProgressTestBase
     [TestCase(99, null, false)]
     [TestCase(100, "no resets", false)]
     [TestCase(100, "limit", false)]
+    [TestCase(100, "limit 1", false)]
     [TestCase(100, "no limit", true)]
     [TestCase(100, "poor", false)]
     [TestCase(100, "rich", true)]
@@ -212,7 +219,7 @@ internal sealed class BotProgressTests : BotProgressTestBase
                 RequiredLevel = 100,
                 RequiredMoney = 100,
                 MultiplyRequiredMoneyByResetCount = true,
-                ResetLimit = problem switch { "limit" => 2, "no limit" => 0, _ => 3 },
+                ResetLimit = problem switch { "limit" => 2, "limit 1" => 1, "no limit" => 0, _ => 3 },
                 PointsPerReset = 100,
                 MoveHome = false,
                 LogOut = true,

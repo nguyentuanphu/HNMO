@@ -190,13 +190,16 @@ internal sealed class ResetCommandTests : ChatCommandTestBase
     /// <returns>The task.</returns>
     [TestCase(0, "/getresets Bob", "Resets of Bob: 2", 2)]
     [TestCase(0, "/getresets", "Resets of Admin: 2", 2)]
+    [TestCase(null, "/setresets 9 Bob", "The number of resets is now 9.", 9)]
+    [TestCase(1, "/setresets 1 Bob", "The number of resets is now 1.", 1)]
+    [TestCase(1, "/setresets 3 Bob", "The number of resets must be between 0 and 1.", 2)]
     [TestCase(0, "/setresets 9 Bob", "The number of resets is now 9.", 9)]
     [TestCase(9, "/setresets 9 Bob", "The number of resets is now 9.", 9)]
     [TestCase(9, "/setresets 0 Bob", "The number of resets is now 0.", 0)]
     [TestCase(9, "/setresets 10 Bob", "The number of resets must be between 0 and 9.", 2)]
     [TestCase(9, "/setresets -1 Bob", "The number of resets must be between 0 and 9.", 2)]
     [TestCase(0, "/setresets -1 Bob", "The number of resets must be 0 or higher.", 2)]
-    public async Task GameMasterAsync(int limit, string message, string expected, int resets)
+    public async Task GameMasterAsync(int? limit, string message, string expected, int resets)
     {
         this.UseSettings(new() { ResetLimit = limit });
         Assert.That(await this.WriteAsync(this.Admin, message).ConfigureAwait(false), Is.EqualTo($"BlueNormal: {expected}"));
