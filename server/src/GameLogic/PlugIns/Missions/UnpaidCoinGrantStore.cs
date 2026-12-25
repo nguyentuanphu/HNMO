@@ -20,6 +20,7 @@ public sealed class UnpaidCoinGrantStore
     private static readonly TimeSpan LongestDelay = TimeSpan.FromHours(1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, UnpaidCoinGrantStore> Shared = new(StringComparer.Ordinal);
+    private static readonly AsyncLocal<UnpaidCoinGrantStore?> TestList = new();
 
     private readonly Lock _lock = new();
     private readonly HnmoStateStore? _stateStore;
@@ -34,8 +35,15 @@ public sealed class UnpaidCoinGrantStore
         this._entries = this._stateStore?.ReadSection<List<UnpaidCoinGrant>>(SectionKey, JsonOptions) ?? [];
     }
 
-    /// <summary>Gets or sets the list which is used instead of the one of the state file (tests).</summary>
-    internal static UnpaidCoinGrantStore? CurrentForTests { get; set; }
+    /// <summary>
+    /// Gets or sets the list which is used instead of the one of the state file (tests). Only the test which sets it sees it,
+    /// so the timers of game contexts which other tests left running can't try its entries.
+    /// </summary>
+    internal static UnpaidCoinGrantStore? CurrentForTests
+    {
+        get => TestList.Value;
+        set => TestList.Value = value;
+    }
 
     /// <summary>Gets the list of this program.</summary>
     internal static UnpaidCoinGrantStore Current =>

@@ -95,6 +95,23 @@ public sealed class UnpaidCoinGrantsTests
         Assert.That(await AmountsAsync(context, "winner").ConfigureAwait(false), Is.EqualTo(new[] { 120 }));
     }
 
+    /// <summary>A game context which another test left running doesn't reach the list of this test.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherGameContextsDontTryTheListOfATestAsync()
+    {
+        UnpaidCoinGrantStore? seen = null;
+        Task other;
+        using (ExecutionContext.SuppressFlow())
+        {
+            other = Task.Run(() => seen = UnpaidCoinGrantStore.CurrentForTests);
+        }
+
+        await other.ConfigureAwait(false);
+        Assert.That(seen, Is.Null);
+        Assert.That(UnpaidCoinGrantStore.CurrentForTests, Is.Not.Null);
+    }
+
     /// <summary>A grant whose answer got lost is there: the retry gives nothing more.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -220,6 +237,7 @@ public sealed class UnpaidCoinGrantsTests
     private async ValueTask<IGameContext> CreateContextAsync(string login, params PlugInConfiguration[] plugIns)
     {
         var context = GameContextTestHelper.CreateGameContext(plugIns);
+        ((GameContext)context).StopPeriodicTasks(); // else its own plug-in tries the list, too
         var realm = context.PersistenceContextProvider;
         using (var database = realm.CreateNewPlayerContext(context.Configuration))
         {
