@@ -211,7 +211,16 @@ export type ParticleType = 'energy' | 'spark' | 'spark3' | 'fire' | 'fire3' | 's
   | 'cloud' // BITMAP_CLOUD SubType 11, 15, 16, 17: fog drifting off a fog box
   | 'torchFire' // BITMAP_TORCH_FIRE: a torch box's flame
   | 'ghostCloud' // BITMAP_GHOST_CLOUD1: a ghost fog box's wisps
-  | 'waterfall1' | 'waterfall2'; // BITMAP_WATERFALL_1 / _2 SubType 2: the mist of a waterfall box
+  | 'waterfall1' | 'waterfall2' // BITMAP_WATERFALL_1 / _2 SubType 2: the mist of a waterfall box
+  // The older maps' boxes (olderMapParticles.ts), their SubTypes as on the desktop:
+  | 'trueFire' | 'trueBlue' // BITMAP_TRUE_FIRE / _TRUE_BLUE: a small flame
+  | 'mapSmoke' // BITMAP_SMOKE 13, 14, 21, 22, 33, 49
+  | 'mapCloud' // BITMAP_CLOUD 9, 10, 20, 21
+  | 'mapFall' // BITMAP_WATERFALL_1 (0), _2 (0, 1, 4) and _5 (0, 6, 9): water falling, by SubType 100 * n + the desktop's
+  | 'mapSpray' // BITMAP_WATERFALL_3 0, 3, 7, 8, 14: water thrown up
+  | 'iceFlame' // BITMAP_FIRE_HIK1_MONO (2), _HIK2_MONO (6), _HIK3_MONO (2): a leaning flame in the caller's colour
+  | 'lowFlame' // BITMAP_FLAME 7
+  | 'risingLight'; // BITMAP_LIGHT 6 and 15: a light rising, 15 in circles
 
 /** CreateSprite types: the bitmap drawn. */
 export type SpriteType = BitmapName;
