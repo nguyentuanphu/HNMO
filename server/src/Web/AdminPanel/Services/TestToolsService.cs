@@ -232,7 +232,11 @@ public sealed class TestToolsService : IDisposable
         }
 
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Could not save changes to the database.");
+        }
+
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
         return created;
@@ -281,7 +285,11 @@ public sealed class TestToolsService : IDisposable
         }
 
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
-        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Could not save changes to the database.");
+        }
+
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} {rights} account(s) (prefix='{prefix}').");
         return created;
@@ -397,7 +405,10 @@ public sealed class TestToolsService : IDisposable
                 }
             }
 
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            {
+                throw new InvalidOperationException("Could not save changes to the database.");
+            }
         }
 
         TestAccountRegistry.Clear(this._registryPath);

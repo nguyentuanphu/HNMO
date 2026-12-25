@@ -486,6 +486,65 @@ public static class TrayState
         ? (L("HNMO couldn't go back from an update by itself, so it doesn't start. Open the update log to see what to do?", "HNMO không tự quay lại được phiên bản trước bản cập nhật nên không khởi động. Mở nhật ký cập nhật để xem cách xử lý?", culture), "update.log")
         : (L($"HNMO stopped by itself (code {exitCode}). Open the log to see why?", $"HNMO tự dừng (mã {exitCode}). Mở nhật ký để xem lý do?", culture), "launcher.log");
 
+    /// <summary>The launcher's file with the reason of an error which ended it (StartFailure.FileName).</summary>
+    public const string StartErrorFileName = "start-error.json";
+
+    /// <summary>
+    /// The reason HNMO left behind when it ended through an error, from the save folder or, when that couldn't be written,
+    /// from the user's folder for temporary files.
+    /// </summary>
+    /// <param name="rootDir">The HNMO folder.</param>
+    /// <param name="startedUtc">When HNMO was started: an older reason belongs to another start.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The reason, or <c>null</c>.</returns>
+    public static string? ReadStartError(string rootDir, DateTimeOffset startedUtc, CultureInfo? culture = null)
+    {
+        foreach (var path in new[] { Path.Combine(rootDir, "save", StartErrorFileName), StartErrorFallbackPath(rootDir) })
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("utc", out var utc) && utc.TryGetDateTimeOffset(out var at) && at >= startedUtc.AddSeconds(-2)
+                    && root.TryGetProperty("en", out var en) && en.GetString() is { Length: > 0 } english
+                    && root.TryGetProperty("vi", out var vi) && vi.GetString() is { Length: > 0 } vietnamese)
+                {
+                    return L(english, vietnamese, culture);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                // No readable reason here: the next place, or the code alone.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The file for the reason when the save folder can't be written (StartFailure.FallbackPath).</summary>
+    /// <param name="rootDir">The HNMO folder.</param>
+    /// <returns>The path.</returns>
+    public static string StartErrorFallbackPath(string rootDir)
+    {
+        var folder = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..16];
+        return Path.Combine(Path.GetTempPath(), "HNMO", $"start-error-{hash}.json");
+    }
+
+    /// <summary>The question of <see cref="StoppedMessage"/> with the reason HNMO left behind, when there is one.</summary>
+    /// <param name="exitCode">The launcher's exit code.</param>
+    /// <param name="reason">The reason of <see cref="ReadStartError"/>.</param>
+    /// <param name="culture">The language (the current one by default).</param>
+    /// <returns>The text and the log file's name in save/logs.</returns>
+    public static (string Text, string LogFile) StoppedMessage(int exitCode, string? reason, CultureInfo? culture = null) => reason is null
+        ? StoppedMessage(exitCode, culture)
+        : (reason + Environment.NewLine + Environment.NewLine + L("Open the log?", "Mở nhật ký?", culture), "launcher.log");
+
     public static string SingleInstanceKey(string rootDir)
     {
         var normalized = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();

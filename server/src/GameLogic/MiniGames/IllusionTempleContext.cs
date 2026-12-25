@@ -9,8 +9,10 @@ using System.Threading;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Pathfinding;
+using HNMO.PlugIns;
 
 /// <summary>
 /// The context of an illusion temple game.
@@ -209,6 +211,11 @@ public sealed class IllusionTempleContext : MiniGameContext
     /// If the teams are made. Before, a player who leaves the waiting room doesn't end the event for the others.
     /// </summary>
     private volatile bool _isMatchStarted;
+
+    /// <summary>
+    /// What each winner gets, as the host had set it when the match began.
+    /// </summary>
+    private PrizeBag? _winnerPrize;
 
     /// <summary>
     /// The time which is left until the match ends.
@@ -586,6 +593,8 @@ public sealed class IllusionTempleContext : MiniGameContext
         }
 
         this._isMatchStarted = true;
+        var startPlugIn = players.First().GameContext.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(MiniGameType.IllusionTemple);
+        this._winnerPrize = ((startPlugIn as ISupportCustomConfiguration<IllusionTempleStartConfiguration>)?.Configuration ?? IllusionTempleStartConfiguration.Default).WinnerPrize;
 
         var playersArray = players.ToArray();
 
@@ -884,6 +893,7 @@ public sealed class IllusionTempleContext : MiniGameContext
             await this.GiveRewardsAndGetBonusScoreAsync(winner, rank, IsExperienceReward).ConfigureAwait(false);
             var experienceAfter = winner.SelectedCharacter?.Experience ?? 0;
             this._grantedExperience[winner] = (int)Math.Clamp(experienceAfter - experienceBefore, 0, int.MaxValue);
+            await this.GiveWinnerPrizeAsync(winner).ConfigureAwait(false);
         }
 
         // base.GameEndedAsync() shows the score table to every finisher (via ShowScoreAsync), which
@@ -902,6 +912,29 @@ public sealed class IllusionTempleContext : MiniGameContext
         var templeNumber = (byte)this.Definition.GameLevel;
         await this.ForEachPlayerAsync(player => player.InvokeViewPlugInAsync<IIllusionTempleEventStateViewPlugIn>(
             p => p.ChangeEventStateAsync(templeNumber, IllusionTempleEventStatus.Ended)).AsTask()).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Gives the Zen and the item right at the end, not when the result is closed: a winner whose connection breaks
+    /// before that, or who waits until the temple closes, gets them too.
+    /// </summary>
+    /// <param name="winner">The winner.</param>
+    private async ValueTask GiveWinnerPrizeAsync(Player winner)
+    {
+        if (this._winnerPrize is not { } prize)
+        {
+            return;
+        }
+
+        try
+        {
+            await this.GivePrizeAsync(winner, prize).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The other winners still get theirs, and all see the result.
+            this.Logger.LogError(ex, "{Context}: The prize of {Winner} couldn't be given.", this, winner.Name);
+        }
     }
 
     /// <summary>

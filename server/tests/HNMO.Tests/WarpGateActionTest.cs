@@ -122,6 +122,22 @@ public class WarpGateActionTest
         Assert.That(player.CurrentMap, Is.Not.Null);
     }
 
+    /// <summary>
+    /// The game client stays on its loading screen until it's answered, so a gate which the host removed is refused, not ignored.
+    /// </summary>
+    [Test]
+    public async Task UnknownGateIsAnsweredAsync()
+    {
+        var (player, _) = await CreatePlayerAndGateAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.CurrentMap = player.CurrentMap!.Definition;
+        var packet = new byte[HNMO.Network.Packets.ClientToServer.EnterGateRequest.Length];
+        _ = new HNMO.Network.Packets.ClientToServer.EnterGateRequest(packet) { GateNumber = 777 };
+
+        await new HNMO.GameServer.MessageHandler.WarpGateHandlerPlugIn().HandlePacketAsync(player, packet).ConfigureAwait(false);
+
+        AssertNotWarped(player);
+    }
+
     private static async ValueTask<(Player Player, EnterGate Gate)> CreatePlayerAndGateAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);

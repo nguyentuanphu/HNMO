@@ -198,12 +198,20 @@ internal partial class CharacterClassInitialization : InitializerBase
 
     /// <summary>
     /// Adds double wield attribute relationships applicable to characters that can double wield (DK, MG, and RF).
-    /// A double wield grants 110% physical attack damage (55% base damage, later doubled on damage calculations).
+    /// DK and MG get 55% base damage; Rage Fighter gets 60% minimum and 65% maximum base damage.
     /// </summary>
-    private void AddDoubleWieldAttributeRelationships(ICollection<AttributeRelationship> attributeRelationships)
+    private void AddDoubleWieldAttributeRelationships(
+        ICollection<AttributeRelationship> attributeRelationships,
+        float minMultiplier = 0.55f,
+        float maxMultiplier = 0.55f)
     {
         attributeRelationships.Add(this.CreateAttributeRelationship(Stats.HasDoubleWield, 1, Stats.DoubleWieldWeaponCount, InputOperator.Maximum));
-        attributeRelationships.Add(this.CreateAttributeRelationship(Stats.PhysicalBaseDmgIncrease, 0.55f, Stats.HasDoubleWield, InputOperator.ExponentiateByAttribute, AggregateType.Multiplicate));
+        attributeRelationships.Add(this.CreateAttributeRelationship(Stats.PhysicalBaseDmgIncrease, minMultiplier, Stats.HasDoubleWield, InputOperator.ExponentiateByAttribute, AggregateType.Multiplicate));
+        if (Math.Abs(maxMultiplier - minMultiplier) > 0.0001f)
+        {
+            attributeRelationships.Add(this.CreateAttributeRelationship(Stats.MaximumPhysBaseDmg, maxMultiplier / minMultiplier, Stats.HasDoubleWield, InputOperator.ExponentiateByAttribute, AggregateType.Multiplicate));
+        }
+
         attributeRelationships.Add(this.CreateConditionalRelationship(Stats.MinimumPhysBaseDmgByWeapon, Stats.HasDoubleWield, Stats.MinPhysBaseDmgByRightWeapon));
         attributeRelationships.Add(this.CreateConditionalRelationship(Stats.MaximumPhysBaseDmgByWeapon, Stats.HasDoubleWield, Stats.MaxPhysBaseDmgByRightWeapon));
 

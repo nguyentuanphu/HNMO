@@ -114,6 +114,9 @@ public sealed class S6EventsConfiguration
     /// <summary>Gets or sets Lucky Coin item number (default 100).</summary>
     public short LuckyCoinItemNumber { get; set; } = 100;
 
+    /// <summary>Gets or sets how often a golden monster drops a Lucky Coin, per 10,000 kills (default 1,000 = 10 %; 0: never).</summary>
+    public int LuckyCoinDropRatePer10k { get; set; } = 1_000;
+
     /// <summary>Gets or sets configured Lucky Coin exchange tiers.</summary>
     public List<S6ExchangeTier> LuckyCoinTiers { get; set; } = CreateDefaultLuckyCoinTiers();
 

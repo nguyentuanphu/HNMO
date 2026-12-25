@@ -18,6 +18,7 @@ public class GateNpc : NonPlayerCharacter, ISummonable
     private readonly Task _warpTask;
     private readonly CancellationTokenSource _cts;
     private int _enterCount;
+    private volatile bool _closedByWarpTask;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GateNpc" /> class.
@@ -49,18 +50,27 @@ public class GateNpc : NonPlayerCharacter, ISummonable
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        this._cts.Cancel();
-        this._cts.Dispose();
+        if (disposing)
+        {
+            this._cts.Cancel();
+            this._cts.Dispose();
+        }
+
         base.Dispose(disposing);
     }
 
     /// <inheritdoc />
     protected override async ValueTask DisposeAsyncCore()
     {
-        await this._cts.CancelAsync().ConfigureAwait(false);
-        this._cts.Dispose();
+        // When the warp task closes the gate itself (time is over, summoner is dead, maximum entrances reached), it must
+        // not wait for itself. Otherwise, the gate would never be removed from the map.
+        if (!this._closedByWarpTask)
+        {
+            // Closed from outside, e.g. because the map gets torn down: stop the warp task and wait for it.
+            await this._cts.CancelAsync().ConfigureAwait(false);
+            await this._warpTask.ConfigureAwait(false);
+        }
 
-        await this._warpTask.ConfigureAwait(false);
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -119,6 +129,7 @@ public class GateNpc : NonPlayerCharacter, ISummonable
         }
         finally
         {
+            this._closedByWarpTask = true;
             await this.DisposeAsync().ConfigureAwait(false);
         }
     }

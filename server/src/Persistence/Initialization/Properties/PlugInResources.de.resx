@@ -440,6 +440,12 @@
   <data name="FixSocketSeedCraftingUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung setzt die richtigen Einstellungen für die Herstellung von Sockel-Samen.</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Box +3 gibt den Stab der Auferstehung statt des Donnerstabs, und die Box +4 gibt die vier göttlichen Waffen des Erzengels nicht mehr. Eine Box, deren Gegenstände du geändert hast, bleibt, wie sie ist.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Glücksmünze</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Gegenständen die Glücksmünze hinzu, die der Tausch bei Delgado und /luckycoin verlangen.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Beute der Bosse, GM-Geschenk und goldene Monster</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gibt neun Bossen (von Kundun bis Medusa) eigene Beute, füllt das leere GM-Geschenk und fügt die goldenen Monster 493 bis 502 hinzu. Bosse und Boxen, die schon Beute haben, bleiben, wie sie sind.</value></data>
   <data name="FixWarriorMorningStarPlugIn_Name" xml:space="preserve">
     <value>Korrektur des Morning Star des Warrior-Sets</value>
   </data>
@@ -476,6 +482,14 @@
   <data name="FixWeaponRisePercentagePlugInBase_Description" xml:space="preserve">
     <value>Diese Aktualisierung korrigiert den Steigerungsprozentsatz von Waffen (Stab)</value>
   </data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Antike Gegenstände von Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun lässt bei 60 % seiner Tode zusätzlich zur übrigen Beute einen antiken Gegenstand fallen. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Goldene Monster 493 bis 502 erscheinen</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Die zehn goldenen Monster 493 bis 502 kommen mit der Goldenen Invasion, jedes auf seiner Karte, und lassen eine Box von Kundun fallen. Der goldene Soldat, der goldene Vepar und das goldene Rad erhalten die Box des anderen goldenen Monsters ihrer Karte. Beute und Einstellungen des Betreibers bleiben erhalten.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Der goldene Soldat lässt eine Box fallen</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat lässt dieselbe Box von Kundun fallen wie der goldene Titan. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Kirschblüten-Spielbox mit Chancen</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Die Kirschblüten-Spielbox gibt in 10 % der Fälle einen Gegenstand, am häufigsten einen goldenen Kirschblütenzweig, sonst 30.000 Zen. Eine vom Betreiber geänderte Box bleibt erhalten.</value></data>
   <data name="FixItemRequirementsPlugIn_Name" xml:space="preserve">
     <value>Korrektur der Gegenstandsanforderungen (Elfenbögen)</value>
   </data>
@@ -1028,8 +1042,8 @@
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände ohne Namen und Bild</value></data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 14 Gegenstände ab, die das Spiel selbst nicht kennt, zum Beispiel das Bloody-Dragon-Set: Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. Du kannst jeden davon wieder einschalten.</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände noch ohne Funktion</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 12 unfertige Gegenstände von Season 9 ab: das Bloody-Dragon-Set und sieben Gegenstände ohne Funktion, zum Beispiel die Magic Backpacks. Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. In der Gegenstandsliste kannst du jeden davon wieder einschalten.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs ohne Funktion</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>

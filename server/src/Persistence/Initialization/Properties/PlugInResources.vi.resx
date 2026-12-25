@@ -354,6 +354,12 @@
   <data name="SpawnFixesUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này sửa điểm xuất hiện của NPC. 1) Sửa tượng Crywolf. 2) Thương nhân lang thang và Marlon. 3) Điều kiện xuất hiện ở Hỗn Nguyên Lâu 1</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm trong Hộp Kundun +3 và +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Hộp +3 cho Trượng Phục Sinh thay vì Trượng Sấm Sét, và hộp +4 không còn cho bốn vũ khí thần của Đại Thiên Sứ. Hộp nào bạn đã đổi vật phẩm thì giữ nguyên.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Lucky Coin (xu may mắn) vào danh sách vật phẩm; việc đổi xu ở Delgado và lệnh /luckycoin cần vật phẩm này.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Đồ rơi của trùm, Quà tặng GM và quái vàng</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Cho chín trùm (từ Kundun đến Medusa) đồ rơi riêng, thêm vật phẩm vào hộp Quà tặng GM đang trống và thêm các quái vàng 493 đến 502. Trùm và hộp đã có đồ rơi thì giữ nguyên.</value></data>
   <data name="FixJeweleryPetsDamageCalcsPlugInSeason6_Name" xml:space="preserve">
     <value>Sửa tính sát thương của trang sức và thú cưng</value>
   </data>
@@ -390,6 +396,14 @@
   <data name="AddCashShopUpdatePlugIn_Description" xml:space="preserve">
     <value>Bản cập nhật này thêm cấu hình cửa hàng tiền mặt với các gói của script cửa hàng 512.2012.084 của game client, và các vật phẩm được áp dụng khi dùng từ kho cửa hàng tiền mặt (thẻ nhân vật, mở rộng kho đồ và hành trang).</value>
   </data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm cổ xưa của Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun rơi một vật phẩm cổ xưa trong 60 % số lần bị hạ, ngoài các đồ rơi khác. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Quái vàng 493 đến 502 xuất hiện</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Mười quái vàng 493 đến 502 đến cùng đợt Quái Vàng Xâm Lược, mỗi loại ở bản đồ riêng, và rơi Hộp Kundun. Người Lính Vàng, Vepar Vàng và Bánh xe vàng rơi hộp như quái vàng khác cùng bản đồ. Đồ rơi và cài đặt của chủ máy được giữ nguyên.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Người Lính Vàng rơi hộp</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Người Lính Vàng rơi cùng loại Hộp Kundun như Titan vàng. Đồ rơi do chủ máy đặt được giữ nguyên.</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Hộp Hoa Anh Đào có tỉ lệ</value></data>
+  <data name="CherryBlossomPlayBoxUpdatePlugIn_Description" xml:space="preserve"><value>Hộp Hoa Anh Đào cho vật phẩm trong 10 % số lần mở, thường nhất là Nhánh hoa anh đào vàng, còn lại là 30.000 Zen. Hộp đã được chủ máy chỉnh sẽ giữ nguyên.</value></data>
   <data name="FixAttackSpeedCalculationUpdate_Name" xml:space="preserve">
     <value>Sửa cách tính tốc độ đánh</value>
   </data>
@@ -854,8 +868,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Đóng phần đất bên ngoài các bản đồ Season 9 này và sửa các ô đi được của Loren Market, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm không có tên và hình</value></data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 14 vật phẩm mà game không có dữ liệu, ví dụ bộ Bloody Dragon: quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món.</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Bỏ Deruvish (Acheron) và Ellin (Chợ Loren) khỏi bản đồ vì hiện chưa có gì để làm với họ. NPC bạn đã dời chỗ hoặc đã đổi thì giữ nguyên.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">

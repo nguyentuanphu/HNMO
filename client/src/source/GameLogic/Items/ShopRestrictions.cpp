@@ -68,4 +68,9 @@ namespace GameLogic::Items
     {
         return !IsAllowed(pItem, ItemAction::Repair);
     }
+
+    bool IsRepairedWithAll(int equipmentIndex)
+    {
+        return equipmentIndex >= 0 && equipmentIndex < MAX_EQUIPMENT && equipmentIndex != EQUIPMENT_HELPER;
+    }
 }

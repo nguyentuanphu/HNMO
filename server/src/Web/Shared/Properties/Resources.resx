@@ -186,6 +186,9 @@
   <data name="AccountCreatedWithoutWelcomeCoins" xml:space="preserve">
     <value>Account '{0}' was created, but its welcome coins could not be given.</value>
   </data>
+  <data name="NameOfDeletedAccount" xml:space="preserve">
+    <value>The name '{0}' belonged to an account which was deleted for good, so it can't be used again.</value>
+  </data>
   <data name="NameRestrictedByRule" xml:space="preserve">
     <value>Name matches restricted rule '{0}' ({1}).</value>
   </data>

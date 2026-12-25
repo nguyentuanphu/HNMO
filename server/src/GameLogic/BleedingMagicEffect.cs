@@ -53,8 +53,11 @@ public sealed class BleedingMagicEffect : MagicEffect
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        this._damageTimer.Stop();
-        this._damageTimer.Dispose();
+        if (disposing)
+        {
+            this._damageTimer.Stop();
+            this._damageTimer.Dispose();
+        }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
