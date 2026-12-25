@@ -24,9 +24,9 @@ public class ShopPackagePreviewTests
         var cut = Render(harness, CreatePackage(CreateProduct(1500, 2)));
 
         Assert.That(cut.FindAll("#shop-package-preview-hidden"), Is.Empty);
-        Assert.That(Cells(cut), Is.EqualTo(new[] { "Sword +3", "2", "1500 WCoinC", "No time limit" }));
+        Assert.That(Cells(cut), Is.EqualTo(new[] { "Sword +3", "2", "1500 W Coin (C)", "No time limit" }));
         cut.Find("#shop-package-preview-vi").Change(true);
-        Assert.That(Cells(cut), Is.EqualTo(new[] { "Kiếm +3", "2", "1500 WCoinC", "Không giới hạn thời gian" }));
+        Assert.That(Cells(cut), Is.EqualTo(new[] { "Kiếm +3", "2", "1500 W Coin (C)", "Không giới hạn thời gian" }));
         PreviewHarness.AssertHarmless(cut);
     }
 
@@ -39,7 +39,7 @@ public class ShopPackagePreviewTests
         (package.IsBundle, package.Price) = (true, 300);
         var cut = Render(harness, package);
         Assert.That(cut.FindAll("tbody tr"), Has.Count.EqualTo(2));
-        Assert.That(Cells(cut)[2], Is.EqualTo("300 WCoinC (Whole bundle price)"));
+        Assert.That(Cells(cut)[2], Is.EqualTo("300 W Coin (C) (Whole bundle price)"));
     }
 
     /// <summary>A package which isn't for sale still shows how it would look.</summary>
