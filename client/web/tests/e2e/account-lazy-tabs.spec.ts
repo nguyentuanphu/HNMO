@@ -29,13 +29,17 @@ test('play panel stays hidden under #security and failed tab import can retry', 
   // #play must NOT be visible under #security
   await expect(page.locator('#play')).toBeHidden();
 
-  // First click on VIP aborts accountVip.js -> failed promise must NOT be cached
+  // First click on VIP aborts accountVip.js -> section must show a load error + Try again button (not stay blank)
   const vipBtn = page.locator('#accountNav button[data-account-section="vip"]');
   await vipBtn.click();
-  await page.waitForTimeout(200);
+  const loadError = page.locator('#account-vip .account-section-load-error');
+  await expect(loadError).toBeVisible();
+  const retryBtn = loadError.locator('button');
+  await expect(retryBtn).toBeVisible();
 
-  // Second click retries accountVip.js and loads VIP panel
-  await vipBtn.click();
+  // Clicking Try again retries accountVip.js and loads VIP panel
+  await retryBtn.click();
+  await expect(loadError).toBeHidden();
   await expect(page.locator('#account-vip')).toBeVisible();
 
   // #play is inside #account-overview when overview is opened

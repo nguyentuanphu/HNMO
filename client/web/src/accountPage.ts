@@ -609,27 +609,59 @@ function loadLegacy(id: string): void {
   loadedLegacy.add(prefix);
 }
 
+function clearSectionLoadError(id: string): void {
+  document.getElementById(`account-${id}`)?.querySelector('.account-section-load-error')?.remove();
+}
+
+function renderSectionLoadError(id: string): void {
+  const host = document.getElementById(`account-${id}`);
+  if (!host) return;
+  clearSectionLoadError(id);
+  const box = node('div');
+  box.className = 'account-section-load-error message error';
+  box.setAttribute('role', 'alert');
+  box.append(node('p', language === 'vi' ? 'Không tải được mục này.' : 'This section could not be loaded.'));
+  const retry = node('button', t('tryAgain')) as HTMLButtonElement;
+  retry.type = 'button';
+  retry.className = 'secondary';
+  retry.addEventListener('click', () => { void openSection(id); });
+  box.append(retry);
+  host.append(box);
+}
+
 async function openSection(id: string): Promise<void> {
   const sections = visibleAccountSections();
   if (!sections.some(s => s.id === id)) id = sections[0]?.id ?? 'overview';
   active = id; renderNavigation(); loadLegacy(id);
   if (credentials && snapshot) {
+    clearSectionLoadError(id);
     if (id === 'overview' || id === 'coins' || id === 'rewards' || id === 'community') {
-      try { const intg = await ensureIntegrations(); await intg.refresh(id); } catch (error) { showError(error); }
+      try { const intg = await ensureIntegrations(); await intg.refresh(id); } catch { renderSectionLoadError(id); }
     }
     if (id === 'rewards' || id === 'community') {
-      const m = await ensureMissions();
-      await m.open(id);
+      try { const m = await ensureMissions(); await m.open(id); } catch { renderSectionLoadError(id); }
     }
     if (id === 'security') {
-      await ensureSecurityModules();
-      void trackerPrivacy?.open();
-      try { await email?.open(); } catch (error) { showError(error); }
+      try {
+        await ensureSecurityModules();
+        void trackerPrivacy?.open();
+        try { await email?.open(); } catch (error) { showError(error); }
+      } catch {
+        renderSectionLoadError(id);
+      }
     }
-    if (id === 'vip') { const v = await ensureVip(); await v.open(); }
-    if (id === 'rewards') { const g = await ensureGiftBox(); await g.open(); }
-    if (id === 'escrow') { const e = await ensureEscrow(); await e.refresh(); }
-    if (id === 'history') { const h = await ensureTxHistory(); await h.open(); }
+    if (id === 'vip') {
+      try { const v = await ensureVip(); await v.open(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'rewards') {
+      try { const g = await ensureGiftBox(); await g.open(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'escrow') {
+      try { const e = await ensureEscrow(); await e.refresh(); } catch { renderSectionLoadError(id); }
+    }
+    if (id === 'history') {
+      try { const h = await ensureTxHistory(); await h.open(); } catch { renderSectionLoadError(id); }
+    }
   }
   const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
