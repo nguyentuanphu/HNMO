@@ -112,6 +112,32 @@ public sealed class ArenaBattleRulesTest
         Mock.Get(players[1].ViewPlugIns.GetPlugIn<IMapChangePlugIn>()!).Verify(p => p.MapChangeAsync(), Times.Once);
     }
 
+    /// <summary>The same in a guild battle.</summary>
+    [Test]
+    public async Task AGuildFighterIsBroughtBackAsync()
+    {
+        var (context, players) = await CreateAsync(2).ConfigureAwait(false);
+        var guilds = players.ToDictionary(p => p.Account!.LoginName, p => (Guid.NewGuid(), p.Name));
+        var war = new ArenaGuildWar(new ArenaConfiguration { GuildWarMinMembers = 1, TeamMapNumber = 0 }, ArenaStore.Open(null)) { GuildOf = login => guilds[login] };
+        var (teams, royale, duels) = (new ArenaTeams(), new ArenaRoyale(), new ArenaDuels(null));
+        war.ForceStart(TimeSpan.FromMinutes(1), DateTime.UtcNow);
+        players.ForEach(p => war.Join(p));
+        war.ForceStart(TimeSpan.FromSeconds(-1), DateTime.UtcNow); // due now; the sign-ups stay
+        await war.TickAsync(context, teams, royale, duels, NullLogger.Instance).ConfigureAwait(false);
+        await war.TickAsync(context, teams, royale, duels, NullLogger.Instance).ConfigureAwait(false);
+        Assume.That(war.Running, Is.True);
+        foreach (var player in players)
+        {
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        await MoveToOtherMapAsync(context, players[0]).ConfigureAwait(false);
+        await war.TickAsync(context, teams, royale, duels, NullLogger.Instance).ConfigureAwait(false);
+        await players[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        Assert.That(players[0].CurrentMap?.Definition.Number, Is.Zero);
+    }
+
     /// <summary>When one player can't duel, both get the reason and the other one keeps the place in the queue.</summary>
     /// <param name="murderer">Whether the player is a murderer; otherwise an NPC window is open.</param>
     [TestCase(true)]
