@@ -342,7 +342,7 @@ std::vector<int> ElementsByStrength(int own)
 {
     // Each element is strong against the next one: fire, darkness, wind, earth, water, and fire again.
     static constexpr std::array<int, 5> Ring = {1, 5, 4, 3, 2};
-    const auto* found = std::ranges::find(Ring, own);
+    const auto found = std::ranges::find(Ring, own);
     if (found == Ring.end())
         return {};
     const int at = static_cast<int>(found - Ring.begin());
