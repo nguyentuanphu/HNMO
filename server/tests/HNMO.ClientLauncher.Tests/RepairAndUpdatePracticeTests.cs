@@ -104,8 +104,8 @@ public sealed class RepairAndUpdatePracticeTests
                 var checkEn = PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { this._pubKeyPem }, "en");
                 var checkVi = PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { this._pubKeyPem }, "vi");
                 Assert.That(checkEn.IsValid, Is.False);
-                Assert.That(checkEn.Message, Does.Contain("The game is still open").And.Not.Contain(dir));
-                Assert.That(checkVi.Message, Does.Contain("Trò chơi vẫn đang mở").And.Not.Contain(dir));
+                Assert.That(checkEn.Message, Does.Contain("The game is still open or another program is using its files").And.Not.Contain(dir));
+                Assert.That(checkVi.Message, Does.Contain("Trò chơi vẫn đang mở hoặc chương trình khác đang dùng tệp của game").And.Not.Contain(dir));
             }
 
             // Once closed, verify/repair succeeds and keeps everything intact.
