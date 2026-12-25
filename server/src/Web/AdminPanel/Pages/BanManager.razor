@@ -16,6 +16,10 @@
         </div>
 
 <PageHelp Text="@Resources.BanManagerPageHelp" />
+        @if (SharedHost)
+        {
+            <SeasonPanelChoice Id="bans-characters-in-seasons" Route="bans" Text="@L("Bans and mutes of characters are kept by each season. Open that season's page for them:", "Khóa và cấm chat nhân vật do từng mùa lưu riêng. Hãy mở trang của mùa đó:")" />
+        }
     </div>
 
     @if (this._isLoading)
@@ -54,9 +58,15 @@
                                 title="@L("Choose whether to block an account, character, chat, network IP, or device", "Chọn khóa tài khoản, nhân vật, cấm chat, IP mạng hoặc thiết bị")"
                                 @bind="this._kind">
                             <option value="@BanTargetKind.AccountBan">@L("Account Ban (blocks login)", "Khóa tài khoản (chặn đăng nhập)")</option>
-                            <option value="@BanTargetKind.CharacterBan">@L("Character Ban (blocks world entry)", "Khóa nhân vật")</option>
+                            @if (!SharedHost)
+                            {
+                                <option value="@BanTargetKind.CharacterBan">@L("Character Ban (blocks world entry)", "Khóa nhân vật")</option>
+                            }
                             <option value="@BanTargetKind.AccountMute">@L("Account Chat Mute", "Cấm chat toàn tài khoản")</option>
-                            <option value="@BanTargetKind.CharacterMute">@L("Character Chat Mute", "Cấm chat nhân vật")</option>
+                            @if (!SharedHost)
+                            {
+                                <option value="@BanTargetKind.CharacterMute">@L("Character Chat Mute", "Cấm chat nhân vật")</option>
+                            }
                             <option value="@BanTargetKind.NetworkBan">@L("Network Ban (salted IP hash)", "Khóa IP mạng (mã băm muối)")</option>
                             <option value="@BanTargetKind.DeviceBan">@L("Device Ban (salted device hash)", "Khóa thiết bị (mã băm muối)")</option>
                         </select>

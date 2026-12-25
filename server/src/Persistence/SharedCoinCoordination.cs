@@ -19,6 +19,12 @@ public static class SharedCoinRealm
     /// <summary>Environment variable specifying a distinct realm id (defaults to <see cref="HnmoSeasonInstance.Current"/>).</summary>
     public const string EnvironmentVariableName = "HNMO_REALM_ID";
 
+    /// <summary>Canonical realm identifier reserved for the pinned standalone Shared Host process.</summary>
+    public const string SharedHostRealmId = "shared";
+
+    /// <summary>Optional process-level default realm identifier override (used by standalone Shared Host mode).</summary>
+    public static string? DefaultRealmOverride { get; set; }
+
     /// <summary>Gets the current process realm identifier.</summary>
     public static string Current => Resolve(Environment.GetEnvironmentVariable(EnvironmentVariableName));
 
@@ -27,11 +33,21 @@ public static class SharedCoinRealm
     /// <returns>The normalized realm identifier.</returns>
     public static string Resolve(string? realmId = null)
     {
+        var defaultRealm = !string.IsNullOrWhiteSpace(DefaultRealmOverride)
+            ? DefaultRealmOverride.Trim()
+            : HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
+                ? SharedHostRealmId
+                : HnmoSeasonInstance.Current;
         var fallback = Environment.GetEnvironmentVariable(EnvironmentVariableName);
         var raw = !string.IsNullOrWhiteSpace(realmId)
             ? realmId.Trim()
-            : !string.IsNullOrWhiteSpace(fallback) ? fallback.Trim() : HnmoSeasonInstance.Current;
+            : !string.IsNullOrWhiteSpace(fallback) ? fallback.Trim() : defaultRealm;
         var cleaned = Regex.Replace(raw.ToLowerInvariant(), @"[^a-z0-9_-]", "-").Trim('-');
+        if (cleaned.Length == 0)
+        {
+            cleaned = Regex.Replace(defaultRealm.ToLowerInvariant(), @"[^a-z0-9_-]", "-").Trim('-');
+        }
+
         if (cleaned.Length == 0)
         {
             cleaned = HnmoSeasonInstance.Current;
@@ -112,6 +128,14 @@ public static partial class SharedCoinGid
     /// <param name="realmId">The realm identifier.</param>
     /// <returns>A 64-bit lock key.</returns>
     public static long RecoveryLockKey(string realmId) => HashToInt64($"recover:{SharedCoinRealm.Resolve(realmId)}");
+
+    /// <summary>
+    /// Computes the advisory lock key which a season's program holds (shared) as long as it runs. Whoever gets it
+    /// exclusively knows that the season isn't running.
+    /// </summary>
+    /// <param name="realmId">The realm identifier.</param>
+    /// <returns>A 64-bit lock key.</returns>
+    public static long RunningLockKey(string realmId) => HashToInt64($"running:{SharedCoinRealm.Resolve(realmId)}");
 
     private static long HashToInt64(string text)
     {
