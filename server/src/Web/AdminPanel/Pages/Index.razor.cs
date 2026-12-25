@@ -165,11 +165,12 @@ public partial class Index : IDisposable
             return;
         }
 
-        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
-        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
-        await this.CheckAuditChainAsync().ConfigureAwait(true);
-        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
-        await this.LoadStatisticsAsync().ConfigureAwait(true);
+        await Task.WhenAll(
+            this.ApplyConfiguredChecklistHintsAsync(),
+            this.LoadWeeklyAdminGiftsAsync(),
+            this.CheckAuditChainAsync(),
+            this.LoadBannedWordsNoticeAsync(),
+            this.LoadStatisticsAsync()).ConfigureAwait(true);
         this._isLoaded = true;
     }
 
@@ -507,28 +508,38 @@ public partial class Index : IDisposable
 
     private async Task LoadStatisticsAsync()
     {
-        try
-        {
-            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
-        }
-
-        try
-        {
-            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
-        }
+        var accountsTask = this.ReadAccountStatsSafeAsync();
+        var guildsTask = this.ReadGuildStatsSafeAsync();
+        await Task.WhenAll(accountsTask, guildsTask).ConfigureAwait(true);
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
         await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         this.LoadTimeZone();
+    }
+
+    private async Task ReadAccountStatsSafeAsync()
+    {
+        try
+        {
+            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
+        }
+    }
+
+    private async Task ReadGuildStatsSafeAsync()
+    {
+        try
+        {
+            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
+        }
     }
 
     private void LoadTimeZone()

@@ -374,6 +374,24 @@ public class ConfigurationCaptionsTests
 
         return (configuration, monsters);
     }
+
+    /// <summary>
+    /// Tests that <see cref="ConfigurationCaptions.Compare"/> matches the separate query helpers in a single pass.
+    /// </summary>
+    [Test]
+    public void Compare_MatchesSeparateQueries()
+    {
+        var (configuration, _) = CreateConfiguration(
+            new LocalizedString("Devias").WithTranslation(German, "Devias").WithSourceKey(DeviasKey),
+            new LocalizedString("Lorencia").WithSourceKey("NotRegistered/Lorencia"),
+            LorenciaFromSource);
+
+        var singlePass = ConfigurationCaptions.Compare(configuration);
+
+        Assert.That(singlePass.LinkedCaptions, Is.EqualTo(ConfigurationCaptions.CountLinkedCaptions(configuration)));
+        Assert.That(singlePass.UnresolvedSourceKeys, Is.EqualTo(ConfigurationCaptions.FindUnresolvedSourceKeys(configuration)));
+        Assert.That(singlePass.Changes.Select(c => c.Id), Is.EqualTo(ConfigurationCaptions.DetermineChanges(configuration).Select(c => c.Id)));
+    }
 }
 
 /// <summary>

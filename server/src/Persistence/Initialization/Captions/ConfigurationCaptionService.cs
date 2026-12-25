@@ -32,6 +32,7 @@ public class ConfigurationCaptionService
     private readonly IPersistenceContextProvider _contextProvider;
     private readonly PlugInManager _plugInManager;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly IDataSource<GameConfiguration>? _gameConfigurationSource;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConfigurationCaptionService"/> class.
@@ -39,11 +40,17 @@ public class ConfigurationCaptionService
     /// <param name="contextProvider">The context provider.</param>
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ConfigurationCaptionService(IPersistenceContextProvider contextProvider, PlugInManager plugInManager, ILoggerFactory loggerFactory)
+    /// <param name="gameConfigurationSource">Optional cached game configuration data source.</param>
+    public ConfigurationCaptionService(
+        IPersistenceContextProvider contextProvider,
+        PlugInManager plugInManager,
+        ILoggerFactory loggerFactory,
+        IDataSource<GameConfiguration>? gameConfigurationSource = null)
     {
         this._contextProvider = contextProvider;
         this._plugInManager = plugInManager;
         this._loggerFactory = loggerFactory;
+        this._gameConfigurationSource = gameConfigurationSource;
     }
 
     /// <summary>
@@ -52,12 +59,15 @@ public class ConfigurationCaptionService
     /// <returns>The result of the comparison.</returns>
     public async ValueTask<CaptionComparison> CompareAsync()
     {
+        if (this._gameConfigurationSource is not null)
+        {
+            var cached = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+            return ConfigurationCaptions.Compare(cached);
+        }
+
         using var context = this._contextProvider.CreateNewContext();
         var gameConfiguration = await GetGameConfigurationAsync(context).ConfigureAwait(false);
-        return new CaptionComparison(
-            ConfigurationCaptions.CountLinkedCaptions(gameConfiguration),
-            ConfigurationCaptions.DetermineChanges(gameConfiguration),
-            ConfigurationCaptions.FindUnresolvedSourceKeys(gameConfiguration));
+        return ConfigurationCaptions.Compare(gameConfiguration);
     }
 
     /// <summary>
