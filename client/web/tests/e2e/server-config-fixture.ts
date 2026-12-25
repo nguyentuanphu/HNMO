@@ -81,6 +81,13 @@ export async function withAdminPage<T>(browser: Browser, action: (page: Page) =>
   }
 }
 
+/** Opens one entry of a list ("details.edit-row") if it is closed; its fields can only be used while it is open. */
+export async function openRow(row: Locator): Promise<Locator> {
+  if (await row.getAttribute('open') === null) await row.locator('.edit-row__text').first().click();
+  await expect(row).toHaveAttribute('open');
+  return row;
+}
+
 export async function saveAdmin(page: Page, button: string, confirmation: RegExp): Promise<void> {
   await page.locator(button).click();
   await expect(page.getByText(confirmation, { exact: false })).toBeVisible({ timeout: 15_000 });
