@@ -430,6 +430,24 @@ test('a character which is not in the game still has its history, and no stream'
   });
 });
 
+test('a server without the live view shows one sentence and nothing else of it', async () => {
+  const { view } = await loadModules();
+  await mounted(async ({ host, setup, page, find }) => {
+    const texts = { en: 'This server does not offer the live view.', vi: 'Máy chủ này không có phần xem trực tiếp.' };
+    for (const language of ['en', 'vi']) {
+      setup.language = language;
+      page.setLanguage(language);
+      const shown = host.children.filter(part => !part.hidden && part.children.length);
+      assert.equal(shown.length, 2, 'the head and the sentence');
+      assert.equal(shown[1].children[0].textContent, texts[language]);
+    }
+    assert.equal(setup.streams.length, 0);
+    assert.equal(find('BUTTON', /Bật|Enable/).filter(button => !host.children.some(part => part.hidden && part.findAll(el => el === button).length)).length, 0);
+  }, {
+    fetchState: async () => view.emptyLiveSnapshot('s6', 'Hero', view.formatLiveErrorMessage('feature_not_licensed', 'en'), view.formatLiveErrorMessage('feature_not_licensed', 'vi')),
+  });
+});
+
 test('each season has its own subscription of the browser, apart from the event alerts', async () => {
   const restore = installFakeDom();
   try {

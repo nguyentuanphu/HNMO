@@ -466,8 +466,8 @@ export function formatLiveErrorMessage(
     }
     case 'feature_not_licensed':
       return tx(
-        'Live Character View add-on is not licensed on this realm.',
-        'Cụm máy chủ này chưa kích hoạt gói Live Character View.',
+        'This server does not offer the live view.',
+        'Máy chủ này không có phần xem trực tiếp.',
       );
     case 'live_view_disabled':
       return tx(
