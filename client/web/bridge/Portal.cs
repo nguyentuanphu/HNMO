@@ -391,6 +391,8 @@ internal sealed class Portal(
         return apiBaseUrl;
     }
 
+    internal static TimeSpan SecondaryOverviewTimeout { get; set; } = TimeSpan.FromSeconds(3);
+
     private async Task<string> MergeSecondaryOverviewHistoriesAsync(string s6Json, object overviewPayload, CancellationToken cancellationToken)
     {
         var baseUrl = options.EffectiveApiBaseUrl.TrimEnd('/');
@@ -418,32 +420,49 @@ internal sealed class Portal(
             return s6Json;
         }
 
-        var extraSeasons = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (season, url) in targets)
+        var perSeasonTimeout = SecondaryOverviewTimeout;
+        var tasks = targets.Select(async target =>
         {
+            var (season, url) = target;
+            using var seasonCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            seasonCts.CancelAfter(perSeasonTimeout);
             try
             {
-                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, baseUrl: url);
-                using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                var apiKey = this.ResolveApiKeyForSeason(season);
+                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, apiKey: apiKey, baseUrl: url);
+                using var resp = await http.SendAsync(req, seasonCts.Token).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    continue;
+                    return (Season: season, Data: (JsonElement?)null);
                 }
 
-                var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var raw = await resp.Content.ReadAsStringAsync(seasonCts.Token).ConfigureAwait(false);
                 if (!raw.StartsWith('{'))
                 {
-                    continue;
+                    return (Season: season, Data: (JsonElement?)null);
                 }
 
                 using var parsed = JsonDocument.Parse(raw);
                 if (parsed.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    extraSeasons[season] = parsed.RootElement.Clone();
+                    return (Season: season, Data: (JsonElement?)parsed.RootElement.Clone());
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
+            }
+
+            return (Season: season, Data: (JsonElement?)null);
+        });
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var extraSeasons = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (season, data) in results)
+        {
+            if (data is { } elem)
+            {
+                extraSeasons[season] = elem;
             }
         }
 
