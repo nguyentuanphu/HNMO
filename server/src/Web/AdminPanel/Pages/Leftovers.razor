@@ -103,8 +103,8 @@ else
                         <AmountField Id="@($"offer-{idx}-count")" TValue="int" Label="@L("How many", "Số lượng")" Min="1" Max="50" @bind-Value="offer.InputCount" />
                         <ItemLevelField Id="@($"offer-{idx}-level")" AllowsAny="true" Group="offer.InputGroup" Number="offer.InputNumber" @bind-Value="offer.InputLevel" />
                         <div class="event-fields__all">
-                            <RewardFields Label="@L("The player gets", "Người chơi nhận")" MostItems="20" Coins="offer.RewardCoins" CoinsChanged="coins => offer.RewardCoins = Math.Min(coins, 100_000)" @bind-CoinType="offer.RewardCoinType"
-                                          Zen="(uint)Math.Max(0, offer.RewardZen)" ZenChanged="zen => offer.RewardZen = (int)Math.Min(zen, 1_000_000_000)"
+                            <RewardFields Label="@L("The player gets", "Người chơi nhận")" MostItems="20" Coins="offer.RewardCoins" CoinsChanged="coins => offer.RewardCoins = coins" @bind-CoinType="offer.RewardCoinType"
+                                          Zen="(uint)Math.Max(0, offer.RewardZen)" ZenChanged="zen => offer.RewardZen = (int)Math.Min(zen, int.MaxValue)"
                                           ItemGroup="@(offer.RewardItemCount > 0 ? offer.RewardGroup : -1)" ItemGroupChanged="@(group => { if (group < 0) { offer.RewardItemCount = 0; } else { offer.RewardGroup = (byte)group; } })"
                                           @bind-ItemNumber="offer.RewardNumber" @bind-ItemCount="offer.RewardItemCount" @bind-ItemLevel="offer.RewardLevel" />
                         </div>
