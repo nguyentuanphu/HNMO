@@ -26,6 +26,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 
 #include "Render/Terrain/ZzzLodTerrain.h"
+#include "GameLogic/Combat/ClassCombatRates.h"
 #include "GameLogic/Items/CSItemOption.h"
 #include "GameLogic/Pets/GIPetManager.h"
 #include "GameLogic/Items/CComGem.h"
@@ -1713,11 +1714,8 @@ void CHARACTER_MACHINE::CalculateDamage()
 
         case CLASS_DARK:
         {
-            int minValue[2] = { 7, 10 };
-            int maxValue[2] = { 4, 5 };
-
-            minValue[0] = 6; minValue[1] = 12;
-            maxValue[0] = 4; maxValue[1] = 9;
+            constexpr int minValue[2] = { 6, GameLogic::Combat::kGladiatorMinDamageEnergyDivisor };
+            constexpr int maxValue[2] = { 4, GameLogic::Combat::kGladiatorMaxDamageEnergyDivisor };
 
             Character.AttackDamageMinRight = (Strength / minValue[0]) + Energy / minValue[1];
             Character.AttackDamageMaxRight = (Strength / maxValue[0]) + Energy / maxValue[1];
@@ -2183,95 +2181,86 @@ void CHARACTER_MACHINE::CalculateCurseDamage()
 
 void CHARACTER_MACHINE::CalculateAttackRating()
 {
-    WORD Strength = Character.Strength + Character.AddStrength;
-    WORD Dexterity = Character.Dexterity + Character.AddDexterity;
-    WORD Charisma = Character.Charisma + Character.AddCharisma;
+    const WORD Strength = Character.Strength + Character.AddStrength;
+    const WORD Dexterity = Character.Dexterity + Character.AddDexterity;
+    const WORD Charisma = Character.Charisma + Character.AddCharisma;
+    const int totalLevel = Character.Level + gCharacterManager.GetHeroMasterLevel();
 
-    if (gCharacterManager.GetBaseClass(Character.Class) == CLASS_DARK_LORD)
-    {
-        Character.AttackRating = static_cast<WORD>(
-            (((Character.Level * 5) + (Dexterity * 5) / 2) + (Strength / 6) + (Charisma / 10)) & 0xFFFF);
-    }
-    else if (gCharacterManager.GetBaseClass(Character.Class) == CLASS_RAGEFIGHTER)
-    {
-        Character.AttackRating =
-            static_cast<WORD>((((Character.Level * 3) + (Dexterity * 5) / 4) + (Strength / 6)) & 0xFFFF);
-    }
-    else
-    {
-        Character.AttackRating = static_cast<WORD>((((Character.Level * 5) + (Dexterity * 3) / 2) + (Strength / 4)) & 0xFFFF);
-    }
+    WORD setBonus = 0;
+    g_csItemOption.PlusSpecial(&setBonus, AT_SET_OPTION_IMPROVE_ATTACKING_PERCENT);
 
-    g_csItemOption.PlusSpecial(&Character.AttackRating, AT_SET_OPTION_IMPROVE_ATTACKING_PERCENT);
-
-    Character.AttackRating += g_SocketItemMgr.m_StatusBonus.m_iAttackRateBonus;
+    const auto rate = GameLogic::Combat::BaseAttackRate(gCharacterManager.GetBaseClass(Character.Class), totalLevel,
+                                                        Strength, Dexterity, Charisma);
+    Character.AttackRating = static_cast<int>(rate) + setBonus + g_SocketItemMgr.m_StatusBonus.m_iAttackRateBonus;
 }
 
 void CHARACTER_MACHINE::CalculateAttackRatingPK()
 {
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
+    const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
     float tmpf = 0.f;
     switch (CharacterClass)
     {
     case CLASS_KNIGHT:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.5f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.5f;
         break;
     case CLASS_DARK_LORD:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.f;
         break;
     case CLASS_ELF:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 0.6f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 0.6f;
         break;
     case CLASS_DARK:
     case CLASS_SUMMONER:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 3.5f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 3.5f;
         break;
     case CLASS_WIZARD:
-        tmpf = (float)Character.Level * 3 + (float)Dexterity * 4.f;
+        tmpf = totalLevel * 3 + (float)Dexterity * 4.f;
         break;
     case CLASS_RAGEFIGHTER:
-        tmpf = (float)Character.Level * 2.6f + (float)Dexterity * 3.6f;
+        tmpf = totalLevel * 2.6f + (float)Dexterity * 3.6f;
         break;
     }
 
-    Character.AttackRatingPK = (WORD)tmpf;
+    Character.AttackRatingPK = static_cast<int>(tmpf);
 }
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlockingPK()
 {
     WORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
+    const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
     float tmpf = 0.f;
     switch (CharacterClass)
     {
     case CLASS_KNIGHT:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_DARK_LORD:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_ELF:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.1f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.1f;
         break;
     case CLASS_DARK:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.25f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.25f;
         break;
     case CLASS_WIZARD:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.25f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.25f;
         break;
     case CLASS_SUMMONER:
-        tmpf = (float)Character.Level * 2 + (float)Dexterity * 0.5f;
+        tmpf = totalLevel * 2 + (float)Dexterity * 0.5f;
         break;
     case CLASS_RAGEFIGHTER:
-        tmpf = (float)Character.Level * 1.5f + (float)Dexterity * 0.2f;
+        tmpf = totalLevel * 1.5f + (float)Dexterity * 0.2f;
         break;
     }
-    Character.SuccessfulBlockingPK = (WORD)tmpf;
+    Character.SuccessfulBlockingPK = static_cast<int>(tmpf);
 }
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlocking()
@@ -2334,32 +2323,8 @@ void CHARACTER_MACHINE::CalculateDefense()
 
     Dexterity = Character.Dexterity + Character.AddDexterity;
 
-    int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
-
-    if (CharacterClass == CLASS_ELF)
-    {
-        Character.Defense = Dexterity / 10;
-    }
-    else if (CharacterClass == CLASS_KNIGHT || CharacterClass == CLASS_SUMMONER)
-    {
-        Character.Defense = Dexterity / 3;
-    }
-    else if (CharacterClass == CLASS_WIZARD)
-    {
-        Character.Defense = Dexterity / 4;
-    }
-    else if (CharacterClass == CLASS_DARK_LORD)
-    {
-        Character.Defense = Dexterity / 7;
-    }
-    else if (CharacterClass == CLASS_RAGEFIGHTER)
-    {
-        Character.Defense = Dexterity / 8;
-    }
-    else
-    {
-        Character.Defense = Dexterity / 5;
-    }
+    Character.Defense =
+        Dexterity / GameLogic::Combat::DefenseAgilityDivisor(gCharacterManager.GetBaseClass(Character.Class));
 
     WORD    Defense = 0;
     for (int i = EQUIPMENT_WEAPON_LEFT; i <= EQUIPMENT_WING; ++i)

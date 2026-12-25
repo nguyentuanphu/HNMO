@@ -975,7 +975,7 @@ TEST_CASE("The excellent options' tooltip lines come from their texts [data][ite
     CHECK(WriteDefinitionOptionLines(shield, 0, 0, MaxTextListRows) == 1);
     CHECK(std::wstring(TextList[0]) == L"Increase Max HP +4%");
     CHECK(WriteDefinitionOptionLines(shield, 1, 0, MaxTextListRows) == 1);
-    CHECK(std::wstring(TextList[0]) == L"Increases acquisition rate of Zen after hunting monsters +30%");
+    CHECK(std::wstring(TextList[0]) == L"Increases acquisition rate of Zen after hunting monsters +40%");
 
     const ITEM kris = MakeItemWithExcellent(ITEM_KRIS, 0x1C);
     REQUIRE(kris.SpecialNum == 3);

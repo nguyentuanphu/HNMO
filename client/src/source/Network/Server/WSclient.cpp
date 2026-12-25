@@ -8360,6 +8360,8 @@ void Receive_Master_LevelUp(const BYTE* ReceiveBuffer, int Size)
     }
 
     CharacterMachine->CalulateMasterLevelNextExperience();
+    // The attack and defense rates count the master level.
+    CharacterMachine->CalculateAll();
 
     OBJECT* o = &Hero->Object;
 
@@ -8430,6 +8432,9 @@ void Receive_Master_Level_Exp(const BYTE* ReceiveBuffer, int Size)
     }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x50 [Receive_Master_Level_Exp]");
+
+    // The attack and defense rates count the master level.
+    CharacterMachine->CalculateAll();
 }
 
 void Receive_Master_LevelGetSkill(const BYTE* ReceiveBuffer)
@@ -12086,7 +12091,7 @@ void ReceiveCrywolfAltarContract(const BYTE* ReceiveBuffer)
             UI::Dialogs::ConfirmRequest cfg;
             cfg.lines = {
                 { I18N::Game::DisqualifiedForTheContractRequirement, false },
-                { I18N::Game::OnlyLevelAbove350IsAllowedToMakeAContract, false },
+                { I18N::Game::YourLevelIsTooLowToMakeAContract, false },
             };
             UI::Dialogs::ShowConfirm(std::move(cfg));
             //			M34CryWolf1st::Set_Message_Box(54,0,0);
