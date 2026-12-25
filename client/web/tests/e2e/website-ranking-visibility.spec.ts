@@ -14,7 +14,7 @@ for (const [lang, width] of [['en', 1440], ['vi', 390]] as const) {
     await expect(page.locator('#ranking')).toContainText('—');
     await expect(page.locator('#ranking')).not.toContainText('null');
     await expect(page.locator('#banned-characters-title')).toHaveText(lang === 'vi' ? 'Nhân vật đang bị khóa' : 'Active character bans');
-    await expect(page.locator('#banned-characters-list')).toHaveText('TestKnight');
+    await expect(page.locator('#banned-characters-table')).toContainText('TestKnight');
     await mkdir('test-results/screenshots/ranking-visibility', { recursive: true });
     await page.locator('#rankings').screenshot({ path: `test-results/screenshots/ranking-visibility/rankings-${lang}-${width}.png` });
     bans = null;
