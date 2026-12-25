@@ -1426,6 +1426,9 @@
   <data name="Type more than 4 letters" xml:space="preserve">
     <value>Type more than 4 letters</value>
   </data>
+  <data name="Type at least 3 letters" xml:space="preserve">
+    <value>Type at least 3 letters</value>
+  </data>
   <data name="Cannot use symbols." xml:space="preserve">
     <value>Cannot use symbols.</value>
   </data>

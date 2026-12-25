@@ -476,13 +476,8 @@ bool CMyInventory::IsEquipable(int iIndex, ITEM* pItem) const
     if (pItem->Type == ITEM_DARK_RAVEN_ITEM)
     {
         const auto pPetInfo = GetPetInfo(pItem);
+        // The server asks for no leadership here, so neither does the client.
         if (pPetInfo->m_dwPetType == PET_TYPE_NONE)
-        {
-            return false;
-        }
-
-        const auto requiredCharisma = (185 + (pPetInfo->m_wLevel * 15));
-        if (requiredCharisma > wCharisma)
         {
             return false;
         }

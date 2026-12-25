@@ -286,10 +286,6 @@
       "durability": 255,
       "repairable": false,
       "classRequirements": {
-        "darkWizard": 1,
-        "darkKnight": 1,
-        "fairyElf": 1,
-        "magicGladiator": 1,
         "darkLord": 1
       }
     },
