@@ -45,7 +45,8 @@ else
         <section class="card mb-3 duplicate-case" data-serial="@c.Serial">
             <div class="card-body">
                 <p class="mb-1"><strong>@c.Items.FirstOrDefault()?.ItemName</strong> · @L("serial", "serial") <code>@c.Serial</code> · @L("found", "phát hiện") @SydneyTime(c.FoundAtUtc)</p>
-                <table class="table table-sm mb-2">
+                <div class="table-responsive mb-2">
+                <table class="table table-sm mb-0">
                     <thead><tr><th>@L("Account", "Tài khoản")</th><th>@L("Character", "Nhân vật")</th><th>@L("Where", "Ở đâu")</th><th>@L("Level", "Cấp")</th><th>@L("Item id", "Mã vật phẩm")</th></tr></thead>
                     <tbody>
                         @foreach (var i in c.Items)
@@ -54,6 +55,7 @@ else
                         }
                     </tbody>
                 </table>
+                </div>
                 <p class="small text-muted mb-2">@L("Remove the copies you don't want in the account editor (Accounts), then mark the case decided: the remaining items aren't frozen any more.", "Xóa các bản sao không muốn giữ trong trình sửa tài khoản (Accounts), rồi đánh dấu đã quyết định: các món còn lại hết bị đóng băng.")</p>
                 <div class="d-flex gap-2">
                     <input class="form-control form-control-sm" style="max-width: 28rem" placeholder="@L("Note (what you decided)", "Ghi chú (bạn đã quyết định gì)")" @bind="this._notes[c.Serial]" />
@@ -67,6 +69,7 @@ else
     @if (decided.Count > 0)
     {
         <h2 class="h5 mt-4">@L("Decided", "Đã quyết định")</h2>
+        <div class="table-responsive">
         <table class="table table-sm">
             <thead><tr><th>@L("Item", "Vật phẩm")</th><th>@L("Accounts", "Tài khoản")</th><th>@L("Decided (Sydney)", "Quyết định lúc (giờ Sydney)")</th><th>@L("By", "Bởi")</th><th>@L("Note", "Ghi chú")</th></tr></thead>
             <tbody>
@@ -76,5 +79,6 @@ else
                 }
             </tbody>
         </table>
+        </div>
     }
 }

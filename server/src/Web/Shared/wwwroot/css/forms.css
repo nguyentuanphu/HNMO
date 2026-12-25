@@ -145,6 +145,8 @@ label > details.info-popup > div {
   .stack-table, .stack-table > tbody, .stack-table > tbody > tr, .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { display: block; width: 100% !important; max-width: none !important; min-width: 0 !important; }
   .stack-table > tbody > tr { padding: .5rem 0; border-bottom: 1px solid var(--omu-border); }
   .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { padding: .2rem .5rem; border: 0; text-align: start !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .stack-table > tbody > tr > td pre, .stack-table > tbody > tr > th pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 0; }
+  .stack-table > tbody > tr > td .btn-group { flex-wrap: wrap; }
   .stack-table > tbody > tr > td:empty { display: none; }
   .stack-table > tbody > tr > [data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: .8rem; font-weight: 400; color: var(--omu-text-muted); }
   .stack-table > tbody > tr > td > input:not([type=checkbox]):not([type=radio]), .stack-table > tbody > tr > td > select, .stack-table > tbody > tr > td > textarea { width: 100% !important; max-width: none !important; }
