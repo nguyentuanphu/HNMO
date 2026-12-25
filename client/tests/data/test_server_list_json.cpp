@@ -718,19 +718,18 @@ TEST_CASE("ServerListJson: the shipped file reads without problems and is writte
     CHECK(loaded.list.groups[0].name == "World 1");
     CHECK(loaded.list.groups[1].name == "World 2");
     CHECK(loaded.list.groups[2].name == "World 3");
-    // Channels 1 to 4 Gold with PvP off, 5 Gold with PvP, 6 to 8 PvP off, the rest PvP.
+    // VIP and PvP come from the host (CServerListManager::SetHostChannels): the file says nothing of its own.
     for (const ServerGroup& group : loaded.list.groups)
     {
         CAPTURE(group.name);
-        CHECK(group.channels[0] == Channel(false, "gold"));
-        CHECK(group.channels[3] == Channel(false, "gold"));
-        CHECK(group.channels[4] == Channel(true, "gold"));
-        CHECK(group.channels[5] == Channel(false, ""));
-        CHECK(group.channels[7] == Channel(false, ""));
-        CHECK(group.channels[8] == Channel(true, ""));
+        for (const auto& channel : group.channels)
+        {
+            CHECK(channel == Channel(true, ""));
+        }
     }
     REQUIRE(loaded.list.vipTypes.size() == 1);
-    // Gold channels orange, channels without a VIP type gray with PvP on.
+    CHECK(loaded.list.vipTypes[0].name.GetNeutral() == "VIP");
+    // VIP channels orange, channels without a VIP type gray with PvP on.
     REQUIRE(loaded.list.buttonColors.size() == 2);
     CHECK(loaded.list.buttonColors[0].vip == "gold");
     CHECK(loaded.list.buttonColors[0].color == "orange");

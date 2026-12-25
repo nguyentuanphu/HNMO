@@ -3,7 +3,7 @@
   "vipTypes": [
     {
       "id": "gold",
-      "name": {"en": "Gold", "es": "Oro", "id": "Emas", "ja": "ゴールド", "pt": "Ouro", "ru": "Золотой", "uk": "Золотий", "zh-TW": "黃金"}
+      "name": {"en": "VIP"}
     }
   ],
   "colors": [
@@ -30,6 +30,7 @@
       "pt": "não PvP",
       "ru": "не PvP",
       "uk": "не PvP",
+      "vi": "không PvP",
       "zh-CN": "非 PvP",
       "zh-TW": "非PvP"
     },
@@ -75,18 +76,15 @@
   "groups": [
     {
       "id": 0,
-      "name": "World 1",
-      "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
+      "name": "World 1"
     },
     {
       "id": 1,
-      "name": "World 2",
-      "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
+      "name": "World 2"
     },
     {
       "id": 2,
-      "name": "World 3",
-      "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
+      "name": "World 3"
     }
   ]
 }

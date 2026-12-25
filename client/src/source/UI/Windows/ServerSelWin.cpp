@@ -688,12 +688,19 @@ void CServerSelWin::SyncHostWorldNamesFromCache()
     if (!snapshot.has_value() || !snapshot->ok)
     {
         g_ServerListManager->ClearHostWorldNames();
+        g_ServerListManager->ClearHostChannels();
         return;
     }
     const char* localeRaw = I18N::GetCurrentLocale();
     const std::string_view locale = localeRaw != nullptr ? std::string_view(localeRaw) : std::string_view("en");
     g_ServerListManager->SetHostWorldNames(GameLogic::SeasonNine::BuildHostWorldGroupNames(
         *snapshot, locale, GameLogic::SeasonNine::SeasonKeyForRealm(realm)));
+    std::map<int, CServerListManager::HostChannel> channels;
+    for (const GameLogic::SeasonNine::WebsiteServerInfo& server : snapshot->servers)
+    {
+        channels.insert_or_assign(server.id, CServerListManager::HostChannel{server.vipOnly, server.pvpEnabled});
+    }
+    g_ServerListManager->SetHostChannels(std::move(channels));
 }
 
 void CServerSelWin::UpdateDisplay()
@@ -1234,6 +1241,7 @@ bool CServerSelWin::Update()
                         cache.SwitchRealm(job->targetRealm, job->connectPort);
                         cache.SetDiscovery(job->discovery);
                         g_ServerListManager->ClearHostWorldNames();
+                        g_ServerListManager->ClearHostChannels();
                         StartLauncherInfoTitleFetch(job->endpoint, cache.Generation());
                     }
                     else if (!GameLogic::SeasonNine::CanDialRealm(job->discovery, cache.ActiveRealm()))
@@ -1246,6 +1254,7 @@ bool CServerSelWin::Update()
                             cache.SwitchRealm(*preferred, preferredPort);
                             cache.SetDiscovery(job->discovery);
                             g_ServerListManager->ClearHostWorldNames();
+                            g_ServerListManager->ClearHostChannels();
                             QueueThemeForRealm(*preferred);
                             if (portChanged && SocketClient != nullptr)
                             {
@@ -1319,6 +1328,7 @@ bool CServerSelWin::Update()
                     }
                     g_ServerListManager->Release();
                     g_ServerListManager->ClearHostWorldNames();
+                    g_ServerListManager->ClearHostChannels();
                     m_iSelectServerBtnIndex = -1;
                     m_pSelectServerGroup = nullptr;
 
