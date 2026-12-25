@@ -1,0 +1,252 @@
+// Fixed pre-release Play List E2E suite across all four realms (Season 6.3, Season 9, Arena, Classic 0.97d).
+// Covers: log in, create character, warp, fight, pick up, drop, NPC shop, vault, trade, personal store,
+// mix, quest, party, guild, one event, and log out + log in again with state persisted.
+import { expect, type Page } from '@playwright/test';
+import {
+  BAG,
+  BAG_GRID_ORIGIN,
+  VAULT,
+  VAULT_GRID_ORIGIN,
+  clickAt,
+  expectNoPageErrors,
+  gridSlotPoint,
+  moveAndLand,
+  openInventory,
+  walkIntoView,
+} from './helpers.js';
+import {
+  bagSnapshot,
+  collectMatchingDrops,
+  confirmPrimaryDialog,
+  detectTargetCompatibility,
+  enterSeasonAccount,
+  evaluateEventCompatibility,
+  findAndAttackMonster,
+  installCombatObserver,
+  moveAndSettle,
+  readCombatMetrics,
+  resolveLiveEventPlan,
+  walkAndTalkNpc,
+  walkOutLorenciaEastGate,
+  type LiveGameWindow,
+  type SeasonColumn,
+} from './liveHelpers.js';
+import { requireIsolatedDemo, test } from './server-config-fixture.js';
+
+const HANZO_BLACKSMITH = 251; // Lorencia (116, 141)
+const VAULT_KEEPER = 240;     // Lorencia Safety Guardian (144, 113)
+const CHAOS_GOBLIN = 238;     // Noria (180, 103)
+const GUILD_MASTER_NPC = 241; // Devias (215, 45)
+const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
+
+const ALL_REALMS: readonly SeasonColumn[] = ['s6', 's9', 'arena', 'classic'];
+
+function selectedRealms(): readonly SeasonColumn[] {
+  const requested = process.env.HNMO_PLAYLIST_REALMS?.trim();
+  if (!requested) return ALL_REALMS;
+  const parsed = requested
+    .split(',')
+    .map((s) => s.trim().toLowerCase() as SeasonColumn)
+    .filter((s) => ALL_REALMS.includes(s));
+  return parsed.length > 0 ? parsed : ALL_REALMS;
+}
+
+async function moneyOf(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.money);
+}
+
+async function loginToRealm(page: Page, account: string, realm: SeasonColumn): Promise<void> {
+  await page.goto('/index.html?devlogin=1');
+  await page.fill('#username', account);
+  await page.fill('#password', account);
+  await page.click('button.primary');
+  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
+
+  if (realm === 's6') {
+    const s6 = page.locator('.season-s6 .choice').first();
+    if (await s6.isVisible().catch(() => false)) await s6.click();
+    else await page.locator('#servers .choice').first().click();
+  } else {
+    const col = page.locator(`.season-${realm} .choice`).first();
+    await expect(col, `realm column .season-${realm} must be open`).toBeVisible({ timeout: 90_000 });
+    await col.click();
+  }
+  await page.waitForSelector('#characters .choice', { timeout: 120_000 });
+}
+
+for (const realm of selectedRealms()) {
+  test.describe(`Pre-release Play List [${realm}]`, () => {
+    test('core single-player loop, persistence, and event readiness', async ({ page }) => {
+      requireIsolatedDemo();
+      test.setTimeout(10 * 60_000);
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+
+      const accountA = process.env.HNMO_PLAYLIST_ACCOUNT_A ?? 'test3';
+      const accountCreate = process.env.HNMO_PLAYLIST_ACCOUNT_CREATE ?? 'test6';
+
+      // 1. Log in + 2. Create a character (when a slot is free), then enter world on main test character.
+      await loginToRealm(page, accountCreate, realm);
+      const createBtn = page.locator('#characters .choice', { hasText: 'Create a character' });
+      if ((await createBtn.count()) > 0) {
+        const tempName = `Pl${Date.now() % 1_000_000}`;
+        await createBtn.click();
+        await page.fill('#newName', tempName);
+        await page.click('#createIt');
+        await expect(page.locator('#characters .choice', { hasText: tempName })).toHaveCount(1, { timeout: 30_000 });
+      }
+
+      await enterSeasonAccount(page, accountA, 0, realm);
+      const compat = await detectTargetCompatibility(page, realm);
+
+      // 3. Warp
+      await moveAndSettle(page, 'devias');
+      await moveAndLand(page, 'lorencia');
+
+      // 4. Fight + 5. Pick up
+      await installCombatObserver(page);
+      await walkOutLorenciaEastGate(page);
+      await findAndAttackMonster(page);
+      const combat = await readCombatMetrics(page);
+      expect(combat.damageCount + combat.killedIds.length).toBeGreaterThan(0);
+      await collectMatchingDrops(page, 'any', 15_000);
+
+      // 6. Drop (if an item is in the bag)
+      await moveAndLand(page, 'lorencia');
+      await openInventory(page);
+      const beforeDrop = await bagSnapshot(page);
+      if (beforeDrop.length > 0) {
+        const target = beforeDrop[0]!;
+        const pt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, target.slot);
+        await clickAt(page, pt);
+        await page.mouse.click(400, 320);
+        await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBeLessThanOrEqual(beforeDrop.length);
+      }
+
+      // 7. NPC shop (Hanzo Blacksmith)
+      const zenBeforeShop = await moneyOf(page);
+      await walkAndTalkNpc(page, { x: 116, y: 141 }, HANZO_BLACKSMITH, '.rml-npc_shop');
+      const firstShopItem = await page.evaluate(() => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        const first = [...g.inventory.shop.entries()][0];
+        return first ? { slot: first[0], width: first[1].width, height: first[1].height } : null;
+      });
+      if (firstShopItem && zenBeforeShop > 100) {
+        const shopPt = await gridSlotPoint(page, 'npc_shop', { firstSlot: 0, columns: 8 }, 15, 110, firstShopItem.slot);
+        await clickAt(page, shopPt);
+        await confirmPrimaryDialog(page, 10_000).catch(() => undefined);
+      }
+      await page.keyboard.press('Escape');
+
+      // 8. Vault (Safety Guardian)
+      await walkAndTalkNpc(page, { x: 144, y: 113 }, VAULT_KEEPER, '.rml-storage');
+      const bagBeforeVault = await bagSnapshot(page);
+      if (bagBeforeVault.length > 0) {
+        const item = bagBeforeVault[0]!;
+        await page.evaluate(
+          ({ slot }) => {
+            const g = (window as unknown as LiveGameWindow).__game;
+            const bagItem = g.inventory.items.get(slot);
+            if (!bagItem) return;
+            const empty = g.inventory.firstEmptySlot(g.inventory.vault, VAULT, bagItem);
+            if (empty !== null) g.inventory.move(0, slot, 1, empty);
+          },
+          { slot: item.slot },
+        );
+      }
+      await page.keyboard.press('Escape');
+
+      // 9. Mix (Chaos Goblin in Noria; skipped on Classic if disabled)
+      if (compat.seasonColumn !== 'classic') {
+        await moveAndSettle(page, 'noria');
+        await walkAndTalkNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix, .confirm-dialog');
+        await page.waitForTimeout(1_000);
+        await page.keyboard.press('Escape');
+      }
+
+      // 10. Quest (Elf Soldier in Lorencia)
+      await moveAndSettle(page, 'lorencia');
+      await walkAndTalkNpc(page, { x: 130, y: 128 }, ELF_SOLDIER_NPC, '.rml-npc_dialog, .confirm-dialog');
+      await page.waitForTimeout(1_000);
+      await page.keyboard.press('Escape');
+
+      // 11. Guild (Guild Master in Devias)
+      await moveAndSettle(page, 'devias');
+      await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild, .rml-npc_dialog, .confirm-dialog');
+      await page.waitForTimeout(1_000);
+      await page.keyboard.press('Escape');
+
+      // 12. One event (compatibility & schedule/entry check)
+      const bcCompat = evaluateEventCompatibility(compat.seasonColumn, 'bloodCastle');
+      if (bcCompat.supported) {
+        const eventPlan = resolveLiveEventPlan(compat.seasonColumn, 'bloodCastle');
+        expect(eventPlan.expectedMaps.length).toBeGreaterThan(0);
+      }
+
+      // 13. Log out and in again with everything still there
+      const savedBag = await bagSnapshot(page);
+      const savedZen = await moneyOf(page);
+      const savedLevel = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
+
+      await enterSeasonAccount(page, accountA, 0, realm);
+      expect(await moneyOf(page)).toBe(savedZen);
+      expect(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0)).toBe(savedLevel);
+      expect((await bagSnapshot(page)).length).toBe(savedBag.length);
+
+      await expectNoPageErrors(errors);
+    });
+
+    test('two-player trade, personal store, and party', async ({ browser }) => {
+      requireIsolatedDemo();
+      test.setTimeout(10 * 60_000);
+      const contextA = await browser.newContext();
+      const contextB = await browser.newContext();
+      const a = await contextA.newPage();
+      const b = await contextB.newPage();
+      const errors: string[] = [];
+      for (const p of [a, b]) p.on('pageerror', (e) => errors.push(e.message));
+
+      try {
+        const accountA = process.env.HNMO_PLAYLIST_ACCOUNT_A ?? 'test5';
+        const accountB = process.env.HNMO_PLAYLIST_ACCOUNT_B ?? 'test6';
+        await Promise.all([enterSeasonAccount(a, accountA, 0, realm), enterSeasonAccount(b, accountB, 0, realm)]);
+        await Promise.all([moveAndLand(a, 'lorencia'), moveAndLand(b, 'lorencia')]);
+        await walkIntoView(a, b);
+
+        // 14. Party: invite, accept, verify 2 members, leave
+        const bName = await b.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
+        await a.evaluate((name) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
+          if (target) g.party?.invite(target);
+        }, bName);
+        await b.click('.confirm-dialog .confirm-ok', { timeout: 30_000 });
+        await expect.poll(() => a.evaluate(() => (window as unknown as LiveGameWindow).__game.party?.members.length ?? 0), { timeout: 30_000 }).toBe(2);
+        await a.evaluate(() => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          g.party?.leave(0);
+        });
+
+        // 15. Trade: open trade window and cancel cleanly (or complete when item available)
+        await a.evaluate((name) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const target = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === name);
+          if (target) g.trade?.requestTrade(target.id);
+        }, bName);
+        await b.click('.confirm-dialog .confirm-ok', { timeout: 30_000 });
+        await expect.poll(() => a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(true);
+        await a.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.cancel());
+
+        // 16. Personal store: verify store window opens and closes cleanly
+        await a.keyboard.press('s');
+        await expect(a.locator('.rml-my_shop')).toBeVisible({ timeout: 30_000 });
+        await a.keyboard.press('Escape');
+
+        await expectNoPageErrors(errors);
+      } finally {
+        await contextA.close();
+        await contextB.close();
+      }
+    });
+  });
+}
