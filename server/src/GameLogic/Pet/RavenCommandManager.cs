@@ -89,9 +89,12 @@ public class RavenCommandManager : Disposable, IPetCommandManager
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        this._attackCts?.Cancel();
-        this._attackCts?.Dispose();
-        this._attackCts = null;
+        if (disposing)
+        {
+            this._attackCts?.Cancel();
+            this._attackCts?.Dispose();
+            this._attackCts = null;
+        }
     }
 
     private async ValueTask AttackAsync(IAttackable target, CancellationToken cancellationToken)

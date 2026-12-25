@@ -7740,6 +7740,28 @@
       }
     },
     {
+      "number": 162,
+      "name": {
+        "en": "Fighter Amulet",
+        "de": "Kämpfer-Amulett",
+        "vi": "Bùa Võ Sĩ",
+        "zh-CN": "格斗家护符"
+      },
+      "width": 1,
+      "height": 1,
+      "droppable": false,
+      "sellable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
       "number": 163,
       "name": {
         "en": "Robot Knight Ring",
@@ -7810,6 +7832,58 @@
       "requirements": {
         "level": 1
       },
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
+      "number": 166,
+      "name": {
+        "en": "Brown Panda Transformation Ring",
+        "de": "Brauner Panda-Verwandlungsring",
+        "vi": "Nhẫn Biến Hình Gấu Trúc Nâu",
+        "zh-CN": "棕色熊猫变身戒指"
+      },
+      "width": 1,
+      "height": 1,
+      "slot": "ring",
+      "statProfile": "helper",
+      "durability": 255,
+      "droppable": false,
+      "requirements": {
+        "level": 1
+      },
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
+      "number": 168,
+      "name": {
+        "en": "Gold Character Card",
+        "de": "Goldene Charakterkarte",
+        "vi": "Thẻ Nhân Vật Vàng",
+        "zh-CN": "黄金角色卡"
+      },
+      "width": 1,
+      "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,

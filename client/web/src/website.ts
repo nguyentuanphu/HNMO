@@ -391,7 +391,9 @@ const copy = {
     marketExpires: "Expires (Sydney)",
     jbNav: "Jewel Bank",
     jbTitle: "Jewel Bank & Master Skill Clear",
+    jbTitleClassic: "Jewel Bank",
     jbHint: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page. Clear master skill points via F7, /clearmaster, or Resets.",
+    jbHintClassic: "Deposit Bless, Soul, Life, Creation, Chaos, and more per account (F7 in-game) and withdraw in-game or on your account page.",
     jbOffline: "Jewel Bank data is unavailable.",
     jbOff: "Jewel Bank is turned off on this server.",
     jbNone: "No jewels configured.",
@@ -863,7 +865,9 @@ const copy = {
     marketExpires: "Hết hạn (Sydney)",
     jbNav: "Ngân hàng ngọc",
     jbTitle: "Ngân hàng ngọc & Tẩy điểm Master",
+    jbTitleClassic: "Ngân hàng ngọc",
     jbHint: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào. Hỗ trợ tẩy hoàn điểm Master qua F7, /clearmaster hoặc trang Reset.",
+    jbHintClassic: "Gửi Ngọc Ước Nguyện, Tâm Linh, Sinh Mệnh, Sáng Tạo, Hỗn Nguyên theo tài khoản (F7 trong game) và rút bất cứ lúc nào.",
     jbOffline: "Không xem được Ngân hàng ngọc.",
     jbOff: "Ngân hàng ngọc đang tắt trên máy chủ này.",
     jbNone: "Chưa cấu hình loại ngọc nào.",
@@ -1232,8 +1236,12 @@ function render(): void {
   element("community").dataset.communityLinks = t("contact");
   element("social-links").dataset.communityLinks = t("communityJoin");
   showCommunityLinks();
-  for (const item of document.querySelectorAll<HTMLElement>("[data-t]"))
-    item.textContent = t(item.dataset.t as CopyKey);
+  const isClassicCopy = activeSeason() === "classic";
+  for (const item of document.querySelectorAll<HTMLElement>("[data-t]")) {
+    const key = item.dataset.t as CopyKey;
+    const resolvedKey = isClassicCopy && key === "jbTitle" ? "jbTitleClassic" : isClassicCopy && key === "jbHint" ? "jbHintClassic" : key;
+    item.textContent = t(resolvedKey);
+  }
   (element("search") as HTMLInputElement).placeholder = t("search");
   for (const lang of ["en", "vi"])
     element(lang).setAttribute("aria-pressed", String(language === lang));
@@ -2123,6 +2131,7 @@ function raceTitle(race: { titleEn: string; titleVi: string }): string {
 }
 
 function raceClass(cls: number): string {
+  if (activeSeason() === "classic" && cls > 3) return "";
   const key = RACE_CLASSES[cls];
   return key ? t(key) : "";
 }
@@ -2604,7 +2613,7 @@ function renderLuckyNumber(): void {
   const notice = element("lucky-notice");
   const summary = element("lucky-summary");
   const drawTime = element("lucky-draw-time");
-  if (!luckyData || !luckyData.enabled) {
+  if (!luckyData || !luckyData.enabled || !luckyData.prizes?.exact || !luckyData.odds) {
     notice.textContent = t("luckyOffline");
     summary.textContent = "";
     drawTime.textContent = "";
@@ -2661,7 +2670,7 @@ let marriageData: PublicMarriage | null = null;
 function renderMarriage(): void {
   const notice = element("marriage-notice");
   const rulesEl = element("marriage-rules");
-  if (!marriageData || !marriageData.enabled) {
+  if (!marriageData || !marriageData.enabled || !marriageData.rules) {
     notice.textContent = t("marriageOffline");
     rulesEl.textContent = "";
     table("marriage-couples", [], [], "");

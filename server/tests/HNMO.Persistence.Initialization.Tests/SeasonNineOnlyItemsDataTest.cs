@@ -101,9 +101,6 @@ internal class SeasonNineOnlyItemsDataTest
             known.UnionWith(items.EnumerateArray().Select(i => (group, i.GetProperty("number").GetInt32())));
         }
 
-        // The glove and the note which makes it are finished on the server; their entries for the game come separately.
-        known.UnionWith([(0, 38), (14, 203)]);
-
         var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
         await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
         var count = config.Items.Count;
