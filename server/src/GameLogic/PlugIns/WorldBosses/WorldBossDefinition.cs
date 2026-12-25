@@ -15,6 +15,12 @@ using HNMO.GameLogic.PlugIns.Missions;
 /// </summary>
 public class WorldBossDefinition
 {
+    /// <summary>The smallest <see cref="LifeFactor"/>.</summary>
+    public const double MinimumLifeFactor = 0.1;
+
+    /// <summary>The biggest <see cref="LifeFactor"/>.</summary>
+    public const double MaximumLifeFactor = 1000;
+
     /// <summary>Gets or sets the identifier; the state is kept by it, so it shouldn't change.</summary>
     [Required]
     [StringLength(40, MinimumLength = 1)]
@@ -63,6 +69,10 @@ public class WorldBossDefinition
     /// <summary>Gets or sets the bottom edge of the spawn area.</summary>
     [Range(0, 255)]
     public byte AreaY2 { get; set; } = 255;
+
+    /// <summary>Gets or sets the factor for the life of the boss; 1 is the life of the monster.</summary>
+    [Range(MinimumLifeFactor, MaximumLifeFactor)]
+    public double LifeFactor { get; set; } = 1;
 
     /// <summary>Gets or sets how the spawn times are set.</summary>
     public WorldBossScheduleKind ScheduleKind { get; set; }
@@ -124,6 +134,13 @@ public class WorldBossDefinition
 
     /// <summary>Gets or sets what the damage ranking counts.</summary>
     public WorldBossRankBy RankBy { get; set; }
+
+    /// <summary>
+    /// Gets or sets the share of all damage (in percent) which a player needs for the reward of a rank from 1 to 10, also
+    /// as a member of a party. Who did the most damage always gets it.
+    /// </summary>
+    [Range(0, 100)]
+    public double RankMinimumPercent { get; set; } = 0.5;
 
     /// <summary>Gets or sets the reward of rank 1.</summary>
     public MissionReward Top1 { get; set; } = new();

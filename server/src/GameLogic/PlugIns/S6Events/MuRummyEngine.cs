@@ -25,7 +25,7 @@ public sealed class MuRummyGameState
     /// <summary>Gets or sets accumulated score.</summary>
     public int Score { get; set; }
 
-    /// <summary>Gets or sets the state revision, incremented on each accepted meld.</summary>
+    /// <summary>Gets or sets the state revision, incremented on each accepted meld and each discarded card.</summary>
     public int Revision { get; set; } = 1;
 }
 
@@ -135,6 +135,24 @@ public static class MuRummyEngine
         state.Revision++;
         RefillHand(state);
         return pts;
+    }
+
+    /// <summary>Throws a card of the hand away; the next card of the deck takes its place. It gives no points.</summary>
+    /// <param name="state">Active game state.</param>
+    /// <param name="index">The hand index.</param>
+    /// <returns>Whether the card was thrown away.</returns>
+    public static bool TryDiscard(MuRummyGameState state, int index)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if ((uint)index >= (uint)state.Hand.Count)
+        {
+            return false;
+        }
+
+        state.Hand.RemoveAt(index);
+        state.Revision++;
+        RefillHand(state);
+        return true;
     }
 
     /// <summary>Resolves the reward tier item matching final <paramref name="score"/>.</summary>
