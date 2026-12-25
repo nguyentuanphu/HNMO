@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using Moq;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
@@ -147,6 +148,63 @@ public sealed class FinalAccountDeletionTests
         Assert.That(result["purged"]!.AsArray().Select(n => n!.ToString()), Is.SupersetOf(new[] { Logins[0], Logins[2] }));
         Assert.That(result["postponed"]!.AsArray().Select(n => n!.ToString()), Has.One.Contains(Logins[1]));
         Assert.That(AccountDeletionStore.FindByLogin(Logins[1]), Is.Not.Null);
+    }
+
+    /// <summary>When leftover cleanup fails after account deletion, tombstone is still recorded and the next run can retry.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DeleteLeftoversFailure_StillRecordsTombstoneAndRetriesOnNextRunAsync()
+    {
+        Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, null);
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration cfg;
+        using (var setup = provider.CreateNewContext())
+        {
+            cfg = setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var pctx = provider.CreateNewPlayerContext(cfg))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = Logins[0];
+            acc.State = AccountState.Banned;
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cfgSource = new Mock<IDataSource<GameConfiguration>>();
+        cfgSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(cfg);
+
+        var deletion = new Mock<IFinalAccountDeletion>();
+        deletion.SetupSequence(d => d.DeleteLeftoversAsync(
+                Logins[0],
+                It.IsAny<Guid>(),
+                It.IsAny<IReadOnlyList<Guid>>(),
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("transient db failure"))
+            .Returns(ValueTask.CompletedTask);
+
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        var ops = new AccountWriteOperations(provider, cfgSource.Object, login.Object, AdminOperationTestServices.CreateExecutor(), null, deletion.Object);
+
+        // First run: account is deleted, DeleteLeftoversAsync fails -> logs & continues, tombstone recorded, record kept for retry.
+        await ops.PermanentlyDeleteAccountAsync(Logins[0], default).ConfigureAwait(false);
+        Assert.That(AccountDeletionStore.IsPurgedTombstone(Logins[0]), Is.True);
+        Assert.That(AccountDeletionStore.FindByLogin(Logins[0]), Is.Not.Null);
+
+        // Second run: account is already gone, DeleteLeftoversAsync is retried and record is removed.
+        await ops.PermanentlyDeleteAccountAsync(Logins[0], default).ConfigureAwait(false);
+        Assert.That(AccountDeletionStore.FindByLogin(Logins[0]), Is.Null);
+        deletion.Verify(
+            d => d.DeleteLeftoversAsync(
+                Logins[0],
+                It.IsAny<Guid>(),
+                It.IsAny<IReadOnlyList<Guid>>(),
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     private static AccountWriteOperations Create(IFinalAccountDeletion? deletion)

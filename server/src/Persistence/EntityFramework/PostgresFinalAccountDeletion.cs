@@ -59,14 +59,39 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         """;
 
     // Items the account owns outside its own tables plus personal function states and whispers.
-    // Proof of money and items (activityLog.entry, accounts.purgedTombstones, item_origin, item_trace_*, GmCommandLog) is kept.
-    private const string PersonalFeatureListSql = """
-        'multiVault.account', 'multiVault.storage', 'itemStacks.account', 'storage.overflow.items', 'storage.overflow.corrupt',
-        'offlineWhispers.queue', 'community.account', 'community.entry', 'community.owed', 'customRanks.character',
-        'giftBox.activity', 'giftBox.send', 'giftBox.letter', 'giftCodes.claims', 'giftCodes.owed', 'giftCodes.wrongTries',
-        'gm.permissions', 'missions.char', 'missions.account', 'onboarding.char', 'onboarding.account', 'onboarding.owed',
-        'onboarding.claim', 'resets.char', 's9.muun', 'talismans.character', 'topRaces.seen', 'topRaces.owed',
-        'worldBosses.owed', 'accountSafety.account', 'accountSafety.login', 'moderation.ban', 'moderation.salt', 'accounts.lastLogin'
+    // Proof of money and items (activityLog.entry, accounts.purgedTombstones, item_origin, item_trace_*, GmCommandLog),
+    // server-wide moderation.salt, and network/device bans (moderation.ban kinds 4/5) are kept.
+    private const string FeatureStatePredicateSql = """
+        (
+            (p.feature IN ('multiVault.account', 'itemStacks.account', 'community.account', 'giftCodes.wrongTries', 'missions.account', 'onboarding.account', 'accountSafety.account', 'accounts.lastLogin')
+                AND lower(p.scope_id) = lower(@login))
+            OR (p.feature = 'multiVault.storage'
+                AND starts_with(lower(p.scope_id), lower(@login) || ':'))
+            OR (p.feature IN ('storage.overflow.items', 'storage.overflow.corrupt', 'accountSafety.login')
+                AND starts_with(lower(p.scope_id), lower(@login) || '|'))
+            OR (p.feature = 'giftBox.activity'
+                AND @accountN <> '' AND lower(p.scope_id) = lower(@accountN))
+            OR (p.feature = 'giftBox.letter'
+                AND @accountN <> '' AND starts_with(lower(p.scope_id), lower(@accountN) || ':'))
+            OR (p.feature IN ('giftCodes.owed', 'missions.char', 'onboarding.char', 'onboarding.owed', 'resets.char', 's9.muun', 'talismans.character', 'topRaces.seen', 'topRaces.owed', 'worldBosses.owed')
+                AND lower(p.scope_id) = ANY(@charIdTexts))
+            OR (p.feature IN ('offlineWhispers.queue', 'customRanks.character', 'gm.permissions', 'community.owed')
+                AND lower(p.scope_id) = ANY(@charNamesLower))
+            OR (p.feature = 'community.entry'
+                AND split_part(lower(p.scope_id), '|', 3) = ANY(@charNamesLower))
+            OR (p.feature = 'onboarding.claim'
+                AND (lower(p.scope_id) = 'account|' || lower(@login)
+                    OR lower(p.scope_id) = 'money|' || lower(@login)
+                    OR starts_with(lower(p.scope_id), 'guide|' || lower(@login) || '|')
+                    OR lower(p.scope_id) = ANY(SELECT 'kit|' || x FROM unnest(@charIdTexts) x)))
+            OR (p.feature = 'moderation.ban'
+                AND (
+                    ((p.payload_json::jsonb ->> 'kind') IN ('0', '2', 'AccountBan', 'AccountMute')
+                        AND lower(p.payload_json::jsonb ->> 'targetKey') = lower(@login))
+                    OR ((p.payload_json::jsonb ->> 'kind') IN ('1', '3', 'CharacterBan', 'CharacterMute')
+                        AND lower(p.payload_json::jsonb ->> 'targetKey') = ANY(@charNamesLower))
+                ))
+        )
         """;
 
     private const string DeleteStateSql = $$"""
@@ -76,24 +101,12 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             AND NOT EXISTS (SELECT 1 FROM data."Account" a WHERE a."VaultId" = s."Id")
             AND NOT EXISTS (SELECT 1 FROM data."Character" c WHERE c."InventoryId" = s."Id");
         DELETE FROM hnmo.player_feature_state p
-        WHERE p.feature IN ({{PersonalFeatureListSql}})
-            AND (lower(p.scope_id) = lower(@login)
-                OR starts_with(lower(p.scope_id), lower(@login) || ':')
-                OR starts_with(lower(p.scope_id), lower(@login) || '|')
-                OR lower(p.scope_id) = lower(@accountText)
-                OR lower(p.scope_id) = ANY(@charIdTexts)
-                OR lower(p.scope_id) = ANY(@charNamesLower));
+        WHERE {{FeatureStatePredicateSql}};
         """;
 
     private const string DeleteArchivedStateSql = $$"""
         DELETE FROM hnmo.archived_feature_state p
-        WHERE p.feature IN ({{PersonalFeatureListSql}})
-            AND (lower(p.scope_id) = lower(@login)
-                OR starts_with(lower(p.scope_id), lower(@login) || ':')
-                OR starts_with(lower(p.scope_id), lower(@login) || '|')
-                OR lower(p.scope_id) = lower(@accountText)
-                OR lower(p.scope_id) = ANY(@charIdTexts)
-                OR lower(p.scope_id) = ANY(@charNamesLower));
+        WHERE {{FeatureStatePredicateSql}};
         """;
 
     private readonly NpgsqlConnectionStringBuilder _shared = new(sharedConnectionString) { Pooling = false, Timeout = 5, CommandTimeout = 90 };
@@ -267,7 +280,9 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             await using var reader = await readChars.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                ids.Add(reader.GetGuid(0).ToString("D").ToLowerInvariant());
+                var id = reader.GetGuid(0);
+                ids.Add(id.ToString("D").ToLowerInvariant());
+                ids.Add(id.ToString("N").ToLowerInvariant());
                 names.Add(reader.GetString(1).ToLowerInvariant());
             }
 
@@ -276,15 +291,18 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         }
         else
         {
-            charIdTexts = characterIds.Select(id => id.ToString("D").ToLowerInvariant()).ToArray();
+            charIdTexts = characterIds
+                .SelectMany(id => new[] { id.ToString("D").ToLowerInvariant(), id.ToString("N").ToLowerInvariant() })
+                .ToArray();
             charNamesLower = characterNames.Select(n => n.ToLowerInvariant()).ToArray();
         }
 
+        var accountN = accountId == Guid.Empty ? string.Empty : accountId.ToString("N").ToLowerInvariant();
         if (await HasStateTableAsync(connection, cancellationToken).ConfigureAwait(false))
         {
             await using var cmd = new NpgsqlCommand(DeleteStateSql, connection);
             cmd.Parameters.AddWithValue("login", loginName);
-            cmd.Parameters.AddWithValue("accountText", accountId.ToString("D").ToLowerInvariant());
+            cmd.Parameters.AddWithValue("accountN", accountN);
             cmd.Parameters.AddWithValue("charIdTexts", charIdTexts);
             cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -294,7 +312,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         {
             await using var cmd = new NpgsqlCommand(DeleteArchivedStateSql, connection);
             cmd.Parameters.AddWithValue("login", loginName);
-            cmd.Parameters.AddWithValue("accountText", accountId.ToString("D").ToLowerInvariant());
+            cmd.Parameters.AddWithValue("accountN", accountN);
             cmd.Parameters.AddWithValue("charIdTexts", charIdTexts);
             cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -303,10 +321,9 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         if (await HasTableAsync(connection, "hnmo.chat_log", cancellationToken).ConfigureAwait(false))
         {
             await using var cmd = new NpgsqlCommand(
-                "DELETE FROM hnmo.chat_log WHERE account_id = @account OR lower(sender) = lower(@login) OR lower(receiver) = lower(@login) OR lower(sender) = ANY(@charNamesLower) OR lower(receiver) = ANY(@charNamesLower);",
+                "DELETE FROM hnmo.chat_log WHERE (@account <> '00000000-0000-0000-0000-000000000000'::uuid AND account_id = @account) OR lower(sender) = ANY(@charNamesLower) OR lower(receiver) = ANY(@charNamesLower);",
                 connection);
             cmd.Parameters.AddWithValue("account", accountId);
-            cmd.Parameters.AddWithValue("login", loginName);
             cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -327,8 +344,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 
         if (await HasTableAsync(connection, "data.\"HnmoCrossWhisper\"", cancellationToken).ConfigureAwait(false))
         {
-            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoCrossWhisper\" WHERE lower(\"From\") = lower(@login) OR lower(\"ToCharacter\") = ANY(@charNamesLower);", connection);
-            cmd.Parameters.AddWithValue("login", loginName);
+            await using var cmd = new NpgsqlCommand("DELETE FROM data.\"HnmoCrossWhisper\" WHERE lower(\"From\") = ANY(@charNamesLower) OR lower(\"ToCharacter\") = ANY(@charNamesLower);", connection);
             cmd.Parameters.AddWithValue("charNamesLower", charNamesLower);
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }

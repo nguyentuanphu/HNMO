@@ -235,21 +235,23 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
             CREATE TABLE IF NOT EXISTS data."HnmoArenaAccount" ("Login" text PRIMARY KEY, "Points" integer NOT NULL DEFAULT 0, "EarnedDay" text NOT NULL DEFAULT '', "EarnedToday" integer NOT NULL DEFAULT 0, "Rating" integer NULL);
 
             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES
-                ('offlineWhispers.queue', '{{Login}}', '{}'::jsonb, now()),
+                ('offlineWhispers.queue', 'C1', '{}'::jsonb, now()),
                 ('missions.account', '{{Login}}', '{}'::jsonb, now()),
-                ('accountSafety.account', '{{accountId}}', '{}'::jsonb, now()),
+                ('accountSafety.account', '{{Login}}', '{}'::jsonb, now()),
                 ('activityLog.entry', '{{Login}}:1', '{}'::jsonb, now()),
                 ('accounts.purgedTombstones', '{{Login}}', '{}'::jsonb, now()),
-                ('offlineWhispers.queue', 'test1', '{}'::jsonb, now());
+                ('moderation.salt', 'identity', '{"salt":"abc"}'::jsonb, now()),
+                ('moderation.ban', 'netban1', '{"id":"netban1","kind":4,"targetKey":"ip:hash"}'::jsonb, now()),
+                ('offlineWhispers.queue', 'OtherChar', '{}'::jsonb, now());
             INSERT INTO hnmo.archived_feature_state (feature, scope_id, payload_json, updated_at_utc, archived_at_utc) VALUES
                 ('onboarding.account', '{{Login}}', '{}'::jsonb, now(), now()),
                 ('onboarding.account', 'test1', '{}'::jsonb, now(), now());
             INSERT INTO hnmo.chat_log (time_utc, server_id, map_name, sender, account_id, kind, receiver, text) VALUES
-                (now(), 0, 'Lorencia', '{{Login}}', '{{accountId}}', 0, NULL, 'hi'),
-                (now(), 0, 'Lorencia', 'test1', '00000000-0000-0000-0000-000000000099', 0, NULL, 'keep');
+                (now(), 0, 'Lorencia', 'C1', '{{accountId}}', 0, NULL, 'hi'),
+                (now(), 0, 'Lorencia', 'OtherChar', '00000000-0000-0000-0000-000000000099', 0, NULL, 'keep');
             INSERT INTO data."HnmoOnlinePlayer" VALUES ('{{Login}}', 'C1', 's6', 0, now()), ('test1', 'C2', 's6', 0, now());
             INSERT INTO data."HnmoLicensedLogin" VALUES ('{{Login}}', 's6', now()), ('test1', 's6', now());
-            INSERT INTO data."HnmoCrossWhisper" ("From", "FromSeason", "ToSeason", "ToCharacter", "Text", "CreatedUtc") VALUES ('{{Login}}', 's6', 'arena', 'C2', 'hello', now()), ('test1', 's6', 'arena', 'Other', 'keep', now());
+            INSERT INTO data."HnmoCrossWhisper" ("From", "FromSeason", "ToSeason", "ToCharacter", "Text", "CreatedUtc") VALUES ('C1', 's6', 'arena', 'C2', 'hello', now()), ('OtherChar', 's6', 'arena', 'Other', 'keep', now());
             INSERT INTO data."HnmoArenaAccount" ("Login") VALUES ('{{Login}}'), ('test1');
             """;
 
@@ -264,16 +266,19 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
 
         foreach (var db in new string?[] { Seasons[0], null })
         {
-            Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.player_feature_state WHERE scope_id IN ('{Login}', '{accountId}') AND feature NOT IN ('activityLog.entry', 'accounts.purgedTombstones')").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.player_feature_state WHERE feature IN ('missions.account', 'accountSafety.account') AND scope_id = '{Login}'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'offlineWhispers.queue' AND scope_id = 'C1'").ConfigureAwait(false), Is.Zero);
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'activityLog.entry' AND scope_id = '{Login}:1'").ConfigureAwait(false), Is.EqualTo(1));
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'accounts.purgedTombstones' AND scope_id = '{Login}'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.salt' AND scope_id = 'identity'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.ban' AND scope_id = 'netban1'").ConfigureAwait(false), Is.EqualTo(1));
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.archived_feature_state WHERE scope_id = '{Login}'").ConfigureAwait(false), Is.Zero);
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM hnmo.chat_log WHERE account_id = '{accountId}'").ConfigureAwait(false), Is.Zero);
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM data.\"HnmoOnlinePlayer\" WHERE \"Login\" = '{Login}'").ConfigureAwait(false), Is.Zero);
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM data.\"HnmoLicensedLogin\" WHERE \"Login\" = '{Login}'").ConfigureAwait(false), Is.Zero);
-            Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM data.\"HnmoCrossWhisper\" WHERE \"From\" = '{Login}'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM data.\"HnmoCrossWhisper\" WHERE \"From\" = 'C1'").ConfigureAwait(false), Is.Zero);
             Assert.That(await this.ScalarAsync(db, $"SELECT count(*) FROM data.\"HnmoArenaAccount\" WHERE \"Login\" = '{Login}'").ConfigureAwait(false), Is.Zero);
-            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.chat_log WHERE sender = 'test1'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.chat_log WHERE sender = 'OtherChar'").ConfigureAwait(false), Is.EqualTo(1));
         }
 
         // 2. Single-DB DeleteLeftoversAsync cleans the same personal leftovers on a standalone DB.
@@ -286,6 +291,101 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(await this.ScalarAsync(null, $"SELECT count(*) FROM hnmo.chat_log WHERE account_id = '{accountId}'").ConfigureAwait(false), Is.Zero);
         Assert.That(await this.ScalarAsync(null, $"SELECT count(*) FROM data.\"HnmoOnlinePlayer\" WHERE \"Login\" = '{Login}'").ConfigureAwait(false), Is.Zero);
         Assert.That(await this.ScalarAsync(null, $"SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'missions.account' AND scope_id = '{Login}'").ConfigureAwait(false), Is.Zero);
+    }
+
+    /// <summary>
+    /// Deleting an account whose character name matches another account's login (and vice versa) deletes only its own rows.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeletesOnlyOwnedLeftoversWhenCharacterNameMatchesAnotherAccountsLoginAsync()
+    {
+        var bobAccId = Guid.NewGuid();
+        var aliceAccId = Guid.NewGuid();
+        var bobCharId = Guid.NewGuid();
+        var aliceCharId = Guid.NewGuid();
+        var seedAccountsSql = $$"""
+            INSERT INTO data."Account" ("Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "RegistrationDate", "State", "TimeZone", "VaultExtended", "IsTemplate", "IsBot")
+            VALUES
+                ('{{bobAccId}}', 'bob', '', '', '', now(), {{(int)AccountState.Banned}}, 0, 0, false, false),
+                ('{{aliceAccId}}', 'alice', '', '', '', now(), {{(int)AccountState.Banned}}, 0, 0, false, false);
+            INSERT INTO data."Character" ("Id", "AccountId", "Name", "CharacterSlot", "CreateDate", "Experience", "MasterExperience", "LevelUpPoints", "MasterLevelUpPoints", "PositionX", "PositionY", "PlayerKillCount", "RemainingSecondsUntilInventoryLock", "State", "StateRemainingSeconds", "CharacterStatus", "Pose", "UsedFruitPoints", "UsedNegFruitPoints", "InventoryExtensions")
+            VALUES
+                ('{{aliceCharId}}', '{{bobAccId}}', 'Alice', 0, now(), 0, 0, 0, 0, 125, 125, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                ('{{bobCharId}}', '{{aliceAccId}}', 'Bob', 0, now(), 0, 0, 0, 0, 125, 125, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            """;
+        var seedFeatureSql = $$"""
+            CREATE SCHEMA IF NOT EXISTS hnmo;
+            CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (feature TEXT NOT NULL, scope_id TEXT NOT NULL, payload_json JSONB NOT NULL, updated_at_utc TIMESTAMPTZ NOT NULL, expires_at_utc TIMESTAMPTZ NULL, PRIMARY KEY (feature, scope_id));
+            CREATE TABLE IF NOT EXISTS hnmo.archived_feature_state (feature TEXT NOT NULL, scope_id TEXT NOT NULL, payload_json JSONB NOT NULL, updated_at_utc TIMESTAMPTZ NOT NULL, archived_at_utc TIMESTAMPTZ NOT NULL);
+            CREATE TABLE IF NOT EXISTS hnmo.chat_log (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, time_utc TIMESTAMPTZ NOT NULL, server_id INT NOT NULL, map_name TEXT NOT NULL, sender TEXT NOT NULL, account_id UUID NOT NULL, kind INT NOT NULL, receiver TEXT NULL, text TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS data."HnmoCrossWhisper" ("Id" bigserial PRIMARY KEY, "From" text NOT NULL, "FromSeason" text NOT NULL, "ToSeason" text NOT NULL, "ToCharacter" text NOT NULL, "Text" text NOT NULL, "CreatedUtc" timestamp with time zone NOT NULL);
+
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES
+                ('multiVault.account', 'bob', '{}'::jsonb, now()),
+                ('multiVault.storage', 'bob:0', '{}'::jsonb, now()),
+                ('itemStacks.account', 'bob', '{}'::jsonb, now()),
+                ('storage.overflow.items', 'bob|Alice|vault', '{}'::jsonb, now()),
+                ('customRanks.character', 'alice', '{}'::jsonb, now()),
+                ('multiVault.account', 'alice', '{}'::jsonb, now()),
+                ('multiVault.storage', 'alice:0', '{}'::jsonb, now()),
+                ('itemStacks.account', 'alice', '{}'::jsonb, now()),
+                ('storage.overflow.items', 'alice|Bob|vault', '{}'::jsonb, now()),
+                ('customRanks.character', 'bob', '{}'::jsonb, now()),
+                ('moderation.salt', 'identity', '{"salt":"server-salt"}'::jsonb, now()),
+                ('moderation.ban', 'net1', '{"id":"net1","kind":4,"targetKey":"ip:abc"}'::jsonb, now()),
+                ('moderation.ban', 'acc1', '{"id":"acc1","kind":0,"targetKey":"alice"}'::jsonb, now()),
+                ('moderation.ban', 'char1', '{"id":"char1","kind":1,"targetKey":"bob"}'::jsonb, now());
+            INSERT INTO hnmo.chat_log (time_utc, server_id, map_name, sender, account_id, kind, receiver, text) VALUES
+                (now(), 0, 'Lorencia', 'Alice', '{{bobAccId}}', 0, NULL, 'bob-msg'),
+                (now(), 0, 'Lorencia', 'Bob', '{{aliceAccId}}', 0, NULL, 'alice-msg');
+            INSERT INTO data."HnmoCrossWhisper" ("From", "FromSeason", "ToSeason", "ToCharacter", "Text", "CreatedUtc") VALUES
+                ('Alice', 's6', 'arena', 'Other', 'from-alice-char', now()),
+                ('Bob', 's6', 'arena', 'Other', 'from-bob-char', now());
+            """;
+
+        foreach (var db in new string?[] { Seasons[0], null })
+        {
+            await ExecuteAsync(this.ConnectionOf(db), seedAccountsSql).ConfigureAwait(false);
+            await ExecuteAsync(this.ConnectionOf(db), seedFeatureSql).ConfigureAwait(false);
+        }
+
+        // Delete alice (whose character is named Bob): bob's vault pages, stacks, overflow, rank (Alice), and chat must stay!
+        var delAlice = await this.Deletion.DeleteAsync("alice").ConfigureAwait(false);
+        Assert.That(delAlice, Is.EqualTo(new FinalAccountDeletionResult(null, null, true)));
+
+        foreach (var db in new string?[] { Seasons[0], null })
+        {
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'multiVault.account' AND scope_id = 'bob'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'multiVault.storage' AND scope_id = 'bob:0'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'itemStacks.account' AND scope_id = 'bob'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'storage.overflow.items' AND scope_id = 'bob|Alice|vault'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'customRanks.character' AND scope_id = 'alice'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.chat_log WHERE text = 'bob-msg'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM data.\"HnmoCrossWhisper\" WHERE \"Text\" = 'from-alice-char'").ConfigureAwait(false), Is.EqualTo(1));
+
+            // alice's rows + character Bob's rank/chat/bans are gone; salt + network ban stay.
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'multiVault.account' AND scope_id = 'alice'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'customRanks.character' AND scope_id = 'bob'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.chat_log WHERE text = 'alice-msg'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM data.\"HnmoCrossWhisper\" WHERE \"Text\" = 'from-bob-char'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.ban' AND scope_id IN ('acc1', 'char1')").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.salt' AND scope_id = 'identity'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.ban' AND scope_id = 'net1'").ConfigureAwait(false), Is.EqualTo(1));
+        }
+
+        // Now delete bob (whose character is named Alice): all remaining bob/Alice rows go, salt + network ban still stay.
+        var delBob = await this.Deletion.DeleteAsync("bob").ConfigureAwait(false);
+        Assert.That(delBob, Is.EqualTo(new FinalAccountDeletionResult(null, null, true)));
+
+        foreach (var db in new string?[] { Seasons[0], null })
+        {
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE scope_id IN ('bob', 'bob:0', 'bob|Alice|vault', 'alice')").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.chat_log WHERE text = 'bob-msg'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM data.\"HnmoCrossWhisper\" WHERE \"Text\" = 'from-alice-char'").ConfigureAwait(false), Is.Zero);
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.salt' AND scope_id = 'identity'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.ScalarAsync(db, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'moderation.ban' AND scope_id = 'net1'").ConfigureAwait(false), Is.EqualTo(1));
+        }
     }
 
     private string NameOf(string? season) => season is null ? this.Shared : HnmoSeasonInstance.DatabaseNameFor(season, this.Shared, splitSeasonSix: true);
