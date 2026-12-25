@@ -41,9 +41,10 @@ def number_tokens(text):
 # The client compares what the player types, and the names in the map list, with these texts themselves.
 COMPARED = {'Atlans', 'Icarus', 'Vulcanus'}
 COMMAND = re.compile(r'/\w+(?: \w+)*')
-# These words in a player's chat line play a gesture; a translation would switch the English word off.
-CHAT_INPUT = ROOT / 'src/source/UI/Chat/ChatInput.cpp'
-GESTURE = re.compile(r'FindText\(Text, I18N::Game::(\w+)')
+# Words the client looks for in what a player types: gestures in a chat line, forbidden character names.
+# A translation would switch the English word off.
+TYPED_TEXT = [ROOT / 'src/source/UI/Chat/ChatInput.cpp', ROOT / 'src/source/Scenes/SceneCommon.cpp']
+SEARCHED = re.compile(r'FindText\([^,()]+, I18N::Game::(\w+)')
 
 
 def identifier(key):
@@ -55,9 +56,12 @@ def identifier(key):
 def check_game_texts(errors):
     """The game's own texts are translated in part; what is translated must fit its English text."""
     total = 0
-    gestures = set(GESTURE.findall(CHAT_INPUT.read_text(encoding='utf-8', errors='ignore')))
-    if not gestures:
-        errors.append(f'{CHAT_INPUT.name}: no gesture words found')
+    searched = set()
+    for source in TYPED_TEXT:
+        names = SEARCHED.findall(source.read_text(encoding='utf-8', errors='ignore'))
+        if not names:
+            errors.append(f'{source.name}: no words found which the client searches for')
+        searched.update(names)
     for group in ['Game', 'Dialog']:
         english = read(CATALOGS / f'{group}.en.resx', allow_duplicates=True)
         for key, translated in read(CATALOGS / f'{group}.vi.resx').items():
@@ -68,7 +72,7 @@ def check_game_texts(errors):
             original = english[key]
             if format_tokens(original) != format_tokens(translated):
                 errors.append(f'{group}: formatting placeholders changed: {key}')
-            if (group == 'Game' and identifier(key) in gestures or original in COMPARED or COMMAND.fullmatch(original)) and translated != original:
+            if (group == 'Game' and identifier(key) in searched or original in COMPARED or COMMAND.fullmatch(original)) and translated != original:
                 errors.append(f'{group}: the client compares this text, it must stay as it is: {key}')
     return total
 
