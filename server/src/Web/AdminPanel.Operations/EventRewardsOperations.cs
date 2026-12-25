@@ -116,10 +116,11 @@ public sealed class EventRewardsOperations(
             new { miniGameDefinitionId, count = updatedRows.Count },
             async _ =>
             {
-                using var context = persistence.CreateNewConfigurationContext();
-                var configs = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).ToList();
-                var owner = configs.FirstOrDefault()
-                    ?? await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                // A context of its own: the configuration context only reads, a change in it never reaches the database.
+                using var context = persistence.CreateNewContext();
+                var configurationId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
+                var owner = await context.GetByIdAsync<GameConfiguration>(configurationId, cancellationToken).ConfigureAwait(false)
+                    ?? throw new AdminOperationException("The active game configuration could not be loaded.");
                 var def = owner.MiniGameDefinitions.FirstOrDefault(d => d is PersistenceIdentifiable id && id.Id == miniGameDefinitionId)
                     ?? throw new InvalidOperationException($"MiniGameDefinition {miniGameDefinitionId} was not found.");
 
@@ -156,19 +157,44 @@ public sealed class EventRewardsOperations(
 
                 await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
 
-                // Keep cached owner synchronized in memory if owner instance differs from configuration context.
-                var cachedOwner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                var cachedDef = cachedOwner.MiniGameDefinitions.FirstOrDefault(d => d is PersistenceIdentifiable id && id.Id == miniGameDefinitionId);
-                if (cachedDef is not null && !ReferenceEquals(cachedDef, def))
-                {
-                    cachedDef.Rewards.Clear();
-                    foreach (var r in def.Rewards)
-                    {
-                        cachedDef.Rewards.Add(r);
-                    }
-                }
+                await this.UpdateRunningGameAsync(configurationId, miniGameDefinitionId, def, cancellationToken).ConfigureAwait(false);
 
+                // The panel reads its own copy again.
+                await configurations.InvalidateAsync().ConfigureAwait(false);
                 return def.Rewards.Count;
             },
             cancellationToken);
+
+    /// <summary>
+    /// Gives the configuration which the running game uses the saved rewards, so they count from the next round on.
+    /// Its objects are changed in place or copied; an object of another context must never get into it.
+    /// </summary>
+    private async ValueTask UpdateRunningGameAsync(Guid configurationId, Guid miniGameDefinitionId, MiniGameDefinition saved, CancellationToken cancellationToken)
+    {
+        using var context = persistence.CreateNewConfigurationContext();
+        var running = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.GetId() == configurationId);
+        var definition = running?.MiniGameDefinitions.FirstOrDefault(d => d.GetId() == miniGameDefinitionId);
+        if (running is null || definition is null || ReferenceEquals(definition, saved))
+        {
+            return;
+        }
+
+        var savedIds = saved.Rewards.Select(r => r.GetId()).ToHashSet();
+        foreach (var removed in definition.Rewards.Where(r => !savedIds.Contains(r.GetId())).ToList())
+        {
+            definition.Rewards.Remove(removed);
+        }
+
+        foreach (var reward in saved.Rewards)
+        {
+            if (definition.Rewards.FirstOrDefault(r => r.GetId() == reward.GetId()) is { } existing)
+            {
+                existing.AssignValuesOf(reward, running);
+            }
+            else
+            {
+                definition.Rewards.Add(reward.Clone(running));
+            }
+        }
+    }
 }
