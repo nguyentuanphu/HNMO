@@ -867,11 +867,13 @@ public sealed class LauncherLayoutAndRefreshTests
             var cardsPanel = GetPrivateField<FlowLayoutPanel>(form, "_serverCardsPanel");
             var playBtn = GetPrivateField<Button>(form, "_playButton");
             var secTable = GetPrivateField<TableLayoutPanel>(form, "_secondaryWebTable");
+            var newsCard = GetPrivateField<Panel>(form, "_newsPreviewCard");
 
             var cardInForm = ToAncestorClientRect(playCard, form);
             var menuInForm = ToAncestorClientRect(menuBtn, form);
             var playInForm = ToAncestorClientRect(playBtn, form);
             var secInForm = ToAncestorClientRect(secTable, form);
+            var newsInForm = ToAncestorClientRect(newsCard, form);
 
             Assert.Multiple(() =>
             {
@@ -881,6 +883,7 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_serverMenuButton clipped at {targetDpi} DPI ({language})");
                 Assert.That(playInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_playButton clipped at {targetDpi} DPI ({language})");
                 Assert.That(secInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_secondaryWebTable clipped at {targetDpi} DPI ({language})");
+                Assert.That(newsInForm.Right, Is.LessThanOrEqualTo(cardInForm.Left), $"_newsPreviewCard overlaps right column at {targetDpi} DPI ({language})");
             });
         }
         finally
