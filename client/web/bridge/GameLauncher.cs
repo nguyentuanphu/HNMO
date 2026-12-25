@@ -7098,8 +7098,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex)
         {
-            this.LastError = ex.Message;
-            this._lastPrimaryError = ex.Message;
+            var plain = StartFailure.Explain(ex, this.SaveFullPath);
+            var shown = plain is { } text ? $"{text.En} / {text.Vi}" : ex.Message;
+            this.LastError = shown;
+            this._lastPrimaryError = shown;
             this._stage = (int)StartupStage.Failed;
             progress?.Abort();
             ActiveProgress = null;
@@ -7107,7 +7109,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
             _ = openControlOnFailure;
 
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", ex.Message, $"Không thể khởi động máy chủ: {ex.Message}");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", plain?.En ?? ex.Message, plain?.Vi ?? $"Không thể khởi động máy chủ: {ex.Message}");
         }
         finally
         {
@@ -7165,6 +7167,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
                 ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
             Directory.CreateDirectory(databaseParent);
+            FolderRights.EnsureForCurrentUser(databaseParent, logger);
             var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
 
