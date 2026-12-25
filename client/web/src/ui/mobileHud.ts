@@ -12,7 +12,9 @@ import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked 
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
 import { drawItem } from './itemIcons.js';
-import { applyDecorator, syncOpenPanelState } from './rml.js';
+import { iconDecorator } from './buffStrip.js';
+import { applyDecorator, loadImage, syncOpenPanelState } from './rml.js';
+import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -47,6 +49,8 @@ export interface MobilePartyDot {
 }
 
 export interface MobileBuffBadge {
+  /** The game's number of the buff, for its icon. */
+  buff?: number;
   label: string;
   secondsLeft: number;
 }
@@ -200,6 +204,8 @@ interface Labels {
   questDefaultTitle: string;
   questDefaultDetail: string;
   soundMute: string;
+  soundShort: string;
+  editShort: string;
   fullMap: string;
 }
 
@@ -235,7 +241,7 @@ function labels(): Labels {
     sellJunk: vi ? 'Bán đồ rác' : 'Sell Junk',
     repairAll: vi ? 'Sửa tất cả' : 'Repair All',
     hidePlayers: vi ? 'Ẩn người chơi' : 'Hide Players',
-    batterySaver: vi ? 'Tiết kiệm pin (30 FPS)' : 'Battery Saver (30 FPS)',
+    batterySaver: vi ? 'Tiết kiệm pin (30 khung hình/giây)' : 'Battery Saver (30 FPS)',
     wakeLock: vi ? 'Giữ sáng màn hình' : 'Keep Screen Awake',
     lootFilter: vi ? 'Lọc tự nhặt' : 'Auto-Loot Filter',
     lootNames: {
@@ -259,8 +265,8 @@ function labels(): Labels {
     unblock: vi ? 'Bỏ chặn' : 'Unblock',
     report: vi ? 'Báo cáo' : 'Report',
     reportHint: vi
-      ? 'Để báo cáo %s: chụp màn hình (📷) và gửi cho GM trong game hoặc qua trang hỗ trợ của website.'
-      : 'To report %s: take a screenshot (📷) and send it to a GM in the game or through the website\'s support page.',
+      ? 'Để báo cáo %s: chụp màn hình và gửi cho GM trong game hoặc qua trang hỗ trợ của website.'
+      : 'To report %s: take a screenshot and send it to a GM in the game or through the website\'s support page.',
     chatToggle: vi ? 'Ẩn/hiện chat' : 'Show/hide chat',
     pickUp: vi ? 'Nhặt đồ' : 'Pick up',
     skillPage: vi ? 'Đổi trang kỹ năng (1-5 / 6-0)' : 'Switch skill page (1-5 / 6-0)',
@@ -270,6 +276,8 @@ function labels(): Labels {
     questDefaultTitle: vi ? 'Nhiệm vụ & Hướng dẫn' : 'Quests & Guide',
     questDefaultDetail: vi ? 'Chạm để xem nhiệm vụ (T/Y)' : 'Tap for quests & steps (T/Y)',
     soundMute: vi ? 'Bật / Tắt âm thanh' : 'Mute / Unmute sound',
+    soundShort: vi ? 'Tiếng' : 'Sound',
+    editShort: vi ? 'Sửa' : 'Edit',
     fullMap: vi ? 'Bản đồ lớn' : 'Full map',
   };
 }
@@ -280,33 +288,6 @@ const SKILL_PAGE_KEY = 'hnmo.mobileSkillPage';
 const MAP_OPEN_KEY = 'hnmo.mobileMiniMapOpen';
 const QUEST_COLLAPSED_KEY = 'hnmo.mobileQuestCollapsed';
 
-const CLASS_CREST_SVGS: readonly string[] = [
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M10 26L23 11" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="10" r="3.8" fill="#38bdf8" stroke="#bae6fd" stroke-width="1"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 25L24 10M14 27L26 15" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/><path d="M9 22l4 4" stroke="#f4d388" stroke-width="2" stroke-linecap="round"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M12 8C21 11 21 25 12 28" fill="none" stroke="#86efac" stroke-width="2" stroke-linecap="round"/><path d="M11 18h14M22 15l3 3-3 3" fill="none" stroke="#f4d388" stroke-width="1.6" stroke-linecap="round"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M10 25L23 10" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><circle cx="24" cy="10" r="3.2" fill="#a855f7" stroke="#e9d5ff" stroke-width="1"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 25L22 12" stroke="#f4d388" stroke-width="2.2" stroke-linecap="round"/><path d="M19 9l4 1-1 4" fill="#fbbf24"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="14" r="5" fill="#c084fc" fill-opacity="0.35" stroke="#e9d5ff" stroke-width="1.6"/><path d="M18 19v9" stroke="#f4d388" stroke-width="2" stroke-linecap="round"/></svg>',
-  '<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M11 21l6-9 8 5-5 8z" fill="#fb923c" fill-opacity="0.4" stroke="#fdba74" stroke-width="1.6"/></svg>',
-];
-
-const RADAR_ICON_SVG = '<svg class="mh-radar-svg" viewBox="0 0 44 44" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="7" fill="#0d1119"/><path d="M11 1V43M22 1V43M33 1V43M1 11H43M1 22H43M1 33H43" stroke="#334155" stroke-width="0.7" stroke-opacity="0.7"/><circle cx="22" cy="22" r="11" fill="none" stroke="#4ade80" stroke-opacity="0.35" stroke-dasharray="2 2"/><path d="M22 22L29 14L33 21Z" fill="#facc15" fill-opacity="0.25"/><circle cx="22" cy="22" r="2.4" fill="#fde047"/><circle cx="30" cy="14" r="1.7" fill="#38bdf8"/><circle cx="14" cy="30" r="1.7" fill="#ef4444"/></svg>';
-const SOUND_ON_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h4l5-4v12l-5-4H3V8z" fill="currentColor"/><path d="M14.5 6.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-const SOUND_OFF_SVG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h4l5-4v12l-5-4H3V8z" fill="currentColor"/><path d="M14 7l4 6M18 7l-4 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-const SWORD_ICON_SVG = '<svg viewBox="0 0 36 36" class="mh-sword-icon" aria-hidden="true"><path d="M27 7l-4 1-11 11-2-2-2 2 3 3-3 3 2 2 3-3 3 3 2-2-2-2 11-11 1-4z" fill="#f4d388" stroke="#fff3c4" stroke-width="0.9" stroke-linejoin="round"/></svg>';
-const TARGET_SKULL_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="7" r="4.8" fill="#dc2626" fill-opacity="0.38" stroke="#fca5a5" stroke-width="1.2"/><circle cx="6.4" cy="6.6" r="1" fill="#fecaca"/><circle cx="9.6" cy="6.6" r="1" fill="#fecaca"/><path d="M6.2 11.5V13.5M8 11.5V13.5M9.8 11.5V13.5" stroke="#fca5a5" stroke-width="1.1"/></svg>';
-const AUTO_BOLT_SVG = '<svg viewBox="0 0 24 24" class="mh-btn-ico" aria-hidden="true"><path d="M13 3L6 14h6l-1 7 7-11h-6l1-7z" fill="currentColor"/></svg>';
-const PICK_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v8m0 0-3-3m3 3 3-3M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const TARGET_ICON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-
-function buffIconSvg(label: string): string {
-  const low = label.toLowerCase();
-  if (low.includes('vip')) {
-    return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l1.8 4H14l-3.4 2.6L11.8 13 8 10.4 4.2 13l1.2-4.4L2 6h4.2L8 2z" fill="#fbbf24" fill-opacity="0.45" stroke="#fde68a" stroke-width="1.2"/></svg>';
-  }
-  return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5L13.5 3.5V7.5C13.5 11 11 13.5 8 14.5C5 13.5 2.5 11 2.5 7.5V3.5L8 1.5Z" fill="#38bdf8" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.3"/></svg>';
-}
-
 function readNumber(key: string, fallback: number): number {
   try { const v = Number(localStorage.getItem(key)); return Number.isFinite(v) && localStorage.getItem(key) !== null ? v : fallback; } catch { return fallback; }
 }
@@ -315,8 +296,7 @@ function writeValue(key: string, value: string): void {
 }
 
 /** The grouped menu (left: groups, right: buttons); keys and window events as the desktop's keys open them. */
-interface MenuEntry { icon: string; svg?: string; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
-const BUG_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5 7.5 3M15 5.5 16.5 3"/><circle cx="12" cy="7.5" r="2.5" fill="currentColor" stroke="none"/><ellipse cx="12" cy="14.5" rx="5.5" ry="6.5"/><path d="M12 8.5v12.5M6.5 12H4m2.5 3.5H3.5M7.5 19l-2 1.5M17.5 12H20m-2.5 3.5h3M16.5 19l2 1.5"/><circle cx="9.7" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="13" r="1" fill="currentColor" stroke="none"/><circle cx="9.7" cy="16.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.3" cy="16.8" r="1" fill="currentColor" stroke="none"/></svg>';
+interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
     { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
@@ -327,7 +307,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'Z', en: 'Auto play', vi: 'Treo máy', key: 'z' },
     { icon: 'M', en: 'Warp', vi: 'Dịch chuyển', key: 'm' },
     { icon: 'B', en: 'Auto buff', vi: 'Tự buff', run: (hud) => hud.autoBuff() },
-    { icon: 'R', en: 'Reset', vi: 'Reset', run: (hud) => hud.resetInfo() },
+    { icon: 'R', en: 'Reset', vi: 'Reset', art: 'reset', run: (hud) => hud.resetInfo() },
     { icon: 'MAP', en: 'Full map', vi: 'Bản đồ', key: 'Tab' },
     { icon: 'MNT', en: 'Mount chain', vi: 'Bộ sưu tập thú cưỡi', event: 'hnmo-mount-chain-open' },
   ] },
@@ -366,10 +346,10 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
   ] },
   { id: 'help', entries: [
-    { icon: 'i', en: 'Guide', vi: 'Cẩm nang', run: (hud) => hud.openGuideFromMenu() },
+    { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },
     { icon: 'Y', en: 'New-player guide', vi: 'Hướng dẫn tân thủ', key: 'y' },
     { icon: 'CAM', en: 'Screenshot', vi: 'Chụp màn hình', event: 'hnmo-share-open' },
-    { icon: 'BUG', svg: BUG_ICON_SVG, en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
+    { icon: 'BUG', en: 'Report a bug', vi: 'Báo lỗi', event: 'hnmo-bug-report-open' },
   ] },
   { id: 'switchChar', entries: [
     { icon: 'CH', en: 'Character list', vi: 'Danh sách nhân vật', run: (hud) => hud.switchCharacter() },
@@ -435,34 +415,26 @@ body.hnmo-modern-hud #loading #track { display: none; }
 #mobileHud[hidden] { display: none !important; }
 #mobileHud button, #mobileHud input, #mobileHud .mh-interactive { pointer-events: auto; }
 
-/* Round / RPG dark-gold bevel buttons, at least 36 px */
+/* The top row's and the thumbs' buttons, at least 36 px; their pictures come from touchArt.ts */
 .mh-top-btn, .mh-round-btn {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
   min-width: 40px;
   height: 40px;
-  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: linear-gradient(180deg, rgba(24, 29, 44, 0.88), rgba(11, 14, 22, 0.9));
-  border: 1.5px solid rgba(201, 162, 74, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.16), 0 2px 6px rgba(0, 0, 0, 0.45);
+  background: rgba(12, 11, 9, 0.8);
   color: #f3e4bc;
   font-size: 16px;
   font-weight: 700;
   line-height: 1;
   touch-action: manipulation;
 }
-.mh-round-btn { min-width: 36px; height: 36px; border-radius: 999px; font-size: 15px; }
-.mh-top-btn.on, .mh-round-btn.on {
-  background: linear-gradient(180deg, rgba(168, 125, 42, 0.6), rgba(92, 66, 18, 0.72));
-  border-color: #ffd666;
-  color: #fff3c4;
-}
-.mh-btn-ico { width: 14px; height: 14px; flex: 0 0 auto; }
+.mh-round-btn { min-width: 36px; height: 36px; font-size: 11px; }
+.mh-auto-toggle .touch-icon { width: 14px; height: 14px; }
 
 /* 1. Hero card V2, top left (compact 174 px): crest badge, name/Lv/RS, Safe Zone pill, HP/MP + mini SD/AG; tap toggles full status/power-save */
 .mh-hero {
@@ -476,18 +448,12 @@ body.hnmo-modern-hud #loading #track { display: none; }
   gap: 6px;
   align-items: start;
   padding: 5px 7px 5px 5px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(16, 20, 32, 0.84), rgba(9, 12, 20, 0.86));
-  border: 1.5px solid rgba(201, 162, 74, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.14), 0 3px 10px rgba(0, 0, 0, 0.45);
+  background: rgba(12, 11, 9, 0.8);
 }
 .mh-avatar {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #634a22, #151926);
-  border: 1.5px solid #e2ba60;
-  box-shadow: 0 0 8px rgba(226, 186, 96, 0.28);
+  background: rgba(12, 11, 9, 0.8);
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -495,29 +461,25 @@ body.hnmo-modern-hud #loading #track { display: none; }
   color: #ffe8ad;
   overflow: hidden;
 }
-.mh-avatar svg { width: 26px; height: 26px; display: block; }
+.mh-buff-icon { width: 13px; height: 18px; flex: 0 0 auto; }
 .mh-hero-meta { display: grid; gap: 2px; min-width: 0; }
 .mh-hero-top { display: flex; gap: 4px; align-items: center; font-size: 11px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
 .mh-hero-name { font-weight: 700; color: #f6e7c1; overflow: hidden; text-overflow: ellipsis; }
 .mh-hero-lv { font-size: 9px; color: #c7cde0; flex: 0 0 auto; }
 .mh-bars { display: grid; gap: 2px; }
 .mh-bars-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.mh-bar { position: relative; height: 8.5px; border-radius: 3px; background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(255, 255, 255, 0.08); overflow: hidden; }
+.mh-bar { position: relative; height: 8.5px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
 .mh-bars-mini .mh-bar { height: 6.5px; }
 .mh-bar.sd[hidden] { display: none; }
 .mh-bar-fill { position: absolute; inset: 0 auto 0 0; width: 0%; transition: width 0.15s; }
-.mh-bar.hp .mh-bar-fill { background: linear-gradient(90deg, #991b1b, #ef4444); }
-.mh-bar.mp .mh-bar-fill { background: linear-gradient(90deg, #1d4ed8, #3b82f6); }
-.mh-bar.ag .mh-bar-fill { background: linear-gradient(90deg, #854d0e, #eab308); }
-.mh-bar.sd .mh-bar-fill { background: linear-gradient(90deg, #475569, #cbd5e1); }
 .mh-bar-text { position: absolute; inset: 0; display: grid; place-items: center; font-size: 7px; font-weight: 700; color: #fff; text-shadow: 0 1px 1px #000; line-height: 1; white-space: nowrap; }
 .mh-bars-mini .mh-bar-text { font-size: 5.8px; }
 .mh-hero-badges { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 1px; }
 .mh-hero-more { display: none; gap: 3px; font-size: 9.5px; color: #b8bfd2; margin-top: 2px; }
 .mh-hero.mh-expanded .mh-hero-more { display: grid; }
 .mh-hero.mh-expanded { width: 204px; }
-.mh-zone { justify-self: start; padding: 1px 5px; border-radius: 999px; font-size: 8.5px; font-weight: 700; background: rgba(72, 185, 110, 0.22); color: #86efac; border: 1px solid rgba(72, 185, 110, 0.35); line-height: 1.15; }
-.mh-zone.combat { background: rgba(235, 136, 72, 0.22); color: #fdba74; border-color: rgba(235, 136, 72, 0.38); }
+.mh-zone { justify-self: start; padding: 1px 5px; font-size: 8.5px; font-weight: 700; background: rgba(72, 185, 110, 0.22); color: #86efac; line-height: 1.15; }
+.mh-zone.combat { background: rgba(235, 136, 72, 0.22); color: #fdba74; }
 .mh-telemetry { font-size: 9px; color: #a5acc0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-status { display: flex; align-items: center; gap: 4px; white-space: normal; }
 .mh-power {
@@ -526,14 +488,11 @@ body.hnmo-modern-hud #loading #track { display: none; }
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 15px;
-  background: rgba(25, 31, 46, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  background: rgba(12, 11, 9, 0.9);
 }
-.mh-power.on { background: rgba(201, 162, 74, 0.35); border-color: #d9b155; }
 .mh-buffs {
   position: fixed;
   top: max(64px, calc(env(safe-area-inset-top, 0px) + 64px));
@@ -551,13 +510,10 @@ body.hnmo-modern-hud #loading #track { display: none; }
   align-items: center;
   gap: 3px;
   padding: 1px 5px 1px 3px;
-  border-radius: 5px;
-  background: rgba(12, 16, 26, 0.78);
-  border: 1px solid rgba(201, 162, 74, 0.35);
+  background: rgba(12, 11, 9, 0.78);
   font-size: 8.5px;
   color: #ffe8ad;
 }
-.mh-buff svg { width: 11px; height: 11px; flex: 0 0 auto; }
 
 /* 2. Top right, one RPG row: [Bag Alt Menu] [Auto] [Radar] */
 .mh-topright {
@@ -589,18 +545,10 @@ body.hnmo-modern-hud #touchBar button {
   width: 40px;
   height: 40px;
   padding: 0;
-  border-radius: 10px;
-  font-size: 0;
-  background: linear-gradient(180deg, rgba(24, 29, 44, 0.88), rgba(11, 14, 22, 0.9));
-  border: 1.5px solid rgba(201, 162, 74, 0.62);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 173, 0.16), 0 2px 6px rgba(0, 0, 0, 0.45);
+  font-size: 11px;
+  background: rgba(12, 11, 9, 0.8);
 }
-body.hnmo-modern-hud #touchBar button::before { font-size: 11px; font-weight: 700; line-height: 1; color: #f3e4bc; }
-body.hnmo-modern-hud #touchBar button[data-key="i"]::before { content: 'Bag'; }
-body.hnmo-modern-hud #touchBar button.names::before { content: 'Alt'; }
-body.hnmo-modern-hud #touchBar button.more::before { content: 'Menu'; }
-body.hnmo-modern-hud #touchBar button.on { background: linear-gradient(180deg, rgba(168, 125, 42, 0.6), rgba(92, 66, 18, 0.72)); border-color: #ffd666; }
-/* The ⋯ list lives in the menu sheet while the modern HUD shows. */
+/* The key list lives in the menu sheet while the modern HUD shows. */
 body.hnmo-modern-hud > #touchMore { display: none !important; }
 #mobileHudSheet #touchMore {
   position: static;
@@ -632,10 +580,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   display: grid;
   gap: 2px;
   padding: 3px 9px 4px;
-  border-radius: 9px;
-  background: linear-gradient(180deg, rgba(22, 13, 18, 0.86), rgba(10, 12, 20, 0.88));
-  border: 1.5px solid rgba(235, 110, 86, 0.58);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  background: rgba(12, 11, 9, 0.8);
   text-align: center;
   touch-action: manipulation;
 }
@@ -653,17 +598,13 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
     width: min(210px, 46vw);
   }
 }
-.mh-targetbar.boss { border-color: #fbbf24; background: linear-gradient(180deg, rgba(46, 14, 20, 0.92), rgba(18, 9, 14, 0.92)); box-shadow: 0 0 12px rgba(251, 191, 36, 0.25); }
 .mh-targetbar[hidden] { display: none; }
 .mh-targetbar-row { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
-.mh-targetbar-icon { display: inline-flex; width: 13px; height: 13px; flex: 0 0 auto; }
 .mh-targetbar-icon[hidden] { display: none; }
-.mh-targetbar-icon svg { width: 13px; height: 13px; }
 .mh-targetbar-name { font-size: 10.5px; font-weight: 700; color: #ffd2c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-targetbar.boss .mh-targetbar-name { color: #fde68a; }
-.mh-targetbar-track { height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.65); overflow: hidden; }
-.mh-targetbar-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #991b1b, #ef4444); transition: width 0.15s; }
-.mh-targetbar.boss .mh-targetbar-fill { background: linear-gradient(90deg, #b91c1c, #f59e0b); }
+.mh-targetbar-track { height: 5px; background: rgba(0, 0, 0, 0.65); overflow: hidden; }
+.mh-targetbar-fill { height: 100%; width: 100%; background: rgba(12, 11, 9, 0.8); transition: width 0.15s; }
 .mh-targetbar.unknown .mh-targetbar-fill { opacity: 0.48; }
 
 /* 3. Radar Mini map + Collapsible 2-line Quest Tracker on Top Right */
@@ -672,23 +613,20 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   top: max(6px, env(safe-area-inset-top, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
 }
+.mh-fullmap-btn .touch-icon, .mh-quest-collapse .touch-icon, .mh-targetbar-icon .touch-icon { width: 12px; height: 12px; }
 .mh-map-btn { width: 40px; height: 40px; padding: 0; overflow: hidden; }
-.mh-radar-svg { width: 34px; height: 34px; display: block; border-radius: 6px; }
 .mh-minimap-body {
   position: absolute;
   top: 44px;
   right: 0;
   width: 118px;
-  border-radius: 9px;
-  background: rgba(9, 12, 20, 0.84);
-  border: 1.5px solid rgba(201, 162, 74, 0.55);
+  background: rgba(12, 11, 9, 0.84);
   overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
 }
 .mh-minimap.mh-map-closed .mh-minimap-body { display: none; }
-.mh-minimap-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 5px; font-size: 9px; font-weight: 600; color: #ffe8ad; white-space: nowrap; background: rgba(20, 25, 38, 0.9); }
-.mh-minimap-head span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mh-fullmap-btn { all: unset; cursor: pointer; font-size: 9px; padding: 1px 4px; border-radius: 4px; background: rgba(201, 162, 74, 0.25); border: 1px solid rgba(201, 162, 74, 0.45); color: #fff3c4; flex: 0 0 auto; }
+.mh-minimap-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 5px; font-size: 9px; font-weight: 600; color: #ffe8ad; white-space: nowrap; background: rgba(12, 11, 9, 0.9); }
+.mh-minimap-head > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mh-fullmap-btn { all: unset; cursor: pointer; font-size: 9px; padding: 1px 4px; background: rgba(201, 162, 74, 0.25); color: #fff3c4; flex: 0 0 auto; }
 .mh-minimap canvas { display: block; width: 118px; height: 74px; touch-action: none; cursor: crosshair; }
 .mh-mini-btn { all: unset; cursor: pointer; }
 .mh-quest-tracker {
@@ -697,9 +635,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   right: max(8px, env(safe-area-inset-right, 0px));
   width: 152px;
   box-sizing: border-box;
-  border-radius: 8px;
-  background: rgba(10, 13, 20, 0.78);
-  border: 1px solid rgba(201, 162, 74, 0.45);
+  background: rgba(12, 11, 9, 0.78);
   padding: 3px 6px;
   display: grid;
   gap: 1px;
@@ -713,7 +649,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-quest-open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
 .mh-quest-title { font-size: 9.5px; font-weight: 700; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
 .mh-quest-detail { font-size: 8.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
-.mh-quest-collapse { all: unset; cursor: pointer; font-size: 9px; color: #d4b25c; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; flex: 0 0 auto; }
+.mh-quest-collapse { all: unset; cursor: pointer; font-size: 9px; color: #d4b25c; width: 18px; height: 18px; display: grid; place-items: center; flex: 0 0 auto; }
 .mh-quest-tracker.collapsed .mh-quest-detail { display: none; }
 
 /* 4. Bottom left: chat + mute over the joystick, plus compact 2-line chat ticker low beside the joystick */
@@ -726,15 +662,11 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   gap: 6px;
 }
 .mh-left-top { display: flex; gap: 5px; align-items: center; }
-.mh-sound-btn svg { width: 16px; height: 16px; }
-.mh-sound-btn.muted { color: #fca5a5; border-color: rgba(248, 113, 113, 0.55); }
+.mh-sound-btn.muted { color: #fca5a5; }
 .mh-stick {
   position: relative;
   width: 96px;
   height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.05) 0%, rgba(12, 16, 26, 0.45) 72%);
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
   touch-action: none;
 }
 .mh-stick-knob {
@@ -745,17 +677,8 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   height: 40px;
   margin-left: -20px;
   margin-top: -20px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #f1cf7a, #7d6028);
-  border: 1.5px solid #fff0c2;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-.mh-stick-mark { position: absolute; font-size: 8px; color: rgba(255, 240, 200, 0.5); pointer-events: none; line-height: 1; }
-.mh-stick-mark.up { top: 5px; left: 50%; transform: translateX(-50%); }
-.mh-stick-mark.down { bottom: 5px; left: 50%; transform: translateX(-50%); }
-.mh-stick-mark.left { left: 6px; top: 50%; transform: translateY(-50%); }
-.mh-stick-mark.right { right: 6px; top: 50%; transform: translateY(-50%); }
 .mh-chat-ticker {
   all: unset;
   box-sizing: border-box;
@@ -766,9 +689,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   width: min(176px, 24vw);
   height: 34px;
   padding: 3px 7px;
-  border-radius: 7px;
-  background: rgba(9, 12, 20, 0.58);
-  border: 1px solid rgba(201, 162, 74, 0.28);
+  background: rgba(12, 11, 9, 0.58);
   display: grid;
   align-content: center;
   gap: 1px;
@@ -781,7 +702,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-ticker-line.party { color: #8ad2ff; }
 .mh-ticker-line.guild { color: #ffd484; }
 
-/* 5. Chat: closed until 💬 or ticker tap; open, a small see-through panel low on the left, clear of the centre */
+/* 5. Chat: closed until its button or the ticker is tapped; open, a small see-through panel low on the left, clear of the centre */
 .mh-chat {
   position: fixed;
   left: max(12px, env(safe-area-inset-left, 0px));
@@ -790,9 +711,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   min-width: 170px;
   max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
-  background: rgba(9, 12, 20, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
+  background: rgba(12, 11, 9, 0.45);
   padding: 4px 16px 4px 6px;
   display: grid;
   gap: 3px;
@@ -812,13 +731,11 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   height: 14px;
   cursor: nesw-resize;
   touch-action: none;
-  border-radius: 3px;
-  background: linear-gradient(225deg, rgba(255, 232, 173, 0.7) 0 5px, transparent 5px);
+  background: rgba(12, 11, 9, 0.8);
 }
 .mh-chat.mh-collapsed { display: none; }
 .mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-height: 28px; padding: 2px 4px; border-radius: 4px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
-.mh-chat-tab.active { background: rgba(201, 162, 74, 0.25); color: #ffe8ad; font-weight: 700; }
+.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-height: 28px; padding: 2px 4px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
 .mh-chat-lines { height: 46px; overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
 .mh-chat-line.system { color: #9de2a8; }
 .mh-chat-line.error { color: #ff8e80; }
@@ -827,7 +744,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-chat-line.guild { color: #ffd484; }
 .mh-chat-line[data-sender] { cursor: context-menu; }
 .mh-chat-input-row { display: flex; gap: 4px; }
-.mh-chat-input-row input { flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(16, 20, 32, 0.8); color: #fff; }
+.mh-chat-input-row input { flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px; background: rgba(12, 11, 9, 0.8); color: #fff; }
 .mh-circle-btn {
   all: unset;
   box-sizing: border-box;
@@ -835,9 +752,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   min-width: 36px;
   height: 36px;
   padding: 0 8px;
-  border-radius: 999px;
-  background: rgba(25, 31, 46, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 11, 9, 0.92);
   color: #e9ecf4;
   font-size: 11px;
   font-weight: 600;
@@ -846,17 +761,17 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   justify-content: center;
 }
 .mh-macros { display: flex; gap: 3px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-macro-btn { all: unset; cursor: pointer; min-height: 32px; padding: 2px 8px; border-radius: 999px; background: rgba(34, 41, 60, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; display: inline-flex; align-items: center; }
+.mh-macro-btn { all: unset; cursor: pointer; min-height: 32px; padding: 2px 8px; background: rgba(12, 11, 9, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; display: inline-flex; align-items: center; }
 
 /* 6. Exp: a 10-pip ARPG bar along the very bottom */
 .mh-exp { position: fixed; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
-.mh-exp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #9f7929, #f5cf70); transition: width 0.2s; }
+.mh-exp-fill { height: 100%; width: 0%; background: rgba(12, 11, 9, 0.8); transition: width 0.2s; }
 .mh-exp-ticks { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, 1fr); pointer-events: none; }
 .mh-exp-ticks span { border-right: 1px solid rgba(0, 0, 0, 0.65); }
 .mh-exp-ticks span:last-child { border-right: 0; }
 .mh-exp-label { display: none; }
 
-/* 7. Bottom right: ARPG attack button with Sword SVG, five skills with live sprite + SVG radial cooldown, and 3D potions Q/W/E + outer arc tools. */
+/* 7. Bottom right: the attack button, five skills with their icons and cooldowns, 3D potions Q/W/E + outer arc tools. */
 body.hnmo-modern-hud #touchFight, .mh-right-tools {
   position: fixed;
   right: max(8px, env(safe-area-inset-right, 0px)) !important;
@@ -874,10 +789,7 @@ body.hnmo-modern-hud #touchFight button, .mh-right-tools .mh-arc {
   display: grid;
   place-items: center;
   padding: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(28, 34, 52, 0.92), rgba(11, 14, 22, 0.94));
-  border: 1.5px solid rgba(201, 162, 74, 0.78);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  background: rgba(12, 11, 9, 0.8);
   color: #f6e7c1;
   font-weight: 700;
   touch-action: manipulation;
@@ -889,21 +801,19 @@ body.hnmo-modern-hud #touchFight button:nth-of-type(2) { right: 120px; bottom: 4
 body.hnmo-modern-hud #touchFight button:nth-of-type(3) { right: 92px; bottom: 92px; }
 body.hnmo-modern-hud #touchFight button:nth-of-type(4) { right: 48px; bottom: 120px; }
 body.hnmo-modern-hud #touchFight button:nth-of-type(5) { right: 4px; bottom: 128px; }
-body.hnmo-modern-hud #touchFight button.hnmo-skill-selected { border-color: #ffd666; box-shadow: 0 0 12px rgba(255, 206, 86, 0.75); }
-body.hnmo-modern-hud #touchFight button .mh-skill-icon { position: absolute; inset: 3px; border-radius: 50%; pointer-events: none; background-size: cover !important; background-position: center !important; }
-body.hnmo-modern-hud #touchFight button .mh-cd-ring { position: absolute; inset: -2px; width: 44px; height: 44px; transform: rotate(-90deg); pointer-events: none; opacity: 0; }
-body.hnmo-modern-hud #touchFight button.on-cd .mh-cd-ring { opacity: 1; }
-body.hnmo-modern-hud #touchFight button .mh-cd-ring circle { fill: rgba(6, 9, 15, 0.52); stroke: #facc15; stroke-width: 2.5; stroke-dasharray: 106.81; stroke-dashoffset: 106.81; stroke-linecap: round; }
+/* The icon keeps the game's 20 x 28 shape; the red wipe over it empties as the skill cools down, as in the game's bar. */
+body.hnmo-modern-hud #touchFight button .mh-skill-icon { position: absolute; inset: 4px 8px; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button .mh-cd-wipe { position: absolute; left: 8px; right: 8px; bottom: 4px; max-height: 32px; height: 0; background: rgba(255, 128, 128, 0.5); pointer-events: none; }
 body.hnmo-modern-hud #touchFight button .mh-cd-sec { position: relative; z-index: 2; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
-body.hnmo-modern-hud #touchFight button .tc-key { position: absolute; bottom: -3px; left: -3px; z-index: 3; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 999px; background: rgba(10, 13, 20, 0.92); border: 1px solid rgba(201, 162, 74, 0.55); color: #f3e4bc; font-size: 8px; line-height: 11px; text-align: center; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button .tc-key { position: absolute; bottom: -3px; left: -3px; z-index: 3; min-width: 13px; height: 13px; padding: 0 2px; background: rgba(12, 11, 9, 0.92); color: #f3e4bc; font-size: 8px; line-height: 11px; text-align: center; pointer-events: none; }
 body.hnmo-modern-hud #touchFight button.has-sprite .tc-key { opacity: 0.92; }
-body.hnmo-modern-hud #touchFight button.potion { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 11px; border-color: rgba(140, 175, 235, 0.75); }
+body.hnmo-modern-hud #touchFight button.potion { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 11px; }
 body.hnmo-modern-hud #touchFight button.potion:nth-of-type(6) { right: 174px; bottom: 10px; }
 body.hnmo-modern-hud #touchFight button.potion:nth-of-type(7) { right: 170px; bottom: 58px; }
 body.hnmo-modern-hud #touchFight button.potion:nth-of-type(8) { right: 174px; bottom: 100px; display: grid !important; }
 body.hnmo-modern-hud #touchFight button.potion:nth-of-type(9) { display: none; }
 body.hnmo-modern-hud #touchFight button.potion .mh-potion-canvas { width: 24px; height: 24px; pointer-events: none; z-index: 1; }
-body.hnmo-modern-hud #touchFight button.potion .tc-key { top: -3px; left: -3px; bottom: auto; border-color: rgba(140, 175, 235, 0.65); }
+body.hnmo-modern-hud #touchFight button.potion .tc-key { top: -3px; left: -3px; bottom: auto; }
 body.hnmo-modern-hud #touchFight button.potion[data-count]:not([data-count=""])::after {
   content: attr(data-count);
   position: absolute;
@@ -912,9 +822,7 @@ body.hnmo-modern-hud #touchFight button.potion[data-count]:not([data-count=""]):
   z-index: 3;
   min-width: 14px;
   padding: 0 3px;
-  border-radius: 999px;
-  background: #0a0d14;
-  border: 1px solid rgba(201, 162, 74, 0.45);
+  background: rgba(12, 11, 9, 0.92);
   color: #ffe9a8;
   font-size: 8.5px;
   line-height: 12px;
@@ -931,12 +839,9 @@ body.hnmo-modern-hud #touchFight button.fight {
   right: 10px;
   bottom: 10px;
   font-size: 10px;
-  background: radial-gradient(circle at 35% 30%, rgba(122, 86, 28, 0.92), rgba(40, 26, 8, 0.94) 74%);
-  border: 2px solid #f0c96d;
-  box-shadow: inset 0 1px 0 rgba(255, 240, 194, 0.3), 0 0 14px rgba(240, 201, 109, 0.35);
+  background: rgba(12, 11, 9, 0.8);
   color: #fff2c4;
 }
-body.hnmo-modern-hud #touchFight button.fight .mh-sword-icon { width: 32px; height: 32px; pointer-events: none; }
 body.hnmo-modern-hud #touchFight button.fight .tc-fight-label { position: absolute; bottom: 5px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.4px; color: #fde68a; pointer-events: none; }
 
 body.hnmo-no-mu-helper #mobileAutoToggle { display: none !important; }
@@ -951,10 +856,8 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
   box-sizing: border-box;
   max-height: min(calc(100vh - 20px), 520px);
   overflow-y: auto;
-  background: rgba(11, 14, 23, 0.96);
-  border: 1px solid #c9a24a;
+  background: rgba(12, 11, 9, 0.96);
   border-bottom: 0;
-  border-radius: 14px 14px 0 0;
   padding: 10px 12px 14px;
   z-index: 75;
   color: #e6e8ef;
@@ -967,10 +870,8 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 .mh-sheet-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(201, 162, 74, 0.3); padding-bottom: 6px; }
 .mh-sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
 .mh-sheet-btn {
-  border: 1px solid rgba(201, 162, 74, 0.45);
-  background: rgba(25, 31, 46, 0.92);
+  background: rgba(12, 11, 9, 0.92);
   color: #ffe8ad;
-  border-radius: 8px;
   padding: 6px 8px;
   font: 600 11.5px system-ui, sans-serif;
   cursor: pointer;
@@ -978,11 +879,10 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 }
 .mh-sheet-sub { font-size: 11px; color: #a6aec2; }
 .mh-macro-row { display: grid; grid-template-columns: 90px 1fr; gap: 6px; }
-.mh-macro-row input { padding: 6px 8px; border-radius: 6px; border: 1px solid #323c54; background: #141926; color: #fff; }
+.mh-macro-row input { padding: 6px 8px; background: rgba(12, 11, 9, 0.8); color: #fff; }
 .mh-menu { display: grid; grid-template-columns: 112px 1fr; gap: 8px; border-top: 1px solid rgba(201, 162, 74, 0.3); padding-top: 8px; }
 .mh-menu-side { display: grid; gap: 4px; align-content: start; }
-.mh-menu-group { all: unset; cursor: pointer; min-height: 36px; box-sizing: border-box; padding: 9px 8px; border-radius: 7px; font-size: 12px; font-weight: 600; color: #c8cfdf; background: rgba(25, 31, 46, 0.7); }
-.mh-menu-group.active { background: rgba(201, 162, 74, 0.3); color: #ffe8ad; }
+.mh-menu-group { all: unset; cursor: pointer; min-height: 36px; box-sizing: border-box; padding: 9px 8px; font-size: 12px; font-weight: 600; color: #c8cfdf; background: rgba(12, 11, 9, 0.7); }
 .mh-menu-links { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(201, 162, 74, 0.2); font-size: 12px; }
 .mh-menu-links a { color: #d4af37; text-decoration: none; }
 .mh-menu-links a:hover, .mh-menu-links a:focus-visible { text-decoration: underline; }
@@ -997,9 +897,7 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
   min-height: 44px;
   gap: 3px;
   padding: 7px 4px;
-  border-radius: 9px;
-  background: rgba(25, 31, 46, 0.92);
-  border: 1px solid rgba(201, 162, 74, 0.35);
+  background: rgba(12, 11, 9, 0.92);
   color: #ffe8ad;
   font-size: 10.5px;
   font-weight: 600;
@@ -1076,6 +974,10 @@ export function syncTouchSkillIcon(button: HTMLElement, icon: HTMLElement, skill
   icon.style.background = '';
 }
 
+/** The full map's marks (mini_map_ui_*.tga) and the side of each in its picture. */
+const MAP_MARKS = { cha: 17.5, npc: 17.5, party: 17.5, portal: 17.5 } as const;
+type MapMark = keyof typeof MAP_MARKS;
+
 export class MobileHud {
   private readonly root: HTMLDivElement;
   private readonly sheet: HTMLDivElement;
@@ -1087,6 +989,8 @@ export class MobileHud {
   private lootFilter: LootFilterMode = loadAutoLootFilter();
   private mapZoom = 1;
   private mapMarkers: MiniMapMarker[] = [];
+  private mapPicture: HTMLCanvasElement | null = null;
+  private readonly mapMarks: Partial<Record<MapMark, HTMLCanvasElement>> = {};
   private loadedMarkerMap: number | null = null;
   private walkPing: { x: number; y: number; until: number } | null = null;
   private latest: MobileHudSnapshot | null = null;
@@ -1115,6 +1019,7 @@ export class MobileHud {
   // The bars in the hero card, the top-right row, the target bar, the status line, the combat extras.
   private bars: Record<'hp' | 'mp' | 'ag' | 'sd', { fill: HTMLDivElement; text: HTMLSpanElement; row: HTMLDivElement }> = {} as never;
   private autoToggleEl!: HTMLButtonElement;
+  private autoIconEl!: HTMLSpanElement;
   private autoTextEl!: HTMLSpanElement;
   private mapToggleEl!: HTMLButtonElement;
   private mapCardEl!: HTMLDivElement;
@@ -1144,6 +1049,7 @@ export class MobileHud {
     style.id = 'mobileHudStyles';
     style.textContent = CSS;
     document.head.append(style);
+    ensureTouchArt();
 
     this.root = document.createElement('div');
     this.root.id = 'mobileHud';
@@ -1166,7 +1072,7 @@ export class MobileHud {
     }).catch(() => undefined);
 
     this.actions.chat.onChange(() => this.renderChat());
-    // The key bar's ⋯ (touchControls) opens the menu sheet while this HUD shows; a key in its list closes it.
+    // The key bar's menu button (touchControls) opens the menu sheet while this HUD shows; a key in its list closes it.
     window.addEventListener('hnmo-touch-more', () => {
       // The sheet's own state decides (the list's open class can be stale after a QoL button).
       if (this.active) this.toggleMenu();
@@ -1243,8 +1149,8 @@ export class MobileHud {
 
   private applyMutedState(muted: boolean): void {
     this.soundBtnEl.classList.toggle('muted', muted);
-    this.soundBtnEl.innerHTML = muted ? SOUND_OFF_SVG : SOUND_ON_SVG;
     const label = labels().soundMute;
+    this.soundBtnEl.textContent = labels().soundShort;
     this.soundBtnEl.title = label;
     this.soundBtnEl.setAttribute('aria-label', label);
     this.soundBtnEl.setAttribute('aria-pressed', String(muted));
@@ -1263,16 +1169,10 @@ export class MobileHud {
         ico.className = 'mh-skill-icon';
         b.prepend(ico);
       }
-      if (!b.querySelector('.mh-cd-ring')) {
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('class', 'mh-cd-ring');
-        svg.setAttribute('viewBox', '0 0 40 40');
-        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        circle.setAttribute('cx', '20');
-        circle.setAttribute('cy', '20');
-        circle.setAttribute('r', '17');
-        svg.append(circle);
-        b.append(svg);
+      if (!b.querySelector('.mh-cd-wipe')) {
+        const wipe = document.createElement('span');
+        wipe.className = 'mh-cd-wipe';
+        b.append(wipe);
       }
       if (!b.querySelector('.mh-cd-sec')) {
         const sec = document.createElement('span');
@@ -1290,8 +1190,8 @@ export class MobileHud {
       b.prepend(canvas);
     }
     const fightBtn = btns[9];
-    if (fightBtn && !fightBtn.querySelector('.mh-sword-icon')) {
-      fightBtn.insertAdjacentHTML('afterbegin', SWORD_ICON_SVG);
+    if (fightBtn && !fightBtn.querySelector('.touch-icon')) {
+      fightBtn.prepend(touchIcon('attack'));
     }
   }
 
@@ -1327,11 +1227,11 @@ export class MobileHud {
     const blocked = (this.actions.isBlocked ?? chatIsBlocked)(name);
     const blockBtn = document.createElement('button');
     blockBtn.type = 'button'; blockBtn.className = 'mh-sheet-btn'; blockBtn.id = 'mobileChatBlock';
-    blockBtn.textContent = `🚫 ${blocked ? l.unblock : l.block}`;
+    blockBtn.textContent = blocked ? l.unblock : l.block;
     blockBtn.addEventListener('click', () => { (this.actions.setBlocked ?? chatSetBlocked)(name, !blocked); this.closeSheet(); this.renderChat(); });
     const reportBtn = document.createElement('button');
     reportBtn.type = 'button'; reportBtn.className = 'mh-sheet-btn'; reportBtn.id = 'mobileChatReport';
-    reportBtn.textContent = `⚑ ${l.report}`;
+    reportBtn.textContent = l.report;
     reportBtn.addEventListener('click', () => { this.actions.chat.add(l.reportHint.replace('%s', name), 'system'); this.closeSheet(); });
     grid.append(blockBtn, reportBtn);
     this.sheet.append(head, grid);
@@ -1352,6 +1252,7 @@ export class MobileHud {
     const save = this.statusEl.querySelector<HTMLButtonElement>('.mh-power');
     if (save) {
       save.classList.toggle('on', snap.batterySaver);
+      save.textContent = l.battery;
       save.title = `${l.powerSave}: ${snap.batterySaver ? l.on : l.off}`;
     }
   }
@@ -1446,10 +1347,11 @@ export class MobileHud {
     this.statusEl.className = 'mh-status';
     const statusText = document.createElement('span');
     statusText.className = 'mh-status-text';
-    const powerBtn = round('mobilePowerSave', '⚡', 'mh-power', () => {
+    const powerBtn = round('mobilePowerSave', '', 'mh-power', () => {
       const on = this.actions.toggleBatterySaver();
       powerBtn.classList.toggle('on', on);
     });
+    powerBtn.dataset.noI18n = ''; // "Pin" is the Vietnamese word for the battery already
     this.statusEl.append(powerBtn, statusText);
     const more = document.createElement('div');
     more.className = 'mh-hero-more';
@@ -1465,17 +1367,18 @@ export class MobileHud {
     this.buffsEl.id = 'mobileBuffRow';
     this.buffsEl.className = 'mh-buffs';
 
-    // 2. Top right: one small row. In the game the key bar (#touchBar) adds the bag, item names and its ⋯
-    // menu next to it (touchControls); here: auto play on / off, the menu (☰) and the radar mini map.
+    // 2. Top right: one small row. In the game the key bar (#touchBar) adds the bag, item names and its
+    // menu next to it (touchControls); here: auto play on / off, the menu and the radar mini map.
     const topRight = document.createElement('div');
     topRight.id = 'mobileTopRight';
     topRight.className = 'mh-topright mh-interactive';
     stop(topRight);
     this.autoToggleEl = round('mobileAutoToggle', '', 'mh-top-btn mh-auto-toggle', () => this.actions.toggleAutoPlay());
-    this.autoToggleEl.innerHTML = AUTO_BOLT_SVG;
+    this.autoIconEl = touchIcon('start');
+    this.autoToggleEl.append(this.autoIconEl);
     this.autoTextEl = document.createElement('span');
     this.autoToggleEl.append(this.autoTextEl);
-    const menuBtn = round('mobileMenuBtn', '☰', 'mh-top-btn', () => this.toggleMenu());
+    const menuBtn = round('mobileMenuBtn', 'Menu', 'mh-top-btn', () => this.toggleMenu());
     menuBtn.setAttribute('aria-label', 'Menu');
     topRight.append(this.autoToggleEl, menuBtn);
 
@@ -1489,7 +1392,7 @@ export class MobileHud {
     targetRow.className = 'mh-targetbar-row';
     this.targetIconEl = document.createElement('span');
     this.targetIconEl.className = 'mh-targetbar-icon';
-    this.targetIconEl.innerHTML = TARGET_SKULL_SVG;
+    this.targetIconEl.append(touchIcon('boss'));
     this.targetIconEl.hidden = true;
     this.targetNameEl = document.createElement('span');
     this.targetNameEl.className = 'mh-targetbar-name';
@@ -1511,19 +1414,21 @@ export class MobileHud {
       writeValue(MAP_OPEN_KEY, this.mapOpen ? '1' : '0');
       this.applyMapOpen();
     });
-    this.mapToggleEl.innerHTML = RADAR_ICON_SVG;
+    this.mapToggleEl.append(touchIcon('map'));
     const mapBody = document.createElement('div');
     mapBody.className = 'mh-minimap-body';
     const mapHead = document.createElement('div');
     mapHead.className = 'mh-minimap-head';
     this.mapTitleEl = document.createElement('span');
     this.mapTitleEl.textContent = '-';
-    this.fullMapBtnEl = round('mobileFullMapBtn', '⛶', 'mh-fullmap-btn', () => this.actions.openFullMap());
+    this.fullMapBtnEl = round('mobileFullMapBtn', '', 'mh-fullmap-btn', () => this.actions.openFullMap());
+    this.fullMapBtnEl.append(touchIcon('maximize'));
     mapHead.append(this.mapTitleEl, this.fullMapBtnEl);
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.id = 'mobileMiniMapCanvas';
     this.mapCanvas.width = 118;
     this.mapCanvas.height = 74;
+    this.loadMapMarks();
     this.wireMiniMapGestures();
     this.hidePlayersBtn = document.createElement('button');
     this.hidePlayersBtn.type = 'button';
@@ -1552,12 +1457,14 @@ export class MobileHud {
       if (this.actions.openQuest) this.actions.openQuest();
       else pressKey('t');
     });
-    this.questCollapseBtn = round('mobileQuestCollapse', this.questCollapsed ? '▸' : '▾', 'mh-quest-collapse', () => {
+    const collapseIcon = touchIcon(this.questCollapsed ? 'down' : 'up');
+    this.questCollapseBtn = round('mobileQuestCollapse', '', 'mh-quest-collapse', () => {
       this.questCollapsed = !this.questCollapsed;
       writeValue(QUEST_COLLAPSED_KEY, this.questCollapsed ? '1' : '0');
       this.questTrackerEl.classList.toggle('collapsed', this.questCollapsed);
-      this.questCollapseBtn.textContent = this.questCollapsed ? '▸' : '▾';
+      collapseIcon.dataset.icon = this.questCollapsed ? 'down' : 'up';
     });
+    this.questCollapseBtn.append(collapseIcon);
     questHead.append(questOpen, this.questCollapseBtn);
     this.questTrackerEl.append(questHead);
 
@@ -1573,18 +1480,13 @@ export class MobileHud {
     this.stickEl.dataset.ny = '0';
     this.knobEl = document.createElement('div');
     this.knobEl.className = 'mh-stick-knob';
-    for (const [dir, mark] of [['up', '▲'], ['down', '▼'], ['left', '◀'], ['right', '▶']] as const) {
-      const arrow = document.createElement('span');
-      arrow.className = `mh-stick-mark ${dir}`;
-      arrow.textContent = mark;
-      this.stickEl.append(arrow);
-    }
     this.stickEl.append(this.knobEl);
     this.wireThumbstick();
-    this.chatToggleEl = round('mobileChatToggle', '💬', 'mh-round-btn mh-chat-bubble', () => {
+    this.chatToggleEl = round('mobileChatToggle', '', 'mh-round-btn mh-chat-bubble', () => {
       const closed = this.chatCardEl.classList.toggle('mh-collapsed');
       this.chatToggleEl.classList.toggle('on', !closed);
     });
+    this.chatToggleEl.append(touchIcon('chat'));
     this.soundBtnEl = round('mobileSoundQuick', '', 'mh-round-btn mh-sound-btn', () => {
       const muted = this.actions.toggleSound ? this.actions.toggleSound() : !(this.latest?.muted ?? false);
       this.applyMutedState(muted);
@@ -1598,7 +1500,7 @@ export class MobileHud {
       this.chatToggleEl.classList.toggle('on', !closed);
     });
 
-    // 5. Chat: closed until 💬; open, a small see-through panel low on the left (the macros inside it).
+    // 5. Chat: closed until its button; open, a small see-through panel low on the left (the macros inside it).
     const chatCard = document.createElement('div');
     chatCard.id = 'mobileChatBox';
     chatCard.className = 'mh-chat mh-interactive mh-collapsed';
@@ -1681,9 +1583,11 @@ export class MobileHud {
       const locked = this.actions.cycleTarget();
       this.showTargetLock(locked);
     });
-    this.targetPill.innerHTML = TARGET_ICON_SVG;
+    const aim = document.createElement('span');
+    aim.className = 'touch-target-mark';
+    this.targetPill.append(aim);
     const pickBtn = round('mobilePickBtn', '', 'mh-round-btn mh-arc pick', () => { this.actions.pickNearest(); });
-    pickBtn.innerHTML = PICK_ICON_SVG;
+    pickBtn.append(touchIcon('pick'));
     rightTools.append(this.skillPageEl, this.targetPill, pickBtn);
 
     this.root.append(heroCard, this.buffsEl, topRight, this.targetBarEl, mapCard, this.questTrackerEl, leftCluster, this.chatTickerEl, chatCard, expWrap, rightTools);
@@ -1696,12 +1600,12 @@ export class MobileHud {
   /** The target lock button: its title says the locked monster ("" = none). */
   private showTargetLock(name: string | null | undefined): void {
     const l = labels();
-    this.targetPill.title = name ? `🎯 ${name}` : `🎯 ${l.targetNone}`;
+    this.targetPill.title = name ? `${l.targetNone}: ${name}` : l.targetNone;
     this.targetPill.dataset.target = name ?? '';
     this.targetPill.classList.toggle('on', Boolean(name));
   }
 
-  /** ☰ (and the key bar's ⋯ in the game): the menu sheet opens or closes. */
+  /** The menu button (and the key bar's in the game): the menu sheet opens or closes. */
   toggleMenu(open = this.sheet.hidden || !this.sheet.classList.contains('mh-menu-sheet')): void {
     if (open) this.openQuickSheet();
     else this.closeSheet();
@@ -1730,7 +1634,7 @@ export class MobileHud {
     this.chatInputEl.placeholder = l.chatPlaceholder;
     if (!this.latest?.targetName) this.showTargetLock(null);
     if (!this.latest) this.autoTextEl.textContent = `${l.autoShort} ${l.off}`;
-    this.mapToggleEl.title = this.mapOpen ? '▲' : '▼';
+    this.mapToggleEl.title = l.fullMap;
     this.mapToggleEl.setAttribute('aria-label', l.fullMap);
     this.fullMapBtnEl.title = l.fullMap;
     this.soundBtnEl.title = l.soundMute;
@@ -1770,7 +1674,7 @@ export class MobileHud {
     editBtn.type = 'button';
     editBtn.id = 'mobileMacroEditBtn';
     editBtn.className = 'mh-macro-btn';
-    editBtn.textContent = '✎';
+    editBtn.textContent = l.editShort;
     editBtn.title = l.editMacros;
     editBtn.addEventListener('click', () => this.openMacroEditor());
     this.macroBarEl.append(editBtn);
@@ -1966,21 +1870,24 @@ export class MobileHud {
     const snap = this.latest;
     if (!snap) return;
     if (snap.mapNumber !== null && snap.mapNumber !== this.loadedMarkerMap) {
-      this.loadedMarkerMap = snap.mapNumber;
-      void loadMiniMapData(snap.mapNumber).then((d) => { if (d) this.mapMarkers = d.markers; }).catch(() => undefined);
+      const map = snap.mapNumber;
+      this.loadedMarkerMap = map;
+      this.mapMarkers = [];
+      this.mapPicture = null;
+      void loadMiniMapData(snap.mapNumber).then(async (d) => {
+        const picture = d ? (await loadImage(d.pictureUrl)) ?? (d.naviMapUrl ? await loadImage(d.naviMapUrl) : null) : null;
+        if (this.loadedMarkerMap !== map) return;
+        this.mapMarkers = d?.markers ?? [];
+        this.mapPicture = picture;
+        this.drawMiniMap();
+      }).catch(() => undefined);
     }
     const ctx = this.mapCanvas.getContext('2d');
     if (!ctx) return;
     const w = this.mapCanvas.width, h = this.mapCanvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#0c111c';
+    ctx.fillStyle = '#0c0b09';
     ctx.fillRect(0, 0, w, h);
-
-    // Subtle radar grid
-    ctx.strokeStyle = 'rgba(201, 162, 74, 0.12)';
-    ctx.lineWidth = 1;
-    for (let x = 16; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
-    for (let y = 16; y < h; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
 
     const cos = Math.SQRT1_2;
     const scalePx = 1.6 * this.mapZoom;
@@ -1993,24 +1900,30 @@ export class MobileHud {
       };
     };
 
+    // The world's picture, turned as on the full map: its columns are the cells' y, its rows the cells' x.
+    if (this.mapPicture) {
+      const k = cos * scalePx;
+      ctx.save();
+      ctx.transform(k, -k, k, k, w / 2 - k * (snap.cell.x + snap.cell.y), h / 2 - k * (snap.cell.x - snap.cell.y));
+      ctx.drawImage(this.mapPicture, 0, 0, 256, 256);
+      ctx.restore();
+    }
+
+    const mark = (name: MapMark, x: number, y: number, size: number) => {
+      const picture = this.mapMarks[name];
+      const side = MAP_MARKS[name];
+      if (picture && x >= 0 && x <= w && y >= 0 && y <= h) ctx.drawImage(picture, 0, 0, side, side, x - size / 2, y - size / 2, size, size);
+    };
     for (const marker of this.mapMarkers) {
       if (marker.kind !== 1 && marker.kind !== 2) continue;
       const p = project(marker.location[0], marker.location[1]);
-      if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
-      ctx.fillStyle = marker.kind === 2 ? '#58a6ff' : '#63d488';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, marker.kind === 2 ? 3 : 2, 0, Math.PI * 2);
-      ctx.fill();
+      if (marker.kind === 2) mark('portal', p.x, p.y, 13);
+      else mark('npc', p.x, p.y, 8);
     }
-
     for (const mate of snap.partyDots) {
       const p = project(mate.cell.x, mate.cell.y);
-      ctx.fillStyle = '#4be3ff';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      mark('party', p.x, p.y, 9);
     }
-
     if (this.walkPing && Date.now() < this.walkPing.until) {
       const p = project(this.walkPing.x, this.walkPing.y);
       ctx.strokeStyle = '#ffd666';
@@ -2018,15 +1931,17 @@ export class MobileHud {
       ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
       ctx.stroke();
     }
+    mark('cha', w / 2, h / 2, 12);
+  }
 
-    // Hero centered arrow
-    ctx.fillStyle = '#ffd666';
-    ctx.beginPath();
-    ctx.moveTo(w / 2, h / 2 - 5);
-    ctx.lineTo(w / 2 + 4, h / 2 + 4);
-    ctx.lineTo(w / 2 - 4, h / 2 + 4);
-    ctx.closePath();
-    ctx.fill();
+  private loadMapMarks(): void {
+    for (const name of Object.keys(MAP_MARKS) as MapMark[]) {
+      void loadImage(`/data/Interface/mini_map_ui_${name}.tga`).then((picture) => {
+        if (!picture) return;
+        this.mapMarks[name] = picture;
+        this.drawMiniMap();
+      });
+    }
   }
 
   private openMacroEditor(): void {
@@ -2156,7 +2071,8 @@ export class MobileHud {
         if (entry.event) b.dataset.menuEvent = entry.event;
         const icon = document.createElement('span');
         icon.className = 'mh-menu-icon';
-        if (entry.svg) icon.innerHTML = entry.svg;
+        const picture = entry.art ?? windowIcon(entry);
+        if (picture) icon.append(touchIcon(picture));
         else icon.textContent = entry.icon;
         const name = document.createElement('span');
         name.textContent = vi ? entry.vi : entry.en;
@@ -2211,11 +2127,9 @@ export class MobileHud {
     const l = labels();
 
     const badge = CLASS_BADGES[snap.classIndex] ?? 'MU';
-    const crest = CLASS_CREST_SVGS[snap.classIndex];
     if (this.avatarEl.dataset.crestIdx !== String(snap.classIndex)) {
       this.avatarEl.dataset.crestIdx = String(snap.classIndex);
-      if (crest) this.avatarEl.innerHTML = crest;
-      else this.avatarEl.textContent = badge;
+      this.avatarEl.textContent = badge;
       this.avatarEl.title = badge;
     }
     this.nameEl.textContent = snap.heroName || '-';
@@ -2228,7 +2142,12 @@ export class MobileHud {
     for (const b of snap.buffs.slice(0, 6)) {
       const chip = document.createElement('span');
       chip.className = 'mh-buff';
-      chip.innerHTML = buffIconSvg(b.label);
+      if (b.buff) {
+        const icon = document.createElement('span');
+        icon.className = 'mh-buff-icon';
+        applyDecorator(icon, iconDecorator(b.buff));
+        chip.append(icon);
+      }
       const txt = document.createElement('span');
       txt.textContent = b.secondsLeft > 0 ? `${b.label} ${Math.ceil(b.secondsLeft)}s` : b.label;
       chip.append(txt);
@@ -2238,6 +2157,7 @@ export class MobileHud {
     this.mapTitleEl.textContent = `${snap.mapName} ${snap.cell.x},${snap.cell.y}`;
     this.hidePlayersBtn.classList.toggle('on', snap.hideOtherPlayers);
     this.autoToggleEl.classList.toggle('on', snap.autoPlayActive);
+    this.autoIconEl.dataset.icon = snap.autoPlayActive ? 'stop' : 'start';
     this.autoTextEl.textContent = `${l.autoShort} ${snap.autoPlayActive ? l.on : l.off}`;
     this.applyMutedState(snap.muted ?? this.actions.isMuted?.() ?? false);
     this.questTitleEl.textContent = snap.quest?.title || l.questDefaultTitle;
@@ -2285,10 +2205,8 @@ export class MobileHud {
         b.classList.toggle('on-cd', info.cooldown > 0);
         const ico = b.querySelector<HTMLSpanElement>('.mh-skill-icon');
         if (ico) syncTouchSkillIcon(b, ico, info.skillId, info.usable);
-        const circle = b.querySelector<SVGCircleElement>('.mh-cd-ring circle');
-        if (circle) {
-          circle.style.strokeDashoffset = (106.81 * (1 - Math.max(0, Math.min(1, info.cooldown)))).toFixed(1);
-        }
+        const wipe = b.querySelector<HTMLSpanElement>('.mh-cd-wipe');
+        if (wipe) wipe.style.height = `${(32 * Math.max(0, Math.min(1, info.cooldown))).toFixed(1)}px`;
         const secEl = b.querySelector<HTMLSpanElement>('.mh-cd-sec');
         if (secEl) {
           const left = info.cooldownRemainingSec ?? 0;

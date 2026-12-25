@@ -1103,6 +1103,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
       const activeBuffs = state.buffs?.of(pid).slice(0, 6).map((b) => ({
+        buff: b,
         label: skillInfo(b)?.name.slice(0, 8) || `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
       })) ?? [];

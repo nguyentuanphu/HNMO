@@ -7,6 +7,8 @@
 // potion keys Q W E R as buttons, a "more" button with the other windows (command, friends, guild,
 // quests, cash shop, Gens, community, top races, gift codes, a screenshot to share), full screen in landscape, and a hint to turn a phone held upright.
 
+import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
+
 const LONG_PRESS_MS = 500;
 /** How far a finger may move and still be a press, in pixels. */
 const PRESS_SLOP = 10;
@@ -77,10 +79,9 @@ const BUTTONS: { label: string; title: string; key: string }[] = [
 const CSS = `
 #touchBar { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); z-index: 25; display: none;
   flex-direction: column; gap: 6px; pointer-events: auto; }
-#touchBar button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,220,150,.45);
-  background: rgba(20,16,10,.72); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
-#touchBar button:active { background: rgba(80,60,30,.9); }
-#touchBar button.on { background: rgba(140,100,40,.95); border-color: #ffd98a; }
+#touchBar button { min-width: 44px; min-height: 44px; border: 0;
+  background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
+#touchBar button, #touchMore button { display: grid; place-items: center; }
 #touchBar.shown { display: flex; }
 #touchMore { position: fixed; right: 62px; top: 50%; transform: translateY(-50%); z-index: 25; display: none; flex-direction: column; gap: 6px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; }
 #touchMore.open { display: flex; }
@@ -89,20 +90,16 @@ body.hnmo-no-vip #touchMore [data-event="hnmo-vip-open"],
 body.hnmo-no-arena #touchMore [data-event="hnmo-arena-open"],
 body.hnmo-no-market #touchMore [data-event="hnmo-market-open"],
 body.hnmo-no-escrow #touchMore [data-event="hnmo-escrow-open"] { display: none !important; }
-#touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(255,220,150,.45);
-  background: rgba(20,16,10,.72); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
+#touchMore button, #touchFight button { min-width: 44px; min-height: 44px; border: 0;
+  background: rgba(12,11,9,.8); color: #f3e2bd; font: 600 14px system-ui, sans-serif; touch-action: manipulation; }
 #touchFight { position: fixed; right: 64px; bottom: calc(12vh + 8px); z-index: 25; display: none; grid-template-columns: repeat(5, 40px); gap: 5px; align-items: end; }
 #touchFight.shown { display: grid; }
 #touchFight button { min-width: 40px; min-height: 40px; padding: 0; }
-#touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; border-radius: 50%; font-size: 30px; background: rgba(110,30,20,.8); }
-#touchFight .potion { color: #ffb0a0; }
-#touchFight button:active, #touchMore button:active { background: rgba(80,60,30,.9); }
+#touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; font-size: 15px; display: grid; place-items: center; align-content: center; gap: 4px; }
 #touchRotate { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
   background: rgba(8,8,6,.92); color: #f3e2bd; font: 600 18px system-ui, sans-serif; text-align: center; padding: 24px; }
 #touchRotate.shown { display: flex; }
-#touchRotate .phone { font-size: 56px; animation: hnmoTurn 1.6s ease-in-out infinite; }
-@keyframes hnmoTurn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
-#touchRotate button { all: unset; padding: 10px 18px; border: 1px solid rgba(255,220,150,.6); border-radius: 8px; font-size: 15px; background: rgba(110,80,30,.6); }
+#touchRotate button { all: unset; padding: 10px 18px; min-height: 36px; box-sizing: border-box; font-size: 15px; }
 #touchRotate .sub { font-size: 12px; opacity: .7; font-weight: 500; }
 body[data-panel-open="true"] #touchMore,
 body[data-panel-open="true"] #touchFight {
@@ -111,9 +108,9 @@ body[data-panel-open="true"] #touchFight {
   pointer-events: none !important;
 }
 #touchInstall { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 90; display: flex; gap: 8px; align-items: center;
-  padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(12,14,22,.94); border: 1px solid rgba(255,220,150,.5); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
+  padding: 6px 8px 6px 12px; background: rgba(12,11,9,.94); color: #f3e2bd; font: 600 12px system-ui, sans-serif; }
 #touchInstall[hidden] { display: none; }
-#touchInstall button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,220,150,.45); }
+#touchInstall button { all: unset; cursor: pointer; padding: 4px 10px; }
 body.hnmo-no-mu-helper #touchBar button[data-key="z"],
 body.hnmo-no-mu-helper #touchBar button[data-key="Home"] { display: none; }
 body.hnmo-no-cash-shop #touchMore button[data-key="x"],
@@ -133,11 +130,13 @@ body.hnmo-classic-realm #touchMore button[data-event="hnmo-mount-chain-open"] { 
 
 const key = (name: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: name, code: /^[0-9]$/.test(name) ? `Digit${name}` : name.length === 1 ? `Key${name.toUpperCase()}` : name, bubbles: true }));
 
-function button(label: string, title: string, run: () => void, className = ''): HTMLButtonElement {
+function button(label: string, title: string, run: () => void, className = '', icon?: TouchIcon): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.textContent = label;
   element.title = title;
+  if (icon) element.replaceChildren(touchIcon(icon));
+  if (icon) element.setAttribute('aria-label', title);
   if (className) element.className = className;
   element.addEventListener('pointerdown', (event) => event.stopPropagation());
   element.addEventListener('click', (event) => { event.stopPropagation(); run(); });
@@ -162,11 +161,11 @@ function installHint(vi: boolean): void {
     const hint = document.createElement('div');
     hint.id = 'touchInstall';
     const label = document.createElement('span');
-    label.textContent = vi ? '📲 Cài HNMO lên màn hình chính' : '📲 Put HNMO on your home screen';
+    label.textContent = vi ? 'Cài HNMO lên màn hình chính' : 'Put HNMO on your home screen';
     const close = () => { hint.remove(); try { localStorage.setItem(INSTALL_HINT_KEY, '1'); } catch { /* not remembered */ } };
     hint.append(label,
       button(vi ? 'Cài' : 'Install', 'Install', () => { void prompt.prompt?.().catch(() => undefined); close(); }),
-      button('✕', vi ? 'Đóng' : 'Close', close));
+      button(vi ? 'Đóng' : 'Close', vi ? 'Đóng' : 'Close', close));
     document.body.append(hint);
   }, { once: true });
 }
@@ -177,13 +176,17 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.append(style);
+  ensureTouchArt();
   const bar = document.createElement('div');
   bar.id = 'touchBar';
   for (const button of BUTTONS) {
     const element = document.createElement('button');
     element.type = 'button';
-    element.textContent = button.label;
+    const icon = windowIcon(button);
+    if (icon) element.append(touchIcon(icon));
+    else element.textContent = button.label;
     element.title = button.title;
+    if (icon) element.setAttribute('aria-label', button.title);
     element.dataset.key = button.key;
     element.addEventListener('pointerdown', (event) => event.stopPropagation());
     element.addEventListener('click', (event) => {
@@ -196,7 +199,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   const more = document.createElement('div');
   more.id = 'touchMore';
   for (const entry of MORE) {
-    const element = button(entry.label, entry.title, () => { more.classList.remove('open'); if (entry.event) window.dispatchEvent(new Event(entry.event)); else key(entry.key); });
+    const element = button(entry.label, entry.title, () => { more.classList.remove('open'); if (entry.event) window.dispatchEvent(new Event(entry.event)); else key(entry.key); }, '', windowIcon(entry));
     if (entry.key) element.dataset.key = entry.key;
     if (entry.event) element.dataset.event = entry.event;
     more.append(element);
@@ -208,12 +211,14 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     namesButton.classList.toggle('on', names);
     window.dispatchEvent(new KeyboardEvent(names ? 'keydown' : 'keyup', { key: 'Alt', bubbles: true }));
   }, 'names');
-  // ⋯ opens the list; the modern HUD (mobileHud.ts) shows it in its menu sheet.
-  const moreButton = button('⋯', 'More', () => {
+  namesButton.dataset.noI18n = ''; // the name of the key
+  // The menu button opens the list; the modern HUD (mobileHud.ts) shows it in its menu sheet.
+  const moreButton = button('Menu', 'More', () => {
     more.classList.toggle('open');
     window.dispatchEvent(new CustomEvent('hnmo-touch-more', { detail: { open: more.classList.contains('open') } }));
   }, 'more');
-  bar.append(namesButton, moreButton, button('⛶', 'Full screen', fullScreenLandscape, 'full'));
+  moreButton.dataset.noI18n = ''; // the same word in both languages
+  bar.append(namesButton, moreButton, button('', 'Full screen', fullScreenLandscape, 'full', 'maximize'));
   // The fight button, the skill keys and the potion keys.
   const fight = document.createElement('div');
   fight.id = 'touchFight';
@@ -279,9 +284,6 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   // A phone held upright: a hint to turn it (the game is laid out for landscape).
   const rotate = document.createElement('div');
   rotate.id = 'touchRotate';
-  const phone = document.createElement('div');
-  phone.className = 'phone';
-  phone.textContent = '[ ]';
   const text = document.createElement('div');
   const vi = document.documentElement.lang === 'vi' || (() => { try { return localStorage.getItem('hnmo.language') === 'vi'; } catch { return false; } })();
   text.textContent = vi ? 'Xoay ngang điện thoại để chơi.' : 'Turn your phone sideways to play.';
@@ -293,7 +295,7 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     rotate.classList.toggle('shown', upright && (touchSeen || bar.classList.contains('shown')));
   };
   // Tapping full screen attempts orientation lock, while keeping the guard active until landscape is entered.
-  rotate.append(phone, text, sub, button(vi ? 'Vào toàn màn hình' : 'Enter full screen', 'Full screen', () => { fullScreenLandscape(); portrait(); }));
+  rotate.append(text, sub, button(vi ? 'Vào toàn màn hình' : 'Enter full screen', 'Full screen', () => { fullScreenLandscape(); portrait(); }));
   document.body.append(bar, more, fight, rotate);
   installHint(vi);
   window.addEventListener('resize', portrait);
