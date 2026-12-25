@@ -168,6 +168,18 @@ public class MoveItemAction
         }
     }
 
+    private static bool HasOtherTransformationRingEquipped(IStorage storage, byte targetSlot, Item movingItem)
+    {
+        return (targetSlot != InventoryConstants.Ring1Slot
+                && storage.GetItem(InventoryConstants.Ring1Slot) is { } ring1
+                && !ReferenceEquals(ring1, movingItem)
+                && ring1.IsTransformationRing())
+            || (targetSlot != InventoryConstants.Ring2Slot
+                && storage.GetItem(InventoryConstants.Ring2Slot) is { } ring2
+                && !ReferenceEquals(ring2, movingItem)
+                && ring2.IsTransformationRing());
+    }
+
     /// <summary>
     /// Gets the message to show when the item rules of the item definition don't allow
     /// moving it into the target storage, or <c>null</c> when they do.
@@ -396,7 +408,8 @@ public class MoveItemAction
                     return Movement.None;
                 }
 
-                if (!itemDefinition.IsForbiddenSecondWeapon(storage, toSlot, player.SelectedCharacter?.CharacterClass))
+                if (!itemDefinition.IsForbiddenSecondWeapon(storage, toSlot, player.SelectedCharacter?.CharacterClass)
+                    && !(item.IsTransformationRing() && HasOtherTransformationRingEquipped(storage, toSlot, item)))
                 {
                     return Movement.Normal;
                 }
