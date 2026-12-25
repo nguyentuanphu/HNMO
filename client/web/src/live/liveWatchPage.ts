@@ -183,7 +183,7 @@ async function start(): Promise<void> {
   const quality = window.matchMedia('(pointer: coarse)').matches ? WATCH_QUALITY.phone : WATCH_QUALITY.computer;
   let page: LiveWatchPage | null = null;
   const view = new LiveWatchView({
-    canvas, renderer, quality,
+    canvas, renderer, quality, names: byId('liveNames'),
     onProgress: (map, progress) => page?.progress(map, progress),
     onShown: () => page?.shown(),
   });

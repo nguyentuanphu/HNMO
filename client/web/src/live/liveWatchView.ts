@@ -56,6 +56,13 @@ const MAX_FRAME_SECONDS = 0.5;
 const MAX_WALK_CATCH_UP_SECONDS = 60;
 const CULL_RADIUS = 450;
 
+/** The names' height over the ground, on foot and on a pet that is ridden (Uniria, Dinorant, Dark Horse, Fenrir). */
+const NAME_HEIGHT = 220, RIDER_NAME_HEIGHT = 310;
+const RIDDEN_PETS: readonly number[] = [2, 3, 4, 37];
+/** In a safe zone the pet isn't drawn and its rider stands on foot. */
+const isRiding = ({ equipment, cell }: Character, flags: ArrayLike<number>): boolean => equipment?.pet?.group === 13
+  && RIDDEN_PETS.includes(equipment.pet.number) && (flags[cell.y * TERRAIN_SIZE + cell.x] & TerrainFlag.SAFEZONE) === 0;
+
 type LoadedWorld = WorldData & { terrain: TerrainMesh };
 
 /**
@@ -73,6 +80,8 @@ function createWatcher(): Hero {
 
 export interface LiveWatchViewOptions {
   canvas: HTMLCanvasElement;
+  /** Where the players' names go, over the picture. */
+  names: HTMLElement;
   renderer: THREE.WebGLRenderer;
   quality: QualitySettings;
   onProgress: (map: number, progress: number) => void;
@@ -98,6 +107,7 @@ export class LiveWatchView {
   private combat: Combat | null = null;
   private ground: GroundItems | null = null;
   private overlay: CombatOverlay | null = null;
+  private readonly names = new Map<Character, HTMLElement>();
   private effects: EffectSystem | null = null;
   private projectiles: ProjectileLayer | null = null;
   private deaths: DeathEffects | null = null;
@@ -373,6 +383,7 @@ export class LiveWatchView {
       this.banner.update(dt);
       this.updateCamera(world);
       this.overlay?.update(dt);
+      this.showNames(online);
     }
     this.options.renderer.render(this.scene, this.camera);
     this.frames++;
@@ -405,6 +416,35 @@ export class LiveWatchView {
     if (!this.effects) return;
     if (this.effects.earthQuake !== 0) this.camera.rotateX(this.effects.earthQuake * Math.PI / 180);
     setTerrainLights(world.terrain, this.effects.terrainLights);
+  }
+
+  /** The players' names over their heads; there is no pointer here to ask for them one by one. */
+  private showNames(online: OnlineWorld): void {
+    const { canvas, names } = this.options;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const shown = new Set<Character>();
+    for (const character of online.characters.values()) {
+      if (character.kind !== 'player' || character.culled || !character.name || character.dead) continue;
+      const { x, y, z } = character.group.position;
+      const over = isRiding(character, online.world.flags) ? RIDER_NAME_HEIGHT : NAME_HEIGHT;
+      const point = new THREE.Vector3(x, z + over * character.group.scale.z, -y).project(this.camera);
+      if (point.z > 1) continue;
+      let element = this.names.get(character);
+      if (!element) {
+        element = document.createElement('span');
+        element.textContent = character.name;
+        names.append(element);
+        this.names.set(character, element);
+      }
+      element.classList.toggle('watched', character.id === this.watchedId);
+      element.style.transform = `translate(${(point.x + 1) / 2 * width}px, ${(1 - point.y) / 2 * height}px) translate(-50%, -100%)`;
+      shown.add(character);
+    }
+    for (const [character, element] of this.names) {
+      if (shown.has(character)) continue;
+      element.remove();
+      this.names.delete(character);
+    }
   }
 
   private readonly frustum = new THREE.Frustum();

@@ -67,6 +67,8 @@ test('shows the character, follows it, and sends nothing', async ({ page }) => {
   expect(stream.urls[0]).toContain('season=s6');
   expect(stream.urls[0]).toContain('character=Watched');
 
+  await expect(page.frameLocator('iframe').locator('#liveNames .watched')).toHaveText('Watched');
+
   const [socket] = stream.sockets;
   // Two steps east, then a blow at the spider: the animation, the hit and the death.
   socket.send(packet(0xc1, 11, 0xd4, ...be(HERO), 140, 128, 142, 128, 0x31, 0x33));
