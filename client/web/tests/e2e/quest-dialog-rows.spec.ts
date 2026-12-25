@@ -66,6 +66,30 @@ for (const [font, state, language, size] of [
   }
   if (font === 'wide') expect(pages.filter(({ rows }) => rows.includes(2)).length, 'pages with an answer of two rows').toBeGreaterThan(0);
   expect(Math.max(...pages.flatMap(({ rows }) => rows))).toBeLessThanOrEqual(3);
+
+  // What the quest asks for: a long name goes on in a second line, inside its row beside the item's picture.
+  if (state === 'in progress') {
+    const rows = await page.evaluate(async () => {
+      const quests = (window as unknown as { __quests: { log: { currQuestIndex: number; legacyClass: number }; npcQuest: { sync(): void } } }).__quests;
+      const root = document.querySelector('.rml-npc_quest')!.shadowRoot!;
+      const found: { text: string; inside: boolean }[] = [];
+      for (let quest = 0; quest < 7; quest++) for (let heroClass = 0; heroClass < 7; heroClass++) {
+        quests.log.currQuestIndex = quest; quests.log.legacyClass = heroClass; quests.npcQuest.sync();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const panel = root.querySelector('#content_root')!.getBoundingClientRect();
+        const end = root.querySelector('.nq-divider:not(.nq-divider-dialogue)')!.getBoundingClientRect();
+        for (const row of root.querySelectorAll('.nq-condition-row')) {
+          const range = document.createRange(); range.selectNodeContents(row.firstElementChild!);
+          const text = range.getBoundingClientRect(), box = row.getBoundingClientRect();
+          found.push({ text: row.textContent ?? '', inside: text.right <= panel.right && text.top >= box.top - 1 && text.bottom <= box.bottom + 1 && text.bottom <= end.top + end.height / 2 });
+        }
+      }
+      quests.log.currQuestIndex = 0; quests.npcQuest.sync();
+      return found;
+    });
+    expect(rows.length).toBeGreaterThan(20);
+    expect(rows.filter(({ inside }) => !inside)).toEqual([]);
+  }
   const long = pages.reduce((a, b) => (b.wantedMessage.length > a.wantedMessage.length ? b : a));
   await page.evaluate((index) => { const q = (window as unknown as Win).__quests; q.log!.showDialogText(index); q.npcQuest.sync(); }, long.index);
   if (process.env.PICTURES) await page.locator('.rml-npc_quest #content_root').screenshot({ path: `${process.env.PICTURES}/quest-dialog-rows-${font}-${state.replace(' ', '-')}.png` });

@@ -81,3 +81,37 @@ TEST_CASE("the class change dialogs fit their window in every theme [ui][layout]
         fixture.Refresh();
     }
 }
+
+// What the quest asks for stands beside the items' pictures: a long name goes on in a second line inside its row.
+TEST_CASE("the long names of the class change quests' items stay inside their rows in every theme [ui][layout]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    constexpr float RowHeight = 32.f, PixelTolerance = 1.f;
+    for (const char* theme : {"classic", "legacy", "modern"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "npc_quest");
+        auto* conditions = document->GetElementById("conditions_anchor");
+        REQUIRE(conditions != nullptr);
+        conditions->SetClass("hidden", false);
+        conditions->SetProperty("font-size", "11px");
+        conditions->SetProperty("font-family", "DejaVu Sans");
+        std::string rows;
+        for (const char* text : {"Lông Vũ Phượng Hoàng Bóng Tối x 1", "Kiếm gãy x 1", "Tiên Nữ Bóng Tối (Lính Tập Sự) x 0/1"})
+            rows += std::string("<div class=\"nq-condition-row\"><div class=\"nq-condition-text\">") + text + "</div></div>";
+        conditions->SetInnerRML(rows);
+        fixture.Refresh();
+        CHECK(conditions->GetScrollWidth() <= conditions->GetClientWidth() + PixelTolerance);
+        for (int i = 0; i < conditions->GetNumChildren(); ++i)
+        {
+            CAPTURE(i);
+            auto* row = conditions->GetChild(i);
+            CHECK(row->GetOffsetHeight() == doctest::Approx(RowHeight).epsilon(0.02));
+            CHECK(row->GetChild(0)->GetOffsetHeight() <= RowHeight + PixelTolerance);
+        }
+        CHECK(conditions->GetChild(0)->GetChild(0)->GetOffsetHeight() > conditions->GetChild(1)->GetChild(0)->GetOffsetHeight());
+        document->Close();
+        fixture.Refresh();
+    }
+}

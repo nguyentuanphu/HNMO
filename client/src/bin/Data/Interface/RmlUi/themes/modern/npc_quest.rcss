@@ -55,17 +55,19 @@
 .nq-conditions {
 	position: absolute;
 	left: 52px;
-	top: 244px;
-	width: 128px;
+	top: 241px;
+	width: 132px;
 }
 .nq-condition-row {
-	display: block;
+	display: flex;
+	align-items: center;
 	height: 32px;
-	line-height: 32px;
+	line-height: 13px;
 	font-weight: bold;
 	font-size: 12px;
-	white-space: nowrap;
 }
+/* A long name goes on in a second line inside its row, so that the item pictures keep their places. */
+.nq-condition-text { display: block; width: 100%; }
 
 /* Complete reuses base.rcss's shared .btn/.btn-ok primary-action pair -- a real generic confirm
    action, same reasoning quest_progress.rcss's own Complete button uses. .btn's own width/height/
