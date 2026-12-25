@@ -91,6 +91,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets AncientItemsFromKundun from the configuration name resources.</summary>
+        public static string AncientItemsFromKundun {
+            get {
+                return ResourceManager.GetString("AncientItemsFromKundun", resourceCulture);
+            }
+        }
+
         /// <summary>Gets ItemsFromErohim from the configuration name resources.</summary>
         public static string ItemsFromErohim {
             get {

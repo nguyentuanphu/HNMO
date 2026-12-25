@@ -1326,5 +1326,23 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized BossDropsUpdatePlugIn_Description text.</summary>
         public static string BossDropsUpdatePlugIn_Description => ResourceManager.GetString("BossDropsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized KundunAncientItemsUpdatePlugIn_Name text.</summary>
+        public static string KundunAncientItemsUpdatePlugIn_Name => ResourceManager.GetString("KundunAncientItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized KundunAncientItemsUpdatePlugIn_Description text.</summary>
+        public static string KundunAncientItemsUpdatePlugIn_Description => ResourceManager.GetString("KundunAncientItemsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenMonstersAppearUpdatePlugIn_Name text.</summary>
+        public static string GoldenMonstersAppearUpdatePlugIn_Name => ResourceManager.GetString("GoldenMonstersAppearUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenMonstersAppearUpdatePlugIn_Description text.</summary>
+        public static string GoldenMonstersAppearUpdatePlugIn_Description => ResourceManager.GetString("GoldenMonstersAppearUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenSoldierBoxUpdatePlugInClassic_Name text.</summary>
+        public static string GoldenSoldierBoxUpdatePlugInClassic_Name => ResourceManager.GetString("GoldenSoldierBoxUpdatePlugInClassic_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenSoldierBoxUpdatePlugInClassic_Description text.</summary>
+        public static string GoldenSoldierBoxUpdatePlugInClassic_Description => ResourceManager.GetString("GoldenSoldierBoxUpdatePlugInClassic_Description", resourceCulture)!;
     }
 }

@@ -8,6 +8,7 @@
   <data name="TheCommonDropItemGroupForRandomExcellentItems001PercentDropChance" xml:space="preserve"><value>Nhóm vật phẩm rơi ra phổ biến dành cho các vật phẩm xuất sắc ngẫu nhiên (0,2 % cơ hội rơi)</value></data>
   <data name="ItemsFromRedDragon" xml:space="preserve"><value>Vật phẩm từ rồng đỏ</value></data>
   <data name="ItemsFromKundun" xml:space="preserve"><value>Vật phẩm từ Kundun</value></data>
+  <data name="AncientItemsFromKundun" xml:space="preserve"><value>Vật phẩm cổ xưa từ Kundun</value></data>
   <data name="ItemsFromErohim" xml:space="preserve"><value>Vật phẩm từ Erohim</value></data>
   <data name="ItemsFromDarkElf" xml:space="preserve"><value>Vật phẩm từ Tiên Nữ Bóng Tối</value></data>
   <data name="ItemsFromBalgass" xml:space="preserve"><value>Vật phẩm từ Balgass</value></data>

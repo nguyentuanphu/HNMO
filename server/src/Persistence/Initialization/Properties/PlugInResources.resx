@@ -538,4 +538,10 @@
   <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Adds the Lucky Coin to the items, which the exchange at Delgado and /luckycoin ask for.</value></data>
   <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Drops of bosses, GM Gift and golden monsters</value></data>
   <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gives nine bosses (from Kundun to Medusa) items of their own, puts items into the empty GM Gift and adds the golden monsters 493 to 502. Bosses and boxes which have drops already stay as they are.</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>Ancient items of Kundun</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun drops an ancient item in 60 % of his kills, besides his other drops. Drops which the host set up are kept.</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Golden monsters 493 to 502 appear</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>The ten golden monsters 493 to 502 come with the Golden Invasion, each on its own map, and drop a Box of Kundun. The Golden Soldier, Golden Vepar and Golden Wheel get the box of the other golden monster of their map. Drops and settings of the host are kept.</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Golden Soldier drops a box</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier drops the same Box of Kundun as the Golden Titan. Drops which the host set up are kept.</value></data>
 </root>

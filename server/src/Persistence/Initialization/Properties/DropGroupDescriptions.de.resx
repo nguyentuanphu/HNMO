@@ -28,6 +28,7 @@
     <value>Gegenstände vom Roten Drachen</value>
   </data>
   <data name="ItemsFromKundun" xml:space="preserve"><value>Gegenstände von Kundun</value></data>
+  <data name="AncientItemsFromKundun" xml:space="preserve"><value>Antike Gegenstände von Kundun</value></data>
   <data name="ItemsFromErohim" xml:space="preserve"><value>Gegenstände von Erohim</value></data>
   <data name="ItemsFromDarkElf" xml:space="preserve"><value>Gegenstände von der Dunkelelfe</value></data>
   <data name="ItemsFromBalgass" xml:space="preserve"><value>Gegenstände von Balgass</value></data>

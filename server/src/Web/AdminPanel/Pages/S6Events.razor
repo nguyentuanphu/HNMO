@@ -103,6 +103,7 @@ else
                     <div class="event-fields">
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.LuckyCoinNpcNumber" NumberChanged="number => this._configuration.LuckyCoinNpcNumber = (short)number" /></div>
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" NumberChanged="number => this._configuration.LuckyCoinItemNumber = (short)number" /></div>
+                        <AmountField Id="s6-luckycoin-drop" TValue="double" Label="@L("Lucky Coin from a golden monster", "Xu May Mắn từ quái vàng")" Hint="@L("How many of 100 killed golden monsters drop a coin. 0: none.", "Trong 100 quái vàng bị hạ có bao nhiêu con rơi xu. 0: không rơi.")" Unit="%" Step="any" Min="0d" Max="100d" Value="@(this._configuration.LuckyCoinDropRatePer10k / 100d)" ValueChanged="percent => this._configuration.LuckyCoinDropRatePer10k = (int)Math.Round(percent * 100)" />
                     </div>
                     @this.Tiers(this._configuration.LuckyCoinTiers)
                 </ChildContent>

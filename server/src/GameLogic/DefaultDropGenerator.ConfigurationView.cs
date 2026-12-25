@@ -36,6 +36,12 @@ public partial class DefaultDropGenerator
             yield return new(group, 1, this.DescribeResults(monster, group));
         }
 
+        var ancient = GetOwnAncientGroups(monster);
+        foreach (var group in ancient)
+        {
+            yield return new(group, group.Chance, this.DescribeResults(monster, group));
+        }
+
         if (guaranteed.Length == maximumRolls)
         {
             yield break;
@@ -53,7 +59,7 @@ public partial class DefaultDropGenerator
             yield break;
         }
 
-        var random = groups.Where(group => group.Chance < 1).Except(own).ToArray();
+        var random = groups.Where(group => group.Chance < 1).Except(own).Except(ancient).ToArray();
         var divisor = Math.Max(1, random.Sum(group => group.Chance));
         foreach (var group in random)
         {

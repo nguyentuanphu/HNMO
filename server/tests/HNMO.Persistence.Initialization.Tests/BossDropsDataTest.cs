@@ -4,11 +4,15 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Moq;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
@@ -77,7 +81,7 @@ internal class BossDropsDataTest
         var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
 
         var full = configuration.Monsters
-            .Where(m => m.DropItemGroups.Where(g => g.Chance is > 0 and < 1).Sum(g => g.Chance) >= 0.9999)
+            .Where(m => m.DropItemGroups.Where(g => g.Chance is > 0 and < 1 && g.ItemType != SpecialItemType.Ancient).Sum(g => g.Chance) >= 0.9999)
             .Select(m => (int)m.Number);
 
         Assert.That(full, Is.EquivalentTo(classic ? [542] : new[] { 361, 362, 363, 459, 542 }));
@@ -139,6 +143,191 @@ internal class BossDropsDataTest
             Assert.That(golden[6][Stats.IceResistance], Is.EqualTo(150 / 255f));
             Assert.That(golden.Select(m => m.Designation.ValueInNeutralLanguage), Has.All.Contains("Golden"));
         });
+    }
+
+    /// <summary>
+    /// Kundun gets one group of ancient items with 60 %, besides his other drops, in a new and in an existing database.
+    /// </summary>
+    /// <param name="existing">Whether it's an existing database, else a new one.</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task KundunDropsAncientItemsAsync(bool existing)
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        if (existing)
+        {
+            Remove(configuration);
+            await ApplyTwiceAsync(context, configuration, false).ConfigureAwait(false);
+            await ApplyKundunTwiceAsync(context, configuration).ConfigureAwait(false);
+        }
+
+        var kundun = Monster(configuration, 275);
+        Assert.Multiple(() =>
+        {
+            Assert.That(kundun.DropItemGroups.Where(g => g.ItemType == SpecialItemType.Ancient).Select(g => g.Chance), Is.EqualTo(new[] { 0.6 }));
+            Assert.That(kundun.DropItemGroups.Where(g => g.ItemType != SpecialItemType.Ancient).Sum(g => g.Chance), Is.EqualTo(0.8).Within(0.000001));
+            Assert.That(kundun.DropItemGroups, Is.SubsetOf(configuration.DropItemGroups));
+        });
+    }
+
+    /// <summary>
+    /// What the host set up for Kundun stays: drops of the host alone, and a chance for ancient items.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostDropsOfKundunStayAsync()
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        Remove(configuration);
+        var own = context.CreateNew<DropItemGroup>();
+        own.Description = "Own";
+        Monster(configuration, 275).DropItemGroups.Add(own);
+        await ApplyKundunTwiceAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(Monster(configuration, 275).DropItemGroups, Is.EqualTo(new[] { own }));
+
+        Remove(configuration);
+        await ApplyTwiceAsync(context, configuration, false).ConfigureAwait(false);
+        var ancient = context.CreateNew<DropItemGroup>();
+        ancient.Description = "Own";
+        ancient.ItemType = SpecialItemType.Ancient;
+        ancient.Chance = 0.2;
+        Monster(configuration, 275).DropItemGroups.Add(ancient);
+        await ApplyKundunTwiceAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(Monster(configuration, 275).DropItemGroups.Where(g => g.ItemType == SpecialItemType.Ancient), Is.EqualTo(new[] { ancient }));
+    }
+
+    /// <summary>
+    /// The golden monsters 493 to 502 come with the Golden Invasion on maps which exist, once each, with a sure Box of Kundun.
+    /// The nine others, the timetable and a value of the host stay, also in settings which the admin panel saved.
+    /// </summary>
+    /// <param name="state">The state of the saved settings before the update.</param>
+    /// <returns>A task.</returns>
+    [TestCase("new")]
+    [TestCase("nothing saved")]
+    [TestCase("saved by the panel")]
+    public async Task GoldenMonstersAppearInTheInvasionAsync(string state)
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var plugIn = configuration.PlugInConfigurations.Single(p => p.TypeId == typeof(GoldenInvasionPlugIn).GUID);
+        if (state != "new")
+        {
+            Remove(configuration);
+            await ApplyTwiceAsync(context, configuration, false).ConfigureAwait(false);
+            var old = InvasionConfigurationDefaults.Golden;
+            old.Mobs[0].Count = 7;
+            plugIn.SetConfiguration(old, ReferenceHandler.Preserve);
+            Assert.That(plugIn.CustomConfiguration, Does.Contain("$values"));
+            plugIn.CustomConfiguration = state == "nothing saved" ? null : plugIn.CustomConfiguration;
+            await ApplyGoldenTwiceAsync(context, configuration).ConfigureAwait(false);
+        }
+
+        var saved = plugIn.GetConfiguration<PeriodicInvasionConfiguration>(plugIn.CustomConfiguration!.Contains("$values", StringComparison.Ordinal) ? new ByDataSourceReferenceHandler(Mock.Of<IDataSource<GameConfiguration>>()) : null)!; // as the game reads it
+        var added = saved.Mobs.Skip(9).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Mobs.Take(9).Select(m => (int)m.MonsterId), Is.EquivalentTo(new[] { 43, 53, 54, 78, 79, 80, 81, 82, 83 }));
+            Assert.That(saved.Mobs[0].Count, Is.EqualTo(state == "saved by the panel" ? 7 : 20));
+            Assert.That(saved.Timetable, Is.EqualTo(InvasionConfigurationDefaults.Golden.Timetable));
+            Assert.That(added.Select(m => (int)m.MonsterId), Is.EqualTo(Enumerable.Range(493, 10)));
+            Assert.That(added.Select(m => string.Join("+", m.MapIds.Select(id => configuration.Maps.First(map => map.Number == id).Name.ValueInNeutralLanguage))), Is.EqualTo(new[]
+            {
+                "Dungeon", "Lost Tower", "Aida", "Icarus", "Kanturu_I", "Kanturu_III", "LaCleon", "Swamp Of Calmness", "Kanturu_I+LaCleon", "Elvenland",
+            }));
+            Assert.That(added.Select(m => (int)m.Count), Has.All.InRange(1, 5));
+            var boxes = Enumerable.Range(493, 10).Select(number => Monster(configuration, number).DropItemGroups.Single()).ToList();
+            Assert.That(boxes.Select(g => (int?)g.ItemLevel), Is.EqualTo(new int?[] { 9, 10, 11, 12, 12, 12, 12, 12, 12, 9 }));
+            Assert.That(boxes.Select(g => (g.Chance, g.PossibleItems.Single())), Has.All.EqualTo((1d, Item(configuration, 14, 11))));
+        });
+    }
+
+    /// <summary>
+    /// The host's own golden monster and its drops stay, and an invasion without monsters stays empty.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostGoldenMonstersStayAsync()
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        Remove(configuration);
+        await ApplyTwiceAsync(context, configuration, false).ConfigureAwait(false);
+        var own = context.CreateNew<DropItemGroup>();
+        Monster(configuration, 493).DropItemGroups.Add(own);
+        var plugIn = configuration.PlugInConfigurations.Single(p => p.TypeId == typeof(GoldenInvasionPlugIn).GUID);
+        plugIn.SetConfiguration(new PeriodicInvasionConfiguration { Mobs = [new(493, 9, [0], SpawnMapStrategy.RandomMap)] }, null);
+        await ApplyGoldenTwiceAsync(context, configuration).ConfigureAwait(false);
+        var mobs = plugIn.GetConfiguration<PeriodicInvasionConfiguration>(null)!.Mobs;
+        Assert.That(mobs.Select(m => (int)m.MonsterId), Is.EquivalentTo(Enumerable.Range(493, 10)));
+        Assert.That(mobs[0], Has.Property("Count").EqualTo(9).And.Property("MapIds").EqualTo(new ushort[] { 0 }));
+        Assert.That(Monster(configuration, 493).DropItemGroups, Is.EqualTo(new[] { own }));
+
+        plugIn.SetConfiguration(new PeriodicInvasionConfiguration(), null);
+        var empty = plugIn.CustomConfiguration;
+        await ApplyGoldenTwiceAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(plugIn.CustomConfiguration, Is.EqualTo(empty));
+    }
+
+    /// <summary>
+    /// The golden monsters 54, 81 and 83 drop the box of the other golden monster of their map. A drop of the host stays.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GoldenMonstersWithoutBoxGetOneAsync()
+    {
+        var (context, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var levels = new[] { 54, 81, 83 }.Select(number => Monster(configuration, number).DropItemGroups.Single());
+        Assert.That(levels.Select(g => (g.Chance, (int?)g.ItemLevel, g.PossibleItems.Single().Number)), Is.EqualTo(new (double, int?, short)[] { (1, 9, 11), (1, 11, 11), (1, 12, 11) }));
+        foreach (var (without, with) in new[] { (54, 53), (81, 80), (83, 82) })
+        {
+            Assert.That(Monster(configuration, without).DropItemGroups.Single().ItemLevel, Is.EqualTo(Monster(configuration, with).DropItemGroups.Single().ItemLevel));
+        }
+
+        var own = context.CreateNew<DropItemGroup>();
+        Monster(configuration, 54).DropItemGroups.Clear();
+        Monster(configuration, 54).DropItemGroups.Add(own);
+        Monster(configuration, 81).DropItemGroups.Clear();
+        await ApplyGoldenTwiceAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(Monster(configuration, 54).DropItemGroups, Is.EqualTo(new[] { own }));
+        Assert.That(Monster(configuration, 81).DropItemGroups.Single().ItemLevel, Is.EqualTo(11));
+    }
+
+    /// <summary>Classic's Golden Soldier drops the box of the Golden Titan, too. A drop of the host stays.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GoldenSoldierOfClassicDropsABoxAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var soldier = Monster(configuration, 54);
+        Assert.That(soldier.DropItemGroups.Single().ItemLevel, Is.EqualTo(9).And.EqualTo(Monster(configuration, 53).DropItemGroups.Single().ItemLevel));
+
+        var update = new GoldenSoldierBoxUpdatePlugInClassic();
+        soldier.DropItemGroups.Clear();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(soldier.DropItemGroups.Single().ItemLevel, Is.EqualTo(9));
+
+        var own = context.CreateNew<DropItemGroup>();
+        soldier.DropItemGroups.Clear();
+        soldier.DropItemGroups.Add(own);
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        Assert.That(soldier.DropItemGroups, Is.EqualTo(new[] { own }));
+    }
+
+    private static async Task ApplyGoldenTwiceAsync(IContext context, GameConfiguration configuration)
+    {
+        var update = new GoldenMonstersAppearUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyKundunTwiceAsync(IContext context, GameConfiguration configuration)
+    {
+        var update = new KundunAncientItemsUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
     }
 
     private static async Task ApplyTwiceAsync(IContext context, GameConfiguration configuration, bool seasonNine)

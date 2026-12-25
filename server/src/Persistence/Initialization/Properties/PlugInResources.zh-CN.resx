@@ -551,4 +551,10 @@
   <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>将幸运币加入物品列表；德尔加多处的兑换和 /luckycoin 需要它。</value></data>
   <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>首领掉落、GM礼物宝箱和黄金怪物</value></data>
   <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>为九个首领（从昆顿到美杜莎）添加专属掉落，为空的GM礼物宝箱添加物品，并添加黄金怪物493至502。已有掉落的首领和宝箱保持不变。</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿的远古物品</value></data>
+  <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>击杀昆顿有 60% 的几率额外掉落一件远古物品。主机设置的掉落保持不变。</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>黄金怪物493至502出现</value></data>
+  <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>十种黄金怪物493至502随黄金入侵出现，各自位于自己的地图，并掉落昆顿宝箱。黄金士兵、黄金美人鱼和黄金铁轮战士获得同地图另一黄金怪物的宝箱。主机设置的掉落和设置保持不变。</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>黄金士兵掉落宝箱</value></data>
+  <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>黄金士兵与黄金泰坦掉落相同的昆顿宝箱。主机设置的掉落保持不变。</value></data>
 </root>

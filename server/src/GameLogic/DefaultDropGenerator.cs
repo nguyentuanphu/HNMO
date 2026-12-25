@@ -415,12 +415,24 @@ public partial class DefaultDropGenerator : IDropGenerator
             remainingDrops--;
         }
 
+        // Ancient items of the monster itself: a roll of their own, besides the others.
+        var ancientGroups = monster.NumberOfMaximumItemDrops > 0 ? GetOwnAncientGroups(monster) : [];
+        foreach (var group in ancientGroups)
+        {
+            if (this._randomizer.NextRandomBool(group.Chance)
+                && this.GenerateItemDropOrMoney(monster, group, gainedExperience, out _) is { } ancientItem)
+            {
+                droppedItems ??= new List<Item>(monster.NumberOfMaximumItemDrops + 1);
+                droppedItems.Add(ancientItem);
+            }
+        }
+
         // Own groups of the monster which cover 100 %: one roll is theirs, the common groups get the others.
         ICollection<DropItemGroup> chanceGroups = this._chanceDropGroups;
         var ownGroups = GetGuaranteedOwnGroups(monster);
-        if (ownGroups.Count > 0)
+        if (ownGroups.Count > 0 || ancientGroups.Count > 0)
         {
-            chanceGroups = this._chanceDropGroups.Except(ownGroups).ToList();
+            chanceGroups = this._chanceDropGroups.Except(ownGroups).Except(ancientGroups).ToList();
         }
 
         // Chance based groups.
@@ -476,9 +488,20 @@ public partial class DefaultDropGenerator : IDropGenerator
             return [];
         }
 
-        var own = groups.Where(group => group.Chance is > 0 and < 1).ToList();
+        var own = groups.Where(group => group.Chance is > 0 and < 1 && group.ItemType != SpecialItemType.Ancient).ToList();
         return own.Sum(group => group.Chance) >= FullChance ? own : [];
     }
+
+    /// <summary>
+    /// Gets the monster's own groups of ancient items with a chance. Each of them is rolled once in a kill, besides the other
+    /// rolls, so its chance is the chance of a kill, whatever else the monster and its map drop.
+    /// </summary>
+    /// <param name="monster">The monster.</param>
+    /// <returns>The groups, or none.</returns>
+    private static IList<DropItemGroup> GetOwnAncientGroups(MonsterDefinition monster)
+        => monster.ObjectKind == NpcObjectKind.Destructible
+            ? []
+            : monster.DropItemGroups?.Where(group => group.ItemType == SpecialItemType.Ancient && group.Chance is > 0 and < 1).ToList() ?? [];
 
     private void PartitionDropGroups(IEnumerable<DropItemGroup> groups, MonsterDefinition? monster = null)
     {

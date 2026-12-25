@@ -28,6 +28,7 @@
     <value>红龙掉落物品</value>
   </data>
   <data name="ItemsFromKundun" xml:space="preserve"><value>昆顿掉落物品</value></data>
+  <data name="AncientItemsFromKundun" xml:space="preserve"><value>昆顿掉落的远古物品</value></data>
   <data name="ItemsFromErohim" xml:space="preserve"><value>炼狱魔王掉落物品</value></data>
   <data name="ItemsFromDarkElf" xml:space="preserve"><value>暗黑指挥官掉落物品</value></data>
   <data name="ItemsFromBalgass" xml:space="preserve"><value>巴尔盖斯掉落物品</value></data>

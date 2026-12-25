@@ -106,6 +106,67 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// A boss's own group of ancient items has a roll of its own: it gives 60 % in a kill, whatever the number of rolls,
+    /// and doesn't lower the other drops.
+    /// </summary>
+    /// <param name="ownChance">The chance of the other group of the monster.</param>
+    /// <param name="rolls">The rolls of a kill.</param>
+    /// <param name="expectedOwn">The expected other own items in 1000 kills.</param>
+    [TestCase(0.8, 1, 800)]
+    [TestCase(0.8, 5, 4000)]
+    [TestCase(1.0, 1, 1000)]
+    public async ValueTask AncientDropsOfABossHaveTheirOwnRollAsync(double ownChance, int rolls, int expectedOwn)
+    {
+        var own = this.CreateItemDefinition(0, 16, 100);
+        var ancient = this.CreateItemDefinition(7, 1, 100);
+        ancient.DropsFromMonsters = true;
+        var options = new BasicModel.ItemOptionDefinition();
+        options.PossibleOptions.Add(new BasicModel.IncreasableItemOption { OptionType = new BasicModel.ItemOptionType { Id = ItemOptionTypes.AncientOption.Id } });
+        var set = new Mock<ItemSetGroup>();
+        set.SetupAllProperties();
+        set.Object.Options = options;
+        set.Setup(s => s.Items).Returns([new BasicModel.ItemOfItemSet { ItemDefinition = ancient }]);
+        Mock.Get(ancient).Setup(i => i.PossibleItemSetGroups).Returns([set.Object]);
+        var configuration = this.GetGameConfig(ancient);
+
+        var monster = this.GetMonster(rolls, 50);
+        var ownGroup = this.CreateDropItemGroup(own);
+        ownGroup.Chance = ownChance;
+        monster.DropItemGroups.Add(ownGroup);
+        var ancientGroup = this.CreateDropItemGroup(own);
+        ancientGroup.PossibleItems.Clear();
+        ancientGroup.ItemType = SpecialItemType.Ancient;
+        ancientGroup.Chance = 0.6;
+        monster.DropItemGroups.Add(ancientGroup);
+
+        var random = new Random(5);
+        var randomizer = new Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextInt(It.IsAny<int>(), It.IsAny<int>())).Returns((int from, int to) => random.Next(from, to));
+        randomizer.Setup(r => r.NextDouble()).Returns(() => random.NextDouble());
+        randomizer.Setup(r => r.NextRandomBool(It.IsAny<double>())).Returns((double chance) => random.NextDouble() < chance);
+        var generator = new DefaultDropGenerator(configuration, randomizer.Object);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var ancientItems = 0;
+        var ownItems = 0;
+        for (var kill = 0; kill < 1000; kill++)
+        {
+            var (items, _) = await generator.GenerateItemDropsAsync(monster, 1, player).ConfigureAwait(false);
+            var dropped = items.ToList();
+            ancientItems += dropped.Count(item => item.Definition == ancient);
+            ownItems += dropped.Count(item => item.Definition == own);
+        }
+
+        var described = generator.DescribeConfiguredFieldDrops(monster, player.CurrentMap!.Definition).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ancientItems, Is.EqualTo(600).Within(50));
+            Assert.That(ownItems, Is.EqualTo(expectedOwn).Within(120));
+            Assert.That(described.Single(d => d.Group == ancientGroup).ChancePerRoll, Is.EqualTo(0.6));
+            Assert.That(described.Single(d => d.Group == ownGroup).ChancePerRoll, Is.EqualTo(ownChance));
+        });
+    }
+
+    /// <summary>
     /// Own drops of a boss which add up to more than 100 % share its roll in proportion, also when a bonus for excellent
     /// items raises the group of its excellent items.
     /// </summary>
