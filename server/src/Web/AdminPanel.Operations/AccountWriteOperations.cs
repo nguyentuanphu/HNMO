@@ -386,6 +386,15 @@ public sealed class AccountWriteOperations(
                 foreach (var name in loginNames.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     await this.RequireOfflineAsync(name).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(name, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{name}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa."
+                                : $"Account '{name}' has active item auctions or unclaimed auction items/payouts and cannot be deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     var account = await context.GetAccountByLoginNameAsync(name, cancellationToken).ConfigureAwait(false);
                     if (account is null)
                     {
@@ -523,6 +532,15 @@ public sealed class AccountWriteOperations(
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
                     {
                         throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
@@ -538,6 +556,11 @@ public sealed class AccountWriteOperations(
 
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    if (HNMO.Interfaces.AuctionStoreRegistry.Current is { } auctionStore)
+                    {
+                        await auctionStore.DeleteAccountRowsAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
+                    }
+
                     leftoversDeleted = await this.TryDeleteLeftoversAsync(record.LoginName, accountId, charIds, charNames, cancellationToken).ConfigureAwait(false);
                 }
                 else
@@ -602,6 +625,12 @@ public sealed class AccountWriteOperations(
 
                         if (account.State != AccountState.Banned)
                         {
+                            continue;
+                        }
+
+                        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                        {
+                            kept.Add(record.LoginName);
                             continue;
                         }
 
@@ -789,6 +818,13 @@ public sealed class AccountWriteOperations(
         if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
         {
             return TextOf(open, record.LoginName);
+        }
+
+        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(record.LoginName, cancellationToken).ConfigureAwait(false))
+        {
+            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.";
         }
 
         // Written before the first season, so that nobody restores half an account after an interruption.

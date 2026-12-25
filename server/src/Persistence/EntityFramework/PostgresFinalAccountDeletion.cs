@@ -126,7 +126,8 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             {
                 season = key;
                 await CheckAccountAsync(connectionString, loginName, cancellationToken).ConfigureAwait(false);
-                if (await HasOpenSaleAsync(connectionString, shared, loginName, cancellationToken).ConfigureAwait(false))
+                if (await HasOpenSaleAsync(connectionString, shared, loginName, cancellationToken).ConfigureAwait(false)
+                    || await HasOpenAuctionAsync(connectionString, loginName, cancellationToken).ConfigureAwait(false))
                 {
                     return new(FinalAccountDeletionObstacle.OpenPayment, season, false);
                 }
@@ -211,6 +212,50 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
+    private static async Task<bool> HasOpenAuctionAsync(string connectionString, string loginName, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await HasTableAsync(connection, "hnmo.item_auctions", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT 1 FROM hnmo.item_auctions WHERE status = 0 AND (lower(seller_login) = lower(@login) OR lower(highest_bidder_login) = lower(@login)));",
+                connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            if (await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return true;
+            }
+        }
+
+        if (await HasTableAsync(connection, "hnmo.item_auction_deliveries", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT 1 FROM hnmo.item_auction_deliveries WHERE lower(recipient_login) = lower(@login));",
+                connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            if (await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return true;
+            }
+        }
+
+        if (await HasTableAsync(connection, "hnmo.item_auction_payouts", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT EXISTS (SELECT 1 FROM hnmo.item_auction_payouts WHERE lower(recipient_login) = lower(@login));",
+                connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            if (await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static async Task<bool> HasStateTableAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("SELECT to_regclass('hnmo.player_feature_state') IS NOT NULL;", connection);
@@ -230,6 +275,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 
         await DeleteAsync(connection, account, cancellationToken).ConfigureAwait(false);
         await DeletePersonalLeftoversAsync(connection, account.Id, loginName, null, null, cancellationToken).ConfigureAwait(false);
+        await DeleteAuctionRowsAsync(connection, loginName, cancellationToken).ConfigureAwait(false);
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
@@ -394,6 +440,37 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
     {
         await using var command = new NpgsqlCommand($"SELECT to_regclass('{qualifiedTable}') IS NOT NULL;", connection);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task DeleteAuctionRowsAsync(NpgsqlConnection connection, string loginName, CancellationToken cancellationToken)
+    {
+        if (await HasTableAsync(connection, "hnmo.item_auctions", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_auctions WHERE lower(seller_login) = lower(@login) OR lower(highest_bidder_login) = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "hnmo.item_auction_bids", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_auction_bids WHERE lower(bidder_login) = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "hnmo.item_auction_deliveries", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_auction_deliveries WHERE lower(recipient_login) = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await HasTableAsync(connection, "hnmo.item_auction_payouts", cancellationToken).ConfigureAwait(false))
+        {
+            await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_auction_payouts WHERE lower(recipient_login) = lower(@login);", connection);
+            cmd.Parameters.AddWithValue("login", loginName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static async Task DeleteAsync(NpgsqlConnection connection, (Guid Id, AccountState State, Guid? Vault) account, CancellationToken cancellationToken)

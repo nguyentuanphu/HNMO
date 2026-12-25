@@ -99,7 +99,8 @@ public static class AssetOperationCommitter
     internal static bool IsEscrowOrMarket(AssetOperationRequest request)
         => string.Equals(request.Source, "escrow", StringComparison.Ordinal)
             || request.Kind.StartsWith("escrow", StringComparison.Ordinal)
-            || request.Kind.StartsWith("market", StringComparison.Ordinal);
+            || request.Kind.StartsWith("market", StringComparison.Ordinal)
+            || request.Kind.StartsWith("auction", StringComparison.Ordinal);
 
     /// <summary>
     /// K3 SF-4 (round 9): an operation's outcome is lost. The account's asset operations wait, and the player is
