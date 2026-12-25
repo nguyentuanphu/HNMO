@@ -4,8 +4,11 @@
 
 namespace HNMO.Web.Tests;
 
+using Bunit;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Tests.Pages;
 
 /// <summary>The admin page "Arena characters &amp; battles": its route, the gear text and the checks before saving.</summary>
 [TestFixture]
@@ -62,4 +65,66 @@ public class ArenaSettingsPageTests
         Assert.That(errors, Has.Count.GreaterThanOrEqualTo(3));
         Assert.That(bad.Templates[0].DefensePercent, Is.EqualTo(100), "nothing taken over");
     }
+
+    /// <summary>What this season doesn't have stays as it is when another value is changed.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<ArenaSettings>(".arena-class");
+        cut.Find("#arena-team-kills").Change("44");
+        page.SaveAndCompare(cut, "#arena-save", c => c.TeamKillsToWin = 44);
+    }
+
+    /// <summary>Gear is chosen by name and its options are named; everything goes into the settings.</summary>
+    [Test]
+    public void GearIsChosenByName()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<ArenaSettings>(".arena-class");
+        page.Choose(cut, "arena-0-0-item", "Kris");
+        cut.Find("#arena-0-0-level").Change("13");
+        cut.Find("#arena-0-0-luck").Change(true);
+        Assert.That(cut.Find(".arena-gear").TextContent, Does.Contain("Left hand: Kris +13").And.Contain("luck"));
+        page.SaveAndCompare(cut, "#arena-save", c =>
+        {
+            var item = c.Templates[0].Items[0];
+            (item.Group, item.Number, item.Level, item.Luck) = (0, 0, 13, true);
+        });
+    }
+
+    /// <summary>The times and days are written in the form which the game reads.</summary>
+    [Test]
+    public void TimesAndDaysKeepTheirForm()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<ArenaSettings>(".arena-class");
+        cut.Find("#arena-royale input[type=time]").Change("13:30");
+        cut.FindAll("#arena-war .days-field__day")[0].Click();
+        page.SaveAndCompare(cut, "#arena-save", c =>
+        {
+            c.RoyaleTimes = "13:30, 21:15";
+            c.GuildWarDays = "Mon,Wed";
+        });
+    }
+
+    private static EasyPageHarness<IFeaturePlugIn, ArenaPlugIn, ArenaConfiguration> CreatePage() => new(
+        file => new ArenaConfiguration
+        {
+            FileName = file,
+            MapNumber = 999,
+            HealingPotions = 7,
+            RoyaleTimes = "09:15;21:15",
+            RoyaleShrinkMinutes = 9,
+            GuildWarDays = "Wed",
+            Templates =
+            [
+                new()
+                {
+                    ClassFamily = 0, Name = "Mine", Level = 321, Strength = 1, Agility = 2, Vitality = 3, Energy = 4, Leadership = 5, DamagePercent = 90, DefensePercent = 110,
+                    Items = [new() { Slot = 1, Group = 15, Number = 499, Level = 3, Skill = true, OptionLevel = 7, ExcellentOptions = 42, Durability = 9 }, new() { Slot = 40, Group = 14, Number = 498 }],
+                },
+                new() { ClassFamily = 99, Name = "Unknown" },
+            ],
+        });
 }

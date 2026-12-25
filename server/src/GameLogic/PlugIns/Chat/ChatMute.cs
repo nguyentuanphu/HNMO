@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.Chat;
 
+using HNMO.GameLogic.Seasons;
 using HNMO.Persistence;
 
 /// <summary>
@@ -29,6 +30,7 @@ public static class ChatMute
         {
             // The game saves the account of a player in the game; a change in the database would be overwritten.
             account.ChatBanUntil = until;
+            await SeasonSharedAccounts.ChangeSharedAccountAsync(account.LoginName, configuration, shared => shared.ChatBanUntil = until).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouAreChatBanned), minutes).ConfigureAwait(false);
             return until;
         }
@@ -39,6 +41,7 @@ public static class ChatMute
             return null;
         }
 
+        await SeasonSharedAccounts.ChangeSharedAccountAsync(offlineAccount.LoginName, configuration, shared => shared.ChatBanUntil = until).ConfigureAwait(false);
         offlineAccount.ChatBanUntil = until;
         await context.SaveChangesAsync().ConfigureAwait(false);
         return until;

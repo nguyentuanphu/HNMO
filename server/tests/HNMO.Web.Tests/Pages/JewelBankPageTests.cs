@@ -190,4 +190,42 @@ public class JewelBankPageTests
         await cut.Find("#jb-account-show").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
         cut.WaitForState(() => cut.FindAll("#jb-account-none").Count > 0, TimeSpan.FromSeconds(5));
     }
+
+    /// <summary>What this season doesn't have stays as it is when another value is changed.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<JewelBank>(".jb-jewel");
+        cut.Find("#jb-wdfee").Change("250");
+        page.SaveAndCompare(cut, "#jb-save", c => c.WithdrawZenFee = 250);
+    }
+
+    /// <summary>A new jewel is chosen by its picture and gets its names and a key of its own.</summary>
+    [Test]
+    public void ANewJewelIsChosenByName()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<JewelBank>(".jb-jewel");
+        page.Choose(cut, "jb-add", "Jewel of Soul");
+        Assert.That(cut.Find("#jb").TextContent, Does.Contain("They can store Old jewel and Jewel of Soul."));
+        page.Save(cut, "#jb-save");
+        var added = page.Saved.Jewels.Last();
+        Assert.That((added.Group, added.Number, added.NameEn, added.Key), Is.EqualTo(((byte)14, (short)14, "Jewel of Soul", "jewel4")), "jewel3 is taken");
+    }
+
+    private static EasyPageHarness<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, JewelBankPlugIn, JewelBankConfiguration> CreatePage()
+    {
+        var page = new EasyPageHarness<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, JewelBankPlugIn, JewelBankConfiguration>(file => new JewelBankConfiguration
+        {
+            FileName = file,
+            Jewels =
+            [
+                new() { Key = "old", NameEn = "Old jewel", NameVi = "Ngọc cũ", Group = 15, Number = 499, MaxCapacity = 7 },
+                new() { Key = "jewel3", NameEn = "Off", NameVi = "Tắt", Group = 14, Number = 13, Enabled = false },
+            ],
+        });
+        page.Context.Services.AddScoped<JewelBankOperations>(services => ActivatorUtilities.CreateInstance<JewelBankOperations>(services));
+        return page;
+    }
 }

@@ -36,7 +36,14 @@
     {
         <p class="mb-3"><ScopeBadge Badge="@AdminNavScopeBadge.ThisSeason" Id="updates-data-scope" />
             <span class="text-muted small ms-2">@L("Each season has its own game data: apply these on every season's admin panel.", "Mỗi mùa có dữ liệu game riêng: hãy áp dụng trên trang quản trị của từng mùa.")</span></p>
-        <Updates />
+        @if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            <SeasonPanelChoice Id="updates-data-in-seasons" Route="@("updates?tab=" + DataTab)" Text="@L("The Shared Host has no game data. Open this page for a season:", "Máy chủ dùng chung không có dữ liệu game. Hãy mở trang này của một mùa:")" />
+        }
+        else
+        {
+            <Updates />
+        }
     }
     else if (this.IsClient)
     {

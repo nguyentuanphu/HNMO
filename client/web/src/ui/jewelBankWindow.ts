@@ -2,6 +2,7 @@
 // Chaos, Harmony, Guardian, and custom jewels, or clear & refund Master Skill points.
 // Uses F5 3A (HnmoJewelBankCommand) and F5 3B (HnmoJewelBankState).
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
@@ -271,7 +272,7 @@ export class JewelBankWindow {
       mTitle.textContent = tx('Master Skill Points Clearing', 'Tẩy Điểm Kỹ Năng Master');
       const mMeta = document.createElement('div');
       mMeta.className = 'hnmo-muted';
-      const coinPart = s.rules.clearMasterCoins > 0 ? ` + ${s.rules.clearMasterCoins.toLocaleString(locale())} ${s.rules.clearMasterCoinType}` : '';
+      const coinPart = s.rules.clearMasterCoins > 0 ? ` + ${s.rules.clearMasterCoins.toLocaleString(locale())} ${coinName(s.rules.clearMasterCoinType)}` : '';
       mMeta.textContent = tx(
         `Spent: ${s.master.spentPoints} • Free: ${s.master.freePoints} • Cost: ${s.rules.clearMasterZen.toLocaleString(locale())} Zen${coinPart}`,
         `Đã cộng: ${s.master.spentPoints} • Chưa cộng: ${s.master.freePoints} • Phí: ${s.rules.clearMasterZen.toLocaleString(locale())} Zen${coinPart}`,

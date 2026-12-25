@@ -117,6 +117,101 @@ public class MuHelperTurnOffTests
         await helper.StopAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// While a trade or crafting dialog is open, no fee is taken and the helper goes on; afterwards the fee is taken again.
+    /// </summary>
+    [Test]
+    public async ValueTask TheFeeWaitsWhileTheMoneyHasABackupAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromMilliseconds(100) }).ConfigureAwait(false);
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        await player.RunPersistenceExclusiveAsync(() =>
+        {
+            player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        var money = player.Money;
+
+        await Task.Delay(600).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(money));
+        Assert.That(IsRunning(player), Is.True);
+
+        player.BackupInventory = null;
+        Assert.That(() => player.Money, Is.LessThan(money).After(10_000, 50));
+        await player.MuHelper.StopAsync().ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.False);
+    }
+
+    /// <summary>The helper can't be started while a trade or crafting dialog is open.</summary>
+    [Test]
+    public async ValueTask TheHelperDoesNotStartWhileTheMoneyHasABackupAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 } }).ConfigureAwait(false);
+        var money = player.Money;
+        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
+        Assert.That(player.Money, Is.EqualTo(money));
+    }
+
+    /// <summary>A change of the settings right after the start doesn't change the interval of the running helper.</summary>
+    [Test]
+    public async ValueTask TheIntervalOfTheStartCountsAsync()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var (player, plugIn) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+            plugIn.Configuration = new MuHelperConfiguration { Enabled = false, PayInterval = TimeSpan.FromHours(1) };
+
+            Assert.That(() => IsRunning(player), Is.False.After(5_000, 20));
+        }
+    }
+
+    /// <summary>A helper which became free goes on.</summary>
+    [Test]
+    public async ValueTask AFreeHelperGoesOnAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 0 }, PayInterval = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+
+        await Task.Delay(500).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.True);
+        Assert.That(player.Money, Is.EqualTo(1000));
+        await player.MuHelper.StopAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>A helper whose fee can't be paid any more stops and tells the client.</summary>
+    [Test]
+    public async ValueTask TheHelperStopsWhenTheFeeCannotBePaidAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromMilliseconds(100) }).ConfigureAwait(false);
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        player.Money = 0;
+
+        Assert.That(() => IsRunning(player), Is.False.After(5_000, 50));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IMuHelperStatusUpdatePlugIn>()!).Verify(view => view.StopAsync(), Times.Once);
+    }
+
+    /// <summary>
+    /// The helper is started and stopped by requests which hold the player's lock: the running helper waits for that lock
+    /// like anyone else, and a stop doesn't wait for a payment which waits for the lock.
+    /// </summary>
+    [Test]
+    public async ValueTask TheFeeRespectsTheLockOfThePlayerAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromMilliseconds(100) }).ConfigureAwait(false);
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+            var money = player.Money;
+            await Task.Delay(500).ConfigureAwait(false);
+            Assert.That(player.Money, Is.EqualTo(money), "the lock is held");
+            await player.MuHelper.StopAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.False);
+    }
+
     private static async ValueTask<(Player Player, MuHelperFeaturePlugIn PlugIn)> CreatePlayerAsync(MuHelperConfiguration configuration)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();

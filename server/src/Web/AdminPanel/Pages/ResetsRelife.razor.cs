@@ -10,11 +10,13 @@ using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Toast;
@@ -35,13 +37,15 @@ public partial class ResetsRelife : ComponentBase
     private readonly List<TierRow> _tiers = new();
     private ResetOptionsConfiguration? _configuration;
     private ResetEngine? _engine;
-    private string _relifeItems = string.Empty;
+    private GameWords _words = new(null);
+    private IReadOnlyList<MissionItemReward> _relifeItems = [];
     private string _logFilter = string.Empty;
     private string _logSource = string.Empty;
     private string _vipAccount = string.Empty;
     private int _vipValue = 1;
     private int _vipDays = 30;
     private string? _vipMessage;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -212,10 +216,113 @@ public partial class ResetsRelife : ComponentBase
 
     private static string ModeCaption(ResetPointsMode mode) => mode switch
     {
-        ResetPointsMode.Total => T("Total", "Tổng"),
-        ResetPointsMode.Add => T("Add", "Cộng thêm"),
-        _ => T("Keep", "Giữ nguyên"),
+        ResetPointsMode.Total => T("Points of all resets, counted anew", "Tính lại điểm của mọi lần reset"),
+        ResetPointsMode.Add => T("Added to the free points", "Cộng thêm vào điểm tự do"),
+        _ => T("No points", "Không cho điểm"),
     };
+
+    private static IReadOnlyList<MissionItemReward> ToFields(IEnumerable<ResetItemCost> items) =>
+        items.Select(item => new MissionItemReward { Group = item.Group, Number = item.Number, Level = item.MinimumLevel, Count = item.Count }).ToList();
+
+    private static string FieldsText(IEnumerable<MissionItemReward> items) =>
+        ItemsText(items.Select(item => new ResetItemCost { Group = item.Group, Number = item.Number, MinimumLevel = item.Level, Count = item.Count }));
+
+    private static string TierTitle(ResetTier tier) => tier.ToResets switch
+    {
+        < 0 => T($"From reset {tier.FromResets + 1:N0} on", $"Từ lần reset thứ {tier.FromResets + 1:N0} trở đi"),
+        var to when to == tier.FromResets => T($"Reset {to + 1:N0}", $"Lần reset thứ {to + 1:N0}"),
+        var to => T($"Reset {tier.FromResets + 1:N0} to {to + 1:N0}", $"Lần reset thứ {tier.FromResets + 1:N0} đến {to + 1:N0}"),
+    };
+
+    private static string VipSentence(ResetVipOptions vip)
+    {
+        var parts = new List<string>();
+        void Add(int value, string en, string vi)
+        {
+            if (value > 0)
+            {
+                parts.Add(string.Format(T(en, vi), value));
+            }
+        }
+
+        Add(vip.LevelReduction, "reset {0} levels earlier", "reset sớm hơn {0} cấp");
+        Add(vip.ZenDiscountPercent, "pay {0}% less Zen", "trả ít hơn {0}% Zen");
+        Add(vip.CoinsDiscountPercent, "pay {0}% fewer coins", "trả ít hơn {0}% coin");
+        Add(vip.ExtraDailyResets, "may reset {0} times more a day", "được reset thêm {0} lần mỗi ngày");
+        Add(vip.ExtraPointsPercent, "get {0}% more points", "nhận thêm {0}% điểm");
+        return parts.Count == 0
+            ? T("VIP accounts have no advantage.", "Tài khoản VIP không có ưu đãi nào.")
+            : string.Format(T("VIP accounts {0}.", "Tài khoản VIP {0}."), EventText.And(parts));
+    }
+
+    private static string DelegatedSentence(DelegatedResetOptions options)
+    {
+        var extra = EventText.Reward(options.ExtraCoins, options.ExtraCoinType, options.ExtraZen);
+        return string.Format(T("HNMO looks every {0} seconds and resets a character which has the level and can pay.", "HNMO kiểm tra mỗi {0} giây và reset nhân vật đủ cấp và đủ chi phí."), options.CheckSeconds)
+            + " " + (extra.Length == 0 ? T("It costs nothing extra.", "Không tốn thêm phí.") : string.Format(T("It costs {0} extra.", "Tốn thêm {0}."), extra));
+    }
+
+    private static string WebsiteSentence(WebsiteResetOptions options)
+    {
+        var parts = new List<string>();
+        void Add(bool isOn, string en, string vi)
+        {
+            if (isOn)
+            {
+                parts.Add(T(en, vi));
+            }
+        }
+
+        Add(options.AllowReset, "reset", "reset");
+        Add(options.AllowRelife, "do a relife", "relife");
+        Add(options.AllowAddStats, "add points", "cộng điểm");
+        Add(options.AllowClearStats, "clear the stats", "tẩy điểm");
+        Add(options.AllowClearMasterSkills, "clear the master skills", "tẩy kỹ năng master");
+        Add(options.AllowDelegatedSwitch, "switch the reset by itself", "bật hoặc tắt tự reset");
+        return parts.Count == 0
+            ? T("Players can change nothing on the website.", "Người chơi không thay đổi được gì trên trang web.")
+            : string.Format(T("Players can {0} on the website.", "Trên trang web người chơi có thể {0}."), EventText.And(parts));
+    }
+
+    private string Costs(int zen, int coins, CashShopCoinType coinType, IReadOnlyList<MissionItemReward> items) =>
+        this._words.Reward(new MissionReward { Zen = zen, Coins = coins, CoinType = coinType, Items = items.ToList() }) is { Length: > 0 } words ? words : T("nothing", "không tốn gì");
+
+    private string TierSentence(TierRow row)
+    {
+        var tier = row.Tier;
+        var costs = this.Costs(tier.Zen, tier.Coins, tier.CoinType, row.Items);
+        if (tier.ZenTimesResetNumber && tier.Zen > 0)
+        {
+            costs += T(" (the Zen times the number of the reset)", " (Zen nhân với số thứ tự lần reset)");
+        }
+
+        var points = tier.PointsMode == ResetPointsMode.Keep || tier.Points == 0
+            ? T("No points.", "Không cho điểm.")
+            : string.Format(T("{0:N0} points for a reset.", "{0:N0} điểm mỗi lần reset."), tier.Points);
+        return string.Format(T("At level {0:N0}, for {1}. Then level {2:N0} again.", "Ở cấp {0:N0}, chi phí: {1}. Sau đó về cấp {2:N0}."), tier.RequiredLevel, costs, tier.LevelAfterReset)
+            + " " + points + " " + (tier.DailyLimit == 0 ? T("As often as they like.", "Không giới hạn mỗi ngày.") : string.Format(T("At most {0} a day.", "Tối đa {0} lần mỗi ngày."), tier.DailyLimit));
+    }
+
+    private string RelifeSentence(RelifeOptions options)
+    {
+        var stay = options.KeepResetsPercent == 0
+            ? T("The resets go back to 0", "Số lần reset về 0")
+            : string.Format(T("{0}% of the resets stay", "Giữ lại {0}% số lần reset"), options.KeepResetsPercent);
+        return string.Format(T("After {0:N0} resets, at level {1:N0}, for {2}.", "Sau {0:N0} lần reset, ở cấp {1:N0}, chi phí: {2}."), options.ResetsNeeded, options.RequiredLevel, this.Costs(options.Zen, options.Coins, options.CoinType, this._relifeItems))
+            + " " + stay + string.Format(T(", the stats start again and the character has {0:N0} more points for good.", ", chỉ số bắt đầu lại và nhân vật có thêm {0:N0} điểm vĩnh viễn."), options.PointsPerRelife);
+    }
+
+    private string Summary(ResetOptionsConfiguration configuration)
+    {
+        var first = this._tiers.OrderBy(row => row.Tier.FromResets).FirstOrDefault()?.Tier;
+        return first is null
+            ? T("There is no reset step, so nobody can reset.", "Chưa có mức reset nào nên không ai reset được.")
+            : string.Format(T("The first reset is at level {0:N0}.", "Lần reset đầu tiên ở cấp {0:N0}."), first.RequiredLevel)
+                + " " + (configuration.MaximumResets == 0
+                    ? T("There is no limit to the resets.", "Không giới hạn số lần reset.")
+                    : string.Format(T("A character can reset {0:N0} times.", "Mỗi nhân vật reset được {0:N0} lần."), configuration.MaximumResets))
+                + " " + string.Format(T("A new day starts at {0:00}:00, {1}.", "Ngày mới bắt đầu lúc {0:00}:00, {1}."), configuration.DayStartHour, EventText.Zone(configuration.TimeZone));
+    }
 
     private static string SourceCaption(ResetSource source) => source switch
     {
@@ -261,7 +368,7 @@ public partial class ResetsRelife : ComponentBase
             from = last.ToResets + 1;
         }
 
-        this._tiers.Add(new TierRow(new ResetTier { FromResets = from, ToResets = -1, RequiredLevel = last?.RequiredLevel ?? 400, Zen = last?.Zen ?? 0, Points = last?.Points ?? 500 }, string.Empty));
+        this._tiers.Add(new TierRow(new ResetTier { FromResets = from, ToResets = -1, RequiredLevel = last?.RequiredLevel ?? 400, Zen = last?.Zen ?? 0, Points = last?.Points ?? 500 }) { IsNew = true });
     }
 
     private async Task LoadAsync()
@@ -271,6 +378,7 @@ public partial class ResetsRelife : ComponentBase
         try
         {
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(this.PersistenceContextProvider, typeof(ResetOptionsPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -281,8 +389,9 @@ public partial class ResetsRelife : ComponentBase
             var configuration = Copy(saved ?? new ResetOptionsConfiguration());
             this._configuration = configuration;
             this._tiers.Clear();
-            this._tiers.AddRange(configuration.Tiers.Select(t => new TierRow(t, ItemsText(t.Items))));
-            this._relifeItems = ItemsText(configuration.Relife.Items);
+            this._tiers.AddRange(configuration.Tiers.Select(t => new TierRow(t)));
+            this._relifeItems = ToFields(configuration.Relife.Items);
+            this._words = new GameWords(await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
 
             // A copy for the rankings and the log, so that an unsaved edit doesn't change them.
             var live = Copy(configuration);
@@ -310,7 +419,7 @@ public partial class ResetsRelife : ComponentBase
         }
 
         this._errors.Clear();
-        this._errors.AddRange(Validate(configuration, this._tiers.Select(r => (r.Tier, r.ItemsText)).ToList(), this._relifeItems));
+        this._errors.AddRange(Validate(configuration, this._tiers.Select(r => (r.Tier, FieldsText(r.Items))).ToList(), FieldsText(this._relifeItems)));
         if (this._errors.Count > 0)
         {
             return;
@@ -319,25 +428,7 @@ public partial class ResetsRelife : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(ResetOptionsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(this.PersistenceContextProvider, typeof(ResetOptionsPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the reset options, active: {Active}.", this._isActive);
             this.ToastService.ShowSuccess(T("The reset options were saved.", "Đã lưu cài đặt reset."));
@@ -422,12 +513,16 @@ public partial class ResetsRelife : ComponentBase
     }
 
     /// <summary>
-    /// A tier being edited with its items as text.
+    /// A tier being edited with its items.
     /// </summary>
-    private sealed class TierRow(ResetTier tier, string itemsText)
+    private sealed class TierRow(ResetTier tier)
     {
+        public string Key { get; } = "tier-" + Guid.NewGuid().ToString("N");
+
         public ResetTier Tier { get; } = tier;
 
-        public string ItemsText { get; set; } = itemsText;
+        public IReadOnlyList<MissionItemReward> Items { get; set; } = ToFields(tier.Items);
+
+        public bool IsNew { get; init; }
     }
 }

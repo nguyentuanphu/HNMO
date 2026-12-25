@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { loadGameName } from './gameName.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
 import { appendRequestedSeason } from './launchSeason.js';
@@ -271,11 +272,7 @@ function render(): void {
   const amount = Math.max(0, Math.floor(Number(amountEl.value) || 0));
 
   byId('coins').textContent = new Intl.NumberFormat('vi-VN').format(Math.floor(amount / info.vndPerCoin));
-  byId('coinName').textContent = info.coinType === 'WCoinP'
-    ? 'W Coin (P)'
-    : info.coinType === 'GoblinPoints'
-      ? 'Goblin Points'
-      : 'W Coin (C)';
+  byId('coinName').textContent = coinName(info.coinType);
 
   for (const b of Array.from(byId('banks').children)) {
     b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.code === bank.code));
@@ -340,7 +337,7 @@ function renderMilestones(): void {
     row.className = 'milestone-row';
     const title = lang === 'vi' && step.titleVi ? step.titleVi : (step.titleEn || step.id);
     const rewardParts: string[] = [];
-    if (step.coins > 0) rewardParts.push(`${new Intl.NumberFormat('vi-VN').format(step.coins)} ${step.coinType}`);
+    if (step.coins > 0) rewardParts.push(`${new Intl.NumberFormat('vi-VN').format(step.coins)} ${coinName(step.coinType)}`);
     if (step.zen > 0) rewardParts.push(`${new Intl.NumberFormat('vi-VN').format(step.zen)} Zen`);
     for (const item of step.items ?? []) {
       rewardParts.push(`${item.name ?? 'Item'}${item.level > 0 ? ` +${item.level}` : ''} ×${item.quantity}`);

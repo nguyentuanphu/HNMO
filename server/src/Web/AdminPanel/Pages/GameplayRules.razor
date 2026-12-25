@@ -1,7 +1,9 @@
 @page "/gameplay-rules"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using System.Globalization
 @using HNMO.GameLogic.PlugIns.GameplayRules
+@using HNMO.Web.AdminPanel.Components.ItemDrops
 @using HNMO.Web.AdminPanel.Properties
 
 <AdminPageTitle>@L("Gameplay rules & happy hours", "Luật bản đồ, Giờ vàng & Giới hạn chiến đấu")</AdminPageTitle>
@@ -12,7 +14,7 @@
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextGameplayRules">
     <ul class="mb-0 mt-1">
         <li>@L("Each feature is OFF by default until you check Enabled and click its Save button.", "Mỗi tính năng mặc định TẮT cho tới khi bạn tick Bật và nhấn Lưu.")</li>
-        <li>@L("Bonus event start times use Sydney local time (Australia/Sydney) and combine cleanly with per-map EXP and drop modifiers.", "Thời gian Giờ vàng tính theo giờ địa phương Sydney và tự động cộng dồn với thưởng EXP / Rớt đồ của từng bản đồ.")</li>
+        <li>@L("The start times of bonus events are in the time zone chosen there and combine with the EXP and drop bonus of each map.", "Giờ bắt đầu Giờ vàng tính theo múi giờ chọn ở mục đó và tự động cộng dồn với thưởng EXP / Rớt đồ của từng bản đồ.")</li>
         <li>@L("Set Max Damage Per Hit to 0 for unlimited damage, or configure a cap plus PvP and Valley of Loren (Castle Siege) reductions.", "Đặt Sát thương tối đa = 0 để không giới hạn, hoặc thiết lập trần sát thương cùng % giảm PvP / Công Thành.")</li>
     </ul>
 </PageHelp>
@@ -36,8 +38,7 @@ else
                 <table class="table table-sm align-middle mb-0" id="gr-map-table">
                     <thead>
                         <tr>
-                            <th>@L("Map #", "Mã bản đồ")</th>
-                            <th>@L("Name", "Tên")</th>
+                            <th>@L("Map", "Bản đồ")</th>
                             <th>@L("PvP", "PvP")</th>
                             <th>@L("PK penalty", "Tội PK")</th>
                             <th>@L("EXP %", "EXP %")</th>
@@ -52,8 +53,7 @@ else
                             var idx = i;
                             var r = this._mapConfig.Rules[idx];
                             <tr>
-                                <td><input class="form-control form-control-sm" type="number" @bind="r.MapNumber" /></td>
-                                <td><input class="form-control form-control-sm" @bind="r.MapName" placeholder="Lorencia" /></td>
+                                <td><LookupNumberField Kind="GamePictureKind.Map" Number="r.MapNumber" NumberChanged="number => this.ChooseMap(r, number)" /></td>
                                 <td><input class="form-check-input" type="checkbox" @bind="r.PvpEnabled" /></td>
                                 <td><input class="form-check-input" type="checkbox" @bind="r.PkPenaltyEnabled" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="r.ExpBonusPercent" /></td>
@@ -75,7 +75,7 @@ else
     <section class="card mb-3" id="gr-bonus-card">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                <h2 class="h5 mb-0">@L("2. Scheduled bonus events (Sydney time)", "2. Giờ vàng sự kiện (Giờ Sydney)")</h2>
+                <h2 class="h5 mb-0">@L("2. Scheduled bonus events", "2. Giờ vàng sự kiện")</h2>
                 <div class="d-flex gap-3">
                     <div class="form-check">
                         <input class="form-check-input" id="gr-bonus-enabled" type="checkbox" @bind="this._bonusConfig.Enabled" />
@@ -87,19 +87,22 @@ else
                     </div>
                 </div>
             </div>
+            <div class="col-md-4 mb-2">
+                <ZoneField Id="gr-bonus-zone" Hint="@L("The start times are meant in this time.", "Giờ bắt đầu tính theo múi giờ này.")" @bind-Value="this._bonusConfig.TimeZone" />
+            </div>
             <div class="table-responsive mb-2">
                 <table class="table table-sm align-middle mb-0" id="gr-bonus-table">
                     <thead>
                         <tr>
                             <th>@L("Title EN", "Tên EN")</th>
                             <th>@L("Title VI", "Tên VI")</th>
-                            <th>@L("Map # (blank=all)", "Bản đồ (trống=tất cả)")</th>
-                            <th>@L("Start (Sydney HH:mm)", "Bắt đầu (Sydney)")</th>
+                            <th>@L("Map", "Bản đồ")</th>
+                            <th>@L("Starts at", "Bắt đầu lúc")</th>
                             <th>@L("Mins", "Phút")</th>
                             <th>@L("EXP %", "EXP %")</th>
                             <th>@L("Item %", "Đồ %")</th>
                             <th>@L("Zen %", "Zen %")</th>
-                            <th>@L("Status (Sydney)", "Trạng thái")</th>
+                            <th>@L("Next time", "Lần tới")</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -108,12 +111,12 @@ else
                         {
                             var idx = i;
                             var ev = this._bonusConfig.Events[idx];
-                            var active = BonusEventsPlugIn.IsWindowActive(ev, DateTime.UtcNow);
+                            var active = BonusEventsPlugIn.IsWindowActive(ev, DateTime.UtcNow, zone: this.BonusZone);
                             <tr>
                                 <td><input class="form-control form-control-sm" @bind="ev.NameEn" /></td>
                                 <td><input class="form-control form-control-sm" @bind="ev.NameVi" /></td>
-                                <td><input class="form-control form-control-sm" type="number" @bind="ev.MapNumber" /></td>
-                                <td><input class="form-control form-control-sm" @bind="ev.StartTimeSydney" placeholder="20:00" /></td>
+                                <td><LookupNumberField Kind="GamePictureKind.Map" Number="ev.MapNumber ?? AllMaps" NumberChanged="number => ev.MapNumber = number == AllMaps ? null : (short)number" SpecialNumber="AllMaps" SpecialText="@L("All maps", "Mọi bản đồ")" /></td>
+                                <td><input class="form-control form-control-sm gr-bonus-start" type="time" value="@BonusEventsPlugIn.ParseStart(ev)?.ToString("HH:mm", CultureInfo.InvariantCulture)" @onchange="args => ev.StartTimeSydney = args.Value?.ToString() ?? string.Empty" aria-label="@L("Starts at", "Bắt đầu lúc")" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.DurationMinutes" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ExpBonusPercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" @bind="ev.ItemDropBonusPercent" /></td>
@@ -123,9 +126,9 @@ else
                                     {
                                         <span class="badge bg-success">@L("Active now", "Đang diễn ra")</span>
                                     }
-                                    else if (BonusEventsPlugIn.NextStartUtc(ev, DateTime.UtcNow) is { } nextUtc)
+                                    else if (BonusEventsPlugIn.NextStartUtc(ev, DateTime.UtcNow, this.BonusZone) is { } nextUtc)
                                     {
-                                        <span>@SydneyTime(nextUtc)</span>
+                                        <span>@TimeZoneInfo.ConvertTimeFromUtc(nextUtc, this.BonusZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</span>
                                     }
                                 </td>
                                 <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this._bonusConfig.Events.RemoveAt(idx)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button></td>
@@ -141,6 +144,10 @@ else
             </div>
         </div>
     </section>
+
+    <div class="mb-3">
+        <DropTestCard HasUnsavedChanges="() => this.HasUnsavedDropRules()" />
+    </div>
 
     <section class="card" id="gr-combat-card">
         <div class="card-body">

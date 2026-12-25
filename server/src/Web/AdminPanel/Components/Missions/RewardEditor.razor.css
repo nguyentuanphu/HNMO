@@ -1,0 +1,2 @@
+.reward-editor { display: grid; gap: .6rem; min-width: 0; }
+.reward-editor__money { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .6rem; align-items: start; }

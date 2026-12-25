@@ -27,6 +27,7 @@ public partial class OffTrade : ComponentBase
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyTimeZone();
     private readonly List<ActiveOffTradeRow> _activeShops = [];
     private OfflineTradeConfiguration? _configuration;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -70,6 +71,7 @@ public partial class OffTrade : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(OfflineTradePlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(OfflineTradePlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new OfflineTradeConfiguration();
             cfg = JsonSerializer.Deserialize<OfflineTradeConfiguration>(JsonSerializer.Serialize(cfg)) ?? new OfflineTradeConfiguration();
@@ -145,29 +147,7 @@ public partial class OffTrade : ComponentBase
             cfg.MinimumLevel = Math.Clamp(cfg.MinimumLevel, 1, 1000);
             cfg.AllowedMapNumbers = BufferNpcEngine.ParseShortIdList(this._allowedMapsText);
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(OfflineTradePlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<OfflineTradeConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(OfflineTradePlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Saved Off-Trade settings.", "Đã lưu cài đặt Treo cửa hàng Offline."));
             await this.LoadAsync().ConfigureAwait(true);

@@ -577,10 +577,11 @@ available during the upgrade.
 
 ## Checks before release
 
-Run the PostgreSQL regression in a separate test process before each release;
-it is marked `[Explicit]` and does not run in the default CI suite. Point
-`HNMO_TEST_MCP_POSTGRES` at an **empty, disposable PostgreSQL database**.
-The test creates the HNMO tables, so never use a game or admin database.
+The PostgreSQL regression needs a separate test process; the PostgreSQL job of
+the CI runs it. To run it by hand, point `HNMO_TEST_MCP_POSTGRES` at an
+**empty, disposable PostgreSQL database**. The test creates the HNMO tables, so
+never use a game or admin database. (With `HNMO_TEST_POSTGRES`, the connection
+string of a disposable server, it makes a database of its own and drops it.)
 After building in Release, run:
 
 ```shell

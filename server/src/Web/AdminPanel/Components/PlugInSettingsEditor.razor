@@ -5,6 +5,7 @@
    the change up the same way. *@
 @using System.Globalization
 @using HNMO.DataModel.Configuration
+@using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.PlugIns
 @using HNMO.Web.AdminPanel.Operations
@@ -35,15 +36,24 @@
         else
         {
             <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" role="switch" id="@($"{this.Id}-active")" @bind="this._isActive"
+                <input class="form-check-input" type="checkbox" role="switch" id="@($"{this.Id}-active")" checked="@this.IsSwitchedOn" @onchange="this.Switch"
                        title="@L("Switch the feature on or off; it counts after Save.", "Bật hoặc tắt tính năng; có hiệu lực sau khi Lưu.")" />
                 <label class="form-check-label" for="@($"{this.Id}-active")">@L("Feature on", "Bật tính năng")</label>
-                <span class="badge ms-2 @(this._savedActive ? "text-bg-success" : "text-bg-secondary")" id="@($"{this.Id}-state")">@(this._savedActive ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))</span>
+                <span class="badge ms-2 @(this._savedOn ? "text-bg-success" : "text-bg-secondary")" id="@($"{this.Id}-state")">@(this._savedOn ? L("On now", "Đang bật") : L("Off now", "Đang tắt"))</span>
             </div>
             <EditForm Model="@this._configuration" OnValidSubmit="@this.SaveAsync">
                 <CascadingValue Value="@this._context">
                     <DataAnnotationsValidator />
-                    <AutoFields />
+                    @if (this.Fields is not null)
+                    {
+                        <CascadingValue Name="@ServerAnnouncementsPreview.SwitchedOnName" Value="@this.IsSwitchedOn">
+                            @this.Fields(this._configuration)
+                        </CascadingValue>
+                    }
+                    else
+                    {
+                        <AutoFields />
+                    }
                     <ValidationSummary />
                 </CascadingValue>
                 <button type="submit" class="btn btn-primary" id="@($"{this.Id}-save")" disabled="@this._saving"
@@ -60,6 +70,7 @@
     private bool _saving;
     private bool _isActive;
     private bool _savedActive;
+    private bool _savedOn;
 
     /// <summary>Gets or sets the plug-in whose settings are edited.</summary>
     [Parameter]
@@ -87,6 +98,18 @@
     [Parameter]
     public string? DescriptionVi { get; set; }
 
+    /// <summary>Gets or sets the fields for the settings; without them the form is made from the settings themselves.</summary>
+    [Parameter]
+    public RenderFragment<object>? Fields { get; set; }
+
+    /// <summary>Gets or sets what reads the settings' own on/off value, for a feature which has one besides the plug-in's.</summary>
+    [Parameter]
+    public Func<object, bool>? IsOn { get; set; }
+
+    /// <summary>Gets or sets what changes the settings' own on/off value. The plug-in then stays active, so that its settings count.</summary>
+    [Parameter]
+    public Action<object, bool>? SwitchOn { get; set; }
+
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
 
@@ -100,10 +123,32 @@
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
     private ILogger<PlugInSettingsEditor> Logger { get; set; } = null!;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private bool IsSwitchedOn => this._isActive && (this._configuration is not { } configuration || this.IsOn?.Invoke(configuration) is not false);
+
+    private void Switch(ChangeEventArgs args)
+    {
+        var isOn = args.Value is true;
+        if (this.SwitchOn is { } switchOn && this._configuration is { } configuration)
+        {
+            switchOn(configuration, isOn);
+            this._isActive = true;
+        }
+        else
+        {
+            this._isActive = isOn;
+        }
+    }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -113,28 +158,64 @@
         this._loading = true;
         try
         {
-            var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
-            var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == this.PlugInType.GUID);
-            if (row is null || this.PlugInType.GetCustomConfigurationType() is not { } configurationType)
+            if (this.PlugInType.GetCustomConfigurationType() is not { } configurationType)
             {
                 this._configuration = null;
                 return;
             }
 
-            // The saved row, not the panel's cached one: the game server may have changed it since the panel loaded.
-            var persisted = row;
-            using (var context = this.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+            PlugInConfiguration? persisted = null;
+            if (SharedPlugInSettingsCatalog.IsShared(this.PlugInType.GUID))
             {
-                if (await context.GetByIdAsync<PlugInConfiguration>(row.GetId()).ConfigureAwait(true) is { } stored)
+                var shared = await SharedPlugInSettingsAccess
+                    .ReadRawAsync(this.PersistenceContextProvider, this.PlugInType.GUID, store: null, cancellationToken: default)
+                    .ConfigureAwait(true);
+                if (!shared.Exists)
                 {
-                    persisted = stored;
+                    this._configuration = null;
+                    return;
+                }
+
+                persisted = new PlugInConfiguration
+                {
+                    TypeId = this.PlugInType.GUID,
+                    IsActive = shared.IsActive,
+                    CustomConfiguration = shared.CustomConfiguration,
+                };
+            }
+            else
+            {
+                var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+                var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == this.PlugInType.GUID);
+                if (row is null)
+                {
+                    this._configuration = null;
+                    return;
+                }
+
+                // The saved row, not the panel's cached one: the game server may have changed it since the panel loaded.
+                persisted = row;
+                using (var context = this.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+                {
+                    if (await context.GetByIdAsync<PlugInConfiguration>(row.GetId()).ConfigureAwait(true) is { } stored)
+                    {
+                        persisted = stored;
+                    }
                 }
             }
 
             this._configuration = persisted.GetConfiguration(configurationType, new ByDataSourceReferenceHandler(this.GameConfigurationSource))
                 ?? Activator.CreateInstance(configurationType);
             this._isActive = this._savedActive = persisted.IsActive;
-            this._context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
+            this._savedOn = this.IsSwitchedOn;
+            try
+            {
+                this._context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
+            }
+            catch (Exception) when (SharedPlugInSettingsCatalog.IsShared(this.PlugInType.GUID))
+            {
+                this._context = null;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -156,8 +237,11 @@
         }
 
         this._saving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         try
         {
+            // The references are resolved by the loaded configuration; a save elsewhere may have unloaded it.
+            await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(configuration, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
             var json = serialized.CustomConfiguration ?? "{}";

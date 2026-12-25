@@ -45,6 +45,8 @@
     private string CurrentRouteKey =>
         AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
 
+    private string CurrentAddress => this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri);
+
     private bool IsServerPlanRoute =>
         string.Equals(this.CurrentRouteKey, ServerPlanText.Route, StringComparison.OrdinalIgnoreCase)
         || string.Equals(this.CurrentRouteKey, "licence", StringComparison.OrdinalIgnoreCase);
@@ -334,6 +336,12 @@
                     }
                 </div>
             }
+            else if (AdminNavAccess.NeedsSeasonPanel(this.CurrentAddress))
+            {
+                <SeasonPanelChoice Id="season-page-choice" Route="@this.CurrentAddress"
+                                   Title="@L("This page belongs to a season", "Trang này thuộc về từng mùa")"
+                                   Text="@L("The Shared Host keeps the accounts and the settings of the whole server; items, events, characters and rates are in each season's own panel. Choose the season to open this page for:", "Máy chủ dùng chung giữ tài khoản và cài đặt của cả máy chủ; vật phẩm, sự kiện, nhân vật và tỉ lệ nằm trong trang quản trị của từng mùa. Hãy chọn mùa để mở trang này:")" />
+            }
             else
             {
                 <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
@@ -349,7 +357,8 @@
                     {
                         if (AdminNavCatalog.FindByRoute(rel) is { } relEntry
                             && this.FeatureGate.IsRouteAllowed(relEntry.Route)
-                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable))
+                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable)
+                            && !AdminNavAccess.NeedsSeasonPanel(relEntry.Route))
                         {
                             <a class="btn btn-sm btn-outline-secondary"
                                href="@(string.IsNullOrEmpty(relEntry.Route) ? "" : relEntry.Route)"
