@@ -6190,4 +6190,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
   </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>
+  </data>
 </root>

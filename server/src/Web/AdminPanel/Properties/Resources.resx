@@ -6150,4 +6150,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>The database did not save the changes.</value>
   </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>
+  </data>
 </root>
