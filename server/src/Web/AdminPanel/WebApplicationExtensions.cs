@@ -113,6 +113,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton<BotTestRunService>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
         services.TryAddSingleton<IWebhookSecretProtector>(provider =>

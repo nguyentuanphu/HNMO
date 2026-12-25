@@ -7,10 +7,12 @@ namespace HNMO.Web.Tests.Pages;
 using System.Threading;
 using System.Globalization;
 using Bunit;
+using Microsoft.AspNetCore.Builder;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -86,6 +88,24 @@ public sealed class BotTestRunPanelTests
 
         isGranted = false;
         Assert.That(await service.TryStartAsync(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1).ConfigureAwait(false), Is.False, "switched off in the hub");
+    }
+
+    /// <summary>The panel of the real server has the service; without it, the panel stays hidden for everybody.</summary>
+    [Test]
+    [NonParallelizable]
+    public void TheRealAdminPanelHasTheService()
+    {
+        var areTestToolsAvailable = AdminPanelEnvironment.AreTestToolsAvailable;
+        try
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.AddAdminPanel();
+            Assert.That(builder.Services.Count(service => service.ServiceType == typeof(BotTestRunService)), Is.EqualTo(1));
+        }
+        finally
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = areTestToolsAvailable;
+        }
     }
 
     private static BunitContext CreateContext(BotTestRunService service)
