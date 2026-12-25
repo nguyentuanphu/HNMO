@@ -386,8 +386,6 @@ public partial class MainForm : Form
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         this.ClearTransientProgress();
-        this._signInWebsiteButton.Paint += this.SecondaryButtonPaint;
-        this._playInBrowserButton.Paint += this.SecondaryButtonPaint;
         this.ApplyLocalization();
     }
 
