@@ -15,9 +15,11 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.PlugIns.S6Events;
+using HNMO.GameLogic.PlugIns.S9StoreSearch;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.MessageHandler;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -75,6 +77,8 @@ public class SeasonNineOnlyWindowsTests
         var prevPentagramPktS9 = HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm;
         var prevMuunPktS9 = HnmoMuunCommandHandlerPlugIn.IsSeasonNineRealm;
         var prevGremoryPktS9 = HnmoGremoryCaseRequestHandlerPlugIn.IsSeasonNineRealm;
+        var prevMatchingPktS9 = HnmoMatchingCommandHandlerPlugIn.IsSeasonNineRealm;
+        var prevBoardTalkS9 = BulletinBoardTalkPlugIn.IsSeasonNineRealm;
 
         try
         {
@@ -86,12 +90,33 @@ public class SeasonNineOnlyWindowsTests
             HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = () => isS9;
             HnmoMuunCommandHandlerPlugIn.IsSeasonNineRealm = () => isS9;
             HnmoGremoryCaseRequestHandlerPlugIn.IsSeasonNineRealm = () => isS9;
+            HnmoMatchingCommandHandlerPlugIn.IsSeasonNineRealm = () => isS9;
+            BulletinBoardTalkPlugIn.IsSeasonNineRealm = () => isS9;
 
-            // 1. Command list (/help, /list)
+            // 1. Command list (/help, /list) and non-season command replies
             var commands = ChatCommandTypeExtensions.GetAvailableChatCommands(player).Select(c => c.Command).ToList();
             Assert.That(commands.Contains("/muun"), Is.EqualTo(isS9));
             Assert.That(commands.Contains("/pentagram"), Is.EqualTo(isS9));
             Assert.That(commands.Contains("/luckycoin"), Is.EqualTo(!isClassic));
+
+            if (!isS9)
+            {
+                var showMsg = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+                showMsg.Invocations.Clear();
+                await new MuunChatCommandPlugIn().HandleCommandAsync(player, "/muun").ConfigureAwait(false);
+                showMsg.Verify(v => v.ShowMessageAsync(It.Is<string>(s => s.Contains("Season 9")), MessageType.BlueNormal), Times.Once());
+                showMsg.Invocations.Clear();
+                await new PentagramChatCommandPlugIn().HandleCommandAsync(player, "/pentagram").ConfigureAwait(false);
+                showMsg.Verify(v => v.ShowMessageAsync(It.Is<string>(s => s.Contains("Season 9")), MessageType.BlueNormal), Times.Once());
+            }
+
+            if (isClassic)
+            {
+                var showMsg = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+                showMsg.Invocations.Clear();
+                await new LuckyCoinChatCommandPlugIn().HandleCommandAsync(player, "/luckycoin").ConfigureAwait(false);
+                showMsg.Verify(v => v.ShowMessageAsync(It.Is<string>(s => s.Contains("Classic")), MessageType.BlueNormal), Times.Once());
+            }
 
             // 2. NPC talk (Element Master Adniel 582)
             var npcDef = new MonsterDefinition { Number = 582, Designation = "Adniel" };
@@ -100,7 +125,13 @@ public class SeasonNineOnlyWindowsTests
             await new ElementMasterTalkPlugIn().PlayerTalksToNpcAsync(player, npc, talkArgs).ConfigureAwait(false);
             Assert.That(talkArgs.HasBeenHandled, Is.EqualTo(isS9));
 
-            // 3. Packet handlers: Muun (F5 2B), Pentagram (F5 5B), Gremory Case (F5 61)
+            var boardDef = new MonsterDefinition { Number = 651, Designation = "BulletinBoard" };
+            var boardNpc = new NonPlayerCharacter(new MonsterSpawnArea { MonsterDefinition = boardDef }, boardDef, player.CurrentMap!);
+            var boardTalkArgs = new NpcTalkEventArgs();
+            await new BulletinBoardTalkPlugIn().PlayerTalksToNpcAsync(player, boardNpc, boardTalkArgs).ConfigureAwait(false);
+            Assert.That(boardTalkArgs.HasBeenHandled, Is.EqualTo(isS9));
+
+            // 3. Packet handlers: Muun (F5 2B), Pentagram (F5 5B), Gremory Case (F5 61), Matching (F5 67), Store Search (F5 6A)
             var muunHandler = new HnmoMuunCommandHandlerPlugIn();
             var muunPacket = new byte[HnmoMuunCommand.Length];
             muunPacket[0] = 0xC1;
@@ -129,6 +160,24 @@ public class SeasonNineOnlyWindowsTests
             gremoryPacket[3] = HnmoGremoryCaseRequest.SubCode;
             await gremoryHandler.HandlePacketAsync(player, gremoryPacket).ConfigureAwait(false);
             s9FeaturesView.Verify(v => v.ShowGremoryCaseListAsync(It.IsAny<string>()), isS9 ? Times.Once() : Times.Never());
+
+            var matchingHandler = new HnmoMatchingCommandHandlerPlugIn();
+            var matchingPacket = new byte[8];
+            matchingPacket[0] = 0xC1;
+            matchingPacket[1] = (byte)matchingPacket.Length;
+            matchingPacket[2] = 0xF5;
+            matchingPacket[3] = HnmoMatchingCommand.SubCode;
+            await matchingHandler.HandlePacketAsync(player, matchingPacket).ConfigureAwait(false);
+            s9FeaturesView.Verify(v => v.ShowMatchingStateAsync(It.IsAny<string>()), isS9 ? Times.Once() : Times.Never());
+
+            var storeSearchHandler = new HnmoStoreSearchRequestHandlerPlugIn();
+            var storeSearchPacket = new byte[8];
+            storeSearchPacket[0] = 0xC1;
+            storeSearchPacket[1] = (byte)storeSearchPacket.Length;
+            storeSearchPacket[2] = 0xF5;
+            storeSearchPacket[3] = HnmoStoreSearchRequest.SubCode;
+            await storeSearchHandler.HandlePacketAsync(player, storeSearchPacket).ConfigureAwait(false);
+            s9FeaturesView.Verify(v => v.ShowStoreSearchResultAsync(It.IsAny<string>()), isS9 ? Times.Exactly(2) : Times.Never());
         }
         finally
         {
@@ -140,6 +189,8 @@ public class SeasonNineOnlyWindowsTests
             HnmoPentagramCommandHandlerPlugIn.IsSeasonNineRealm = prevPentagramPktS9;
             HnmoMuunCommandHandlerPlugIn.IsSeasonNineRealm = prevMuunPktS9;
             HnmoGremoryCaseRequestHandlerPlugIn.IsSeasonNineRealm = prevGremoryPktS9;
+            HnmoMatchingCommandHandlerPlugIn.IsSeasonNineRealm = prevMatchingPktS9;
+            BulletinBoardTalkPlugIn.IsSeasonNineRealm = prevBoardTalkS9;
         }
     }
 
@@ -155,6 +206,8 @@ public class SeasonNineOnlyWindowsTests
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') muun.open();"));
         Assert.That(mainTs, Does.Contain("currentSeason() === 's9' && pentagramState()?.enabled"));
         Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') pentagram.open();"));
-        Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') gremoryCase.open();"));
+        Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9' || gremoryCase.hasItems()) gremoryCase.open();"));
+        Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') matchingWindow.open();"));
+        Assert.That(mainTs, Does.Contain("if (currentSeason() === 's9') storeSearch.open();"));
     }
 }

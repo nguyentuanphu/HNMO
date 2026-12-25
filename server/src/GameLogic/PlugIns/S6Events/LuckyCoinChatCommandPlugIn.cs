@@ -33,14 +33,16 @@ public sealed class LuckyCoinChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         if (IsClassicRealm())
         {
+            await player.ShowBlueMessageAsync(
+                isVi ? "Tính năng này không có ở Classic." : "This feature is not available in Classic.").ConfigureAwait(false);
             return;
         }
 
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
-            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await player.ShowBlueMessageAsync(isVi ? "Tính năng đổi Xu May Mắn chưa được bật." : "Lucky Coin exchange is disabled on this server.").ConfigureAwait(false);
             return;
         }

@@ -198,12 +198,14 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <returns>A task representing completion.</returns>
     public static async ValueTask ExecuteStatusCommandAsync(Player player, string topic)
     {
+        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         if (!IsSeasonNineRealmDefault())
         {
+            await player.ShowBlueMessageAsync(
+                isVi ? "Tính năng này chỉ có ở Season 9." : "This feature is only available in Season 9.").ConfigureAwait(false);
             return;
         }
 
-        var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         if (Get(player.GameContext) is not { Configuration: { } cfg } plugIn || !plugIn.IsActive())
         {
             await player.ShowBlueMessageAsync(
