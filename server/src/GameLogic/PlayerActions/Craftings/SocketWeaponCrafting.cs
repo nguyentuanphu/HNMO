@@ -91,7 +91,7 @@ public class SocketWeaponCrafting : SimpleItemCraftingHandler
         }
 
         if (!NoteToWeaponMap.TryGetValue(noteItem.Definition.Number, out var target)
-            || !player.GameContext.Configuration.Items.Any(i => i.Group == target.Group && i.Number == target.Number))
+            || !player.GameContext.Configuration.Items.Any(i => i.IsActive && i.Group == target.Group && i.Number == target.Number))
         {
             return CraftingResult.IncorrectMixItems;
         }

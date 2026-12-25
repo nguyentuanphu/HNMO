@@ -55,6 +55,10 @@ else
                             {
                                 <span class="text-muted small">(@L("off", "tắt"))</span>
                             }
+                            else if (season.Running && !string.IsNullOrWhiteSpace(season.AdvertisedIp))
+                            {
+                                <span class="ms-1 text-muted small">→ <code id="host-season-advertised-@season.Season">@season.AdvertisedIp</code></span>
+                            }
                         </li>
                     }
                 </ul>

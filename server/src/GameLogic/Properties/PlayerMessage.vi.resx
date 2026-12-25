@@ -684,6 +684,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>Tham số {0} sai kiểu, cần giá trị kiểu {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>Tham số {0} phải nằm trong khoảng từ {1} đến {2}.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>Lệnh cần {0} tham số nhưng nhận được {1}.</value>
   </data>
