@@ -503,8 +503,9 @@ public class ChatColdStartIntegrationTests
         };
 
         await failingContainer.StartAsync(CancellationToken.None).ConfigureAwait(false);
+        await failingContainer.RestartAllAsync(true).ConfigureAwait(false);
         Assert.That(failingChat.ServerState, Is.EqualTo(ServerState.Stopped));
-        Assert.That(failingLogger.Entries.Any(e => e.Level == LogLevel.Error), Is.True, "StartInnerAsync must log an error when ChatServer fails to reach Started state.");
+        Assert.That(failingLogger.Entries.Any(e => e.Level == LogLevel.Error), Is.True, "StartListenersAsync must log an error when ChatServer fails to reach Started state.");
     }
 
     /// <summary>

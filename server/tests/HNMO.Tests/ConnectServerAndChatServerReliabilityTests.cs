@@ -22,6 +22,7 @@ using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
 using HNMO.Startup;
 using Microsoft.Extensions.Logging;
+using HNMO.Persistence.Initialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -589,11 +590,12 @@ public class ConnectServerAndChatServerReliabilityTests
         var resolvedTcs = new TaskCompletionSource<IPAddress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var slowResolver = new Mock<IIpAddressResolver>();
         slowResolver.Setup(r => r.ResolveIPv4Async()).Returns(() => new ValueTask<IPAddress>(resolvedTcs.Task));
-        using var configurable = new ConfigurableIpResolver(
+        var configurable = new ConfigurableIpResolver(
             IpResolverType.Public,
             null,
             NullLoggerFactory.Instance,
-            (_, _) => slowResolver.Object)
+            allowRuntimeReconfiguration: true,
+            resolverFactory: (_, _) => slowResolver.Object)
         {
             InitialLookupWaitBudget = TimeSpan.FromMilliseconds(25),
         };
@@ -664,7 +666,7 @@ public class ConnectServerAndChatServerReliabilityTests
         }
 
         var plugIns = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
-        var setupService = new SetupService(persistence, plugIns);
+        var setupService = new HNMO.Persistence.SetupService(persistence, plugIns);
         var servers = new List<IManageableServer>();
         using var chatServer = new ChatServer(new LoopbackIpAddressResolver(), NullLoggerFactory.Instance, plugIns);
         var container = new ChatServerContainer(chatServer, persistence, setupService, NullLogger<ChatServerContainer>.Instance, servers)

@@ -325,15 +325,30 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         this._roomCleanupTimer?.Dispose();
     }
 
-    private ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
+    private async ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
     {
+        if (this._isDisposed || this._serverState != ServerState.Stopped || this._settings is null)
+        {
+            return;
+        }
+
+        if (this._addressResolver is ConfigurableIpResolver configurable)
+        {
+            configurable.AddressChanged -= this.OnResolverAddressChanged;
+            configurable.AddressChanged += this.OnResolverAddressChanged;
+            configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+            configurable.ConfigurationChanged += this.OnResolverConfigurationChanged;
+            var initialAddress = await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+            this._advertisedHost = initialAddress.ToString();
+        }
+
         ServerState? notifyState = null;
         var shouldLogRetry = false;
         lock (this._lifecycleLock)
         {
-            if (this._isDisposed || this._serverState != ServerState.Stopped)
+            if (this._isDisposed || this._serverState != ServerState.Stopped || this._settings is null)
             {
-                return ValueTask.CompletedTask;
+                return;
             }
 
             if (this.TryStartCore(isRetry: false, out notifyState))
@@ -364,8 +379,6 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
                 "ChatServer primary listener bind failed; retrying in background every {Delay} s at most until bound or stopped.",
                 BridgeListenerHost.MaximumRetryDelay.TotalSeconds);
         }
-
-        return ValueTask.CompletedTask;
     }
 
     private bool TryStartCore(bool isRetry, out ServerState? notifyState)

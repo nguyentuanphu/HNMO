@@ -65,12 +65,6 @@ public class ChatServerContainer : ServerContainerBase
             {
                 this._servers.Add(this._chatServer);
             }
-
-            await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
-            if (this._chatServer.ServerState != ServerState.Started)
-            {
-                this._logger.LogError("ChatServer failed to enter Started state (current state: {State}).", this._chatServer.ServerState);
-            }
         }
         else
         {
