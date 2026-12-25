@@ -145,7 +145,7 @@ public sealed class PlayerRankingPlugIn :
 
         if (player.CurrentMiniGame is not null)
         {
-            await player.ShowLocalizedBlueMessageAsync(PlayerMessage.AddingMultiplePointsWhileMiniGameNotAllowed).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AddingMultiplePointsWhileMiniGameNotAllowed)).ConfigureAwait(false);
             return;
         }
 

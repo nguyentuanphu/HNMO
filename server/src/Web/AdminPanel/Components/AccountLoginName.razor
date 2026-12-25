@@ -1,0 +1,186 @@
+@* The login name of an account on its page (i404). It is in the data of all seasons, so it's no field of the form: the
+   host asks for another one here, and the next start of HNMO changes it everywhere, after a backup. *@
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+
+<section class="card mb-3" id="account-login-name">
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <strong>@L("Login name:", "Tên đăng nhập:")</strong>
+            <code id="account-login-name-value">@this.LoginName</code>
+            @if (this.CanWrite && !this._damaged && this._change?.IsOpen is not true && !this._isAsking)
+            {
+                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="account-login-name-change" @onclick="@this.Ask"
+                        title="@L("Give this account another login name in all seasons", "Đổi tên đăng nhập của tài khoản này ở mọi season")">@L("Change login name", "Đổi tên đăng nhập")</button>
+            }
+        </div>
+        @if (this._damaged)
+        {
+            <div class="alert alert-warning mt-2 mb-0" role="alert" id="account-login-name-damaged">@L("HNMO can't read the list of changed login names (save/" + LoginRenameRequests.FileName + ").", "HNMO không đọc được danh sách đổi tên đăng nhập (save/" + LoginRenameRequests.FileName + ").")</div>
+        }
+        else if (this._change is { State: LoginRenameState.Waiting } waiting)
+        {
+            <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mt-2 mb-0" role="status" id="account-login-name-waiting">
+                <span>@L("Changes to", "Sẽ đổi thành") <code>@waiting.NewName</code> @L("when HNMO starts the next time. HNMO makes a backup first. Until then the old name stays valid.", "khi HNMO khởi động lần tới. HNMO sao lưu trước khi đổi. Đến lúc đó tên cũ vẫn dùng được.")</span>
+                @if (this.CanWrite)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="account-login-name-cancel" disabled="@this._isBusy" @onclick="@this.CancelAsync"
+                            title="@L("Keep the present login name", "Giữ tên đăng nhập hiện tại")">@L("Cancel the change", "Hủy việc đổi tên")</button>
+                }
+            </div>
+        }
+        else if (this._change is { IsOpen: true })
+        {
+            <div class="alert alert-warning mt-2 mb-0" role="alert" id="account-login-name-unfinished">@L("The change of this login name was interrupted. The next start of HNMO finishes it.", "Việc đổi tên đăng nhập này bị ngắt giữa chừng. HNMO sẽ làm tiếp ở lần khởi động tới.")</div>
+        }
+        else if (this._change is { State: LoginRenameState.Done } done)
+        {
+            <div class="small text-muted mt-1" id="account-login-name-done">@L("Changed from", "Đã đổi từ") <code>@done.OldName</code> @L("to", "thành") <code>@done.NewName</code> (@this.Local(done.EndedUtc)). @L("Nobody else can take the old name.", "Không ai khác lấy được tên cũ.")</div>
+        }
+        else if (this._change is { State: LoginRenameState.Refused } refused)
+        {
+            var (en, vi) = LoginRenameReason.Explain(refused.Reason);
+            <div class="alert alert-warning mt-2 mb-0" role="status" id="account-login-name-refused">
+                @L("The change to", "Chưa đổi được thành") <code>@refused.NewName</code> @L("didn't happen", string.Empty) (@this.Local(refused.EndedUtc)). @L(en, vi)
+            </div>
+        }
+
+        @if (this._isAsking)
+        {
+            <form class="d-flex flex-wrap align-items-end gap-2 mt-2" id="account-login-name-form" @onsubmit="@this.RequestAsync">
+                <div>
+                    <label class="form-label mb-1" for="account-login-name-new">@L("New login name", "Tên đăng nhập mới")</label>
+                    <input class="form-control form-control-sm" id="account-login-name-new" maxlength="10" autocomplete="off" @bind="@this._newName" @bind:event="oninput" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary" id="account-login-name-save" disabled="@(this._isBusy || string.IsNullOrWhiteSpace(this._newName))"
+                        title="@L("Check the new name now and change it at the next start of HNMO", "Kiểm tra tên mới ngay và đổi khi HNMO khởi động lần tới")">@L("Change at the next start", "Đổi ở lần khởi động tới")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="account-login-name-close" disabled="@this._isBusy" @onclick="@this.Close"
+                        title="@L("Close without a change", "Đóng, không đổi gì")">@L("Close", "Đóng")</button>
+            </form>
+            <div class="form-text">@L("The name changes in all seasons. Password, characters, coins and items stay. Tell the player: after the change only the new name works.", "Tên được đổi ở mọi season. Mật khẩu, nhân vật, coin và vật phẩm giữ nguyên. Hãy báo cho người chơi: sau khi đổi chỉ tên mới dùng được.")</div>
+        }
+
+        @if (this._error is { } error)
+        {
+            <div class="alert alert-danger mt-2 mb-0" role="alert" id="account-login-name-error">@L(error.En, error.Vi)</div>
+        }
+    </div>
+</section>
+
+@code {
+    private LoginRenameRequest? _change;
+    private (string En, string Vi)? _error;
+    private string _newName = string.Empty;
+    private bool _damaged;
+    private bool _isAsking;
+    private bool _isBusy;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
+
+    /// <summary>Gets or sets the login name of the account.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string LoginName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the user may change it.</summary>
+    [Parameter]
+    public bool CanWrite { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    private LoginRenameOperations Operations => this.Services.GetRequiredService<LoginRenameOperations>();
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        this._zone = HostSettings.ResolveTimeZone(this.ReadZoneId());
+        this.Read();
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private void Read()
+    {
+        try
+        {
+            this._change = this.Operations.Find(this.LoginName);
+            this._damaged = false;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+        {
+            this._change = null;
+            this._damaged = true;
+        }
+    }
+
+    private void Ask()
+    {
+        this._newName = string.Empty;
+        this._error = null;
+        this._isAsking = true;
+    }
+
+    private void Close()
+    {
+        this._error = null;
+        this._isAsking = false;
+    }
+
+    private Task RequestAsync() => this.DoAsync(async () =>
+    {
+        var reason = await this.Operations.RequestAsync(this.LoginName, this._newName, default).ConfigureAwait(true);
+        this._error = reason is null ? null : LoginRenameReason.Explain(reason);
+        this._isAsking = reason is not null;
+    });
+
+    private Task CancelAsync() => this.DoAsync(async () =>
+    {
+        if (!await this.Operations.CancelAsync(this.LoginName, default).ConfigureAwait(true))
+        {
+            this._error = ("The change doesn't wait any more.", "Việc đổi tên không còn chờ nữa.");
+        }
+    });
+
+    private async Task DoAsync(Func<Task> action)
+    {
+        if (this._isBusy)
+        {
+            return;
+        }
+
+        this._isBusy = true;
+        this._error = null;
+        try
+        {
+            await action().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is AdminOperationException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            this._error = ($"That didn't work: {ex.Message}", $"Không thực hiện được: {ex.Message}");
+        }
+        finally
+        {
+            this._isBusy = false;
+            this.Read();
+        }
+    }
+
+    private string? ReadZoneId()
+    {
+        try
+        {
+            return (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load().TimeZoneId;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string Local(DateTime? utc)
+        => utc is { } time ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(time, DateTimeKind.Utc), this._zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "-";
+}
