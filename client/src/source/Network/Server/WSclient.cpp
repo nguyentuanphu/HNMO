@@ -1013,22 +1013,12 @@ CHARACTER_ENABLE g_CharCardEnable;
 void ReceiveCharacterCard_New(const BYTE* ReceiveBuffer)
 {
     auto Data = (LPPHEADER_CHARACTERCARD)ReceiveBuffer;
-    g_CharCardEnable.bCharacterEnable[0] = false;
-    g_CharCardEnable.bCharacterEnable[1] = false;
-    g_CharCardEnable.bCharacterEnable[2] = false;
+    // In the order of the classes from Magic Gladiator on: Magic Gladiator, Dark Lord, Summoner, Rage Fighter.
+    constexpr int kCards[CLASS_CHARACTERCARD_TOTALCNT] = {CLASS_DARK_CARD, CLASS_DARK_LORD_CARD, CLASS_SUMMONER_CARD, CLASS_RAGEFIGHTER_CARD};
+    for (int i = 0; i < CLASS_CHARACTERCARD_TOTALCNT; ++i)
+        g_CharCardEnable.bCharacterEnable[i] = (Data->CharacterCard & kCards[i]) != 0;
 
-    if ((Data->CharacterCard & CLASS_DARK_CARD) == CLASS_DARK_CARD)
-        g_CharCardEnable.bCharacterEnable[0] = true;
-
-    if ((Data->CharacterCard & CLASS_DARK_LORD_CARD) == CLASS_DARK_LORD_CARD)
-        g_CharCardEnable.bCharacterEnable[1] = true;
-
-    if ((Data->CharacterCard & CLASS_SUMMONER_CARD) == CLASS_SUMMONER_CARD)
-        g_CharCardEnable.bCharacterEnable[2] = true;
-
-    g_ConsoleDebug->Write(MCD_NORMAL, L"[BOTH MESSAGE] CharacterCard Recv %d = %d %d %d", Data->CharacterCard,
-                          g_CharCardEnable.bCharacterEnable[0], g_CharCardEnable.bCharacterEnable[1],
-                          g_CharCardEnable.bCharacterEnable[2]);
+    g_ConsoleDebug->Write(MCD_NORMAL, L"[BOTH MESSAGE] CharacterCard Recv %d", Data->CharacterCard);
 }
 
 void ReceiveCreateCharacter(const BYTE* ReceiveBuffer, int Size)
