@@ -4720,6 +4720,18 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_OwnNature_Description text.</summary>
         public static string BotConfiguration_OwnNature_Description => ResourceManager.GetString("BotConfiguration_OwnNature_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_PersonalStores_Name text.</summary>
+        public static string BotConfiguration_PersonalStores_Name => ResourceManager.GetString("BotConfiguration_PersonalStores_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_PersonalStores_Description text.</summary>
+        public static string BotConfiguration_PersonalStores_Description => ResourceManager.GetString("BotConfiguration_PersonalStores_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaximumPurchasesPerDay_Name text.</summary>
+        public static string BotConfiguration_MaximumPurchasesPerDay_Name => ResourceManager.GetString("BotConfiguration_MaximumPurchasesPerDay_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaximumPurchasesPerDay_Description text.</summary>
+        public static string BotConfiguration_MaximumPurchasesPerDay_Description => ResourceManager.GetString("BotConfiguration_MaximumPurchasesPerDay_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_AnswerPlayers_Name text.</summary>
         public static string BotConfiguration_AnswerPlayers_Name => ResourceManager.GetString("BotConfiguration_AnswerPlayers_Name", resourceCulture)!;
 

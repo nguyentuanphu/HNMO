@@ -39,4 +39,7 @@
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>您的账号已达到最大角色数量。</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>该卖家今天不再卖给你了（每天最多 {0} 件）。</value>
+  </data>
 </root>

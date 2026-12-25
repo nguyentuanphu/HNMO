@@ -312,6 +312,8 @@ internal sealed class BotNavigator : AsyncDisposable
 
     private readonly BotTeamPlay _teamPlay;
 
+    private readonly BotStore _store;
+
     private Point? _retreatTo;
 
     private DateTimeOffset _nextCrowdCheckUtc = DateTimeOffset.MinValue;
@@ -396,6 +398,7 @@ internal sealed class BotNavigator : AsyncDisposable
         this._player = player;
         this._timeProvider = timeProvider;
         this._teamPlay = new BotTeamPlay(player, timeProvider);
+        this._store = new BotStore(player, timeProvider);
     }
 
     /// <summary>
@@ -1084,6 +1087,13 @@ internal sealed class BotNavigator : AsyncDisposable
         // passed (see BotPartyHandler).
         await BotPartyHandler.ProcessAsync(this._player).ConfigureAwait(false);
 
+        // It stands at its open store.
+        if (await this._store.StayAsync().ConfigureAwait(false))
+        {
+            this._lastMoveUtc = DateTime.UtcNow;
+            return;
+        }
+
         // Make sure the bot always carries healing and mana potions. Without them, the offline handlers
         // have nothing to drink: the bot dies to sustained damage, and casters degrade to weak melee
         // once their mana runs dry. This also tops up already-generated bots at runtime.
@@ -1529,6 +1539,7 @@ internal sealed class BotNavigator : AsyncDisposable
         if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition).ConfigureAwait(false))
         {
             await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
+            await this._store.TryOpenAsync().ConfigureAwait(false);
         }
     }
 

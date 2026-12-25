@@ -1302,4 +1302,7 @@ Inventory Extensions: {18}</value>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Your account has reached the maximum number of characters.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>This seller has nothing more for you today (at most {0} items a day).</value>
+  </data>
 </root>

@@ -1481,6 +1481,10 @@
   <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bots weichen zurück, wenn sie fast tot sind, verlassen überfüllte Plätze und meiden eine Weile Orte und Karten, an denen Monster sie mehrmals getötet haben.</value></data>
   <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Eigener Charakter</value></data>
   <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Jeder Bot hat seine eigenen üblichen Spielzeiten und neigt zum Trainieren, Kämpfen oder Reden. Wie viele Bots online sind, ändert sich nicht.</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>Persönliche Läden</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>Ab und zu öffnet ein Bot in der Stadt einen Laden und verkauft einfache Ausrüstung, die er gefunden hat, für Zen. Sie kostet mindestens so viel wie beim Händler und immer mehr, als ein Händler zahlt.</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>Käufe bei Bots pro Tag</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>Wie viele Gegenstände ein Konto an einem Tag bei Bots kaufen kann.</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots antworten Spielern</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots antworten auf private Nachrichten und auf Anfragen zu Handel, Duell oder Freundschaft mit einer kurzen privaten Nachricht.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Gilden der Bots</value></data>

@@ -1302,4 +1302,7 @@ Extensões de inventário: {18}</value>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Sua conta atingiu o número máximo de personagens.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Este vendedor não tem mais nada para você hoje (no máximo {0} itens por dia).</value>
+  </data>
 </root>

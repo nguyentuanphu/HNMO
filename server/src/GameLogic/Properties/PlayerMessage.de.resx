@@ -1057,4 +1057,7 @@ Inventarerweiterungen: {18}</value>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Dein Konto hat die maximale Anzahl an Charakteren erreicht.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Dieser Verkäufer hat heute nichts mehr für dich (höchstens {0} Gegenstände am Tag).</value>
+  </data>
 </root>

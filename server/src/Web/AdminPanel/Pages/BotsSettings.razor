@@ -64,6 +64,11 @@ else
                     <label class="form-check-label" for="bots-nature">@L("Each bot has its own hours to play and leans to training, fighting or talking", "Mỗi bot có giờ chơi riêng và thiên về luyện cấp, đánh nhau hoặc nói chuyện")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-stores" @bind="cfg.PersonalStores" />
+                    <label class="form-check-label" for="bots-stores">@L("Bots sell simple gear which they found in a personal store", "Bot mở quầy bán đồ thường nhặt được")</label>
+                    <div class="form-text">@L("For zen, at the price of a merchant or more. Rare gear and jewels are never sold.", "Lấy zen, giá bằng hoặc cao hơn cửa hàng NPC. Không bao giờ bán đồ hiếm và ngọc.")</div>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-guilds" @bind="cfg.BotGuilds" />
                     <label class="form-check-label" for="bots-guilds">@L("Bots found small guilds of their own", "Bot tự lập các bang hội nhỏ")</label>
                     <div class="form-text">@L("Players can't join them. Guilds which exist already stay when this is off.", "Người chơi không vào được. Bang đã có vẫn giữ nguyên khi tắt.")</div>
@@ -118,6 +123,10 @@ else
                 <div class="col-md-3">
                     <label class="form-label" for="bots-potion-stock">@L("Potions a bot buys up to (10–255)", "Số bình máu/mana giữ (10–255)")</label>
                     <input id="bots-potion-stock" type="number" min="10" max="255" class="form-control form-control-sm" @bind="cfg.PotionStockCharges" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bots-purchases">@L("Items an account buys from bots a day (0–100)", "Số món mỗi tài khoản mua từ bot mỗi ngày (0–100)")</label>
+                    <input id="bots-purchases" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MaximumPurchasesPerDay" />
                 </div>
             </div>
 

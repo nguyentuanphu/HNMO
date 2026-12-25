@@ -277,6 +277,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             return;
         }
 
+        if (this._player is { Account.IsBot: true, ShopStorage.StoreOpen: true })
+        {
+            // It stands at its store until the navigator closes it.
+            return;
+        }
+
         await this._combatHandler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
         await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
 

@@ -1419,6 +1419,10 @@
   <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>机器人濒死时会后退，离开拥挤的地点，并在一段时间内避开多次被怪物杀死的地点或地图。</value></data>
   <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>独特性格</value></data>
   <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>每个机器人都有自己习惯的游戏时间，并偏向练级、战斗或聊天。在线机器人的数量不变。</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>个人商店</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>机器人有时会在城里开店，用金币出售捡到的普通装备。价格不低于商人的售价，并且总是高于商人的收购价。</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>每天向机器人购买的数量</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>一个账号每天可以向机器人购买多少件物品。</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>机器人回复玩家</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>机器人会用简短的私聊回复私聊消息以及交易、决斗或好友请求。</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>机器人战盟</value></data>

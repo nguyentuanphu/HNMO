@@ -1433,6 +1433,10 @@
   <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bots step back when they are nearly dead, leave a crowded place, and avoid a place or a map for a while when monsters killed them there repeatedly.</value></data>
   <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Own character</value></data>
   <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Each bot has its own usual hours to play, and leans to training, fighting or talking. How many bots are online doesn't change.</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>Personal stores</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>Now and then, a bot opens a store in town and sells simple gear which it found, for zen. It costs at least as much as at a merchant, and always more than a merchant pays.</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>Purchases from bots per day</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>How many items one account can buy from bots in a day.</value></data>
   <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots answer players</value></data>
   <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots answer private messages and requests for a trade, a duel or a friendship with a short private message.</value></data>
   <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Guilds of bots</value></data>

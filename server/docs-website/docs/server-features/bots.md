@@ -342,6 +342,11 @@ Each bot has its own character, which stays the same after a restart: its usual 
 or talking. It decides who comes and goes in the rotation below, how long a bot talks, and how often it comes back for revenge. The
 number of bots online doesn't change. The host can switch this off.
 
+Bots can sell simple gear (off by default). A bot then picks up beginners' gear which monsters drop, and after its shopping in town
+it opens a personal store for ten minutes. The price in zen is what a merchant asks, and always more than a merchant pays. Excellent,
+ancient and socket items, jewels, anything above +3 and everything a player dropped are never sold. An account can buy 5 items a day
+from bots; the host can change this number.
+
 Over the day, the presence rotation logs bots in and out: fewest in the early
 morning, most in the evening, one at a time and at irregular intervals, so the
 population ebbs and flows instead of appearing and vanishing in blocks. A bot which is in a

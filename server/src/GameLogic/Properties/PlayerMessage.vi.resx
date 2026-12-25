@@ -1193,4 +1193,7 @@ Mở rộng hành trang: {18}</value>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Tài khoản đã đạt số lượng nhân vật tối đa.</value>
   </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Hôm nay người bán này không bán thêm cho bạn nữa (tối đa {0} món mỗi ngày).</value>
+  </data>
 </root>

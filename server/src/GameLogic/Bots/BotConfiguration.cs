@@ -214,6 +214,18 @@ public class BotConfiguration
     public bool OwnNature { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots sell simple gear which they found in a personal store (see <see cref="BotStore"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool PersonalStores { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of items which an account can buy from bots in a day.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public int MaximumPurchasesPerDay { get; set; } = 5;
+
+    /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them
     /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
     /// </summary>

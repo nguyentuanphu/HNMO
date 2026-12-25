@@ -628,7 +628,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 this.Definition.Designation.ValueInNeutralLanguage ?? string.Empty,
                 this.CurrentMap.Definition?.Name.ValueInNeutralLanguage);
 
-            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners);
+            var droppedItem = new DroppedItem(item, dropCoordinates, this.CurrentMap, null, owners) { IsMonsterDrop = true };
             await this.CurrentMap.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterItemDroppedPlugIn>(
