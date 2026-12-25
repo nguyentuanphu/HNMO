@@ -6,7 +6,6 @@ namespace HNMO.Persistence.SourceGenerator;
 
 using System.Reflection;
 using System.Text;
-using HNMO.Annotations;
 
 /// <summary>
 /// Creates the simple stored classes. Each one derives from its type of the data model and adds an identifier,
@@ -18,8 +17,6 @@ using HNMO.Annotations;
 /// </remarks>
 public class BasicModelGenerator : IUnboundSourceGenerator
 {
-    private const string Configuration = "global::HNMO.DataModel.Configuration.GameConfiguration";
-
     /// <inheritdoc />
     public IEnumerable<(string Name, string Source)> GenerateSources() => ModelTypes.All.Select(x => (x.Name, Generate(x)));
 
@@ -27,7 +24,7 @@ public class BasicModelGenerator : IUnboundSourceGenerator
     {
         var name = type.Name;
         var members = new List<string>();
-        AddConstructors(members, type);
+        members.AddConstructors(type);
         if (type.GetProperty("Id") is null)
         {
             members.Add("public Guid Id { get; set; }");
@@ -45,57 +42,18 @@ public class BasicModelGenerator : IUnboundSourceGenerator
             }
         }
 
-        // Only an attribute of the type itself counts. ChatServerEndpoint has just the one of its base type, whose clone it keeps.
-        if (type.IsDefined(typeof(CloneableAttribute), false))
-        {
-            members.Add($$"""
-                public override {{type.FullName()}} Clone({{Configuration}} gameConfiguration)
-                {
-                    var clone = new {{name}}();
-                    clone.AssignValuesOf(this, gameConfiguration);
-                    return clone;
-                }
-                """);
-            members.Add($$"""
-                public override void AssignValuesOf({{type.FullName()}} other, {{Configuration}} gameConfiguration)
-                {
-                    base.AssignValuesOf(other, gameConfiguration);
-                    this.Id = other.GetId();
-                }
-                """);
-        }
-
+        members.AddClone(type);
         members.Add("public override bool Equals(object obj) => obj is IIdentifiable other ? other.Id == this.Id : base.Equals(obj);");
         members.Add("public override int GetHashCode() => this.Id.GetHashCode();");
         members.Add($"public {name} Convert() => this;");
         return Assemble(type, members);
     }
 
-    private static void AddConstructors(List<string> members, Type type)
-    {
-        var constructors = type.GetConstructors().Where(x => x.GetParameters().Length > 0).ToList();
-        if (constructors.Count > 0 && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) is not null)
-        {
-            members.Add($$"""
-                public {{type.Name}}()
-                {
-                }
-                """);
-        }
-
-        members.AddRange(constructors.Select(x => $$"""
-            public {{type.Name}}({{x.Parameters()}})
-                : base({{string.Join(", ", x.GetParameters().Select(parameter => $"@{parameter.Name}"))}})
-            {
-            }
-            """));
-    }
-
     private static void AddReference(List<string> members, PropertyInfo property)
     {
         var name = property.Name;
-        var stored = GetStoredName(property.PropertyType);
-        var access = GetSetterAccess(property);
+        var stored = property.PropertyType.StoredName();
+        var access = property.SetterAccess();
         members.Add($$"""
             [JsonPropertyName("{{name.ToCamelCase()}}")]
             public {{stored}} Raw{{name}}
@@ -116,9 +74,9 @@ public class BasicModelGenerator : IUnboundSourceGenerator
     {
         var name = property.Name;
         var element = property.PropertyType.GetGenericArguments()[0];
-        var stored = GetStoredName(element);
+        var stored = element.StoredName();
         var isList = property.PropertyType.GetGenericTypeDefinition() == typeof(IList<>);
-        var access = GetSetterAccess(property);
+        var access = property.SetterAccess();
         var setter = access is null ? string.Empty : $$"""
 
 
@@ -143,18 +101,6 @@ public class BasicModelGenerator : IUnboundSourceGenerator
             """);
     }
 
-    private static string? GetSetterAccess(PropertyInfo property) => property.SetMethod switch
-    {
-        { IsPublic: true } => string.Empty,
-        { IsFamily: true } => "protected ",
-        _ => null,
-    };
-
-    /// <summary>Gets the name of the stored class. The guild of the interfaces has none, but the one of the data model below it has the same name.</summary>
-    private static string GetStoredName(Type type) => ModelTypes.All.Any(x => x.Name == type.Name && x.IsAssignableTo(type))
-        ? type.Name
-        : throw new InvalidOperationException($"There is no stored class for {type}.");
-
     private static string Assemble(Type type, IEnumerable<string> members)
     {
         var result = new StringBuilder($$"""
@@ -174,7 +120,6 @@ public class BasicModelGenerator : IUnboundSourceGenerator
             public partial class {{type.Name}} : {{type.FullName()}}, IIdentifiable, IConvertibleTo<{{type.Name}}>
             {
             """);
-        result.Append('\n').AppendJoin("\n\n", members.Select(member => string.Join('\n', member.ReplaceLineEndings("\n").Split('\n').Select(line => line.Length == 0 ? line : $"    {line}"))));
-        return result.Append("\n}\n").Replace("\r\n", "\n").ToString();
+        return result.AppendMembers(members);
     }
 }

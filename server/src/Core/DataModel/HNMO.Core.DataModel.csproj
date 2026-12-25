@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Annotations\HNMO.Core.Annotations.csproj" />
     <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\SourceGenerators\HNMO.Core.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

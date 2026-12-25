@@ -1103,7 +1103,8 @@ Configuration.SystemConfiguration
     [Cloneable]
     [Display]  << Properties.Resources.SystemConfiguration_Name, Properties.Resources.SystemConfiguration_Description
     public SystemConfiguration()
-    IpResolver IpResolverType [Display(Order = 1)]  << IpResolverType, Properties.Resources.SystemConfiguration_IpResolver_Name, Properties.Resources.SystemConfiguration_IpResolver_Description
+    IpResolver IpResolverType
+    IpResolver [Display(Order = 1)]  << Properties.Resources.SystemConfiguration_IpResolver_Name, Properties.Resources.SystemConfiguration_IpResolver_Description
     IpResolverParameter string?
     IpResolverParameter [Display(Order = 2)]  << Properties.Resources.SystemConfiguration_IpResolverParameter_Name, Properties.Resources.SystemConfiguration_IpResolverParameter_Description, Properties.Resources.SystemConfiguration_IpResolver_Name
     AutoStart bool

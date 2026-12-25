@@ -62,15 +62,9 @@ internal class ContractTests
         Assert.That(ContractText.Members(FindType(header)).Select(Normalize), Is.EquivalentTo(expected));
     }
 
-    /// <summary>A misspelled type would never appear, and its members would be forgotten.</summary>
+    /// <summary>All types on which the data model waited are there.</summary>
     [Test]
-    public void MarksNameKnownTypes()
-    {
-        Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
-        {
-            "IpResolverType",
-        }));
-    }
+    public void NoTypeIsAwaited() => Assert.That(AwaitedTypes, Is.Empty);
 
     /// <summary>Each missing text has a missing property. A misspelled text would never appear.</summary>
     [Test]
@@ -87,22 +81,6 @@ internal class ContractTests
     {
         Assert.That(Resources.ResourceManager.GetString(key, CultureInfo.InvariantCulture), Is.Null);
         Assert.That(Resources.ResourceManager.GetString(key, new("vi")), Is.Null);
-    }
-
-    /// <summary>When this fails, the members which waited for the type can be added and their marks removed.</summary>
-    /// <param name="awaited">The end of the full name of the type.</param>
-    [TestCaseSource(nameof(AwaitedTypes))]
-    public void AwaitedTypeIsStillMissing(string awaited)
-    {
-        // The folder also has the projects on which the data model depends.
-        var types = Directory.GetFiles(AppContext.BaseDirectory, "HNMO.*.dll")
-            .Select(Assembly.LoadFrom)
-            .Where(x => x != typeof(ContractTests).Assembly)
-            .SelectMany(x => x.GetExportedTypes())
-            .ToList();
-
-        Assert.That(types, Does.Contain(typeof(Item)));
-        Assert.That(types.Where(x => x.FullName!.EndsWith("." + awaited, StringComparison.Ordinal)), Is.Empty);
     }
 
     [Test]

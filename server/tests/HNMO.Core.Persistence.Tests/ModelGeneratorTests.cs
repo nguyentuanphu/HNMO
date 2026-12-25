@@ -22,7 +22,7 @@ public class ModelGeneratorTests
 
     private static readonly Type[] StoredTypes = [.. typeof(BasicModel.Account).Assembly.GetTypes().Where(x => x.Namespace == "HNMO.Persistence.BasicModel" && x.IsPublic && x.IsAssignableTo(typeof(IIdentifiable)))];
 
-    /// <summary>The first cases of PSG-007. The generator for the database isn't written yet, so that its name is still unknown.</summary>
+    /// <summary>The first cases of PSG-007.</summary>
     /// <param name="expected">The expected exit code.</param>
     /// <param name="args">The arguments.</param>
     [TestCase(1)]
@@ -30,7 +30,7 @@ public class ModelGeneratorTests
     [TestCase(2, "HNMO.Unknown", "out")]
     [TestCase(2, "HNMO.Unknown", "out", "more")]
     [TestCase(2, "hnmo.persistence", "out")]
-    [TestCase(2, "HNMO.Persistence.EntityFramework", "out")]
+    [TestCase(2, "HNMO.Persistence.InMemory", "out")]
     public void WrongArgumentsHaveTheirExitCode(int expected, params string[] args)
     {
         var (code, output) = Run(args);

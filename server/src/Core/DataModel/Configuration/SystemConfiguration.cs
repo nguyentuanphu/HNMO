@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.Network;
+
 /// <summary>
 /// The configuration of the system.
 /// </summary>
@@ -11,6 +13,9 @@ namespace HNMO.DataModel.Configuration;
 [Cloneable]
 public partial class SystemConfiguration
 {
+    /// <summary>Gets or sets how the address is found under which the players reach the server.</summary>
+    public IpResolverType IpResolver { get; set; }
+
     /// <summary>Gets or sets the parameter of the IP resolver.</summary>
     public string? IpResolverParameter { get; set; }
 
