@@ -108,7 +108,10 @@ public static class HostAccountLinkStore
             expectedNonce: null,
             overridePublicKeyPem: overridePublicKeyPem);
 
-        if (!verification.IsValid || verification.Claims is null)
+        // The time is checked last, so an expired receipt is right in everything else. The hub gives it for 30 days only so that
+        // it is renewed regularly; a server without internet must not lose its functions at once because of that.
+        var isOverdue = verification.Status == HostLinkValidationStatus.Expired;
+        if ((!verification.IsValid && !isOverdue) || verification.Claims is null)
         {
             return new HostHubLinkStatus(false, null, null, [], null, verification.Reason);
         }
@@ -122,7 +125,8 @@ public static class HostAccountLinkStore
             verification.Reason,
             verification.FolderMismatchWarning,
             verification.Claims.AuthMethod ?? link.AuthMethod,
-            verification.Claims.Purpose ?? link.Purpose);
+            verification.Claims.Purpose ?? link.Purpose,
+            isOverdue);
     }
 
     /// <summary>

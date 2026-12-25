@@ -86,6 +86,47 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(FolderLicence.Read([], out _), Is.EqualTo(licence), "also after the file was written anew without it");
     }
 
+    /// <summary>
+    /// The power went off, or the disk was full, between the write of the state file and that of the second copy: the next
+    /// reading brings the copy up to date, and until then the file of 1.0.8 stays.
+    /// </summary>
+    /// <param name="copy">What the second copy has; <c>null</c> when it is missing.</param>
+    [TestCase(null)]
+    [TestCase("an older licence")]
+    public void Folder_ACopyLeftBehindIsRenewed(string? copy)
+    {
+        var licence = this.PlanInFile("lic-copy");
+        FolderLicence.Read([this.OldFile], out _);
+        var copyFile = FolderLicenceFiles.CopyOf(DeveloperHub.StateFile!);
+        if (copy is null)
+        {
+            File.Delete(copyFile);
+        }
+        else
+        {
+            File.WriteAllText(copyFile, copy);
+        }
+
+        Assert.That(FolderLicenceFiles.IsTakenOver(DeveloperHub.StateFile!, licence), Is.False, "the old file is still needed");
+
+        Assert.That(FolderLicence.Read([this.OldFile], out _), Is.EqualTo(licence));
+
+        Assert.That(File.ReadAllBytes(copyFile), Is.EqualTo(licence));
+        Assert.That(FolderLicenceFiles.IsTakenOver(DeveloperHub.StateFile!, licence), Is.True);
+    }
+
+    /// <summary>The copy can't be written: the licence is stored all the same, and nobody is told that nothing was changed.</summary>
+    [Test]
+    public void Folder_ACopyWhichCannotBeWrittenDoesNotRefuseTheLicence()
+    {
+        var licence = this.UsePlan("lic-no-copy");
+        Directory.CreateDirectory(FolderLicenceFiles.CopyOf(DeveloperHub.StateFile!));
+
+        Assert.That(() => FolderLicence.Store(Encoding.UTF8.GetString(licence)), Throws.Nothing);
+
+        Assert.That(FolderLicence.Read([], out _), Is.EqualTo(licence));
+    }
+
     /// <summary>A backup never brings an older licence back, and one from 1.0.8 takes none away.</summary>
     /// <param name="restored">The state file in the backup.</param>
     [TestCase("{\"HostName\":\"old\"}")]

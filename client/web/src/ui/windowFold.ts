@@ -64,6 +64,7 @@ const CSS = `
 #windowFold { position: fixed; z-index: 94; display: none; align-items: center; gap: 6px; box-sizing: border-box; min-width: 44px; height: 44px; margin: 0;
   padding: 0 10px 0 6px; font: 600 12px system-ui, sans-serif; white-space: nowrap; touch-action: manipulation; cursor: pointer; }
 #windowFold.shown { display: flex; }
+#windowFold.settling { visibility: hidden; }
 #windowFold.small { width: 44px; padding: 0; justify-content: center; }
 #windowFold.small .words { display: none; }
 `;
@@ -76,6 +77,7 @@ const folded = new Set<HTMLElement>();
 /** Where the lists in a folded window were scrolled to: not every browser keeps it for what isn't shown. */
 let scrolled: { element: Element; left: number; top: number }[] = [];
 let placing = 0;
+let settling = 0;
 
 const isMenuSheet = (window: HTMLElement) => window.id === 'mobileHudSheet';
 
@@ -189,6 +191,21 @@ function place(): void {
   delete button.dataset.placed;
 }
 
+/**
+ * Places the button in every frame until the windows lie still, and shows it then: a window which has just opened gets its
+ * place a moment later, and until the next `place` the button could lie over its close button.
+ */
+function settle(before = '', frames = 0): void {
+  cancelAnimationFrame(settling);
+  settling = requestAnimationFrame(() => {
+    if (!button?.classList.contains('shown')) return;
+    place();
+    const now = taken().map((box) => [box.left, box.top, box.width, box.height].map(Math.round).join()).join(' ');
+    if (now !== before && frames < 60) { settle(now, frames + 1); return; }
+    button.classList.remove('settling');
+  });
+}
+
 function refresh(): void {
   if (!button) return;
   const vi = currentLanguage() === 'vi';
@@ -206,10 +223,11 @@ function refresh(): void {
     button.title = text;
     delete button.dataset.placed;
   }
+  if (show && !button.classList.contains('shown')) button.classList.add('settling');
   button.classList.toggle('shown', show);
   if (show && !placing) placing = window.setInterval(place, 400); // windows move, and controls come and go
   if (!show && placing) { clearInterval(placing); placing = 0; }
-  if (show) requestAnimationFrame(place);
+  if (show) settle();
 }
 
 /** Adds the button; it shows while `isTouch` says that the touch HUD is there and the open windows can be put away. */
