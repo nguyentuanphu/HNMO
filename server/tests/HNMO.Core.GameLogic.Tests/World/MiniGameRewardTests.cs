@@ -11,7 +11,9 @@ using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.Persistence;
 using Flags = HNMO.DataModel.Configuration.MiniGameSuccessFlags;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -75,6 +77,12 @@ internal class MiniGameRewardTests : MiniGameRunTestBase
     [Test]
     public async Task DevilSquareAsync([Values] bool isSaved)
     {
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var saves = (FailingProvider)(object)proxy;
+        (saves.Inner, saves.Root, saves.HasTypedContexts) = (this.World.PersistenceContextProvider, saves, true);
+        this.World.PersistenceContextProvider = proxy;
+        await this.Game.DisposeAsync().ConfigureAwait(false);
+        this.Game = this.Create();
         this.Spawn(17, SpawnTrigger.OnceAtEventStart, quantity: 80);
         var definition = this.Define(MiniGameType.DevilSquare, x => (x.GameLevel, x.MapCreationPolicy, x.SaveRankingStatistics) = (4, MiniGameMapCreationPolicy.Shared, isSaved));
         var table = new[] { (20_000, 60_000), (10_000, 55_000), (8_000, 50_000), (6_000, 45_000) };
@@ -112,6 +120,7 @@ internal class MiniGameRewardTests : MiniGameRunTestBase
         await this.UntilAsync(() => players.Sum(x => ((ScoredMiniGame)game).GetPoints(x.Player)) == 320).ConfigureAwait(false);
         var money5 = players.ToDictionary(x => x.Player.Name, x => x.Player.Money);
         players.ForEach(x => x.Views.TakeLog());
+        saves.Log.Clear();
         game.FinishEvent();
         await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
         const string All = "P30 120 20000 60000, P20 80 10000 55000, P15 60 8000 50000, P10 40 6000 45000, P5 20 0 0";
@@ -122,6 +131,7 @@ internal class MiniGameRewardTests : MiniGameRunTestBase
             Assert.That(player.Money - money5[name], Is.EqualTo(rank < 4 ? table[rank].Item2 : 0));
         }
 
+        Assert.That(saves.Log.Count(x => x == nameof(IContext.SaveChangesAsync)), Is.EqualTo(isSaved ? 1 : 0), "In a storage in memory, the entries are there without it.");
         var entries = (await context.GetAsync<MiniGameRankingEntry>().ConfigureAwait(false)).OrderBy(x => x.Rank).ToList();
         Assert.That(entries.Select(x => $"{x.Rank} {x.Character?.Name} {x.Score}"), Is.EqualTo(isSaved ? new[] { "1 P30 120", "2 P20 80", "3 P15 60", "4 P10 40", "5 P5 20" } : []));
         Assert.That(entries.All(x => x.GameInstanceId == ((ScoredMiniGame)game).InstanceId && x.MiniGame == definition && x.Timestamp == this.World.Clock.UtcNow), Is.True);
