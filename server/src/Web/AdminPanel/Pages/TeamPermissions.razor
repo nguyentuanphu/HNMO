@@ -27,7 +27,11 @@
     </li>
 </ul>
 
-@if (this._tab == "members")
+@if (this._isLoading)
+{
+    <p class="text-muted">@L("Loading team & permissions...", "Đang tải nhóm & phân quyền...")</p>
+}
+else if (this._tab == "members")
 {
     <div class="mb-3 d-flex gap-2 align-items-center">
         <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
