@@ -1,9 +1,11 @@
 #include "stdafx.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/PentagramTexts.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "Character/CharacterManager.h"
 #include "Core/Utilities/StringUtils.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "UI/Core/WindowSystem.h"
@@ -53,35 +55,90 @@ ErrtelEntry ParseErrtel(const json& obj)
     return entry;
 }
 
-std::string PentagramResultText(const std::string& result)
+void ReadTerms(const json& from, PentagramTerms& terms)
 {
-    if (result == "Ok")
-        return "Pentagram action succeeded.";
-    if (result == "Disabled")
-        return "Pentagram system is disabled.";
-    if (result == "InvalidItem")
-        return "That item cannot be used here.";
-    if (result == "Occupied")
-        return "That errtel slot is already occupied.";
-    if (result == "Empty")
-        return "No pentagram or errtel found.";
-    if (result == "ElementMismatch")
-        return "The element or rank does not match.";
-    if (result == "BagFull")
-        return "Inventory is full.";
-    if (result == "SaveFailed")
-        return "Save failed; nothing changed.";
-    if (result == "WrongPlace")
-        return "Move to the pentagram mix NPC or a safe zone.";
-    if (result == "NotEnoughZen")
-        return "Not enough Zen.";
-    if (result == "MaximumReached")
-        return "Maximum level or rank reached.";
-    if (result == "Failed")
-        return "The errtel mix failed.";
-    if (result == "Broken")
-        return "The errtel broke during extraction.";
-    return {};
+    terms.zen = from.value("zen", std::int64_t{0});
+    terms.successRate = from.value("successRate", 0);
+    terms.terms = from.value("terms", std::uint32_t{0});
+}
+
+std::vector<PentagramMaterial> ReadMaterials(const json& from)
+{
+    std::vector<PentagramMaterial> materials;
+    if (!from.contains("materials") || !from["materials"].is_array())
+        return materials;
+    for (const auto& entry : from["materials"])
+    {
+        materials.push_back({entry.value("group", 0), entry.value("number", 0), entry.value("name", std::string{}),
+                             entry.value("need", 0), entry.value("have", 0)});
+    }
+    return materials;
+}
+
+std::optional<PentagramUpgrade> ReadUpgrade(const json& item, const char* name, const char* target)
+{
+    if (!item.contains(name) || !item[name].is_object())
+        return std::nullopt;
+    const auto& from = item[name];
+    PentagramUpgrade upgrade;
+    ReadTerms(from, upgrade);
+    upgrade.to = from.value(target, 0);
+    upgrade.partnerSlot = from.value("partnerSlot", 0);
+    upgrade.materials = ReadMaterials(from);
+    return upgrade;
+}
+
+PentagramMixEntry ReadMix(const json& from)
+{
+    PentagramMixEntry mix;
+    ReadTerms(from, mix);
+    mix.mix = from.value("mix", 0);
+    mix.slot = from.value("slot", 0);
+    mix.materials = ReadMaterials(from);
+    if (from.contains("results") && from["results"].is_array())
+    {
+        for (const auto& result : from["results"])
+            mix.results.push_back({result.value("name", std::string{}), result.value("share", 0)});
+    }
+    if (from.contains("pentagram") && from["pentagram"].is_object())
+    {
+        const auto& pentagram = from["pentagram"];
+        mix.usesPentagram = true;
+        mix.pentagramName = pentagram.value("name", std::string{});
+        mix.pentagramElement = pentagram.value("element", 0);
+        mix.hasErrtels = pentagram.value("hasErrtels", false);
+    }
+    return mix;
+}
+
+void ReadSetAndExtraction(const json& worn, PentagramWornEntry& entry)
+{
+    if (worn.contains("extract") && worn["extract"].is_array())
+    {
+        for (const auto& from : worn["extract"])
+        {
+            const int slot = from.value("slot", -1);
+            if (slot < 0 || slot >= static_cast<int>(entry.errtels.size()))
+                continue;
+            entry.extract.resize(entry.errtels.size());
+            ReadTerms(from, entry.extract[slot].emplace());
+        }
+    }
+    if (worn.contains("set") && worn["set"].is_array())
+    {
+        for (const auto& from : worn["set"])
+        {
+            PentagramSetOption option;
+            option.option = from.value("option", 0);
+            option.active = from.value("active", false);
+            if (from.contains("needs") && from["needs"].is_array())
+            {
+                for (const auto& need : from["needs"])
+                    option.needs.push_back({need.value("number", 0), need.value("rank", 0), need.value("level", 0)});
+            }
+            entry.set.push_back(std::move(option));
+        }
+    }
 }
 } // namespace
 
@@ -230,49 +287,6 @@ bool SeasonNineClientState::IsSeasonNineOnlyWorld(int worldIndex)
     return worldIndex == 83 || worldIndex == 91 || worldIndex == 92 || (worldIndex >= 94 && worldIndex <= 103);
 }
 
-const char* SeasonNineClientState::ElementName(int element)
-{
-    switch (element)
-    {
-    case 1:
-        return "Fire";
-    case 2:
-        return "Water";
-    case 3:
-        return "Earth";
-    case 4:
-        return "Wind";
-    case 5:
-        return "Darkness";
-    default:
-        return "None";
-    }
-}
-
-std::string SeasonNineClientState::FormatErrtelSummary(const ErrtelEntry& errtel)
-{
-    std::string out = ElementName(errtel.element);
-    for (const auto& o : errtel.options)
-    {
-        std::string text = o.name;
-        const size_t pos = text.find("%d");
-        if (pos != std::string::npos)
-        {
-            text.replace(pos, 2, std::to_string(o.value));
-        }
-        out += " | Lv." + std::to_string(o.level);
-        if (!text.empty())
-        {
-            out += " " + text;
-        }
-        else
-        {
-            out += " +" + std::to_string(o.value);
-        }
-    }
-    return out;
-}
-
 void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText)
 {
     const json parsed = json::parse(jsonText, nullptr, false);
@@ -383,17 +397,21 @@ void SeasonNineClientState::HandlePentagramJson(const std::string& jsonText)
 
     m_pentagram.loaded = true;
     m_pentagram.enabled = parsed.value("enabled", false);
+    // 1: the terms are there; 2: they also name materials.
+    const int details = parsed.value("details", 0);
+    m_pentagram.hasTerms = details == 1 || details == 2;
+    m_pentagram.open = parsed.value("open", false);
     m_pentagram.items.clear();
+    m_pentagram.mixes.clear();
 
     if (parsed.contains("worn") && parsed["worn"].is_object())
     {
         const auto& w = parsed["worn"];
         m_pentagram.hasWorn = true;
+        m_pentagram.worn = {};
         m_pentagram.worn.number = w.value("number", 0);
         m_pentagram.worn.element = w.value("element", 0);
         m_pentagram.worn.usable = w.value("usable", 5);
-        m_pentagram.worn.hasErrtel.clear();
-        m_pentagram.worn.errtels.clear();
         if (w.contains("errtels") && w["errtels"].is_array())
         {
             for (const auto& slotVal : w["errtels"])
@@ -410,6 +428,7 @@ void SeasonNineClientState::HandlePentagramJson(const std::string& jsonText)
                 }
             }
         }
+        ReadSetAndExtraction(w, m_pentagram.worn);
     }
     else
     {
@@ -429,6 +448,8 @@ void SeasonNineClientState::HandlePentagramJson(const std::string& jsonText)
             {
                 entry.isPentagram = false;
                 entry.errtel = ParseErrtel(item["errtel"]);
+                entry.levelUp = ReadUpgrade(item, "levelUp", "toLevel");
+                entry.rankUp = ReadUpgrade(item, "rankUp", "toRank");
             }
             else
             {
@@ -439,25 +460,32 @@ void SeasonNineClientState::HandlePentagramJson(const std::string& jsonText)
         }
     }
 
+    if (parsed.contains("mixes") && parsed["mixes"].is_array())
+    {
+        for (const auto& mix : parsed["mixes"])
+            m_pentagram.mixes.push_back(ReadMix(mix));
+    }
+
     if (parsed.contains("costs") && parsed["costs"].is_object())
     {
         const auto& c = parsed["costs"];
-        m_pentagram.levelUpZenPerLevel = c.value("levelUpZenPerLevel", 100000);
-        m_pentagram.rankUpZen = c.value("rankUpZen", 1000000);
-        m_pentagram.extractZen = c.value("extractZen", 100000);
         m_pentagram.mixNpc = c.value("mixNpc", 0);
+        m_pentagram.mixNpcName = c.contains("npcName") && c["npcName"].is_string() ? c["npcName"].get<std::string>() : std::string{};
     }
 
     m_pentagram.result = parsed.contains("result") && parsed["result"].is_string()
         ? parsed["result"].get<std::string>()
         : std::string{};
-    m_pentagram.lastMessage = PentagramResultText(m_pentagram.result);
+    m_pentagram.lastMessage = PentagramResultText(m_pentagram.result, GameConfig::GetInstance().IsVietnamese());
     if (!m_pentagram.lastMessage.empty() && g_pSystemLogBox != nullptr)
     {
         g_pSystemLogBox->AddText(StringUtils::NarrowToWide(m_pentagram.lastMessage).c_str(), mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
     ++m_pentagram.generation;
+    // The player talked to the mix NPC: the window opens at its mixes.
+    if (m_pentagram.open && m_pentagram.enabled && g_pNewUISystem != nullptr)
+        g_pNewUISystem->Show(mu::ui::window::INTERFACE_PENTAGRAM);
 }
 
 void SeasonNineClientState::HandleElementalHit(const BYTE* data, int32_t size)

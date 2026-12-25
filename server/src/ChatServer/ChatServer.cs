@@ -48,6 +48,8 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
     private ChatServerSettings? _settings;
 
+    private string? _advertisedHost;
+
     private bool _isDisposed;
 
     private ServerState _serverState;
@@ -178,6 +180,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         var ipAddress = this._addressResolver is ConfigurableIpResolver configurableIpResolver
             ? await configurableIpResolver.ResolveInitialNonBlockingAsync().ConfigureAwait(false)
             : await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        this._advertisedHost = ipAddress.ToString();
         var index = room.GetNextClientIndex();
         var token = this.GenerateUniqueRoomToken(room);
         var authenticationInfo = new ChatServerAuthenticationInfo(index, roomId, clientName, ipAddress.ToString(), token);
@@ -257,6 +260,13 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         }
 
         this.RaisePropertyChanged(nameof(this.ServerState));
+        if (this._addressResolver is ConfigurableIpResolver configurable)
+        {
+            configurable.AddressChanged -= this.OnResolverAddressChanged;
+            configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+        }
+
+        this._advertisedHost = null;
 
         foreach (var listener in listenersSnapshot)
         {
@@ -315,15 +325,30 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         this._roomCleanupTimer?.Dispose();
     }
 
-    private ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
+    private async ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
     {
+        if (this._isDisposed || this._serverState != ServerState.Stopped || this._settings is null)
+        {
+            return;
+        }
+
+        if (this._addressResolver is ConfigurableIpResolver configurable)
+        {
+            configurable.AddressChanged -= this.OnResolverAddressChanged;
+            configurable.AddressChanged += this.OnResolverAddressChanged;
+            configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+            configurable.ConfigurationChanged += this.OnResolverConfigurationChanged;
+            var initialAddress = await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+            this._advertisedHost = initialAddress.ToString();
+        }
+
         ServerState? notifyState = null;
         var shouldLogRetry = false;
         lock (this._lifecycleLock)
         {
-            if (this._isDisposed || this._serverState != ServerState.Stopped)
+            if (this._isDisposed || this._serverState != ServerState.Stopped || this._settings is null)
             {
-                return ValueTask.CompletedTask;
+                return;
             }
 
             if (this.TryStartCore(isRetry: false, out notifyState))
@@ -354,8 +379,6 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
                 "ChatServer primary listener bind failed; retrying in background every {Delay} s at most until bound or stopped.",
                 BridgeListenerHost.MaximumRetryDelay.TotalSeconds);
         }
-
-        return ValueTask.CompletedTask;
     }
 
     private bool TryStartCore(bool isRetry, out ServerState? notifyState)
@@ -576,7 +599,12 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         {
             foreach (var endpoint in this.Settings.Endpoints)
             {
-                var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory, idleTimeout);
+                var listener = new ChatServerListener(
+                    endpoint,
+                    this._plugInManager,
+                    this._loggerFactory,
+                    idleTimeout,
+                    advertisedHostProvider: () => this._advertisedHost);
                 listener.ClientAccepted += this.ChatClientAcceptedAsync;
                 listener.ClientAccepting += this.ChatClientAcceptingAsync;
                 this._listeners.Add(listener);
@@ -695,5 +723,28 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     private void RaisePropertyChanged([CallerMemberName] string? propertyName = null)
     {
         this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    private void OnResolverAddressChanged(object? sender, AdvertisedAddressChangedEventArgs e)
+    {
+        this._advertisedHost = e.NewAddress.ToString();
+    }
+
+#pragma warning disable VSTHRD100 // Exceptions are handled.
+    private async void OnResolverConfigurationChanged(object? sender, EventArgs e)
+#pragma warning restore VSTHRD100
+    {
+        try
+        {
+            if (this._addressResolver is ConfigurableIpResolver configurable)
+            {
+                var updated = await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+                this._advertisedHost = updated.ToString();
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogWarning(ex, "Failed to update ChatServer advertised address after IP resolver configuration change.");
+        }
     }
 }

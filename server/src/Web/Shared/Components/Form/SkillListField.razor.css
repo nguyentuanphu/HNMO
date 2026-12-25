@@ -96,10 +96,9 @@
 
 .master-skill-requires {
     max-width: 100%;
-    overflow: hidden;
     font-size: 0.65rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     color: var(--bs-secondary-color);
 }
 

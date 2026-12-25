@@ -30,9 +30,11 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using HNMO.Persistence.EntityFramework.Json;
+using HNMO.Persistence.EntityFramework.LoginNames;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.Initialization.Version075;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.LoginNames;
 using HNMO.PlugIns;
 using HNMO.Startup.TestActors;
 using HNMO.Telemetry;
@@ -304,6 +306,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
             Environment.ExitCode = 1;
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (LoginRenameCommand.IsAskedFor(args))
+        {
+            Environment.ExitCode = await LoginRenameCommand.RunAsync(args, exitToken).ConfigureAwait(false);
             await exitCts.CancelAsync().ConfigureAwait(false);
             return;
         }
@@ -1207,6 +1216,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     .WaitAndUnwrapException())
             .AddSingleton<IPersistenceContextProvider>(s => s.GetService<IMigratableDatabaseContextProvider>()!)
             .AddSingleton<Lazy<IPersistenceContextProvider>>(s => new(() => s.GetService<IMigratableDatabaseContextProvider>()!))
+            .AddSingleton<ILoginNameCheck>(s => LoginRenameCommand.CreateRun(s.GetRequiredService<ILogger<LoginNameRun>>()))
             .AddSingleton<ILoginServer, LoginServer>()
             .AddSingleton<IGuildServer, GuildServer>()
             .AddSingleton<IFriendServer, FriendServer>()
@@ -1231,6 +1241,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers, this._logger))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
+
+        if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)
+        {
+            builder.Services.AddSingleton<IFinalAccountDeletion>(provider => new PostgresFinalAccountDeletion(
+                ConnectionConfigurator.SharedDatabaseConnectionString(databaseConnection, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
+                provider.GetRequiredService<ILogger<PostgresFinalAccountDeletion>>()));
+        }
 
         RegisterDemoAwareHostedServices(builder.Services, isDemo, StartupDevPreset.IsEnabled(args));
 
