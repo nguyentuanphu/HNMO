@@ -108,20 +108,12 @@ public class PvmOnlyDamageBonusTests
         }
     }
 
-    // The total damage of a hit which lands (a missed hit is tried again).
+    // The total damage of a hit. The rates of the attacker let every hit land.
     private static async Task<long> HitAsync(Player attacker, IAttackable defender)
     {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var hit = await attacker.CalculateDamageAsync(defender, null, false).ConfigureAwait(false);
-            if (hit.HealthDamage + hit.ShieldDamage > 0)
-            {
-                return hit.HealthDamage + hit.ShieldDamage;
-            }
-        }
-
-        Assert.Fail("No hit landed in 200 tries.");
-        return 0;
+        var hit = await attacker.CalculateDamageAsync(defender, null, false).ConfigureAwait(false);
+        Assert.That(hit.HealthDamage + hit.ShieldDamage, Is.GreaterThan(0));
+        return hit.HealthDamage + hit.ShieldDamage;
     }
 
     private async Task<(Player Attacker, Monster Monster, Player Player)> CreateAsync()
@@ -143,9 +135,11 @@ public class PvmOnlyDamageBonusTests
             player.Attributes.AddElement(new ConstantElement(1), Stats.ExcellentDamageChance);
             player.Attributes.AddElement(new ConstantElement(1000), Stats.MinimumPhysBaseDmg);
             player.Attributes.AddElement(new ConstantElement(1000), Stats.MaximumPhysBaseDmg);
-            player.Attributes[Stats.AttackRatePvm] = 100_000;
-            player.Attributes[Stats.AttackRatePvp] = 100_000;
-            player.Attributes[Stats.DefenseRatePvp] = 0;
+
+            // Every hit lands. The rates and the total level come from other attributes, so setting their value has no effect.
+            player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvm);
+            player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvp);
+            player.Attributes.AddElement(new ConstantElement(100), Stats.TotalLevel);
             return player;
         }
 
