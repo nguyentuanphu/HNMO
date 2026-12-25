@@ -13,7 +13,8 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Adniel (Acheron, Season 9), who combines errtels: talking to her opens the pentagram window of the web client (Ctrl+P).
-/// A mix NPC which is set in the Season 9 systems does the same.
+/// A mix NPC which is set in the Season 9 systems does the same. The one who does the mixes also makes bunches of full
+/// stacks of fragments.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ElementMasterTalkPlugIn_Name), Description = nameof(PlugInResources.ElementMasterTalkPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -55,7 +56,11 @@ public sealed class ElementMasterTalkPlugIn : IPlayerTalkToNpcPlugIn
         // the dialog. It doesn't open the window by itself either, so the message says how.
         eventArgs.LeavesDialogOpen = false;
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PentagramWindowHint)).ConfigureAwait(false);
-        await player.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player, openWindow: true))).ConfigureAwait(false);
+        PentagramActionResult? result = configuration.PentagramMaterialsEnabled && number == PentagramActions.MixNpcNumber(configuration)
+            ? await PentagramActions.PackFragmentsAsync(player).ConfigureAwait(false)
+            : null;
+        result = result == PentagramActionResult.Empty ? null : result;
+        await player.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player, result, openWindow: true))).ConfigureAwait(false);
     }
 
     private static bool CombinesTrophy(Player player)
