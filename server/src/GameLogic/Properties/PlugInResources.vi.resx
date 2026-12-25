@@ -2550,6 +2550,12 @@
   <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve"><value>Tham gia hoặc xem lịch sự kiện Hộ Vệ Acheron.</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh Chiến Trường Arca (/arcabattle)</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve"><value>Tham gia hoặc xem lịch Chiến Trường Arca.</value></data>
+  <data name="CaptainSloughTalkPlugIn_Name" xml:space="preserve"><value>Thuyền trưởng Slough</value></data>
+  <data name="CaptainSloughTalkPlugIn_Description" xml:space="preserve"><value>Thuyền trưởng Slough ở Noria đưa người chơi tới Acheron (Season 9). Từ đó đi tiếp được tới Debenter và núi Uruk.</value></data>
+  <data name="ElementMasterTalkPlugIn_Name" xml:space="preserve"><value>Adniel</value></data>
+  <data name="ElementMasterTalkPlugIn_Description" xml:space="preserve"><value>Nói chuyện với Adniel ở Acheron, hoặc với NPC ép đồ của hệ thống Season 9, sẽ mở cửa sổ Ngũ Hành.</value></data>
+  <data name="SirLesnarTalkPlugIn_Name" xml:space="preserve"><value>Ngài Lesnar</value></data>
+  <data name="SirLesnarTalkPlugIn_Description" xml:space="preserve"><value>Ngài Lesnar đưa người chơi vào Chiến Trường Arca đang diễn ra, hoặc cho biết lịch.</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh Hỗn Nguyên Lâu Sinh Tồn (/ccs)</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve"><value>Tham gia hoặc xem vòng đấu Hỗn Nguyên Lâu Sinh Tồn.</value></data>
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve"><value>Lệnh Quảng Trường Đau Khổ (/tsquare)</value></data>
@@ -2585,11 +2591,5 @@
   </data>
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Dịch chuyển người thi triển tới cạnh mục tiêu khi bật hệ thống và kỹ năng Season 9.</value>
-  </data>
-  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
-    <value>NPC ghép Pentagram</value>
-  </data>
-  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
-    <value>Nói chuyện với NPC Pentagram (Adniel) sẽ gộp đủ 5 mảnh thành một bó và mở cửa sổ ghép Pentagram.</value>
   </data>
 </root>

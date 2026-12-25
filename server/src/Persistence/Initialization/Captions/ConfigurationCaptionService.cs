@@ -39,7 +39,10 @@ public class ConfigurationCaptionService
     /// <param name="contextProvider">The context provider.</param>
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ConfigurationCaptionService(IPersistenceContextProvider contextProvider, PlugInManager plugInManager, ILoggerFactory loggerFactory)
+    public ConfigurationCaptionService(
+        IPersistenceContextProvider contextProvider,
+        PlugInManager plugInManager,
+        ILoggerFactory loggerFactory)
     {
         this._contextProvider = contextProvider;
         this._plugInManager = plugInManager;
@@ -54,10 +57,7 @@ public class ConfigurationCaptionService
     {
         using var context = this._contextProvider.CreateNewContext();
         var gameConfiguration = await GetGameConfigurationAsync(context).ConfigureAwait(false);
-        return new CaptionComparison(
-            ConfigurationCaptions.CountLinkedCaptions(gameConfiguration),
-            ConfigurationCaptions.DetermineChanges(gameConfiguration),
-            ConfigurationCaptions.FindUnresolvedSourceKeys(gameConfiguration));
+        return ConfigurationCaptions.Compare(gameConfiguration);
     }
 
     /// <summary>

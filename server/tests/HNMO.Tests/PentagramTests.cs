@@ -244,7 +244,7 @@ public class PentagramTests
         Assert.That(player.Inventory.Items.Count(i => i.Definition == definitions.Anger), Is.EqualTo(1));
     }
 
-    /// <summary>With a mix NPC set, the mixes need that NPC's window open; without enough Zen nothing happens.</summary>
+    /// <summary>With a mix NPC set, the mixes need the player next to that NPC; without enough Zen nothing happens.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task MixesNeedTheirPlaceAndTheirZenAsync()
@@ -253,6 +253,10 @@ public class PentagramTests
         var errtel = await AddAsync(player, definitions.Anger, FirstBagSlot, PentagramElement.Fire).ConfigureAwait(false);
         Pentagram.WriteErrtel(errtel, new ErrtelInfo(221, PentagramElement.Fire, [(0, 0)]));
         Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.WrongPlace));
+        var spawn = new MonsterSpawnArea { X1 = player.Position.X, X2 = player.Position.X, Y1 = player.Position.Y, Y2 = player.Position.Y, Quantity = 1 };
+        var npc = new HNMO.GameLogic.NPC.NonPlayerCharacter(spawn, new BasicModel.MonsterDefinition { Number = 543, Designation = "NPC" }, player.CurrentMap!) { Position = player.Position };
+        await player.CurrentMap!.AddAsync(npc).ConfigureAwait(false);
+        Assert.That(await PentagramActions.LevelUpErrtelAsync(player, FirstBagSlot).ConfigureAwait(false), Is.Not.EqualTo(PentagramActionResult.WrongPlace));
 
         var (poor, _, poorDefinitions) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
         poor.TryRemoveMoney(poor.Money);

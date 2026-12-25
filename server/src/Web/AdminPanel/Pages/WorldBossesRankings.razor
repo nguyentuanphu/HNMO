@@ -73,14 +73,14 @@ else
                     <div><label class="form-label" for="@($"{p}-en")">@Resources.WorldBossesNameEn</label><input class="form-control form-control-sm" id="@($"{p}-en")" @bind="b.NameEn" /></div>
                     <div><label class="form-label" for="@($"{p}-vi")">@Resources.WorldBossesNameVi</label><input class="form-control form-control-sm" id="@($"{p}-vi")" @bind="b.NameVi" /></div>
                     <div>
-                        <label class="form-label" for="@($"{p}-server")">@L("On which server", "Ở máy chủ nào")</label>
+                        <label class="form-label" for="@($"{p}-server")">@L("On which channel", "Ở kênh nào")</label>
                         <select id="@($"{p}-server")" class="form-select form-select-sm" @bind="b.GameServerId">
-                            <option value="-1">@L("The first one", "Máy chủ đầu tiên")</option>
+                            <option value="-1">@L("The first one", "Kênh đầu tiên")</option>
                             @foreach (var (id, name) in this._servers)
                             {
                                 <option value="@id">@name</option>
                             }
-                            @if (b.GameServerId >= 0 && this._servers.All(server => server.Id != b.GameServerId)) { <option value="@b.GameServerId">@L("A server which isn't there now", "Máy chủ hiện không có")</option> }
+                            @if (b.GameServerId >= 0 && this._servers.All(server => server.Id != b.GameServerId)) { <option value="@b.GameServerId">@L("A channel which isn't there now", "Kênh hiện không có")</option> }
                         </select>
                     </div>
                     <div class="event-fields__all"><SpotsField Id="@($"{p}-spots")" Label="@L("Places where it can appear", "Những vị trí có thể xuất hiện")" Hint="@L("One of them is taken by chance.", "Chọn ngẫu nhiên một vị trí.")" MapNumber="b.MapNumber" @bind-Value="b.SpawnSpots" /></div>
@@ -89,6 +89,8 @@ else
                         <p class="event-fields__all text-muted small mb-0">@(b is { AreaX1: 0, AreaY1: 0, AreaX2: 255, AreaY2: 255 } ? L("Without a place it appears anywhere on the map, outside the safe zone.", "Nếu không có vị trí, boss xuất hiện ở bất kỳ đâu trên bản đồ, ngoài vùng an toàn.") : L("Without a place it appears anywhere in this area, outside the safe zone:", "Nếu không có vị trí, boss xuất hiện ở bất kỳ đâu trong vùng này, ngoài vùng an toàn:"))</p>
                         <div class="event-fields__wide"><MapPlaceField Id="@($"{p}-area")" Label="@L("Area where it appears", "Vùng xuất hiện")" IsArea="true" AllowSafeZone="false" MapNumber="b.MapNumber" X="b.AreaX1" Y="b.AreaY1" X2="b.AreaX2" Y2="b.AreaY2" Chosen="area => (b.AreaX1, b.AreaY1, b.AreaX2, b.AreaY2) = (area.X, area.Y, area.X2, area.Y2)" /></div>
                     }
+
+                    <AmountField Id="@($"{p}-life")" TValue="double" Label="@L("Life of the boss, times", "Máu của boss, nhân với")" Hint="@L("1: as the monster has it.", "1: đúng như quái gốc.")" Step="0.1" Min="0.1d" Max="1000d" @bind-Value="b.LifeFactor" />
 
                     <h3 class="event-fields__all h6 mb-0">@L("When", "Khi nào")</h3>
                     <div>
@@ -132,6 +134,7 @@ else
                     </div>
                     <div class="event-fields__all"><strong>@L("Who counts as taking part", "Ai được tính là tham gia")</strong><p class="text-muted small mb-0">@L("One of the two is enough.", "Chỉ cần đạt một trong hai.")</p></div>
                     <AmountField Id="@($"{p}-minpct")" TValue="double" Label="@L("At least", "Ít nhất")" Unit="@L("% of all damage", "% tổng sát thương")" Step="0.1" Min="0d" Max="100d" @bind-Value="b.ParticipationMinimumPercent" />
+                    <AmountField Id="@($"{p}-rankpct")" TValue="double" Label="@L("Ranks 1 to 10 need at least", "Hạng 1 đến 10 cần ít nhất")" Hint="@L("Who did the most damage always gets rank 1.", "Người gây nhiều sát thương nhất luôn được hạng 1.")" Unit="@L("% of all damage", "% tổng sát thương")" Step="0.1" Min="0d" Max="100d" @bind-Value="b.RankMinimumPercent" />
                     <AmountField Id="@($"{p}-mindmg")" TValue="long" Label="@L("Or at least this damage", "Hoặc ít nhất sát thương này")" Hint="@L("0: only the percentage counts.", "0: chỉ tính phần trăm.")" Unit="@(b.ParticipationMinimumDamage == 0 ? L("off", "tắt") : null)" Min="0L" @bind-Value="b.ParticipationMinimumDamage" />
                     <label class="event-fields__all form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"{p}-topalso")" @bind="b.TopAlsoGetParticipation" /><span class="form-check-label">@Resources.WorldBossesTopAlso</span></label>
 

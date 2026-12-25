@@ -467,7 +467,7 @@ public static partial class PentagramActions
     {
         if (configuration.PentagramMixNpcNumber > 0)
         {
-            return player.OpenedNpc?.Definition.Number == configuration.PentagramMixNpcNumber || IsNearNpc(player, configuration.PentagramMixNpcNumber);
+            return IsNearNpc(player, configuration.PentagramMixNpcNumber);
         }
 
         return player.CurrentMap is not { } map || map.Terrain.SafezoneMap[player.Position.X, player.Position.Y];

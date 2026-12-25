@@ -375,9 +375,9 @@ public class PentagramMaterialsTests
             .Setup(p => p.ShowPentagramAsync(Moq.It.IsAny<string>())).Callback((string j) => json = j).Returns(ValueTask.CompletedTask);
 
         var args = new NpcTalkEventArgs();
-        await new PentagramMixNpcPlugIn().PlayerTalksToNpcAsync(player, Npc(player, 1), args).ConfigureAwait(false);
+        await new ElementMasterTalkPlugIn().PlayerTalksToNpcAsync(player, Npc(player, 1), args).ConfigureAwait(false);
         Assert.That(args.HasBeenHandled, Is.False, "another NPC");
-        await new PentagramMixNpcPlugIn().PlayerTalksToNpcAsync(player, Npc(player, 582), args).ConfigureAwait(false);
+        await new ElementMasterTalkPlugIn().PlayerTalksToNpcAsync(player, Npc(player, 582), args).ConfigureAwait(false);
 
         Assert.That(args.HasBeenHandled, Is.True);
         Assert.That((Count(player, 12, 144), Count(player, 12, 146), Count(player, 12, 148), Count(player, 12, 149)), Is.EqualTo((4, 0, 1, 1)));

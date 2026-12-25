@@ -90,6 +90,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             Login = login,
             Class = character.CharacterClass?.Number ?? 0,
             Level = player.Level,
+            MaximumLevel = player.GameContext.Configuration.MaximumLevel,
             Resets = (int)attributes[Stats.Resets],
             Zen = player.Money,
             Coins = ResetApplier.CoinsOf(account),

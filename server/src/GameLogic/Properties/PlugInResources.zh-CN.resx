@@ -1959,6 +1959,12 @@
   <data name="AcheronChatCommandPlugIn_Description" xml:space="preserve"><value>进入阿卡伦守护者活动或查看时间表。</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Name" xml:space="preserve"><value>阿卡战争指令 (/arcabattle)</value></data>
   <data name="ArcaBattleChatCommandPlugIn_Description" xml:space="preserve"><value>进入阿卡战争或查看时间表。</value></data>
+  <data name="CaptainSloughTalkPlugIn_Name" xml:space="preserve"><value>斯劳船长</value></data>
+  <data name="CaptainSloughTalkPlugIn_Description" xml:space="preserve"><value>诺里亚的斯劳船长会把玩家送往阿卡伦（第九季）。从那里可以前往德本特和乌鲁克山脉。</value></data>
+  <data name="ElementMasterTalkPlugIn_Name" xml:space="preserve"><value>艾德尼尔</value></data>
+  <data name="ElementMasterTalkPlugIn_Description" xml:space="preserve"><value>与阿卡伦的艾德尼尔或第九季系统的合成NPC交谈会打开五芒星窗口。</value></data>
+  <data name="SirLesnarTalkPlugIn_Name" xml:space="preserve"><value>莱斯纳爵士</value></data>
+  <data name="SirLesnarTalkPlugIn_Description" xml:space="preserve"><value>莱斯纳爵士会把玩家送往正在进行的阿卡战争，或告知时间表。</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Name" xml:space="preserve"><value>生存赤色要塞指令 (/ccs)</value></data>
   <data name="ChaosCastleSurvivalChatCommandPlugIn_Description" xml:space="preserve"><value>进入生存赤色要塞或查看赛程阶段。</value></data>
   <data name="TormentedSquareChatCommandPlugIn_Name" xml:space="preserve"><value>苦痛广场指令 (/tsquare)</value></data>
@@ -1998,11 +2004,5 @@
   </data>
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>开启第 9 赛季系统及技能时将施法者传送到目标身旁。</value>
-  </data>
-  <data name="PentagramMixNpcPlugIn_Name" xml:space="preserve">
-    <value>五芒星合成 NPC</value>
-  </data>
-  <data name="PentagramMixNpcPlugIn_Description" xml:space="preserve">
-    <value>与五芒星 NPC(Adniel)对话会把满堆的碎片合成一束,并打开五芒星合成窗口。</value>
   </data>
 </root>

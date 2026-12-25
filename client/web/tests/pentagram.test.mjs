@@ -228,3 +228,29 @@ test('close, disconnect and a restored page drop the card; a card cannot be show
   session.show(card);
   assert.equal(session.card, null);
 });
+
+test('an NPC opens the mixing window with its state, a plain state opens nothing', async () => {
+  const packets = await import(pathToFileURL(path.resolve(__dirname, '../public/js/net/packets.js')).href);
+  const saved = { window: globalThis.window, document: globalThis.document };
+  const element = () => ({
+    hidden: false, dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle() {} }, listeners: {},
+    append() {}, appendChild() {}, prepend() {}, replaceChildren() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener(name, call) { this.listeners[name] = call; },
+  });
+  globalThis.document = { ...element(), body: element(), head: element(), documentElement: element(), getElementById: () => null, createElement: element, createTextNode: () => element() };
+  globalThis.window = { ...element(), location: { search: '' } };
+  try {
+    const itemWindows = { picked: null, bag: {}, dock() {}, closeAll() {} };
+    const pane = new window.PentagramWindow({ inventory: { onChange() {} }, itemWindows, sendBytes() {}, message() {}, elementalHit() {} });
+    let opened = 0;
+    pane.mixes.open = async () => { opened++; };
+    const send = (state) => pane.handle(packets.write('ServerToClient', 'HnmoPentagramState', { Json: JSON.stringify({ v: 1, enabled: true, worn: null, items: [], ...state }) }));
+    send({ open: false });
+    assert.equal(opened, 0, 'a plain state opens nothing');
+    send({ open: true });
+    assert.equal(opened, 1);
+    assert.equal(pane.isOpen(), false, 'the window of the worn pentagram stays closed');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
