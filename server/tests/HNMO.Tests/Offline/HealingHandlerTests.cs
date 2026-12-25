@@ -6,6 +6,7 @@ namespace HNMO.Tests.Offline;
 
 using Moq;
 using HNMO.DataModel;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -74,6 +75,43 @@ public class HealingHandlerTests
 
         // Assert
         Assert.That(player.Inventory?.GetItem(potion.ItemSlot), Is.Not.Null);
+    }
+
+    /// <summary>
+    /// Tests that <see cref="HealingHandler.PerformHealthRecoveryAsync"/> uses a health potion
+    /// in the safezone, where the regeneration skill can't be cast, even if the player has the skill.
+    /// </summary>
+    [Test]
+    public async ValueTask UsesPotionInSafezoneAsync()
+    {
+        // Arrange
+        var player = await this.CreateOfflinePlayerAsync().ConfigureAwait(false);
+        var terrain = player.CurrentMap!.Terrain;
+        terrain.ApplyTerrainAttribute((byte)player.Position.X, (byte)player.Position.Y, TerrainAttributeType.Safezone, true);
+        Assert.That(player.IsAtSafezone(), Is.True, "test setup: the player must be at a safezone");
+
+        var maxHp = player.Attributes![Stats.MaximumHealth];
+        player.Attributes[Stats.CurrentHealth] = maxHp * 0.4f;
+
+        var potion = this.CreateHealthPotion();
+        await player.Inventory!.AddItemAsync((byte)(InventoryConstants.FirstEquippableItemSlotIndex + 13), potion).ConfigureAwait(false);
+
+        var config = new MuHelperSettings
+        {
+            UseHealPotion = true,
+            PotionThresholdPercent = 50,
+            AutoHeal = true,
+            HealThresholdPercent = 50,
+        };
+        await player.SkillList!.AddLearnedSkillAsync(new HNMO.Persistence.BasicModel.Skill { Number = 26, SkillType = SkillType.Regeneration }).ConfigureAwait(false);
+
+        var handler = new HealingHandler(player, config);
+
+        // Act
+        await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
+
+        // Assert
+        Assert.That(player.Inventory?.GetItem(potion.ItemSlot), Is.Null);
     }
 
     private async ValueTask<OfflinePlayer> CreateOfflinePlayerAsync()

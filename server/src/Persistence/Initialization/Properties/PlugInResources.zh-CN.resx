@@ -553,6 +553,14 @@
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：第 1/2 章任务与第 19 章奖励</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>为 NPC 257 补充缺失的第 1 章新手引导/补给任务与第 2 章赤色要塞准备任务，并将全部 120 个第 19 章随机任务的经验与金币奖励同步至第 6 赛季服务端套件。</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>巴卡斯兵营可掉落神鹰火种</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>让巴卡斯兵营的怪物可以掉落神鹰火种。此前其掉落等级高于这些怪物的等级，因此从不掉落。您自行修改过的掉落等级会保留。</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>财富之印与神圣之印的物品掉落率</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>按游戏内说明，为财富之印、神圣之印和大师财富之印增加 50% 的物品掉落率。金币掉落不变。</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>修正大师技能提示中的数值</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>在锤、矛、火之书、风之书、雷之书精通以及召唤兽强化的提示中显示百分比。此前显示 0.09 而不是 9。技能效果不变。</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>苹果在任何等级都能恢复生命</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>苹果恢复最大生命值的 10%，与原版游戏一致。此前从 50 级起不再恢复生命。您自行修改过的设置会保留。</value></data>
   <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
   <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>精灵士兵的十个任务现在要求正确的怪物和数量（召唤师 15 至 25 级；80 至 100 级、141 至 160 级和 206 至 209 级）。主机修改过的任务保持不变。</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>

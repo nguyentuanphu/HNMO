@@ -401,6 +401,7 @@ public sealed class AdminRouteAndRealmMenuTests
 
                     var (gameConfig, server, connectServer, account, guild, map, provider) = await CreateSeededLeakCheckGraphAsync().ConfigureAwait(false);
                     ConfigureLeakCheckServices(ui, gameConfig, server, account, guild, map, provider);
+                    ui.Renderer.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", isInteractive: true));
 
                     var parameters = BuildRouteParameters(pageType, account, guild, map, connectServer);
                     var cut = ui.Render(builder =>
