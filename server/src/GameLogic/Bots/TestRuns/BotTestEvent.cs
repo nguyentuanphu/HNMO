@@ -30,6 +30,7 @@ internal sealed class BotTestEvent
     private readonly DateTime _latestEnd;
     private long _start;
     private bool _isOver;
+    private bool _isWaitSkipped;
 
     private BotTestEvent(BotTestWorld world, BotTestParts part, MiniGameDefinition definition, MiniGameContext context, IReadOnlyList<BotTestParticipant> guests, bool hasEnoughGuests)
     {
@@ -124,14 +125,7 @@ internal sealed class BotTestEvent
             return null;
         }
 
-        var result = new BotTestEvent(world, part, definition, context, inside, inside.Count >= GetNeededGuests(definition));
-        if (result._hasEnoughGuests)
-        {
-            // Everybody is in. The wait for others is the only thing which is shorter than for players.
-            context.SkipCurrentWait();
-        }
-
-        return result;
+        return new BotTestEvent(world, part, definition, context, inside, inside.Count >= GetNeededGuests(definition));
     }
 
     /// <summary>
@@ -146,6 +140,13 @@ internal sealed class BotTestEvent
         }
 
         var state = this._context.State;
+        if (state == MiniGameState.Open && this._hasEnoughGuests && !this._isWaitSkipped)
+        {
+            // Everybody is in. The wait for others is the only thing which is shorter than for players. On a slow computer
+            // the event may not have begun to wait yet; then the next look tries it again.
+            this._isWaitSkipped = this._context.SkipCurrentWait();
+        }
+
         if (state is MiniGameState.Playing or MiniGameState.Ended && this._start == 0)
         {
             this._start = Stopwatch.GetTimestamp();
