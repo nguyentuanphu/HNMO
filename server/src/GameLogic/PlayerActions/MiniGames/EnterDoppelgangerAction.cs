@@ -52,7 +52,7 @@ public class EnterDoppelgangerAction
         await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.Doppelganger, definition.GameLevel, ticketInventoryIndex).ConfigureAwait(false);
         if (player.CurrentMiniGame is DoppelgangerContext)
         {
-            await ConsumeTicketAsync(player, ticket).ConfigureAwait(false);
+            await MiniGameTickets.UseAsync(player, ticket).ConfigureAwait(false);
         }
     }
 
@@ -85,22 +85,5 @@ public class EnterDoppelgangerAction
         return item.Durability > 0
                && item.Definition is { } definition
                && TicketItems.Any(ticket => ticket.Group == definition.Group && ticket.Number == definition.Number);
-    }
-
-    private static async ValueTask ConsumeTicketAsync(Player player, Item ticket)
-    {
-        ticket.Durability -= 1;
-        if (ticket.Durability > 0)
-        {
-            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(ticket, false)).ConfigureAwait(false);
-            return;
-        }
-
-        if (player.Inventory is { } inventory)
-        {
-            await inventory.RemoveItemAsync(ticket).ConfigureAwait(false);
-        }
-
-        await player.DestroyInventoryItemAsync(ticket).ConfigureAwait(false);
     }
 }

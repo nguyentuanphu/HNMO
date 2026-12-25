@@ -142,6 +142,8 @@ public partial class WorldBossesRankings : ComponentBase
             boss.GameServerId = Math.Clamp(boss.GameServerId, -1, 255);
             boss.HuntPoints = Math.Max(0, boss.HuntPoints);
             boss.ParticipationMinimumPercent = Math.Clamp(boss.ParticipationMinimumPercent, 0, 100);
+            boss.RankMinimumPercent = Math.Clamp(boss.RankMinimumPercent, 0, 100);
+            boss.LifeFactor = Math.Clamp(boss.LifeFactor, WorldBossDefinition.MinimumLifeFactor, WorldBossDefinition.MaximumLifeFactor);
             boss.ParticipationMinimumDamage = Math.Max(0, boss.ParticipationMinimumDamage);
         }
 

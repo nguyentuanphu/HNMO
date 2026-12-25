@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.IO;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
@@ -229,6 +230,32 @@ public sealed class OnboardingStarterKitGrantTests
             Assert.That(kits[i, 1], Is.Not.Null, "items for every character");
             Assert.That((kits[i, 0]!.Zen > 0 ? 1 : 0) + (kits[i, 1]!.Zen > 0 ? 1 : 0), Is.EqualTo(1), $"the zen of account {i} once");
         }
+    }
+
+    /// <summary>
+    /// A gift of the guide is given once per account also when the second process doesn't know the first character.
+    /// </summary>
+    /// <param name="postgres">Whether the rows are kept in PostgreSQL (else in memory).</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AGiftOfTheGuideIsGivenOncePerAccountAcrossProcesses(bool postgres)
+    {
+        var file = this.NewFile(postgres);
+        var configuration = new OnboardingConfiguration
+        {
+            Steps = [new OnboardingStep { Id = "kill", Kind = OnboardingStepKind.KillMonsters, Target = 1, Reward = new MissionReward { Coins = 5 } }],
+        };
+        var login = this._run + "guide";
+        var gifts = Enumerable.Range(0, 2).Select(i => new OnboardingEngine(configuration, new OnboardingStore(file, Activated))).ToList()
+            .Select((engine, i) =>
+            {
+                var character = $"{this._run}guide-{i}";
+                engine.See(character, login, character, Activated.AddDays(1), 1, Activated.AddDays(1));
+                engine.Report(character, OnboardingStepKind.KillMonsters, 1, null, Activated.AddDays(1));
+                return engine.TakeOwed(character).Count;
+            }).ToList();
+
+        Assert.That(gifts, Is.EqualTo(new[] { 2, 0 }), "the step and the final gift, once");
     }
 
     /// <summary>

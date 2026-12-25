@@ -191,4 +191,66 @@ internal class SeasonNineMapsAndGatesDataTest
             }
         }
     }
+
+    /// <summary>
+    /// Verifies that the two NPCs without a function leave their maps on an existing database, that an NPC which the host
+    /// moved or gave a window stays, and that a new database doesn't get them.
+    /// </summary>
+    /// <param name="hostChange">What the host changed at the first NPC.</param>
+    /// <param name="stays">Whether the first NPC stays.</param>
+    /// <returns>A task.</returns>
+    [TestCase("nothing", false)]
+    [TestCase("moved", true)]
+    [TestCase("window", true)]
+    public async Task IdleNpcsLeaveTheirMapsAsync(string hostChange, bool stays)
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        MonsterDefinition AddNpc(short number)
+        {
+            var npc = context.CreateNew<MonsterDefinition>();
+            npc.Number = number;
+            npc.Designation = new LocalizedString("NPC");
+            npc.ObjectKind = NpcObjectKind.PassiveNpc;
+            config.Monsters.Add(npc);
+            return npc;
+        }
+
+        var deruvish = AddNpc(581);
+        var ellin = AddNpc(669);
+        var adniel = AddNpc(582);
+        await new SeasonNineMapsAndGatesUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        var acheron = config.Maps.First(m => m.Number == 91);
+        var market = config.Maps.First(m => m.Number == 79);
+        bool IsOn(GameMapDefinition map, MonsterDefinition npc) => map.MonsterSpawns.Any(s => s.MonsterDefinition == npc);
+        Assert.That(IsOn(acheron, deruvish) || IsOn(market, ellin), Is.False, "new database");
+
+        void AddSpawn(GameMapDefinition map, MonsterDefinition npc, byte x, byte y)
+        {
+            var area = context.CreateNew<MonsterSpawnArea>();
+            area.GameMap = map;
+            area.MonsterDefinition = npc;
+            area.X1 = area.X2 = x;
+            area.Y1 = area.Y2 = y;
+            area.Quantity = 1;
+            map.MonsterSpawns.Add(area);
+        }
+
+        AddSpawn(acheron, deruvish, hostChange == "moved" ? (byte)30 : (byte)29, 210);
+        AddSpawn(market, ellin, 113, 132);
+        if (hostChange == "window")
+        {
+            deruvish.NpcWindow = NpcWindow.LegacyQuest;
+        }
+
+        var update = new SeasonNineIdleNpcsUpdatePlugIn(() => true);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(IsOn(acheron, deruvish), Is.EqualTo(stays));
+            Assert.That(IsOn(market, ellin), Is.False);
+            Assert.That(IsOn(acheron, adniel), Is.True);
+            Assert.That(config.Monsters, Does.Contain(deruvish));
+        });
+    }
 }

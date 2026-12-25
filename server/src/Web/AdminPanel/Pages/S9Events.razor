@@ -37,6 +37,9 @@ else
             <div class="event-fields__wide">
                 <ZoneField Id="s9Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
             </div>
+            <div class="event-fields__wide">
+                <ChannelField Id="s9-channel" Missed="this._missedEvents" @bind-Value="this._configuration.GameServerId" />
+            </div>
         </div>
     </div>
 
@@ -62,6 +65,7 @@ else
                     <div class="event-fields__all"><DaysField Label="@L("On these days", "Vào các ngày")" @bind-Value="this._configuration.ArcaBattleActiveDays" /></div>
                     <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.ArcaBattleDailyTimes" Changed="this.StateHasChanged" /></div>
                     <AmountField Label="@L("Lasts at most", "Kéo dài tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="120" @bind-Value="this._configuration.ArcaBattleDurationMinutes" />
+                    <AmountField Id="s9-arca-members" Label="@L("Members the winning guild needs", "Số thành viên bang thắng cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="100" @bind-Value="this._configuration.ArcaBattleMinGuildMembers" />
                     <AmountField Label="@L("Trophy mix, per extra trophy", "Ghép chiến lợi phẩm, mỗi cúp thêm")" Hint="@L("Each trophy more in the mix raises the chance of success by this much.", "Mỗi cúp thêm vào khi ghép tăng tỉ lệ thành công chừng này.")" Unit="+ %" Min="1" Max="20" @bind-Value="this._configuration.ArcaBattleTrophyMixAddRate" />
                     <div class="event-fields__all"><RewardFields Label="@L("Every winner gets", "Mỗi người thắng nhận")" @bind-Coins="this._configuration.ArcaBattleWinnerCoins" @bind-CoinType="this._configuration.ArcaBattleWinnerCoinType" @bind-Zen="this._configuration.ArcaBattleWinnerZen" /></div>
                 </div>
@@ -74,6 +78,7 @@ else
                 <div class="event-fields">
                     <div class="event-fields__all"><DailyTimesField Label="@L("Starts at", "Bắt đầu lúc")" Hint="@this.ZoneHint" Times="this._configuration.ChaosCastleSurvivalDailyTimes" Changed="this.StateHasChanged" /></div>
                     <AmountField Label="@L("From character level", "Từ cấp nhân vật")" Min="1" Max="1000" @bind-Value="this._configuration.ChaosCastleSurvivalMinLevel" />
+                    <AmountField Id="s9-ccs-players" Label="@L("Players needed", "Số người chơi cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="100" @bind-Value="this._configuration.ChaosCastleSurvivalMinPlayers" />
                     <AmountField Label="@L("Fight lasts at most", "Đấu tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="60" @bind-Value="this._configuration.ChaosCastleSurvivalDurationMinutes" />
                     <div class="event-fields__all"><DaysField IsMonth="true" Label="@L("Elimination on these days of the month", "Vòng loại vào các ngày trong tháng")" @bind-Value="this._configuration.ChaosCastleSurvivalEliminationDays" /></div>
                     <div class="event-fields__all"><DaysField IsMonth="true" Label="@L("Semi-final on these days", "Bán kết vào các ngày")" @bind-Value="this._configuration.ChaosCastleSurvivalSemiFinalDays" /></div>
@@ -91,6 +96,9 @@ else
                     <AmountField Label="@L("Waves of monsters", "Số đợt quái")" Min="1" Max="15" @bind-Value="this._configuration.TormentedSquareRoundsCount" />
                     <AmountField Label="@L("Each wave lasts", "Mỗi đợt kéo dài")" Unit="@L("minutes", "phút")" Min="1" Max="15" @bind-Value="this._configuration.TormentedSquareRoundMinutes" />
                     <AmountField Label="@L("From character level", "Từ cấp nhân vật")" Min="1" Max="1000" @bind-Value="this._configuration.TormentedSquareMinLevel" />
+                    <AmountField Id="s9-tsquare-players" Label="@L("Players needed", "Số người chơi cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="100" @bind-Value="this._configuration.TormentedSquareMinPlayers" />
+                    <AmountField Id="s9-tsquare-teams" Label="@L("Parties needed", "Số tổ đội cần có")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="50" @bind-Value="this._configuration.TormentedSquareMinTeams" />
+                    <AmountField Id="s9-tsquare-party" Label="@L("Players in each party", "Số người trong mỗi tổ đội")" Hint="@L("With fewer nobody gets a prize.", "Ít hơn thì không ai nhận thưởng.")" Min="1" Max="5" @bind-Value="this._configuration.TormentedSquareMinPartyUsers" />
                     <div class="event-fields__all"><RewardFields Label="@L("The best score gets", "Điểm cao nhất nhận")" @bind-Coins="this._configuration.TormentedSquareWinnerCoins" @bind-CoinType="this._configuration.TormentedSquareWinnerCoinType" @bind-Zen="this._configuration.TormentedSquareWinnerZen" /></div>
                 </div>
             </ChildContent>
