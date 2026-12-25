@@ -58,6 +58,7 @@ public sealed class BotTestRunPanelTests
         Assert.That(context.Render<BotTestRunPanel>().Markup.Trim(), Is.Empty);
         Assert.That(context.Render<BotTestBigRunPanel>().Markup.Trim(), Is.Empty);
         Assert.That(context.Render<BotTestPairsPanel>().Markup.Trim(), Is.Empty);
+        Assert.That(context.Render<BotTestEventsPanel>().Markup.Trim(), Is.Empty);
         Assert.That(service.TryPlan(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1, DateTime.UtcNow), Is.False);
         Assert.That(await service.TryStartAsync(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1).ConfigureAwait(false), Is.False);
         Assert.That(service.Current, Is.Null);
@@ -125,6 +126,36 @@ public sealed class BotTestRunPanelTests
         Assert.That(panel.Find("#bot-pairs-title").TextContent, Does.Contain("2 of 2 fights"));
         Assert.That(panel.FindAll("#bot-pairs-classes tbody tr"), Has.Count.EqualTo(2));
         Assert.That(service.Current.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+    }
+
+    /// <summary>The bots enter the chosen event, the table shows it, a stop leaves the report, and a level without a part is said so.</summary>
+    [Test]
+    public async Task BotsPlayTheChosenEventAsync()
+    {
+        await using var service = new BotTestRunService(await CreateSourceAsync().ConfigureAwait(false), static () => true, static () => new MemoryStream());
+        await using var context = CreateContext(service);
+        var panel = context.Render<BotTestEventsPanel>();
+        panel.WaitForElement("#bot-events-class-4");
+        panel.Find("#bot-events-type-BloodCastle").Change(false);
+        panel.Find("#bot-events-type-ChaosCastle").Change(false);
+        panel.Find("#bot-events-type-DevilSquare").Change(false);
+        Assert.That(panel.Find("#bot-events-start").HasAttribute("disabled"), Is.True, "nothing to play");
+        panel.Find("#bot-events-type-DevilSquare").Change(true);
+        panel.Find("#bot-events-level").Change("220");
+        panel.Find("#bot-events-start").Click();
+        panel.WaitForState(() => panel.FindAll("#bot-events-table tbody tr").Any(row => row.TextContent.Contains("Running", StringComparison.Ordinal)), TimeSpan.FromMinutes(2));
+        Assert.That(service.Current!.Speed, Is.EqualTo(1));
+        Assert.That(service.Current.Events, Has.Count.EqualTo(1).And.All.Property(nameof(BotTestEventReport.Guests)).GreaterThan(1));
+        var others = new[] { context.Render<BotTestRunPanel>().Markup, context.Render<BotTestBigRunPanel>().Markup, context.Render<BotTestPairsPanel>().Markup };
+        Assert.That(others, Has.None.Contains("bot-test-table").And.None.Contains("bot-big-title").And.None.Contains("bot-pairs-title"));
+
+        panel.Find("#bot-events-stop").Click();
+        panel.WaitForState(() => panel.FindAll("#bot-events-end").Count == 1, TimeSpan.FromSeconds(30));
+        Assert.That(panel.FindAll("#bot-events-table tbody tr"), Has.Count.EqualTo(1), "the report stays");
+
+        panel.Find("#bot-events-level").Change("1");
+        panel.Find("#bot-events-start").Click();
+        panel.WaitForState(() => panel.Markup.Contains("no part for this level", StringComparison.Ordinal), TimeSpan.FromSeconds(60));
     }
 
     /// <summary>

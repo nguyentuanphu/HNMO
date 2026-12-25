@@ -40,6 +40,9 @@ public enum BotTestParts
     /// <summary>Every class fights every other one in pairs. A run of its own, without the other parts.</summary>
     Pairs = 256,
 
+    /// <summary>Bots play events from their start to their end. A run of its own, without the other parts.</summary>
+    EventRun = 512,
+
     /// <summary>What every bot does by itself.</summary>
     ByThemselves = Hunt | Gear | Shop | ChaosMachine,
 

@@ -179,6 +179,62 @@ public class BotTestRunTest
         });
     }
 
+    /// <summary>
+    /// Bots play the events from their start to their end. That takes the normal time of the events, so by default only until they
+    /// all run; with HNMO_EVENTS_TO_THE_END=1 until the last one is over.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <param name="level">The level of the bots.</param>
+    [TestCase("s6", 220)]
+    [TestCase("classic", 160)]
+    public async Task BotsPlayTheEventsAsync(string season, int level)
+    {
+        var (_, original) = await CreateAsync(season).ConfigureAwait(false);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        var classNumbers = BotTestSettings.GetClasses(copy).Select(c => c.Number).ToList();
+        var possible = BotTestSettings.AvailableEvents.Where(type => BotTestEvents.FindDefinition(copy, type, level) is not null).ToList();
+        Assert.That(possible, Has.Count.GreaterThan(1));
+        var isToTheEnd = Environment.GetEnvironmentVariable("HNMO_EVENTS_TO_THE_END") == "1";
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 1);
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings(classNumbers, 1, level, null, BotTestSettings.MaximumDuration, BotTestParts.EventRun) { Events = BotTestSettings.AvailableEvents }).ConfigureAwait(false);
+        var watch = Stopwatch.StartNew();
+        while (run.IsRunning && (isToTheEnd || (watch.Elapsed < TimeSpan.FromMinutes(3) && run.Events.Any(line => line.State == BotTestEventState.Waiting || (line.State == BotTestEventState.Playing && line.Kills == 0 && line.Type != MiniGameType.ChaosCastle)))))
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+        }
+
+        if (!isToTheEnd)
+        {
+            await run.StopAsync().ConfigureAwait(false);
+        }
+
+        TestContext.Out.WriteLine($"end: {run.End} after {run.Elapsed}, share {run.HighestShare:P0}, delay {run.LongestDelay.TotalMilliseconds:0} ms");
+        foreach (var line in run.Events)
+        {
+            TestContext.Out.WriteLine(line);
+        }
+
+        foreach (var bot in run.Bots)
+        {
+            TestContext.Out.WriteLine($"{bot.CharacterName} {bot.ClassName}: {bot.Latest}");
+        }
+
+        foreach (var problem in run.Problems)
+        {
+            TestContext.Out.WriteLine($"{(problem.IsError ? "ERROR" : "warning")} x{problem.Count} {problem.FirstAfter:mm\\:ss} {problem.Bot} {problem.Map} {problem.Source}: {problem.Text}");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.End, Is.EqualTo(isToTheEnd ? BotTestEnd.Done : BotTestEnd.Stopped));
+            Assert.That(run.Events.Select(line => line.Type), Is.EqualTo(BotTestSettings.AvailableEvents));
+            Assert.That(run.Events.Where(line => possible.Contains(line.Type)).Select(line => line.State), Is.All.EqualTo(isToTheEnd ? BotTestEventState.Finished : BotTestEventState.Playing));
+            Assert.That(run.Events.Where(line => possible.Contains(line.Type)).Select(line => line.Guests), Is.All.GreaterThanOrEqualTo(classNumbers.Count));
+            Assert.That(run.Events.Sum(line => line.Kills), Is.GreaterThan(0), "they fight in there");
+            Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+        });
+    }
+
     /// <summary>Every file of the save folder with its content.</summary>
     /// <returns>One line for each file.</returns>
     internal static IReadOnlyList<string> DescribeSaveFolder()

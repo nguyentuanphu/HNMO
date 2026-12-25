@@ -37,13 +37,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
     private const byte MixedLevel = 9;
     private const int MaximumEventGuests = 10;
 
-    /// <summary>These ones are entered with a ticket, alone or with others, and need nothing else.</summary>
-    private static readonly MiniGameType[] EventTypes = [MiniGameType.DevilSquare, MiniGameType.BloodCastle, MiniGameType.ChaosCastle];
-
     private static readonly TimeSpan PausePatience = TimeSpan.FromSeconds(10);
-
-    /// <summary>The exit countdown and the way home, after the game itself.</summary>
-    private static readonly TimeSpan EventEndPatience = TimeSpan.FromMinutes(3);
 
     private readonly TimeSpan _betweenTries = TimeSpan.FromTicks(Math.Clamp((duration / 10).Ticks, TimeSpan.FromSeconds(20).Ticks, TimeSpan.FromMinutes(5).Ticks));
     private readonly HashSet<MiniGameDefinition> _triedEvents = [];
@@ -59,8 +53,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
     private readonly QuestClientAction _questClient = new();
     private readonly QuestCompletionAction _questCompletion = new();
     private readonly QuestCancelAction _questCancel = new();
-    private readonly EnterMiniGameAction _enterEvent = new();
-    private RunningEvent? _event;
+    private BotTestEvent? _event;
 
     /// <summary>
     /// Tries the next thing of each part.
@@ -148,7 +141,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
     /// <param name="bot">The bot.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Lets it go on when it is disposed; <c>null</c> when it can't be used now.</returns>
-    private static async ValueTask<Pause?> PauseAsync(BotPlayer bot, CancellationToken cancellationToken)
+    internal static async ValueTask<IDisposable?> PauseAsync(BotPlayer bot, CancellationToken cancellationToken)
     {
         if (!IsFree(bot))
         {
@@ -343,7 +336,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
         {
             for (var i = 0; i < requirement.MinimumAmount; i++)
             {
-                await this.TryGiveAsync(bot, requirement.PossibleItems.First(), 0).ConfigureAwait(false);
+                await TryGiveAsync(bot, requirement.PossibleItems.First(), 0).ConfigureAwait(false);
             }
         }
 
@@ -478,7 +471,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
         {
             for (var i = 0; i < requirement.MinimumNumber; i++)
             {
-                if (await this.TryGiveAsync(bot, requirement.Item!, requirement.GetRequiredItemLevel() ?? 0).ConfigureAwait(false) is not { } item)
+                if (await TryGiveAsync(bot, requirement.Item!, requirement.GetRequiredItemLevel() ?? 0).ConfigureAwait(false) is not { } item)
                 {
                     // A full bag is no fault of the quest.
                     foreach (var useless in given)
@@ -565,7 +558,7 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
         return null;
     }
 
-    private async ValueTask<Item?> TryGiveAsync(BotPlayer bot, ItemDefinition definition, byte level)
+    internal static async ValueTask<Item?> TryGiveAsync(BotPlayer bot, ItemDefinition definition, byte level)
     {
         var item = bot.PersistenceContext.CreateNew<Item>();
         item.Definition = definition;
@@ -585,131 +578,31 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
     {
         if (this._event is { } running)
         {
-            this.LookAtEvent(running);
+            if (running.Look() is BotTestEventState.Finished or BotTestEventState.Failed)
+            {
+                this._event = null;
+            }
+
             return;
         }
 
         foreach (var definition in world.Configuration.MiniGameDefinitions
-            .Where(d => EventTypes.Contains(d.Type) && !this._triedEvents.Contains(d) && d.IsAvailable() && d.Entrance is not null)
+            .Where(d => BotTestEvent.Types.Contains(d.Type) && !this._triedEvents.Contains(d) && d.IsAvailable() && d.Entrance is not null)
             .OrderBy(d => this._triedEvents.Count(tried => tried.Type == d.Type))
             .ThenByDescending(d => d.GameLevel))
         {
-            var needed = Math.Max(definition.MinimumPlayerCount, definition.Type == MiniGameType.ChaosCastle ? ChaosCastleContext.DefaultMinimumPlayerCount : 1);
+            var needed = BotTestEvent.GetNeededGuests(definition);
 
             // At least half of the bots stay outside: an event lasts long, and the other parts need them.
-            var guests = bots.Where(bot => IsFree(bot.Bot) && MayEnter(definition, bot.Bot!)).Take(Math.Min(Math.Min(MaximumEventGuests, definition.MaximumPlayerCount), Math.Max(needed, bots.Count / 2))).ToList();
+            var guests = bots.Where(bot => IsFree(bot.Bot) && BotTestEvent.MayEnter(definition, bot.Bot!)).Take(Math.Min(Math.Min(MaximumEventGuests, definition.MaximumPlayerCount), Math.Max(needed, bots.Count / 2))).ToList();
             if (guests.Count < needed)
             {
                 continue;
             }
 
             this._triedEvents.Add(definition);
-            await this.EnterEventAsync(definition, guests, needed, cancellationToken).ConfigureAwait(false);
+            this._event = await BotTestEvent.EnterAsync(world, definition, guests, BotTestParts.Events, cancellationToken).ConfigureAwait(false);
             return;
-        }
-    }
-
-    private static bool MayEnter(MiniGameDefinition definition, BotPlayer bot)
-    {
-        var isSpecial = bot.SelectedCharacter!.IsSpecialCharacter();
-        var minimum = isSpecial ? definition.MinimumSpecialCharacterLevel : definition.MinimumCharacterLevel;
-        var maximum = isSpecial ? definition.MaximumSpecialCharacterLevel : definition.MaximumCharacterLevel;
-        return bot.Level >= minimum && bot.Level <= maximum
-            && (!definition.RequiresMasterClass || bot.SelectedCharacter!.CharacterClass?.IsMasterClass is true)
-            && definition.Entrance?.Map?.TryGetRequirementError(bot, out _) is not true;
-    }
-
-    private async ValueTask EnterEventAsync(MiniGameDefinition definition, IReadOnlyList<BotTestParticipant> guests, int needed, CancellationToken cancellationToken)
-    {
-        var name = $"{definition.Name} {definition.GameLevel}";
-        var inside = new List<BotTestParticipant>();
-        foreach (var guest in guests)
-        {
-            if (guest.Bot is not { } bot)
-            {
-                continue;
-            }
-
-            using var pause = await PauseAsync(bot, cancellationToken).ConfigureAwait(false);
-            if (pause is null
-                || (definition.TicketItem is { } ticket && await this.TryGiveAsync(bot, ticket, (byte)definition.TicketItemLevel).ConfigureAwait(false) is null)
-                || (definition.EntranceFee > bot.Money && !bot.TryAddMoney(definition.EntranceFee - bot.Money)))
-            {
-                continue;
-            }
-
-            await this._enterEvent.TryEnterMiniGameAsync(bot, definition.Type, definition.GameLevel, 0xFF).ConfigureAwait(false);
-            if (bot.CurrentMiniGame is { } game && ReferenceEquals(bot.CurrentMap, game.Map))
-            {
-                inside.Add(guest);
-            }
-            else
-            {
-                world.PartLog.Fail(BotTestParts.Events, bot, "A bot with a ticket and the right level wasn't let in", name);
-            }
-        }
-
-        if (inside.FirstOrDefault()?.Bot?.CurrentMiniGame is not { } context)
-        {
-            return;
-        }
-
-        var latestEnd = DateTime.UtcNow + definition.EnterDuration + definition.GameDuration + definition.ExitDuration + EventEndPatience;
-        this._event = new RunningEvent(name, context, inside, latestEnd, inside.Count >= needed);
-        if (inside.Count >= needed)
-        {
-            // Everybody is in. The wait for others is the only thing which is shorter than for players.
-            context.SkipCurrentWait();
-        }
-    }
-
-    private void LookAtEvent(RunningEvent running)
-    {
-        running.HasStarted |= running.Context.State is MiniGameState.Playing or MiniGameState.Ended;
-        var hasEnded = running.Context.State == MiniGameState.Disposed || running.Context.IsDisposed;
-        if (!hasEnded && DateTime.UtcNow < running.LatestEnd)
-        {
-            return;
-        }
-
-        var witness = running.Guests.Select(guest => guest.Bot).FirstOrDefault(bot => bot is not null);
-        this._event = null;
-        if (witness is null)
-        {
-            return;
-        }
-
-        if (!hasEnded)
-        {
-            world.PartLog.Fail(BotTestParts.Events, witness, "An event didn't end in its time", $"{running.Name}, {running.Context.State}");
-            return;
-        }
-
-        if (!running.HasStarted)
-        {
-            if (running.HasEnoughGuests)
-            {
-                world.PartLog.Fail(BotTestParts.Events, witness, "An event closed without a game", running.Name);
-            }
-
-            return;
-        }
-
-        foreach (var guest in running.Guests)
-        {
-            if (guest.Bot is not { } bot)
-            {
-                continue;
-            }
-
-            if (ReferenceEquals(bot.CurrentMiniGame, running.Context) || ReferenceEquals(bot.CurrentMap, running.Context.Map))
-            {
-                world.PartLog.Fail(BotTestParts.Events, bot, "A bot is still inside after the end of an event", running.Name);
-            }
-            else
-            {
-                world.PartLog.Work(BotTestParts.Events, guest.CharacterName);
-            }
         }
     }
 
@@ -724,20 +617,5 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
         }
 
         public void Dispose() => this._bot.IsPaused = false;
-    }
-
-    private sealed class RunningEvent(string name, MiniGameContext context, IReadOnlyList<BotTestParticipant> guests, DateTime latestEnd, bool hasEnoughGuests)
-    {
-        public string Name { get; } = name;
-
-        public MiniGameContext Context { get; } = context;
-
-        public IReadOnlyList<BotTestParticipant> Guests { get; } = guests;
-
-        public DateTime LatestEnd { get; } = latestEnd;
-
-        public bool HasEnoughGuests { get; } = hasEnoughGuests;
-
-        public bool HasStarted { get; set; }
     }
 }

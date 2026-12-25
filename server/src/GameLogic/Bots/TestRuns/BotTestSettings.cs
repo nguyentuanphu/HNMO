@@ -51,8 +51,20 @@ public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsP
     /// <summary>Gets a value indicating whether every class fights every other one in pairs.</summary>
     public bool IsPairRun => this.Parts.HasFlag(BotTestParts.Pairs);
 
+    /// <summary>Gets the events which are played, in a run of events.</summary>
+    public IReadOnlyList<MiniGameType> Events { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether bots play events and nothing else.</summary>
+    public bool IsEventRun => this.Parts.HasFlag(BotTestParts.EventRun);
+
+    /// <summary>Gets a value indicating whether the run follows a list, and the bots do nothing before and after their turn.</summary>
+    public bool EndsByItself => this.IsPairRun || this.IsEventRun;
+
+    /// <summary>Gets the events which bots can play.</summary>
+    public static IReadOnlyList<MiniGameType> AvailableEvents => BotTestEvent.Types;
+
     /// <summary>Gets a value indicating whether many bots play, not one.</summary>
-    public bool IsBigRun => !this.IsPairRun && (this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves);
+    public bool IsBigRun => !this.EndsByItself && (this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves);
 
     /// <summary>Gets the parts which can be tried in this season: the Arena refuses trades to everybody.</summary>
     public static BotTestParts AvailableParts => ArenaRules.Active ? BotTestParts.All & ~BotTestParts.Trade : BotTestParts.All;
