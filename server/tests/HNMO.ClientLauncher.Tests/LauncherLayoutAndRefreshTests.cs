@@ -818,12 +818,24 @@ public sealed class LauncherLayoutAndRefreshTests
     [TestCase(96, "en")]
     [TestCase(120, "en")]
     [TestCase(144, "en")]
+    [TestCase(192, "en")]
     [TestCase(96, "vi")]
     [TestCase(120, "vi")]
     [TestCase(144, "vi")]
+    [TestCase(192, "vi")]
     public void MainForm_WmDpiChanged_FitsWithoutClippingAt100_125_150(int targetDpi, string language)
     {
-        var server = CreateSampleServer("srv-wm-dpi", "HenryN Mu Online", "offline", "1.0.8");
+        var server = CreateSampleServer(
+            "srv-wm-dpi",
+            language == "vi" ? "Máy Chủ MU Cổ Điển Siêu Dài Toàn Quốc" : "HenryN Mu Online",
+            "maintenance",
+            "1.0.8");
+        server.MaintenanceNote = language == "vi"
+            ? "Bảo trì nâng cấp hệ thống dữ liệu dự kiến hoàn tất lúc 21 giờ tối"
+            : "Scheduled upgrade";
+        server.Description = language == "vi"
+            ? "Cụm máy chủ ổn định lâu dài dành cho người chơi yêu thích phiên bản cổ điển với tỷ lệ rơi đồ cân bằng."
+            : "Classic balanced realm.";
         using var http = new HttpClient(new AsyncStubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
         using var form = new MainForm(null, http)
         {
@@ -885,6 +897,16 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(secInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), $"_secondaryWebTable clipped at {targetDpi} DPI ({language})");
                 Assert.That(newsInForm.Right, Is.LessThanOrEqualTo(cardInForm.Left), $"_newsPreviewCard overlaps right column at {targetDpi} DPI ({language})");
             });
+
+            var shotDir = Environment.GetEnvironmentVariable("HNMO_LAUNCHER_SHOT_DIR");
+            if (!string.IsNullOrWhiteSpace(shotDir))
+            {
+                Directory.CreateDirectory(shotDir);
+                var pct = (int)Math.Round(targetDpi * 100.0 / 96.0);
+                using var shot = new Bitmap(form.Width, form.Height);
+                form.DrawToBitmap(shot, new Rectangle(0, 0, form.Width, form.Height));
+                shot.Save(Path.Combine(shotDir, $"launcher-{language}-{pct}.png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
         }
         finally
         {
