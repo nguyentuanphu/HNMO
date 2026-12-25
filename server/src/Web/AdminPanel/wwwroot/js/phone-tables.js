@@ -5,7 +5,6 @@
 (() => {
     const label = (cell) => ((cell.querySelector('.col-title') ?? cell).textContent ?? '').replace(/\s+/g, ' ').trim();
     const isVi = () => (document.documentElement.lang || '').toLowerCase().startsWith('vi');
-
     const findLabelRow = (head) => {
         if (!head?.rows?.length) {
             return null;
@@ -18,55 +17,40 @@
                 fallback = row;
             }
         }
-        return fallback ?? head.rows[0];
+        return fallback ?? head.rows[0] ?? null;
     };
-
+    const sortButtonsOf = (head) => [...(head?.querySelectorAll('th, td') ?? [])]
+        .map((cell) => ({ name: label(cell), button: cell.querySelector('button.col-title, button, a') }))
+        .filter((column) => column.button && column.name);
     const syncSortPicker = (table, head) => {
-        const sortButtons = head
-            ? [...head.querySelectorAll('th, td')]
-                .map((cell) => ({ cell, btn: cell.querySelector('button.col-title, button, a') }))
-                .filter((x) => x.btn && label(x.cell))
-            : [];
+        const names = sortButtonsOf(head).map((column) => column.name);
         const host = table.closest('.table-responsive') ?? table.parentElement;
         if (!host) {
             return;
         }
         let select = host.querySelector(':scope > select.stack-table-sort');
-        if (sortButtons.length === 0) {
-            if (select) {
-                select.remove();
-            }
+        if (names.length === 0) {
+            select?.remove();
             return;
         }
         if (!select) {
             select = document.createElement('select');
             select.className = 'form-select stack-table-sort';
             select.setAttribute('aria-label', isVi() ? 'Sắp xếp' : 'Sort by');
-            host.insertBefore(select, table);
+            host.insertBefore(select, host === table.parentElement ? table : host.firstChild);
         }
-        const optionsKey = sortButtons.map((x) => label(x.cell)).join('|');
-        if (select.dataset.optionsKey !== optionsKey) {
-            select.dataset.optionsKey = optionsKey;
-            select.innerHTML = '';
-            const placeholder = document.createElement('option');
-            placeholder.value = '';
-            placeholder.textContent = isVi() ? 'Sắp xếp theo...' : 'Sort by...';
-            select.appendChild(placeholder);
-            sortButtons.forEach((x, idx) => {
-                const opt = document.createElement('option');
-                opt.value = String(idx);
-                opt.textContent = label(x.cell);
-                select.appendChild(opt);
-            });
-            select.onchange = () => {
-                const idx = parseInt(select.value, 10);
-                if (!Number.isNaN(idx) && sortButtons[idx]) {
-                    sortButtons[idx].btn.click();
-                }
-            };
+        const picker = select;
+        // Looked up at the moment of the choice: the page may have drawn its table anew since.
+        picker.onchange = () => {
+            sortButtonsOf(findLabelRow(table.tHead))[parseInt(picker.value, 10)]?.button?.click();
+        };
+        const optionsKey = names.join('|');
+        if (picker.dataset.optionsKey !== optionsKey) {
+            picker.dataset.optionsKey = optionsKey;
+            const placeholder = new Option(isVi() ? 'Sắp xếp theo...' : 'Sort by...', '');
+            picker.replaceChildren(placeholder, ...names.map((name, index) => new Option(name, String(index))));
         }
     };
-
     const prepare = (table) => {
         const head = findLabelRow(table.tHead);
         if (!head || table.dataset.phone === 'off') {
