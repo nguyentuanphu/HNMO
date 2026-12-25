@@ -115,8 +115,7 @@ public static class RealmServices
         services.AddSingleton<IServerProvider>(x => x.GetRequiredService<ServerList>());
         services.AddSingleton<ConcurrentDictionary<int, IGameServer>>();
         services.AddSingleton<IDictionary<int, IGameServer>>(x => x.GetRequiredService<ConcurrentDictionary<int, IGameServer>>());
-        services.AddSingleton<MulticastConnectionServerStateObserver>();
-        services.AddSingleton<IGameServerStateObserver>(x => x.GetRequiredService<MulticastConnectionServerStateObserver>());
+        services.AddSingleton<GameServerRegistrations>();
         services.AddSingleton<IEventPublisher, InMemoryEventPublisher>();
         services.AddSingleton<IMapHostLocator, InProcessMapHostLocator>();
 

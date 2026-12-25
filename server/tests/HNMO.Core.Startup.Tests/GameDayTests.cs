@@ -8,6 +8,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
+using Microsoft.Extensions.DependencyInjection;
 using static HNMO.Startup.Tests.JourneySteps;
 
 /// <summary>What a player does on a usual day, through the real ports and with the real rows: server list, items, a shop, another map, a skill.</summary>
@@ -29,6 +31,41 @@ internal sealed class GameDayTests
     private const int NoriaWarp = 3;
     private const int Noria = 3;
     private const int EnergyBall = 17;
+
+    /// <summary>Each of the two lists of a realm gives the port for its own clients, and they can log in there; also after the lists started again.</summary>
+    /// <param name="season">The key of the realm.</param>
+    /// <param name="version">The version of the client at the first list.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6", "10404")]
+    [TestCase("s9", "10404")]
+    [TestCase("arena", "10404")]
+    [TestCase("classic", "09704")]
+    public async Task EachListHasItsPortAsync(string season, string version)
+    {
+        var offset = RunningRealm.FindPortOffset();
+        var extensions = GetRealContent(offset);
+        await using var database = await TestRealmDatabase.CreateAsync(season).ConfigureAwait(false);
+        await using (var realm = await RunningRealm.StartAsync(season, extensions, offset, database.ConnectionSettings, args: "-autostart").ConfigureAwait(false))
+        {
+            await CheckListsAsync(realm).ConfigureAwait(false);
+            await realm.Services.GetRequiredService<ConnectServerContainer>().RestartAllAsync(CancellationToken.None).ConfigureAwait(false);
+            await CheckListsAsync(realm).ConfigureAwait(false);
+        }
+
+        CheckProblems(extensions);
+
+        async Task CheckListsAsync(RunningRealm realm)
+        {
+            foreach (var (listPort, port, client) in new[] { (44405, 45901, version), (44406, 45902, "20404") })
+            {
+                var found = await FindServerAsync(listPort + realm.PortOffset, client).ConfigureAwait(false) - realm.PortOffset;
+                Assert.That(found, Is.EqualTo(port), $"The port which the list {listPort} gives");
+                await using var player = await ConnectAsync(realm, found, client).ConfigureAwait(false);
+                await EnterAsync(realm, player, "test4", Trader).ConfigureAwait(false);
+                await LeaveAsync(player, realm, Trader).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>A player finds the server in the list, uses items, warps, trades with a merchant, and finds everything again later. Another one kills a monster with a skill.</summary>
     /// <param name="season">The key of the realm.</param>
@@ -51,9 +88,7 @@ internal sealed class GameDayTests
         await using var database = await TestRealmDatabase.CreateAsync(season).ConfigureAwait(false);
         await using (var realm = await RunningRealm.StartAsync(season, extensions, offset, database.ConnectionSettings, args: "-autostart").ConfigureAwait(false))
         {
-
-            // Unconfirmed (question 217): every list gets to know both ports of a server, and the last one counts. So it isn't always the one for the version of the list.
-            Assert.That(await FindServerAsync(listPort + realm.PortOffset, version).ConfigureAwait(false) - realm.PortOffset, Is.EqualTo(45901).Or.EqualTo(45902), "The port which the list gives");
+            Assert.That(await FindServerAsync(listPort + realm.PortOffset, version).ConfigureAwait(false) - realm.PortOffset, Is.EqualTo(port), "The port which the list gives");
             int money;
             short map;
             await using (var client = await ConnectAsync(realm, port, version).ConfigureAwait(false))

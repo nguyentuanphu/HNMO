@@ -26,7 +26,7 @@ internal sealed class GameServerFactoryTests : IIpAddressResolver
         world.Configuration.ItemPriceDefinitions.Add(new Model.ItemPriceDefinition { Id = Guid.NewGuid() });
         world.Configuration.ItemStatProfiles.Add(new Model.ItemStatProfile { Id = Guid.NewGuid(), Name = HNMO.DataModel.Configuration.Items.ItemStatProfile.DefaultName });
         var others = OtherServers.Create();
-        var observer = new MulticastConnectionServerStateObserver(NullLogger<MulticastConnectionServerStateObserver>.Instance);
+        var registrations = new GameServerRegistrations(NullLoggerFactory.Instance);
         var gameServers = new Dictionary<int, IGameServer>();
         var factory = new GameServerFactory(
             others.Guilds,
@@ -35,7 +35,7 @@ internal sealed class GameServerFactoryTests : IIpAddressResolver
             others.Friends,
             world.PersistenceContextProvider,
             world.PlugInManager,
-            observer,
+            registrations,
             this,
             new HNMO.GameServer.InProcessMapHostLocator(gameServers),
             new FakeHostSettings(),
@@ -45,7 +45,8 @@ internal sealed class GameServerFactoryTests : IIpAddressResolver
         {
             Id = Guid.NewGuid(), ServerID = 6, Description = "Six", ExperienceRate = 1, GameConfiguration = world.Configuration, ServerConfiguration = new Model.GameServerConfiguration { Id = Guid.NewGuid(), MaximumPlayers = 10 },
         };
-        definition.Endpoints.Add(new Model.GameServerEndpoint { Id = Guid.NewGuid(), NetworkPort = 0, AlternativePublishedPort = 4711 });
+        definition.Endpoints.Add(new Model.GameServerEndpoint { Id = Guid.NewGuid(), NetworkPort = 0, AlternativePublishedPort = 4711, Client = new Model.GameClientDefinition { Id = Guid.NewGuid(), Season = 6, Episode = 3 } });
+        definition.Endpoints.Add(new Model.GameServerEndpoint { Id = Guid.NewGuid(), NetworkPort = 0, AlternativePublishedPort = 4712, Client = new Model.GameClientDefinition { Id = Guid.NewGuid(), Season = 106, Episode = 3 } });
         var server = (HNMO.GameServer.GameServer)factory.Create(definition);
         await using (server.ConfigureAwait(false))
         {
@@ -53,9 +54,12 @@ internal sealed class GameServerFactoryTests : IIpAddressResolver
             Assert.That(server.Context.MapHostLocator, Is.Not.Null);
             await server.StartAsync().ConfigureAwait(false);
             Assert.That(server.ServerState, Is.EqualTo(ServerState.Started));
-            var ports = new List<int>();
-            observer.AddObserver(new Observer(ports));
-            Assert.That(ports, Is.EqualTo(new[] { 4711 }));
+            foreach (var (endpoint, port) in definition.Endpoints.Zip([4711, 4712]))
+            {
+                var ports = new List<int>();
+                registrations.Get(endpoint.Client).AddObserver(new Observer(ports));
+                Assert.That(ports, Is.EqualTo(new[] { port }));
+            }
         }
     }
 

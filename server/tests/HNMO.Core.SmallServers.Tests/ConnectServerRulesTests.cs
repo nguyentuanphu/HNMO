@@ -188,7 +188,7 @@ public sealed class ConnectServerRulesTests
         var counts = new List<int>();
         server.PropertyChanged += (_, e) => counts.Add(e.PropertyName == nameof(server.CurrentConnections) ? server.CurrentConnections : -1);
         using var client = await ChatServerRulesTests.ConnectAsync(server.BoundPrimaryPort);
-        await ChatServerRulesTests.WaitAsync(() => server.CurrentConnections == 1);
+        await ChatServerRulesTests.WaitAsync(() => counts.Count > 0);
         Assert.That(counts, Is.EqualTo(new[] { 1 }));
         var connection = new InMemoryPacketPipeConnection();
         server.AttachTestConnection(connection);

@@ -13,14 +13,14 @@ using Microsoft.Extensions.Logging;
 /// <summary>The connect servers of this program. They listen from the start of the program on.</summary>
 /// <param name="servers">All servers of the program.</param>
 /// <param name="persistenceContextProvider">Gives the settings.</param>
-/// <param name="observer">Tells the connect servers which game servers there are.</param>
+/// <param name="registrations">Tell the connect servers which game servers there are for their clients.</param>
 /// <param name="hostSettings">What the host decides.</param>
 /// <param name="createServer">Makes a server.</param>
 /// <param name="logger">The logger.</param>
 public sealed class ConnectServerContainer(
     ServerList servers,
     IPersistenceContextProvider persistenceContextProvider,
-    MulticastConnectionServerStateObserver observer,
+    GameServerRegistrations registrations,
     IServerHostSettings hostSettings,
     Func<IConnectServerSettings, IConnectServer> createServer,
     ILogger<ConnectServerContainer> logger)
@@ -116,6 +116,7 @@ public sealed class ConnectServerContainer(
     {
         try
         {
+            var version = registrations.Get(settings.Client);
             var server = createServer(new ConnectServerHostSettings(settings, hostSettings));
             lock (this._lock)
             {
@@ -123,7 +124,7 @@ public sealed class ConnectServerContainer(
             }
 
             servers.Add(server);
-            observer.AddObserver(server);
+            version.AddObserver(server);
             return server;
         }
 #pragma warning disable CA1031 // The other servers have to start.
@@ -138,7 +139,7 @@ public sealed class ConnectServerContainer(
     private async Task EndServerAsync(IConnectServer server)
     {
         await this.ShutdownAsync(server).ConfigureAwait(false);
-        observer.RemoveObserver(server);
+        registrations.RemoveObserver(server);
         servers.Remove(server);
         lock (this._lock)
         {

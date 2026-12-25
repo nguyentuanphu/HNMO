@@ -8,7 +8,7 @@ using System.Net;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
-/// <summary>Tells all connect servers which game servers there are.</summary>
+/// <summary>Tells the connect servers of one client version which game servers there are.</summary>
 /// <param name="logger">The logger.</param>
 public sealed class MulticastConnectionServerStateObserver(ILogger<MulticastConnectionServerStateObserver> logger) : IGameServerStateObserver
 {

@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="friendServer">The friend server.</param>
 /// <param name="persistenceContextProvider">Gives access to the data.</param>
 /// <param name="plugInManager">The plug-ins.</param>
-/// <param name="stateObserver">Gets to know the servers.</param>
+/// <param name="registrations">Get to know the servers. Each endpoint is only told to the connect servers of its own client version.</param>
 /// <param name="addressResolver">Finds the address for the clients.</param>
 /// <param name="mapHostLocator">Finds maps on other servers.</param>
 /// <param name="hostSettings">What the host decides.</param>
@@ -36,7 +36,7 @@ public sealed class GameServerFactory(
     IFriendServer friendServer,
     IPersistenceContextProvider persistenceContextProvider,
     PlugInManager plugInManager,
-    IGameServerStateObserver stateObserver,
+    GameServerRegistrations registrations,
     IIpAddressResolver addressResolver,
     IMapHostLocator mapHostLocator,
     IServerHostSettings hostSettings,
@@ -74,7 +74,7 @@ public sealed class GameServerFactory(
                 endpoint,
                 server.CreateServerInfo(),
                 server.Context,
-                stateObserver,
+                registrations.Get(endpoint.Client),
                 addressResolver,
                 loggerFactory,
                 null,

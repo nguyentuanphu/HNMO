@@ -18,7 +18,7 @@ internal sealed class ConnectServerContainerTests
     private readonly FakeHostSettings _host = new();
     private InMemoryPersistenceContextProvider _storage = null!;
     private ServerList _servers = null!;
-    private MulticastConnectionServerStateObserver _observer = null!;
+    private GameServerRegistrations _registrations = null!;
     private ConnectServerContainer _container = null!;
 
     /// <summary>Makes a program without a connect server.</summary>
@@ -28,8 +28,8 @@ internal sealed class ConnectServerContainerTests
         this._log.Clear();
         this._settings.Clear();
         (this._storage, this._servers) = (new(), new());
-        this._observer = new(NullLogger<MulticastConnectionServerStateObserver>.Instance);
-        this._container = new(this._servers, this._storage, this._observer, this._host, this.Create, NullLogger<ConnectServerContainer>.Instance);
+        this._registrations = new(NullLoggerFactory.Instance);
+        this._container = new(this._servers, this._storage, this._registrations, this._host, this.Create, NullLogger<ConnectServerContainer>.Instance);
     }
 
     /// <summary>Ends it.</summary>
@@ -57,7 +57,7 @@ internal sealed class ConnectServerContainerTests
     [Test]
     public async Task StartAsync()
     {
-        this._observer.RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, 55901));
+        this._registrations.Get(null).RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, 55901));
         await this.StoreAsync(9).ConfigureAwait(false);
         await this.StoreAsync(8).ConfigureAwait(false);
         await this.StoreAsync(1).ConfigureAwait(false);
@@ -75,7 +75,7 @@ internal sealed class ConnectServerContainerTests
         await this._container.StopAsync(default).ConfigureAwait(false);
         Assert.That(this._servers.Servers, Is.Empty);
         this._log.Clear();
-        this._observer.UnregisterGameServer(3);
+        this._registrations.Get(null).UnregisterGameServer(3);
         Assert.That(this._log, Is.Empty);
     }
 
@@ -84,7 +84,7 @@ internal sealed class ConnectServerContainerTests
     [Test]
     public async Task SingleServerAsync()
     {
-        this._observer.RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, 55901));
+        this._registrations.Get(null).RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, 55901));
         var id = await this.StoreAsync(1).ConfigureAwait(false);
         await this._container.InitializeConnectServerAsync(id).ConfigureAwait(false);
         await this._container.InitializeConnectServerAsync(id).ConfigureAwait(false);
@@ -94,6 +94,26 @@ internal sealed class ConnectServerContainerTests
         await this._container.RemoveConnectServerAsync(id).ConfigureAwait(false);
         await this._container.RemoveConnectServerAsync(id).ConfigureAwait(false);
         Assert.That(this._servers.Servers, Is.Empty);
+    }
+
+    /// <summary>A list only gets the game servers for the version of its own clients: the season and the episode count. It doesn't matter which one starts first.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VersionsAreApartAsync()
+    {
+        await this.StoreAsync(1, client: (6, 3)).ConfigureAwait(false);
+        await this.StoreAsync(2, client: (106, 3)).ConfigureAwait(false);
+        await this.StoreAsync(4, client: (6, 4)).ConfigureAwait(false);
+        this.Register(6, 55901);
+        await this._container.StartAsync(default).ConfigureAwait(false);
+        this.Register(106, 55902);
+        Assert.That(this._log.Where(x => x.Contains("RegisterGameServer", StringComparison.Ordinal)).Select(x => (x[0], x.Contains("55901", StringComparison.Ordinal), x.Contains("55902", StringComparison.Ordinal))), Is.EqualTo(new[] { ('1', true, false), ('2', false, true) }));
+
+        this._log.Clear();
+        this._registrations.Get(new GameClientDefinition { Season = 106, Episode = 3 }).UnregisterGameServer(3);
+        Assert.That(this._log.Select(x => x[0]), Is.EqualTo(new[] { '2' }));
+        await this._container.RestartAllAsync(default).ConfigureAwait(false);
+        Assert.That(this._log.Where(x => x.Contains("RegisterGameServer", StringComparison.Ordinal) && !x.Contains("Unregister", StringComparison.Ordinal)).Select(x => x[0]), Is.EqualTo(new[] { '1' }));
     }
 
     /// <summary>The host can change the port, the idle time and the number of players; everything else stays.</summary>
@@ -166,7 +186,10 @@ internal sealed class ConnectServerContainerTests
         return server.Server;
     }
 
-    private async Task<Guid> StoreAsync(byte id, TimeSpan? timeout = null)
+    private void Register(byte season, int port)
+        => this._registrations.Get(new GameClientDefinition { Season = season, Episode = 3 }).RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, port));
+
+    private async Task<Guid> StoreAsync(byte id, TimeSpan? timeout = null, (byte Season, byte Episode) client = default)
     {
         using var context = this._storage.CreateNewContext();
         var definition = context.CreateNew<ConnectServerDefinition>();
@@ -174,6 +197,7 @@ internal sealed class ConnectServerContainerTests
         (definition.ServerId, definition.Description, definition.ClientListenerPort) = (id, $"Connect {id}", 44506);
         definition.Timeout = timeout ?? definition.Timeout;
         definition.Client = context.CreateNew<GameClientDefinition>();
+        (definition.Client.Season, definition.Client.Episode) = client;
         await context.SaveChangesAsync().ConfigureAwait(false);
         return definition.ConfigurationId;
     }
