@@ -116,6 +116,39 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         string[] TakeResults() => [.. views.TakeLog().Where(x => x.StartsWith("tribute", StringComparison.Ordinal))];
     }
 
+    /// <summary>The owner can take the taxes at once, before they are stored. A new owner gets none of them.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenTributeAsync()
+    {
+        var taxes = new CastleSiegeTaxProvider();
+        var (master, views) = await this.ComeAsync("Master", 1).ConfigureAwait(false);
+        var (guest, _) = await this.ComeAsync("Guest", money: 100_000).ConfigureAwait(false);
+        Assert.That(await taxes.TryPayHuntEntryFeeAsync(guest).ConfigureAwait(false), Is.True);
+        await this.Siege.WithdrawAsync(master, 50_000).ConfigureAwait(false);
+        Assert.That((master.Money, views.TakeLog().Contains("tribute Success 50000")), Is.EqualTo((50_000, true)));
+        Assert.That(await taxes.TryPayHuntEntryFeeAsync(guest).ConfigureAwait(false), Is.True);
+        Assert.That((await this.PlugIn.Administration.SetOwnerAsync(this.Game, "Other").ConfigureAwait(false)).IsSuccess, Is.True);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:01").ConfigureAwait(false);
+        Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.Zero);
+    }
+
+    /// <summary>If the data of the player can't be stored, the money stays in the treasury.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithdrawWithoutStoringAsync()
+    {
+        await this.StoreAsync((data, _) => data.TributeMoney = 1000).ConfigureAwait(false);
+        var saves = this.WatchSaves();
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:01").ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Master", 1, money: 5).ConfigureAwait(false);
+        saves.IsFailing = true;
+        await this.Siege.WithdrawAsync(master, 600).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Does.Contain("tribute Failed 0"));
+        Assert.That((master.Money, (await this.LoadAsync().ConfigureAwait(false)).TributeMoney), Is.EqualTo((5, 1000L)));
+    }
+
     /// <summary>The guild master of the owner changes the taxes, and everybody is told.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -307,8 +340,10 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [Test]
     public async Task UpgradeWithStackAsync()
     {
-        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1_000_000, 1, 0, 0)).ConfigureAwait(false);
-        var (master, _) = await this.ComeAsync("Master", 1, money: 5000).ConfigureAwait(false);
+        // Even the last bit of health is enough.
+        var saves = this.WatchSaves();
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1, 1, 0, 0)).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Master", 1, money: 5000).ConfigureAwait(false);
         var kind = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 31, Width = 1, Height = 1, Durability = 10 };
         foreach (var (slot, pieces) in new[] { ((byte)12, 1), ((byte)13, 5) })
         {
@@ -317,11 +352,24 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
             Assert.That(await master.Inventory!.AddItemAsync(slot, stack).ConfigureAwait(false), Is.True);
         }
 
+        // The second stack can't be stored, so the first one comes back, too.
+        views.TakeLog();
+        var count = 0;
+        saves.Saving = () => saves.IsFailing = ++count == 2;
         await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 2).ConfigureAwait(false);
+        Assert.That(master.Inventory!.Items.Select(x => (x.ItemSlot, x.Durability)).Order(), Is.EqualTo(new[] { ((byte)12, 1.0), ((byte)13, 5.0) }));
+        Assert.That(master.Money, Is.EqualTo(5000));
+        Assert.That(TakeItemLog(), Is.EqualTo(new[] { "removed 12", "new 12 x1" }));
+        (saves.Saving, saves.IsFailing) = (null, false);
+
+        await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 2).ConfigureAwait(false);
+        Assert.That(TakeItemLog(), Is.EqualTo(new[] { "removed 12", "durability 4" }));
         Assert.That(master.Inventory!.Items.Select(x => (x.ItemSlot, x.Durability)), Is.EqualTo(new[] { ((byte)13, 4.0) }));
         Assert.That(master.Money, Is.EqualTo(3000));
         await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 3).ConfigureAwait(false);
         Assert.That((master.Inventory.Items.Single().Durability, master.Money), Is.EqualTo((1.0, 0)));
+
+        string[] TakeItemLog() => [.. views.TakeLog().Where(x => x.StartsWith("removed", StringComparison.Ordinal) || x.StartsWith("new 1", StringComparison.Ordinal) || x.StartsWith("durability", StringComparison.Ordinal))];
     }
 
     private async Task AddStructuresAsync(params (short Number, int Instance, int Health, int Defense, int Regeneration, int Life)[] structures)

@@ -45,6 +45,7 @@ internal class FailingProvider : DispatchProxy
         var result = targetMethod.Invoke(this.Inner, args);
         object? context = result switch
         {
+            IGuildServerContext => null,
             IPlayerContext => DispatchProxy.Create<IPlayerContext, FailingProvider>(),
             IContext when this.Root.HasTypedContexts => DispatchProxy.Create<IContext, FailingProvider>(),
             _ => null,

@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
 using Guild = HNMO.DataModel.Entities.Guild;
+using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the administration of the castle siege, what all players are told, and its guards.</summary>
 [TestFixture]
@@ -129,6 +130,8 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That(await this.SetOwnerAsync("Bears").ConfigureAwait(false), Is.EqualTo(CastleSiegeAdministrationError.None));
         Assert.That(Sides(), Is.EqualTo(isChanged ? ["Bears Defense", "Honey Defense", "Wolves Attack2"] : before));
         Assert.That((await this.LoadAsync().ConfigureAwait(false)).Guilds, Has.Count.EqualTo(isChanged ? 3 : 5));
+        using var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeGuild), false, this.World.Configuration);
+        Assert.That((await context.GetAsync<CastleSiegeGuild>().ConfigureAwait(false)).Count(), Is.EqualTo(isChanged ? 3 : 5), "Those who don't take part are deleted.");
         Assert.That(new[] { cubs.Id, honey.Id }, Is.Unique);
     }
 
@@ -166,6 +169,23 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That((await this.Administration.RemoveRegistrationAsync(this.Game, gone).ConfigureAwait(false)).IsSuccess, Is.True);
         Assert.That((await this.Administration.RemoveRegistrationAsync(this.Game, gone).ConfigureAwait(false)).Error, Is.EqualTo(CastleSiegeAdministrationError.RegistrationMissing));
         Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Select(x => x.GuildId), Is.EqualTo(new[] { bears.Id }));
+    }
+
+    /// <summary>As long as nothing is stored, there are no taxes, no money and no health.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NothingStoredAsync()
+    {
+        this.Settings.NpcDefinitions.Clear();
+        await this.GoToAsync(DayOfWeek.Wednesday, "12:00").ConfigureAwait(false);
+        this.Settings.NpcDefinitions.Add(new Model.CastleSiegeNpcDefinition { Id = Guid.NewGuid(), MonsterDefinition = Npc(CastleSiegeRules.GateNumber), InstanceId = 1 });
+        var snapshot = (await this.Administration.GetSnapshotAsync(this.Game).ConfigureAwait(false))!;
+        Assert.That((snapshot.ChaosTax, snapshot.StoreTax, snapshot.HuntTax, snapshot.TributeMoney), Is.EqualTo(((byte)0, (byte)0, 0, 0L)));
+        Assert.That(snapshot.Npcs.Single(), Is.EqualTo(new CastleSiegeNpcAdministrationSnapshot(CastleSiegeRules.GateNumber, 1, 0, 0, 0, 0, 1_900_000, false, false)));
+        var (player, views) = await this.ComeAsync("Guest").ConfigureAwait(false);
+        this.Siege.ShowTaxRates(player);
+        await this.Siege.ShowHuntZoneGuardAsync(player).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "new tax ChaosMachine 0", "new tax Store 0", "hunt zone guard Failed False 0 300000 10000" }));
     }
 
     /// <summary>Taxes which aren't possible.</summary>

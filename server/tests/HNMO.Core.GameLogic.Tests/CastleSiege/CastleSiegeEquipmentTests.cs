@@ -225,6 +225,7 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         await this.TickAsync().ConfigureAwait(false);
         Assert.That((guard.HasEffect(14), bear.HasEffect(16), guest.MagicEffectList.ActiveEffects.Count), Is.EqualTo((true, true, 0)));
         Assert.That(guard.MagicEffectList.ActiveEffects.Select(x => (x.Definition.InformObservers, x.Definition.StopByDeath, x.Definition.SendDuration)), Is.EqualTo(new[] { (true, false, false) }));
+        Assert.That(guard.MagicEffectList.ActiveEffects.Select(x => (x.Duration, x.Definition.SubType)), Is.EqualTo(new[] { (TimeSpan.FromDays(7), (byte)0) }));
         Assert.That(await bear.WarpToAsync(this.World.SecondMap.Definition.ExitGates.First()).ConfigureAwait(false), Is.True);
         await this.TickAsync().ConfigureAwait(false);
         Assert.That((guard.HasEffect(14), bear.HasEffect(16), this.Battle.GetSide(bear)), Is.EqualTo((true, false, CastleSiegeJoinSide.None)));

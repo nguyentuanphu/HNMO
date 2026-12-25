@@ -60,6 +60,13 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
         Assert.That(CastleSiegePeriod.IsPossible(schedule), Is.False);
     }
 
+    /// <summary>With a timetable which has nothing but the time between two weeks the guilds can always register.</summary>
+    [Test]
+    public void OnlyRegistration()
+        => Assert.That(
+            CastleSiegePeriod.FindUsual(CreateSchedule()[..2], At(DayOfWeek.Sunday, "12:00")),
+            Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.RegisterGuild, At(DayOfWeek.Monday, "00:00").AddDays(-7), At(DayOfWeek.Sunday, "00:00").AddDays(7))));
+
     /// <summary>The raw timetable, and what follows each state.</summary>
     [Test]
     public void NextPeriods()

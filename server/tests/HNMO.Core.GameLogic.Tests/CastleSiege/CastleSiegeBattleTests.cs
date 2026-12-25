@@ -229,16 +229,42 @@ internal class CastleSiegeBattleTests : CastleSiegeBattleTestBase
     {
         var map = (await this.Game.GetMapAsync(this.Castle).ConfigureAwait(false))!;
         map.Terrain.ApplyTerrainAttribute(88, 162, (byte)TerrainAttributeType.Blocked, true);
+        map.Terrain.ApplyTerrainAttribute(92, 162, (byte)TerrainAttributeType.Blocked, true);
         await this.PrepareAsync().ConfigureAwait(false);
         var (guard, views) = await this.FightAsync("Guard", Owner, LeverPlace).ConfigureAwait(false);
         var gate = this.Find<CastleSiegeGate>(277);
         await this.TouchAsync(guard, CastleSiegeBattle.LeverNumber).ConfigureAwait(false);
         views.TakeLog();
         await this.Battle.OperateGateAsync(guard, gate.Id, true).ConfigureAwait(false);
-        Assert.That(views.TakeLog()[..3], Is.EqualTo(new[] { "-Blocked (87, 161, 92, 162)", "+Blocked (88, 162, 88, 162)", $"gate state True {gate.Id}" }));
-        Assert.That((map.Terrain.WalkMap[87, 162], map.Terrain.WalkMap[88, 162]), Is.EqualTo((true, false)));
+        var log = views.TakeLog();
+        Assert.That((log[0], log[1], log[2]), Is.EqualTo(("-Blocked (87, 161, 92, 162)", "+Blocked (88, 162, 88, 162) (92, 162, 92, 162)", $"gate state True {gate.Id}")));
+        Assert.That((map.Terrain.WalkMap[87, 162], map.Terrain.WalkMap[88, 162], map.Terrain.WalkMap[92, 162]), Is.EqualTo((true, false, false)));
         await this.GoToAsync(DayOfWeek.Saturday, "22:05").ConfigureAwait(false);
-        Assert.That((map.Terrain.WalkMap[87, 162], map.Terrain.WalkMap[88, 162]), Is.EqualTo((true, false)));
+        Assert.That((map.Terrain.WalkMap[87, 162], map.Terrain.WalkMap[88, 162], map.Terrain.WalkMap[92, 162]), Is.EqualTo((true, false, false)));
+    }
+
+    /// <summary>Before the battle the whole alliance can use the levers, also if the owner isn't its leader, or nobody of the owner is there.</summary>
+    [TestCase(Ally, Owner, true, true)]
+    [TestCase(Ally, Ally, true, true)]
+    [TestCase(Ally, Wolves, true, false)]
+    [TestCase(Owner, Ally, false, true)]
+    [TestCase(Ally, Owner, false, false)]
+    public async Task LeverOfTheAllianceAsync(uint owner, uint guild, bool isOwnerPresent, bool isAllowed)
+    {
+        var id = (Guid)this.World.Servers.Answers["GetPersistentGuildIdAsync"]([owner])!;
+        await this.StoreAsync((data, _) => data.OwnerGuildId = id).ConfigureAwait(false);
+        await this.PrepareAsync().ConfigureAwait(false);
+        var (player, views) = await this.FightAsync("Guard", guild, LeverPlace, GuildPosition.NormalMember).ConfigureAwait(false);
+        if (!isOwnerPresent)
+        {
+            this.World.Servers.Answers["GetGuildIdAsync"] = _ => 0u;
+        }
+
+        await this.TouchAsync(player, CastleSiegeBattle.LeverNumber).ConfigureAwait(false);
+        var gate = this.Find<CastleSiegeGate>(277);
+        await this.Battle.OperateGateAsync(player, gate.Id, true).ConfigureAwait(false);
+        Assert.That(gate.IsOpen, Is.EqualTo(isAllowed));
+        Assert.That(views.TakeLog(), isAllowed ? Has.None.Contains("NotAuthorized") : Has.Some.Contains("NotAuthorized"));
     }
 
     [Test]
@@ -389,6 +415,49 @@ internal class CastleSiegeBattleTests : CastleSiegeBattleTestBase
     [TestCase(5_000_000, 3, 150_000)]
     [TestCase(50, 1, 1)]
     public void Regeneration(int maximum, int percent, int expected) => Assert.That(CastleSiegeRules.GetRegeneration(maximum, percent), Is.EqualTo(expected));
+
+    /// <summary>Each level of the regeneration counts, from the first one.</summary>
+    [TestCase(0, 1_000_000)]
+    [TestCase(1, 1_015_000)]
+    [TestCase(3, 1_045_000)]
+    public async Task RegenerationLevelsAsync(byte level, int expected)
+    {
+        await this.StoreAsync((data, context) =>
+        {
+            var state = context.CreateNew<CastleSiegeNpcState>();
+            (state.MonsterNumber, state.InstanceId, state.CurrentHp, state.RegenLevel) = (283, 1, 1_000_000, level);
+            data.NpcStates.Add(state);
+        }).ConfigureAwait(false);
+        await this.PrepareAsync().ConfigureAwait(false);
+        await this.TickAsync(5).ConfigureAwait(false);
+        Assert.That(this.Find<CastleSiegeStatue>(283).CurrentHealth, Is.EqualTo(expected));
+    }
+
+    /// <summary>A gate which the host adds during the week stands there at the battle.</summary>
+    [Test]
+    public async Task LateGateAsync()
+    {
+        await this.GoToAsync(DayOfWeek.Friday, "12:00").ConfigureAwait(false);
+        this.Settings.NpcDefinitions.Add(new Model.CastleSiegeNpcDefinition { Id = Guid.NewGuid(), MonsterDefinition = this.Settings.NpcDefinitions.First().MonsterDefinition, InstanceId = 3, SpawnX = 60, SpawnY = 161 });
+        await this.PrepareAsync().ConfigureAwait(false);
+        Assert.That(this.Battle.Npcs.OfType<CastleSiegeGate>().Count(), Is.EqualTo(3));
+    }
+
+    /// <summary>Another server shows the health of the structures as they stand on the server with the battle.</summary>
+    [Test]
+    public async Task HealthOnAnotherServerAsync()
+    {
+        await this.BeginAsync().ConfigureAwait(false);
+        var (wolf, _) = await this.FightAsync("Wolf", Wolves, new(60, 61)).ConfigureAwait(false);
+        await HitAsync(this.Find<CastleSiegeGate>(277), wolf, 400_000).ConfigureAwait(false);
+        var first = this.Game;
+        this.StartGame(1);
+        await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Boss", Owner).ConfigureAwait(false);
+        await this.Siege.ShowStructuresAsync(master, 277).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "structures 277/1 0+0 1500000/1900000 True, 277/2 0+0 1900000/1900000 True" }));
+        await first.DisposeAsync().ConfigureAwait(false);
+    }
 
     [Test]
     public async Task StatueRegeneratesAsync()

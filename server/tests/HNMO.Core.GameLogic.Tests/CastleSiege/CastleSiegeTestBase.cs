@@ -134,6 +134,17 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
         this.StartGame(serverId, realm);
     }
 
+    /// <summary>Lets the test decide whether the data of the players who come from now on are stored.</summary>
+    /// <returns>What decides.</returns>
+    protected Actions.FailingProvider WatchSaves()
+    {
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, Actions.FailingProvider>();
+        var result = (Actions.FailingProvider)(object)proxy;
+        (result.Inner, result.Root) = (this.World.PersistenceContextProvider, result);
+        this.World.PersistenceContextProvider = proxy;
+        return result;
+    }
+
     /// <summary>Goes on with another server.</summary>
     /// <param name="serverId">Its number.</param>
     /// <param name="realm">Its kind.</param>
