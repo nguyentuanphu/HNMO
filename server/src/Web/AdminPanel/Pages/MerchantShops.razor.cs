@@ -103,7 +103,9 @@ public partial class MerchantShops : IDisposable
             this._rows = this.DataSource.GetAll<MonsterDefinition>().Where(m => m is { ObjectKind: NpcObjectKind.PassiveNpc, MerchantStore: not null })
                 .Select(m => MakeRow(m, spawns[m.GetId()]))
                 .OrderBy(r => r.Name).ToList();
-            this._definitions = this.DataSource.GetAll<ItemDefinition>().ToList();
+            this._definitions = this.DataSource.GetAll<ItemDefinition>()
+                .Where(i => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || !(i.Group == 14 && i.Number is 215 or 216))
+                .ToList();
             this._classes = this.DataSource.GetAll<CharacterClass>().ToList();
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException && this._stop.IsCancellationRequested)

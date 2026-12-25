@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using System.Globalization;
 using System.Reflection;
 using System.Resources;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -55,6 +56,9 @@ public static class ChatCommandTypeExtensions
         return CreateChatCommandInfo(plugInType, help, culture);
     }
 
+    /// <summary>Gets or sets the Season 9 check used to gate season-specific commands (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
     private static IEnumerable<(Type PlugInType, ChatCommandHelpAttribute Help)> GetAvailableCommands(Player player)
     {
         var plugInManager = player.GameContext?.PlugInManager;
@@ -66,6 +70,7 @@ public static class ChatCommandTypeExtensions
         return plugInManager
             .GetKnownPlugInsOf<IChatCommandPlugIn>()
             .Where(plugInManager.IsPlugInActive)
+            .Where(plugInType => plugInType != typeof(S6Events.RummyChatCommandPlugIn) || IsSeasonNineRealm())
             .Select(plugInType => (PlugInType: plugInType, Help: plugInType.GetCustomAttribute<ChatCommandHelpAttribute>()))
             .Where(command => command.Help is { })
             .Where(command => player.SelectedCharacter?.CharacterStatus >= command.Help!.MinimumCharacterStatus)

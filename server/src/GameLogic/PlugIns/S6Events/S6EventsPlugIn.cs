@@ -53,6 +53,8 @@ public sealed class S6EventsPlugIn :
     /// <summary>GrantedBy identifier recorded on CashShopCoinGrant records.</summary>
     public const string GrantedBy = "HNMO S6 Events";
 
+    private static readonly HashSet<int> GoldenMonsterNumbers = [.. new MountChain.MountChainConfiguration().GoldenMonsterNumbers];
+
     private readonly object _roundLock = new();
     private readonly ConcurrentDictionary<Player, int> _lmsContestants = new();
 
@@ -281,8 +283,21 @@ public sealed class S6EventsPlugIn :
     }
 
     /// <inheritdoc />
-    /// <remarks>A MuRummy card piece, with the chance of the settings (Season 9 only).</remarks>
+    /// <remarks>A Lucky Coin of a golden monster, else a MuRummy card piece (Season 9 only), with the chances of the settings.</remarks>
     public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollLuckyCoin(gameContext, monster, randomizer) ?? this.RollCardPiece(gameContext, randomizer);
+
+    /// <summary>Rolls a Lucky Coin, when the monster is a golden one. Classic 0.97d has no such coin.</summary>
+    private TemporaryItem? RollLuckyCoin(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.Configuration is { Enabled: true, LuckyCoinEnabled: true, LuckyCoinDropRatePer10k: > 0 } cfg
+           && !ClassicRules.Active
+           && GoldenMonsterNumbers.Contains(monster.Number)
+           && randomizer.NextInt(0, 10_000) < cfg.LuckyCoinDropRatePer10k
+           && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == cfg.LuckyCoinItemGroup && i.Number == cfg.LuckyCoinItemNumber) is { IsActive: true } coin
+            ? new TemporaryItem { Definition = coin, Durability = 1 }
+            : null;
+
+    private TemporaryItem? RollCardPiece(IGameContext gameContext, IRandomizer randomizer)
         => this.IsSeasonNineRealm()
            && this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
            && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
@@ -301,11 +316,12 @@ public sealed class S6EventsPlugIn :
         if (killed is Monster killedMonster
             && killedMonster.CurrentMap is { } map
             && killer is Player monsterKiller
-            && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } droppedCard)
+            && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } dropped)
         {
-            ItemTraceHelper.RecordFloorDrop(droppedCard, HNMO.Interfaces.ItemOriginKinds.Event, "MuRummy card piece", map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
+            var origin = dropped.Definition is { Group: 14, Number: 215 } ? "MuRummy card piece" : "Lucky Coin";
+            ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
             var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
-            await map.AddAsync(new DroppedItem(droppedCard, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+            await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
         }
 
         if (!cfg.LmsEnabled || this._lmsPhase != LmsPhase.Fighting)

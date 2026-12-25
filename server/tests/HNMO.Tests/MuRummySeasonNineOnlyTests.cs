@@ -89,5 +89,25 @@ public class MuRummySeasonNineOnlyTests
         var dropped = plugin.RollExtraDrop(gameContext, monster, randomizer.Object);
         Assert.That(dropped, Is.Not.Null);
         Assert.That(dropped!.Definition, Is.SameAs(cardPieceDef));
+
+        // Command list excludes /rummy outside Season 9 and includes it in Season 9.
+        gameContext.PlugInManager.RegisterPlugIn<HNMO.GameLogic.PlugIns.ChatCommands.IChatCommandPlugIn, RummyChatCommandPlugIn>();
+        var previousRealmCheck = HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.IsSeasonNineRealm;
+        try
+        {
+            HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.IsSeasonNineRealm = () => false;
+            Assert.That(
+                HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.GetAvailableChatCommands(player).Select(c => c.Command),
+                Does.Not.Contain("/rummy"));
+
+            HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.IsSeasonNineRealm = () => true;
+            Assert.That(
+                HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.GetAvailableChatCommands(player).Select(c => c.Command),
+                Does.Contain("/rummy"));
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.ChatCommands.ChatCommandTypeExtensions.IsSeasonNineRealm = previousRealmCheck;
+        }
     }
 }

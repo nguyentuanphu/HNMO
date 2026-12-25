@@ -43,6 +43,18 @@ public:
     // overriding local ServerList.json group names (and using DefaultServerGroupName when empty).
     void SetHostWorldNames(std::map<int, std::string> groupNamesByGroupId);
     void ClearHostWorldNames();
+    // What the host says about one server: whether only VIP accounts may join it, and whether PvP is on.
+    struct HostChannel
+    {
+        bool vipOnly = false;
+        bool pvp = true;
+
+        bool operator==(const HostChannel&) const = default;
+    };
+    // Applies the host's VIP and PvP settings by server ID (CServerInfo::m_iConnectIndex). They go before
+    // the channels of ServerList.json, which only say something about servers the host says nothing about.
+    void SetHostChannels(std::map<int, HostChannel> channelsByServerId);
+    void ClearHostChannels();
     void SetFirst();
     bool GetNext(OUT CServerGroup*& pServerGroup);
     CServerGroup* GetServerGroupByBtnPos(int iBtnPos);
@@ -151,6 +163,10 @@ protected:
     // otherwise the server list group's name (or DefaultServerGroupName if empty).
     std::string ResolveGroupNameUtf8(int groupId, const Data::ServerList::ServerGroup* group) const;
     void ApplyHostGroupNamesToGroups();
+    // The group's channels as the list has them, with the host's VIP and PvP settings over them.
+    std::array<Data::ServerList::ChannelSettings, MAX_SERVER_PER_GROUP> ResolveChannels(
+        int groupId, const Data::ServerList::ServerGroup& group) const;
+    void ApplyHostChannelsToGroups();
     // The list's group with the ID, and its place in the list from 1 (`sequence`); nullptr when the list has none.
     const Data::ServerList::ServerGroup* FindListGroup(int groupId, int& sequence) const;
     bool MakeServerGroup(IN int iServerGroupIndex, OUT CServerGroup* pServerGroup);
@@ -184,6 +200,8 @@ protected:
     Data::ServerList::ServerListData m_serverList;
     // Host-set world names by ConnectServer group ID (overrides m_serverList group names when present).
     std::map<int, std::string> m_hostGroupNames;
+    // The host's VIP and PvP settings by server ID.
+    std::map<int, HostChannel> m_hostChannels;
     // The index of each group of m_serverList by its ID.
     std::map<int, size_t> m_groupIndexById;
     // A title of GetSelectServerTitleUtf8, as it was built.
