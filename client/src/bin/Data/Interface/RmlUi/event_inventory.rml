@@ -53,6 +53,9 @@
 					<div class="s9-btn" data-if="can_match" data-event-click="rummy_match">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_match_label}}</span>
 					</div>
+					<div class="s9-btn" data-if="can_throw" data-event-click="rummy_throw">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_throw_label}}</span>
+					</div>
 				</div>
 			</div>
 		</div>

@@ -481,6 +481,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>将坎特鲁废墟 3 的原始传送落点区域缩小至可行走地形。自定义目的地和无关设置保持不变。</value></data>
   <data name="FieldMonsterSpawnsUpdatePlugInSeason6_Name" xml:space="preserve"><value>冰风谷、仙踪林和幻术园的第六季怪物刷新点</value></data>
@@ -543,15 +545,21 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>将2026年11月25日审计的数据修正应用到已有服务器（之前只对新服务器生效）：铁匠汉佐的商店（两件武器占同一格，晨星占了钉锤的格子）；第6季另修正坎塔塔套装的卓越伤害几率（每次攻击都是卓越）和靴子守护选项的SD（700）；在第6季还补上了蓝色巧克力盒和深蓝糖果盒的普通物品（以前只开出金币或卓越物品）。</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>祝福药水仅用于攻城</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>祝福药水不再提高对怪物和玩家的伤害，只对攻城战的城门和雕像有效。</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语效果名称</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语魔法效果名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>添加玛雅卡片与合成配方</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：第 1/2 章任务与第 19 章奖励</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>为 NPC 257 补充缺失的第 1 章新手引导/补给任务与第 2 章赤色要塞准备任务，并将全部 120 个第 19 章随机任务的经验与金币奖励同步至第 6 赛季服务端套件。</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>十个任务的怪物</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>精灵士兵的十个任务现在要求正确的怪物和数量（召唤师 15 至 25 级；80 至 100 级、141 至 160 级和 206 至 209 级）。主机修改过的任务保持不变。</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>修正古代套装 Karis 与 Berserker，添加幸运防具的套装加成，并修正任务奖励、八个大师技能的显示数值、一个大师技能的位置以及三代翅膀的卓越属性几率（第 9 赛季除外）。主机修改过的数值保持不变。</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：古代套装 50 至 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语技能名称</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：罗兰市场商人（683–688）</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>在以第 9 赛季运行时为罗兰市场的六位商人（683–688）配置商店并放置在地图上。</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
   <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
   <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>

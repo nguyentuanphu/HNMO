@@ -4,13 +4,13 @@
 // test boss is removed again. Run on a fresh, isolated demo server.
 import { expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from './helpers.js';
-import { formValues, injectConfigFault, openAdmin, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
+import { formValues, injectConfigFault, openAdmin, openRow, requireIsolatedDemo, saveAdmin, test, withAdminPage } from './server-config-fixture.js';
 
 const bossPath = '/world-bosses-rankings';
 const saveButton = '#wb-save';
 const BOSS_ID = 'e2e-test-boss';
 const SPOT = { x: 165, y: 60 };
-const bossCards = 'section.wb-boss';
+const bossCards = 'details.wb-boss';
 const testBoss = `${bossCards}[data-boss="${BOSS_ID}"]`;
 const settings = 'input[id^="wb-"], #wb-bosses input, #wb-bosses select, #wb-bosses textarea, textarea[id^="wb-"], select[id^="wb-"], input[id^="rank-"], select[id^="rank-"]';
 
@@ -48,9 +48,25 @@ async function addBoss(page: Page): Promise<void> {
   await page.locator('#wb-add').click();
   await expect(cards).toHaveCount(count + 1);
   const card = cards.last();
-  const fields = { id: BOSS_ID, en: 'Test Goblin Boss', vi: 'Yêu tinh thử', monster: '26', map: '0', spots: `${SPOT.x},${SPOT.y}`, despawn: '20' };
+  await openRow(card);
+  // The boss is chosen by its name. A new boss is already in Lorencia.
+  await card.locator('[id$="-monster"] .lookup-number__value').click();
+  const choices = page.locator('.lookup-number__dialog');
+  await choices.locator('.lookup-number__search').fill('Goblin');
+  await choices.locator('.lookup-number__choice').filter({ has: page.locator('strong', { hasText: /^Goblin$/ }) }).first().click();
+  await expect(choices).toHaveCount(0);
+  await card.locator('[id$="-spots-add"] button').click();
+  const map = page.locator('.map-place__dialog');
+  for (const [axis, value] of Object.entries(SPOT)) {
+    const input = map.locator(`input[id$="-spots-add-${axis}"]`);
+    await input.fill(String(value));
+    await input.press('Tab');
+  }
+  await map.locator('.map-place__take').click();
+  await expect(map).toHaveCount(0);
+  const fields = { en: 'Test Goblin Boss', vi: 'Yêu tinh thử', despawn: '20', id: BOSS_ID };
   for (const [suffix, value] of Object.entries(fields)) {
-    const input = card.locator(`[id$="-${suffix}"]`).first();
+    const input = card.locator(`input[id$="-${suffix}"]`).first();
     await input.fill(value);
     await input.press('Tab');
   }
@@ -70,7 +86,7 @@ async function restoreBosses(page: Page, initial: (string | boolean)[]): Promise
   if (await card.count()) {
     await expect(card).toHaveCount(1);
     // Keep the definition visible in Admin while the server tick despawns the disabled monster.
-    const enabled = card.locator('input[id$="-on"]');
+    const enabled = (await openRow(card)).locator('input[id$="-on"]');
     if (await enabled.isChecked()) {
       await enabled.uncheck();
       await saveBosses(page);
@@ -78,9 +94,9 @@ async function restoreBosses(page: Page, initial: (string | boolean)[]): Promise
     await expect.poll(async () => {
       await page.reload({ waitUntil: 'networkidle', timeout: 10_000 });
       await expect(card).toBeVisible({ timeout: 5_000 });
-      return card.locator('.wb-next').textContent({ timeout: 5_000 });
+      return card.locator('.edit-row__text small').first().textContent({ timeout: 5_000 });
     }, { timeout: 30_000 }).not.toMatch(/On the map now|Đang ở trên bản đồ/i);
-    await card.locator('button.btn-outline-danger').first().click();
+    await (await openRow(card)).locator('button.btn-outline-danger').first().click();
     await expect(card).toHaveCount(0);
     await saveBosses(page);
   }
@@ -126,7 +142,7 @@ test('a world boss set in the admin panel spawns, is killed in the game and pays
   page.on('pageerror', error => errors.push(error.message));
   const initial = await withAdminPage(browser, async admin => {
     await openAdmin(admin, bossPath, saveButton);
-    await expect(admin.locator('#wb-active')).toBeChecked();
+    await expect(admin.locator('#wb-on')).toBeChecked();
     await expect(admin.locator(testBoss), 'Reserved test boss already exists. Use a fresh demo.').toHaveCount(0);
     expect(await listedBoss(admin)).toBeUndefined();
     return formValues(admin.locator(settings));

@@ -44,6 +44,7 @@ import './berserkerEffects.js'; // the Berserker buff's auras, sparks and marks 
 import './darkLordEffects.js'; // the lord's Electric Spike, Earthshake, Chaotic Diseier, Critical Damage sparks
 import './masterSkillEffects.js'; // the rank 6-9 master skills' Season 9 effects
 import './ambientParticles.js'; // the maps' fog, torch, ghost and waterfall boxes (after knightEffects: it extends waterfall3)
+import './olderMapParticles.js'; // the older maps' flames, smoke, mist and water
 export { EffectSystem } from './effectSystem.js';
 export type { EffectSystemOptions, TickTask, EffectLayer } from './effectSystem.js';
 export { WeaponTrails } from './weaponTrails.js';
