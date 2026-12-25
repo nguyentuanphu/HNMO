@@ -126,7 +126,8 @@ public class CashShopActionsTest
     }
 
     /// <summary>
-    /// Tests that the versions of the cash shop are shown, when the player enters the game.
+    /// Tests that the versions of the cash shop are shown, when the player enters the game; only the Arena
+    /// (<c>HNMO_SEASON=arena</c>) has no cash shop and sends none, so its clients keep the shop locked.
     /// </summary>
     [Test]
     public async Task VersionsAreShownWhenEnteringTheGameAsync()
@@ -138,7 +139,7 @@ public class CashShopActionsTest
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
         await plugIn.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.Dead).ConfigureAwait(false);
 
-        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), Times.Once);
+        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), HNMO.Interfaces.HnmoSeasonInstance.IsArena ? Times.Never() : Times.Once());
     }
 
     /// <summary>
@@ -803,7 +804,9 @@ public class CashShopActionsTest
         var bundle = CreatePackage(BundlePackage, CashShopCoinType.GoblinPoints, 80, isBundle: true, (2, 21, 0, TimeSpan.Zero), (3, 22, 30, TimeSpan.Zero));
         bundle.IsGiftable = true;
         configuration.Packages.Add(bundle);
-        configuration.Packages.Add(CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1))));
+        var timeLimitedPieces = CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1)));
+        timeLimitedPieces.Products.First().ItemDefinition!.Durability = 10; // a stack of pieces can't be time-limited
+        configuration.Packages.Add(timeLimitedPieces);
         var notForSale = CreatePackage(NotForSalePackage, CashShopCoinType.WCoinC, 0, isBundle: false, (5, 41, 10, TimeSpan.Zero));
         notForSale.IsForSale = false;
         configuration.Packages.Add(notForSale);

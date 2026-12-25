@@ -47,6 +47,7 @@ public sealed class ShopItemDraft : Item
         target.PentagramElement = source.PentagramElement;
         target.PentagramErrtels = source.PentagramErrtels;
         target.PetExperience = source.PetExperience;
+        target.ExpiresAtUtc = source.ExpiresAtUtc;
         target.StorePrice = source.StorePrice;
         target.StorePriceItemDefinition = source.StorePriceItemDefinition;
         target.StorePriceCoinType = source.StorePriceCoinType;

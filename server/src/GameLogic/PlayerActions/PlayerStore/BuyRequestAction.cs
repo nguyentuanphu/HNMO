@@ -91,7 +91,7 @@ public class BuyRequestAction
 
         // Checked here, and not only when the item is moved into the store: the store may
         // contain it since before the item rules existed.
-        if (item.Definition is { IsPersonalStoreSellable: false } || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+        if (item.Definition is { IsPersonalStoreSellable: false } || item.IsBoundToOwner())
         {
             player.Logger.LogWarning(
                 "Player {0} tried to buy {1} from the store of {2}, which its item definition doesn't allow to sell in a personal store.",
@@ -181,7 +181,7 @@ public class BuyRequestAction
 
             // K3: bound status is checked again under the lock, right before the payment: the item may have been bound
             // since the check above (the account editor binds existing items).
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            if (item.IsBoundToOwner())
             {
                 player.Logger.LogWarning("Player {0} tried to buy {1} from the store of {2}, which is bound now.", player, item, requestedPlayer);
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore)).ConfigureAwait(false);

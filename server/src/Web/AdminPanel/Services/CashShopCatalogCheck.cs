@@ -176,7 +176,7 @@ public static class CashShopCatalogCheck
                     issues.Add(string.Format(Resources.CashShopIssueInactiveItem, product.PriceSequence));
                 }
 
-                if (product.Duration > TimeSpan.Zero)
+                if (product.Duration > TimeSpan.Zero && !product.CanBeDelivered())
                 {
                     issues.Add(string.Format(Resources.CashShopIssueTimeLimited, product.PriceSequence));
                 }

@@ -4615,7 +4615,8 @@
         "de": "Goblin-Goldmünze",
         "es": "Moneda de Oro de Duendes",
         "pl": "Złota moneta goblina",
-        "pt": "Moeda dourada do goblin"
+        "pt": "Moeda dourada do goblin",
+        "vi": "Đồng Vàng Goblin"
       },
       "tags": ["cashShop"],
       "description": [

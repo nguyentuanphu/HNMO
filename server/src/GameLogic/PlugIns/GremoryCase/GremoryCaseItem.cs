@@ -41,6 +41,9 @@ public sealed class GremoryCaseItem
     /// <summary>Gets or sets the errtels of the pentagram (or the errtel's own data).</summary>
     public string? PentagramErrtels { get; set; }
 
+    /// <summary>Gets or sets the point in time (UTC) at which the item ends; <c>null</c> for an item without an end.</summary>
+    public DateTime? ExpiresAtUtc { get; set; }
+
     /// <summary>Gets or sets the options of the item.</summary>
     public List<GremoryCaseItemOption> Options { get; set; } = [];
 
@@ -68,6 +71,7 @@ public sealed class GremoryCaseItem
             PetExperience = item.PetExperience,
             PentagramElement = item.PentagramElement,
             PentagramErrtels = item.PentagramErrtels,
+            ExpiresAtUtc = item.ExpiresAtUtc,
             Options = item.ItemOptions
                 .Where(link => link.ItemOption is not null)
                 .Select(link => (Link: link, Option: link.ItemOption!))
@@ -113,6 +117,7 @@ public sealed class GremoryCaseItem
             PetExperience = this.PetExperience,
             PentagramElement = this.PentagramElement,
             PentagramErrtels = this.PentagramErrtels,
+            ExpiresAtUtc = this.ExpiresAtUtc,
         };
         item.Durability = this.Durability > 0 ? this.Durability : (item.IsStackable() ? 1 : item.GetMaximumDurabilityOfOnePiece());
 

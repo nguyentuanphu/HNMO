@@ -2660,6 +2660,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         this._storages.CreateForCharacter(selectedCharacter);
         await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(this, this.Inventory!, this.ShopStorage!).ConfigureAwait(false);
+
+        // Time-limited items which ended while the character was offline, before the client gets the inventory. It comes after
+        // the items without a place got one, so that none of them is missed or placed again after it was removed.
+        var expiredItems = await this._persistence.RunExclusiveAsync(() => ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow, false)).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
         if (refundedPoints > 0 || unlearnableSkills.Count > 0)
@@ -2697,6 +2701,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await ItemExpiration.ShowExpiredMessagesAsync(this, expiredItems).ConfigureAwait(false);
         await this.LimitHeroStateRemainingTimeAsync().ConfigureAwait(false);
         this._lastRegenerate = DateTime.UtcNow;
         this._heroStateSecondsRemainder = 0;

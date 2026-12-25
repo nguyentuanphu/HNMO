@@ -1630,6 +1630,12 @@ public class Stats
     public static AttributeDefinition IsUnderwater { get; } = new(new Guid("72A684C1-102B-4FDE-B637-2665ADD5F4AE"), "Flag, if the character is located on an underwater game map", "Characters on underwater maps use underwater movement speed attributes.");
 
     /// <summary>
+    /// Gets the <see cref="IsInVulcanus"/> attribute which defines if the character is located on the map Vulcanus.
+    /// </summary>
+    /// <remarks>It's set by a power-up of the map. Effects which only work there, multiply their value with it.</remarks>
+    public static AttributeDefinition IsInVulcanus { get; } = new(new Guid("5C0E9D37-6A42-4B18-9F65-D1837B2E40AC"), "Flag, if the character is located in Vulcanus", "Effects such as Gladiator's Honor only work on this map.");
+
+    /// <summary>
     /// Gets the attribute definition, which defines if a player has MU Helper activated.
     /// </summary>
     public static AttributeDefinition IsMuHelperActive { get; } = new(new Guid("1FBD3CC0-DFDC-4A19-9B73-5B2DC0E12983"), "Is MU Helper active", string.Empty);

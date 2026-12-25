@@ -8783,5 +8783,19 @@
   "Town": "Về thành",
   "or type /party <player name> in chat": "hoặc gõ /party <tên người chơi> trong khung chat",
   "to invite them into your party.": "để mời họ vào nhóm.",
-  "The size of the windows and the HUD; never larger than the window fits": "Cỡ của các cửa sổ và thanh HUD; không bao giờ lớn hơn khung hình"
+  "The size of the windows and the HUD; never larger than the window fits": "Cỡ của các cửa sổ và thanh HUD; không bao giờ lớn hơn khung hình",
+  "Expiration Day": "Ngày hết hạn",
+  "Expired Item": "Vật phẩm đã hết hạn",
+  "The time also runs while you are offline": "Thời gian vẫn tính khi bạn thoát game",
+  "%d Day %d Hour %d Minute": "%d Ngày %d Giờ %d Phút",
+  "%d Hour %d Minute": "%d Giờ %d Phút",
+  "%d Minute": "%d Phút",
+  "Master Seal of wealth(7 days)+Chaos card Gold(3EA)": "Ấn Thịnh Vượng Bậc Thầy (7 ngày) + Thẻ Hỗn Nguyên Vàng (3 cái)",
+  "Normal Seal of wealth(7 days)+Chaos card Gold(3EA)": "Ấn Thịnh Vượng thường (7 ngày) + Thẻ Hỗn Nguyên Vàng (3 cái)",
+  "*Increases experience and item drops by 20% for one hour.": "*Tăng 20% kinh nghiệm và tỉ lệ rơi vật phẩm trong một giờ.",
+  "*Doesn't increase the master experience.": "*Không tăng kinh nghiệm Master.",
+  "Doesn't increase the master experience.": "Không tăng kinh nghiệm Master.",
+  "*Only in Vulcanus.": "*Chỉ có tác dụng ở Vulcanus.",
+  "Gladiator's Honor": "Vinh Quang Đấu Sĩ",
+  "Only in Vulcanus.": "Chỉ có tác dụng ở Vulcanus."
 }

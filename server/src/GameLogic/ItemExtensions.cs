@@ -83,6 +83,14 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Determines whether the item gives its power-ups while it's in the bag, like the figurines and charms of the
+    /// cash shop: it can't be worn, but has power-ups.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if the item gives its power-ups in the bag; otherwise, <c>false</c>.</returns>
+    public static bool IsBagCharm(this Item item) => item.Definition is { ItemSlot: null } definition && definition.BasePowerUpAttributes?.Count > 0;
+
+    /// <summary>
     /// Gives a newly created item its full durability. Call it last, after the level and all options are set, because
     /// they raise the durability. An item which can't be worn keeps its number of pieces, but has at least one.
     /// </summary>

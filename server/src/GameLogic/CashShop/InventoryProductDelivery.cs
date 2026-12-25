@@ -34,8 +34,11 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
             return CashShopUseResult.CannotUse;
         }
 
+        // The time starts when the player takes the product out of the storage.
+        DateTime? expiresAt = product.Duration > TimeSpan.Zero ? DateTime.UtcNow + product.Duration : null;
         foreach (var item in CreateItems(player, definition, product.ItemLevel, product.Quantity))
         {
+            item.ExpiresAtUtc = expiresAt;
             if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
             {
                 await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
@@ -60,7 +63,8 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
     {
         foreach (var item in this._addedItems)
         {
-            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.CashShop, $"Cash shop product {product.ProductSequence}; price {product.Price}", player);
+            var end = item.GetExpiryUtc() is { } expiry ? $"; time-limited, ends {expiry:yyyy-MM-dd HH:mm:ss} UTC" : string.Empty;
+            ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.CashShop, $"Cash shop product {product.ProductSequence}; price {product.Price}{end}", player);
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
         }
     }

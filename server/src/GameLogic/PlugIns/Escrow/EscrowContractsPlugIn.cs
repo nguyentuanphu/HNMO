@@ -113,7 +113,7 @@ public sealed class EscrowContractsPlugIn :
         if (item is not null)
         {
             ItemTraceHelper.RecordMove(item, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details);
-            if (!ItemTraceHelper.IsValuable(item) && GiftItemRegistry.IsBound(item.Serial) && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
+            if (!ItemTraceHelper.IsValuable(item) && item.IsBoundToOwner() && item.Serial is { } boundSerial && boundSerial != Guid.Empty)
             {
                 ItemTraceRegistry.RecordMove(
                     new ItemTraceEvent(Guid.NewGuid(), boundSerial, ItemMoveKinds.Escrow, actorAccount, actorCharacter, targetAccount, targetCharacter, details, DateTimeOffset.UtcNow),
@@ -1078,7 +1078,7 @@ public sealed class EscrowContractsPlugIn :
                 return;
             }
 
-            if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+            if (item.IsBoundToOwner())
             {
                 await this.SendStateAsync(player, true, "Bound gift items cannot be placed in escrow.", "Vật phẩm quà tặng đã khóa không thể ký gửi.", true).ConfigureAwait(false);
                 return;

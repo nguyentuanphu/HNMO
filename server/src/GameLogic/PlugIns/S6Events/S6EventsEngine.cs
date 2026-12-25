@@ -37,14 +37,14 @@ public static class S6EventsEngine
             .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
     }
 
-    /// <summary>Counts the units like <see cref="CountStackedItems"/>, but without items which are locked by the account safety or frozen.</summary>
+    /// <summary>Counts the units like <see cref="CountStackedItems"/>, but without time-limited items and items which are locked by the account safety or frozen.</summary>
     /// <param name="player">Player whose inventory is counted.</param>
     /// <param name="group">Target item group.</param>
     /// <param name="number">Target item number.</param>
     /// <returns>The units which can be used up.</returns>
     public static int CountUsableStackedItems(Player player, int group, short number) =>
         player.Inventory?.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
             .Sum(i => (int)Math.Ceiling(i.Durability)) ?? 0;
 
     /// <summary>Resolves the best matching <see cref="S6ExchangeTier"/> (explicit required count if passed, else highest affordable tier).</summary>
@@ -128,7 +128,7 @@ public static class S6EventsEngine
             ? 0
             : inventory.Items
                 .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0
-                            && !HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+                            && !i.IsBoundToOwner())
                 .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
 
     /// <summary>
@@ -159,7 +159,7 @@ public static class S6EventsEngine
         }
 
         var matching = inventory.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !ItemCosts.IsLocked(player, i))
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited() && !ItemCosts.IsLocked(player, i))
             .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
             .ThenBy(i => i.Durability)
             .ToList();

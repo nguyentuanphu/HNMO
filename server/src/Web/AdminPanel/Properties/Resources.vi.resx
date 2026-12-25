@@ -1957,7 +1957,7 @@
     <value>Sản phẩm {0} chưa có vật phẩm.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Sản phẩm {0} có thời hạn, hiện chưa được hỗ trợ.</value>
+    <value>Sản phẩm {0} không bán có thời hạn được: chỉ vật phẩm đơn và bùa tăng ích mới bán được, không bán được một chồng nhiều cái.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>Giá trọn gói bị âm.</value>
@@ -6189,6 +6189,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Điểm tặng kèm gói Cash Shop</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>Trang quản trị chưa mở qua website: hãy tạo tài khoản quản trị trước, ngay trên máy chủ ({0}).</value>

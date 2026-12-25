@@ -180,11 +180,17 @@ public class MoveItemAction
             return null;
         }
 
+        if (toStorage != Storages.Inventory && item.IsTimeLimited())
+        {
+            // Also not into the vault or a combination: it stays with the character until it ends.
+            return nameof(PlayerMessage.TimeLimitedItemStaysInBag);
+        }
+
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
-            Storages.PersonalStore when !definition.IsPersonalStoreSellable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+            Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };
     }

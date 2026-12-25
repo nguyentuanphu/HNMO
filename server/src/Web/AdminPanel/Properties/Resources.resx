@@ -2045,7 +2045,7 @@
     <value>Product {0} has no item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>Product {0} is time-limited, which isn't supported yet.</value>
+    <value>Product {0} can't be sold for a time: only single items and boosts can, not a stack of pieces.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>The bundle price is negative.</value>
@@ -6149,6 +6149,9 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>The database did not save the changes.</value>
+  </data>
+  <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
+    <value>Bonus of a cash shop package</value>
   </data>
   <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
     <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>

@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -110,6 +111,25 @@ public class DropTesterTests
             Assert.That(triedItems.Select(item => item.Definition!.Number), Is.EqualTo(realItems.Select(item => item.Definition!.Number)));
             Assert.That(triedMoney, Is.EqualTo(realMoney));
         }
+    }
+
+    /// <summary>The bonus of the killer to the item drop rate gives more items, but no more money.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task OwnItemDropBonusOfTheKillerCountsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var monster = TestGame.CreateMonster(1);
+        monster.DropItemGroups.Add(TestGame.CreateGroup(1, SpecialItemType.Jewel, TestGame.CreateItem(14, 13)));
+        var generator = new DefaultDropGenerator(gameContext.Configuration, CreateSeededRandomizer(7));
+        var (normal, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(normal.Count(), Is.EqualTo(1));
+
+        player.Attributes!.AddElement(new ConstantElement(1), Stats.BonusItemDropRate);
+
+        var (more, _) = await generator.GenerateItemDropsAsync(monster, 100, player).ConfigureAwait(false);
+        Assert.That(more.Count(), Is.EqualTo(2));
     }
 
     /// <summary>The options of the items are counted, excellent items are told apart, and their options are listed.</summary>

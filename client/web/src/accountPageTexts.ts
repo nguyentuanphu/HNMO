@@ -83,6 +83,7 @@ export const accountPageTexts = {
   giftPurchaseReason: ['Gift for {0}: {1}', 'Tặng {0}: {1}'],
   coinExtraVault: ['Extra vault purchase', 'Mua thêm rương'],
   coinStackUnlock: ['Item stack unlock', 'Mở khoá chồng đồ'],
+  coinPackageBonus: ['Bonus of a cash shop package', 'Điểm tặng kèm gói Cash Shop'],
   coinMarketAccess: ['Market access', 'Phí vào chợ'],
   coinMarketPurchase: ['Item market purchase', 'Mua vật phẩm ở chợ'],
   coinMarketSale: ['Item market sale', 'Bán vật phẩm ở chợ'],

@@ -2211,4 +2211,22 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Teleportiert den Zaubernden neben das Ziel, wenn Season-9-Systeme und -Fertigkeiten aktiv sind.</value>
   </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman der Wiederbelebung</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Bringt den Spieler an den Ort des letzten Todes zurück.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman der Mobilität</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Die erste Benutzung speichert den Ort, die zweite kehrt dorthin zurück.</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash-Shop: Goblin-Punkte</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Schreibt die Goblin-Punkte eines Pakets dem Konto gut. Die Menge des Produkts ist der Betrag.</value>
+  </data>
 </root>

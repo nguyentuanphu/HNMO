@@ -2363,6 +2363,24 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Resurrection</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Returns the player to the place of the last death.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Talisman of Mobility</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>The first use saves the place, the second one returns to it.</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Goblin Points</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Pays the Goblin Points of a package to the account. The quantity of the product is the amount.</value>
+  </data>
   <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
     <value>Private Store Bulletin Board (NPC 651)</value>
   </data>

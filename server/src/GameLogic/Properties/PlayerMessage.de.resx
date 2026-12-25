@@ -1060,4 +1060,31 @@ Inventarerweiterungen: {18}</value>
   <data name="AccountCharacterSlotsFull" xml:space="preserve">
     <value>Dein Konto hat die maximale Anzahl an Charakteren erreicht.</value>
   </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} ist abgelaufen.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Dieser Gegenstand ist zeitlich begrenzt und bleibt bis zum Ablauf bei deinem Charakter.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Ein Boost aus dem Cash Shop ist noch aktiv und kann nicht ersetzt werden.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} ist aktiv, bis die Zeit abläuft, auch wenn du offline bist.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>Der Ort wurde gespeichert. Benutze den Talisman erneut, um dorthin zurückzukehren.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Es gibt noch keinen Todesort, an den du zurückkehren kannst.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Du kannst den Talisman hier nicht benutzen.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Du hast {0} Goblin-Punkte erhalten.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Ein anderer Talisman der Mobilität wird bereits benutzt.</value>
+  </data>
 </root>

@@ -2592,6 +2592,24 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Dịch chuyển người thi triển tới cạnh mục tiêu khi bật hệ thống và kỹ năng Season 9.</value>
   </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bùa Hồi Sinh</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Đưa người chơi về nơi vừa tử vong.</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bùa Dịch Chuyển</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lần dùng đầu lưu vị trí, lần dùng sau quay lại vị trí đó.</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash Shop: Goblin Points</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Cộng Goblin Points của gói vào tài khoản. Số lượng của sản phẩm là số điểm.</value>
+  </data>
   <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
     <value>Bảng tin Cửa hàng cá nhân (NPC 651)</value>
   </data>

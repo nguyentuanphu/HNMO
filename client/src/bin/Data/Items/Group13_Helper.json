@@ -4268,7 +4268,8 @@
         "de": "Talisman der Wiederbelebung",
         "es": "Talismán de Resurrección",
         "pl": "Talizman Wskrzeszenia",
-        "pt": "Talismã da ressurreição"
+        "pt": "Talismã da ressurreição",
+        "vi": "Bùa Hồi Sinh"
       },
       "tags": ["cashShop"],
       "tooltipLayout": "noClassLines",
@@ -4296,7 +4297,8 @@
         "de": "Talisman der Mobilität",
         "es": "Talismán de Movilidad",
         "pl": "Talizman Mobilności",
-        "pt": "Talismã da mobilidade"
+        "pt": "Talismã da mobilidade",
+        "vi": "Bùa Dịch Chuyển"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5392,11 +5394,25 @@
         "de": "Ehre des Gladiators",
         "es": "Honor de Gladiador",
         "pl": "Honor Gladiatora",
-        "pt": "Honra do Gladiador"
+        "pt": "Honra do Gladiador",
+        "vi": "Vinh Quang Đấu Sĩ"
       },
+      "tags": ["cashShop"],
+      "description": [
+        {"text": "@increasesExperienceAndDrops", "color": "blue"},
+        {"text": "@onlyInVulcanus", "color": "blue"},
+        {"text": "@noMasterExperience", "color": "yellow"}
+      ],
+      "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
-      "durability": 255,
+      "durability": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
+      "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6693,7 +6709,8 @@
         "de": "Freikarte für Varka, Karte 7",
         "es": "Boleto Acceso Mapa 7 de Varka",
         "pl": "Bilet wolnego wstępu do Varka (mapa 7)",
-        "pt": "Bil. Ac. Livre Mapa 7 Varka"
+        "pt": "Bil. Ac. Livre Mapa 7 Varka",
+        "vi": "Vé Tự Do Varka Tầng 7"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6762,7 +6779,8 @@
         "de": "Falkenfigur",
         "es": "Figura de Halcón",
         "pl": "Figurka jastrzębia",
-        "pt": "Estatueta de falcão"
+        "pt": "Estatueta de falcão",
+        "vi": "Tượng Chim Ưng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6786,7 +6804,8 @@
         "de": "Ziegenfigur",
         "es": "Figura de Cabra",
         "pl": "Figurka kozy",
-        "pt": "Estatueta de bode"
+        "pt": "Estatueta de bode",
+        "vi": "Tượng Dê"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6810,7 +6829,8 @@
         "de": "Eichen-Glücksbringer",
         "es": "Amuleto de Roble",
         "pl": "Dębowy amulet",
-        "pt": "Amuleto de carvalho"
+        "pt": "Amuleto de carvalho",
+        "vi": "Bùa Sồi"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6858,7 +6878,8 @@
         "de": "Goldener Eichen-Glücksbringer",
         "es": "Amuleto Dorado de Roble",
         "pl": "Złoty dębowy amulet",
-        "pt": "Amuleto de carvalho dourado"
+        "pt": "Amuleto de carvalho dourado",
+        "vi": "Bùa Sồi Vàng"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
@@ -6906,7 +6927,8 @@
         "de": "Abgenutztes Hufeisen",
         "es": "Herradura usada",
         "pl": "Zużyta podkowa",
-        "pt": "Ferradura gasta"
+        "pt": "Ferradura gasta",
+        "vi": "Móng Ngựa Mòn"
       },
       "groundLabels": [{"style": "charm"}],
       "width": 1,
