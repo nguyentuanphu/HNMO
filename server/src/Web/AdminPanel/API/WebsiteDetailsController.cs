@@ -57,7 +57,7 @@ public sealed class WebsiteDetailsController(
         this.Response.Headers.CacheControl = "no-store";
         if (_cache is { } cached && DateTime.UtcNow - cached.At < CacheTime)
         {
-            return this.Ok(await this.PublishAsync(cached.Value, running[0].Context.Configuration).ConfigureAwait(false));
+            return this.Ok(await this.PublishAsync(cached.Value, running[0].Context.Configuration, running[0].Context.ServerTimeZone).ConfigureAwait(false));
         }
 
         DetailsData value;
@@ -79,7 +79,7 @@ public sealed class WebsiteDetailsController(
             Refresh.Release();
         }
 
-        return this.Ok(await this.PublishAsync(value, running[0].Context.Configuration).ConfigureAwait(false));
+        return this.Ok(await this.PublishAsync(value, running[0].Context.Configuration, running[0].Context.ServerTimeZone).ConfigureAwait(false));
     }
 
     private async Task<DetailsData> ReadAsync(GameServer[] running)
@@ -92,9 +92,9 @@ public sealed class WebsiteDetailsController(
             await this.TryAsync("drop groups", () => Task.FromResult(Drops(running[0]))).ConfigureAwait(false));
     }
 
-    private async Task<object> PublishAsync(DetailsData data, GameConfiguration configuration)
+    private async Task<object> PublishAsync(DetailsData data, GameConfiguration configuration, TimeZoneInfo serverTimeZone)
     {
-        var rankings = await this.TryAsync("ranking visibility", () => this.ProjectRankingsAsync(data, configuration)).ConfigureAwait(false);
+        var rankings = await this.TryAsync("ranking visibility", () => this.ProjectRankingsAsync(data, configuration, serverTimeZone)).ConfigureAwait(false);
         return new
         {
             updatedAt = DateTimeOffset.UtcNow,
@@ -107,7 +107,7 @@ public sealed class WebsiteDetailsController(
         };
     }
 
-    private async Task<PublishedRankings> ProjectRankingsAsync(DetailsData data, GameConfiguration configuration)
+    private async Task<PublishedRankings> ProjectRankingsAsync(DetailsData data, GameConfiguration configuration, TimeZoneInfo serverTimeZone)
     {
         var cancellationToken = this.HttpContext.RequestAborted;
         var settings = await PlugInSettings.ReadActiveAsync<WebsiteConfiguration>(
@@ -162,14 +162,17 @@ public sealed class WebsiteDetailsController(
                     champion.Level,
                     champion.MasterLevel,
                     champion.Resets,
-                    championId));
+                    championId),
+                serverTimeZone);
         }
 
         var currentNamesById = hofOwnersById.ToDictionary(owner => owner.CharacterId, owner => owner.Character);
         var hallOfFame = WebsiteHallOfFameStore.ReadAllSafely(
             showNames,
             currentNamesById,
-            name => !visible.TryGetValue(name, out var owner) || !blocked.Contains(WebsiteTrackerPrivacyStore.Key(owner.Account)));
+            name => !visible.TryGetValue(name, out var owner) || !blocked.Contains(WebsiteTrackerPrivacyStore.Key(owner.Account)),
+            now,
+            serverTimeZone);
         var characters = eligibleCharacters?
                 .Select(row => new { row.Rank, name = showNames ? row.Entry.Name : null, className = row.Entry.CharacterClassName, row.Entry.Level, row.Entry.MasterLevel, row.Entry.Resets }).ToArray();
         var eventRankings = data.EventRankings?.Select(board => new

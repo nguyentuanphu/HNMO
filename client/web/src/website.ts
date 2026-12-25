@@ -281,6 +281,7 @@ const copy = {
     topCharacters: "Top characters",
     eventRankings: "Event rankings",
     hallOfFame: "Hall of Fame",
+    inProgress: "In progress",
     month: "Month",
     wins: "Wins",
     banReason: "Reason",
@@ -762,6 +763,7 @@ const copy = {
     topCharacters: "Nhân vật hàng đầu",
     eventRankings: "Xếp hạng sự kiện",
     hallOfFame: "Bảng Vàng",
+    inProgress: "Đang diễn ra",
     month: "Tháng",
     wins: "Số lần",
     banReason: "Lý do",
@@ -1537,7 +1539,7 @@ interface RankedCharacter { rank: number; name: string | null; className: string
 interface EventRanking { type: string; entries: { rank: number; name: string | null; className: string; score: number; games: number }[] }
 interface UpcomingEvent { name: string; nameVi: string; startsAt: string }
 interface DropGroup { name: string | null; chancePercent: number; minimumMonsterLevel: number | null; maximumMonsterLevel: number | null; monster: string | null; itemCount: number }
-interface HallOfFameEntry { month: string; name: string | null; className: string; level: number; masterLevel: number; resets: number; wins: number }
+interface HallOfFameEntry { month: string; name: string | null; className: string; level: number; masterLevel: number; resets: number; wins: number; inProgress?: boolean }
 type BannedCharacterEntry = string | { name: string; reasonEn?: string | null; reasonVi?: string | null; expiresAtUtc?: string | null };
 interface Details {
   characters: RankedCharacter[] | null;
@@ -1619,13 +1621,14 @@ function renderDetails(): void {
   else table("event-table", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("score"), true], [t("games"), true]],
     (board?.entries ?? []).map((e) => [e.rank, e.name ?? "—", localized(e.className), e.score, e.games]), t("noRanking"));
   const hof = details?.hallOfFame;
+  const hofMonth = (h: HallOfFameEntry) => h.inProgress ? `${h.month} (${t("inProgress")})` : h.month;
   if (!hof) table("hall-of-fame-table", [], [], details ? t("noRanking") : "");
-  else if (isClassicDetails) {
+  else if (hideMasterDetails) {
     table("hall-of-fame-table", [[t("month"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true], [t("wins"), true]],
-      hof.map((h) => [h.month, h.name ?? "—", localized(h.className), h.level, h.resets, h.wins]), t("noRanking"));
+      hof.map((h) => [hofMonth(h), h.name ?? "—", localized(h.className), h.level, h.resets, h.wins]), t("noRanking"));
   } else {
     table("hall-of-fame-table", [[t("month"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("masterShort"), true], [t("resets"), true], [t("wins"), true]],
-      hof.map((h) => [h.month, h.name ?? "—", localized(h.className), h.level, h.masterLevel, h.resets, h.wins]), t("noRanking"));
+      hof.map((h) => [hofMonth(h), h.name ?? "—", localized(h.className), h.level, h.masterLevel, h.resets, h.wins]), t("noRanking"));
   }
   element("banned-characters").hidden = !details?.bannedCharacters;
   element("banned-characters-title").textContent = language === "vi" ? "Nhân vật đang bị khóa" : "Active character bans";

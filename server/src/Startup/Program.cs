@@ -1245,6 +1245,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
+            .AddHostedService(provider => new HNMO.Web.AdminPanel.API.WebsiteHallOfFameService(
+                provider.GetRequiredService<IDictionary<int, IGameServer>>(),
+                provider.GetRequiredService<IPersistenceContextProvider>(),
+                () => ServerTimeZone,
+                provider.GetRequiredService<ILogger<HNMO.Web.AdminPanel.API.WebsiteHallOfFameService>>()))
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)

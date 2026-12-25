@@ -8,11 +8,12 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
-/// Persists the monthly #1 champion on the first snapshot of each Sydney calendar month,
-/// kept permanently so the website Hall of Fame shows historical champions and total win counts.
+/// Persists the monthly #1 champion for each calendar month in the server's time zone,
+/// updating the running month until it ends and freezing finished months permanently.
 /// </summary>
 /// <param name="backend">The host's row backend.</param>
 public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
@@ -29,43 +30,33 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
     internal static WebsiteHallOfFameStore Open() => new(HnmoPlayerStateRowStoreRegistry.GetBackend(
         HnmoStateStore.ResolveStateFilePath(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!));
 
-    /// <summary>Gets the Sydney calendar month key (<c>yyyy-MM</c>) for <paramref name="utcNow"/>.</summary>
+    /// <summary>Gets the calendar month key (<c>yyyy-MM</c>) for <paramref name="utcNow"/> in <paramref name="timeZone"/>.</summary>
     /// <param name="utcNow">The UTC timestamp.</param>
+    /// <param name="timeZone">The server time zone, or <c>null</c> to use <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>The month key.</returns>
-    public static string GetMonthKey(DateTime utcNow)
+    public static string GetMonthKey(DateTime utcNow, TimeZoneInfo? timeZone = null)
     {
         var utc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        var sydney = TimeZoneInfo.ConvertTimeFromUtc(utc, ResolveSydneyTimeZone());
-        return sydney.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, timeZone ?? HostSettings.CurrentTimeZone());
+        return local.ToString("yyyy-MM", CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// Records <paramref name="candidate"/> as the champion for the current Sydney month if no
-    /// champion has been recorded for that month yet. Existing months are never overwritten.
+    /// Records <paramref name="candidate"/> as the current leader for the running month in <paramref name="timeZone"/>.
+    /// Finished months are never modified because this only writes the month containing <paramref name="utcNow"/>.
     /// </summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <param name="candidate">The top eligible character, if any.</param>
-    /// <returns><c>true</c> if a new monthly record was written; otherwise <c>false</c>.</returns>
-    public bool TryRecordMonth(DateTime utcNow, HallOfFameCandidate? candidate)
+    /// <param name="timeZone">The server time zone, or <c>null</c> to use <see cref="HostSettings.CurrentTimeZone"/>.</param>
+    /// <returns><c>true</c> if the running monthly record was written; otherwise <c>false</c>.</returns>
+    public bool TryRecordMonth(DateTime utcNow, HallOfFameCandidate? candidate, TimeZoneInfo? timeZone = null)
     {
         if (candidate is null || string.IsNullOrWhiteSpace(candidate.Name))
         {
             return false;
         }
 
-        var monthKey = GetMonthKey(utcNow);
-        if (backend is IHnmoPlayerStateRowQueryBackend exact)
-        {
-            if (exact.FindRow(Feature, monthKey) is not null)
-            {
-                return false;
-            }
-        }
-        else if (backend.LoadAll(Feature).Any(row => string.Equals(row.ScopeId, monthKey, StringComparison.Ordinal)))
-        {
-            return false;
-        }
-
+        var monthKey = GetMonthKey(utcNow, timeZone);
         var entry = new HallOfFameEntry(
             monthKey,
             candidate.Name,
@@ -79,15 +70,19 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
         return true;
     }
 
-    /// <summary>Reads all recorded monthly champions, newest first, with cumulative win counts.</summary>
+    /// <summary>Reads all recorded monthly champions, newest first, with cumulative win counts for finished months.</summary>
     /// <param name="showNames">Whether character names may be shown publicly.</param>
     /// <param name="currentNamesById">Optional map of character ID to current character name after renames.</param>
     /// <param name="isNameVisible">Optional per-character visibility filter (for example, privacy opt-out).</param>
+    /// <param name="utcNow">Current UTC timestamp used to identify the running month, or <c>null</c> for <see cref="DateTime.UtcNow"/>.</param>
+    /// <param name="timeZone">The server time zone, or <c>null</c> to use <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>The ordered Hall of Fame rows.</returns>
     public IReadOnlyList<HallOfFameRow> ReadAll(
         bool showNames,
         IReadOnlyDictionary<Guid, string>? currentNamesById = null,
-        Func<string, bool>? isNameVisible = null)
+        Func<string, bool>? isNameVisible = null,
+        DateTime? utcNow = null,
+        TimeZoneInfo? timeZone = null)
     {
         var entries = this.ReadEntries();
         if (entries.Count == 0)
@@ -95,15 +90,18 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
             return [];
         }
 
+        var currentMonth = GetMonthKey(utcNow ?? DateTime.UtcNow, timeZone);
         var resolved = entries
             .Select(e => (
                 Entry: e,
+                InProgress: string.Equals(e.Month, currentMonth, StringComparison.Ordinal),
                 CurrentName: e.CharacterId is { } id && currentNamesById is not null && currentNamesById.TryGetValue(id, out var currentName)
                     ? currentName
                     : e.Name))
             .ToList();
 
         var winsByName = resolved
+            .Where(x => !x.InProgress)
             .GroupBy(x => x.CurrentName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
@@ -116,7 +114,8 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
                 x.Entry.Level,
                 x.Entry.MasterLevel,
                 x.Entry.Resets,
-                winsByName.GetValueOrDefault(x.CurrentName, 1)))
+                winsByName.GetValueOrDefault(x.CurrentName, 0),
+                x.InProgress))
             .ToList();
     }
 
@@ -148,11 +147,11 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
         return entries;
     }
 
-    internal static void TryRecordCurrentMonthSafely(DateTime utcNow, HallOfFameCandidate candidate)
+    internal static void TryRecordCurrentMonthSafely(DateTime utcNow, HallOfFameCandidate candidate, TimeZoneInfo? timeZone = null)
     {
         try
         {
-            Open().TryRecordMonth(utcNow, candidate);
+            Open().TryRecordMonth(utcNow, candidate, timeZone);
         }
         catch
         {
@@ -175,34 +174,17 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
     internal static IReadOnlyList<HallOfFameRow> ReadAllSafely(
         bool showNames,
         IReadOnlyDictionary<Guid, string>? currentNamesById = null,
-        Func<string, bool>? isNameVisible = null)
+        Func<string, bool>? isNameVisible = null,
+        DateTime? utcNow = null,
+        TimeZoneInfo? timeZone = null)
     {
         try
         {
-            return Open().ReadAll(showNames, currentNamesById, isNameVisible);
+            return Open().ReadAll(showNames, currentNamesById, isNameVisible, utcNow, timeZone);
         }
         catch
         {
             return [];
-        }
-    }
-
-    private static TimeZoneInfo ResolveSydneyTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
         }
     }
 
@@ -213,5 +195,5 @@ public sealed class WebsiteHallOfFameStore(IHnmoPlayerStateRowBackend backend)
     public sealed record HallOfFameEntry(string Month, string Name, string ClassName, int Level, int MasterLevel, int Resets, DateTime RecordedAtUtc, Guid? CharacterId = null);
 
     /// <summary>Public Hall of Fame row with cumulative win count.</summary>
-    public sealed record HallOfFameRow(string Month, string? Name, string ClassName, int Level, int MasterLevel, int Resets, int Wins);
+    public sealed record HallOfFameRow(string Month, string? Name, string ClassName, int Level, int MasterLevel, int Resets, int Wins, bool InProgress = false);
 }
