@@ -194,7 +194,7 @@ public sealed class ServerReadOperations(
     /// <returns>The account and character counts.</returns>
     internal async ValueTask<AccountStatistics> ReadAccountStatisticsAsync(int newAccountDays, CancellationToken cancellationToken)
     {
-        using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+        using var context = persistence.CreateNewPlayerContext((await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false))!);
         return await context.GetAccountStatisticsAsync(DateTime.UtcNow.AddDays(-newAccountDays), cancellationToken).ConfigureAwait(false);
     }
 

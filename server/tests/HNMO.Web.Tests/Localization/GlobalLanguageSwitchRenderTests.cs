@@ -442,17 +442,17 @@ public sealed class GlobalLanguageSwitchRenderTests
             {
                 ctx.Services.AddSingleton(Mock.Of<ILogger<S9Events>>());
                 var cut = ctx.Render<S9Events>();
-                cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Global Controls")), TimeSpan.FromSeconds(10));
+                cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Times are in")), TimeSpan.FromSeconds(10));
                 AssertNoPageLanguageToggle(cut);
                 Assert.That(cut.FindAll(".page-help__more"), Is.Empty, "S9Events PageHelp must not duplicate Text in ChildContent");
 
                 SetUiCulture("vi");
                 cut.Render();
-                Assert.That(cut.Markup, Does.Contain("Điều Khiển Chung"));
+                Assert.That(cut.Markup, Does.Contain("Giờ tính theo"));
 
                 SetUiCulture("en");
                 cut.Render();
-                Assert.That(cut.Markup, Does.Contain("Global Controls"));
+                Assert.That(cut.Markup, Does.Contain("Times are in"));
             }
 
             SetUiCulture("en");

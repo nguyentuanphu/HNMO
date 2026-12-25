@@ -603,3 +603,29 @@ TEST_CASE("S9F21 the window menu lists the four Season 9 windows on a Season 9 R
     // Negative control: no rows on another Realm.
     CHECK(SeasonNineMenuRows(false).empty());
 }
+
+TEST_CASE("S9F22 a MU Rummy card is thrown away by its place, and no place stays chosen after it [gamelogic][s9][rummy]")
+{
+    const auto packet = BuildMuRummyCommandPacket("throw", {2}, 7);
+    REQUIRE(packet.size() > 4);
+    CHECK(packet[2] == 0xF5);
+    CHECK(packet[3] == 0x6C);
+    const std::string json(packet.begin() + 4, packet.end());
+    CHECK(json.find(R"("action":"throw")") != std::string::npos);
+    CHECK(json.find(R"("slots":[2])") != std::string::npos);
+    CHECK(json.find(R"("rev":7)") != std::string::npos);
+
+    MuRummyState answer;
+    REQUIRE(ParseMuRummyState(R"({"action":"throw","ok":true,"active":true,"rev":8})", answer));
+    CHECK(ChangesRummyHand(answer));
+    REQUIRE(ParseMuRummyState(R"({"action":"throw","ok":false,"error":"stale_revision","active":true})", answer));
+    CHECK(ChangesRummyHand(answer));
+    REQUIRE(ParseMuRummyState(R"({"action":"match","ok":true,"active":true})", answer));
+    CHECK(ChangesRummyHand(answer));
+
+    // Negative control: a refused throw and a look at the state leave the choice.
+    REQUIRE(ParseMuRummyState(R"({"action":"throw","ok":false,"error":"invalid_slots","active":true})", answer));
+    CHECK_FALSE(ChangesRummyHand(answer));
+    REQUIRE(ParseMuRummyState(R"({"action":"status","ok":true,"active":true})", answer));
+    CHECK_FALSE(ChangesRummyHand(answer));
+}

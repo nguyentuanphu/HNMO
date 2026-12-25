@@ -6365,6 +6365,24 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Arca Battle chat command plug-in description.</summary>
         public static string ArcaBattleChatCommandPlugIn_Description => ResourceManager.GetString("ArcaBattleChatCommandPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized CaptainSloughTalkPlugIn_Name text.</summary>
+        public static string CaptainSloughTalkPlugIn_Name => ResourceManager.GetString("CaptainSloughTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CaptainSloughTalkPlugIn_Description text.</summary>
+        public static string CaptainSloughTalkPlugIn_Description => ResourceManager.GetString("CaptainSloughTalkPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ElementMasterTalkPlugIn_Name text.</summary>
+        public static string ElementMasterTalkPlugIn_Name => ResourceManager.GetString("ElementMasterTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ElementMasterTalkPlugIn_Description text.</summary>
+        public static string ElementMasterTalkPlugIn_Description => ResourceManager.GetString("ElementMasterTalkPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SirLesnarTalkPlugIn_Name text.</summary>
+        public static string SirLesnarTalkPlugIn_Name => ResourceManager.GetString("SirLesnarTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SirLesnarTalkPlugIn_Description text.</summary>
+        public static string SirLesnarTalkPlugIn_Description => ResourceManager.GetString("SirLesnarTalkPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Chaos Castle Survival chat command plug-in name.</summary>
         public static string ChaosCastleSurvivalChatCommandPlugIn_Name => ResourceManager.GetString("ChaosCastleSurvivalChatCommandPlugIn_Name", resourceCulture)!;
 

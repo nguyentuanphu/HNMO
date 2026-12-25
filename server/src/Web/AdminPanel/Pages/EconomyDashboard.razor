@@ -44,10 +44,11 @@ else if (this._configuration is { } c)
                     <label class="form-label" for="ed-coin-delta" title="@L("Minimum coin delta required to flag an anomaly", "Số Xu tăng tối thiểu để báo bất thường")">@L("Min Coin delta", "Xu tối thiểu")</label>
                     <input class="form-control form-control-sm" id="ed-coin-delta" type="number" min="1" @bind="c.AnomalyMinCoinDelta" />
                 </div>
-                <div class="col-md-4 d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="ed-save" disabled="@this._isSaving" title="@L("Save dashboard thresholds", "Lưu ngưỡng cảnh báo")" @onclick="this.SaveAsync">@Resources.Save</button>
-                    <button type="button" class="btn btn-sm btn-primary" id="ed-capture" disabled="@this._isSaving" title="@L("Scan economy totals and update today's snapshot", "Quét kinh tế và cập nhật thống kê hôm nay")" @onclick="this.CaptureNowAsync">@L("Capture today's snapshot", "Chụp thống kê hôm nay")</button>
-                </div>
+            </div>
+            <div class="mt-3">
+                <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Economy.EconomyDashboardPlugIn)]" Id="ed-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+                    <button type="button" class="btn btn-outline-primary" id="ed-capture" disabled="@this._isSaving" title="@L("Scan economy totals and update today's snapshot", "Quét kinh tế và cập nhật thống kê hôm nay")" @onclick="this.CaptureNowAsync">@L("Capture today's snapshot", "Chụp thống kê hôm nay")</button>
+                </SaveBar>
             </div>
         </div>
     </section>

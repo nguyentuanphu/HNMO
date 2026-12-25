@@ -22,6 +22,7 @@ public partial class NewsManager : ComponentBase
     private NewsConfiguration _configuration = new();
     private List<NewsPost> _posts = [];
     private bool _isActive = true;
+    private bool _savedActive = true;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _formError;
@@ -72,7 +73,7 @@ public partial class NewsManager : ComponentBase
         try
         {
             var (isActive, cfg, posts) = await this.NewsOperations.LoadAsync(default).ConfigureAwait(true);
-            this._isActive = isActive;
+            this._isActive = this._savedActive = isActive;
             this._configuration = cfg;
             this._posts = [.. posts];
         }
@@ -141,10 +142,13 @@ public partial class NewsManager : ComponentBase
                 await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
             }
 
-            var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-            if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+            if (this._isActive != this._savedActive)
             {
-                await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
+                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
+                {
+                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
+                }
             }
 
             this.ToastService.ShowSuccess(L("Saved news settings.", "Đã lưu cài đặt tin tức."));
@@ -161,6 +165,26 @@ public partial class NewsManager : ComponentBase
         }
     }
 
+    private NewsPost PostFromFields() => new()
+    {
+        Id = this._editingId,
+        TitleEn = this._titleEn,
+        TitleVi = this._titleVi,
+        BodyEn = this._bodyEn,
+        BodyVi = this._bodyVi,
+        ImageUrl = this._imageUrl,
+        IsPinned = this._isPinned,
+        NotifyInChat = this._notifyInChat,
+    };
+
+    private NewsPost DraftForPreview()
+    {
+        var post = this.PostFromFields();
+        post.PublishAtUtc = NewsStore.ParseSydneyToUtc(this._publishSydneyLocal);
+        post.UpdatedAtUtc = DateTime.UtcNow;
+        return post;
+    }
+
     private async Task SavePostAsync()
     {
         this._formError = null;
@@ -173,18 +197,7 @@ public partial class NewsManager : ComponentBase
         this._isSaving = true;
         try
         {
-            var post = new NewsPost
-            {
-                Id = this._editingId,
-                TitleEn = this._titleEn,
-                TitleVi = this._titleVi,
-                BodyEn = this._bodyEn,
-                BodyVi = this._bodyVi,
-                ImageUrl = this._imageUrl,
-                IsPinned = this._isPinned,
-                NotifyInChat = this._notifyInChat,
-            };
-
+            var post = this.PostFromFields();
             var (saved, broadcastCount) = await this.NewsOperations
                 .SavePostAsync(post, this._publishSydneyLocal, default)
                 .ConfigureAwait(true);

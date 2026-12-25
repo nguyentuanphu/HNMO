@@ -1,0 +1,79 @@
+@* One event: picture, name, one switch, "Start now", the sentence which explains the result, and the settings. *@
+<section class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title">
+    <div class="card-header event-card__head">
+        @this.Picture
+        <div class="event-card__title">
+            <h4 class="h6 mb-0">@this.Title</h4>
+            @if (!string.IsNullOrEmpty(this.About)) { <small class="text-muted">@this.About</small> }
+        </div>
+        @if (this.OnStart.HasDelegate)
+        {
+            <button type="button" class="btn btn-sm btn-outline-warning" title="@this.StartHint" @onclick="this.OnStart">@EventText.L("Start now", "Bắt đầu ngay")</button>
+        }
+        @if (this.HasSwitch)
+        {
+            <div class="form-check form-switch event-card__switch mb-0">
+                <input id="@(this.Id)-on" class="form-check-input" type="checkbox" role="switch" checked="@this.IsOn" @onchange="this.SwitchAsync" aria-label="@this.Title" />
+                <label class="form-check-label" for="@(this.Id)-on">@(this.IsOn ? EventText.L("On", "Đang bật") : EventText.L("Off", "Đang tắt"))</label>
+            </div>
+        }
+    </div>
+    <div class="card-body">
+        @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
+        {
+            <p class="event-card__summary" aria-live="polite">
+                @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
+                @this.Summary
+            </p>
+        }
+        @this.ChildContent
+    </div>
+</section>
+
+@code {
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the name of the event.</summary>
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets what the event is, in a few words.</summary>
+    [Parameter]
+    public string? About { get; set; }
+
+    /// <summary>Gets or sets the picture.</summary>
+    [Parameter]
+    public RenderFragment? Picture { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the event has a switch.</summary>
+    [Parameter]
+    public bool HasSwitch { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the event is on.</summary>
+    [Parameter]
+    public bool IsOn { get; set; } = true;
+
+    /// <summary>Gets or sets the callback for the switch.</summary>
+    [Parameter]
+    public EventCallback<bool> IsOnChanged { get; set; }
+
+    /// <summary>Gets or sets the callback which starts the event at once.</summary>
+    [Parameter]
+    public EventCallback OnStart { get; set; }
+
+    /// <summary>Gets or sets the explanation of the start button.</summary>
+    [Parameter]
+    public string? StartHint { get; set; }
+
+    /// <summary>Gets or sets the sentence which explains the result of the settings.</summary>
+    [Parameter]
+    public string? Summary { get; set; }
+
+    /// <summary>Gets or sets the settings.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private Task SwitchAsync(ChangeEventArgs args) => this.IsOnChanged.InvokeAsync(args.Value is true);
+}

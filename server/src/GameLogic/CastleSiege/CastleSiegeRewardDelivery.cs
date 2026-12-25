@@ -27,6 +27,13 @@ internal static class CastleSiegeRewardDelivery
             return false;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return false;
+        }
+
         var item = player.PersistenceContext.CreateNew<Item>();
         item.Definition = rewardDefinition;
         item.Durability = item.IsStackable() ? 1 : rewardDefinition.Durability;

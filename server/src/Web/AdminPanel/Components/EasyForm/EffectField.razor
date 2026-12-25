@@ -1,0 +1,69 @@
+@* A buff by its name; the settings keep its number. An effect this season doesn't have stays and is shown. *@
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence
+@using System.Globalization
+@inject IDataSource<GameConfiguration> ConfigurationSource
+<div>
+    <label class="form-label" for="@this.Id" title="@this.Hint">@this.Label</label>
+    <select id="@this.Id" class="form-select form-select-sm" title="@this.Hint" value="@(this.Value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty)" @onchange="this.ChangeAsync">
+        <option value="">@this.NoneText</option>
+        @if (this.Value is { } saved && this._effects.All(effect => effect.Number != saved))
+        {
+            <option value="@saved.ToString(CultureInfo.InvariantCulture)">@(saved == 0 ? this.NoneText : string.Format(EventText.L("Unknown in this season ({0})", "Không có trong mùa này ({0})"), saved))</option>
+        }
+        @foreach (var (number, name) in this._effects)
+        {
+            <option value="@number.ToString(CultureInfo.InvariantCulture)">@name</option>
+        }
+    </select>
+</div>
+
+@code {
+    private List<(short Number, string Name)> _effects = [];
+
+    /// <summary>Gets or sets the id of the field.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = EventText.L("Buff", "Hiệu ứng");
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the words for "no buff".</summary>
+    [Parameter]
+    public string NoneText { get; set; } = EventText.L("No buff", "Không có hiệu ứng");
+
+    /// <summary>Gets or sets the stored number.</summary>
+    [Parameter]
+    public short? Value { get; set; }
+
+    /// <summary>Gets or sets the callback for another buff.</summary>
+    [Parameter]
+    public EventCallback<short?> ValueChanged { get; set; }
+
+    /// <summary>Gets the buffs of a season which a host can choose, sorted by name.</summary>
+    /// <param name="configuration">The season's game configuration.</param>
+    /// <returns>The numbers and names; a name which stands twice carries its number.</returns>
+    public static List<(short Number, string Name)> EffectsOf(GameConfiguration configuration)
+    {
+        var all = configuration.MagicEffects
+            .Where(effect => effect.Number > 0)
+            .DistinctBy(effect => effect.Number)
+            .Select(effect => (effect.Number, Name: effect.Name.GetTranslation(CultureInfo.CurrentUICulture) is { Length: > 0 } name ? name : effect.Name.ValueInNeutralLanguage))
+            .Where(effect => !string.IsNullOrWhiteSpace(effect.Name))
+            .ToList();
+        var twice = all.GroupBy(effect => effect.Name).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+        return all.Select(effect => (effect.Number, twice.Contains(effect.Name) ? $"{effect.Name} ({effect.Number})" : effect.Name))
+            .OrderBy(effect => effect.Item2, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => this._effects = EffectsOf(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
+
+    private Task ChangeAsync(ChangeEventArgs args) =>
+        this.ValueChanged.InvokeAsync(short.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null);
+}

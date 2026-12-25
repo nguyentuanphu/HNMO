@@ -1,23 +1,39 @@
 @using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.Missions
-@using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Pages
-@using HNMO.Web.AdminPanel.Services
 
-@* The fields of a reward: zen, coins with their type, and the items as text ("group number level count; ..."). *@
-<div class="d-flex flex-wrap gap-1 align-items-center">
-    <input class="form-control form-control-sm" style="width: 7rem" type="number" min="0" @bind="this.Reward.Zen" title="@Resources.MissionsZen" placeholder="@Resources.MissionsZen" aria-label="@Resources.MissionsZen" />
-    <input class="form-control form-control-sm" style="width: 5rem" type="number" min="0" @bind="this.Reward.Coins" title="@Resources.MissionsCoins" placeholder="@Resources.MissionsCoins" aria-label="@Resources.MissionsCoins" />
-    <select class="form-select form-select-sm" style="width: auto" @bind="this.Reward.CoinType" aria-label="@Resources.CashShopCoinType">
-        @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
-        {
-            <option value="@coinType">@CashShopCoinCaption.Get(coinType)</option>
-        }
-    </select>
-    <input class="form-control form-control-sm" style="min-width: 10rem" @bind="this.Row.ItemsText" title="@Resources.MissionsItemsHint" placeholder="@Resources.MissionsItems" aria-label="@Resources.MissionsItems" />
+@* The fields of a reward: Zen, coins with their kind, and items with picture and name. The items stay in their stored
+   text form ("group number level count; ..."), so what was saved before keeps working. *@
+<div class="reward-editor">
+    <div class="reward-editor__money">
+        <AmountField TValue="int" Label="Zen" Min="0" Max="2_000_000_000" @bind-Value="this.Reward.Zen" @bind-Value:after="this.NotifyAsync">
+            <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture>
+        </AmountField>
+        <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="this.MostCoins" @bind-Value="this.Reward.Coins" @bind-Value:after="this.NotifyAsync" />
+        <div>
+            <label class="form-label" for="@this._id">@EventText.L("Kind of coin", "Loại coin")</label>
+            <select id="@this._id" class="form-select form-select-sm" @bind="this.Reward.CoinType" @bind:after="this.NotifyAsync">
+                @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
+                {
+                    <option value="@coinType">@EventText.CoinName(coinType)</option>
+                }
+            </select>
+        </div>
+    </div>
+    @if (!MissionConfigurationText.TryParseItems(this.Row.ItemsText, out var items))
+    {
+        <label class="form-label text-danger" for="@(this._id)-text">@EventText.L("These items can't be read. Correct or empty the text.", "Không đọc được các vật phẩm này. Hãy sửa hoặc xóa nội dung.")</label>
+        <input id="@(this._id)-text" class="form-control form-control-sm" @bind="this.Row.ItemsText" @bind:after="this.NotifyAsync" />
+    }
+    else
+    {
+        <ItemsField Items="items" Changed="this.StoreAsync" />
+    }
 </div>
 
 @code {
+    private readonly string _id = "reward-" + Guid.NewGuid().ToString("N");
+
     /// <summary>Gets or sets the reward.</summary>
     [Parameter]
     public MissionReward Reward { get; set; } = new();
@@ -25,4 +41,20 @@
     /// <summary>Gets or sets the text form of its items.</summary>
     [Parameter]
     public MissionRewardText Row { get; set; } = new();
+
+    /// <summary>Gets or sets the most coins which can be entered.</summary>
+    [Parameter]
+    public int MostCoins { get; set; } = 100_000_000;
+
+    /// <summary>Gets or sets the callback after a change.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private Task NotifyAsync() => this.Changed.InvokeAsync();
+
+    private Task StoreAsync(IReadOnlyList<MissionItemReward> items)
+    {
+        this.Row.ItemsText = MissionConfigurationText.FormatItems(items);
+        return this.NotifyAsync();
+    }
 }

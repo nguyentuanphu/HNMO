@@ -165,6 +165,7 @@ public static class ControlOperations
 
         var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
         IReadOnlyList<string> databases = [];
+        var separateSeasonSix = ReadSeparateSeasonSix(() => File.OpenRead(Path.Combine(fullSaveDir, HostSettingsStore.FileName)));
         var checksums = new Dictionary<string, string>(StringComparer.Ordinal);
         var isEncrypted = false;
         byte[]? plaintext = null;
@@ -179,7 +180,7 @@ public static class ControlOperations
                 using var memory = new MemoryStream();
                 try
                 {
-                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
+                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     plaintext = memory.ToArray();
                     encrypted = BackupCrypto.Encrypt(plaintext, effectiveKey, BackupCrypto.BackupZipContext);
                     using var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None);
@@ -200,7 +201,7 @@ public static class ControlOperations
             {
                 using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
+                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     fs.Flush(flushToDisk: true);
                 }
             }
@@ -245,7 +246,8 @@ public static class ControlOperations
             databases,
             IsEncrypted: isEncrypted,
             HasChecksums: true,
-            IsLegacyFormat: false);
+            IsLegacyFormat: false,
+            SeparateSeasonSix: separateSeasonSix);
         BackupDumpCache[Path.GetFullPath(zipPath)] = new CachedBackupInfo(info.Length, info.LastWriteTimeUtc.Ticks, keyFingerprint, backupInfo);
         return backupInfo;
     }
@@ -459,6 +461,36 @@ public static class ControlOperations
     {
         using var zip = OpenBackupArchive(zipPath, out _, encryptionKey);
         return ReadBackupContents(zip);
+    }
+
+    /// <summary>
+    /// The mode a backup was made in (see <see cref="BackupInfo"/>), from its <see cref="BackupContentsEntryName"/>, or from
+    /// the settings file inside for a backup of an older HNMO.
+    /// </summary>
+    /// <param name="zipPath">The backup archive.</param>
+    /// <returns>Whether Season 6.3 had its own database, or null when the backup doesn't say it.</returns>
+    public static bool? ReadBackupSeparateSeasonSix(string zipPath)
+        => InspectBackupFileInfo(new FileInfo(zipPath), encryptionKey: null).SeparateSeasonSix;
+
+    private static bool? ReadSeparateSeasonSix(ZipArchive zip, BackupContents? contents)
+        => contents?.SeparateSeasonSix
+            ?? (zip.GetEntry($"save/{HostSettingsStore.FileName}") is { Length: <= 1024 * 1024 } settings ? ReadSeparateSeasonSix(settings.Open) : null);
+
+    // Reads only this one setting: loading the settings file properly could migrate and rewrite it.
+    private static bool? ReadSeparateSeasonSix(Func<Stream> openSettings)
+    {
+        try
+        {
+            using var stream = openSettings();
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                ? document.RootElement.TryGetProperty(nameof(HostSettings.StandaloneSharedHostMode), out var value) && value.ValueKind == JsonValueKind.True
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -1599,6 +1631,7 @@ public static class ControlOperations
         string? databaseDumpSqlPath,
         bool hasDatabaseDump,
         bool isManual,
+        bool? separateSeasonSix,
         out IReadOnlyList<string> databases,
         Dictionary<string, string> checksums)
     {
@@ -1680,7 +1713,7 @@ public static class ControlOperations
         {
             JsonSerializer.Serialize(
                 stream,
-                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums, isManual));
+                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums, isManual, separateSeasonSix));
         }
     }
 
@@ -2400,7 +2433,8 @@ public static class ControlOperations
                 contents?.Databases,
                 IsEncrypted: isEncrypted,
                 HasChecksums: hasChecksums,
-                IsLegacyFormat: isLegacy);
+                IsLegacyFormat: isLegacy,
+                SeparateSeasonSix: ReadSeparateSeasonSix(zip, contents));
             BackupDumpCache[fullPath] = new CachedBackupInfo(file.Length, file.LastWriteTimeUtc.Ticks, keyFingerprint, result);
             return result;
         }

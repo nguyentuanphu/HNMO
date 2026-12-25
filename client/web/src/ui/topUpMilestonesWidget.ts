@@ -1,6 +1,8 @@
 // Self-contained widget for ChatGPT's account page: shows cumulative VND progress and lets
 // signed-in players claim reached milestone steps via /portal/topup-milestones/*.
 
+import { coinName } from '../coinNames.js';
+
 export interface AccountCredentialsProvider {
   getCredentials: () => { loginName: string; password: string } | null;
   getLanguage?: () => 'en' | 'vi';
@@ -67,7 +69,7 @@ export function mountTopUpMilestonesWidget(
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.1);';
       const title = document.createElement('span');
       const label = lang() === 'vi' && step.titleVi ? step.titleVi : step.titleEn;
-      title.textContent = `${fmt(step.thresholdVnd)} VND — ${label} (${step.coins} ${step.coinType})`;
+      title.textContent = `${fmt(step.thresholdVnd)} VND — ${label} (${step.coins} ${coinName(step.coinType)})`;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = step.claimed ? L('Claimed', 'Đã nhận') : step.claimable ? L('Claim', 'Nhận thưởng') : L('Locked', 'Chưa đạt');

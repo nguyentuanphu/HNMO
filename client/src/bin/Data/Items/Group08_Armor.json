@@ -9,7 +9,8 @@
         "de": "Bronzerüstung",
         "es": "Armadura de Bronce",
         "pl": "Brązowa zbroja",
-        "pt": "Armadura de bronze"
+        "pt": "Armadura de bronze",
+        "vi": "Giáp Đồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -37,7 +38,8 @@
         "de": "Drachenrüstung",
         "es": "Armadura Dragón",
         "pl": "Smocza zbroja",
-        "pt": "Armadura do dragão"
+        "pt": "Armadura do dragão",
+        "vi": "Giáp Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -64,7 +66,8 @@
         "de": "Polsterrüstung",
         "es": "Armadura Rellena",
         "pl": "Pikowana zbroja",
-        "pt": "Armadura acolchoada"
+        "pt": "Armadura acolchoada",
+        "vi": "Giáp Vải Đệm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -90,7 +93,8 @@
         "de": "Legendäre Rüstung",
         "es": "Armadura Legendaria",
         "pl": "Legendarna zbroja",
-        "pt": "Armadura lendária"
+        "pt": "Armadura lendária",
+        "vi": "Giáp Huyền Thoại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -116,7 +120,8 @@
         "de": "Knochenrüstung",
         "es": "Armadura de Hueso",
         "pl": "Kościana zbroja",
-        "pt": "Armadura de osso"
+        "pt": "Armadura de osso",
+        "vi": "Giáp Xương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -142,7 +147,8 @@
         "de": "Lederrüstung",
         "es": "Armadura de Cuero",
         "pl": "Skórzana zbroja",
-        "pt": "Armadura de couro"
+        "pt": "Armadura de couro",
+        "vi": "Giáp Da"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -170,7 +176,8 @@
         "de": "Schuppenrüstung",
         "es": "Armadura de Escamas",
         "pl": "Łuskowa zbroja",
-        "pt": "Armadura de escamas"
+        "pt": "Armadura de escamas",
+        "vi": "Giáp Vảy"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -198,7 +205,8 @@
         "de": "Sphinxrüstung",
         "es": "Armadura Esfinge",
         "pl": "Zbroja Sfinksa",
-        "pt": "Armadura da esfinge"
+        "pt": "Armadura da esfinge",
+        "vi": "Giáp Nhân Sư"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -224,7 +232,8 @@
         "de": "Messingrüstung",
         "es": "Armadura de Metal",
         "pl": "Mosiężna zbroja",
-        "pt": "Armadura de latão"
+        "pt": "Armadura de latão",
+        "vi": "Giáp Đồng Thau"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -252,7 +261,8 @@
         "de": "Plattenrüstung",
         "es": "Armadura de Plata",
         "pl": "Płytowa zbroja",
-        "pt": "Armadura de placa"
+        "pt": "Armadura de placa",
+        "vi": "Giáp Thép Tấm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -279,7 +289,8 @@
         "de": "Rankenrüstung",
         "es": "Armadura Vid",
         "pl": "Zbroja z pnączy",
-        "pt": "Armadura da vinha"
+        "pt": "Armadura da vinha",
+        "vi": "Giáp Dây Leo"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -305,7 +316,8 @@
         "de": "Seidenrüstung",
         "es": "Armadura de Seda",
         "pl": "Jedwabna zbroja",
-        "pt": "Armadura de seda"
+        "pt": "Armadura de seda",
+        "vi": "Giáp Lụa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -331,7 +343,8 @@
         "de": "Windrüstung",
         "es": "Armadura Viento",
         "pl": "Zbroja Wiatru",
-        "pt": "Armadura do vento"
+        "pt": "Armadura do vento",
+        "vi": "Giáp Gió"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -357,7 +370,8 @@
         "de": "Geisterrüstung",
         "es": "Armadura Espíritu",
         "pl": "Zbroja Ducha",
-        "pt": "Armadura do espírito"
+        "pt": "Armadura do espírito",
+        "vi": "Giáp Tinh Linh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -383,7 +397,8 @@
         "de": "Wächterrüstung",
         "es": "Armadura Guardián",
         "pl": "Zbroja Strażnika",
-        "pt": "Armadura do guardião"
+        "pt": "Armadura do guardião",
+        "vi": "Giáp Hộ Vệ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -409,7 +424,8 @@
         "de": "Sturmkrähenrüstung",
         "es": "Armadura Cuervo de Tormenta",
         "pl": "Zbroja Burzowej Wrony",
-        "pt": "Arm. do Corvo da Tempestade"
+        "pt": "Arm. do Corvo da Tempestade",
+        "vi": "Giáp Quạ Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -435,7 +451,8 @@
         "de": "Schwarzdrachenrüstung",
         "es": "Armadura Dragón Negro",
         "pl": "Zbroja Czarnego Smoka",
-        "pt": "Armadura do dragão negro"
+        "pt": "Armadura do dragão negro",
+        "vi": "Giáp Rồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -461,7 +478,8 @@
         "de": "Dunkelphönixrüstung",
         "es": "Armadura Fénix Oscuro",
         "pl": "Zbroja Mrocznego Feniksa",
-        "pt": "Armadura da fênix negra"
+        "pt": "Armadura da fênix negra",
+        "vi": "Giáp Phượng Hoàng Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -487,7 +505,8 @@
         "de": "Großseelenrüstung",
         "es": "Armadura Gran Alma",
         "pl": "Zbroja Wielkiej Duszy",
-        "pt": "Armadura da grande alma"
+        "pt": "Armadura da grande alma",
+        "vi": "Giáp Đại Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -513,7 +532,8 @@
         "de": "Göttliche Rüstung",
         "es": "Armadura Divina",
         "pl": "Boska zbroja",
-        "pt": "Armadura divina"
+        "pt": "Armadura divina",
+        "vi": "Giáp Thần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -539,7 +559,8 @@
         "de": "Donnerfalkenrüstung",
         "es": "Armadura Halcón de Trueno",
         "pl": "Zbroja Gromowego Jastrzębia",
-        "pt": "Armadura de Thunder Hawk"
+        "pt": "Armadura de Thunder Hawk",
+        "vi": "Giáp Diều Hâu Sấm Sét"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -565,7 +586,8 @@
         "de": "Großartige Drachenrüstung",
         "es": "Armadura Gran Dragón",
         "pl": "Zbroja Wielkiego Smoka",
-        "pt": "Armadura do grande dragão"
+        "pt": "Armadura do grande dragão",
+        "vi": "Giáp Đại Long"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -591,7 +613,8 @@
         "de": "Dunkelseelenrüstung",
         "es": "Armadura Gran Oscura",
         "pl": "Zbroja Mrocznej Duszy",
-        "pt": "Armadura da alma negra"
+        "pt": "Armadura da alma negra",
+        "vi": "Giáp Hắc Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -617,7 +640,8 @@
         "de": "Orkanrüstung",
         "es": "Armadura Huracán",
         "pl": "Zbroja Huraganu",
-        "pt": "Armadura do furacão"
+        "pt": "Armadura do furacão",
+        "vi": "Giáp Cuồng Phong"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -643,7 +667,8 @@
         "de": "Rotgeisterrüstung",
         "es": "Armadura Espíritu Rojo",
         "pl": "Zbroja Czerwonego Ducha",
-        "pt": "Armadura do espírito vermelho"
+        "pt": "Armadura do espírito vermelho",
+        "vi": "Giáp Tinh Linh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -669,7 +694,8 @@
         "de": "Leichtplattenrüstung",
         "es": "Armadura Plata de Luz",
         "pl": "Lekka zbroja płytowa",
-        "pt": "Armadura de placa leve"
+        "pt": "Armadura de placa leve",
+        "vi": "Giáp Thép Nhẹ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -695,7 +721,8 @@
         "de": "Adamantrüstung",
         "es": "Armadura Adamantina",
         "pl": "Adamantytowa zbroja",
-        "pt": "Armadura de adamantina"
+        "pt": "Armadura de adamantina",
+        "vi": "Giáp Kim Cương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -721,7 +748,8 @@
         "de": "Dunkelstahlrüstung",
         "es": "Armadura Acero Oscuro",
         "pl": "Zbroja z mrocznej stali",
-        "pt": "Armadura de aço negro"
+        "pt": "Armadura de aço negro",
+        "vi": "Giáp Thép Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -747,7 +775,8 @@
         "de": "Dunkelmeisterrüstung",
         "es": "Armadura Amo Oscuro",
         "pl": "Zbroja Mrocznego Mistrza",
-        "pt": "Armadura do Mestre negro"
+        "pt": "Armadura do Mestre negro",
+        "vi": "Giáp Hắc Chủ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -773,7 +802,8 @@
         "de": "Drachenritterrüstung",
         "es": "Armadura Caballero Dragón",
         "pl": "Zbroja Smoczego Rycerza",
-        "pt": "Armadura do cavaleiro dragão"
+        "pt": "Armadura do cavaleiro dragão",
+        "vi": "Giáp Hiệp Sĩ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -800,7 +830,8 @@
         "de": "Giftnebelrüstung",
         "es": "Armadura Bruma de Veneno",
         "pl": "Zbroja Jadowitej Mgły",
-        "pt": "Armadura da névoa de veneno"
+        "pt": "Armadura da névoa de veneno",
+        "vi": "Giáp Sương Độc"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -827,7 +858,8 @@
         "de": "Sylphenstrahlrüstung",
         "es": "Armadura Rayo de Sílfide",
         "pl": "Zbroja Sylphid Ray",
-        "pt": "Armadura do raio silfídico"
+        "pt": "Armadura do raio silfídico",
+        "vi": "Giáp Tia Sylphid"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -854,7 +886,8 @@
         "de": "Vulkanrüstung",
         "es": "Armadura Volcán",
         "pl": "Zbroja Wulkanu",
-        "pt": "Armadura do vulcão"
+        "pt": "Armadura do vulcão",
+        "vi": "Giáp Núi Lửa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -881,7 +914,8 @@
         "de": "Sonnenlichtrüstung",
         "es": "Armadura Luz Solar",
         "pl": "Zbroja Słońca",
-        "pt": "Armadura da luz do sol"
+        "pt": "Armadura da luz do sol",
+        "vi": "Giáp Ánh Dương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -908,7 +942,8 @@
         "de": "Aschkrähenrüstung",
         "es": "Armadura Cuervo Ceniza",
         "pl": "Zbroja Ashcrow",
-        "pt": "Armadura de Ashcrow"
+        "pt": "Armadura de Ashcrow",
+        "vi": "Giáp Ashcrow"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -933,7 +968,8 @@
         "de": "Finsternisrüstung",
         "es": "Armadura Eclipse",
         "pl": "Zbroja Zaćmienia",
-        "pt": "Armadura do eclipse"
+        "pt": "Armadura do eclipse",
+        "vi": "Giáp Nhật Thực"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -958,7 +994,8 @@
         "de": "Iris-Rüstung",
         "es": "Armadura Iris",
         "pl": "Zbroja Iris",
-        "pt": "Armadura de Iris"
+        "pt": "Armadura de Iris",
+        "vi": "Giáp Iris"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -983,7 +1020,8 @@
         "de": "Kühne Rüstung",
         "es": "Armadura Valiente",
         "pl": "Waleczna zbroja",
-        "pt": "Armadura do valor"
+        "pt": "Armadura do valor",
+        "vi": "Giáp Quả Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1008,7 +1046,8 @@
         "de": "Glorreiche Rüstung",
         "es": "Armadura Gloriosa",
         "pl": "Chwalebna zbroja",
-        "pt": "Armadura gloriosa"
+        "pt": "Armadura gloriosa",
+        "vi": "Giáp Vinh Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1033,7 +1072,8 @@
         "de": "Sturmwindrüstung",
         "es": "Armadura Viento Violento",
         "pl": "Zbroja Gwałtownego Wiatru",
-        "pt": "Armadura do vento violento"
+        "pt": "Armadura do vento violento",
+        "vi": "Giáp Bí Ẩn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1058,7 +1098,8 @@
         "de": "Rotschwingenrüstung",
         "es": "Armadura Ala Roja",
         "pl": "Zbroja Czerwonego Skrzydła",
-        "pt": "Armadura da asa vermelha"
+        "pt": "Armadura da asa vermelha",
+        "vi": "Giáp Cánh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1084,7 +1125,8 @@
         "de": "Uralte Rüstung",
         "es": "Armadura Antigua",
         "pl": "Pradawna zbroja",
-        "pt": "Armadura antiga"
+        "pt": "Armadura antiga",
+        "vi": "Giáp Cổ Đại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1110,7 +1152,8 @@
         "de": "Dämonische Rüstung",
         "es": "Armadura Demoníaca",
         "pl": "Demoniczna zbroja",
-        "pt": "Armadura demoníaca"
+        "pt": "Armadura demoníaca",
+        "vi": "Giáp Hoa Hồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1135,7 +1178,8 @@
         "de": "Sturmblitzrüstung",
         "es": "Armadura Ráfaga Tormentosa",
         "pl": "Zbroja Burzowego Błysku",
-        "pt": "Arm. Relâmpago de Tempestade"
+        "pt": "Arm. Relâmpago de Tempestade",
+        "vi": "Giáp Hào Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1162,7 +1206,8 @@
         "de": "Ewigschwingenrüstung",
         "es": "Armadura Ala Eterna",
         "pl": "Zbroja Wiecznego Skrzydła",
-        "pt": "Armadura da asa eterna"
+        "pt": "Armadura da asa eterna",
+        "vi": "Giáp Cánh Vĩnh Cửu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1189,7 +1234,8 @@
         "de": "Titanenrüstung",
         "es": "Armadura Titán",
         "pl": "Zbroja Tytana",
-        "pt": "Armadura do titã"
+        "pt": "Armadura do titã",
+        "vi": "Giáp Titan"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1215,7 +1261,8 @@
         "de": "Tapfere Rüstung",
         "es": "Armadura Valerosa",
         "pl": "Zbroja Śmiałka",
-        "pt": "Armadura da coragem"
+        "pt": "Armadura da coragem",
+        "vi": "Giáp Dũng Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1241,7 +1288,8 @@
         "de": "Phantom-Rüstung",
         "es": "Armadura Fantasma",
         "pl": "Zbroja Widma",
-        "pt": "Armadura do fantasma"
+        "pt": "Armadura do fantasma",
+        "vi": "Giáp Bóng Ma"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1267,7 +1315,8 @@
         "de": "Zerstörerrüstung",
         "es": "Armadura Destructora",
         "pl": "Zbroja Zniszczenia",
-        "pt": "Armadura da destruição"
+        "pt": "Armadura da destruição",
+        "vi": "Giáp Hủy Diệt"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1294,7 +1343,8 @@
         "de": "Seraphim-Rüstung",
         "es": "Armadura Serafín",
         "pl": "Zbroja Serafina",
-        "pt": "Armadura do serafim"
+        "pt": "Armadura do serafim",
+        "vi": "Giáp Seraphim"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1320,7 +1370,8 @@
         "de": "Glaubensrüstung",
         "es": "Armadura de Fe",
         "pl": "Zbroja Wiary",
-        "pt": "Armadura da fé"
+        "pt": "Armadura da fé",
+        "vi": "Giáp Đức Tin"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1347,7 +1398,8 @@
         "de": "Königliche Rüstung",
         "es": "Armadura Real",
         "pl": "Królewska zbroja",
-        "pt": "Armadura real"
+        "pt": "Armadura real",
+        "vi": "Giáp Paewang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1373,7 +1425,8 @@
         "de": "Hades-Rüstung",
         "es": "Armadura Hades",
         "pl": "Zbroja Hadesa",
-        "pt": "Armadura de Hades"
+        "pt": "Armadura de Hades",
+        "vi": "Giáp Hades"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1401,7 +1454,7 @@
       "name": {
         "en": "Lazy Wind Armor",
         "de": "Träger Wind-Rüstung",
-        "vi": "Áo giáp Gió Lười",
+        "vi": "Giáp Gió Lười",
         "zh-CN": "慵懒之风铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1426,7 +1479,7 @@
       "name": {
         "en": "Dark Devil Armor",
         "de": "Dunkelteufel-Rüstung",
-        "vi": "Áo giáp Ác Quỷ Bóng Tối",
+        "vi": "Giáp Ác Quỷ Bóng Tối",
         "zh-CN": "暗黑恶魔铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1452,7 +1505,7 @@
       "name": {
         "en": "Sticky Armor",
         "de": "Klebrige-Rüstung",
-        "vi": "Áo giáp Bám Dính",
+        "vi": "Giáp Bám Dính",
         "zh-CN": "粘性铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1477,7 +1530,7 @@
       "name": {
         "en": "Hell Night Armor",
         "de": "Höllennacht-Rüstung",
-        "vi": "Áo giáp Đêm Địa Ngục",
+        "vi": "Giáp Đêm Địa Ngục",
         "zh-CN": "地狱之夜铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1502,7 +1555,7 @@
       "name": {
         "en": "Ambition Armor",
         "de": "Ehrgeiz-Rüstung",
-        "vi": "Áo giáp Tham Vọng",
+        "vi": "Giáp Tham Vọng",
         "zh-CN": "野心铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1529,7 +1582,8 @@
         "de": "Heiligfeuerrüstung",
         "es": "Armadura de Fuego Sagrado",
         "pl": "Zbroja Świętego Ognia",
-        "pt": "Armadura de Fogo Sagrado"
+        "pt": "Armadura de Fogo Sagrado",
+        "vi": "Giáp Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1555,7 +1609,8 @@
         "de": "Sturm-Jahad-Rüstung",
         "es": "Armadura de Tormenta Zahard",
         "pl": "Zbroja Storm Jahad",
-        "pt": "Armadura de Tempestade Zahard"
+        "pt": "Armadura de Tempestade Zahard",
+        "vi": "Giáp Bão Cứng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1580,7 +1635,8 @@
         "de": "Durchbohrerrüstung",
         "es": "Armadura de Tallo Perforador",
         "pl": "Zbroja Piercing Groove",
-        "pt": "Armadura de Entalhe Perfurante"
+        "pt": "Armadura de Entalhe Perfurante",
+        "vi": "Giáp Xuyên Thấu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1605,7 +1661,8 @@
         "de": "Schuppenrüstung",
         "es": "Armadura de Escamas",
         "pl": "Łuskowa zbroja",
-        "pt": "Armadura de escama"
+        "pt": "Armadura de escama",
+        "vi": "Giáp Vảy"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1640,7 +1697,8 @@
         "de": "Seidenrüstung",
         "es": "Armadura de Seda",
         "pl": "Jedwabna zbroja",
-        "pt": "Armadura de seda"
+        "pt": "Armadura de seda",
+        "vi": "Giáp Lụa"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1672,7 +1730,8 @@
         "de": "Sphinxrüstung",
         "es": "Armadura Esfinge",
         "pl": "Zbroja Sfinksa",
-        "pt": "Armadura de Esfinge"
+        "pt": "Armadura de Esfinge",
+        "vi": "Giáp Nhân Sư"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1705,7 +1764,8 @@
         "de": "Sturmwindrüstung",
         "es": "Armadura Viento Violento",
         "pl": "Zbroja Gwałtownego Wiatru",
-        "pt": "Armadura do vento violento"
+        "pt": "Armadura do vento violento",
+        "vi": "Giáp Gió Dữ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1737,7 +1797,8 @@
         "de": "Adamantrüstung",
         "es": "Armadura Adamantina",
         "pl": "Adamantytowa zbroja",
-        "pt": "Armadura de adamantina"
+        "pt": "Armadura de adamantina",
+        "vi": "Giáp Kim Cương"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1769,7 +1830,8 @@
         "de": "Drachenrüstung",
         "es": "Armadura Dragón",
         "pl": "Smocza zbroja",
-        "pt": "Armadura de Dragão"
+        "pt": "Armadura de Dragão",
+        "vi": "Giáp Rồng"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1802,7 +1864,8 @@
         "de": "Wächterrüstung",
         "es": "Armadura Guardián",
         "pl": "Zbroja Strażnika",
-        "pt": "Armadura de Guardião"
+        "pt": "Armadura de Guardião",
+        "vi": "Giáp Hộ Vệ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1834,7 +1897,8 @@
         "de": "Legendäre Rüstung",
         "es": "Armadura Legendaria",
         "pl": "Legendarna zbroja",
-        "pt": "Armadura Lendária"
+        "pt": "Armadura Lendária",
+        "vi": "Giáp Huyền Thoại"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1867,7 +1931,8 @@
         "de": "Rotschwingenrüstung",
         "es": "Armadura Ala Roja",
         "pl": "Zbroja Czerwonego Skrzydła",
-        "pt": "Armadura da asa vermelha"
+        "pt": "Armadura da asa vermelha",
+        "vi": "Giáp Cánh Đỏ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1899,7 +1964,8 @@
         "de": "Atlans-Rüstung",
         "es": "Armadura Cuervo de Tormenta",
         "pl": "Zbroja Atlans",
-        "pt": "Armadura do corvo da tempestade"
+        "pt": "Armadura do corvo da tempestade",
+        "vi": "Giáp Atlans"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1931,7 +1997,8 @@
         "de": "Sturm-Jahad-Rüstung",
         "es": "Armadura de Tormenta Zahard",
         "pl": "Zbroja Storm Jahad",
-        "pt": "Armadura de Tempestade Zahard"
+        "pt": "Armadura de Tempestade Zahard",
+        "vi": "Giáp Bão Jahad"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1963,7 +2030,8 @@
         "de": "Phönixseelenrüstung",
         "es": "Armadura de Alma de Fénix",
         "pl": "Zbroja Duszy Feniksa",
-        "pt": "Armadura de Alma de Fênix"
+        "pt": "Armadura de Alma de Fênix",
+        "vi": "Giáp Hồn Phượng Hoàng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1987,7 +2055,7 @@
       "name": {
         "en": "Stormwing Armor",
         "de": "Sturmflügel-Rüstung",
-        "vi": "Áo giáp Cánh Bão",
+        "vi": "Giáp Cánh Bão",
         "zh-CN": "风暴之翼铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -2012,7 +2080,7 @@
       "name": {
         "en": "Light Lord Armor",
         "de": "Lichtlord-Rüstung",
-        "vi": "Áo giáp Chúa Tể Ánh Sáng",
+        "vi": "Giáp Chúa Tể Ánh Sáng",
         "zh-CN": "光之领主铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -2038,7 +2106,7 @@
       "name": {
         "en": "Magic Knight Armor",
         "de": "Magieritter-Rüstung",
-        "vi": "Áo giáp Hiệp Sĩ Phép Thuật",
+        "vi": "Giáp Hiệp Sĩ Phép Thuật",
         "zh-CN": "魔剑士铠甲"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],

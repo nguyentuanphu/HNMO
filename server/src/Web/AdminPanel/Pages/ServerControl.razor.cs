@@ -29,6 +29,8 @@ public partial class ServerControl : ComponentBase, IDisposable
     private ControlStatusDto? _status;
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
+    private IReadOnlyList<OldWorldDto> _oldWorlds = [];
+    private OldWorldDto? _confirmDeleteOldWorld;
     private string? _restoreAnywayFile;
     private string? _discardSnapshotId;
     private bool _restoreAnywayAllowLegacy;
@@ -97,6 +99,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         await this.RefreshAsync(false).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
         _ = this.PollAsync();
     }
 
@@ -386,17 +389,19 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private async Task RealmActionAsync(string season, string action)
     {
+        var realm = HnmoSeasonInstance.Describe(season);
+        var name = L(realm.DisplayName, realm.DisplayNameVi);
         var label = action switch
         {
-            "start" => L($"Starting {season}…", $"Đang bật {season}…"),
-            "stop" => L($"Stopping {season}…", $"Đang tắt {season}…"),
-            _ => L($"Restarting {season}…", $"Đang khởi động lại {season}…"),
+            "start" => L($"Starting {name}…", $"Đang bật {name}…"),
+            "stop" => L($"Stopping {name}…", $"Đang tắt {name}…"),
+            _ => L($"Restarting {name}…", $"Đang khởi động lại {name}…"),
         };
         var doneLabel = action switch
         {
-            "start" => L($"{season.ToUpperInvariant()} started.", $"Đã bật {season.ToUpperInvariant()}."),
-            "stop" => L($"{season.ToUpperInvariant()} stopped.", $"Đã tắt {season.ToUpperInvariant()}."),
-            _ => L($"{season.ToUpperInvariant()} restarted.", $"Đã khởi động lại {season.ToUpperInvariant()}."),
+            "start" => L($"{name} started.", $"Đã bật {name}."),
+            "stop" => L($"{name} stopped.", $"Đã tắt {name}."),
+            _ => L($"{name} restarted.", $"Đã khởi động lại {name}."),
         };
         await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
     }
@@ -492,7 +497,11 @@ public partial class ServerControl : ComponentBase, IDisposable
                     return;
                 }
 
-                this._message = doneMessage ?? successMessage;
+                this._message = HasFalse(rawText, "coinsAgree")
+                    ? L(
+                        "Backup created, but coin purchases could not be held while it was made. If you restore this backup, coins and items of a purchase made at that moment may not match. Please back up again in a few minutes.",
+                        "Đã tạo bản sao lưu, nhưng không tạm giữ được các giao dịch xu trong lúc sao lưu. Nếu khôi phục bản này, xu và vật phẩm của giao dịch diễn ra đúng lúc đó có thể không khớp. Vui lòng sao lưu lại sau vài phút.")
+                    : doneMessage ?? successMessage;
                 this.SetError(null);
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
@@ -516,6 +525,27 @@ public partial class ServerControl : ComponentBase, IDisposable
         finally
         {
             this._busy = false;
+        }
+    }
+
+    /// <summary>Whether the launcher's answer says <c>false</c> for a property (an older launcher doesn't send it).</summary>
+    private static bool HasFalse(string? json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var prop)
+                && prop.ValueKind == System.Text.Json.JsonValueKind.False;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
         }
     }
 
@@ -612,7 +642,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     /// <summary>The realms a backup holds, in the host's words (i273).</summary>
     /// <param name="databases">The databases the launcher listed, or null for a backup made before they were recorded.</param>
     /// <returns>The realm names, or what is known of them.</returns>
-    internal static string RealmsText(IReadOnlyList<string>? databases)
+    internal static string RealmsText(IReadOnlyList<string>? databases, bool? separateSeasonSix = null)
     {
         if (databases is null)
         {
@@ -624,14 +654,66 @@ public partial class ServerControl : ComponentBase, IDisposable
             return L("Save files only", "Chỉ file lưu");
         }
 
+        // With a Shared Host, hnmo holds only the accounts, and Season 6.3 has its own database.
+        var accountsOnly = databases.Contains("hnmo_s6") || (separateSeasonSix ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled());
         return string.Join(", ", databases.Select(db => db switch
         {
-            "hnmo" => "Season 6.3",
+            "hnmo" => accountsOnly ? L("Shared accounts", "Tài khoản dùng chung") : "Season 6.3",
+            "hnmo_s6" => "Season 6.3",
             "hnmo_s9" => "Season 9",
             "hnmo_arena" => "Arena",
             "hnmo_classic" or "classic" => "Classic 0.97d",
             _ => db,
         }));
+    }
+
+    // The mode a backup with a database was made in: a restore brings it back.
+    internal static string? ModeText(IReadOnlyList<string>? databases, bool? separateSeasonSix)
+        => databases is null or { Count: 0 }
+            ? null
+            : separateSeasonSix switch
+            {
+                true => L("Made with a separate Season 6.3", "Tạo khi Season 6.3 đã tách riêng"),
+                false => L("Made before Season 6.3 was separate", "Tạo khi Season 6.3 chưa tách riêng"),
+                null => null,
+            };
+
+    private static string OldWorldTime(OldWorldDto old)
+        => ControlOperations.FormatSydneyTime(new DateTimeOffset(DateTime.SpecifyKind(old.AtUtc, DateTimeKind.Utc)))[..16];
+
+    private async Task LoadOldWorldsAsync()
+    {
+        if (this._status is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/old-worlds");
+            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            this._oldWorlds = response.IsSuccessStatusCode
+                && await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true) is { Length: > 0 } json
+                && System.Text.Json.JsonSerializer.Deserialize<OldWorldsDto>(json, System.Text.Json.JsonSerializerOptions.Web)?.OldWorlds is { } oldWorlds
+                    ? oldWorlds
+                    : [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            this._oldWorlds = [];
+        }
+    }
+
+    private async Task DeleteOldWorldAsync()
+    {
+        if (this._confirmDeleteOldWorld is not { } old)
+        {
+            return;
+        }
+
+        this._confirmDeleteOldWorld = null;
+        await this.PostActionAsync("/api/control/old-worlds/delete", L("The old copy was deleted.", "Đã xoá bản cũ."), new { name = old.Name }).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
     }
 
     private async Task RollbackSnapshotAsync(string snapshotId) =>
@@ -813,7 +895,11 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record SecondaryDto(string Season, string Name, bool Enabled, bool Running, string? DownReason);
 
-    private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
+    private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null, bool? SeparateSeasonSix = null);
+
+    private sealed record OldWorldsDto(IReadOnlyList<OldWorldDto>? OldWorlds);
+
+    private sealed record OldWorldDto(string Name, bool IsSeasonSixOnly, DateTime AtUtc, long SizeBytes);
 
     /// <summary>The part of <see cref="DiskUsageReport"/> this page shows; the names are the ones the launcher sends.</summary>
     private sealed record DiskDto(long TotalDriveBytes, long FreeDriveBytes)

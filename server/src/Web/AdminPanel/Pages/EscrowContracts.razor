@@ -1,7 +1,6 @@
 @page "/escrow-contracts"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-@using System.Globalization
 @using HNMO.GameLogic.PlugIns.Escrow
 @using HNMO.Web.AdminPanel.Properties
 
@@ -11,14 +10,14 @@
     <h1 class="mb-0">@L("Escrow contracts", "Hợp đồng ký gửi")</h1>
 </div>
 <PaymentsBetaNotice />
-<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEscrowContracts">
+<PageHelp Text="@Resources.PageHelpTextEscrowContracts">
     <ul class="mb-0 mt-1">
         <li>@L("Players open Contracts in-game via Shift+F6 or /contract.", "Người chơi mở Hợp đồng trong game bằng Shift+F6 hoặc /contract.")</li>
-        <li>@L("Seller goods enter escrow atomically; payment and delivery execute in a single lock. Offline or full-bag returns are queued under Owed Deliveries.", "Hàng của người bán được giữ ký gửi nguyên tử; thanh toán và giao hàng diễn ra trong một giao dịch duy nhất. Đồ trả lại khi ngoại tuyến/đầy túi được xếp vào Quà nhận sau.")</li>
-        <li>@L("Use Freeze to halt an open contract under investigation, or Force Cancel to immediately return escrowed goods to the seller.", "Dùng Đóng băng để tạm dừng hợp đồng đang kiểm tra, hoặc Hủy cưỡng bức để hoàn trả ngay hàng cho người bán.")</li>
+        <li>@L("The server holds the seller's goods. Payment and delivery happen in the same moment, so nobody can cheat the other. Whoever is offline or has a full bag gets the things later, in the Contracts window.", "Máy chủ giữ hàng của người bán. Trả tiền và giao hàng diễn ra cùng một lúc nên không ai lừa được ai. Ai đang offline hoặc đầy túi sẽ nhận sau, trong cửa sổ Hợp đồng.")</li>
+        <li>@L("Freeze stops an open contract while you look into it. Cancel ends it and gives the goods back to the seller.", "Đóng băng để tạm dừng hợp đồng trong lúc bạn kiểm tra. Hủy để kết thúc hợp đồng và trả hàng cho người bán.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Configure atomic in-game escrow contracts (items, Zen, coins, and Jewel Bank jewels), safety gates, fee rules, freeze/cancel active contracts, and review reputation & fee income.", "Cấu hình hợp đồng ký gửi nguyên tử trong game (đồ, Zen, Xu, Ngọc trong ngân hàng), quy tắc an toàn, biểu phí, đóng băng/hủy hợp đồng và theo dõi uy tín cùng doanh thu phí.")</p>
+<p class="text-muted">@L("Safe trades between players: the server holds the goods until the buyer has paid. Here you set the rules, stop or cancel contracts, decide disputes and see the fees.", "Giao dịch an toàn giữa người chơi: máy chủ giữ hàng đến khi người mua trả xong. Tại đây bạn đặt quy tắc, tạm dừng hoặc hủy hợp đồng, xử lý tranh chấp và xem phí.")</p>
 
 @if (this._isLoading)
 {
@@ -31,55 +30,70 @@ else if (this._configuration is { } c)
         <section class="card mb-3 border-danger" id="escrow-bound-alerts">
             <div class="card-body">
                 <h2 class="h5">@L("Bound items: sales to settle by hand", "Vật phẩm đã khóa: giao dịch cần xử lý thủ công")</h2>
-                <p class="text-muted small">@L("Nothing was refunded for these. The goods and any unclaimed seller payout are frozen. Give the buyer's money back where it is owed with the Gift box / Mail page (it asks for a reason and is written to the activity log), then return the goods to the seller or release the payout (never both), and mark the alert settled.", "Chưa hoàn gì cho các giao dịch này. Hàng và tiền chưa nhận của người bán bị giữ lại. Hãy hoàn tiền cho người mua nếu cần bằng trang Hộp thư quà tặng (trang yêu cầu lý do và được ghi vào nhật ký hoạt động), rồi trả hàng cho người bán hoặc giải phóng tiền (không cả hai), và đánh dấu đã xử lý.")</p>
+                <p class="text-muted small">@L("A bound item belongs to one account and can't be sold. Nothing was refunded for these sales: the server holds the goods and any payout which the seller has not claimed yet.", "Vật phẩm đã khóa thuộc về một tài khoản và không bán được. Các giao dịch này chưa được hoàn gì: máy chủ đang giữ hàng và phần tiền người bán chưa nhận.")</p>
+                <ol class="text-muted small">
+                    <li>@L("Where the buyer is owed money, give it back on the Gift box / Mail page. It asks for a reason and is written to the activity log.", "Nếu cần hoàn tiền cho người mua, hãy hoàn bằng trang Hộp thư quà tặng. Trang yêu cầu lý do và được ghi vào nhật ký hoạt động.")</li>
+                    <li>@L("Then return the goods to the seller or release the payout to the seller, never both.", "Sau đó trả hàng cho người bán hoặc giải phóng tiền cho người bán, không bao giờ cả hai.")</li>
+                    <li>@L("At the end, mark the sale as settled.", "Cuối cùng, đánh dấu giao dịch đã xử lý.")</li>
+                </ol>
                 @foreach (var alert in this._boundAlerts)
                 {
-                    <div class="border rounded p-2 mb-2" data-escrow-bound-alert="@alert.ContractId" data-code="@alert.BoundAlertCode">
-                        <div><code>@alert.ContractId</code> · @if (alert.BoundAlertCode == "Legacy") { <span>@L("Alert recorded before the alert codes:", "Cảnh báo ghi trước khi có mã:") @alert.BoundAlert</span> } else { <span>@BoundAlertText(alert.BoundAlertCode)</span> }</div>
+                    <div class="border rounded p-2 mb-2 text-break" data-escrow-bound-alert="@alert.ContractId" data-code="@alert.BoundAlertCode">
+                        <div>
+                            @if (alert.BoundAlertCode == "Legacy")
+                            {
+                                <span>@L("Alert recorded before the alert codes:", "Cảnh báo ghi trước khi có mã:") @alert.BoundAlert</span>
+                            }
+                            else
+                            {
+                                <span>@BoundAlertText(alert.BoundAlertCode)</span>
+                            }
+                        </div>
                         <div class="small">
                             @L("Buyer", "Người mua"): <strong>@alert.AcceptedByLogin</strong> ·
                             @L("Seller", "Người bán"): <strong>@alert.SellerLogin</strong> ·
-                            @L("Paid", "Đã trả"): <strong>@((alert.BuyerTotalDebit > 0 ? alert.BuyerTotalDebit : alert.PriceAmount).ToString("N0")) @alert.PriceCurrency</strong> ·
-                            @L("Seller's share", "Phần người bán"): @alert.NetSellerProceeds.ToString("N0")
+                            @L("Paid", "Đã trả"): <strong>@PaidText(alert)</strong> ·
+                            @L("Seller's share", "Phần người bán"): @ShareText(alert) ·
+                            <code>@alert.ContractId</code>
                             @if (alert.BoundPayoutClaimedBy.Length > 0 && this._payoutBeingClaimed.Contains(alert.ContractId))
                             {
-                                <span class="badge text-bg-warning ms-1" data-payout-claim="in-progress">@L($"Payout claimed by the seller {alert.BoundPayoutClaimedBy} (may still be in progress)", $"Người bán {alert.BoundPayoutClaimedBy} đã nhận tiền (có thể vẫn đang xử lý)")</span>
+                                <span class="badge text-bg-warning text-wrap ms-1" data-payout-claim="in-progress">@L($"Payout claimed by the seller {alert.BoundPayoutClaimedBy} (may still be in progress)", $"Người bán {alert.BoundPayoutClaimedBy} đã nhận tiền (có thể vẫn đang xử lý)")</span>
                             }
                             else if (alert.BoundPayoutClaimedBy.Length > 0)
                             {
-                                <span class="badge text-bg-warning ms-1">@L($"Payout already paid to {alert.BoundPayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.BoundPayoutClaimedBy} qua lượt nhận")</span>
+                                <span class="badge text-bg-warning text-wrap ms-1">@L($"Payout already paid to {alert.BoundPayoutClaimedBy} by their claim", $"Tiền đã trả cho {alert.BoundPayoutClaimedBy} qua lượt nhận")</span>
                             }
-                            @if (alert.BoundAlertSettledAtUtc is { } settledAt)
+                            @if (alert.BoundAlertSettledAtUtc is not null)
                             {
-                                <span class="badge text-bg-success ms-1">@L($"Settled by {alert.BoundAlertSettledBy}", $"Đã xử lý bởi {alert.BoundAlertSettledBy}")</span>
+                                <span class="badge text-bg-success text-wrap ms-1">@L($"Settled by {alert.BoundAlertSettledBy}", $"Đã xử lý bởi {alert.BoundAlertSettledBy}")</span>
                             }
                         </div>
                         @foreach (var frozen in this._frozenBound.Where(f => string.Equals(f.ContractId, alert.ContractId, StringComparison.OrdinalIgnoreCase)))
                         {
-                            <div class="small ms-3" data-escrow-frozen="@frozen.DeliveryId">
+                            <div class="small mt-2" data-escrow-frozen="@frozen.DeliveryId">
                                 @if (frozen.Items.Count > 0)
                                 {
-                                    <span>@L("Frozen goods", "Hàng bị giữ"): @string.Join(", ", frozen.Items.Select(i => i.NameEn)) @(frozen.Zen > 0 ? $"+ {frozen.Zen:N0} Zen" : string.Empty)</span>
+                                    <span>@L("Goods held by the server", "Hàng máy chủ đang giữ"): <strong>@GoodsText(frozen.Items, frozen.Zen, frozen.Jewels)</strong></span>
                                     <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     @if (this._confirmReturnId == frozen.DeliveryId)
                                     {
                                         <div class="alert alert-warning small mt-1 mb-0 py-1" data-escrow-confirm-return="@frozen.DeliveryId">
                                             @L($"{this._confirmReturnLogin} also has the payout of this sale (by their own claim). Give them the goods as well?", $"{this._confirmReturnLogin} cũng đã nhận tiền của giao dịch này (qua lượt nhận). Vẫn trả hàng cho tài khoản này?")
-                                            <button type="button" class="btn btn-sm btn-danger ms-2" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, true)">@L("Return anyway", "Vẫn trả về")</button>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @onclick="this.CancelReturnConfirmation">@L("Cancel", "Hủy")</button>
+                                            <button type="button" class="btn btn-sm btn-danger ms-2" title="@L("This account then has the goods and the payout. The activity log says that you confirmed it.", "Tài khoản này sẽ có cả hàng lẫn tiền. Nhật ký hoạt động ghi rằng bạn đã xác nhận.")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, true)">@L("Return anyway", "Vẫn trả về")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" title="@L("Leave the goods where they are", "Giữ nguyên hàng")" @onclick="this.CancelReturnConfirmation">@L("Cancel", "Hủy")</button>
                                         </div>
                                     }
                                 }
                                 else
                                 {
-                                    <span>@L("Frozen seller payout", "Tiền người bán bị giữ"): @frozen.Zen.ToString("N0") Zen @(frozen.Jewels.Count > 0 ? $"+ {frozen.Jewels.Sum(j => j.Quantity):N0} {frozen.Jewels[0].JewelKey}" : string.Empty)</span>
+                                    <span>@L("Payout held by the server", "Tiền máy chủ đang giữ"): <strong>@(GoodsText([], frozen.Zen, frozen.Jewels) is { Length: > 0 } payout ? payout : Money(0, EscrowCurrency.Zen))</strong></span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary ms-2" title="@L("Give the payout to the seller (only when the goods don't go back to the seller).", "Trả tiền cho người bán (chỉ khi hàng không trả về người bán).")" @onclick="() => this.ReleaseFrozenPayoutAsync(frozen)">@L("Release payout to seller", "Giải phóng tiền cho người bán")</button>
                                 }
                             </div>
                         }
                         @if (alert.BoundAlertSettledAtUtc is null)
                         {
-                            <button type="button" class="btn btn-sm btn-success mt-1" title="@L("Record that you settled this sale by hand; it is written to the activity log.", "Ghi nhận bạn đã xử lý thủ công giao dịch này; được ghi vào nhật ký hoạt động.")" @onclick="() => this.SettleBoundAlertAsync(alert)">@L("Mark settled", "Đánh dấu đã xử lý")</button>
+                            <button type="button" class="btn btn-sm btn-success mt-2" title="@L("Record that you settled this sale by hand; it is written to the activity log.", "Ghi nhận bạn đã xử lý thủ công giao dịch này; được ghi vào nhật ký hoạt động.")" @onclick="() => this.SettleBoundAlertAsync(alert)">@L("Mark settled", "Đánh dấu đã xử lý")</button>
                         }
                     </div>
                 }
@@ -92,766 +106,589 @@ else if (this._configuration is { } c)
         <section class="card mb-3 border-warning" id="escrow-stuck-bound">
             <div class="card-body">
                 <h2 class="h5">@L("Bound items set aside", "Vật phẩm đã khóa đang tạm giữ")</h2>
-                <p class="text-muted">@L("These held items were bound while in escrow and have no account recorded to go back to. They block nothing. Return them to the account which put them in.", "Các vật phẩm này bị khóa khi đang ký gửi và không ghi tài khoản để trả về. Chúng không chặn gì cả. Hãy trả về tài khoản đã ký gửi.")</p>
-                <table class="table table-sm align-middle">
-                    <thead>
-                        <tr>
-                            <th>@L("Contract", "Hợp đồng")</th>
-                            <th>@L("Items", "Vật phẩm")</th>
-                            <th>@L("Held by (account id)", "Tài khoản giữ (id)")</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var stuck in this._stuckBound)
-                        {
-                            var holder = stuck.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
-                            <tr data-escrow-stuck="@stuck.DeliveryId">
-                                <td><code>@stuck.ContractId</code></td>
-                                <td>@string.Join(", ", stuck.Items.Select(i => i.NameEn))</td>
-                                <td>@holder</td>
-                                <td>
+                <p class="text-muted">@L("These items became bound while the server held them, and the server doesn't know whom to give them to. They block nothing. Return them to the account which put them in.", "Các vật phẩm này bị khóa trong lúc máy chủ giữ, và máy chủ không biết phải trả cho ai. Chúng không chặn gì cả. Hãy trả về tài khoản đã ký gửi.")</p>
+                <div class="edit-rows">
+                    @foreach (var stuck in this._stuckBound)
+                    {
+                        var holder = stuck.Items.Select(i => i.HeldByAccountId).FirstOrDefault(id => id != Guid.Empty);
+                        <div class="edit-row" data-escrow-stuck="@stuck.DeliveryId">
+                            <div class="edit-row__head">
+                                <span class="edit-row__text">
+                                    <strong>@GoodsText(stuck.Items, stuck.Zen, stuck.Jewels)</strong>
+                                    <small>@(holder == Guid.Empty ? L("The account which put them in isn't known.", "Không rõ tài khoản đã ký gửi.") : string.Format(L("Put in by: {0}", "Người ký gửi: {0}"), HolderText(stuck)))</small>
+                                    <small>@L("Contract", "Hợp đồng") <code>@stuck.ContractId</code></small>
+                                </span>
+                                <span class="edit-row__buttons">
                                     <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                                </span>
+                            </div>
+                        </div>
+                    }
+                </div>
             </div>
         </section>
     }
 
-    <section class="card mb-3" id="escrow-settings-card">
-        <div class="card-body">
-            <h2 class="h5">@L("Rules & Safety", "Quy tắc & An toàn")</h2>
-            <div class="row g-3">
-                <div class="col-md-3">
-                    <div class="form-check">
-                        <input class="form-check-input" id="escrow-enabled" type="checkbox" @bind="c.Enabled" />
-                        <label class="form-check-label" for="escrow-enabled" title="@L("Enable in-game and website escrow contracts", "Bật hệ thống hợp đồng ký gửi trong game và website")">@L("Enable escrow contracts", "Bật hợp đồng ký gửi")</label>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="form-check">
-                        <input class="form-check-input" id="escrow-require-pin" type="checkbox" @bind="c.RequireSecondPassword" />
-                        <label class="form-check-label" for="escrow-require-pin" title="@L("Require the account's 4-digit second password when creating or accepting contracts", "Yêu cầu mật khẩu cấp 2 (4 số) khi tạo hoặc nhận hợp đồng")">@L("Require 2nd password (PIN)", "Bắt buộc mật khẩu cấp 2")</label>
-                    </div>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-fee-pct" title="@L("Percentage host fee (0 to 25%)", "Phần trăm phí hệ thống (0 đến 25%)")">@L("Fee %", "Phí %")</label>
-                    <input class="form-control form-control-sm" id="escrow-fee-pct" type="number" step="0.1" min="0" max="25" @bind="c.FeePercent" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-fee-min" title="@L("Minimum fee when Fee % > 0", "Phí tối thiểu khi Phí % > 0")">@L("Min fee", "Phí tối thiểu")</label>
-                    <input class="form-control form-control-sm" id="escrow-fee-min" type="number" min="0" @bind="c.MinFee" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-fee-max" title="@L("Maximum fee cap (0 = uncapped)", "Phí tối đa (0 = không giới hạn)")">@L("Max fee (0=no cap)", "Phí tối đa")</label>
-                    <input class="form-control form-control-sm" id="escrow-fee-max" type="number" min="0" @bind="c.MaxFee" />
-                </div>
+    <h2 class="h5 mt-4">@L("Rules and safety", "Quy tắc và an toàn")</h2>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-                <div class="col-md-3">
-                    <label class="form-label" for="escrow-fee-payer" title="@L("Who pays the escrow fee", "Bên chịu phí hợp đồng")">@L("Fee paid by", "Bên chịu phí")</label>
+    <div class="event-grid">
+        <EventCard Id="escrow-settings-card" Title="@L("Escrow contracts", "Hợp đồng ký gửi")" About="@L("In the game and on the website", "Trong game và trên website")" @bind-IsOn="c.Enabled" Summary="@RulesSentence(c)">
+            <div class="event-fields">
+                <label class="event-fields__all form-check form-switch" title="@L("The 4 digits which the player has set for the account, asked when making and when accepting a contract.", "4 số người chơi đã đặt cho tài khoản, hỏi khi tạo và khi nhận hợp đồng.")"><input class="form-check-input" id="escrow-require-pin" type="checkbox" role="switch" @bind="c.RequireSecondPassword" /><span class="form-check-label">@L("Ask for the second password (4 digits)", "Hỏi mật khẩu cấp 2 (4 số)")</span></label>
+                <AmountField TValue="int" Id="escrow-max-open" Label="@L("Open contracts per account, at most", "Số hợp đồng đang mở tối đa mỗi tài khoản")" Hint="@L("Who has this many open contracts has to finish or cancel one first.", "Ai đã có đủ số này phải hoàn tất hoặc hủy một hợp đồng trước.")" Min="1" Max="100" @bind-Value="c.MaxOpenContractsPerAccount" />
+                <AmountField TValue="int" Id="escrow-age-days" Label="@L("Account must be this old (0: any age)", "Tài khoản phải tạo từ ít nhất (0: không cần)")" Hint="@L("Keeps out accounts which were made only to cheat.", "Chặn các tài khoản tạo ra chỉ để lừa đảo.")" Unit="@L("days", "ngày")" Min="0" Max="365" @bind-Value="c.MinAccountAgeDays" />
+                <AmountField TValue="int" Id="escrow-cooldown-h" Label="@L("Item can't be traded again for (0: no wait)", "Chưa được giao dịch lại trong (0: không chờ)")" Hint="@L("For items which a player got through a contract.", "Áp dụng cho vật phẩm nhận qua hợp đồng.")" Unit="@L("hours", "giờ")" Min="0" Max="720" @bind-Value="c.PostEscrowTradeCooldownHours" />
+            </div>
+        </EventCard>
+
+        <EventCard Id="escrow-fee-card" Title="@L("Fee", "Phí")" HasSwitch="false" Summary="@FeeSentence(c)">
+            <div class="event-fields">
+                <AmountField TValue="double" Id="escrow-fee-pct" Label="@L("Fee (0: none)", "Phí (0: không thu)")" Hint="@L("Part of the price, 0 to 25%.", "Một phần của giá, từ 0 đến 25%.")" Unit="%" Step="0.1" Min="0" Max="25" @bind-Value="c.FeePercent" />
+                <div>
+                    <label class="form-label" for="escrow-fee-payer" title="@L("Who pays the fee", "Ai trả phí")">@L("Who pays the fee", "Ai trả phí")</label>
                     <select class="form-select form-select-sm" id="escrow-fee-payer" @bind="c.FeePayer">
                         <option value="@EscrowFeePayer.Seller">@L("Seller", "Người bán")</option>
                         <option value="@EscrowFeePayer.Buyer">@L("Buyer", "Người mua")</option>
-                        <option value="@EscrowFeePayer.Split">@L("Split 50/50", "Chia đôi 50/50")</option>
+                        <option value="@EscrowFeePayer.Split">@L("Both, half each", "Cả hai, mỗi bên một nửa")</option>
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-max-open" title="@L("Maximum open contracts per account", "Số hợp đồng đang mở tối đa mỗi tài khoản")">@L("Max open", "Mở tối đa")</label>
-                    <input class="form-control form-control-sm" id="escrow-max-open" type="number" min="1" max="100" @bind="c.MaxOpenContractsPerAccount" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-age-days" title="@L("Minimum account age in days before using escrow", "Tuổi tài khoản tối thiểu (ngày) mới được dùng ký gửi")">@L("Min account age (d)", "Tuổi TK tối thiểu (ngày)")</label>
-                    <input class="form-control form-control-sm" id="escrow-age-days" type="number" min="0" max="365" @bind="c.MinAccountAgeDays" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-cooldown-h" title="@L("Hours before escrow-received items can be re-traded or re-escrowed", "Số giờ khóa giao dịch sau khi nhận đồ qua hợp đồng")">@L("Trade hold (hours)", "Khóa GD lại (giờ)")</label>
-                    <input class="form-control form-control-sm" id="escrow-cooldown-h" type="number" min="0" max="720" @bind="c.PostEscrowTradeCooldownHours" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="escrow-hv-coins" title="@L("Coin price above which extra confirmation is required", "Ngưỡng Xu yêu cầu xác nhận thêm")">@L("High-value Coins", "Ngưỡng cảnh báo Xu")</label>
-                    <input class="form-control form-control-sm" id="escrow-hv-coins" type="number" min="0" @bind="c.HighValueThresholdCoins" />
-                </div>
-
-                <div class="col-md-3">
-                    <label class="form-label" for="escrow-hv-zen" title="@L("Zen amount requiring extra confirmation", "Ngưỡng Zen yêu cầu xác nhận thêm")">@L("High-value Zen", "Ngưỡng cảnh báo Zen")</label>
-                    <input class="form-control form-control-sm" id="escrow-hv-zen" type="number" min="0" @bind="c.HighValueThresholdZen" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="escrow-hv-jewels" title="@L("Jewel quantity requiring extra confirmation", "Ngưỡng Ngọc yêu cầu xác nhận thêm")">@L("High-value Jewels", "Ngưỡng Ngọc")</label>
-                    <input class="form-control form-control-sm" id="escrow-hv-jewels" type="number" min="0" @bind="c.HighValueThresholdJewels" />
-                </div>
-                <div class="col-md-7">
-                    <label class="form-label" for="escrow-banned" title="@L("Comma-separated group:number or exact item names blocked from escrow", "Danh sách vật phẩm cấm ký gửi (cách nhau bằng dấu phẩy, dạng nhóm:số hoặc tên)")">@L("Banned items (group:number or exact name)", "Vật phẩm cấm (nhóm:số hoặc tên)")</label>
-                    <input class="form-control form-control-sm" id="escrow-banned" type="text" @bind="this._bannedItemsText" />
-                </div>
-
-                <div class="col-12">
-                    <div class="small fw-semibold mb-1" title="@L("Currencies allowed as contract asking price", "Các loại tiền được phép dùng để định giá hợp đồng")">@L("Allowed asking currencies", "Tiền tệ cho phép")</div>
-                    <div class="d-flex flex-wrap gap-3">
-                        @foreach (var cur in Enum.GetValues<EscrowCurrency>())
-                        {
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="esc-cur-@cur" checked="@this.IsCurrencyAllowed(cur)" @onchange="e => this.ToggleCurrency(cur, e.Value is true)" />
-                                <label class="form-check-label" for="esc-cur-@cur">@cur</label>
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <div class="col-12 border-top pt-3 mt-2" id="escrow-direct-vnd-config">
-                    <h3 class="h6 text-danger mb-2">@L("Direct P2P VND Contracts (Host Never Holds Cash)", "Hợp đồng VND P2P trực tiếp (Chủ server không giữ tiền)")</h3>
-                    <div class="alert alert-warning small mb-2" role="alert" id="escrow-direct-vnd-warning">
-                        <strong>@L("Legal compliance check required (Vietnam):", "Cảnh báo tuân thủ pháp luật Việt Nam:")</strong>
-                        @L(
-                            "Before enabling any real-money (VND) trading mode, the host must verify Vietnamese regulations on online game items/virtual assets and payment intermediaries / e-wallets (Circulars/Decrees on online games & non-cash payment services). Keep this OFF unless legally permitted.",
-                            "Trước khi bật chế độ giao dịch tiền thật (VNĐ), chủ server phải tự kiểm tra quy định pháp luật Việt Nam về trò chơi điện tử trên mạng và trung gian thanh toán / ví điện tử. Chỉ bật khi được phép hợp pháp.")
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" id="escrow-direct-understand" type="checkbox" @bind="c.DirectVndComplianceAcknowledged" />
-                            <label class="form-check-label fw-semibold" for="escrow-direct-understand">
-                                @L("I understand and take full legal responsibility as host", "Tôi hiểu và tự chịu trách nhiệm pháp lý với tư cách chủ server")
-                            </label>
-                        </div>
-                    </div>
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-3">
-                            <div class="form-check">
-                                <input class="form-check-input" id="escrow-direct-enabled" type="checkbox" disabled="@(!c.DirectVndComplianceAcknowledged)" @bind="c.DirectVndEnabled" />
-                                <label class="form-check-label" for="escrow-direct-enabled" title="@L("Enable direct P2P VND contracts with VietQR & optional seller webhooks", "Bật hợp đồng VND trực tiếp giữa người chơi")">@L("Enable Direct P2P VND", "Bật VND P2P trực tiếp")</label>
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-dv-win" title="@L("Buyer transfer window minutes (extendable once)", "Thời hạn chuyển khoản (phút), gia hạn tối đa 1 lần")">@L("Pay window (m)", "Hạn CK (phút)")</label>
-                            <input class="form-control form-control-sm" id="escrow-dv-win" type="number" min="5" max="240" @bind="c.DirectVndPaymentWindowMinutes" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-dv-ext" title="@L("Minutes added on one-time extension", "Số phút thêm khi gia hạn 1 lần")">@L("Extend (m)", "Gia hạn (phút)")</label>
-                            <input class="form-control form-control-sm" id="escrow-dv-ext" type="number" min="5" max="120" @bind="c.DirectVndExtendMinutes" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-dv-disp" title="@L("Hours before unconfirmed 'I paid' auto-disputes", "Số giờ tự mở tranh chấp nếu chưa xác nhận")">@L("Auto-dispute (h)", "Tự tranh chấp (h)")</label>
-                            <input class="form-control form-control-sm" id="escrow-dv-disp" type="number" min="1" max="72" @bind="c.DirectVndAutoDisputeHours" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-dv-fee" title="@L("Flat service fee in coins charged on Direct P2P VND contracts", "Phí dịch vụ tính bằng Xu cho hợp đồng VND")">@L("Service fee (coins)", "Phí dịch vụ (Xu)")</label>
-                            <input class="form-control form-control-sm" id="escrow-dv-fee" type="number" min="0" @bind="c.DirectVndServiceFeeCoins" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-dv-feeper" title="@L("Who pays the Direct P2P coin service fee", "Bên chịu phí dịch vụ Xu")">@L("Service fee payer", "Bên trả phí DV")</label>
-                            <select class="form-select form-select-sm" id="escrow-dv-feeper" @bind="c.DirectVndFeePayer">
-                                <option value="@EscrowFeePayer.Seller">@L("Seller", "Người bán")</option>
-                                <option value="@EscrowFeePayer.Buyer">@L("Buyer", "Người mua")</option>
-                                <option value="@EscrowFeePayer.Split">@L("Split 50/50", "Chia đôi")</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-dv-bond" title="@L("Maximum optional seller coin bond (0 = disable bonds)", "Tiền cọc tối đa của người bán (Xu)")">@L("Max seller bond", "Cọc tối đa (Xu)")</label>
-                            <input class="form-control form-control-sm" id="escrow-dv-bond" type="number" min="0" @bind="c.DirectVndMaxSellerBondCoins" />
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-12 border-top pt-3 mt-2" id="escrow-host-vnd-config">
-                    <h3 class="h6 text-danger mb-2">@L("Host-Mediated VND Contracts (Host Collects & Pays Out)", "Hợp đồng VND qua Chủ Server (Chủ nhận & trả tiền)")</h3>
-                    <div class="alert alert-warning small mb-2" role="alert" id="escrow-host-vnd-warning">
-                        <strong>@L("Legal compliance check required (Vietnam):", "Cảnh báo tuân thủ pháp luật Việt Nam:")</strong>
-                        @L(
-                            "Before enabling host-mediated real-money (VND) settlement, the host must verify Vietnamese regulations on online games and licensed payment intermediaries / e-wallets. Keep this OFF unless legally permitted.",
-                            "Trước khi bật chế độ chủ server giữ tiền VNĐ trung gian, chủ server phải kiểm tra kỹ quy định pháp luật Việt Nam về trò chơi điện tử trên mạng và dịch vụ trung gian thanh toán / ví điện tử. Chỉ bật khi được phép hợp pháp.")
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" id="escrow-host-understand" type="checkbox" @bind="c.HostVndComplianceAcknowledged" />
-                            <label class="form-check-label fw-semibold" for="escrow-host-understand">
-                                @L("I understand and take full legal responsibility as host", "Tôi hiểu và tự chịu trách nhiệm pháp lý với tư cách chủ server")
-                            </label>
-                        </div>
-                    </div>
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-3">
-                            <div class="form-check">
-                                <input class="form-check-input" id="escrow-host-enabled" type="checkbox" disabled="@(!c.HostVndComplianceAcknowledged)" @bind="c.HostVndEnabled" />
-                                <label class="form-check-label" for="escrow-host-enabled" title="@L("Enable host-mediated VND contracts with Host VietQR & Casso/SePay webhook", "Bật hợp đồng VND trung gian qua VietQR chủ server")">@L("Enable Host VND", "Bật VND qua chủ")</label>
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-bin" title="@L("Host 6-digit NAPAS BIN", "Mã BIN NAPAS ngân hàng chủ")">@L("Host BIN", "BIN chủ")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-bin" type="text" @bind="c.HostVndBankBin" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-bname">@L("Host bank", "Ngân hàng chủ")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-bname" type="text" @bind="c.HostVndBankName" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-acct">@L("Host account", "STK nhận tiền")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-acct" type="text" @bind="c.HostVndBankAccountNumber" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-hv-holder">@L("Host holder name", "Chủ tài khoản")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-holder" type="text" @bind="c.HostVndBankAccountName" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-pct">@L("Fee %", "Phí %")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-pct" type="number" step="0.1" min="0" max="25" @bind="c.HostVndFeePercent" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-min">@L("Min fee (VND)", "Phí tối thiểu")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-min" type="number" min="0" @bind="c.HostVndMinFeeVnd" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-hv-max">@L("Max fee (0=uncap)", "Phí tối đa")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-max" type="number" min="0" @bind="c.HostVndMaxFeeVnd" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-hv-pdays">@L("Payout SLA (days)", "Hạn trả tiền (ngày)")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-pdays" type="number" min="0" max="30" @bind="c.HostVndPayoutDays" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-hv-dhrs">@L("Dispute window (h)", "Hạn khiếu nại (h)")</label>
-                            <input class="form-control form-control-sm" id="escrow-hv-dhrs" type="number" min="1" max="168" @bind="c.HostVndDisputeWindowHours" />
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-12 border-top pt-3 mt-2" id="escrow-trade-credit-config">
-                    <h3 class="h6 text-danger mb-2">@L("Convertible Trade Credit Currency (HIGHEST REGULATORY RISK)", "Tiền Tín Dụng Giao Dịch Quy Đổi (RỦI RO PHÁP LÝ CAO NHẤT)")</h3>
-                    <div class="alert alert-danger small mb-2" role="alert" id="escrow-trade-credit-warning">
-                        <strong>@L("Highest legal warning (Vietnam):", "Cảnh báo pháp lý mức cao nhất (Việt Nam):")</strong>
-                        @L(
-                            "Operating an internal stored-value currency redeemable for VND carries strict licensing risks in Vietnam (intermediary payment / e-wallet / virtual currency & online-game prize rules). Keep OFF by default unless formally licensed.",
-                            "Vận hành đơn vị tín dụng nội bộ có thể rút ra VNĐ tiềm ẩn rủi ro pháp lý cao nhất tại Việt Nam (quy định ví điện tử, trung gian thanh toán, đổi thưởng). Mặc định TẮT nếu không có giấy phép hợp pháp.")
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" id="escrow-tc-understand" type="checkbox" @bind="c.TradeCreditComplianceAcknowledged" />
-                            <label class="form-check-label fw-semibold" for="escrow-tc-understand">
-                                @L("I understand the highest legal risks and take full responsibility", "Tôi hiểu rủi ro pháp lý cao nhất và tự chịu trách nhiệm hoàn toàn")
-                            </label>
-                        </div>
-                    </div>
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-3">
-                            <div class="form-check">
-                                <input class="form-check-input" id="escrow-tc-enabled" type="checkbox" disabled="@(!c.TradeCreditComplianceAcknowledged)" @bind="c.TradeCreditEnabled" />
-                                <label class="form-check-label" for="escrow-tc-enabled">@L("Enable Trade Credit", "Bật Tín dụng GD")</label>
-                            </div>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-rate">@L("VND / credit", "VNĐ / tín dụng")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-rate" type="number" min="100" @bind="c.TradeCreditVndPerUnit" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-coinrate">@L("WCoinC / credit", "Xu / tín dụng")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-coinrate" type="number" min="0" @bind="c.TradeCreditToCoinRate" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-hold">@L("Proceeds hold (h)", "Giữ tiền bán (giờ)")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-hold" type="number" min="0" max="720" @bind="c.TradeCreditCashOutHoldHours" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label" for="escrow-tc-fee">@L("Cash-out fee %", "Phí rút %")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-fee" type="number" step="0.1" min="0" max="25" @bind="c.TradeCreditCashOutFeePercent" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-minfee">@L("Min cash-out fee", "Phí rút tối thiểu")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-minfee" type="number" min="0" @bind="c.TradeCreditCashOutMinFeeUnits" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-dcap">@L("Daily cash-out cap", "Hạn rút ngày")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-dcap" type="number" min="0" @bind="c.TradeCreditCashOutDailyLimitUnits" />
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label" for="escrow-tc-mcap">@L("Monthly cap", "Hạn rút tháng")</label>
-                            <input class="form-control form-control-sm" id="escrow-tc-mcap" type="number" min="0" @bind="c.TradeCreditCashOutMonthlyLimitUnits" />
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-12 d-flex gap-2">
-                    <button type="button" class="btn btn-primary btn-sm" id="escrow-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="escrow-refresh" @onclick="this.LoadAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">@L("Refresh", "Làm mới")</button>
-                </div>
+                <AmountField TValue="long" Id="escrow-fee-min" Label="@L("Fee is at least", "Phí ít nhất")" Hint="@L("Counted in the coin of the price. Careful: with 1, a sale for 1 jewel goes completely to the fee.", "Tính bằng loại tiền của giá bán. Lưu ý: nếu để 1, món bán giá 1 viên ngọc sẽ mất hết vào phí.")" Min="0" @bind-Value="c.MinFee" />
+                <AmountField TValue="long" Id="escrow-fee-max" Label="@L("Fee is at most (0: no limit)", "Phí nhiều nhất (0: không giới hạn)")" Hint="@L("Counted in the coin of the price.", "Tính bằng loại tiền của giá bán.")" Min="0" @bind-Value="c.MaxFee" />
             </div>
-        </div>
-    </section>
+        </EventCard>
 
-    <div class="row g-3">
-        <div class="col-lg-8">
-            <section class="card mb-3" id="escrow-contracts-card">
-                <div class="card-body">
-                    <h2 class="h5">@L("Contracts", "Danh sách hợp đồng") (@this._contracts.Count)</h2>
-                    <div class="input-group input-group-sm mb-2">
-                        <span class="input-group-text">@L("Admin note", "Ghi chú QTV")</span>
-                        <input class="form-control" id="escrow-admin-note" type="text" @bind="this._adminReason" placeholder="@L("Reason shown when freezing or cancelling", "Lý do khi đóng băng hoặc hủy")" />
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-striped mb-0" id="escrow-contracts-table">
-                            <thead>
-                                <tr>
-                                    <th>ID</th>
-                                    <th>@L("Seller", "Người bán")</th>
-                                    <th>@L("Target / Buyer", "Người nhận / Mua")</th>
-                                    <th>@L("Price", "Giá")</th>
-                                    <th>@L("Fee Breakdown", "Chi tiết phí")</th>
-                                    <th>@L("Status", "Trạng thái")</th>
-                                    <th>@L("Expires (Sydney)", "Hết hạn (Sydney)")</th>
-                                    <th>@L("Actions", "Thao tác")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var contract in this._contracts)
-                                {
-                                    var canFreeze = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid && !contract.FrozenByAdmin;
-                                    var canUnfreeze = EscrowEngine.CanUnfreeze(contract);
-                                    var canCancel = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
-                                        || (contract.FrozenByAdmin && contract.Status is not EscrowContractStatus.Completed and not EscrowContractStatus.Cancelled and not EscrowContractStatus.Expired);
-                                    <tr>
-                                        <td><code>@contract.ContractId</code><div class="small text-muted">@contract.Mode</div></td>
-                                        <td>@contract.SellerLogin (@contract.SellerCharacter)</td>
-                                        <td>@(string.IsNullOrEmpty(contract.AcceptedByLogin) ? (string.IsNullOrEmpty(contract.TargetBuyer) ? L("Open", "Công khai") : contract.TargetBuyer) : $"{contract.AcceptedByLogin} ({contract.AcceptedByCharacter})")</td>
-                                        <td>@contract.PriceAmount.ToString("N0", CultureInfo.InvariantCulture) @contract.PriceCurrency</td>
-                                        <td class="small">
-                                            <div>@L("Fee", "Phí"): <strong>@contract.FeeAmount.ToString("N0", CultureInfo.InvariantCulture)</strong> (@contract.FeePayer)</div>
-                                            @if (contract.BuyerTotalDebit > 0 || contract.NetSellerProceeds > 0)
-                                            {
-                                                <div class="text-muted">@L("Buyer", "Mua"): @contract.BuyerTotalDebit.ToString("N0", CultureInfo.InvariantCulture) · @L("Seller net", "Bán nhận"): @contract.NetSellerProceeds.ToString("N0", CultureInfo.InvariantCulture)</div>
-                                            }
-                                            @if (contract.DirectVnd is { SellerBondCoins: > 0 } dvInfo)
-                                            {
-                                                <div class="text-info">@L("Bond", "Cọc"): @dvInfo.SellerBondCoins @dvInfo.SellerBondCurrency</div>
-                                            }
-                                            @if (contract.HostVnd is { HostFeeVnd: > 0 } hvInfo)
-                                            {
-                                                <div class="text-muted">@L("Host VND fee", "Phí chủ VND"): @hvInfo.HostFeeVnd.ToString("N0", CultureInfo.InvariantCulture) VND</div>
-                                            }
-                                        </td>
-                                        <td>
-                                            <span class="badge @(contract.FrozenByAdmin ? "bg-warning text-dark" : contract.Status == EscrowContractStatus.Open ? "bg-success" : "bg-secondary")">
-                                                @contract.Status
-                                            </span>
-                                        </td>
-                                        <td class="small">@contract.ExpiresAtSydney</td>
-                                        <td class="d-flex gap-1">
-                                            @if (canUnfreeze)
-                                            {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-info" id="escrow-unfreeze-@contract.ContractId" title="@L("Unfreeze contract", "Mở khóa hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, false)">@L("Unfreeze", "Mở khóa")</button>
-                                            }
-                                            else if (canFreeze)
-                                            {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-warning" id="escrow-freeze-@contract.ContractId" title="@L("Freeze contract", "Đóng băng hợp đồng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
-                                            }
-                                            @if (canCancel)
-                                            {
-                                                <button type="button" class="btn btn-sm py-0 px-1 btn-outline-danger" id="escrow-cancel-@contract.ContractId" title="@L("Force cancel & return goods", "Hủy & hoàn hàng")" @onclick="() => this.AdminCancelAsync(contract.ContractId)">@L("Cancel", "Hủy")</button>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-        </div>
+        <EventCard Id="escrow-currencies-card" Title="@L("What a seller can ask for", "Người bán được đòi bằng gì")" HasSwitch="false" Summary="@CurrenciesSentence(c)">
+            <div class="event-fields">
+                @foreach (var cur in Enum.GetValues<EscrowCurrency>())
+                {
+                    <label class="form-check d-flex align-items-center gap-2" for="esc-cur-@cur">
+                        <input class="form-check-input mt-0" type="checkbox" id="esc-cur-@cur" checked="@this.IsCurrencyAllowed(cur)" @onchange="e => this.ToggleCurrency(cur, e.Value is true)" />
+                        @if (JewelItem(cur) is { } jewel)
+                        {
+                            <GamePicture Kind="GamePictureKind.Item" Group="jewel.Group" Number="jewel.Number" Size="32" KeepSpace="true" />
+                        }
+                        <span class="form-check-label">@CurrencyName(cur)</span>
+                    </label>
+                }
+            </div>
+            <p class="form-text mb-0">@L("Trade Credit also has to be switched on in its own box below.", "Muốn dùng Tín dụng giao dịch thì còn phải bật ở khung riêng bên dưới.")</p>
+        </EventCard>
 
-        <div class="col-lg-4">
-            <section class="card mb-3" id="escrow-reputation-card">
-                <div class="card-body">
-                    <h2 class="h5">@L("Account reputation", "Uy tín tài khoản")</h2>
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0" id="escrow-reputation-table">
-                            <thead>
-                                <tr>
-                                    <th>@L("Account", "Tài khoản")</th>
-                                    <th class="text-end">@L("Score", "Điểm")</th>
-                                    <th class="text-end">@L("Done/Cancel", "Xong/Hủy")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var rep in this._reputations)
-                                {
-                                    <tr>
-                                        <td>@rep.LoginName</td>
-                                        <td class="text-end fw-semibold">@rep.Score</td>
-                                        <td class="text-end">@rep.Completed / @rep.Cancelled</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-        </div>
+        <EventCard Id="escrow-high-value-card" Title="@L("Ask twice before expensive trades", "Hỏi lại trước giao dịch lớn")" HasSwitch="false" Summary="@HighValueSentence(c)">
+            <div class="event-fields">
+                <AmountField TValue="long" Id="escrow-hv-zen" Label="@L("Zen, from (0: never)", "Zen, từ (0: không hỏi)")" Hint="@L("From this much Zen on, the player has to confirm once more.", "Từ số Zen này trở lên, người chơi phải xác nhận thêm một lần.")" Min="0" @bind-Value="c.HighValueThresholdZen" />
+                <AmountField TValue="long" Id="escrow-hv-coins" Label="@L("Coins, from (0: never)", "Coin, từ (0: không hỏi)")" Hint="@L("From this many coins on, the player has to confirm once more.", "Từ số coin này trở lên, người chơi phải xác nhận thêm một lần.")" Min="0" @bind-Value="c.HighValueThresholdCoins" />
+                <AmountField TValue="long" Id="escrow-hv-jewels" Label="@L("Jewels, from (0: never)", "Ngọc, từ (0: không hỏi)")" Hint="@L("From this many jewels on, the player has to confirm once more.", "Từ số ngọc này trở lên, người chơi phải xác nhận thêm một lần.")" Min="0" @bind-Value="c.HighValueThresholdJewels" />
+            </div>
+        </EventCard>
+
+        <EventCard Id="escrow-banned-card" Title="@L("Items which can't be sold this way", "Vật phẩm không được ký gửi")" HasSwitch="false" Summary="@BannedSentence(this._bannedItemsText)">
+            <ObjectsField Id="escrow-banned-items" Kind="GamePictureKind.Item" Label="@L("Banned items", "Vật phẩm bị cấm")" Hint="@L("Players can't put these items into a contract.", "Người chơi không đưa được các vật phẩm này vào hợp đồng.")" AddText="@L("Add an item", "Thêm vật phẩm")" Objects="BannedCodes(this._bannedItemsText)" OnAdd="item => this._bannedItemsText = WithBannedCode(this._bannedItemsText, item)" OnRemove="item => this._bannedItemsText = WithoutBannedCode(this._bannedItemsText, item)" />
+            <div class="mt-3">
+                <label class="form-label" for="escrow-banned" title="@L("Only needed for an item which you can't find above. The whole English name counts.", "Chỉ cần khi không tìm thấy vật phẩm ở trên. Phải ghi đủ tên tiếng Anh.")">@L("More banned items by their exact English name, with commas between them", "Cấm thêm theo đúng tên tiếng Anh, cách nhau bằng dấu phẩy")</label>
+                <input class="form-control form-control-sm" id="escrow-banned" type="text" value="@BannedNames(this._bannedItemsText)" @onchange="args => this._bannedItemsText = WithBannedNames(this._bannedItemsText, args.Value?.ToString())" />
+            </div>
+        </EventCard>
     </div>
 
-    <section class="card mb-3" id="escrow-fee-breakdown-card">
-        <div class="card-body">
-            <h2 class="h5">@L("Fee Breakdown & Recent Fee Ledger", "Tổng Hợp Phí Giao Dịch & Sổ Phí Gần Đây") (@this._feeLedger.Count)</h2>
-            <p class="text-muted small mb-2">
-                @L("Active rate", "Mức phí hiện hành"): <strong>@c.FeePercent%</strong> (@c.FeePayer, @L("Min", "Tối thiểu") @c.MinFee, @L("Max", "Tối đa") @(c.MaxFee == 0 ? L("Uncapped", "Không giới hạn") : c.MaxFee)) ·
-                @L("Direct VND service fee", "Phí DV VND trực tiếp"): <strong>@c.DirectVndServiceFeeCoins</strong> (@c.DirectVndFeePayer) ·
-                @L("Host VND fee", "Phí chủ VND"): <strong>@c.HostVndFeePercent%</strong>
-            </p>
-            @if (this._feeTotalsByCurrency.Count > 0)
-            {
-                <div class="d-flex flex-wrap gap-2 mb-2" id="escrow-fee-currency-totals">
-                    @foreach (var kv in this._feeTotalsByCurrency.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
-                    {
-                        <span class="badge text-bg-light border text-dark">@kv.Key: @kv.Value.TotalFee.ToString("N0", CultureInfo.InvariantCulture) (@kv.Value.Count @L("entries", "giao dịch"))</span>
-                    }
+    <h2 class="h5 mt-4">@L("Trades for real money", "Giao dịch bằng tiền thật")</h2>
+    <p class="text-muted small">@L("All three are off until you switch them on. Read the law notice first and tick it; only then can you use the switch.", "Cả ba đều tắt cho đến khi bạn bật. Hãy đọc lưu ý pháp luật và đánh dấu trước, sau đó mới bật được.")</p>
+
+    <div class="mb-3">
+        <EventCard Id="escrow-direct-vnd-config" Title="@L("From player to player: you never hold the money", "Trực tiếp giữa người chơi: bạn không giữ tiền")" HasSwitch="false" IsOn="c.DirectVndEnabled" Summary="@DirectSentence(c)">
+            <div class="alert alert-warning small" role="alert" id="escrow-direct-vnd-warning">
+                <strong>@L("Check the law first (Vietnam):", "Kiểm tra pháp luật trước (Việt Nam):")</strong>
+                @L(
+                    "Before enabling any real-money (VND) trading mode, the host must verify Vietnamese regulations on online game items/virtual assets and payment intermediaries / e-wallets (Circulars/Decrees on online games & non-cash payment services). Keep this OFF unless legally permitted.",
+                    "Trước khi bật chế độ giao dịch tiền thật (VNĐ), chủ server phải tự kiểm tra quy định pháp luật Việt Nam về trò chơi điện tử trên mạng và trung gian thanh toán / ví điện tử. Chỉ bật khi được phép hợp pháp.")
+                <div class="form-check mt-2">
+                    <input class="form-check-input" id="escrow-direct-understand" type="checkbox" @bind="c.DirectVndComplianceAcknowledged" />
+                    <label class="form-check-label fw-semibold" for="escrow-direct-understand">@L("I understand and take full legal responsibility as host", "Tôi hiểu và tự chịu trách nhiệm pháp lý với tư cách chủ server")</label>
                 </div>
-            }
-            @if (this._feeLedger.Count == 0)
+            </div>
+            <div class="event-fields">
+                <label class="event-fields__all form-check form-switch" title="@L("The buyer pays with a VietQR code to the seller's bank account.", "Người mua trả bằng mã VietQR vào tài khoản ngân hàng của người bán.")"><input class="form-check-input" id="escrow-direct-enabled" type="checkbox" role="switch" disabled="@(!c.DirectVndComplianceAcknowledged)" @bind="c.DirectVndEnabled" /><span class="form-check-label">@L("Allow payment from player to player", "Cho phép trả tiền trực tiếp giữa người chơi")</span></label>
+                <AmountField TValue="int" Id="escrow-dv-win" Label="@L("Time to pay", "Thời gian để trả tiền")" Hint="@L("So long the contract is kept for the buyer.", "Hợp đồng được giữ cho người mua trong thời gian này.")" Unit="@L("minutes", "phút")" Min="5" Max="240" @bind-Value="c.DirectVndPaymentWindowMinutes" />
+                <AmountField TValue="int" Id="escrow-dv-ext" Label="@L("More time, once", "Gia hạn thêm, một lần")" Hint="@L("The buyer can ask once for this much more time.", "Người mua được xin thêm từng này thời gian, một lần.")" Unit="@L("minutes", "phút")" Min="5" Max="120" @bind-Value="c.DirectVndExtendMinutes" />
+                <AmountField TValue="int" Id="escrow-dv-disp" Label="@L("Becomes a dispute after", "Thành tranh chấp sau")" Hint="@L("When the buyer says “paid” and the seller doesn't confirm it for so long, you decide.", "Khi người mua báo đã trả mà người bán không xác nhận trong thời gian này thì bạn quyết định.")" Unit="@L("hours", "giờ")" Min="1" Max="72" @bind-Value="c.DirectVndAutoDisputeHours" />
+                <AmountField TValue="long" Id="escrow-dv-fee" Label="@L("Fee per contract (0: none)", "Phí mỗi hợp đồng (0: không thu)")" Hint="@L("A fixed number of coins, not a part of the price.", "Một số coin cố định, không tính theo giá.")" Unit="@CurrencyName(c.DirectVndServiceFeeCurrency)" Min="0" @bind-Value="c.DirectVndServiceFeeCoins" />
+                <div>
+                    <label class="form-label" for="escrow-dv-feeper" title="@L("Who pays the coins", "Ai trả số coin này")">@L("Who pays this fee", "Ai trả phí này")</label>
+                    <select class="form-select form-select-sm" id="escrow-dv-feeper" @bind="c.DirectVndFeePayer">
+                        <option value="@EscrowFeePayer.Seller">@L("Seller", "Người bán")</option>
+                        <option value="@EscrowFeePayer.Buyer">@L("Buyer", "Người mua")</option>
+                        <option value="@EscrowFeePayer.Split">@L("Both, half each", "Cả hai, mỗi bên một nửa")</option>
+                    </select>
+                </div>
+                <AmountField TValue="int" Id="escrow-dv-bond" Label="@L("Deposit of the seller, at most (0: none)", "Tiền cọc của người bán, tối đa (0: không có)")" Hint="@L("A seller can leave coins as a deposit. When the seller loses a dispute, the deposit is lost.", "Người bán có thể đặt cọc bằng coin. Nếu thua tranh chấp thì mất cọc.")" Unit="@CurrencyName(c.DirectVndServiceFeeCurrency)" Min="0" @bind-Value="c.DirectVndMaxSellerBondCoins" />
+            </div>
+        </EventCard>
+    </div>
+
+    <div class="mb-3">
+        <EventCard Id="escrow-host-vnd-config" Title="@L("Through you: you collect the money and pay the seller", "Qua bạn: bạn thu tiền rồi trả người bán")" HasSwitch="false" IsOn="c.HostVndEnabled" Summary="@HostSentence(c)">
+            <div class="alert alert-warning small" role="alert" id="escrow-host-vnd-warning">
+                <strong>@L("Check the law first (Vietnam):", "Kiểm tra pháp luật trước (Việt Nam):")</strong>
+                @L(
+                    "Before enabling host-mediated real-money (VND) settlement, the host must verify Vietnamese regulations on online games and licensed payment intermediaries / e-wallets. Keep this OFF unless legally permitted.",
+                    "Trước khi bật chế độ chủ server giữ tiền VNĐ trung gian, chủ server phải kiểm tra kỹ quy định pháp luật Việt Nam về trò chơi điện tử trên mạng và dịch vụ trung gian thanh toán / ví điện tử. Chỉ bật khi được phép hợp pháp.")
+                <div class="form-check mt-2">
+                    <input class="form-check-input" id="escrow-host-understand" type="checkbox" @bind="c.HostVndComplianceAcknowledged" />
+                    <label class="form-check-label fw-semibold" for="escrow-host-understand">@L("I understand and take full legal responsibility as host", "Tôi hiểu và tự chịu trách nhiệm pháp lý với tư cách chủ server")</label>
+                </div>
+            </div>
+            <div class="event-fields">
+                <label class="event-fields__all form-check form-switch" title="@L("The buyer pays with a VietQR code to your bank account. A payment service such as Casso or SePay can confirm it by itself.", "Người mua trả bằng mã VietQR vào tài khoản ngân hàng của bạn. Dịch vụ như Casso hoặc SePay có thể tự xác nhận.")"><input class="form-check-input" id="escrow-host-enabled" type="checkbox" role="switch" disabled="@(!c.HostVndComplianceAcknowledged)" @bind="c.HostVndEnabled" /><span class="form-check-label">@L("Allow payment through your bank account", "Cho phép trả tiền qua tài khoản của bạn")</span></label>
+                <strong class="event-fields__all">@L("Your bank account, which the buyer sees", "Tài khoản ngân hàng của bạn, người mua sẽ thấy")</strong>
+                <div>
+                    <label class="form-label" for="escrow-hv-bname">@L("Bank", "Ngân hàng")</label>
+                    <input class="form-control form-control-sm" id="escrow-hv-bname" type="text" title="@L("The name of your bank", "Tên ngân hàng của bạn")" @bind="c.HostVndBankName" />
+                </div>
+                <div>
+                    <label class="form-label" for="escrow-hv-bin" title="@L("The 6 digits which stand for your bank in a VietQR code (NAPAS BIN).", "6 số đại diện cho ngân hàng của bạn trong mã VietQR (BIN NAPAS).")">@L("Bank number for VietQR (6 digits)", "Mã ngân hàng VietQR (6 số)")</label>
+                    <input class="form-control form-control-sm" id="escrow-hv-bin" type="text" @bind="c.HostVndBankBin" />
+                </div>
+                <div>
+                    <label class="form-label" for="escrow-hv-acct">@L("Account number", "Số tài khoản")</label>
+                    <input class="form-control form-control-sm" id="escrow-hv-acct" type="text" title="@L("The money of the buyers comes here", "Tiền của người mua vào đây")" @bind="c.HostVndBankAccountNumber" />
+                </div>
+                <div>
+                    <label class="form-label" for="escrow-hv-holder">@L("Account holder", "Chủ tài khoản")</label>
+                    <input class="form-control form-control-sm" id="escrow-hv-holder" type="text" title="@L("The name as your bank has it", "Tên đúng như ở ngân hàng")" @bind="c.HostVndBankAccountName" />
+                </div>
+                <strong class="event-fields__all">@L("Your fee and the times", "Phí của bạn và thời hạn")</strong>
+                <AmountField TValue="double" Id="escrow-hv-pct" Label="@L("Fee (0: none)", "Phí (0: không thu)")" Hint="@L("Part of the price, 0 to 25%. The seller pays it.", "Một phần của giá, từ 0 đến 25%. Người bán trả.")" Unit="%" Step="0.1" Min="0" Max="25" @bind-Value="c.HostVndFeePercent" />
+                <AmountField TValue="long" Id="escrow-hv-min" Label="@L("Fee is at least", "Phí ít nhất")" Unit="VND" Min="0" @bind-Value="c.HostVndMinFeeVnd" />
+                <AmountField TValue="long" Id="escrow-hv-max" Label="@L("Fee is at most (0: no limit)", "Phí nhiều nhất (0: không giới hạn)")" Unit="VND" Min="0" @bind-Value="c.HostVndMaxFeeVnd" />
+                <AmountField TValue="int" Id="escrow-hv-pdays" Label="@L("You pay the seller within", "Bạn trả người bán trong")" Hint="@L("Counted from the payment of the buyer.", "Tính từ lúc người mua trả tiền.")" Unit="@L("days", "ngày")" Min="0" Max="30" @bind-Value="c.HostVndPayoutDays" />
+                <AmountField TValue="int" Id="escrow-hv-dhrs" Label="@L("Time to complain", "Thời gian khiếu nại")" Hint="@L("So long after the payment, buyer and seller can open a dispute. You can pay the seller only afterwards.", "Sau khi trả tiền, người mua và người bán được khiếu nại trong thời gian này. Hết hạn bạn mới trả được cho người bán.")" Unit="@L("hours", "giờ")" Min="1" Max="168" @bind-Value="c.HostVndDisputeWindowHours" />
+            </div>
+        </EventCard>
+    </div>
+
+    <div class="mb-3">
+        <EventCard Id="escrow-trade-credit-config" Title="@L("Trade Credit: a coin which players can turn back into money", "Tín dụng giao dịch: loại coin đổi lại được thành tiền")" About="@L("Highest legal risk", "Rủi ro pháp lý cao nhất")" HasSwitch="false" IsOn="c.TradeCreditEnabled" Summary="@CreditSentence(c)">
+            <div class="alert alert-danger small" role="alert" id="escrow-trade-credit-warning">
+                <strong>@L("Highest legal warning (Vietnam):", "Cảnh báo pháp lý mức cao nhất (Việt Nam):")</strong>
+                @L(
+                    "Operating an internal stored-value currency redeemable for VND carries strict licensing risks in Vietnam (intermediary payment / e-wallet / virtual currency & online-game prize rules). Keep OFF by default unless formally licensed.",
+                    "Vận hành đơn vị tín dụng nội bộ có thể rút ra VNĐ tiềm ẩn rủi ro pháp lý cao nhất tại Việt Nam (quy định ví điện tử, trung gian thanh toán, đổi thưởng). Mặc định TẮT nếu không có giấy phép hợp pháp.")
+                <div class="form-check mt-2">
+                    <input class="form-check-input" id="escrow-tc-understand" type="checkbox" @bind="c.TradeCreditComplianceAcknowledged" />
+                    <label class="form-check-label fw-semibold" for="escrow-tc-understand">@L("I understand the highest legal risks and take full responsibility", "Tôi hiểu rủi ro pháp lý cao nhất và tự chịu trách nhiệm hoàn toàn")</label>
+                </div>
+            </div>
+            <div class="event-fields">
+                <label class="event-fields__all form-check form-switch" title="@L("Players can then pay each other with credits and ask you for a payout.", "Khi bật, người chơi trả nhau bằng tín dụng và có thể yêu cầu bạn trả tiền.")"><input class="form-check-input" id="escrow-tc-enabled" type="checkbox" role="switch" disabled="@(!c.TradeCreditComplianceAcknowledged)" @bind="c.TradeCreditEnabled" /><span class="form-check-label">@L("Allow Trade Credit", "Cho phép Tín dụng giao dịch")</span></label>
+                <AmountField TValue="long" Id="escrow-tc-rate" Label="@L("1 credit is worth", "1 tín dụng trị giá")" Unit="VND" Min="100" @bind-Value="c.TradeCreditVndPerUnit" />
+                <AmountField TValue="int" Id="escrow-tc-coinrate" Label="@L("Coins for 1 credit (0: no exchange)", "Số coin đổi từ 1 tín dụng (0: không cho đổi)")" Hint="@L("Players can change credits into coins, but not back.", "Người chơi đổi được tín dụng sang coin, không đổi ngược lại.")" Unit="WCoinC" Min="0" @bind-Value="c.TradeCreditToCoinRate" />
+                <AmountField TValue="int" Id="escrow-tc-hold" Label="@L("Wait before a payout", "Chờ trước khi được rút")" Hint="@L("So long after a sale the seller has to wait before asking for the money.", "Sau khi bán, người bán phải chờ từng này mới được yêu cầu rút tiền.")" Unit="@L("hours", "giờ")" Min="0" Max="720" @bind-Value="c.TradeCreditCashOutHoldHours" />
+                <AmountField TValue="double" Id="escrow-tc-fee" Label="@L("Fee for a payout (0: none)", "Phí rút tiền (0: không thu)")" Hint="@L("0 to 25% of the payout.", "Từ 0 đến 25% số tiền rút.")" Unit="%" Step="0.1" Min="0" Max="25" @bind-Value="c.TradeCreditCashOutFeePercent" />
+                <AmountField TValue="long" Id="escrow-tc-minfee" Label="@L("Fee is at least", "Phí ít nhất")" Unit="@L("credits", "tín dụng")" Min="0" @bind-Value="c.TradeCreditCashOutMinFeeUnits" />
+                <AmountField TValue="long" Id="escrow-tc-dcap" Label="@L("Payout per account and day (0: no limit)", "Rút tối đa mỗi tài khoản một ngày (0: không giới hạn)")" Unit="@L("credits", "tín dụng")" Min="0" @bind-Value="c.TradeCreditCashOutDailyLimitUnits" />
+                <AmountField TValue="long" Id="escrow-tc-mcap" Label="@L("Payout per account and month (0: no limit)", "Rút tối đa mỗi tài khoản một tháng (0: không giới hạn)")" Unit="@L("credits", "tín dụng")" Min="0" @bind-Value="c.TradeCreditCashOutMonthlyLimitUnits" />
+            </div>
+        </EventCard>
+    </div>
+
+    <SaveBar DefaultsOf="[]" Id="escrow-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+        <button type="button" class="btn btn-outline-secondary" id="escrow-refresh" @onclick="this.LoadAsync" title="@Resources.PageHelpHintRefresh">@L("Refresh", "Làm mới")</button>
+    </SaveBar>
+
+    <section class="mb-4" id="escrow-contracts-card">
+        <h2 class="h5 mt-4">@L("Contracts", "Danh sách hợp đồng") (@this._contracts.Count)</h2>
+        <p class="text-muted small">@L("The latest 100 contracts. Click one to see its fee and more. The buttons from here down work at once and load the page again, so save changed settings first.", "100 hợp đồng mới nhất. Bấm vào để xem phí và chi tiết. Các nút từ đây trở xuống có hiệu lực ngay và tải lại trang, nên hãy lưu cài đặt đã sửa trước.")</p>
+        <div class="mb-3">
+            <label class="form-label" for="escrow-admin-note">@L("Your reason, for the next button you press", "Lý do của bạn, cho nút bấm tiếp theo")</label>
+            <input class="form-control form-control-sm" id="escrow-admin-note" type="text" title="@L("It is written down when you freeze, unfreeze or cancel a contract or decide a dispute.", "Được ghi lại khi bạn đóng băng, mở khóa, hủy hợp đồng hoặc xử lý tranh chấp.")" @bind="this._adminReason" placeholder="@L("For freeze, unfreeze, cancel and disputes", "Cho đóng băng, mở khóa, hủy và tranh chấp")" />
+        </div>
+        @if (this._contracts.Count == 0)
+        {
+            <p class="text-muted" id="escrow-contracts-empty">@L("No contracts yet.", "Chưa có hợp đồng nào.")</p>
+        }
+        <div class="edit-rows" id="escrow-contracts-table">
+            @foreach (var contract in this._contracts)
             {
-                <p class="text-muted small mb-0" id="escrow-fee-ledger-empty">@L("No escrow fees recorded yet.", "Chưa ghi nhận khoản phí ký gửi nào.")</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0" id="escrow-fee-ledger-table">
-                        <thead>
-                            <tr>
-                                <th>@L("Time (Sydney)", "Thời gian (Sydney)")</th>
-                                <th>@L("Contract", "Hợp đồng")</th>
-                                <th>@L("Mode", "Chế độ")</th>
-                                <th class="text-end">@L("Fee", "Phí")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var fee in this._feeLedger)
+                var canFreeze = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid && !contract.FrozenByAdmin;
+                var canUnfreeze = EscrowEngine.CanUnfreeze(contract);
+                var canCancel = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
+                    || (contract.FrozenByAdmin && contract.Status is not EscrowContractStatus.Completed and not EscrowContractStatus.Cancelled and not EscrowContractStatus.Expired);
+                <EditRow data-contract="@contract.ContractId" data-status="@contract.Status" @key="contract" CssClass="@(canUnfreeze ? "border-warning" : contract.Status == EscrowContractStatus.Disputed ? "border-danger" : null)" Title="@ContractTitle(contract)" Detail="@ContractDetail(contract)">
+                    <Picture>
+                        @if (GoodsPicture(contract) is { } picture)
+                        {
+                            <GamePicture Kind="GamePictureKind.Item" Group="picture.Group" Number="picture.Number" Size="48" KeepSpace="true" />
+                        }
+                    </Picture>
+                    <Buttons>
+                        @if (canUnfreeze)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-info" id="escrow-unfreeze-@contract.ContractId" title="@L("Let the contract go on", "Cho hợp đồng tiếp tục")" @onclick="() => this.FreezeAsync(contract.ContractId, false)">@L("Unfreeze", "Mở khóa")</button>
+                        }
+                        else if (canFreeze)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="escrow-freeze-@contract.ContractId" title="@L("Stop the contract while you look into it; the server keeps the goods", "Tạm dừng hợp đồng để kiểm tra; máy chủ vẫn giữ hàng")" @onclick="() => this.FreezeAsync(contract.ContractId, true)">@L("Freeze", "Đóng băng")</button>
+                        }
+                        @if (canCancel)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="escrow-cancel-@contract.ContractId" title="@L("End the contract and give the goods back to the seller", "Kết thúc hợp đồng và trả hàng cho người bán")" @onclick="() => this.AdminCancelAsync(contract.ContractId)">@L("Cancel", "Hủy")</button>
+                        }
+                    </Buttons>
+                    <ChildContent>
+                        <ul class="mb-0 text-break">
+                            <li>@L("Kind", "Loại"): @KindName(contract.Mode)</li>
+                            <li>@FeeText(contract)</li>
+                            @if (contract.BuyerTotalDebit > 0 || contract.NetSellerProceeds > 0)
                             {
-                                <tr>
-                                    <td class="small">@fee.TimestampSydney</td>
-                                    <td><code>@fee.ContractId</code></td>
-                                    <td class="small">@fee.Mode</td>
-                                    <td class="text-end fw-semibold">@fee.FeeAmount.ToString("N0", CultureInfo.InvariantCulture) @fee.Currency</td>
-                                </tr>
+                                <li>@string.Format(L("The buyer pays {0}, the seller gets {1}.", "Người mua trả {0}, người bán nhận {1}."), PaidText(contract), ShareText(contract))</li>
                             }
-                        </tbody>
-                    </table>
-                </div>
+                            @if (contract.DirectVnd is { SellerBondCoins: > 0 } dvInfo)
+                            {
+                                <li>@L("Deposit of the seller", "Tiền cọc của người bán"): @Money(dvInfo.SellerBondCoins, dvInfo.SellerBondCurrency)</li>
+                            }
+                            @if (contract.HostVnd is { HostFeeVnd: > 0 } hvInfo)
+                            {
+                                <li>@L("Your fee", "Phí của bạn"): @N(hvInfo.HostFeeVnd) VND</li>
+                            }
+                        </ul>
+                    </ChildContent>
+                </EditRow>
             }
         </div>
     </section>
 
-    <section class="card mb-3" id="escrow-disputes-card">
-        <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <h2 class="h5 mb-0">@L("Direct VND Disputes & Evidence Review", "Tranh chấp VND trực tiếp & Bằng chứng")</h2>
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="escrow-ban-loser" @bind="this._banLosingAccount" />
-                    <label class="form-check-label text-danger small" for="escrow-ban-loser" title="@L("Ban the losing party account upon dispute ruling", "Khóa tài khoản bên thua tranh chấp khi phán quyết")">@L("Also ban losing account", "Khóa luôn tài khoản bên thua")</label>
+    <section class="mb-4" id="escrow-disputes-card">
+        <h2 class="h5">@L("Disputes about payments from player to player", "Tranh chấp khi trả tiền trực tiếp")</h2>
+        <p class="text-muted small">@L("The buyer says “paid”, the seller says “no money came”. Look at the receipt and compare the bank account, the amount and the transfer text, then decide. Your reason from the field above is written down.", "Người mua báo đã trả, người bán báo chưa nhận. Hãy xem biên lai, so tài khoản ngân hàng, số tiền và nội dung chuyển khoản rồi quyết định. Lý do ở ô phía trên được ghi lại.")</p>
+        <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="escrow-ban-loser" @bind="this._banLosingAccount" />
+            <label class="form-check-label text-danger" for="escrow-ban-loser" title="@L("Who loses the next decision can't log in any more.", "Bên thua trong quyết định tiếp theo sẽ không đăng nhập được nữa.")">@L("Also ban the account which loses", "Khóa luôn tài khoản bên thua")</label>
+        </div>
+        @{
+            var disputes = this._contracts.Where(x => x.DirectVnd is not null && x.Status is EscrowContractStatus.Disputed or EscrowContractStatus.BuyerMarkedPaid).ToList();
+        }
+        @if (disputes.Count == 0)
+        {
+            <p class="text-muted mb-0" id="escrow-no-disputes">@L("No disputes and no payments to check.", "Không có tranh chấp hay khoản trả nào cần xem.")</p>
+        }
+        else
+        {
+            @foreach (var d in disputes)
+            {
+                var dv = d.DirectVnd!;
+                <div class="border rounded p-2 mb-2 text-break @(d.Status == EscrowContractStatus.Disputed ? "border-danger" : null)" id="escrow-dispute-@d.ContractId">
+                    <div><strong>@ContractTitle(d)</strong></div>
+                    <div class="small text-muted mb-1">@StatusName(d) @L("Buyer", "Người mua"): @Person(d.AcceptedByLogin, d.AcceptedByCharacter) · <code>@d.ContractId</code></div>
+                    <ul class="small mb-2">
+                        <li>@L("Transfer text", "Nội dung chuyển khoản"): <code>@dv.PaymentReference</code></li>
+                        <li>@L("Bank account of the seller", "Tài khoản ngân hàng người bán"): @dv.BankName (@dv.BankBin), <code>@dv.BankAccountNumber</code>, @dv.BankAccountName</li>
+                        @if (dv.SellerBondCoins > 0)
+                        {
+                            <li>@L("Deposit of the seller", "Tiền cọc của người bán"): @Money(dv.SellerBondCoins, dv.SellerBondCurrency)</li>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(dv.DisputeReason))
+                        {
+                            <li>@L("Reason of the dispute", "Lý do tranh chấp"): @dv.DisputeReason</li>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(dv.BuyerNote))
+                        {
+                            <li>@L("Note of the buyer", "Ghi chú của người mua"): @dv.BuyerNote</li>
+                        }
+                    </ul>
+                    @if (!string.IsNullOrWhiteSpace(dv.ReceiptBase64))
+                    {
+                        <div class="mb-2">
+                            <img src="data:@dv.ReceiptMime;base64,@dv.ReceiptBase64" alt="@Resources.EscrowReceiptImage" style="max-height:180px;max-width:100%;border:1px solid #666;border-radius:4px;" />
+                        </div>
+                    }
+                    @if (d.Status == EscrowContractStatus.Disputed)
+                    {
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-success" @onclick="() => this.ResolveDisputeAsync(d.ContractId, true)" title="@L("The buyer is right: the buyer gets the goods and the seller loses the deposit", "Người mua đúng: người mua nhận hàng, người bán mất cọc")">@L("Buyer has paid: give the goods", "Người mua đã trả: giao hàng")</button>
+                            <button type="button" class="btn btn-sm btn-warning" @onclick="() => this.ResolveDisputeAsync(d.ContractId, false)" title="@L("The seller is right: the seller gets the goods and the deposit back", "Người bán đúng: người bán nhận lại hàng và cọc")">@L("No money came: goods back to the seller", "Chưa nhận tiền: trả hàng cho người bán")</button>
+                        </div>
+                    }
                 </div>
-            </div>
-            @{
-                var disputes = this._contracts.Where(x => x.DirectVnd is not null && x.Status is EscrowContractStatus.Disputed or EscrowContractStatus.BuyerMarkedPaid).ToList();
             }
-            @if (disputes.Count == 0)
-            {
-                <p class="text-muted mb-0" id="escrow-no-disputes">@L("No Direct VND disputes or pending evidence reviews.", "Không có tranh chấp VND trực tiếp nào.")</p>
-            }
-            else
-            {
-                @foreach (var d in disputes)
+        }
+    </section>
+
+    <section class="mb-4" id="escrow-host-payouts-card">
+        <h2 class="h5">@L("Money which went through your bank account", "Tiền qua tài khoản ngân hàng của bạn")</h2>
+        <p class="text-muted small">@L("First make the transfer in your bank, then press the button here. The page moves no money.", "Hãy chuyển khoản ở ngân hàng trước, rồi mới bấm nút ở đây. Trang này không tự chuyển tiền.")</p>
+        <div class="mb-3">
+            <label class="form-label" for="escrow-payout-ref">@L("Number of the bank transfer, for the next button you press", "Mã giao dịch ngân hàng, cho nút bấm tiếp theo")</label>
+            <input class="form-control form-control-sm" id="escrow-payout-ref" type="text" title="@L("You find it in your bank. Needed when you have paid a seller; also written down for a payment of a buyer and a payout of Trade Credit.", "Xem ở ngân hàng của bạn. Bắt buộc khi bạn đã trả người bán; cũng được ghi lại khi người mua trả tiền và khi rút Tín dụng giao dịch.")" @bind="this._hostPayoutRef" placeholder="@L("From your bank", "Lấy từ ngân hàng của bạn")" />
+        </div>
+        @{
+            var hostList = this._hostContracts;
+        }
+        @if (this._latePayments.Count > 0)
+        {
+            <h3 class="h6">@L("Transfers to send back", "Tiền chuyển khoản cần trả lại")</h3>
+            <p class="text-muted small mb-1">@L("These transfers carry the code of a contract but don't belong to its sale: too late, too small or sent twice. Send the money back by bank, write the number of the transfer above, then press the button. The sale and the seller's payout don't change.", "Các khoản chuyển này mang mã của một hợp đồng nhưng không thuộc giao dịch đó: chuyển trễ, thiếu tiền hoặc chuyển hai lần. Hãy chuyển trả qua ngân hàng, ghi mã giao dịch ở trên rồi bấm nút. Giao dịch và tiền của người bán không thay đổi.")</p>
+            <div class="edit-rows mb-3" id="escrow-late-payments-table">
+                @foreach (var (contract, late) in this._latePayments)
                 {
-                    var dv = d.DirectVnd!;
-                    <div class="border rounded p-2 mb-2" id="escrow-dispute-@d.ContractId">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                            <strong>@d.ContractId [@d.Status] — @d.PriceAmount.ToString("N0", CultureInfo.InvariantCulture) VND (@L("Ref", "ND"): <code>@dv.PaymentReference</code>)</strong>
-                            <span class="small text-muted">@L("Seller", "Bán"): @d.SellerLogin | @L("Buyer", "Mua"): @d.AcceptedByLogin</span>
+                    <div class="edit-row border-warning" data-late-payment="@late.Id">
+                        <div class="edit-row__head flex-wrap">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("Give {0} VND back to {1}", "Hoàn {0} VND cho {1}"), N(late.AmountVnd), late.BuyerLogin.Length > 0 ? late.BuyerLogin : L("an unknown buyer (see the bank statement)", "người mua không rõ (xem sao kê ngân hàng)"))</strong>
+                                <small>@L("Received (Sydney)", "Nhận lúc (Sydney)"): @EscrowEngine.ToSydneyText(late.ReceivedAtUtc) · @L("Transfer text", "Nội dung chuyển khoản"): <code>@late.PaymentReference</code></small>
+                                <small>@L("Transaction", "Giao dịch"): <code>@late.TxId</code> · @L("Contract", "Hợp đồng") <code>@contract.ContractId</code></small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                <button type="button" class="btn btn-sm btn-warning" id="escrow-late-refunded-@late.Id" @onclick="() => this.MarkLatePaymentRefundedAsync(contract.ContractId, late)" title="@L("You have sent this money back. Write the number of the transfer above first.", "Bạn đã chuyển trả khoản này. Hãy ghi mã giao dịch ở trên trước.")">@L("Money sent back", "Đã trả lại tiền")</button>
+                            </span>
                         </div>
-                        <div class="small mb-1">
-                            @L("Seller Bank (Admin dispute view)", "TK ngân hàng người bán"): <code>@dv.BankName (@dv.BankBin) - @dv.BankAccountNumber - @dv.BankAccountName</code>
-                            @if (dv.SellerBondCoins > 0)
-                            {
-                                <span class="badge bg-info text-dark ms-2">@L("Bond", "Cọc"): @dv.SellerBondCoins @dv.SellerBondCurrency</span>
-                            }
-                        </div>
-                        @if (!string.IsNullOrWhiteSpace(dv.DisputeReason) || !string.IsNullOrWhiteSpace(dv.BuyerNote))
-                        {
-                            <div class="small text-muted mb-1">@dv.DisputeReason @dv.BuyerNote</div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(dv.ReceiptBase64))
-                        {
-                            <div class="mb-2">
-                                <img src="data:@dv.ReceiptMime;base64,@dv.ReceiptBase64" alt="@Resources.EscrowReceiptImage" style="max-height:180px;max-width:100%;border:1px solid #666;border-radius:4px;" />
-                            </div>
-                        }
-                        @if (d.Status == EscrowContractStatus.Disputed)
-                        {
-                            <div class="d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-success" @onclick="() => this.ResolveDisputeAsync(d.ContractId, true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Release item to buyer (forfeit seller bond)", "Giao đồ cho người mua (tịch thu cọc người bán)")</button>
-                                <button type="button" class="btn btn-sm btn-warning" @onclick="() => this.ResolveDisputeAsync(d.ContractId, false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Return item & bond to seller", "Hoàn đồ & cọc về người bán")</button>
-                            </div>
-                        }
                     </div>
                 }
-            }
-        </div>
+            </div>
+        }
+        @if (hostList.Count == 0)
+        {
+            <p class="text-muted mb-0" id="escrow-no-host-payouts">@L("Nobody waits for money from you.", "Không có ai đang chờ bạn trả tiền.")</p>
+        }
+        else
+        {
+            <div class="edit-rows" id="escrow-host-payouts-table">
+                @foreach (var h in hostList)
+                {
+                    var hv = h.HostVnd!;
+                    <div class="edit-row" data-contract="@h.ContractId" data-payout="@hv.PayoutStatus">
+                        <div class="edit-row__head flex-wrap">
+                            <span class="edit-row__text">
+                                <strong>@PayoutSentence(h)</strong>
+                                <small>@string.Format(L("Seller {0} gets {1} VND, your fee is {2} VND.", "Người bán {0} nhận {1} VND, phí của bạn {2} VND."), h.SellerLogin, N(hv.NetSellerPayoutVnd), N(hv.HostFeeVnd))</small>
+                                <small>@L("Bank account of the seller", "Tài khoản ngân hàng người bán"): @hv.SellerBankName (@hv.SellerBankBin), <code>@hv.SellerBankAccountNumber</code>, @hv.SellerBankAccountName</small>
+                                @if (!string.IsNullOrWhiteSpace(hv.PayoutDueAtSydney))
+                                {
+                                    <small>@L("Pay the seller by", "Hạn trả người bán"): @hv.PayoutDueAtSydney</small>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(hv.DisputeReason))
+                                {
+                                    <small>@L("Reason of the dispute", "Lý do tranh chấp"): @hv.DisputeReason</small>
+                                }
+                                <small>@L("Transfer text of the buyer", "Nội dung chuyển khoản của người mua"): <code>@hv.PaymentReference</code> · @L("Contract", "Hợp đồng") <code>@h.ContractId</code></small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                @if (h.Status == EscrowContractStatus.ReservedForPayment)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => this.ConfirmHostPaymentManualAsync(h)" title="@L("The buyer's money is in your bank account: give the goods to the buyer", "Tiền của người mua đã vào tài khoản của bạn: giao hàng cho người mua")">@L("Buyer has paid", "Người mua đã trả")</button>
+                                }
+                                @if (hv.PayoutStatus == "Queued" && h.Status != EscrowContractStatus.Disputed)
+                                {
+                                    <button type="button" class="btn btn-sm btn-success" @onclick="() => this.MarkHostPayoutPaidAsync(h.ContractId)" title="@L("You have sent the money to the seller. Write the number of the transfer above first.", "Bạn đã chuyển tiền cho người bán. Hãy ghi mã giao dịch ở trên trước.")">@L("I have paid the seller", "Tôi đã trả người bán")</button>
+                                }
+                                @if (hv.PayoutStatus == "RefundOwed")
+                                {
+                                    <button type="button" class="btn btn-sm btn-warning" id="escrow-refunded-@h.ContractId" @onclick="() => this.MarkHostRefundedAsync(h)" title="@L("You have sent the money back to the buyer. Write the number of the transfer above first.", "Bạn đã chuyển trả tiền cho người mua. Hãy ghi mã giao dịch ở trên trước.")">@L("Buyer has the money back", "Đã hoàn tiền người mua")</button>
+                                }
+                                @if (h.Status == EscrowContractStatus.Disputed)
+                                {
+                                    <button type="button" class="btn btn-sm btn-success" @onclick="() => this.ResolveHostDisputeAsync(h.ContractId, true)" title="@L("The seller is right. When the buyer has paid, the payout to the seller goes on; otherwise the seller gets the goods back.", "Người bán đúng. Nếu người mua đã trả, bạn tiếp tục trả tiền cho người bán; nếu chưa, người bán nhận lại hàng.")">@L("Decide for the seller", "Xử cho người bán")</button>
+                                    <button type="button" class="btn btn-sm btn-warning" @onclick="() => this.ResolveHostDisputeAsync(h.ContractId, false)" title="@L("The buyer is right. When the buyer has paid, you owe the money back and make this transfer yourself; otherwise the seller gets the goods back.", "Người mua đúng. Nếu người mua đã trả, bạn phải tự chuyển khoản hoàn tiền; nếu chưa, người bán nhận lại hàng.")">@L("Decide for the buyer", "Xử cho người mua")</button>
+                                }
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     </section>
 
-    <section class="card mb-3" id="escrow-host-payouts-card">
-        <div class="card-body">
-            <h2 class="h5 mb-2">@L("Host VND Payouts to Make & Disputes", "Hàng chờ trả tiền VND & Khiếu nại")</h2>
-            <div class="input-group input-group-sm mb-2">
-                <span class="input-group-text">@L("Payout / Bank Ref", "Mã giao dịch trả")</span>
-                <input class="form-control" id="escrow-payout-ref" type="text" @bind="this._hostPayoutRef" placeholder="@L("Bank transfer reference when marking paid", "Mã bút toán ngân hàng khi trả người bán")" />
-            </div>
-            @{
-                var hostList = this._hostContracts;
-            }
-            @if (this._latePayments.Count > 0)
-            {
-                <h3 class="h6">@L("Transfers to send back", "Tiền chuyển khoản cần trả lại")</h3>
-                <p class="text-muted small mb-1">@L("These transfers carry the code of a contract but don't belong to its sale: too late, too small or sent twice. Send the money back by bank, enter the bank reference above, then mark it. The sale and the seller's payout don't change.", "Các khoản chuyển này mang mã của một hợp đồng nhưng không thuộc giao dịch đó: chuyển trễ, thiếu tiền hoặc chuyển hai lần. Hãy chuyển trả qua ngân hàng, nhập mã giao dịch ở trên rồi đánh dấu. Giao dịch và tiền của người bán không thay đổi.")</p>
-                <div class="table-responsive">
-                    <table class="table table-sm" id="escrow-late-payments-table">
-                        <thead>
-                            <tr>
-                                <th>@L("Contract", "Hợp đồng")</th>
-                                <th>@L("Buyer", "Người mua")</th>
-                                <th class="text-end">@L("Amount", "Số tiền")</th>
-                                <th>@L("Received (Sydney)", "Nhận lúc (Sydney)")</th>
-                                <th>@L("Transaction", "Giao dịch")</th>
-                                <th>@L("Actions", "Thao tác")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var (contract, late) in this._latePayments)
-                            {
-                                <tr>
-                                    <td><code>@contract.ContractId</code><div class="small text-muted">@late.PaymentReference</div></td>
-                                    <td>@(late.BuyerLogin.Length > 0 ? late.BuyerLogin : L("unknown, see the bank statement", "không rõ, xem sao kê ngân hàng"))</td>
-                                    <td class="text-end fw-semibold">@late.AmountVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td class="small">@EscrowEngine.ToSydneyText(late.ReceivedAtUtc)</td>
-                                    <td class="small"><code>@late.TxId</code></td>
-                                    <td><button type="button" class="btn btn-sm py-0 px-1 btn-warning" id="escrow-late-refunded-@late.Id" @onclick="() => this.MarkLatePaymentRefundedAsync(contract.ContractId, late)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Money sent back", "Đã trả lại tiền")</button></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-            @if (hostList.Count == 0)
-            {
-                <p class="text-muted mb-0" id="escrow-no-host-payouts">@L("No Host VND payouts queued or pending.", "Chưa có yêu cầu chi trả VND nào.")</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0" id="escrow-host-payouts-table">
-                        <thead>
-                            <tr>
-                                <th>@L("Contract", "Hợp đồng")</th>
-                                <th>@L("Seller Bank (Payout)", "TK nhận người bán")</th>
-                                <th class="text-end">@L("Net Payout", "Thực trả")</th>
-                                <th class="text-end">@L("Host Fee", "Phí chủ")</th>
-                                <th>@L("Status / Due", "Trạng thái / Hạn")</th>
-                                <th>@L("Actions", "Thao tác")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var h in hostList)
-                            {
-                                var hv = h.HostVnd!;
-                                <tr>
-                                    <td><code>@h.ContractId</code><div class="small text-muted">@hv.PaymentReference</div></td>
-                                    <td class="small">@h.SellerLogin: @hv.SellerBankName (@hv.SellerBankBin)<br /><code>@hv.SellerBankAccountNumber</code> — @hv.SellerBankAccountName</td>
-                                    <td class="text-end fw-semibold">@hv.NetSellerPayoutVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td class="text-end">@hv.HostFeeVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td class="small"><span class="badge bg-secondary">@PayoutStatusText(hv.PayoutStatus)</span><div>@hv.PayoutDueAtSydney</div></td>
-                                    <td class="d-flex flex-wrap gap-1">
-                                        @if (h.Status == EscrowContractStatus.ReservedForPayment)
-                                        {
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-outline-primary" @onclick="() => this.ConfirmHostPaymentManualAsync(h)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Confirm Buyer Paid", "Xác nhận đã thu")</button>
-                                        }
-                                        @if (hv.PayoutStatus == "Queued" && h.Status != EscrowContractStatus.Disputed)
-                                        {
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.MarkHostPayoutPaidAsync(h.ContractId)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Mark Payout Paid", "Đã chuyển trả")</button>
-                                        }
-                                        @if (hv.PayoutStatus == "RefundOwed")
-                                        {
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-warning" id="escrow-refunded-@h.ContractId" @onclick="() => this.MarkHostRefundedAsync(h)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Buyer refunded", "Đã hoàn tiền người mua")</button>
-                                        }
-                                        @if (h.Status == EscrowContractStatus.Disputed)
-                                        {
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.ResolveHostDisputeAsync(h.ContractId, true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Release to Seller", "Trả tiền người bán")</button>
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-warning" @onclick="() => this.ResolveHostDisputeAsync(h.ContractId, false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Refund Buyer", "Hoàn tiền người mua")</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
+    <section class="mb-4" id="escrow-tc-card">
+        <h2 class="h5">@L("Trade Credit of the players", "Tín dụng giao dịch của người chơi")</h2>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@L("Compare the credits of all players with the book", "So tín dụng của mọi người chơi với sổ")">@L("Check the books now", "Đối soát ngay")</button>
+            <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="api/website/escrow/trade-credit/export.csv" title="@L("The whole book as a file for Excel", "Toàn bộ sổ, dạng tệp mở bằng Excel")">@L("Export CSV", "Xuất CSV")</a>
         </div>
+        @if (this._tcReconciliation is { } rec)
+        {
+            <div class="alert @(rec.IsBalanced ? "alert-success" : "alert-danger") small mb-3" id="@(rec.IsBalanced ? "escrow-tc-reconciliation" : "escrow-tc-reconciliation-alarm")" title="@L("The book counts: bought credits, less what was changed into coins, paid out and taken as fee.", "Sổ tính: số đã nạp, trừ số đã đổi sang coin, đã rút và phí.")">
+                @if (!rec.IsBalanced)
+                {
+                    <strong>@L("The books don't match!", "Sổ bị lệch!") </strong>
+                }
+                @BooksSentence(rec)
+                <span class="text-muted">(@rec.CheckedAtSydney)</span>
+            </div>
+        }
+
+        <h3 class="h6">@L("Give credits to a player who has paid you", "Nạp tín dụng cho người chơi đã trả tiền")</h3>
+        <div class="event-fields mb-3">
+            <div>
+                <label class="form-label" for="tc-topup-login">@L("Account (login name)", "Tài khoản (tên đăng nhập)")</label>
+                <input class="form-control form-control-sm" id="tc-topup-login" type="text" title="@L("The name which the player logs in with, not the character", "Tên người chơi dùng để đăng nhập, không phải tên nhân vật")" @bind="this._tcTopUpLogin" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-topup-units">@L("Credits", "Số tín dụng")</label>
+                <input class="form-control form-control-sm" id="tc-topup-units" type="number" min="1" title="@string.Format(L("1 credit is worth {0} VND", "1 tín dụng trị giá {0} VND"), N(c.TradeCreditVndPerUnit))" @bind="this._tcTopUpUnits" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-topup-ref">@L("Number of the payment", "Mã giao dịch")</label>
+                <input class="form-control form-control-sm" id="tc-topup-ref" type="text" title="@L("The same number can't be used twice. Empty: the server makes one.", "Không dùng lại được cùng một mã. Để trống: máy chủ tự tạo mã.")" @bind="this._tcTopUpRef" />
+            </div>
+            <div class="align-self-end">
+                <button type="button" class="btn btn-sm btn-outline-success" id="tc-topup-btn" @onclick="this.IssueTradeCreditTopUpAsync" title="@L("The player has the credits at once", "Người chơi có tín dụng ngay")">@L("Give credits", "Nạp tín dụng")</button>
+            </div>
+        </div>
+
+        <h3 class="h6">@L("Players who want their money", "Người chơi yêu cầu rút tiền")</h3>
+        @if (this._tcCashOuts.Count == 0)
+        {
+            <p class="text-muted" id="escrow-tc-no-cashouts">@L("Nobody has asked for a payout yet.", "Chưa có yêu cầu rút tiền nào.")</p>
+        }
+        else
+        {
+            <p class="text-muted small">@L("Make the transfer in your bank, write its number into the field “Number of the bank transfer” further up, then press the button.", "Chuyển khoản ở ngân hàng, ghi mã vào ô “Mã giao dịch ngân hàng” ở phía trên, rồi bấm nút.")</p>
+            <div class="edit-rows mb-3" id="escrow-tc-cashouts-table">
+                @foreach (var r in this._tcCashOuts)
+                {
+                    <div class="edit-row @(r.Status == "Queued" ? "border-warning" : null)" data-request="@r.RequestId" data-status="@r.Status">
+                        <div class="edit-row__head flex-wrap">
+                            <span class="edit-row__text">
+                                <strong>@CashOutTitle(r)</strong>
+                                <small>@r.BankName (@r.BankBin), <code>@r.BankAccountNumber</code>, @r.BankAccountName</small>
+                                <small>@string.Format(L("Asked for {0} credits, the fee is {1}.", "Yêu cầu rút {0} tín dụng, phí {1}."), N(r.GrossUnits), N(r.FeeUnits)) @r.CreatedAtSydney · <code>@r.RequestId</code></small>
+                            </span>
+                            @if (r.Status == "Queued")
+                            {
+                                <span class="edit-row__buttons">
+                                    <button type="button" class="btn btn-sm btn-success" @onclick="() => this.MarkTradeCreditCashOutPaidAsync(r.RequestId)" title="@L("You have sent the money to this player", "Bạn đã chuyển tiền cho người chơi này")">@L("I have paid", "Tôi đã trả")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" id="escrow-tc-refuse-@r.RequestId" @onclick="() => this.RefuseCashOutAsync(r)" title="@L("The player gets all credits back, the fee included. Write the reason further up first; the player reads it.", "Người chơi nhận lại toàn bộ tín dụng, kể cả phí. Hãy ghi lý do ở phía trên trước; người chơi sẽ đọc được.")">@L("Refuse and give back", "Từ chối và trả lại")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="escrow-tc-bank-@r.RequestId" @onclick="() => this.EditBankOf(r)" title="@L("Puts this bank account into the fields below", "Đưa tài khoản ngân hàng này vào các ô bên dưới")">@L("Correct the bank account", "Sửa tài khoản ngân hàng")</button>
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        <h3 class="h6">@L("Correct the bank account of a player", "Sửa tài khoản ngân hàng của người chơi")</h3>
+        <p class="text-muted small mb-1">@L("A player can enter the bank account only once. Check with the player first; waiting requests go to the new account, too.", "Người chơi chỉ nhập được tài khoản ngân hàng một lần. Hãy hỏi lại người chơi trước; các yêu cầu đang chờ cũng chuyển sang tài khoản mới.")</p>
+        <div class="event-fields mb-3" id="escrow-tc-bank-form">
+            <div>
+                <label class="form-label" for="tc-bank-login">@L("Account (login name)", "Tài khoản (tên đăng nhập)")</label>
+                <input class="form-control form-control-sm" id="tc-bank-login" type="text" title="@L("The name which the player logs in with, not the character", "Tên người chơi dùng để đăng nhập, không phải tên nhân vật")" @bind="this._bankLogin" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-bin">@L("Bank code (6 digits)", "Mã ngân hàng (6 số)")</label>
+                <input class="form-control form-control-sm" id="tc-bank-bin" type="text" title="@L("The six digits which banks in Vietnam use for transfers", "Sáu chữ số dùng khi chuyển khoản tại Việt Nam")" @bind="this._bankBin" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-name">@L("Bank", "Ngân hàng")</label>
+                <input class="form-control form-control-sm" id="tc-bank-name" type="text" title="@L("Name of the bank", "Tên ngân hàng")" @bind="this._bankName" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-number">@L("Account number", "Số tài khoản")</label>
+                <input class="form-control form-control-sm" id="tc-bank-number" type="text" title="@L("The number of the bank account", "Số tài khoản ngân hàng")" @bind="this._bankNumber" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-holder">@L("Account holder", "Chủ tài khoản")</label>
+                <input class="form-control form-control-sm" id="tc-bank-holder" type="text" title="@L("The name on the bank account", "Tên trên tài khoản ngân hàng")" @bind="this._bankHolder" />
+            </div>
+            <div class="align-self-end">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="tc-bank-save" @onclick="this.ChangeBankAccountAsync" title="@L("The new bank account counts at once", "Tài khoản ngân hàng mới có hiệu lực ngay")">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
+            </div>
+        </div>
+
+        <h3 class="h6">@L("Book of all credits", "Sổ tín dụng") (@this._tcLedger.Count)</h3>
+        <div class="event-fields mb-2">
+            <select class="form-select form-select-sm" id="tc-ledger-kind" aria-label="@L("Show only one kind", "Chỉ xem một loại")" title="@L("Show only one kind", "Chỉ xem một loại")" @bind="this._tcLedgerKind">
+                <option value="">@L("All kinds", "Mọi loại")</option>
+                @foreach (var kind in LedgerKinds)
+                {
+                    <option value="@kind">@LedgerKindName(kind)</option>
+                }
+            </select>
+            <input class="form-control form-control-sm" id="tc-ledger-search" type="search" aria-label="@L("Search the book", "Tìm trong sổ")" title="@L("Searches the latest 200 lines", "Tìm trong 200 dòng mới nhất")" placeholder="@L("Search account, number, note...", "Tìm tài khoản, mã, ghi chú...")" @bind="this._tcLedgerSearch" @bind:event="oninput" />
+        </div>
+        @if (!this.FilteredTradeCreditLedger.Any())
+        {
+            <p class="text-muted small mb-0" id="escrow-tc-ledger-empty">@L("Nothing in the book fits.", "Không có dòng nào khớp.")</p>
+        }
+        else
+        {
+            <div class="edit-rows" id="escrow-tc-ledger-table">
+                @foreach (var entry in this.FilteredTradeCreditLedger)
+                {
+                    <div class="edit-row" data-entry="@entry.EntryId" data-kind="@entry.Kind">
+                        <div class="edit-row__head">
+                            <span class="edit-row__text">
+                                <strong>@LedgerTitle(entry)</strong>
+                                <small>@entry.TimestampSydney · <code>@entry.Reference</code> · @entry.Note · <code>@entry.EntryId</code></small>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
     </section>
 
-    <section class="card mb-3" id="escrow-tc-card">
-        <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <h2 class="h5 mb-0">@L("Trade Credit Reconciliation, Cash-Outs & Ledger", "Đối soát Tín Dụng, Rút Tiền & Sổ Cái")</h2>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="escrow-tc-reconcile" @onclick="this.ReconcileTradeCreditAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Reconcile now", "Đối soát ngay")</button>
-                    <a class="btn btn-sm btn-outline-secondary" id="escrow-tc-export" href="api/website/escrow/trade-credit/export.csv">@L("Export CSV", "Xuất CSV")</a>
-                </div>
+    <section class="mb-4" id="escrow-fee-breakdown-card">
+        <h2 class="h5">@L("Fees so far", "Phí đã thu") (@this._feeLedger.Count)</h2>
+        <p class="text-muted small mb-2">
+            @FeeSentence(c)
+            @string.Format(L("Paid from player to player: {0} per contract, paid by {1}.", "Trả tiền trực tiếp: {0} mỗi hợp đồng, {1} trả."), Money(c.DirectVndServiceFeeCoins, c.DirectVndServiceFeeCurrency), PayerName(c.DirectVndFeePayer))
+            @string.Format(L("Paid through you: {0}%.", "Trả tiền qua bạn: {0}%."), Percent(c.HostVndFeePercent))
+        </p>
+        @if (this._feeTotalsByCurrency.Count > 0)
+        {
+            <div class="d-flex flex-wrap gap-2 mb-2" id="escrow-fee-currency-totals">
+                @foreach (var kv in this._feeTotalsByCurrency.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    <span class="badge text-bg-light border text-dark text-wrap" title="@L("All fees ever taken in this coin. The older lines are no longer kept.", "Tổng phí từ trước đến nay của loại tiền này. Các dòng cũ không còn được giữ.")">@CurrencyName(kv.Key): @N(kv.Value.TotalFee) (@L("lines kept", "số dòng còn giữ"): @N(kv.Value.Count))</span>
+                }
             </div>
-            @if (this._tcReconciliation is { } rec)
-            {
-                <div class="alert @(rec.IsBalanced ? "alert-success" : "alert-danger") small mb-2" id="@(rec.IsBalanced ? "escrow-tc-reconciliation" : "escrow-tc-reconciliation-alarm")">
-                    @if (!rec.IsBalanced)
-                    {
-                        <strong>@L("MISMATCH ALARM:", "CẢNH BÁO LỆCH SỔ:") </strong>
-                    }
-                    @L("Circulating", "Đang lưu hành"): <strong>@rec.ActualCirculatingUnits.ToString("N0", CultureInfo.InvariantCulture)</strong> |
-                    @L("Expected (TopUps - Conversions - CashOuts - Fees)", "Kỳ vọng (Nạp - Đổi Xu - Rút - Phí)"): <strong>@rec.ExpectedCirculatingUnits.ToString("N0", CultureInfo.InvariantCulture)</strong> |
-                    @L("Variance", "Chênh lệch"): <strong>@rec.VarianceUnits</strong>
-                    <span class="ms-2 text-muted">(@rec.CheckedAtSydney)</span>
-                </div>
-            }
-
-            <div class="row g-2 align-items-end mb-3">
-                <div class="col-md-3">
-                    <label class="form-label small" for="tc-topup-login">@L("Account login", "Tài khoản")</label>
-                    <input class="form-control form-control-sm" id="tc-topup-login" type="text" @bind="this._tcTopUpLogin" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-topup-units">@L("Credit units", "Số tín dụng")</label>
-                    <input class="form-control form-control-sm" id="tc-topup-units" type="number" min="1" @bind="this._tcTopUpUnits" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small" for="tc-topup-ref">@L("Reference", "Mã tham chiếu")</label>
-                    <input class="form-control form-control-sm" id="tc-topup-ref" type="text" @bind="this._tcTopUpRef" />
-                </div>
-                <div class="col-md-4">
-                    <button type="button" class="btn btn-sm btn-outline-success" id="tc-topup-btn" @onclick="this.IssueTradeCreditTopUpAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Issue Fixed-Rate Top-Up", "Nạp Tín dụng (cố định)")</button>
-                </div>
+        }
+        @if (this._feeLedger.Count == 0)
+        {
+            <p class="text-muted small mb-0" id="escrow-fee-ledger-empty">@L("No fees yet.", "Chưa có khoản phí nào.")</p>
+        }
+        else
+        {
+            <p class="text-muted small">@L("The latest 50 fees:", "50 khoản phí mới nhất:")</p>
+            <div class="edit-rows" id="escrow-fee-ledger-table">
+                @foreach (var fee in this._feeLedger)
+                {
+                    <div class="edit-row" data-contract="@fee.ContractId">
+                        <div class="edit-row__head">
+                            <span class="edit-row__text">
+                                <strong>@Money(fee.FeeAmount, fee.Currency)</strong>
+                                <small>@KindName(fee.Mode) · @fee.TimestampSydney · <code>@fee.ContractId</code></small>
+                            </span>
+                        </div>
+                    </div>
+                }
             </div>
+        }
+    </section>
 
-            @if (this._tcCashOuts.Count == 0)
-            {
-                <p class="text-muted mb-0" id="escrow-tc-no-cashouts">@L("No Trade Credit cash-out requests yet.", "Chưa có yêu cầu rút Tín dụng nào.")</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0" id="escrow-tc-cashouts-table">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>@L("Seller Bank", "Ngân hàng người bán")</th>
-                                <th class="text-end">@L("Gross / Fee", "Yêu cầu / Phí")</th>
-                                <th class="text-end">@L("Net VND", "Thực trả VNĐ")</th>
-                                <th>@L("Status", "Trạng thái")</th>
-                                <th>@L("Action", "Thao tác")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var r in this._tcCashOuts)
-                            {
-                                <tr>
-                                    <td><code>@r.RequestId</code><div class="small text-muted">@r.CreatedAtSydney</div></td>
-                                    <td class="small">@r.AccountLogin: @r.BankName (@r.BankBin) <code>@r.BankAccountNumber</code> — @r.BankAccountName</td>
-                                    <td class="text-end">@r.GrossUnits / @r.FeeUnits</td>
-                                    <td class="text-end fw-semibold">@r.NetVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td><span class="badge @(r.Status == "Paid" ? "bg-success" : r.Status == "Refused" ? "bg-secondary" : "bg-warning text-dark")">@CashOutStatusText(r.Status)</span></td>
-                                    <td>
-                                        @if (r.Status == "Queued")
-                                        {
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.MarkTradeCreditCashOutPaidAsync(r.RequestId)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Mark Paid", "Đã chi")</button>
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-outline-danger" id="escrow-tc-refuse-@r.RequestId" @onclick="() => this.RefuseCashOutAsync(r)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Refuse and give back", "Từ chối và trả lại")</button>
-                                            <button type="button" class="btn btn-sm py-0 px-1 btn-outline-secondary" id="escrow-tc-bank-@r.RequestId" @onclick="() => this.EditBankOf(r)" title="@L("Puts this request's bank account into the form below", "Đưa tài khoản ngân hàng của yêu cầu này vào mẫu bên dưới")">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-
-            <div class="row g-2 align-items-end mt-2" id="escrow-tc-bank-form">
-                <p class="text-muted small mb-0">@L("A player can enter the bank account for cash-outs only once. Here you correct it; waiting requests of this account go to the new one, too. Check with the player first. \"Refuse and give back\" returns all units, the fee included, and needs a reason in the box above the contracts; the player can read it.", "Người chơi chỉ nhập tài khoản ngân hàng nhận tiền được một lần. Tại đây bạn sửa lại; các yêu cầu đang chờ của tài khoản này cũng chuyển sang tài khoản mới. Hãy hỏi lại người chơi trước. \"Từ chối và trả lại\" hoàn toàn bộ tín dụng, gồm cả phí, và cần lý do trong ô phía trên danh sách hợp đồng; người chơi đọc được lý do này.")</p>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-bank-login">@L("Account login", "Tài khoản")</label>
-                    <input class="form-control form-control-sm" id="tc-bank-login" type="text" @bind="this._bankLogin" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-bank-bin">@L("Bank code (6 digits)", "Mã ngân hàng (6 số)")</label>
-                    <input class="form-control form-control-sm" id="tc-bank-bin" type="text" @bind="this._bankBin" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-bank-name">@L("Bank", "Ngân hàng")</label>
-                    <input class="form-control form-control-sm" id="tc-bank-name" type="text" @bind="this._bankName" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-bank-number">@L("Account number", "Số tài khoản")</label>
-                    <input class="form-control form-control-sm" id="tc-bank-number" type="text" @bind="this._bankNumber" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small" for="tc-bank-holder">@L("Account holder", "Chủ tài khoản")</label>
-                    <input class="form-control form-control-sm" id="tc-bank-holder" type="text" @bind="this._bankHolder" />
-                </div>
-                <div class="col-md-2">
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="tc-bank-save" @onclick="this.ChangeBankAccountAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
-                </div>
+    <section class="mb-4" id="escrow-reputation-card">
+        <h2 class="h5">@L("How reliable the accounts are", "Uy tín tài khoản")</h2>
+        <p class="text-muted small">@L("The 50 accounts with the most points. Finished contracts bring points, cancelled ones and lost disputes cost points.", "50 tài khoản nhiều điểm nhất. Hoàn tất hợp đồng được cộng điểm, hủy hoặc thua tranh chấp bị trừ điểm.")</p>
+        @if (this._reputations.Count == 0)
+        {
+            <p class="text-muted small mb-0" id="escrow-reputation-empty">@L("Nobody has points yet.", "Chưa ai có điểm.")</p>
+        }
+        else
+        {
+            <div class="edit-rows" id="escrow-reputation-table">
+                @foreach (var rep in this._reputations)
+                {
+                    <div class="edit-row" data-login="@rep.LoginName">
+                        <div class="edit-row__head">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("{0}: {1} points", "{0}: {1} điểm"), rep.LoginName, rep.Score)</strong>
+                                <small>@string.Format(L("Finished: {0}, cancelled: {1}", "Hoàn tất: {0}, đã hủy: {1}"), rep.Completed, rep.Cancelled)</small>
+                            </span>
+                        </div>
+                    </div>
+                }
             </div>
-
-            <hr class="my-3" />
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <h3 class="h6 mb-0">@L("Trade Credit Ledger", "Sổ Cái Tín Dụng Giao Dịch") (@this._tcLedger.Count)</h3>
-                <div class="d-flex flex-wrap gap-2">
-                    <select class="form-select form-select-sm w-auto" id="tc-ledger-kind" aria-label="@L("Filter ledger kind", "Lọc loại giao dịch")" @bind="this._tcLedgerKind">
-                        <option value="">@L("All kinds", "Mọi loại")</option>
-                        <option value="TopUp">@L("Top-Up", "Nạp tiền")</option>
-                        <option value="CashSaleSpend">@L("Sale Spend", "Mua hàng")</option>
-                        <option value="CashSaleProceeds">@L("Sale Proceeds", "Tiền bán")</option>
-                        <option value="ConvertToCoins">@L("Convert to Coins", "Đổi sang Coin")</option>
-                        <option value="CashOutRequest">@L("Cash-Out Request", "Yêu cầu rút")</option>
-                        <option value="CashOutPaid">@L("Cash-Out Paid", "Đã chi trả")</option>
-                        <option value="CashOutRefused">@L("Cash-Out Refused", "Từ chối rút")</option>
-                        <option value="Fee">@L("Fee", "Phí")</option>
-                    </select>
-                    <input class="form-control form-control-sm w-auto" id="tc-ledger-search" type="search" placeholder="@L("Search account, ref, note...", "Tìm tài khoản, mã, ghi chú...")" @bind="this._tcLedgerSearch" @bind:event="oninput" />
-                </div>
-            </div>
-            @if (!this.FilteredTradeCreditLedger.Any())
-            {
-                <p class="text-muted small mb-0" id="escrow-tc-ledger-empty">@L("No Trade Credit ledger entries match.", "Chưa có dòng sổ cái Tín dụng nào khớp.")</p>
-            }
-            else
-            {
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0" id="escrow-tc-ledger-table">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>@L("Time (Sydney)", "Thời gian")</th>
-                                <th>@L("Account", "Tài khoản")</th>
-                                <th>@L("Kind", "Loại")</th>
-                                <th class="text-end">@L("Units", "Tín dụng")</th>
-                                <th class="text-end">@L("VND", "VNĐ")</th>
-                                <th>@L("Reference", "Mã tham chiếu")</th>
-                                <th>@L("Note", "Ghi chú")</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var entry in this.FilteredTradeCreditLedger)
-                            {
-                                <tr>
-                                    <td><code>@entry.EntryId</code></td>
-                                    <td class="small text-muted">@entry.TimestampSydney</td>
-                                    <td>@entry.AccountLogin</td>
-                                    <td><span class="badge bg-secondary">@entry.Kind</span></td>
-                                    <td class="text-end fw-semibold">@entry.Units.ToString("+#,0;-#,0;0", CultureInfo.InvariantCulture)</td>
-                                    <td class="text-end">@entry.VndAmount.ToString("N0", CultureInfo.InvariantCulture)</td>
-                                    <td><code>@entry.Reference</code></td>
-                                    <td class="small">@entry.Note</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            }
-        </div>
+        }
     </section>
 }

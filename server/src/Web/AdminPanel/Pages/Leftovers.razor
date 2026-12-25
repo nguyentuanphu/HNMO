@@ -1,7 +1,6 @@
 @page "/leftovers"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
-@using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.CombiningLeftovers
 @using HNMO.Web.AdminPanel.Properties
 
@@ -12,12 +11,11 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextLeftovers">
     <ul class="mb-0 mt-1">
-        <li>@L("Feature is OFF by default. Enable to activate hotkey F10 and the Exchange NPC dialog in-game.", "Mặc định TẮT. Khi bật, người chơi có thể bấm F10 hoặc nói chuyện với NPC Đổi đồ dư.")</li>
-        <li>@L("Combine recipes are additionally capped by any lower MaxBoxLevel unlocked on the active Season Plan.", "Công thức nâng hộp tự động tuân theo giới hạn cấp Hộp đang mở của Lộ trình mùa giải.")</li>
-        <li>@L("Account Safety locked items in the player's bag are never consumed.", "Vật phẩm đang khóa bảo vệ tài khoản sẽ không bao giờ bị trừ.")</li>
+        <li>@L("The feature is off until you switch it on and save. Players then press F10 or talk to the NPC you choose.", "Tính năng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm F10 hoặc nói chuyện với NPC bạn chọn.")</li>
+        <li>@L("The Season Plan can allow only lower boxes for a time. The lower of both limits counts.", "Lộ trình mùa giải có thể tạm giới hạn cấp hộp thấp hơn. Giới hạn thấp hơn được áp dụng.")</li>
+        <li>@L("Items which a player locked with Account Safety are never used up.", "Vật phẩm người chơi đã khóa bằng Bảo vệ tài khoản không bao giờ bị trừ.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Configure Chaos-style bag combine recipes (e.g. 2 × Box +2 + JoL + JoC -> Box +3) capped by Season Plan stages, plus surplus event/boss material exchanges for Goblin Points, Zen, or rewards.", "Cấu hình công thức ghép vật phẩm dư trong túi đồ (vd 2 Hộp +2 + Sinh Mệnh + Sáng Tạo -> Hộp +3) theo mốc Lộ trình mùa, cùng gói đổi nguyên liệu dư lấy Coin/Zen.")</p>
 
 @if (this._isLoading)
 {
@@ -29,75 +27,102 @@ else if (this._configuration is not { } c)
 }
 else
 {
-    <section class="card mb-3" id="leftovers-settings">
-        <div class="card-body">
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" id="lo-active" @bind="this._isActive" />
-                <label class="form-check-label" for="lo-active">@L("Enable Combining Leftovers & Surplus Exchange", "Bật Đổi đồ dư & Nâng hộp")</label>
-            </div>
-            <div class="row g-2 mb-3">
-                <div class="col-sm-3">
-                    <label class="form-label" for="lo-npc" title="@L("NPC definition number that opens the panel when spoken to (0 = F10 only)", "Số hiệu NPC mở bảng khi đối thoại (0 = chỉ dùng F10)")">@L("Exchange NPC number", "Số NPC Đổi đồ")</label>
-                    <input class="form-control" id="lo-npc" type="number" min="0" max="10000" @bind="c.ExchangeNpcNumber" />
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="lo-maxbox" title="@L("Upper box stage cap (also respects lower active Season Plan cap)", "Giới hạn cấp Hộp cao nhất")">@L("Max box level", "Cấp Hộp tối đa")</label>
-                    <input class="form-control" id="lo-maxbox" type="number" min="1" max="15" @bind="c.MaxBoxLevel" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="lo-file">@L("State key", "Khóa lưu trữ")</label>
-                    <input class="form-control" id="lo-file" @bind="c.FileName" />
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <EventCard Id="lo" Title="@L("Combining leftovers", "Đổi đồ dư")" About="@L("Players turn items they don't need into something better.", "Người chơi đổi đồ dư lấy thứ tốt hơn.")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
+        <ChildContent>
+            <div class="event-fields">
+                <div class="event-fields__wide"><LookupNumberField Id="lo-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the exchange", "NPC mở bảng đổi đồ")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the F10 key", "Không có NPC, chỉ dùng phím F10")" Number="c.ExchangeNpcNumber" NumberChanged="number => c.ExchangeNpcNumber = (short)number" /></div>
+                <AmountField Id="lo-maxbox" TValue="int" Label="@L("Highest box players can make", "Cấp hộp cao nhất được ghép")" Unit="+" Min="1" Max="15" @bind-Value="c.MaxBoxLevel" />
+                <div>
+                    <label class="form-label" for="lo-file" title="@L("The server keeps the log under this name. Leave it as it is.", "Máy chủ lưu nhật ký theo tên này. Hãy giữ nguyên.")">@L("File of the log", "Tệp nhật ký")</label>
+                    <input class="form-control form-control-sm" id="lo-file" @bind="c.FileName" />
                 </div>
             </div>
+        </ChildContent>
+    </EventCard>
 
-            <p class="text-muted" id="lo-effective-cap">
-                @L("Admin cap", "Giới hạn Admin"): <strong>@Math.Max(1, c.MaxBoxLevel)</strong> ·
-                @L("Season Plan cap", "Giới hạn Lộ trình mùa"): <strong>@(this._seasonCap > 0 ? this._seasonCap.ToString() : L("none", "không"))</strong> ·
-                @L("Players can combine up to box level", "Người chơi nâng được tới Hộp cấp"): <strong>@(this._seasonCap > 0 ? Math.Min(Math.Max(1, c.MaxBoxLevel), this._seasonCap) : Math.Max(1, c.MaxBoxLevel))</strong>
-            </p>
+    <h2 class="h5 mt-4">@L("Several items become one better item", "Ghép nhiều vật phẩm thành một món tốt hơn")</h2>
+    <p class="text-muted small">@L("Click an entry to change it.", "Bấm vào từng mục để sửa.")</p>
+    <div class="edit-rows" id="lo-recipes">
+        @for (var i = 0; i < c.Recipes.Count; i++)
+        {
+            var idx = i;
+            var recipe = c.Recipes[idx];
+            <EditRow CssClass="lo-recipe" data-recipe="@recipe.Id" @key="recipe" IsOpen="@(recipe == this._new)" IsOn="recipe.Enabled" Title="@this.RecipeSentence(recipe)" Detail="@L(recipe.NameEn, recipe.NameVi)">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="recipe.OutputGroup" Number="recipe.OutputNumber" Size="56" KeepSpace="true" /></Picture>
+                <ChildContent>
+                    <h3 class="h6">@L("The player gives", "Người chơi đưa")</h3>
+                    @for (var k = 0; k < recipe.Inputs.Count; k++)
+                    {
+                        var part = k;
+                        var input = recipe.Inputs[part];
+                        <div class="event-fields lo-input mb-3" @key="input">
+                            <div class="event-fields__wide"><LookupNumberField Id="@($"lo-{idx}-in-{part}")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="48" Group="input.Group" Number="input.Number" Chosen="choice => ChooseInput(input, choice)" /></div>
+                            <AmountField Id="@($"lo-{idx}-in-{part}-count")" TValue="int" Label="@L("How many", "Số lượng")" Min="1" Max="50" @bind-Value="input.Count" />
+                            <ItemLevelField Id="@($"lo-{idx}-in-{part}-level")" AllowsAny="true" Group="input.Group" Number="input.Number" Value="input.ExactLevel" ValueChanged="level => ChooseLevel(input, level)" />
+                            <div class="align-self-end"><button type="button" class="btn btn-sm btn-outline-secondary" title="@L("The player doesn't need to give this item", "Người chơi không cần đưa vật phẩm này")" @onclick="() => recipe.Inputs.Remove(input)">@L("Take out", "Bỏ")</button></div>
+                        </div>
+                    }
+                    <LookupNumberField Id="@($"lo-{idx}-in-add")" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item to give", "Thêm vật phẩm phải đưa"))" Chosen="choice => AddInput(recipe, choice)" />
+                    <div class="event-fields mt-3">
+                        <AmountField Id="@($"lo-{idx}-zen")" TValue="int" Label="@L("and pays", "và trả")" Unit="Zen" Min="0" Max="2_000_000_000" @bind-Value="recipe.ZenCost" />
+                        <AmountField Id="@($"lo-{idx}-rate")" TValue="int" Label="@L("Chance that it works", "Tỷ lệ thành công")" Hint="@L("When it fails, the items are lost.", "Nếu thất bại, vật phẩm bị mất.")" Unit="%" Min="1" Max="100" @bind-Value="recipe.SuccessRatePercent" />
 
-            <h2 class="h5">@L("Upgrade recipes (Combining leftovers)", "Công thức nâng hộp / ghép đồ dư")</h2>
-            @foreach (var recipe in c.Recipes)
-            {
-                <div class="border rounded p-2 mb-2">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-sm-2"><label class="form-label small">ID</label><input class="form-control form-control-sm" @bind="recipe.Id" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (EN)", "Tên (EN)")</label><input class="form-control form-control-sm" @bind="recipe.NameEn" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (VI)", "Tên (VI)")</label><input class="form-control form-control-sm" @bind="recipe.NameVi" /></div>
-                        <div class="col-sm-1"><label class="form-label small">@L("Rate %", "Tỉ lệ %")</label><input class="form-control form-control-sm" type="number" min="1" max="100" @bind="recipe.SuccessRatePercent" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Zen cost", "Phí Zen")</label><input class="form-control form-control-sm" type="number" min="0" @bind="recipe.ZenCost" /></div>
-                        <div class="col-sm-1 text-end">
-                            <input type="checkbox" class="form-check-input me-1" title="@L("Active", "Bật")" @bind="recipe.Enabled" />
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Recipes.Remove(recipe)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button>
+                        <h3 class="event-fields__all h6 mb-0">@L("The player gets", "Người chơi nhận")</h3>
+                        <div class="event-fields__wide"><LookupNumberField Id="@($"lo-{idx}-out")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" Group="recipe.OutputGroup" Number="recipe.OutputNumber" Chosen="choice => (recipe.OutputGroup, recipe.OutputNumber) = ((byte)choice.Group, (short)choice.Number)" /></div>
+                        <ItemLevelField Id="@($"lo-{idx}-out-level")" Group="recipe.OutputGroup" Number="recipe.OutputNumber" Value="recipe.OutputLevel" ValueChanged="level => recipe.OutputLevel = (byte)level" />
+                        <AmountField Id="@($"lo-{idx}-stage")" TValue="int" Label="@L("Counts as box", "Tính là hộp cấp")" Hint="@L("Only possible when boxes up to this level are allowed. 0: always.", "Chỉ ghép được khi cấp hộp này đang mở. 0: luôn được.")" Unit="@(recipe.RequiredStageBoxLevel == 0 ? L("always allowed", "luôn được") : "+")" Min="0" Max="15" @bind-Value="recipe.RequiredStageBoxLevel" />
+                        <div class="event-fields__wide"><label class="form-label" for="@($"lo-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"lo-{idx}-en")" maxlength="80" @bind="recipe.NameEn" /></div>
+                        <div class="event-fields__wide"><label class="form-label" for="@($"lo-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"lo-{idx}-vi")" maxlength="80" @bind="recipe.NameVi" /></div>
+                        <label class="event-fields__all form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"lo-{idx}-on")" @bind="recipe.Enabled" /><span class="form-check-label">@L("Players can do this", "Cho phép người chơi đổi")</span></label>
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted">@L("Inner name (each entry needs its own)", "Tên nội bộ (mỗi mục một tên)")<input class="form-control form-control-sm" id="@($"lo-{idx}-id")" maxlength="32" @bind="recipe.Id" /></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Recipes.Remove(recipe)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Remove this exchange", "Xóa mục này")</button>
                         </div>
                     </div>
-                </div>
-            }
-            <button type="button" class="btn btn-outline-secondary btn-sm mb-3" @onclick="this.AddRecipe" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd">@L("+ Add recipe", "+ Thêm công thức")</button>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <div class="mt-2"><LookupNumberField Id="lo-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item players can make", "Thêm vật phẩm có thể ghép"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddRecipe" /></div>
 
-            <h2 class="h5">@L("Surplus material exchange offers", "Gói đổi nguyên liệu dư")</h2>
-            @foreach (var offer in c.ExchangeOffers)
-            {
-                <div class="border rounded p-2 mb-2">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-sm-2"><label class="form-label small">ID</label><input class="form-control form-control-sm" @bind="offer.Id" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (EN)", "Tên (EN)")</label><input class="form-control form-control-sm" @bind="offer.NameEn" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (VI)", "Tên (VI)")</label><input class="form-control form-control-sm" @bind="offer.NameVi" /></div>
-                        <div class="col-sm-1"><label class="form-label small">@L("Need", "Số cần")</label><input class="form-control form-control-sm" type="number" min="1" @bind="offer.InputCount" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Coins", "Xu")</label><input class="form-control form-control-sm" type="number" min="0" @bind="offer.RewardCoins" /></div>
-                        <div class="col-sm-1 text-end">
-                            <input type="checkbox" class="form-check-input me-1" title="@L("Active", "Bật")" @bind="offer.Enabled" />
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.ExchangeOffers.Remove(offer)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button>
+    <h2 class="h5 mt-4">@L("Items become coins, Zen or another item", "Đổi vật phẩm lấy coin, Zen hoặc vật phẩm khác")</h2>
+    <p class="text-muted small">@L("Click an entry to change it.", "Bấm vào từng mục để sửa.")</p>
+    <div class="edit-rows" id="lo-offers">
+        @for (var i = 0; i < c.ExchangeOffers.Count; i++)
+        {
+            var idx = i;
+            var offer = c.ExchangeOffers[idx];
+            <EditRow CssClass="lo-offer" data-offer="@offer.Id" @key="offer" IsOpen="@(offer == this._new)" IsOn="offer.Enabled" Title="@this.OfferSentence(offer)" Detail="@L(offer.NameEn, offer.NameVi)">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="offer.InputGroup" Number="offer.InputNumber" Size="56" KeepSpace="true" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <h3 class="event-fields__all h6 mb-0">@L("The player gives", "Người chơi đưa")</h3>
+                        <div class="event-fields__wide"><LookupNumberField Id="@($"offer-{idx}-item")" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" Group="offer.InputGroup" Number="offer.InputNumber" Chosen="choice => (offer.InputGroup, offer.InputNumber) = ((byte)choice.Group, (short)choice.Number)" /></div>
+                        <AmountField Id="@($"offer-{idx}-count")" TValue="int" Label="@L("How many", "Số lượng")" Min="1" Max="50" @bind-Value="offer.InputCount" />
+                        <ItemLevelField Id="@($"offer-{idx}-level")" AllowsAny="true" Group="offer.InputGroup" Number="offer.InputNumber" @bind-Value="offer.InputLevel" />
+                        <div class="event-fields__all">
+                            <RewardFields Label="@L("The player gets", "Người chơi nhận")" MostItems="20" Coins="offer.RewardCoins" CoinsChanged="coins => offer.RewardCoins = Math.Min(coins, 100_000)" @bind-CoinType="offer.RewardCoinType"
+                                          Zen="(uint)Math.Max(0, offer.RewardZen)" ZenChanged="zen => offer.RewardZen = (int)Math.Min(zen, 1_000_000_000)"
+                                          ItemGroup="@(offer.RewardItemCount > 0 ? offer.RewardGroup : -1)" ItemGroupChanged="@(group => { if (group < 0) { offer.RewardItemCount = 0; } else { offer.RewardGroup = (byte)group; } })"
+                                          @bind-ItemNumber="offer.RewardNumber" @bind-ItemCount="offer.RewardItemCount" @bind-ItemLevel="offer.RewardLevel" />
+                        </div>
+                        <div class="event-fields__wide"><label class="form-label" for="@($"offer-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"offer-{idx}-en")" maxlength="80" @bind="offer.NameEn" /></div>
+                        <div class="event-fields__wide"><label class="form-label" for="@($"offer-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"offer-{idx}-vi")" maxlength="80" @bind="offer.NameVi" /></div>
+                        <label class="event-fields__all form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"offer-{idx}-on")" @bind="offer.Enabled" /><span class="form-check-label">@L("Players can do this", "Cho phép người chơi đổi")</span></label>
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted">@L("Inner name (each entry needs its own)", "Tên nội bộ (mỗi mục một tên)")<input class="form-control form-control-sm" id="@($"offer-{idx}-id")" maxlength="32" @bind="offer.Id" /></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.ExchangeOffers.Remove(offer)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Remove this exchange", "Xóa mục này")</button>
                         </div>
                     </div>
-                </div>
-            }
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="this.AddOffer" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd">@L("+ Add exchange offer", "+ Thêm gói đổi")</button>
-                <button type="button" class="btn btn-primary" id="lo-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-            </div>
-        </div>
-    </section>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <div class="mt-2 mb-3"><LookupNumberField Id="offer-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item players can exchange", "Thêm vật phẩm có thể đổi"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddOffer" /></div>
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CombiningLeftovers.CombiningLeftoversPlugIn)]" Id="lo-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     @if (this._logs.Count > 0)
     {
@@ -119,7 +144,7 @@ else
                             <tr>
                                 <td>@SydneyTime(log.AtUtc)</td>
                                 <td>@log.LoginName</td>
-                                <td>@log.Action</td>
+                                <td title="@log.Action">@ActionCaption(log.Action)</td>
                                 <td>@log.Detail</td>
                             </tr>
                         }

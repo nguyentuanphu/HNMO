@@ -31,14 +31,17 @@
     <DataTable TItem=@PlugInConfigurationViewItem>
         <TableHeader>
             <th class="col-1">@Resources.ExtensionPoint</th>
-            <th class="col-1">@Resources.PluginName / @Resources.Help</th>
-            <th class="col-1">@Resources.PluginType</th>
+            <th class="col-2">@Resources.PluginName / @Resources.Help</th>
             <th class="col-1">@Resources.Action</th>
         </TableHeader>
         <FilterHeader>
             <th><PlugInExtensionPointSelection SelectedPointId="@this.PlugInController.PointFilter" ExtensionPoints="@this.PlugInController.ExtensionPoints" OnSelectionChanged="@this.OnPlugInPointSelected" /></th>
-            <th><div class="input-group"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.Search" @bind="@this.PlugInController.NameFilter" @bind:event="oninput"/></div></th>
-            <th><div class="input-group"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.Search" @bind="@this.PlugInController.TypeFilter" @bind:event="oninput"/></div></th>
+            <th>
+                <div class="d-flex flex-column gap-1">
+                    <div class="input-group"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.Search" @bind="@this.PlugInController.NameFilter" @bind:event="oninput"/></div>
+                    <div class="input-group input-group-sm"><span class="input-group-text"><span class="oi oi-magnifying-glass" aria-hidden="true"></span></span><input type="search" class="form-control" placeholder="@Resources.PluginType" @bind="@this.PlugInController.TypeFilter" @bind:event="oninput"/></div>
+                </div>
+            </th>
             <th>
                 <select class="form-select" name="activeFilter" value="@this.PlugInController.ActiveFilter" @onchange="this.OnActiveFilterChanged">
                     <option value="@PlugInActiveFilter.All">@Resources.All</option>
@@ -62,19 +65,12 @@
                         <MarkedText Marked=@this.PlugInController.NameFilter Text=@item.PlugInDescription />
                     </details>
                 }
-            </td>
-            <td title=@item.TypeId>
-                <MarkedText Marked=@this.PlugInController.TypeFilter Text=@item.TypeName />
+                <div class="small text-muted mt-1">
+                    <MarkedText Marked=@this.PlugInController.TypeFilter Text=@item.TypeName />
+                </div>
             </td>
             <td class="text-nowrap">
-                @if (item.IsActive)
-                {
-                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.PlugInController.DeactivateAsync(item)">@Resources.Deactivate</button>
-                }
-                else
-                {
-                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.PlugInController.ActivateAsync(item)">@Resources.Activate</button>
-                }
+                <OnOffSwitch IsOn="@item.IsActive" Name="@item.PlugInName" Hint="@(item.IsActive ? HelpResources.PageHelpHintDisable : HelpResources.PageHelpHintEnable)" OnChange="@(async isOn => await (isOn ? this.PlugInController.ActivateAsync(item) : this.PlugInController.DeactivateAsync(item)))" />
 
                 @if (item.ConfigurationType is { })
                 {
