@@ -285,3 +285,28 @@ test('A command which is too long is not sent, says so, and leaves the buttons u
     undoDom();
   }
 });
+
+test('EscrowWindow lets a buyer dispute a reservation whose time ran out', () => {
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const win = new EscrowWindow({
+      send: (name, fields) => sent.push({ name, action: fields.Action, payload: JSON.parse(fields.Payload) }),
+      message: () => {},
+    });
+    win.open('open');
+    const lapsed = { contractId: 'C-LAPSED', sellerCharacter: 'SellerDk', priceAmount: 500000, paymentReference: 'HNMO-OLD1', disputeUntilSydney: '2026-12-26 10:00', isNoted: false };
+    win.handlePacket(statePacket(baseState({ openContracts: [], lapsedReservations: [lapsed] })));
+    sent.length = 0;
+    const buttons = win.panel.body.findButtons('Dispute');
+    assert.equal(buttons.length, 1);
+    buttons[0].click();
+    assert.deepEqual(sent.map((s) => [s.action, s.payload.contractId]), [[10, 'C-LAPSED']]);
+
+    // The admin has it: nothing more to press.
+    win.handlePacket(statePacket(baseState({ openContracts: [], lapsedReservations: [{ ...lapsed, isNoted: true }] })));
+    assert.equal(win.panel.body.findButtons('Dispute').length, 0);
+  } finally {
+    undoDom();
+  }
+});

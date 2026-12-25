@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Escrow;
 
 using System;
+using System.Collections.Generic;
 
 /// <summary>
 /// Direct P2P real-money (VND) payment metadata for a <c>DirectVnd</c> escrow contract.
@@ -89,4 +90,7 @@ public sealed class EscrowDirectVndDetails
 
     /// <summary>Gets or sets final admin dispute resolution summary.</summary>
     public string DisputeResolution { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the reservations which ran out and can still be disputed. For the host only: never sent to other players.</summary>
+    public List<EscrowLapsedReservation> LapsedReservations { get; set; } = [];
 }

@@ -90,6 +90,16 @@ export interface EscrowContractDto {
   hostVnd?: EscrowHostVndDto | null;
 }
 
+/** A reservation of the player whose time ran out; a dispute is still possible until the given time. */
+export interface EscrowLapsedReservationDto {
+  contractId: string;
+  sellerCharacter: string;
+  priceAmount: number;
+  paymentReference: string;
+  disputeUntilSydney: string;
+  isNoted: boolean;
+}
+
 export interface EscrowBagItemDto {
   slot: number;
   nameEn: string;
@@ -188,6 +198,7 @@ export interface EscrowStatePayload {
   bagItems: EscrowBagItemDto[];
   jewelBalances: Record<string, number>;
   openContracts: EscrowContractDto[];
+  lapsedReservations?: EscrowLapsedReservationDto[];
   historyContracts: EscrowContractDto[];
   owedDeliveries: EscrowOwedDto[];
   openWindow?: boolean;
@@ -605,6 +616,7 @@ export class EscrowWindow {
     }
 
     root.append(controls);
+    for (const r of s.lapsedReservations ?? []) root.append(this.lapsedReservationCard(r));
 
     const q = this.filterText.trim().toLowerCase();
     const list = (s.openContracts ?? []).filter((c) => {
@@ -1293,6 +1305,25 @@ export class EscrowWindow {
       row.textContent = `${c.contractId} [${statusLabel(c.status)}] — ${c.sellerCharacter} -> ${c.acceptedByCharacter || c.targetBuyer || 'Open'} — ${c.priceAmount.toLocaleString()} ${currencyLabel(c.priceCurrency)}`;
       root.append(row);
     }
+  }
+
+  private lapsedReservationCard(r: EscrowLapsedReservationDto): HTMLElement {
+    const card = document.createElement('div');
+    card.className = 'hnmo-escrow-lapsed';
+    card.style.cssText = 'border:1px solid #c97a2b;border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#121622;font-size:12px;';
+    const text = document.createElement('div');
+    text.style.marginBottom = '4px';
+    const price = r.priceAmount.toLocaleString();
+    text.textContent = r.isNoted
+      ? this.t(
+        `${r.contractId} (${r.sellerCharacter}, ${price} VND): your dispute is noted, an admin will review it. Transfer text: ${r.paymentReference}`,
+        `${r.contractId} (${r.sellerCharacter}, ${price} VND): đã ghi nhận tranh chấp của bạn, QTV sẽ xem xét. Nội dung chuyển khoản: ${r.paymentReference}`)
+      : this.t(
+        `Your time to pay ${r.contractId} (${r.sellerCharacter}, ${price} VND) is over. If you sent the money with the text ${r.paymentReference}, open a dispute before ${r.disputeUntilSydney}.`,
+        `Đã hết thời gian trả tiền cho ${r.contractId} (${r.sellerCharacter}, ${price} VND). Nếu bạn đã chuyển tiền với nội dung ${r.paymentReference}, hãy mở tranh chấp trước ${r.disputeUntilSydney}.`);
+    card.append(text);
+    if (!r.isNoted) card.append(this.createDisputeControl(r.contractId, 'Money sent, reservation ended', 'Dispute', 'Tranh chấp'));
+    return card;
   }
 
   private createDisputeControl(contractId: string, fallbackReason: string, labelEn: string, labelVi: string): HTMLElement {
