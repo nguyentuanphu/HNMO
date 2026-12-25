@@ -51,3 +51,13 @@ test('Web/Mobile touch parity: IME offset, scrollable #touchMore, gauge touch-ac
   const hnmoBtnMatches = escrowSrc.match(/\.className\s*=\s*'hnmo-(btn|tab)'/g) ?? [];
   assert.equal(hnmoBtnMatches.length, buttonMatches.length, 'every clickable button/tab in EscrowWindow must have class hnmo-btn or hnmo-tab');
 });
+
+test('a table with many columns fits a narrow phone: its rows wrap and every value keeps its heading', () => {
+  const narrow = readSrc('src/ui/gameArt.ts').split('@media (max-width: 480px) {')[1].split('\n}')[0];
+  assert.match(narrow, /\.hnmo-table tr \{[^}]*flex-wrap: wrap/);
+  assert.match(narrow, /\.hnmo-table td, \.hnmo-table td:last-child \{[^}]*white-space: normal/);
+  assert.match(narrow, /td\[data-label\]::before \{ content: attr\(data-label\)/);
+  const ranking = readSrc('src/ui/rankingWindow.ts');
+  assert.equal(ranking.match(/this\.appendTable\(parent, table\)/g)?.length, 4);
+  assert.doesNotMatch(ranking, /style\.minWidth/, 'a fixed width in the cell would keep the row wide');
+});

@@ -77,6 +77,7 @@ const LAYOUT = `
 .hnmo-table { width: 100%; border-collapse: collapse; }
 .hnmo-table :is(th, td) { padding: 3px 5px 3px 0; text-align: left; }
 .hnmo-table td:last-child { white-space: nowrap; }
+.hnmo-class-cell { min-width: 76px; }
 .hnmo-strong { font-weight: bold; }
 .hnmo-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .hnmo-btn, .hnmo-tab {
@@ -114,7 +115,17 @@ const LAYOUT = `
 }
 body.hnmo-modern-hud :is(.hnmo-btn, .hnmo-tab) { --hnmo-button-side: 7px; zoom: 1.6; font-size: 0.68em; }
 body.hnmo-modern-hud .hnmo-modal { bottom: auto; }
-@media (max-width: 480px) { .hnmo-panel-title, .hnmo-modal-title { white-space: normal; } }
+@media (max-width: 480px) {
+  .hnmo-panel-title, .hnmo-modal-title { white-space: normal; }
+  /* A table row in two or more lines: place and name, then each value with its heading. */
+  .hnmo-table, .hnmo-table tbody { display: block; }
+  .hnmo-table thead { display: none; }
+  .hnmo-table tr { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 4px 0; }
+  .hnmo-table td, .hnmo-table td:last-child { min-width: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; }
+  .hnmo-table td:first-child { flex: 0 0 24px; }
+  .hnmo-table td:nth-child(2) { flex: 1 1 calc(100% - 40px); }
+  .hnmo-table td[data-label]::before { content: attr(data-label) ': '; opacity: 0.7; }
+}
 @supports not selector(::-webkit-scrollbar) { .hnmo-panel-body, .hnmo-modal-body { scrollbar-color: #9b7a3c transparent; } }
 `;
 
