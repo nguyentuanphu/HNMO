@@ -30,6 +30,7 @@ public partial class LuckyNumber
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
+    private bool _givesCoins = true;
     private GameWords _words = new(null);
 
     [Inject]
@@ -80,7 +81,7 @@ public partial class LuckyNumber
 
     private string PrizeSentence(double percent, int coins, CashShopCoinType coinType, int group, int number, int count)
     {
-        var reward = EventText.Reward(coins, coinType, 0, count > 0 ? this._words.Name(GamePictureKind.Item, group, number) : null, count);
+        var reward = EventText.Reward(this._givesCoins ? coins : 0, coinType, 0, count > 0 ? this._words.Name(GamePictureKind.Item, group, number) : null, count);
         return string.Format(
             L("The chance of a pick is {0}%. The winner gets {1}.", "Cơ hội trúng của một lượt chọn là {0}%. Người thắng nhận {1}."),
             percent.ToString("0.##", CultureInfo.CurrentCulture),
@@ -106,6 +107,7 @@ public partial class LuckyNumber
                 default).ConfigureAwait(true);
             this._edit = PlugInSettingsEdit.Of(typeof(LuckyNumberPlugIn), saved, isActive);
             this._isActive = isActive;
+            this._givesCoins = await CoinRewardSettings.AreCoinsGivenAsync(this.PersistenceContextProvider).ConfigureAwait(true);
             this._words = new GameWords(this.ConfigurationSource is { } source ? await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true) : null);
             var cfg = saved ?? new LuckyNumberConfiguration();
             this._configuration = JsonSerializer.Deserialize<LuckyNumberConfiguration>(JsonSerializer.Serialize(cfg)) ?? new LuckyNumberConfiguration();
@@ -159,7 +161,10 @@ public partial class LuckyNumber
 
     private async Task DrawNowAsync()
     {
-        var engine = new LuckyNumberEngine(this._configuration, LuckyNumberStore.Open(this._configuration.FileName), this._isActive);
+        var engine = new LuckyNumberEngine(this._configuration, LuckyNumberStore.Open(this._configuration.FileName), this._isActive)
+        {
+            GivesCoins = await CoinRewardSettings.AreCoinsGivenAsync(this.PersistenceContextProvider).ConfigureAwait(true),
+        };
         var outcomes = engine.DrawNow(DateTime.UtcNow);
         if (outcomes.Count == 0)
         {

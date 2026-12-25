@@ -111,7 +111,10 @@ public sealed class WebsiteLuckyNumberController(
     {
         var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<LuckyNumberConfiguration>(persistence, typeof(LuckyNumberPlugIn), cancellationToken).ConfigureAwait(false);
         var cfg = saved ?? new LuckyNumberConfiguration();
-        return new LuckyNumberEngine(cfg, LuckyNumberStore.Open(cfg.FileName), isActive);
+        return new LuckyNumberEngine(cfg, LuckyNumberStore.Open(cfg.FileName), isActive)
+        {
+            GivesCoins = await CoinRewardSettings.AreCoinsGivenAsync(persistence, cancellationToken).ConfigureAwait(false),
+        };
     }
 
     private async Task<Func<short, short, string?>> ItemNamesAsync(CancellationToken cancellationToken)

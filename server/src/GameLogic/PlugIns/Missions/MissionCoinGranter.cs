@@ -35,54 +35,6 @@ public static class MissionCoinGranter
         return CoinRewardsAllowed(gameContext) ? GrantAsync(gameContext, grant, grantedBy) : ValueTask.FromResult(false);
     }
 
-    /// <summary>
-    /// Gives coins earned in the game using persistence directly (e.g. from an admin panel action when no game context is passed).
-    /// </summary>
-    /// <param name="persistence">The persistence context provider.</param>
-    /// <param name="configuration">The game configuration.</param>
-    /// <param name="grant">The grant.</param>
-    /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
-    /// <returns><c>true</c>, if it was given now; <c>false</c>, if its reference was given already or the account doesn't exist.</returns>
-    public static async ValueTask<bool> GrantRewardAsync(
-        IPersistenceContextProvider persistence,
-        GameConfiguration configuration,
-        CoinGrant grant,
-        string? grantedBy = null)
-    {
-        if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType))
-        {
-            return false;
-        }
-
-        using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await context.GetCashShopCoinGrantByReferenceAsync(grant.Reference).ConfigureAwait(false) is not null)
-        {
-            return false;
-        }
-
-        if (await context.GetAccountIdByLoginNameAsync(grant.LoginName).ConfigureAwait(false) is not { } accountId)
-        {
-            return false;
-        }
-
-        var entry = context.CreateNew<CashShopCoinGrant>();
-        entry.AccountId = accountId;
-        entry.CoinType = grant.CoinType;
-        entry.Amount = grant.Amount;
-        entry.Reason = grant.Reason;
-        entry.Reference = grant.Reference;
-        entry.GrantedBy = grantedBy ?? GrantedBy;
-        entry.CreatedAt = DateTime.UtcNow;
-        try
-        {
-            return await context.SaveChangesAsync().ConfigureAwait(false);
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
-
     /// <summary>Whether coins earned in the game are given and shown on this season (its cash shop is on).</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns><c>true</c>, if they are.</returns>
@@ -109,12 +61,46 @@ public static class MissionCoinGranter
     /// <returns>What happened.</returns>
     public static async ValueTask<CoinGrantResult> GrantOnceAsync(IGameContext gameContext, CoinGrant grant, string? grantedBy = null)
     {
+        var logger = gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter));
+        var result = await GrantOnceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, logger, grant, grantedBy).ConfigureAwait(false);
+        if (result != CoinGrantResult.Granted)
+        {
+            return result;
+        }
+
+        var player = (await gameContext.GetPlayersAsync().ConfigureAwait(false))
+            .FirstOrDefault(p => string.Equals(p.Account?.LoginName, grant.LoginName, StringComparison.OrdinalIgnoreCase));
+        if (player is not null)
+        {
+            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+        }
+
+        return CoinGrantResult.Granted;
+    }
+
+    /// <summary>
+    /// Gives a grant once by its reference, without a running game (e.g. from the admin panel). A player in the game gets the
+    /// coins when the cash shop is opened.
+    /// </summary>
+    /// <param name="persistence">The persistence context provider.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="grant">The grant.</param>
+    /// <param name="grantedBy">The name in the coins history's "granted by" column; <see cref="GrantedBy"/> by default.</param>
+    /// <returns>What happened.</returns>
+    public static async ValueTask<CoinGrantResult> GrantOnceAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration configuration,
+        ILogger logger,
+        CoinGrant grant,
+        string? grantedBy = null)
+    {
         if (grant.Amount <= 0 || !Enum.IsDefined(grant.CoinType))
         {
             return CoinGrantResult.Invalid;
         }
 
-        using (var context = SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider).CreateNewPlayerContext(gameContext.Configuration))
+        using (var context = SharedPersistenceResolver.Resolve(persistence).CreateNewPlayerContext(configuration))
         {
             if (await context.GetCashShopCoinGrantByReferenceAsync(grant.Reference).ConfigureAwait(false) is not null)
             {
@@ -138,7 +124,7 @@ public static class MissionCoinGranter
             {
                 if (!await context.SaveChangesAsync().ConfigureAwait(false))
                 {
-                    gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning("The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
+                    logger.LogWarning("The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
                     return CoinGrantResult.Failed;
                 }
             }
@@ -146,31 +132,24 @@ public static class MissionCoinGranter
             {
                 // The unique reference refuses a second grant which raced this one: the grant is there, once. Any other
                 // error (or an answer lost) is read back by the reference with a context of its own.
-                gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning(ex, "The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
-                return await IsGrantedAsync(gameContext, grant.Reference).ConfigureAwait(false) == true ? CoinGrantResult.AlreadyGranted : CoinGrantResult.Failed;
+                logger.LogWarning(ex, "The coin grant {Reference} for {Login} wasn't saved.", grant.Reference, grant.LoginName);
+                return await IsGrantedAsync(persistence, configuration, logger, grant.Reference).ConfigureAwait(false) == true ? CoinGrantResult.AlreadyGranted : CoinGrantResult.Failed;
             }
-        }
-
-        var player = (await gameContext.GetPlayersAsync().ConfigureAwait(false))
-            .FirstOrDefault(p => string.Equals(p.Account?.LoginName, grant.LoginName, StringComparison.OrdinalIgnoreCase));
-        if (player is not null)
-        {
-            await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         }
 
         return CoinGrantResult.Granted;
     }
 
-    private static async ValueTask<bool?> IsGrantedAsync(IGameContext gameContext, string reference)
+    private static async ValueTask<bool?> IsGrantedAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, ILogger logger, string reference)
     {
         try
         {
-            using var check = SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider).CreateNewPlayerContext(gameContext.Configuration);
+            using var check = SharedPersistenceResolver.Resolve(persistence).CreateNewPlayerContext(configuration);
             return await check.GetCashShopCoinGrantByReferenceAsync(reference).ConfigureAwait(false) is not null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            gameContext.LoggerFactory.CreateLogger(typeof(MissionCoinGranter)).LogWarning(ex, "The coin grant {Reference} couldn't be read back.", reference);
+            logger.LogWarning(ex, "The coin grant {Reference} couldn't be read back.", reference);
             return null;
         }
     }

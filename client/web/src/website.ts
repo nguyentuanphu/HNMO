@@ -2624,10 +2624,11 @@ function renderLuckyNumber(): void {
   }
 
   notice.textContent = "";
-  const exactPrize = `${luckyData.prizes.exact.coins} ${coinName(luckyData.prizes.exact.coinType)}` +
-    (luckyData.prizes.exact.jewelCount > 0 ? ` + ${luckyData.prizes.exact.jewelCount}x ${luckyData.prizes.exact.jewelName}` : "");
+  // A season without a cash shop gives no coins: its prize is only the item.
+  const { coins, coinType, jewelCount, jewelName } = luckyData.prizes.exact;
+  const exactPrize = [coins > 0 && `${coins} ${coinName(coinType)}`, jewelCount > 0 && `${jewelCount}x ${jewelName}`].filter(Boolean).join(" + ");
   drawTime.textContent = `${luckyData.roundKey} · Sydney ${new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-AU", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: luckyData.timeZone || getHostTimeZone() }).format(luckyData.nextDrawAt)}`;
-  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact · ${exactPrize}`;
+  summary.textContent = `${luckyData.minNumber}–${luckyData.maxNumber} · ${luckyData.odds.exactPercent}% exact${exactPrize && ` · ${exactPrize}`}`;
   table(
     "lucky-draws",
     [[t("luckyDate"), false], [t("luckyWinning"), true], [t("luckyWinners"), false]],

@@ -6,9 +6,11 @@ namespace HNMO.Web.Tests.Pages;
 
 using Bunit;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.Persistence;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Pages;
 
 /// <summary>Tests for the page of the daily lucky number.</summary>
@@ -38,6 +40,28 @@ public sealed class LuckyNumberPageTests
         cut.FindAll("#lucky-lastdigit button").Single(b => b.TextContent.Contains("No item", StringComparison.Ordinal)).Click();
         Assert.That(cut.Find("#lucky-lastdigit").TextContent, Does.Not.Contain("Jewel of Soul"));
         page.SaveAndCompare(cut, "#lucky-save", c => (c.DrawTime, c.LastDigitJewelCount) = ("21:15", 0));
+    }
+
+    /// <summary>With the cash shop off the page offers no coins as a prize, says why, and keeps the amounts.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithoutCashShopThePrizesHaveNoCoinsAsync()
+    {
+        using var page = CreatePage();
+        Assert.That(page.Render<LuckyNumber>("#lucky-save").FindAll("#lucky-exact .reward-fields select"), Has.Count.EqualTo(1));
+        using (var setup = page.Persistence.CreateNewContext())
+        {
+            var shop = setup.CreateNew<PlugInConfiguration>();
+            shop.TypeId = typeof(CashShopFeaturePlugIn).GUID;
+            shop.IsActive = false;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cut = page.Render<LuckyNumber>("#lucky-no-coins");
+        Assert.That(cut.FindAll("#lucky-exact .reward-fields select"), Is.Empty);
+        Assert.That(cut.Find("#lucky-exact").TextContent, Does.Not.Contain("200"));
+        cut.Find("#lucky-max").Change("49");
+        page.SaveAndCompare(cut, "#lucky-save", c => c.MaxNumber = 49);
     }
 
     /// <summary>

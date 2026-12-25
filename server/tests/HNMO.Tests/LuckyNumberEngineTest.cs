@@ -8,6 +8,7 @@ using System.IO;
 using System.Text.Json;
 using Moq;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.Views;
@@ -165,5 +166,20 @@ public sealed class LuckyNumberEngineTest
         using var doc = JsonDocument.Parse(capturedJson!);
         Assert.That(doc.RootElement.GetProperty("enabled").GetBoolean(), Is.True);
         Assert.That(doc.RootElement.GetProperty("myPicks")[0].GetProperty("number").GetInt32(), Is.EqualTo(77));
+    }
+
+    /// <summary>
+    /// The coins of all seasons are in one database, which takes each reference once: an account which wins with the same number
+    /// in two seasons on one day needs two of them. The one of Season 6.3 stays, so that nothing paid before is paid again.
+    /// </summary>
+    [Test]
+    public void TheReferenceOfTheCoinsNamesTheSeason()
+    {
+        var winner = new LuckyNumberWinnerEntry { LoginName = "winner", Number = 7 };
+
+        var references = HnmoSeasonInstance.AllSeasons.Select(season => LuckyNumberPlugIn.GetReference(season.Key, "2026-12-25", winner)).ToList();
+
+        Assert.That(references[0], Is.EqualTo("lucky:2026-12-25:7:winner"));
+        Assert.That(references, Is.Unique);
     }
 }
