@@ -210,6 +210,13 @@ public static class S6EventsEngine
             return false;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return false;
+        }
+
         var added = new List<Item>();
         async ValueTask RollbackAsync()
         {
@@ -299,5 +306,31 @@ public static class S6EventsEngine
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Determines whether a day lies in a yearly period, which can go over the turn of the year.
+    /// </summary>
+    /// <param name="firstDay">The first day as "MM-dd".</param>
+    /// <param name="lastDay">The last day as "MM-dd".</param>
+    /// <param name="day">The day.</param>
+    /// <returns><c>true</c>, if the day lies in the period, or if no (valid) period is set.</returns>
+    public static bool IsInYearlyPeriod(string? firstDay, string? lastDay, DateTime day)
+    {
+        if (ParseDay(firstDay) is not { } first || ParseDay(lastDay) is not { } last)
+        {
+            return true;
+        }
+
+        var current = (day.Month * 100) + day.Day;
+        return first <= last
+            ? current >= first && current <= last
+            : current >= first || current <= last;
+
+        // 2024 is a leap year, so that the 29th of February is a day, too.
+        static int? ParseDay(string? value) =>
+            DateTime.TryParseExact("2024-" + value?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? (date.Month * 100) + date.Day
+                : null;
     }
 }

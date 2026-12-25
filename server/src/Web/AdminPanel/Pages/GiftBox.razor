@@ -97,21 +97,21 @@
                     <div class="row g-2 mb-2">
                         <div class="col-md-6">
                             <label class="form-label form-label-sm" for="gb-title-en" title="@L("English subject shown to EN players", "Tiêu đề tiếng Anh")">@L("Title (English)", "Tiêu đề (Tiếng Anh)")</label>
-                            <input id="gb-title-en" class="form-control form-control-sm" maxlength="100" @bind="this._titleEn" disabled="@(this._review is not null)" />
+                            <input id="gb-title-en" class="form-control form-control-sm" maxlength="100" @bind="this._titleEn" @bind:event="oninput" @onchange="args => this._titleEn = args.Value?.ToString() ?? string.Empty" disabled="@(this._review is not null)" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label form-label-sm" for="gb-title-vi" title="@L("Vietnamese subject shown to VI players", "Tiêu đề tiếng Việt")">@L("Title (Vietnamese)", "Tiêu đề (Tiếng Việt)")</label>
-                            <input id="gb-title-vi" class="form-control form-control-sm" maxlength="100" @bind="this._titleVi" disabled="@(this._review is not null)" />
+                            <input id="gb-title-vi" class="form-control form-control-sm" maxlength="100" @bind="this._titleVi" @bind:event="oninput" @onchange="args => this._titleVi = args.Value?.ToString() ?? string.Empty" disabled="@(this._review is not null)" />
                         </div>
                     </div>
                     <div class="row g-2">
                         <div class="col-md-6">
                             <label class="form-label form-label-sm" for="gb-msg-en">@L("Message (English)", "Lời nhắn (Tiếng Anh)")</label>
-                            <textarea id="gb-msg-en" class="form-control form-control-sm" rows="3" maxlength="2000" @bind="this._messageEn" disabled="@(this._review is not null)"></textarea>
+                            <textarea id="gb-msg-en" class="form-control form-control-sm" rows="3" maxlength="2000" @bind="this._messageEn" @bind:event="oninput" @onchange="args => this._messageEn = args.Value?.ToString() ?? string.Empty" disabled="@(this._review is not null)"></textarea>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label form-label-sm" for="gb-msg-vi">@L("Message (Vietnamese)", "Lời nhắn (Tiếng Việt)")</label>
-                            <textarea id="gb-msg-vi" class="form-control form-control-sm" rows="3" maxlength="2000" @bind="this._messageVi" disabled="@(this._review is not null)"></textarea>
+                            <textarea id="gb-msg-vi" class="form-control form-control-sm" rows="3" maxlength="2000" @bind="this._messageVi" @bind:event="oninput" @onchange="args => this._messageVi = args.Value?.ToString() ?? string.Empty" disabled="@(this._review is not null)"></textarea>
                         </div>
                     </div>
                 </div>
@@ -122,8 +122,7 @@
                 <div class="card-body">
                     <div class="row g-2 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label form-label-sm" for="gb-coins" title="@L("Cash shop coins added to the account", "Số xu tặng vào tài khoản")">@L("Coins", "Số xu")</label>
-                            <input id="gb-coins" type="number" min="0" max="1000000" class="form-control form-control-sm" @bind="this._coins" disabled="@(this._review is not null)" />
+                            <AmountField TValue="int" Id="gb-coins" Label="@L("Coins", "Số xu")" Hint="@L("Cash shop coins added to the account", "Số xu tặng vào tài khoản")" Min="0" Max="1_000_000" Disabled="@(this._review is not null)" @bind-Value="this._coins" />
                         </div>
                         <div class="col-md-4">
                             <label class="form-label form-label-sm" for="gb-coin-type">@L("Coin type", "Loại xu")</label>
@@ -135,8 +134,7 @@
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label form-label-sm" for="gb-zen" title="@L("Zen added to the collecting character", "Số Zen giao cho nhân vật nhận quà")">Zen</label>
-                            <input id="gb-zen" type="number" min="0" max="2000000000" class="form-control form-control-sm" @bind="this._zen" disabled="@(this._review is not null)" />
+                            <AmountField TValue="int" Id="gb-zen" Label="Zen" Hint="@L("Zen added to the collecting character", "Số Zen giao cho nhân vật nhận quà")" Min="0" Max="2_000_000_000" Disabled="@(this._review is not null)" @bind-Value="this._zen" />
                         </div>
                     </div>
 
@@ -154,10 +152,10 @@
                                         <button type="button" class="btn btn-xs btn-outline-danger py-0 px-1" title="@L("Remove item", "Xóa vật phẩm")" disabled="@(this._review is not null)" @onclick="() => this._items.RemoveAt(index)">×</button>
                                     </div>
                                     <div class="row g-1 align-items-center">
-                                        <div class="col-2"><label class="form-label mb-0">@L("Qty", "SL")</label><input type="number" min="1" max="50" class="form-control form-control-sm" title="@L("Quantity", "Số lượng")" @bind="entry.Item.Count" disabled="@(this._review is not null)" /></div>
-                                        <div class="col-2"><label class="form-label mb-0">+Lv</label><input type="number" min="0" max="15" class="form-control form-control-sm" title="@L("Item level (+0..+15)", "Cấp độ (+0..+15)")" @bind="entry.Item.Level" disabled="@(this._review is not null)" /></div>
-                                        <div class="col-2"><label class="form-label mb-0">@Resources.ItemOptionShort</label><input type="number" min="0" max="7" class="form-control form-control-sm" title="@L("Life option level (0..7)", "Dòng Option (0..7)")" @bind="entry.Item.OptionLevel" disabled="@(this._review is not null)" /></div>
-                                        <div class="col-2"><label class="form-label mb-0">@Resources.ItemExcellentShort</label><input type="number" min="0" max="63" class="form-control form-control-sm" title="@L("Excellent bitmask (0..63)", "Dòng hoàn hảo (0..63)")" @bind="entry.Item.ExcellentOptions" disabled="@(this._review is not null)" /></div>
+                                        <div class="col-2"><AmountField TValue="int" Label="@L("Qty", "SL")" Hint="@L("Quantity", "Số lượng")" Min="1" Max="50" Disabled="@(this._review is not null)" @bind-Value="entry.Item.Count" /></div>
+                                        <div class="col-2"><AmountField TValue="byte" Label="+Lv" Hint="@L("Item level (+0..+15)", "Cấp độ (+0..+15)")" Min="(byte)0" Max="(byte)15" Disabled="@(this._review is not null)" @bind-Value="entry.Item.Level" /></div>
+                                        <div class="col-2"><AmountField TValue="byte" Label="@Resources.ItemOptionShort" Hint="@L("Life option level (0..7)", "Dòng Option (0..7)")" Min="(byte)0" Max="(byte)7" Disabled="@(this._review is not null)" @bind-Value="entry.Item.OptionLevel" /></div>
+                                        <div class="col-2"><AmountField TValue="byte" Label="@Resources.ItemExcellentShort" Hint="@L("Excellent bitmask (0..63)", "Dòng hoàn hảo (0..63)")" Min="(byte)0" Max="(byte)63" Disabled="@(this._review is not null)" @bind-Value="entry.Item.ExcellentOptions" /></div>
                                         <div class="col-2"><label class="form-check-label mt-3"><input type="checkbox" class="form-check-input me-1" title="@L("Add Luck option", "Thêm dòng May Mắn")" @bind="entry.Item.Luck" disabled="@(this._review is not null)" />@Resources.ItemLuck</label></div>
                                         <div class="col-2"><label class="form-check-label mt-3"><input type="checkbox" class="form-check-input me-1" title="@L("Add Skill option", "Thêm Tuyệt Chiêu")" @bind="entry.Item.Skill" disabled="@(this._review is not null)" />@Resources.ItemSkill</label></div>
                                     </div>
@@ -227,4 +225,5 @@
         </div>
     </div>
     </fieldset>
+    <GiftBoxPreview Draft="this.DraftForPreview()" Items="this._itemDefinitions" />
 </div>

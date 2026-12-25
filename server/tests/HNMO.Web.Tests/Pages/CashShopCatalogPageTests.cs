@@ -677,6 +677,121 @@ public class CashShopCatalogPageTests
         Assert.That(cut.Markup, Does.Not.Contain("Schwert des Assassinen").And.Not.Contain("刺客之剑"));
     }
 
+    /// <summary>
+    /// Every package says in one sentence what a player pays, gets and for how long; for a single price, several price
+    /// options and a bundle, and the sentence of the opened package follows the edited values.
+    /// </summary>
+    /// <param name="cultureName">The UI culture.</param>
+    /// <param name="single">The sentence of a package with one price.</param>
+    /// <param name="options">The sentence of a package with two price options.</param>
+    /// <param name="bundle">The sentence of a bundle.</param>
+    /// <param name="edited">The sentence of the first package after its price is changed.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(
+        "en",
+        "The player pays 100 {0} and gets 1 × Jewel of Bless, with no time limit.",
+        "The player chooses one of 2: 1 × Jewel of Bless for 100 {0}, with no time limit; 10 × Jewel of Bless +2 for 900 {0}, usable for 3 days.",
+        "The player pays 250 {0} and gets 1 × Jewel of Bless and 1 × Kris, with no time limit.",
+        "The player pays 777 {0} and gets 1 × Jewel of Bless, with no time limit.")]
+    [TestCase(
+        "vi",
+        "Người chơi trả 100 {0} và nhận 1 × Ngọc Ước Nguyện, không giới hạn thời gian.",
+        "Người chơi chọn 1 trong 2: 1 × Ngọc Ước Nguyện giá 100 {0}, không giới hạn thời gian; 10 × Ngọc Ước Nguyện +2 giá 900 {0}, dùng trong 3 ngày.",
+        "Người chơi trả 250 {0} và nhận 1 × Ngọc Ước Nguyện và 1 × Kiếm Kris, không giới hạn thời gian.",
+        "Người chơi trả 777 {0} và nhận 1 × Ngọc Ước Nguyện, không giới hạn thời gian.")]
+    public async Task SentenceTellsPriceContentAndTimeAsync(string cultureName, string single, string options, string bundle, string edited)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+        var bless = CreateItem(14, 13, "Jewel of Bless", "Ngọc Ước Nguyện", GameVersion.Version097d);
+        var kris = CreateItem(0, 0, "Kris", "Kiếm Kris", GameVersion.Version095d);
+        var packages = this._gameConfiguration.CashShopConfiguration!.Packages;
+        packages.Add(CreatePackage(30, "Single", isForSale: true, bless, TimeSpan.Zero));
+        var optionPackage = CreatePackage(40, "Options", isForSale: true, bless, TimeSpan.Zero);
+        optionPackage.Products.Add(new BasicModel.CashShopProduct { Id = Guid.NewGuid(), ProductSequence = 41, PriceSequence = 42, Price = 900, Quantity = 10, ItemLevel = 2, ItemDefinition = bless, Duration = TimeSpan.FromDays(3) });
+        packages.Add(optionPackage);
+        var bundlePackage = CreatePackage(50, "Bundle", isForSale: true, bless, TimeSpan.Zero);
+        bundlePackage.IsBundle = true;
+        bundlePackage.Price = 250;
+        bundlePackage.Products.Add(new BasicModel.CashShopProduct { Id = Guid.NewGuid(), ProductSequence = 51, PriceSequence = 52, Quantity = 1, ItemDefinition = kris });
+        packages.Add(bundlePackage);
+        var coin = CashShopCoinCaption.Get(CashShopCoinType.WCoinC);
+
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#cashshop-card-grid .cashshop-card").Count == 5);
+
+        Assert.That(cut.Find("article[data-package-seq='30']").TextContent, Does.Contain(string.Format(single, coin)));
+        Assert.That(cut.Find("article[data-package-seq='40']").TextContent, Does.Contain(string.Format(options, coin)));
+        Assert.That(cut.Find("article[data-package-seq='50']").TextContent, Does.Contain(string.Format(bundle, coin)));
+
+        // A click on the line itself opens the package, too.
+        await cut.Find("article[data-package-seq='30'] .edit-row__text").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-products-list .cashshop-product-price").ChangeAsync("777").ConfigureAwait(true);
+        Assert.That(cut.Find("#cashshop-sentence").TextContent, Does.Contain(string.Format(edited, coin)));
+    }
+
+    /// <summary>
+    /// Neither the list nor an opened package uses a table, and all fields of an entry are there without another click.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ListAndOpenedPackageHaveNoTablesAsync()
+    {
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#cashshop-card-grid .cashshop-card").Count == 2);
+        Assert.That(cut.FindAll("table"), Is.Empty);
+        foreach (var id in new[] { "scriptSaleZone", "scriptYear", "scriptYearId", "bannerSaleZone", "bannerYear", "bannerYearId" })
+        {
+            Assert.That(cut.FindAll($"input#{id}"), Has.Count.EqualTo(1), id);
+        }
+
+        await cut.Find("[data-package-seq='10'] .cashshop-edit-btn").ClickAsync().ConfigureAwait(true);
+
+        // The preview shows the table of the website; the fields of the host aren't in one.
+        Assert.That(cut.FindAll("table:not(.pp-table)"), Is.Empty);
+        Assert.That(cut.FindAll("#cashshop-products-list .cashshop-product-fields input[type='number']"), Has.Count.EqualTo(6));
+        foreach (var id in new[] { "packageSequence", "coinType", "packagePrice", "isForSale", "isGiftable", "isBundle" })
+        {
+            Assert.That(cut.FindAll($"#{id}"), Has.Count.EqualTo(1), id);
+        }
+    }
+
+    /// <summary>
+    /// Saving one changed price keeps every other value of the whole catalog, and nothing is created or deleted.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SavingOneChangedPriceKeepsTheRestAsync()
+    {
+        var configuration = this._gameConfiguration.CashShopConfiguration!;
+        var package = configuration.Packages.First(p => p.PackageSequence == 10);
+        var product = package.Products.Single();
+        package.IsGiftable = true;
+        package.Price = 5;
+        product.ItemLevel = 7;
+        product.Quantity = 3;
+
+        List<object?> Snapshot() =>
+        [
+            configuration.ScriptSaleZone, configuration.ScriptYear, configuration.ScriptYearId,
+            configuration.BannerSaleZone, configuration.BannerYear, configuration.BannerYearId,
+            .. configuration.Packages.SelectMany(p => new object?[] { p.PackageSequence, p.Name.Value, p.Price, p.CoinType, p.IsForSale, p.IsGiftable, p.IsBundle }),
+            .. configuration.Packages.SelectMany(p => p.Products).SelectMany(p => new object?[] { p.ProductSequence, p.PriceSequence, p == product ? null : p.Price, p.ItemDefinition, p.ItemLevel, p.Quantity, p.Duration }),
+        ];
+
+        var before = Snapshot();
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForState(() => cut.FindAll("#cashshop-card-grid .cashshop-card").Count == 2);
+        await cut.Find("[data-package-seq='10'] .cashshop-edit-btn").ClickAsync().ConfigureAwait(true);
+        await cut.Find("#cashshop-products-list .cashshop-product-price").ChangeAsync("250").ConfigureAwait(true);
+        await cut.Find("form").SubmitAsync().ConfigureAwait(true);
+
+        Assert.That(product.Price, Is.EqualTo(250));
+        Assert.That(Snapshot(), Is.EqualTo(before));
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        this._persistenceContext.Verify(c => c.DeleteAsync(It.IsAny<object>()), Times.Never);
+        this._persistenceContext.Verify(c => c.CreateNew<CashShopProduct>(), Times.Never);
+    }
+
     private async Task RegisterCashShopPlugInAsync(bool active)
     {
         var provider = new InMemoryPersistenceContextProvider();

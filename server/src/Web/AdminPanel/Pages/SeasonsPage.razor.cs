@@ -44,6 +44,8 @@ public partial class SeasonsPage : IDisposable
     private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private WorldDataMoveStatus? _worldDataMove;
+    private bool _confirmMoveAgain;
     private bool _switching;
     private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
@@ -249,7 +251,8 @@ public partial class SeasonsPage : IDisposable
         return SeasonSwitchRestarts.Get(
             this._realmStatuses.Values.ToDictionary(r => r.Season, r => r.StartedForPrograms, StringComparer.OrdinalIgnoreCase),
             on.Where(s => s != HnmoSeasonInstance.SeasonNine || this.SeasonNineDataAvailable).ToArray(),
-            this._databaseMaxConnections);
+            this._databaseMaxConnections,
+            sharedHost: this._settings.StandaloneSharedHostMode);
     }
 
     /// <summary>Which running seasons restart when the changed switches are saved, and how many players are online there.</summary>
@@ -304,7 +307,7 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.PanelOf(this.ServiceProvider), this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     private bool CanOpenPanel(string season) =>
@@ -748,6 +751,7 @@ public partial class SeasonsPage : IDisposable
                     linked ? "Linked" : "Not linked");
             }
 
+            this._worldDataMove = WorldDataMoveStatus.Read(doc.RootElement);
             if (!doc.RootElement.TryGetProperty("realmStatuses", out var arr) || arr.ValueKind != JsonValueKind.Array)
             {
                 return;
@@ -785,7 +789,7 @@ public partial class SeasonsPage : IDisposable
 
     private void EnsurePollingIfStarting()
     {
-        var anyStarting = this._switching || this._realmStatuses.Values.Any(r => r.IsComingUp);
+        var anyStarting = this.IsAnythingStarting;
         if (!anyStarting)
         {
             this._pollCts?.Cancel();
@@ -810,7 +814,7 @@ public partial class SeasonsPage : IDisposable
                 {
                     await this.FetchRealmStatusesAsync().ConfigureAwait(false);
                     await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
-                    if (!this._switching && !this._realmStatuses.Values.Any(r => r.IsComingUp))
+                    if (!this.IsAnythingStarting)
                     {
                         break;
                     }
@@ -889,6 +893,47 @@ public partial class SeasonsPage : IDisposable
         this._confirmRestart = false;
         this._statusMessage = Resources.SeasonsRestartSent;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(false);
+    }
+
+    private bool IsAnythingStarting =>
+        this._switching || this._worldDataMove is { IsRunning: true } || this._realmStatuses.Values.Any(r => r.IsComingUp);
+
+    /// <summary>After HNMO gave up moving the Season 6.3 data: the host wants another try, which needs a restart.</summary>
+    private async Task MoveWorldDataAgainAsync()
+    {
+        this._confirmMoveAgain = false;
+        if (!this.IsHostComputer
+            || !int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            || launcherPort is < 1 or > 65535)
+        {
+            return;
+        }
+
+        this._errors.Clear();
+        this._statusMessage = null;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/world-data-move/try-again");
+            if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
+            }
+
+            using var resp = await http.SendAsync(req).ConfigureAwait(true);
+            if (resp.IsSuccessStatusCode)
+            {
+                this._statusMessage = L("HNMO restarts and moves the data. This page comes back by itself.", "HNMO đang khởi động lại và chuyển dữ liệu. Trang này sẽ tự hiện lại.");
+            }
+            else
+            {
+                this._errors.Add(TryExtractLauncherError(await resp.Content.ReadAsStringAsync().ConfigureAwait(true)) ?? L("HNMO couldn't be restarted.", "Không khởi động lại được HNMO."));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            this._errors.Add(L($"Could not reach the launcher ({ex.Message}).", $"Không kết nối được trình khởi chạy ({ex.Message})."));
+        }
     }
 
     private static string? TryExtractLauncherError(string? body)

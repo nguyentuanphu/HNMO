@@ -12,6 +12,9 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.MessageHandler;
+using HNMO.Network.Packets.ClientToServer;
+using HNMO.Network.PlugIns;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -347,6 +350,141 @@ public class MountChainAuraTests
         }
     }
 
+    /// <summary>Craft and salvage do nothing while the bag has a backup (an open trade or crafting dialog).</summary>
+    /// <param name="craft">Whether it's the craft, otherwise the salvage.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task NothingHappensWhileTheBagHasABackupAsync(bool craft)
+    {
+        var (plugIn, player, mount, login) = await this.CreateWithMountAsync(craft).ConfigureAwait(false);
+        var (shards, money) = (ShardsOf(plugIn, login), player.Money);
+
+        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+        await RunAsync(plugIn, player, craft).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Inventory.Items, Is.EquivalentTo(new[] { mount }));
+            Assert.That(ShardsOf(plugIn, login), Is.EqualTo(shards));
+            Assert.That(player.Money, Is.EqualTo(money));
+        });
+
+        player.BackupInventory = null;
+        await RunAsync(plugIn, player, craft).ConfigureAwait(false);
+        Assert.That(player.Inventory.Items, Does.Not.Contain(mount), "it works when the dialog is closed");
+    }
+
+    /// <summary>
+    /// The whole way of a player's message: the group handler doesn't pass it on while the bag has a backup, and the same
+    /// message is handled when the dialog is closed.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheMessageIsHandledOnlyWithoutABackupAsync()
+    {
+        var (plugIn, player, mount, _) = await this.CreateWithMountAsync(craft: false).ConfigureAwait(false);
+        var manager = player.GameContext.PlugInManager;
+        manager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+        manager.RegisterPlugIn<ISubPacketHandlerPlugIn, HnmoMountChainCommandHandlerPlugIn>();
+        var version = new Mock<HNMO.GameServer.IClientVersionProvider>();
+        version.SetupGet(v => v.ClientVersion).Returns(new ClientVersion(106, 3, ClientLanguage.English));
+        using var group = new ChatCommandGroupHandlerPlugIn(version.Object, manager, NullLoggerFactory.Instance);
+        group.Initialize();
+        const string Tier = "horn-uniria";
+        Memory<byte> message = new HnmoMountChainCommand(new byte[5 + Tier.Length + 1]) { Action = 3, Id = Tier };
+
+        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
+        await group.HandlePacketAsync(player, message).ConfigureAwait(false);
+        Assert.That(player.Inventory.Items, Does.Contain(mount));
+
+        player.BackupInventory = null;
+        await group.HandlePacketAsync(player, message).ConfigureAwait(false);
+        Assert.That(player.Inventory.Items, Does.Not.Contain(mount));
+    }
+
+    /// <summary>When the bag can't be written, mounts, Zen and shards are as before, and nothing stays open.</summary>
+    /// <param name="craft">Whether it's the craft, otherwise the salvage.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ARefusedWriteChangesNothingAsync(bool craft)
+    {
+        var (plugIn, player, mount, login) = await this.CreateWithMountAsync(craft).ConfigureAwait(false);
+        var (shards, money, slot) = (ShardsOf(plugIn, login), player.Money, mount.ItemSlot);
+        plugIn.CommitHook = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Refused);
+
+        await RunAsync(plugIn, player, craft).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Inventory!.GetItem(slot), Is.SameAs(mount));
+            Assert.That(player.Inventory.Items.Count(), Is.EqualTo(1));
+            Assert.That(ShardsOf(plugIn, login), Is.EqualTo(shards));
+            Assert.That(player.Money, Is.EqualTo(money));
+            Assert.That(plugIn.GetEngine().GetPendingOperation(login), Is.Null);
+        });
+    }
+
+    /// <summary>
+    /// A stop right around the write: the shards aren't changed before the bag is written, and the next login makes the
+    /// change once if the database has the receipt, and never if it doesn't.
+    /// </summary>
+    /// <param name="craft">Whether it's the craft, otherwise the salvage.</param>
+    /// <param name="written">Whether the bag was written before the stop.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true, true)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(false, false)]
+    public async Task AfterAStopTheReceiptDecidesAboutTheShardsAsync(bool craft, bool written)
+    {
+        var (plugIn, player, _, login) = await this.CreateWithMountAsync(craft).ConfigureAwait(false);
+        var shards = ShardsOf(plugIn, login);
+        plugIn.CommitHook = async (p, request) =>
+        {
+            if (written)
+            {
+                await AssetOperationCommitter.CommitAsync(p, request).ConfigureAwait(false);
+            }
+
+            return null;
+        };
+
+        await RunAsync(plugIn, player, craft).ConfigureAwait(false);
+        Assert.That(ShardsOf(plugIn, login), Is.EqualTo(shards), "no shards move before the answer is known");
+        Assert.That(plugIn.GetEngine().GetPendingOperation(login), Is.Not.Null);
+
+        await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        var tiers = plugIn.Configuration!.Tiers;
+        var change = craft ? -tiers.Single(t => t.Id == "dinorant").ShardsRequired : tiers.Single(t => t.Id == "horn-uniria").ShardsOnSalvage;
+        Assert.Multiple(() =>
+        {
+            Assert.That(plugIn.GetEngine().GetPendingOperation(login), Is.Null);
+            Assert.That(ShardsOf(plugIn, login), Is.EqualTo(shards + (written ? change : 0)));
+            Assert.That(player.Inventory!.Items.Count(i => i.Definition is { Group: 13, Number: 3 }), Is.EqualTo(craft && written ? 1 : 0));
+        });
+    }
+
+    private static int ShardsOf(MountChainPlugIn plugIn, string login) =>
+        plugIn.GetEngine().Store.Read(d => d.Accounts.TryGetValue(login, out var account) ? account.Shards : 0);
+
+    private static ValueTask RunAsync(MountChainPlugIn plugIn, Player player, bool craft) =>
+        craft ? plugIn.CraftTierAsync(player, "dinorant") : plugIn.SalvageDuplicateAsync(player, "horn-uniria");
+
+    // A player with one mount of the first tier, and enough shards and Zen to craft the second one.
+    private async Task<(MountChainPlugIn PlugIn, Player Player, HNMO.DataModel.Entities.Item Mount, string Login)> CreateWithMountAsync(bool craft)
+    {
+        var login = craft ? "bag-craft" : "bag-salvage";
+        var (plugIn, player, _) = await this.CreateAsync(login).ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        player.TryAddMoney(100_000_000);
+        plugIn.GetEngine().AwardShards(login, 50);
+        return (plugIn, player, await AddMountAsync(player, 2, bound: false).ConfigureAwait(false), login);
+    }
+
     private static async Task<HNMO.DataModel.Entities.Item> AddMountAsync(Player player, short number, bool bound)
     {
         var item = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
@@ -414,6 +552,9 @@ public class MountChainAuraTests
         var character = PlayerTestHelper.CreateCharacter(gameContext);
         var player = new TestPlayer(gameContext);
         await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+
+        // The client confirms the map: only now the player is in the world and alive, as every command here needs it.
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         player.Account!.LoginName = login;
         player.Attributes![Stats.Level] = 100;
         player.Attributes[Stats.MaximumShield] = 0;
@@ -422,8 +563,8 @@ public class MountChainAuraTests
         player.Attributes[Stats.DefenseIgnoreChance] = 0;
         player.Attributes[Stats.DefenseRatePvp] = 0;
         player.Attributes[Stats.DefenseRatePvm] = 0;
-        player.Attributes[Stats.AttackRatePvp] = 100_000;
-        player.Attributes[Stats.AttackRatePvm] = 100_000;
+        player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvp);
+        player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvm);
         if (player.Attributes[Stats.DefenseDecrement] <= 0)
         {
             player.Attributes.AddElement(new ConstantElement(1), Stats.DefenseDecrement);

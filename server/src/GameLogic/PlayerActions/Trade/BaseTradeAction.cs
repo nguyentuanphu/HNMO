@@ -31,6 +31,21 @@ public class BaseTradeAction
     private static Counter<int> CancelledTrades { get; } = TradeMeter.CreateCounter<int>("CancelledTradesCount");
 
     /// <summary>
+    /// Gives the offered money back to the trader. What was earned or paid during the trade isn't touched.
+    /// </summary>
+    /// <param name="trader">The trader.</param>
+    internal static void ReturnOfferedMoney(ITrader trader)
+    {
+        var offeredMoney = trader.TradingMoney;
+        trader.TradingMoney = 0;
+        if (offeredMoney > 0)
+        {
+            // It may exceed the configured maximum when the trader earned money in the meantime; it's still the trader's own.
+            trader.Money = (int)Math.Min(int.MaxValue, (long)trader.Money + offeredMoney);
+        }
+    }
+
+    /// <summary>
     /// Cancels the trade.
     /// </summary>
     /// <param name="trader">The trader.</param>
@@ -52,44 +67,14 @@ public class BaseTradeAction
             {
                 if (expectedSession is not null && ReferenceEquals(trader.TradeSession, expectedSession))
                 {
+                    await ReturnOfferAsync(trader).ConfigureAwait(false);
                     this.ResetTradeState(trader, expectedSession);
                 }
 
                 return false;
             }
 
-            trader.TradingMoney = 0;
-            if (trader.BackupInventory != null)
-            {
-                trader.Inventory!.Clear();
-                trader.BackupInventory.RestoreItemStates();
-                foreach (var item in trader.BackupInventory.Items)
-                {
-                    try
-                    {
-                        if (!await trader.Inventory.AddItemAsync(item.ItemSlot, item).ConfigureAwait(false)
-                            && !await trader.Inventory.AddItemAsync(item).ConfigureAwait(false))
-                        {
-                            trader.Logger.LogError(
-                                "Failed to restore item {item} during trade cancellation for {trader}.",
-                                item,
-                                trader.Name);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        trader.Logger.LogError(
-                            ex,
-                            "Error restoring item {item} during trade cancellation for {trader}.",
-                            item,
-                            trader.Name);
-                    }
-                }
-
-                trader.Inventory.ItemStorage.Money = trader.BackupInventory.Money;
-                trader.BackupInventory = null;
-            }
-
+            await ReturnOfferAsync(trader).ConfigureAwait(false);
             this.ResetTradeState(trader, expectedSession);
             return true;
         }
@@ -109,8 +94,21 @@ public class BaseTradeAction
 
         trader.TradeSession = null;
         trader.TradingPartner = null;
+        trader.TradingMoney = 0;
         trader.BackupInventory = null;
-        trader.TemporaryStorage!.Clear();
+        trader.TemporaryStorage?.Clear();
+    }
+
+    /// <summary>
+    /// Gives the trader back what is in the offer, and nothing else.
+    /// </summary>
+    private static async ValueTask ReturnOfferAsync(ITrader trader)
+    {
+        ReturnOfferedMoney(trader);
+        if (trader.Inventory is { } inventory && trader.TemporaryStorage is { } offer)
+        {
+            await BackupItemStorage.ReturnOfferAsync(inventory, offer, trader.BackupInventory, trader.Logger, trader.Name).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

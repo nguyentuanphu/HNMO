@@ -33,14 +33,6 @@ public class EnumerableLookupController : ILookupController
             return this._sourceEnumerable.OfType<T>();
         }
 
-        var searchWords = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var query = this._sourceEnumerable.OfType<T>();
-
-        foreach (var word in searchWords)
-        {
-            query = query.Where(v => v.GetName().Contains(word, StringComparison.OrdinalIgnoreCase));
-        }
-
-        return query.Distinct();
+        return this._sourceEnumerable.OfType<T>().Where(v => NameSearch.Matches(v, text)).Distinct();
     }
 }

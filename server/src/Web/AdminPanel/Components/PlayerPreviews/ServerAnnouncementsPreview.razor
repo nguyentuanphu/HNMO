@@ -1,0 +1,84 @@
+@* The server announcements as the game client shows them, in the order in which they come. How a message is cut into
+   parts and how old clients show it comes from MessageDisplay, which the game server uses too. The colours follow the
+   client (client/src/source/Network/Server/WSclient.cpp, ReceiveNotice). *@
+@using HNMO.GameLogic.PlugIns
+@using HNMO.GameLogic.Views
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@{
+    var isClassic = AdminPanelSeason.Of(this.Services) == HnmoSeasonInstance.Classic;
+}
+<PlayerPreview Id="sa-preview" HiddenReason="@(_ => this.IsSwitchedOn ? null : EventText.L("Players don't see this now, because it is off.", "Người chơi hiện không thấy phần này vì đang tắt."))" NothingReason="this.WhyNothing"
+               Note="@EventText.L("In the web game every message is a line in the chat. The letters in the game can look a little different.", "Trong game trên web, mỗi thông báo là một dòng trong khung chat. Kiểu chữ trong game có thể hơi khác.")">
+    @{
+        var number = 0;
+    }
+    @foreach (var message in this.Configuration.Messages)
+    {
+        number++;
+        var shownAs = MessageDisplay.ShownAs(message.Type, isClassic ? 0 : 6);
+        var text = message.Text.GetTranslation(context.Culture);
+        <h3 class="pp-place">@number. @PlaceName(shownAs)</h3>
+        @if (string.IsNullOrWhiteSpace(text))
+        {
+            <p class="small sa-preview__empty">@EventText.L("Players don't see this one, because it has no text.", "Người chơi không thấy thông báo này vì chưa có nội dung.")</p>
+        }
+        else
+        {
+            <div class="pp-box" lang="@context.Culture.Name">
+                @foreach (var part in MessageDisplay.Split(text))
+                {
+                    <p class="sa-preview__part @ColorOf(shownAs)">@(shownAs == MessageType.GuildNotice ? PlayerTexts.GuildNoticeStart + part : part)</p>
+                }
+            </div>
+            @if (Encoding.UTF8.GetByteCount(text) > MessageDisplay.MaximumBytes)
+            {
+                <p class="small text-muted sa-preview__long">@EventText.L("It is too long for one message, so the game shows it in parts, one after another.", "Nội dung quá dài cho một thông báo nên game hiện thành nhiều phần nối tiếp.")</p>
+            }
+        }
+        @if (shownAs != message.Type)
+        {
+            <p class="small text-muted sa-preview__old">@EventText.L("The game of this season doesn't know running text and shows golden text instead.", "Game của mùa này không có chữ chạy nên hiện chữ vàng thay thế.")</p>
+        }
+    }
+</PlayerPreview>
+
+@code {
+    /// <summary>The name of the cascading value which tells whether the edited feature is switched on.</summary>
+    public const string SwitchedOnName = "PlugInIsSwitchedOn";
+
+    /// <summary>Gets or sets the settings as they are in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public ServerAnnouncementsConfiguration Configuration { get; set; } = new();
+
+    /// <summary>Gets or sets a value indicating whether the switch over the fields is on.</summary>
+    [CascadingParameter(Name = SwitchedOnName)]
+    public bool IsSwitchedOn { get; set; }
+
+    /// <summary>Gets the words for where a message appears, in the language of the panel.</summary>
+    /// <param name="type">The way.</param>
+    /// <returns>The words.</returns>
+    public static string PlaceName(MessageType type) => type switch
+    {
+        MessageType.GoldenCenter => EventText.L("Golden text in the middle of the screen", "Chữ vàng giữa màn hình"),
+        MessageType.BlueNormal => EventText.L("Blue line in the chat", "Dòng chữ xanh trong khung chat"),
+        MessageType.GuildNotice => EventText.L("Green text in the middle, like a guild notice", "Chữ xanh lá giữa màn hình, như thông báo bang"),
+        MessageType.SlideNotice => EventText.L("Bold text which runs across the top", "Chữ đậm chạy ngang phía trên màn hình"),
+        _ => type.ToString(),
+    };
+
+    private static string ColorOf(MessageType type) => type switch
+    {
+        MessageType.GoldenCenter => "pp-golden",
+        MessageType.BlueNormal => "pp-blue",
+        MessageType.GuildNotice => "pp-green",
+        _ => "pp-slide",
+    };
+
+    private string? WhyNothing(PlayerPreviewView view) =>
+        this.Configuration.Messages.All(message => string.IsNullOrWhiteSpace(message.Text.GetTranslation(view.Culture)))
+            ? EventText.L("Players don't see anything, because no message has a text.", "Người chơi không thấy gì vì chưa có thông báo nào có nội dung.")
+            : null;
+}

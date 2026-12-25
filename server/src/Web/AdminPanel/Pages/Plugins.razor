@@ -67,14 +67,7 @@
                 <MarkedText Marked=@this.PlugInController.TypeFilter Text=@item.TypeName />
             </td>
             <td class="text-nowrap">
-                @if (item.IsActive)
-                {
-                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.PlugInController.DeactivateAsync(item)">@Resources.Deactivate</button>
-                }
-                else
-                {
-                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.PlugInController.ActivateAsync(item)">@Resources.Activate</button>
-                }
+                <OnOffSwitch IsOn="@item.IsActive" Name="@item.PlugInName" Hint="@(item.IsActive ? HelpResources.PageHelpHintDisable : HelpResources.PageHelpHintEnable)" OnChange="@(async isOn => await (isOn ? this.PlugInController.ActivateAsync(item) : this.PlugInController.DeactivateAsync(item)))" />
 
                 @if (item.ConfigurationType is { })
                 {
