@@ -256,10 +256,18 @@ public class AdminAuditChainGuardsK3Tests
 
         var page = context.Render<Index>();
 
-        // The check is finished once the statistics (loaded right after it) are shown. WaitForState, not
-        // WaitForAssertion: NUnit records a failed Assert.That even when bUnit catches it to retry.
+        // LoadStatisticsAsync and CheckAuditChainAsync run concurrently via Task.WhenAll on the dashboard, so
+        // statistics can finish before VerifyChainAsync's delay. Wait for the expected notice when one is shown.
+        // WaitForState, not WaitForAssertion: NUnit records a failed Assert.That even when bUnit catches it to retry.
         page.WaitForState(
-            () => page.FindAll(".statistic-value").Select(v => v.TextContent.Trim()).ToList() is { Count: > 0 } values && !values.Contains("…"),
+            () => state switch
+            {
+                "broken" => page.FindAll("#dashboard-audit-chain-broken-notice").Count == 1,
+                "unknown" => page.FindAll("#dashboard-audit-chain-unknown-notice").Count == 1,
+                _ => store.Calls > 0
+                    && page.FindAll(".statistic-value").Select(v => v.TextContent.Trim()).ToList() is { Count: > 0 } values
+                    && !values.Contains("…"),
+            },
             TimeSpan.FromSeconds(10));
         Assert.That(page.FindAll("#dashboard-audit-chain-broken-notice"), Has.Count.EqualTo(state == "broken" ? 1 : 0));
         Assert.That(page.FindAll("#dashboard-audit-chain-unknown-notice"), Has.Count.EqualTo(state == "unknown" ? 1 : 0));
