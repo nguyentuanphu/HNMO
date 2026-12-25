@@ -18,4 +18,14 @@ public interface IExtraKillDrop
     /// <param name="randomizer">The randomizer.</param>
     /// <returns>The item, or <see langword="null"/>.</returns>
     Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer);
+
+    /// <summary>
+    /// Selects all extra drops of one kill, for a plug-in which can drop more than one item.
+    /// </summary>
+    /// <param name="gameContext">The game context of the kill.</param>
+    /// <param name="monster">The killed monster.</param>
+    /// <param name="randomizer">The randomizer.</param>
+    /// <returns>The items.</returns>
+    IEnumerable<Item> RollExtraDrops(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.RollExtraDrop(gameContext, monster, randomizer) is { } item ? [item] : [];
 }
