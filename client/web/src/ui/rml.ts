@@ -6,7 +6,7 @@
 
 import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
-import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
+import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
@@ -768,11 +768,13 @@ function bindTree(node: Node, model: RmlModel, locals: Locals, updaters: Updater
 
 const BASE_CSS = `
 :host { all: initial; position: absolute; left: 0; top: 0; width: 0; height: 0; }
-.rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; }
+.rml-body { position: absolute; left: 0; top: 0; color: #fff; font-family: ${FONT_FAMILY}, sans-serif; font-size: calc(12px * var(--hnmo-text-scale, 1)); line-height: 1.2; text-rendering: ${TEXT_RENDERING}; }
 :where(.rml-body) :where(div, p, h1, h2, h3) { display: block; margin: 0; padding: 0; box-sizing: content-box; }
 :where(.rml-body) :where(img) { display: block; }
 :where(.rml-body) :where(img:not([src])) { visibility: hidden; }
 :where(.rml-body) :where(.counter-scaled) { transform: scale(calc(1 / var(--root-scale, 1))); }
+/* A stack's count gets no wider than its cell (fitOverflowingLines), so it doesn't touch the next cell's. */
+.rml-body .item-count-text { right: 1px; width: calc(18px * var(--root-scale, 1)); text-align: right; }
 :where(.rml-body) :where(button, input) { font: inherit; }
 .rml-body .hidden { display: none !important; }
 @media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 820px) {
@@ -892,6 +894,13 @@ export interface OpenDocumentOptions {
   sceneWidth?: () => number;
   /** True for non-blocking overlays that must not suppress touch combat controls. */
   passive?: boolean;
+}
+
+/** Adds rules for the web only to a window whose theme file the desktop reads too. */
+export function addWebStyle(doc: RmlDocument, css: string): void {
+  const style = document.createElement('style');
+  style.textContent = css;
+  doc.host.shadowRoot?.append(style);
 }
 
 export async function openDocument(
