@@ -335,10 +335,14 @@ public class SavingTests
 
         this._published.Clear();
         var pause = context.SuspendChangeNotifications();
+        var other = context.SuspendChangeNotifications();
         skill.Number = 5;
         await context.SaveChangesAsync().ConfigureAwait(false);
         pause.Dispose();
         pause.Dispose();
+        skill.Number = 7;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        other.Dispose();
         Assert.That(this._published, Is.Empty);
 
         // The save ends the edit, and the servers are told after that.

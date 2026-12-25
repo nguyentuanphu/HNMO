@@ -10,6 +10,7 @@ using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.Tests.RemoteView;
+using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
 using HNMO.Network.Analyzer.Archive;
@@ -77,6 +78,28 @@ internal sealed class NetworkObservationTests : GameServerTestBase
             session = archive.GetSessions().Single();
             Assert.That(session.IsRunning, Is.False);
             Assert.That(session.Metadata.PacketCount, Is.EqualTo(1));
+        }
+    }
+
+    /// <summary>The server ends only when the packets are written.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EndWaitsForTheArchiveAsync()
+    {
+        Directory.CreateDirectory(this._folder);
+        var scheduler = new WaitingScheduler();
+        var writer = new ArchivedSessionWriter(this._folder, new() { StartTimestamp = DateTime.UtcNow }, 1000, scheduler: scheduler);
+        var (server, player, _) = await this.ConnectAsync(new SlowArchive(writer)).ConfigureAwait(false);
+        await using (server.ConfigureAwait(false))
+        {
+            await LogInAsync(player).ConfigureAwait(false);
+            var end = server.ShutdownAsync().AsTask();
+            await Task.Delay(300).ConfigureAwait(false);
+            Assert.That(end.IsCompleted, Is.False);
+            Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopping));
+            scheduler.Run();
+            await end.WaitAsync(Limit).ConfigureAwait(false);
+            Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
         }
     }
 
@@ -185,5 +208,33 @@ internal sealed class NetworkObservationTests : GameServerTestBase
         var player = new RemotePlayer(server.Context, connection, new(6, 3, ClientLanguage.English));
         await listener.ConnectAsync(player).AsTask().WaitAsync(Limit).ConfigureAwait(false);
         return (server, player, connection);
+    }
+
+    private sealed class SlowArchive(ArchivedSessionWriter writer) : IPacketArchive
+    {
+        public bool IsEnabled => true;
+
+        public ArchivedSessionWriter BeginSession(string accountName, int serverId, EndPoint? remoteEndPoint) => writer;
+
+        public IReadOnlyList<ArchivedSessionInfo> GetSessions(string? accountFilter = null) => [];
+
+        public ArchivedSessionInfo? GetSession(string sessionId) => null;
+
+        public void RunHousekeeping()
+        {
+        }
+    }
+
+    private sealed class WaitingScheduler : TaskScheduler
+    {
+        private readonly List<Task> _tasks = [];
+
+        public void Run() => this._tasks.ForEach(x => this.TryExecuteTask(x));
+
+        protected override IEnumerable<Task> GetScheduledTasks() => this._tasks;
+
+        protected override void QueueTask(Task task) => this._tasks.Add(task);
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
     }
 }

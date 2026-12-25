@@ -35,13 +35,15 @@ internal class PacketAnalyzerTests
     [TestCase("C1 03 0E", 0x0E, null, "0E")]
     [TestCase("C3 04 0E 05", 0x0E, 5, "0E 05")]
     [TestCase("C2 00 04 0E", 0x0E, null, "0E")]
+    [TestCase("C2 00 03", 0, null, "")]
+    [TestCase("C1 02", 0, null, "")]
     [TestCase("C4 00 06 0E 05 01", 0x0E, 5, "0E 05 01")]
     public void Codes(string data, byte code, int? subCode, string innerData)
     {
         var packet = new Packet(default, data.TryParseArray()!, true);
         Assert.That(packet.Code, Is.EqualTo(code));
         Assert.That(packet.SubCode, Is.EqualTo(subCode));
-        Assert.That(packet.InnerData.ToArray(), Is.EqualTo(innerData.TryParseArray()));
+        Assert.That(packet.InnerData.ToArray(), Is.EqualTo(innerData.TryParseArray() ?? []));
         Assert.That(packet.Data, Is.EqualTo(data));
         Assert.That(packet.Name, Is.EqualTo("Unknown"));
     }
@@ -119,6 +121,7 @@ internal class PacketAnalyzerTests
         Assert.That(PacketDescriptionSize([0, 1, 2, 3, 0x39, 9, 9, 9, 9, 9, 9]), Is.EqualTo(9));
         Assert.That(PacketDescriptionSize([0, 1, 2, 3, 0x80]), Is.EqualTo(5));
         Assert.That(PacketDescriptionSize([0, 1, 2, 3, 0x80, 5, 1]), Is.EqualTo(7));
+        Assert.That(PacketDescriptionSize([0, 1, 2, 3, 0x80, 0x32, 1, 2, 3, 4, 5]), Is.EqualTo(8));
         Assert.That(PacketDescriptionSize([0, 1, 2]), Is.EqualTo(3));
 
         // Two items one after the other: the second starts where the first ends.
@@ -173,6 +176,50 @@ internal class PacketAnalyzerTests
             "  Behind: ",
         }));
         Assert.That(analyzer.ExtractInformation(new(default, [0xC1, 3, 7], true)), Is.EqualTo("C1 03 07"));
+    }
+
+    [Test]
+    public void ValuesAtTheEnd()
+    {
+        using var analyzer = new PacketAnalyzer([
+            Define("Numbers", code: 1, fields: [Value("Four", 3, "u32"), Value("Eight", 7, "u64"), Value("Cut", 11, "u64")]),
+            Define("Reals", code: 2, fields: [Value("Real", 3, "f32"), Value("Large", 7, "f64"), Value("Cut", 12, "f32"), Value("CutLarge", 8, "f64")]),
+            Define("Texts", code: 3, fields: [Value("Empty", 3, "string"), Value("Full", 4, "string")]),
+        ]);
+        Assert.That(Describe([0xC1, 15, 1, 4, 3, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1]), Is.EqualTo(new[] { "Four: 16909060", "Eight: 72057594037927937", "Cut: 00 00 00 01" }));
+        Assert.That(Describe([0xC1, 15, 2, 0, 0, 0xC0, 0x3F, 0, 0, 0, 0, 0, 0, 4, 0x40]), Is.EqualTo(new[] { "Real: 1.5", "Large: 2.5", "Cut: 00 04 40", "CutLarge: 00 00 00 00 00 04 40" }));
+        Assert.That(Describe([0xC1, 6, 3, 0, (byte)'a', (byte)'b']), Is.EqualTo(new[] { "Empty: ", "Full: ab" }));
+
+        static PacketField Value(string name, int offset, string type) => new(name, offset, type, false, null, null, null, false, null, null, null, null, null);
+
+        string[] Describe(byte[] data) => [.. analyzer.ExtractInformation(new(default, data, true)).Split(Environment.NewLine).Skip(1).Select(x => x[2..])];
+    }
+
+    [Test]
+    public void ElementsOfUnknownLength()
+    {
+        using var analyzer = new PacketAnalyzer([Define("List", fields: [Field("Count", 3), List("Items", 4, new("Item", null, [new("Data", 0, "bytes", false, null, null, null, false, null, null, null, null, null)]), "Count")])]);
+        var text = analyzer.ExtractInformation(new(default, [0xC1, 10, 1, 2, 1, 2, 3, 4, 5, 6], true));
+        Assert.That(text.Split("Data: ").Skip(1).Select(x => x.Split(Environment.NewLine)[0]), Is.EqualTo(new[] { "01 02 03", "04 05 06" }));
+    }
+
+    [Test]
+    public void DefinitionsOfThePackets()
+    {
+        using var analyzer = new PacketAnalyzer(PacketDefinitionSet.GameServer);
+        Assert.That(analyzer.ExtractInformation(new(default, [0xC1, 7, 0x11, 1, 2, 0, 0], true)), Does.Contain("TargetId: 258"));
+
+        // Five quest monsters, then bytes which don't belong to them.
+        var kills = new byte[60];
+        (kills[0], kills[1], kills[2]) = (0xC1, 60, 0xA4);
+        var text = analyzer.ExtractInformation(new(default, kills, false));
+        Assert.That(text, Does.StartWith("LegacyQuestMonsterKillInfo"));
+        Assert.That(text.Split("MonsterKillInfo ").Length - 1, Is.EqualTo(5));
+
+        // The answer to a new character differs only by its default value.
+        var answer = new byte[42];
+        (answer[0], answer[1], answer[2], answer[3], answer[4]) = (0xC1, 42, 0xF3, 1, 1);
+        Assert.That(new Packet(default, answer, false, analyzer).Name, Is.EqualTo("CharacterCreationSuccessful"));
     }
 
     [Test]

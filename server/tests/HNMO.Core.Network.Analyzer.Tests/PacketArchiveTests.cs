@@ -87,6 +87,13 @@ internal class PacketArchiveTests
     }
 
     [Test]
+    public async Task FirstLineIsNoPacketAsync()
+    {
+        var session = this.WriteSession("a/1", ("part-000.mucap", ["1;True;3;C1 03 00;1", "2;True;3;C1 03 00;2"]));
+        Assert.That((await ArchivedSession.LoadAsync(session).ConfigureAwait(false)).PacketList.Single().Timestamp.Ticks, Is.EqualTo(2));
+    }
+
+    [Test]
     public async Task FullQueueAsync()
     {
         var (input, expected) = (Cases.Input("ARC-05"), Cases.Expected("ARC-05"));
@@ -129,6 +136,9 @@ internal class PacketArchiveTests
         Assert.That(folders, Is.EqualTo(Cases.Expected("ARC-06").Texts("sanitizedFolderNames")));
         Assert.That(archive.GetSessions().Select(x => x.Metadata.SessionId), Is.Unique.And.Exactly(5).Items);
         Assert.That(archive.BeginSession("a.b", 1, null)!.GetMetadata().SessionId, Is.EqualTo("a_b/2026-12-21_08-00-00_1"));
+        Assert.That(archive.BeginSession("a.b", 1, null)!.GetMetadata().SessionId, Is.EqualTo("a_b/2026-12-21_08-00-00_1-2"));
+        Assert.That(archive.BeginSession("a.b", 1, null)!.GetMetadata().SessionId, Is.EqualTo("a_b/2026-12-21_08-00-00_1-3"));
+        Assert.That(archive.BeginSession("a\u0001b\u001Fc d", 1, null)!.GetMetadata().SessionId, Does.StartWith("a_b_c d/"));
     }
 
     [Test]
@@ -227,6 +237,12 @@ internal class PacketArchiveTests
         writer.PacketCaptured([0xC1, 3, 0], true);
         await Cases.WaitAsync(() => writer.GetMetadata().PacketCount == 2).ConfigureAwait(false);
         var running = archive.GetSession(id)!;
+        for (var i = 0; i < 1000 && (await ArchivedSession.LoadAsync(running).ConfigureAwait(false)).PacketList.Count < 2; i++)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        Assert.That((await ArchivedSession.LoadAsync(running).ConfigureAwait(false)).PacketList, Has.Count.EqualTo(2), "The packets of a running session can be read.");
         Assert.That(running.IsRunning);
         Assert.That(running.Metadata.CharacterNames, Is.EqualTo(new[] { "One", "Two" }));
         await writer.CompleteAsync().ConfigureAwait(false);
@@ -249,14 +265,37 @@ internal class PacketArchiveTests
         Assert.That(lines, Has.Length.EqualTo(3));
     }
 
-    [Test]
-    public async Task NewPartAtTheLimitAsync()
+    [TestCase(0)]
+    [TestCase(1)]
+    public async Task UsualSizeOfAPartAsync(int megabytes)
+    {
+        // One of these lines has 0.1 MB, a little more or less.
+        this._options.MaximumSessionSizeMb = megabytes;
+        var line = "0;True;34952;".Length + (3 * 34952) - 1 + ";100".Length + Environment.NewLine.Length;
+        var count = (int)Math.Ceiling((megabytes == 0 ? 50 : 1) * 1048576.0 / line);
+        this._clock.Now = DateTime.UtcNow.AddDays(1);
+        foreach (var isMore in new[] { false, true })
+        {
+            var writer = this.Create().BeginSession(isMore ? "more" : "full", 1, null)!;
+            for (var i = 0; i < count + (isMore ? 1 : 0); i++)
+            {
+                writer.PacketCaptured(new byte[34952], false);
+            }
+
+            await writer.CompleteAsync().ConfigureAwait(false);
+            Assert.That(writer.GetMetadata().Parts, Has.Count.EqualTo(isMore ? 2 : 1));
+        }
+    }
+
+    [TestCase(0, new[] { 3, 3, 2 })]
+    [TestCase(1, new[] { 4, 3 })]
+    public async Task NewPartAtTheLimitAsync(int more, int[] expected)
     {
         Directory.CreateDirectory(this._folder);
 
         // The clock is ahead, so that each line begins with a single zero.
         var line = "0;True;3;C1 03 00;1".Length + Environment.NewLine.Length;
-        var writer = new ArchivedSessionWriter(this._folder, new() { StartTimestamp = DateTime.UtcNow.AddDays(1) }, 2 * line);
+        var writer = new ArchivedSessionWriter(this._folder, new() { StartTimestamp = DateTime.UtcNow.AddDays(1) }, (2 * line) + more);
         for (var i = 0; i < 5; i++)
         {
             writer.PacketCaptured([0xC1, 3, 0], false);
@@ -264,8 +303,10 @@ internal class PacketArchiveTests
 
         await writer.CompleteAsync().ConfigureAwait(false);
         var parts = this.ReadMetadata(this._folder).Parts;
-        Assert.That(parts, Is.EqualTo(new[] { "part-000.mucap", "part-001.mucap", "part-002.mucap" }));
-        Assert.That(parts.Select(x => File.ReadAllLines(Path.Combine(this._folder, x)).Length), Is.EqualTo(new[] { 3, 3, 2 }));
+        Assert.That(parts, Is.EqualTo(new[] { "part-000.mucap", "part-001.mucap", "part-002.mucap" }.Take(expected.Length)));
+        var lines = parts.ConvertAll(x => File.ReadAllLines(Path.Combine(this._folder, x)));
+        Assert.That(lines.Select(x => x.Length), Is.EqualTo(expected));
+        Assert.That(lines.SelectMany(x => x.Skip(1)), Is.All.StartsWith("0;"));
     }
 
     [Test]

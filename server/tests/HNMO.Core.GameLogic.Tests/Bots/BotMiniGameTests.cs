@@ -151,7 +151,7 @@ internal sealed class BotMiniGameTests : MiniGameRunTestBase
     {
         var definition = this.AddGame(MiniGameType.ChaosCastle, null);
         definition.MapCreationPolicy = MiniGameMapCreationPolicy.Shared;
-        this.AddArea(this.EventMap, Npc(162, (Stats.MaximumHealth, 1_000_000)), NpcObjectKind.Monster, 35, 12).SpawnTrigger = SpawnTrigger.OnceAtEventStart;
+        this.AddArea(this.EventMap, Npc(162, (Stats.MaximumHealth, 1_000_000)), NpcObjectKind.Monster, 35, 12).SpawnTrigger = SpawnTrigger.Automatic;
         var bot = await this.SpawnAsync().ConfigureAwait(false);
         await this.GiveAsync(bot, this._ticket).ConfigureAwait(false);
         await this.PassAsync(40).ConfigureAwait(false);
@@ -160,6 +160,7 @@ internal sealed class BotMiniGameTests : MiniGameRunTestBase
         await this.PassUntilAsync(() => bot.CurrentMiniGame == game, 35).ConfigureAwait(false);
         player.Attributes![Stats.CurrentHealth] = 1000;
         await player.MoveAsync(new(column, 12)).ConfigureAwait(false);
+        Assert.That(game.Map.GetObjects().OfType<Monster>().Count(), Is.EqualTo(1), "A bot which sees no monster yet would go for the player.");
         await this.PassUntilAsync(() => game.IsEventRunning, 180).ConfigureAwait(false);
         await player.MoveAsync(new(column, 12)).ConfigureAwait(false);
         await this.PassUntilAsync(IsHurt, 60).ConfigureAwait(false);
