@@ -3488,6 +3488,9 @@
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Show the guide to new characters</value>
   </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>The gifts of the guide once per account (not again for each new character)</value>
+  </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>New up to level</value>
   </data>

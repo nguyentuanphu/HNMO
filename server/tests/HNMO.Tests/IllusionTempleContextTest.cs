@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using Moq;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
@@ -466,6 +467,80 @@ public class IllusionTempleContextTest
         Assert.That(player.OpenedNpc, Is.EqualTo(npc));
 
         await gameContext.RemovePlayerAsync(player).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A player who leaves the waiting room doesn't end the event for the others. When there are too few players in the
+    /// end, the waiting one gets the fee and the ticket back.
+    /// </summary>
+    /// <param name="ticketUses">The uses of the ticket.</param>
+    [TestCase(1)]
+    [TestCase(3)]
+    public async ValueTask LeavingTheWaitingRoomDoesNotCostTheOthersTheirTicketAsync(byte ticketUses)
+    {
+        var gameContext = CreateGameContext();
+        gameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        definition.EntranceFee = 100;
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        var waiting = players[1];
+        waiting.SelectedCharacter!.Id = Guid.NewGuid();
+        var ticketDefinition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 51, Width = 1, Height = 1, Durability = 1, MaximumItemLevel = 6 };
+        var ticket = new HNMO.Persistence.BasicModel.Item { Definition = ticketDefinition, Level = 3, Durability = ticketUses };
+        await waiting.Inventory!.AddItemAsync(ticket).ConfigureAwait(false);
+        await MiniGameTickets.UseAsync(waiting, ticket).ConfigureAwait(false);
+        Assert.That(waiting.Inventory.Items.Count(), Is.EqualTo(ticketUses > 1 ? 1 : 0), "test setup");
+
+        await illusionTemple.Map.RemoveAsync(players[0]).ConfigureAwait(false);
+
+        Assert.That(GetGameEndedToken(illusionTemple).IsCancellationRequested, Is.False);
+        await StartGameAsync(illusionTemple, [waiting]).ConfigureAwait(false);
+        Assert.That(waiting.Money, Is.EqualTo(100));
+        var returned = waiting.Inventory.Items.Single();
+        Assert.That((returned.Definition, returned.Level, returned.Durability), Is.EqualTo(((ItemDefinition)ticketDefinition, (byte)3, (double)ticketUses)));
+        await illusionTemple.Tickets.ReturnAsync(waiting).ConfigureAwait(false);
+        Assert.That(waiting.Inventory.Items.Single().Durability, Is.EqualTo((double)ticketUses), "only once");
+    }
+
+    /// <summary>
+    /// A player who loses the connection and comes back is in his team again, with his skill points, the party and the
+    /// prize of the winners.
+    /// </summary>
+    [Test]
+    public async ValueTask AReconnectedPlayerIsInHisTeamAgainAsync()
+    {
+        var gameContext = CreateGameContext();
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 4).ConfigureAwait(false);
+        foreach (var player in players)
+        {
+            player.SelectedCharacter!.Id = Guid.NewGuid();
+        }
+
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var lost = players[0];
+        var team = GetTeamOf(illusionTemple, lost);
+        var teamMate = players.Skip(1).Single(p => GetTeamOf(illusionTemple, p) == team);
+        await InvokePrivateAsync(illusionTemple, "AwardSkillPointsAsync", lost, 7).ConfigureAwait(false);
+        illusionTemple.RememberDisconnectedPlayer(lost);
+        await illusionTemple.Map.RemoveAsync(lost).ConfigureAwait(false);
+
+        var reconnected = await CreatePlayerAsync(gameContext, "Player0").ConfigureAwait(false);
+        reconnected.SelectedCharacter!.Id = lost.SelectedCharacter!.Id;
+        Assert.That(await illusionTemple.TryRejoinAsync(reconnected).ConfigureAwait(false), Is.True);
+        await illusionTemple.Map.AddAsync(reconnected).ConfigureAwait(false);
+
+        Assert.That(GetTeamOf(illusionTemple, reconnected), Is.EqualTo(team));
+        Assert.That(reconnected.Party, Is.Not.Null.And.SameAs(teamMate.Party));
+        Mock.Get(reconnected.ViewPlugIns.GetPlugIn<IIllusionTempleSkillPointUpdateViewPlugin>()!)
+            .Verify(v => v.UpdateSkillPointsAsync(17), Times.Once);
+
+        illusionTemple.Score.IncreaseScore(team, 2);
+        var experience = reconnected.SelectedCharacter.Experience;
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)[reconnected]]).ConfigureAwait(false);
+        Assert.That(reconnected.SelectedCharacter.Experience, Is.GreaterThan(experience));
     }
 
     private static bool IsRelicItem(HNMO.DataModel.Entities.Item item) => item.Definition?.Group == 14 && item.Definition?.Number == 64;

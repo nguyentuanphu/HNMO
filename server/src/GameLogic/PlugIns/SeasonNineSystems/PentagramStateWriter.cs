@@ -19,8 +19,9 @@ public static class PentagramStateWriter
     /// <summary>Writes the state of a player.</summary>
     /// <param name="player">The player.</param>
     /// <param name="result">The result of the last action, or <c>null</c>.</param>
+    /// <param name="openWindow">Whether the web client should open the window (an NPC asked for it).</param>
     /// <returns>The JSON.</returns>
-    public static string Write(Player player, PentagramActionResult? result = null)
+    public static string Write(Player player, PentagramActionResult? result = null, bool openWindow = false)
     {
         if (PentagramActions.Configuration(player) is not { } configuration)
         {
@@ -96,6 +97,7 @@ public static class PentagramStateWriter
                 mixNpc = configuration.PentagramMixNpcNumber,
             },
             result = result?.ToString(),
+            open = openWindow,
         };
 
         return EscapeNonAscii(JsonSerializer.Serialize(payload, JsonOptions));

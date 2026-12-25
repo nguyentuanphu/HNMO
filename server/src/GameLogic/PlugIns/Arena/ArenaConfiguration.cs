@@ -5,10 +5,11 @@
 namespace HNMO.GameLogic.PlugIns.Arena;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 
 /// <summary>The configuration of the <see cref="ArenaPlugIn"/>: the arena map and the arena character of every class.</summary>
-public sealed class ArenaConfiguration
+public sealed class ArenaConfiguration : IJsonOnDeserialized
 {
     /// <summary>Gets or sets the map arena characters play on (6: the Arena).</summary>
     [Range(0, 1000)]
@@ -254,11 +255,49 @@ public sealed class ArenaConfiguration
 
     /// <summary>The default arena characters: level 300, a +9 weapon and armour set of their class with luck, skill and +8.</summary>
     /// <returns>The templates.</returns>
-    public static List<ArenaClassTemplate> DefaultTemplates()
+    /// <remarks>Every item has to fit the first class of the family, because new characters begin with it.</remarks>
+    public static List<ArenaClassTemplate> DefaultTemplates() => CreateDefaultTemplates(false);
+
+    /// <summary>
+    /// A stored configuration can still hold the first default gear, which the first class of four families can't wear.
+    /// It's replaced by the current one, with the points which it needs; gear and points which the host changed stay as they are.
+    /// </summary>
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        if (this.Templates is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var first = CreateDefaultTemplates(true);
+        var current = DefaultTemplates();
+        foreach (var template in this.Templates)
+        {
+            if (template?.Items is { } items
+                && first.FirstOrDefault(t => t.ClassFamily == template.ClassFamily) is { } old
+                && items.Select(KeyOf).Order().SequenceEqual(old.Items.Select(KeyOf).Order()))
+            {
+                var now = current.First(t => t.ClassFamily == template.ClassFamily);
+                template.Items = now.Items;
+                if (PointsOf(template) == PointsOf(old))
+                {
+                    (template.Strength, template.Agility, template.Vitality, template.Energy, template.Leadership) = PointsOf(now);
+                }
+            }
+        }
+
+        static (int Strength, int Agility, int Vitality, int Energy, int Leadership) PointsOf(ArenaClassTemplate template) =>
+            (template.Strength, template.Agility, template.Vitality, template.Energy, template.Leadership);
+
+        static (byte Slot, byte Group, short Number, byte Level, bool Skill, bool Luck, int Option, int Excellent, int Durability) KeyOf(ArenaTemplateItem item) =>
+            (item.Slot, item.Group, item.Number, item.Level, item.Skill, item.Luck, item.OptionLevel, item.ExcellentOptions, item.Durability);
+    }
+
+    private static List<ArenaClassTemplate> CreateDefaultTemplates(bool first)
     {
         static ArenaTemplateItem Item(byte slot, byte group, short number, bool skill = false) =>
             new() { Slot = slot, Group = group, Number = number, Level = 9, Luck = true, Skill = skill, OptionLevel = 2 };
-        static List<ArenaTemplateItem> Set(short number, bool helm = true)
+        static List<ArenaTemplateItem> Set(short number, bool helm = true, bool gloves = true)
         {
             var items = new List<ArenaTemplateItem>();
             if (helm)
@@ -268,20 +307,24 @@ public sealed class ArenaConfiguration
 
             items.Add(Item(3, 8, number));
             items.Add(Item(4, 9, number));
-            items.Add(Item(5, 10, number));
+            if (gloves)
+            {
+                items.Add(Item(5, 10, number));
+            }
+
             items.Add(Item(6, 11, number));
             return items;
         }
 
         return
         [
-            new() { ClassFamily = 0, Name = "Dark Wizard", Level = 300, Strength = 100, Agility = 300, Vitality = 300, Energy = 1300, Items = [Item(0, 5, 8, true), .. Set(18)] },
+            new() { ClassFamily = 0, Name = "Dark Wizard", Level = 300, Strength = first ? 100 : 240, Agility = 300, Vitality = 300, Energy = first ? 1300 : 1160, Items = [Item(0, 5, 8, true), .. Set(first ? (short)18 : (short)35)] },
             new() { ClassFamily = 1, Name = "Dark Knight", Level = 300, Strength = 1100, Agility = 450, Vitality = 450, Energy = 100, Items = [Item(0, 0, 16, true), .. Set(16)] },
-            new() { ClassFamily = 2, Name = "Fairy Elf", Level = 300, Strength = 200, Agility = 1100, Vitality = 400, Energy = 300, Items = [Item(1, 4, 17, true), new() { Slot = 0, Group = 4, Number = 15, Durability = 255 }, .. Set(19)] },
-            new() { ClassFamily = 3, Name = "Magic Gladiator", Level = 300, Strength = 700, Agility = 400, Vitality = 350, Energy = 650, Items = [Item(0, 0, 31, true), .. Set(20, helm: false)] },
+            new() { ClassFamily = 2, Name = "Fairy Elf", Level = 300, Strength = 200, Agility = 1100, Vitality = 400, Energy = 300, Items = first ? [Item(1, 4, 17, true), new() { Slot = 0, Group = 4, Number = 15, Durability = 255 }, .. Set(19)] : [Item(0, 4, 16, true), new() { Slot = 1, Group = 4, Number = 7, Durability = 255 }, .. Set(36)] },
+            new() { ClassFamily = 3, Name = "Magic Gladiator", Level = 300, Strength = first ? 700 : 720, Agility = 400, Vitality = 350, Energy = first ? 650 : 630, Items = [Item(0, 0, 31, true), .. Set(20, helm: false)] },
             new() { ClassFamily = 4, Name = "Dark Lord", Level = 300, Strength = 700, Agility = 350, Vitality = 300, Energy = 200, Leadership = 550, Items = [Item(0, 2, 10, true), .. Set(27)] },
-            new() { ClassFamily = 5, Name = "Summoner", Level = 300, Strength = 100, Agility = 300, Vitality = 300, Energy = 1300, Items = [Item(0, 5, 18, true), .. Set(24)] },
-            new() { ClassFamily = 6, Name = "Rage Fighter", Level = 300, Strength = 900, Agility = 300, Vitality = 700, Energy = 100, Items = [Item(0, 0, 33, true), .. Set(59)] },
+            new() { ClassFamily = 5, Name = "Summoner", Level = 300, Strength = first ? 100 : 190, Agility = 300, Vitality = 300, Energy = first ? 1300 : 1210, Items = [Item(0, 5, first ? (short)18 : (short)17, true), .. Set(first ? (short)24 : (short)41)] },
+            new() { ClassFamily = 6, Name = "Rage Fighter", Level = 300, Strength = 900, Agility = 300, Vitality = 700, Energy = 100, Items = [Item(0, 0, 33, true), .. Set(59, gloves: first)] },
         ];
     }
 }

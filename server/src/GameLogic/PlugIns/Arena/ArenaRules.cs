@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.Arena;
 
+using System.Threading;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -56,7 +57,10 @@ public static class ArenaRules
     }
 
     /// <summary>Gets a value indicating whether this program is the Arena (its rules apply).</summary>
-    public static bool Active => HnmoSeasonInstance.IsArena;
+    public static bool Active => ActiveForTests.Value ?? HnmoSeasonInstance.IsArena;
+
+    /// <summary>Gets the value which tests set instead of the season of their program.</summary>
+    internal static AsyncLocal<bool?> ActiveForTests { get; } = new();
 
     /// <summary>Refuses an action in the Arena with an EN/VI notice.</summary>
     /// <param name="player">The player.</param>
@@ -84,6 +88,24 @@ public static class ArenaRules
         await player.ShowBlueMessageAsync(vi
             ? $"Trong Đấu trường không thể {viText}: mọi người dùng nhân vật đấu trường giống nhau."
             : $"You can't {en} in the Arena: everyone plays the same arena characters.").ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Brings a fighter back who left the map of the battle, whatever way they took.</summary>
+    /// <param name="player">The fighter.</param>
+    /// <param name="mapNumber">The number of the battle's map.</param>
+    /// <param name="gate">The gate of the fighter's team.</param>
+    /// <returns><c>true</c>, if they were on another map.</returns>
+    internal static async ValueTask<bool> BringBackAsync(Player player, short mapNumber, ExitGate? gate)
+    {
+        // Without a map the client still loads one.
+        if (gate is null || !player.IsAlive || player.IsTeleporting || player.PlayerState.CurrentState != PlayerState.EnteredWorld
+            || player.CurrentMap is not { } map || map.Definition.Number == mapNumber)
+        {
+            return false;
+        }
+
+        await player.WarpToAsync(gate).ConfigureAwait(false);
         return true;
     }
 
