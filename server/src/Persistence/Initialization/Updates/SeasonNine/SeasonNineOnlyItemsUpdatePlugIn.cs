@@ -591,7 +591,103 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         }
 
         AddQualifiedClasses(config, item, spec.DarkWizardClass, spec.DarkKnightClass, spec.ElfClass, spec.MagicGladiatorClass, spec.DarkLordClass, spec.SummonerClass, spec.RageFighterClass);
+        ConfigureSeasonNineRing(context, config, item);
         return item;
+    }
+
+    /// <summary>
+    /// Configures the Season 9 transformation/decoration rings (13/77, 13/163, 13/164, 13/165, 13/169)
+    /// and keeps 13/78 (Pink Panda Ring) inactive until it has a transformation look.
+    /// </summary>
+    internal static void ConfigureSeasonNineRing(IContext context, GameConfiguration config, ItemDefinition item)
+    {
+        if (item.Group != (byte)ItemGroups.Misc1)
+        {
+            return;
+        }
+
+        if (item.Number == 78)
+        {
+            item.IsActive = false;
+            return;
+        }
+
+        if (item.BasePowerUpAttributes.Count > 0)
+        {
+            return;
+        }
+
+        switch (item.Number)
+        {
+            case 77:
+                AddPowerUp(context, config, item, Stats.TransformationSkin, (float)CharacterTransformationSkin.BrownPanda, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.MoneyAmountRate, 1.5f, AggregateType.Multiplicate);
+                AddPowerUp(context, config, item, Stats.BaseDamageBonus, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.CurseBaseDmg, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.BonusExperienceRate, 0.30f, AggregateType.AddRaw);
+                AddBrownPandaPetComboOption(context, config, item);
+                break;
+            case 163:
+                AddPowerUp(context, config, item, Stats.TransformationSkin, (float)CharacterTransformationSkin.RobotKnight, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.BaseDamageBonus, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.CurseBaseDmg, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.DefenseFinal, 10f, AggregateType.AddRaw);
+                break;
+            case 164:
+                AddPowerUp(context, config, item, Stats.TransformationSkin, (float)CharacterTransformationSkin.MiniRobot, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.BaseDamageBonus, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.CurseBaseDmg, 30f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.AttackSpeedAny, 7f, AggregateType.AddRaw);
+                break;
+            case 165:
+                AddPowerUp(context, config, item, Stats.TransformationSkin, (float)CharacterTransformationSkin.GreatHeavenlyMage, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.BaseDamageBonus, 40f, AggregateType.AddRaw);
+                AddPowerUp(context, config, item, Stats.CurseBaseDmg, 40f, AggregateType.AddRaw);
+                break;
+            case 169:
+                AddPowerUp(context, config, item, Stats.MinimumPhysBaseDmg, 1.1f, AggregateType.Multiplicate);
+                AddPowerUp(context, config, item, Stats.MaximumPhysBaseDmg, 1.1f, AggregateType.Multiplicate);
+                AddPowerUp(context, config, item, Stats.MinimumWizBaseDmg, 1.1f, AggregateType.Multiplicate);
+                AddPowerUp(context, config, item, Stats.MaximumWizBaseDmg, 1.1f, AggregateType.Multiplicate);
+                AddPowerUp(context, config, item, Stats.AttackSpeedAny, 10f, AggregateType.AddRaw);
+                break;
+        }
+    }
+
+    private static void AddBrownPandaPetComboOption(IContext context, GameConfiguration config, ItemDefinition item)
+    {
+        var optionNumber = ItemOptionDefinitionNumbers.BrownPandaTransformationRing;
+        var existing = config.ItemOptions.FirstOrDefault(o => o.Name.ValueInNeutralLanguage == "Brown Panda Transformation Ring");
+        if (existing is null)
+        {
+            existing = context.CreateNew<ItemOptionDefinition>();
+            existing.SetGuid(optionNumber);
+            existing.Name = new LocalizedString("Brown Panda Transformation Ring");
+            existing.AddChance = 1.0f;
+            existing.AddsRandomly = true;
+            existing.MaximumOptionsPerItem = 1;
+
+            var itemOption = context.CreateNew<IncreasableItemOption>();
+            itemOption.SetGuid(optionNumber, Stats.BonusExperienceRate.Id.ExtractFirstTwoBytes(), 0);
+            itemOption.OptionType = ItemOptionTypes.Option;
+            itemOption.PowerUpDefinition = context.CreateNew<PowerUpDefinition>();
+            itemOption.PowerUpDefinition.TargetAttribute = Stats.BonusExperienceRate.GetPersistent(config);
+            itemOption.PowerUpDefinition.Boost = context.CreateNew<PowerUpDefinitionValue>();
+            itemOption.PowerUpDefinition.Boost.ConstantValue.Value = 0f;
+            itemOption.PowerUpDefinition.Boost.ConstantValue.AggregateType = AggregateType.AddRaw;
+
+            var relationship = context.CreateNew<AttributeRelationship>();
+            relationship.SetGuid(optionNumber, Stats.BonusExperienceRate.Id.ExtractFirstTwoBytes(), 0);
+            relationship.InputAttribute = Stats.IsPetPandaEquipped.GetPersistent(config);
+            relationship.InputOperator = InputOperator.Multiply;
+            relationship.InputOperand = -0.15f;
+            itemOption.PowerUpDefinition.Boost.RelatedValues.Add(relationship);
+
+            existing.PossibleOptions.Add(itemOption);
+            config.ItemOptions.Add(existing);
+        }
+
+        AddOptionIfFound(config, item, existing);
     }
 
     private static ItemDefinition CreateBaseItem(

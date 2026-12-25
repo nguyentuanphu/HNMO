@@ -168,6 +168,12 @@ public class MoveItemAction
         }
     }
 
+    private static bool HasOtherTransformationRingEquipped(IStorage storage, byte targetSlot)
+    {
+        return (targetSlot != InventoryConstants.Ring1Slot && storage.GetItem(InventoryConstants.Ring1Slot)?.IsTransformationRing() == true)
+            || (targetSlot != InventoryConstants.Ring2Slot && storage.GetItem(InventoryConstants.Ring2Slot)?.IsTransformationRing() == true);
+    }
+
     /// <summary>
     /// Gets the message to show when the item rules of the item definition don't allow
     /// moving it into the target storage, or <c>null</c> when they do.
@@ -387,6 +393,12 @@ public class MoveItemAction
                 {
                     // Attempting to equip a two-handed item to the left hand slot when a shield is in the right hand slot,
                     // or trying to equip a one-handed weapon or shield to the right hand slot when a two-handed item is in the left hand slot.
+                    return Movement.None;
+                }
+
+                if (item.IsTransformationRing() && HasOtherTransformationRingEquipped(storage, toSlot))
+                {
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouCantWearThisItem)).ConfigureAwait(false);
                     return Movement.None;
                 }
 

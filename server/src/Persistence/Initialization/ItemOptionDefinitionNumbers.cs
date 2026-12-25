@@ -206,6 +206,11 @@ internal static class ItemOptionDefinitionNumbers
     public static short SkeletonTransformationRing => 0x71;
 
     /// <summary>
+    /// Gets the brown panda transformation ring option number.
+    /// </summary>
+    public static short BrownPandaTransformationRing => 0x72;
+
+    /// <summary>
     /// Gets the wizard ring option number.
     /// </summary>
     public static short WizardRing => 0x73;
