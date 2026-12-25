@@ -43,18 +43,26 @@
   document.addEventListener('pointerenter', onHoverOrTouch, true);
   document.addEventListener('touchstart', onHoverOrTouch, { capture: true, passive: true });
 
-  document.addEventListener('click', (e) => {
+  let leavingNav = false;
+  window.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const target = e.target;
     if (!(target instanceof Element)) return;
     const anchor = target.closest('a[href]');
     const url = resolveInternalHtml(anchor);
-    if (!url) return;
-    if ('CSSViewTransitionRule' in window || reducedMotion()) return;
-    document.documentElement.classList.add('hn-leaving');
+    if (!url || 'CSSViewTransitionRule' in window || reducedMotion()) return;
+    leavingNav = true;
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (leavingNav && !('CSSViewTransitionRule' in window) && !reducedMotion()) {
+      document.documentElement.classList.add('hn-leaving');
+    }
+    leavingNav = false;
   });
 
   window.addEventListener('pageshow', () => {
+    leavingNav = false;
     document.documentElement.classList.remove('hn-leaving');
   });
 })();
