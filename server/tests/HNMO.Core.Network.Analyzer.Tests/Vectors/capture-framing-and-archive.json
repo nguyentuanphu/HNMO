@@ -1,0 +1,336 @@
+{
+  "area": "analyzer-interfaces-startup",
+  "subarea": "capture-framing-and-archive",
+  "specVersion": "1.0",
+  "sourceCommit": "9c94f4c61",
+  "realms": ["s6", "s9", "arena", "classic"],
+  "vectors": [
+    {
+      "id": "CAP-01",
+      "rule": "CapturedPacketReader splits coalesced MU frames from a single stream write in order",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "writesHex": [
+          "C1 04 00 01 C2 00 06 F3 10 AA C3 03 0E"
+        ]
+      },
+      "expected": {
+        "emittedFramesHex": [
+          "C1 04 00 01",
+          "C2 00 06 F3 10 AA",
+          "C3 03 0E"
+        ],
+        "completedInvoked": false
+      }
+    },
+    {
+      "id": "CAP-02",
+      "rule": "CapturedPacketReader reassembles a single C2 frame split across multiple chunked writes",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "writesHex": [
+          "C2",
+          "00 08",
+          "31 01 02 03 04"
+        ]
+      },
+      "expected": {
+        "emittedFramesPerWrite": [0, 0, 1],
+        "emittedFramesHex": [
+          "C2 00 08 31 01 02 03 04"
+        ],
+        "completedInvoked": false
+      }
+    },
+    {
+      "id": "CAP-03",
+      "rule": "CapturedPacketReader detaches cleanly via one-shot completed callback on invalid frame prefix byte",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "writesHex": [
+          "00 04 01 02",
+          "C1 04 00 01"
+        ]
+      },
+      "expected": {
+        "emittedFramesHex": [],
+        "completedInvoked": true,
+        "completedInvocationCount": 1,
+        "connectionTerminated": false
+      }
+    },
+    {
+      "id": "CAP-04",
+      "rule": "CapturedPacketReader rejects C1 header declaring total length below MinimumPacketSize (3)",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "writesHex": [
+          "C1 02 00"
+        ]
+      },
+      "expected": {
+        "emittedFramesHex": [],
+        "completedInvoked": true,
+        "completedInvocationCount": 1
+      }
+    },
+    {
+      "id": "CAP-05",
+      "rule": "IPacketCaptureSink sent flag maps inversely to Packet.ToServer and Direction label",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "events": [
+          { "sent": false, "packetHex": "C1 04 0E 00" },
+          { "sent": true, "packetHex": "C1 04 0F 01" }
+        ]
+      },
+      "expected": {
+        "packets": [
+          { "toServer": true, "direction": "C->S", "type": 193, "code": 14, "subCode": 0, "size": 4 },
+          { "toServer": false, "direction": "S->C", "type": 193, "code": 15, "subCode": 1, "size": 4 }
+        ]
+      }
+    },
+    {
+      "id": "ARC-01",
+      "rule": "ArchivedSessionWriter 5-field .mucap round-trip serialization and ArchivedSession.LoadAsync parsing",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "startTimestampUtc": "2026-12-21T08:00:00.0000000Z",
+        "mucapLines": [
+          "2026-12-21T08:00:00.0000000Z",
+          "15000000;True;4;C1 04 0E 00;1",
+          "25000000;False;6;C2 00 06 F1 00 01;2"
+        ]
+      },
+      "expected": {
+        "loadedPacketCount": 2,
+        "packets": [
+          { "timestampTicks": 15000000, "toServer": true, "size": 4, "data": "C1 04 0E 00" },
+          { "timestampTicks": 25000000, "toServer": false, "size": 6, "data": "C2 00 06 F1 00 01" }
+        ]
+      }
+    },
+    {
+      "id": "ARC-02",
+      "rule": "ArchivedSession.LoadAsync accepts legacy 4-field .mucap lines without sequence column",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "mucapLines": [
+          "2026-12-21T08:00:00.0000000Z",
+          "5000000;True;3;C1 03 00"
+        ]
+      },
+      "expected": {
+        "loadedPacketCount": 1,
+        "packets": [
+          { "timestampTicks": 5000000, "toServer": true, "size": 3, "data": "C1 03 00" }
+        ]
+      }
+    },
+    {
+      "id": "ARC-03",
+      "rule": "ArchivedSession.LoadAsync skips size<3, byte-count mismatch, and crash-truncated trailing lines",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "mucapLines": [
+          "2026-12-21T08:00:00.0000000Z",
+          "10000;True;4;C1 04 0E 01;1",
+          "20000;True;2;C1 02;2",
+          "30000;False;5;C1 04 0E 02;3",
+          "40000;True;4;C1 04 0E 03;4",
+          "50000;True;4;C1 04"
+        ]
+      },
+      "expected": {
+        "loadedPacketCount": 2,
+        "loadedTicks": [10000, 40000]
+      }
+    },
+    {
+      "id": "ARC-04",
+      "rule": "ArchivedSession.LoadAsync with maximumPacketCount > 0 retains only the newest N packets across parts",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "maximumPacketCount": 3,
+        "parts": {
+          "part-000.mucap": [
+            "2026-12-21T08:00:00.0000000Z",
+            "100;True;3;C1 03 01;1",
+            "200;True;3;C1 03 02;2",
+            "300;True;3;C1 03 03;3"
+          ],
+          "part-001.mucap": [
+            "2026-12-21T08:00:00.0000000Z",
+            "400;True;3;C1 03 04;4",
+            "500;True;3;C1 03 05;5"
+          ]
+        }
+      },
+      "expected": {
+        "loadedPacketCount": 3,
+        "loadedTicks": [300, 400, 500]
+      }
+    },
+    {
+      "id": "ARC-05",
+      "rule": "ArchivedSessionWriter bounded 10000-slot channel drops overflow packets without blocking and increments DroppedPacketCount",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "queueCapacity": 10000,
+        "consumerPausedDuringBurst": true,
+        "enqueuedPacketCount": 10002,
+        "resumeAndComplete": true
+      },
+      "expected": {
+        "packetCountWritten": 10000,
+        "droppedPacketCount": 2,
+        "nextSequenceAfterBurst": 10003
+      }
+    },
+    {
+      "id": "ARC-06",
+      "rule": "PacketArchive sanitizes untrusted account names into safe single-level folder names",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "accountNames": ["", "   ", "player01", "acc/evil\\name:1", ".."]
+      },
+      "expected": {
+        "sanitizedFolderNames": ["unknown", "unknown", "player01", "acc_evil_name_1", "unknown"]
+      }
+    },
+    {
+      "id": "ARC-07",
+      "rule": "PacketArchive.GetSession rejects path-traversal and out-of-root sessionId lookups",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "archivePath": "captures",
+        "sessionIds": [
+          "../secrets/2026-12-21_08-00-00_1",
+          "player01/../../etc/config",
+          "/abs/outside/session",
+          "player01/2026-12-21_08-00-00_1"
+        ],
+        "existingValidSessionIds": ["player01/2026-12-21_08-00-00_1"]
+      },
+      "expected": {
+        "resolvedFound": [false, false, false, true]
+      }
+    },
+    {
+      "id": "ARC-08",
+      "rule": "PacketArchive.RunHousekeeping prunes expired non-running sessions first, then oldest sessions over byte cap, keeping running sessions",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "utcNow": "2026-12-21T12:00:00Z",
+        "retentionDays": 30,
+        "maximumTotalSizeMb": 1,
+        "sessions": [
+          { "sessionId": "accA/2026-11-01_00-00-00_1", "startUtc": "2026-11-01T00:00:00Z", "isRunning": false, "diskBytes": 400000 },
+          { "sessionId": "accB/2026-12-01_00-00-00_1", "startUtc": "2026-12-01T00:00:00Z", "isRunning": false, "diskBytes": 700000 },
+          { "sessionId": "accC/2026-12-10_00-00-00_1", "startUtc": "2026-12-10T00:00:00Z", "isRunning": false, "diskBytes": 600000 },
+          { "sessionId": "accD/2026-11-01_00-00-00_2", "startUtc": "2026-11-01T00:00:00Z", "isRunning": true, "diskBytes": 200000 }
+        ]
+      },
+      "expected": {
+        "deletedInPass1Age": ["accA/2026-11-01_00-00-00_1"],
+        "deletedInPass2SizeCap": ["accB/2026-12-01_00-00-00_1"],
+        "remainingSessionIds": ["accC/2026-12-10_00-00-00_1", "accD/2026-11-01_00-00-00_2"],
+        "emptyAccountDirsRemoved": ["accA", "accB"]
+      }
+    },
+    {
+      "id": "ARC-09",
+      "rule": "NetworkArchiveController concatenates multi-part .mucap files under a single ISO-8601 header and sanitizes Content-Disposition filename",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "accountName": "hero@realm!",
+        "startTimestampUtc": "2026-12-21T08:30:45.0000000Z",
+        "parts": {
+          "part-000.mucap": ["2026-12-21T08:30:45.0000000Z", "100;True;3;C1 03 01;1"],
+          "part-001.mucap": ["2026-12-21T08:31:00.0000000Z", "200;False;3;C1 03 02;2"]
+        }
+      },
+      "expected": {
+        "contentType": "text/csv",
+        "downloadFileName": "hero_realm__2026-12-21_08-30-45.mucap",
+        "outputLines": [
+          "2026-12-21T08:30:45.0000000Z",
+          "100;True;3;C1 03 01;1",
+          "200;False;3;C1 03 02;2"
+        ]
+      }
+    },
+    {
+      "id": "ANA-01",
+      "rule": "PacketAnalyzer version token parser maps Extended, 3-digit suffix, and unversioned names to integer VersionValue",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "definitionNames": [
+          "WalkRequest",
+          "WalkRequest075",
+          "WalkRequest097",
+          "WalkRequest104",
+          "ItemMoveExtended"
+        ],
+        "clientTuples": [
+          { "realm": "classic", "season": 0, "episode": 97 },
+          { "realm": "s6", "season": 6, "episode": 3 },
+          { "realm": "arena", "season": 6, "episode": 3 },
+          { "realm": "s9", "season": 9, "episode": 2 },
+          { "realm": "extended", "season": 106, "episode": 3 }
+        ]
+      },
+      "expected": {
+        "parsedDefinitionVersions": [100, 75, 97, 104, 10603],
+        "clientVersionValues": [97, 603, 603, 902, 10603]
+      }
+    },
+    {
+      "id": "ANA-02",
+      "rule": "PacketAnalyzer selects realm-appropriate definition across Classic 0.97d (97), S6.3/Arena (603), and S9 (902)",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "candidateDefinitions": [
+          { "name": "Action075", "version": 75, "length": 5 },
+          { "name": "Action097", "version": 97, "length": 5 },
+          { "name": "Action603", "version": 603, "length": 5 },
+          { "name": "Action902", "version": 902, "length": 5 }
+        ],
+        "packetSize": 5,
+        "queriesByClientVersion": [97, 603, 902, 700, 50]
+      },
+      "expected": {
+        "selectedNames": ["Action097", "Action603", "Action902", "Action603", "Action075"]
+      }
+    },
+    {
+      "id": "ANA-03",
+      "rule": "Packet.DisplayCode combines Code and SubCode only when matched definition specifies SubCode",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "cases": [
+          { "packetHex": "C1 05 F1 01 00", "definitionSubCodeSpecified": true },
+          { "packetHex": "C1 05 0E 01 00", "definitionSubCodeSpecified": false }
+        ]
+      },
+      "expected": {
+        "displayCodes": [61697, 14]
+      }
+    },
+    {
+      "id": "ANA-04",
+      "rule": "Extended item binary length calculation with HasOption (0x01) + HasExcellent (0x08) + HasSockets (0x80, 3 sockets)",
+      "realms": ["s6", "s9", "arena"],
+      "input": {
+        "versionValue": 10603,
+        "itemBytesHex": "00 01 0F 64 89 12 01 03 FE FE FE",
+        "note": "Bytes 0..4 base header (options=0x89), byte 5 option, byte 6 excellent, byte 7 socket header (bonus=0, count=3), bytes 8..10 three empty socket slots (0xFE)"
+      },
+      "expected": {
+        "correctExtendedItemSize": 11,
+        "legacyBugAna01MiscomputedSize": 22
+      }
+    }
+  ]
+}
