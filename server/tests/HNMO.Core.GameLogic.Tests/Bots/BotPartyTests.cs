@@ -90,6 +90,15 @@ internal sealed class BotPartyTests
         }
     }
 
+    /// <summary>All members are shuffled, also the first and the last one.</summary>
+    [Test]
+    public void ComposeShuffles()
+    {
+        var members = new byte[] { 0, 4, 12, 16, 20 }.Select(x => new BotPartyCandidate(null!, new(x, 0), 100)).ToList();
+        var groups = BotPartyComposer.Compose(members, new SystemRandomSource(new LowestRandom()));
+        Assert.That(groups.Select(x => string.Join(' ', x.Select(y => members.IndexOf(y)))), Is.EqualTo(new[] { "1 2", "3 4" }));
+    }
+
     /// <summary>How near the levels have to be.</summary>
     /// <param name="first">A level.</param>
     /// <param name="second">The other one.</param>
@@ -306,5 +315,11 @@ internal sealed class BotPartyTests
         var (player, _) = await this._world.EnterAsync(this.Create("Human" + this._players.Count, level, 0)).ConfigureAwait(false);
         this._players.Add(player);
         return player;
+    }
+
+    /// <summary>Always draws the lowest number.</summary>
+    private sealed class LowestRandom : Random
+    {
+        public override int Next(int minValue, int maxValue) => minValue;
     }
 }

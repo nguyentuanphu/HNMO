@@ -215,6 +215,18 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
         Assert.That((armor.ItemSlot, jewels.Durability), Is.EqualTo(((byte)3, isUsed ? 1d : 2d)));
     }
 
+    /// <summary>When a jewel can't be used, the item is worn again and nothing else changes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RefusedJewelAsync()
+    {
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        var armor = await this.GiveAsync(bot, 3, this.AddItem(8, 10, 3)).ConfigureAwait(false);
+        var jewels = await this.GiveAsync(bot, Bag, this.AddJewel(13), 0, 2).ConfigureAwait(false);
+        Assert.That(await BotJewelHandler.TryUpgradeGearAsync(bot).ConfigureAwait(false), Is.False);
+        Assert.That((armor.ItemSlot, armor.Level, jewels.Durability, jewels.ItemSlot), Is.EqualTo(((byte)3, (byte)0, 2d, Bag)));
+    }
+
     /// <summary>The weakest item comes first, but only if it can still be worn afterwards.</summary>
     /// <returns>The task.</returns>
     [Test]

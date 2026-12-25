@@ -13,6 +13,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.GameLogic.Tests.Actions.Crafting;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -163,6 +164,7 @@ internal sealed class BotErrandTests : BotProgressTestBase
     /// <returns>The task.</returns>
     [TestCase(null, 255)]
     [TestCase(0, 255)]
+    [TestCase(1, 1)]
     [TestCase(40, 40)]
     public async Task RepairAndReloadAsync(int? worn, int expected)
     {
@@ -182,7 +184,88 @@ internal sealed class BotErrandTests : BotProgressTestBase
         var npc = await this.AddMerchantAsync((4, 15, 255)).ConfigureAwait(false);
         await new BotShoppingHandler().PerformAsync(bot, npc).ConfigureAwait(false);
         Assert.That((bot.Inventory!.GetItem(3)!.Durability, bot.Inventory.GetItem(0)?.Durability), Is.EqualTo((100d, (double)expected)));
+        Assert.That(bot.Inventory.Items.Where(x => x.Definition!.Group == 4 && x.Definition.IsAmmunition).Sum(x => (int)x.Durability), Is.EqualTo((worn ?? 0) + 255), "It buys them once.");
         Assert.That(new BotShoppingHandler().IsNeeded(bot), Is.False);
+    }
+
+    /// <summary>When a bot can't use the new arrows, the old ones go back into the hand.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UselessArrowsAsync()
+    {
+        var bot = await this.SpawnFullAsync().ConfigureAwait(false);
+        this.Kind(4, 3, 1);
+        await this.GiveAsync(bot, 1, 4, 3, 1).ConfigureAwait(false);
+        await this.GiveAmmunitionAsync(bot, 0, 15, 0).ConfigureAwait(false);
+        var old = bot.Inventory!.GetItem(0);
+        var kind = this.AddItem(4, 0, 0, (Stats.Level, 51));
+        (kind.Number, kind.IsAmmunition) = (15, true);
+        var arrows = ModelBuilder.Item(kind);
+        arrows.Durability = 100;
+        Assert.That(await bot.Inventory.AddItemAsync(Bag + 5, arrows).ConfigureAwait(false), Is.True);
+        await new BotShoppingHandler().PerformAsync(bot, await this.AddMerchantAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        Assert.That(bot.Inventory.GetItem(0), Is.SameAs(old));
+        Assert.That(arrows.ItemSlot, Is.EqualTo(Bag + 5));
+    }
+
+    /// <summary>The best potions are bought only if the money is enough for the whole stock. After each purchase the bot decides again.</summary>
+    /// <param name="pieces">The pieces in one offer.</param>
+    /// <param name="stock">The wanted stock.</param>
+    /// <param name="offers">For how many offers of the best potion the money is enough.</param>
+    /// <param name="cheap">How many cheap potions it has then.</param>
+    /// <param name="good">How many of the best ones it has then.</param>
+    /// <returns>The task.</returns>
+    [TestCase(10, 61, 7, 0, 70)]
+    [TestCase(10, 61, 6, 20, 50)]
+    [TestCase(1, 60, 60, 0, 60)]
+    [TestCase(1, 60, 59, 2, 58)]
+    [TestCase(1, 60, 30, 31, 29)]
+    public async Task WholeStockAsync(int pieces, int stock, int offers, int cheap, int good)
+    {
+        this.Settings.PotionStockCharges = stock;
+        this.Kind(14, 3).DropLevel = 80;
+        this.Kind(14, 1).Durability = this.Kind(14, 3).Durability = 255;
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        var npc = await this.AddMerchantAsync((14, 1, pieces), (14, 3, pieces)).ConfigureAwait(false);
+        var (low, high) = (this.GetPrice(npc, 0), this.GetPrice(npc, 1));
+        Assert.That(low * stock, Is.LessThan(high));
+        Assert.That(bot.TryAddMoney(offers * high), Is.True);
+        await new BotShoppingHandler().PerformAsync(bot, npc).ConfigureAwait(false);
+        var expected = new[] { (1, cheap), (3, good) }.Where(x => x.Item2 > 0);
+        Assert.That(bot.Inventory!.Items.Select(x => ((int)x.Definition!.Number, (int)x.Durability)), Is.EquivalentTo(expected), "Each kind is in one stack.");
+        Assert.That(bot.Money, Is.EqualTo((offers * high) - (cheap / pieces * low) - (good / pieces * high)));
+    }
+
+    /// <summary>When only one offer is enough for the whole stock, another one doesn't matter whose pieces are cheaper.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnlyOneOfferIsEnoughAsync()
+    {
+        this.Settings.PotionStockCharges = 60;
+        (this.Kind(14, 1).DropLevel, this.Kind(14, 3).DropLevel) = (30, 29);
+        this.Kind(14, 1).Durability = this.Kind(14, 3).Durability = 255;
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        var npc = await this.AddMerchantAsync((14, 1, 60), (14, 3, 59)).ConfigureAwait(false);
+        var (whole, part) = (this.GetPrice(npc, 0), this.GetPrice(npc, 1));
+        Assert.That((part * 60 < whole * 59, part * 2 > whole, part < whole), Is.EqualTo((true, true, true)));
+        Assert.That(bot.TryAddMoney(whole), Is.True);
+        await new BotShoppingHandler().PerformAsync(bot, npc).ConfigureAwait(false);
+        Assert.That((bot.Inventory!.Items.Select(x => ((int)x.Definition!.Number, (int)x.Durability)).Single(), bot.Money), Is.EqualTo(((1, 60), 0)));
+    }
+
+    /// <summary>At one visit it buys something at most 60 times.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MostPurchasesAsync()
+    {
+        this.Settings.PotionStockCharges = 255;
+        this.Kind(14, 1).Durability = 255;
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        Assert.That(bot.TryAddMoney(100_000_000), Is.True);
+        var npc = await this.AddMerchantAsync((14, 1, 1)).ConfigureAwait(false);
+        await new BotShoppingHandler().PerformAsync(bot, npc).ConfigureAwait(false);
+        Assert.That(bot.Inventory!.Items.Select(x => (int)x.Durability), Is.EqualTo(new[] { 60 }));
+        Assert.That(bot.Money, Is.EqualTo(100_000_000 - (60 * this.GetPrice(npc, 0))));
     }
 
     /// <summary>The merchant who has most of what's missing is the best one.</summary>
@@ -241,11 +324,12 @@ internal sealed class BotErrandTests : BotProgressTestBase
         Assert.That(BotChaosMachineHandler.WantsPiece(bot, ModelBuilder.Item(this.Kind(group, number), (byte)level)), Is.False);
     }
 
-    /// <summary>With both pieces, a Jewel of Chaos and money, a bot makes a ticket. It can fail, but nothing stays in the machine.</summary>
+    /// <summary>With both pieces, a Jewel of Chaos and money, a bot makes a ticket and takes it with it. It can fail, too.</summary>
     /// <param name="problem">What is missing.</param>
     /// <param name="isExpected">Whether it mixes.</param>
     /// <returns>The task.</returns>
     [TestCase(null, true)]
+    [TestCase("luck", true)]
     [TestCase("piece", false)]
     [TestCase("level", false)]
     [TestCase("jewel", false)]
@@ -254,6 +338,7 @@ internal sealed class BotErrandTests : BotProgressTestBase
     [TestCase("inactive", false)]
     public async Task MixAsync(string? problem, bool isExpected)
     {
+        this.World.RateTuning = new TestRateTuning { TicketBonus = problem == "luck" ? -100 : 20 };
         this.AddEvent(MiniGameType.DevilSquare, 1, 1, 100).IsActive = problem != "inactive";
         this.Kind(14, 19);
         var bot = await this.SpawnAsync(50).ConfigureAwait(false);
@@ -277,7 +362,13 @@ internal sealed class BotErrandTests : BotProgressTestBase
         var npc = await this.AddNpcAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         var handler = new BotChaosMachineHandler();
         Assert.That(handler.GetUse(bot, npc.Definition), Is.Zero, "It has no recipe.");
-        npc.Definition.ItemCraftings.Add(new Model.ItemCrafting { Id = Guid.NewGuid(), Number = 2, ItemCraftingHandlerClassName = typeof(DevilSquareTicketCrafting).FullName! });
+        var vault = await this.AddNpcAsync(NpcWindow.VaultStorage).ConfigureAwait(false);
+        foreach (var definition in new[] { npc.Definition, vault.Definition })
+        {
+            definition.ItemCraftings.Add(new Model.ItemCrafting { Id = Guid.NewGuid(), Number = 2, ItemCraftingHandlerClassName = typeof(DevilSquareTicketCrafting).FullName! });
+        }
+
+        Assert.That(handler.GetUse(bot, vault.Definition), Is.Zero, "It has no machine.");
         Assert.That((handler.IsNeeded(bot), handler.GetUse(bot, npc.Definition)), Is.EqualTo((isExpected, isExpected ? 1 : 0)));
         var before = bot.Inventory!.Items.Count();
         await handler.PerformAsync(bot, npc).ConfigureAwait(false);
@@ -289,7 +380,7 @@ internal sealed class BotErrandTests : BotProgressTestBase
         }
 
         Assert.That(bot.Money, Is.Zero);
-        Assert.That(bot.Inventory.Items.Select(x => (x.Definition!.Number, x.Level)), Is.EqualTo(new[] { ((short)19, (byte)1) }).Or.Empty);
+        Assert.That(bot.Inventory.Items.Select(x => (x.Definition!.Number, x.Level)), Is.EqualTo(problem is null ? new[] { ((short)19, (byte)1) } : []));
         Assert.That(handler.IsNeeded(bot), Is.False);
     }
 
@@ -318,6 +409,20 @@ internal sealed class BotErrandTests : BotProgressTestBase
         await this.PassUntilAsync(() => bot.Inventory.Items.Any(), 40).ConfigureAwait(false);
     }
 
+    /// <summary>It goes for a repair to a merchant who has nothing else for it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WalkForRepairAsync()
+    {
+        await this.AddMerchantAsync((8, 2, 1)).ConfigureAwait(false);
+        var armor = this.Kind(8, 1, 3);
+        (armor.Durability, armor.IsRepairable, armor.Value) = (100, true, 100);
+        var bot = await this.SpawnFullAsync().ConfigureAwait(false);
+        Assert.That(bot.TryAddMoney(100_000_000), Is.True);
+        await this.GiveAsync(bot, 3, 8, 1, 5).ConfigureAwait(false);
+        await this.PassUntilAsync(() => bot.Inventory!.GetItem(3)!.Durability >= 100, 90).ConfigureAwait(false);
+    }
+
     /// <summary>A bot goes to a merchant on another map, too.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -331,6 +436,8 @@ internal sealed class BotErrandTests : BotProgressTestBase
         await this.PassUntilAsync(() => bot.Inventory?.Items.Sum(x => (int)x.Durability) == 120, 90).ConfigureAwait(false);
         Assert.That(bot.CurrentMap, Is.SameAs(npc.CurrentMap));
     }
+
+    private int GetPrice(NonPlayerCharacter npc, int slot) => (int)this.World.ItemPrices.GetBuyingPrice(npc.Definition.MerchantStore!.Items.Single(x => x.ItemSlot == slot))!.Value;
 
     private void AddKindsForStock()
     {

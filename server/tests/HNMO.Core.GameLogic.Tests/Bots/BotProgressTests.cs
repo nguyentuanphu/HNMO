@@ -293,6 +293,18 @@ internal sealed class BotProgressTests : BotProgressTestBase
         Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(10));
     }
 
+    /// <summary>No point goes into a stat which the class doesn't have.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingStatAsync()
+    {
+        this.Knight.StatAttributes.Remove(this.Knight.StatAttributes.Single(x => x.Attribute == Stats.BaseEnergy));
+        var bot = await this.SpawnAsync(50, 100).ConfigureAwait(false);
+        await BotStatHandler.SpendPointsAsync(bot).ConfigureAwait(false);
+        Assert.That(new[] { Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality }.Sum(x => bot.Attributes![x]), Is.EqualTo(160));
+        Assert.That((bot.Attributes![Stats.BaseEnergy], bot.SelectedCharacter!.LevelUpPoints), Is.EqualTo((0f, 0)));
+    }
+
     private static string GetStats(BotPlayer bot)
         => string.Join(' ', new[] { Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy }.Select(x => (int)bot.Attributes![x]));
 

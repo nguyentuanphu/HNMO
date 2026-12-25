@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 /// <remarks>
 /// Unconfirmed: a bot sells items which it could wear or learn from but doesn't want, and jewels above its stock. It never sells potions,
 /// its ammunition, tickets or other things. It buys the best potions of which it can pay the whole stock, or else the cheapest ones.
+/// It decides that again after each purchase, so that some cheap ones can come before the best ones.
 /// </remarks>
 public sealed class BotShoppingHandler : IBotErrand
 {

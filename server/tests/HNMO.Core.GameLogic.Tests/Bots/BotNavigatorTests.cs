@@ -523,6 +523,88 @@ internal sealed class BotNavigatorTests
         await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false);
     }
 
+    /// <summary>A second death counts within half an hour.</summary>
+    /// <param name="milliseconds">How long after that time it comes.</param>
+    /// <param name="isGoing">Whether the bot goes back again.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0, false)]
+    [TestCase(1, true)]
+    public async Task KillMemoryAsync(int milliseconds, bool isGoing)
+    {
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        bot.Navigator.OnKilledByPlayer(this.First.Definition, new(120, 120));
+        this._world.Clock.Shift += TimeSpan.FromMinutes(30) + TimeSpan.FromMilliseconds(milliseconds);
+        bot.Navigator.OnKilledByPlayer(this.First.Definition, new(130, 100));
+        await this.PassAsync(5).ConfigureAwait(false);
+        Assert.That(bot.HuntingOrigin, Is.EqualTo(isGoing ? new Point(130, 100) : new Point(100, 100)));
+    }
+
+    /// <summary>A bot tries for three minutes to come back to the place of its death.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RevengeTimeAsync()
+    {
+        this.AddArea(this.First, 50, 105, 100, 105, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        bot.Attributes![Stats.IsFrozen] = 1;
+        bot.Navigator.OnKilledByPlayer(this.First.Definition, new(160, 100));
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.HuntingOrigin == new Point(160, 100), 1).ConfigureAwait(false);
+        for (byte i = 1; i <= 6; i++)
+        {
+            // Without a step it would give up after half a minute.
+            this._world.Clock.Shift += TimeSpan.FromSeconds(27);
+            await bot.MoveAsync(new((byte)(100 + i), 100)).ConfigureAwait(false);
+            await this.MeasureAsync(() => false, 0.6, false).ConfigureAwait(false);
+            Assert.That(bot.HuntingOrigin, Is.EqualTo(new Point(160, 100)));
+        }
+
+        Assert.That(await this.MeasureAsync(() => bot.Navigator.Spot is not null, 20).ConfigureAwait(false), Is.InRange(11, 15));
+    }
+
+    /// <summary>It goes back to another map, too, but not to a forbidden one.</summary>
+    /// <param name="isForbidden">Whether that map is forbidden.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RevengeOnOtherMapAsync(bool isForbidden)
+    {
+        this.AddArea(this.First, 50, 105, 100, 105, 100);
+        this.AddWarp(this.Second, 7);
+        if (isForbidden)
+        {
+            this._settings.MapsForbiddenForBots.Add(this.Second.Definition);
+        }
+
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        bot.Navigator.OnKilledByPlayer(this.Second.Definition, new(130, 110));
+        if (isForbidden)
+        {
+            await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 6).ConfigureAwait(false);
+            Assert.That((bot.CurrentMap, bot.Money), Is.EqualTo((this.First, 500)));
+            return;
+        }
+
+        await this.PassUntilAsync(() => bot.CurrentMap == this.Second && MovementHandler.GetDistance(bot.Position, new(130, 110)) <= 3, 60).ConfigureAwait(false);
+        Assert.That(bot.Money, Is.EqualTo(493));
+    }
+
+    /// <summary>After the second death, a bot keeps 30 tiles away from the place.</summary>
+    /// <param name="column">The column of the monsters.</param>
+    /// <param name="isGood">Whether the bot hunts there.</param>
+    /// <returns>The task.</returns>
+    [TestCase(130, false)]
+    [TestCase(131, true)]
+    public async Task RetreatDistanceAsync(byte column, bool isGood)
+    {
+        this.AddArea(this.First, 50, column, 140, column, 140);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        bot.Navigator.OnKilledByPlayer(this.First.Definition, new(100, 140));
+        bot.Navigator.OnKilledByPlayer(this.First.Definition, new(100, 140));
+        await this.PassAsync(6).ConfigureAwait(false);
+        Assert.That(bot.Navigator.Spot is not null, Is.EqualTo(isGood));
+    }
+
     /// <summary>The first look comes after two to three and a half seconds, and then five times per second.</summary>
     /// <returns>The task.</returns>
     [Test]
