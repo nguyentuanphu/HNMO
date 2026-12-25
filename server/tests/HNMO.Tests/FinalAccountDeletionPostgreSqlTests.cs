@@ -13,7 +13,7 @@ using Npgsql;
 
 /// <summary>
 /// The final deletion of an account with a database per season, against a real PostgreSQL server: the shared database, two
-/// seasons as copies of it, and two seasons which never ran.
+/// seasons as copies of it, and two seasons which never ran. It runs where <c>HNMO_TEST_POSTGRES</c> is set.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
