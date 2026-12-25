@@ -48,7 +48,7 @@
                     <img loading="lazy" src="@($"_content/HNMO.Web.ItemEditor/img/items/item_{entry.Group}_{entry.Number}_0.png")" alt="" />
                     <span><strong>@entry.Name.ValueInNeutralLanguage @if (this.DisambiguationHint(entry) is { Length: > 0 } hint) { <span class="text-muted fw-normal">(@hint)</span> }</strong>
                         @if (ItemCatalogueFilter.VietnameseName(entry) is { Length: > 0 } vi) { <small>@vi</small> }
-                        <small title="@(entry.Group):@(entry.Number)">@Resources.ItemPickerLevel @ItemCatalogueFilter.RequiredLevel(entry) @if (!entry.IsActive) { <span class="text-warning">@Resources.ItemPickerInactive</span> }</small>
+                        <small title="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" && ItemCatalogueFilter.VietnameseName(entry) is { Length: > 0 } viTip ? viTip : entry.Name.ValueInNeutralLanguage)">@Resources.ItemPickerLevel @ItemCatalogueFilter.RequiredLevel(entry) @if (!entry.IsActive) { <span class="text-warning">@Resources.ItemPickerInactive</span> }</small>
                     </span>
                 </button>
             </div>
