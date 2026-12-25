@@ -34,33 +34,11 @@ public class GoldenMonstersAppearUpdatePlugIn : UpdatePlugInBase
     /// <summary>The level of the box of the Golden Soldier.</summary>
     internal const byte GoldenSoldierBox = 2;
 
-    private const ushort Dungeon = 1;
-    private const ushort LostTower = 4;
-    private const ushort Icarus = 10;
-    private const ushort Aida = 33;
-    private const ushort KanturuRuins = 37;
-    private const ushort KanturuRelics = 38;
-    private const ushort Elbeland = 51;
-    private const ushort SwampOfCalmness = 56;
-    private const ushort Raklion = 57;
-
     /// <summary>
-    /// The monsters with their count and maps. The box is the one of the golden monster with the nearest level: 53 (level 53)
-    /// has +2, 79 (80) has +3, 80 (83) has +4 and 82 (90) has +5.
+    /// The boxes of the monsters: the one of the golden monster with the nearest level. 53 (level 53) has +2, 79 (80) has +3,
+    /// 80 (83) has +4 and 82 (90) has +5. Their maps are in <see cref="InvasionConfigurationDefaults.GoldenMonstersOfOtherMaps"/>.
     /// </summary>
-    private static readonly (ushort Monster, ushort Count, ushort[] Maps, byte Box)[] Monsters =
-    [
-        (493, 5, [Dungeon], 2),
-        (494, 5, [LostTower], 3),
-        (495, 5, [Aida], 4),
-        (496, 5, [Icarus], 5),
-        (497, 3, [KanturuRuins], 5),
-        (498, 3, [KanturuRelics], 5),
-        (499, 3, [Raklion], 5),
-        (500, 3, [SwampOfCalmness], 5),
-        (501, 3, [KanturuRuins, Raklion], 5),
-        (502, 5, [Elbeland], 2),
-    ];
+    private static readonly (ushort Monster, byte Box)[] Boxes = [(493, 2), (494, 3), (495, 4), (496, 5), (497, 5), (498, 5), (499, 5), (500, 5), (501, 5), (502, 2)];
 
     /// <summary>
     /// The three golden monsters without a drop, with the box of the other golden monster of their map (owner, 25 Dec 2026):
@@ -93,7 +71,7 @@ public class GoldenMonstersAppearUpdatePlugIn : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        foreach (var (number, box) in Monsters.Select(m => (m.Monster, m.Box)).Concat(MonstersWithoutBox))
+        foreach (var (number, box) in Boxes.Concat(MonstersWithoutBox))
         {
             AddBox(context, gameConfiguration, number, box);
         }
@@ -157,9 +135,9 @@ public class GoldenMonstersAppearUpdatePlugIn : UpdatePlugInBase
         }
 
         var present = mobs.Select(mob => (int?)(mob as JsonObject)?[nameof(InvasionSpawnConfiguration.MonsterId)]).ToHashSet();
-        foreach (var (number, count, maps, _) in Monsters.Where(m => !present.Contains(m.Monster)))
+        foreach (var spawn in InvasionConfigurationDefaults.GoldenMonstersOfOtherMaps.Where(m => !present.Contains(m.MonsterId)))
         {
-            mobs.Add(JsonSerializer.SerializeToNode(new InvasionSpawnConfiguration(number, count, maps, SpawnMapStrategy.RandomMap)));
+            mobs.Add(JsonSerializer.SerializeToNode(spawn));
         }
 
         plugIn.CustomConfiguration = settings!.ToJsonString();

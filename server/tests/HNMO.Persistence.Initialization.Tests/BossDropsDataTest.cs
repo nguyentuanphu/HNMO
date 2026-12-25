@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
@@ -198,6 +199,34 @@ internal class BossDropsDataTest
     }
 
     /// <summary>
+    /// The defaults, which the button "Reset to defaults" of the admin panel sets, have the same monsters as a new
+    /// database. Classic, which doesn't have the monsters 493 to 502, keeps its nine.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task ResetToDefaultsKeepsTheGoldenMonstersAsync()
+    {
+        var (_, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var plugIn = configuration.PlugInConfigurations.Single(p => p.TypeId == typeof(GoldenInvasionPlugIn).GUID);
+        var ofNewDatabase = ReadAsTheGame(plugIn);
+        static string Text(InvasionSpawnConfiguration mob) => $"{mob.MonsterId} x{mob.Count} on {string.Join("+", mob.MapIds)}";
+        Assert.That(InvasionConfigurationDefaults.Golden.Mobs.Select(Text), Is.EqualTo(ofNewDatabase.Mobs.Select(Text)));
+        Assert.That(InvasionConfigurationDefaults.Golden.Mobs, Has.Count.EqualTo(19));
+
+        var before = ClassicRules.ActiveOverride;
+        ClassicRules.ActiveOverride = true;
+        try
+        {
+            Assert.That(InvasionConfigurationDefaults.Golden.Mobs.Select(m => (int)m.MonsterId), Is.EquivalentTo(new[] { 43, 53, 54, 78, 79, 80, 81, 82, 83 }));
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = before;
+        }
+    }
+
+    /// <summary>
     /// The golden monsters 493 to 502 come with the Golden Invasion on maps which exist, once each, with a sure Box of Kundun.
     /// The nine others, the timetable and a value of the host stay, also in settings which the admin panel saved.
     /// </summary>
@@ -215,6 +244,7 @@ internal class BossDropsDataTest
             Remove(configuration);
             await ApplyTwiceAsync(context, configuration, false).ConfigureAwait(false);
             var old = InvasionConfigurationDefaults.Golden;
+            old.Mobs = old.Mobs.Take(9).ToList();
             old.Mobs[0].Count = 7;
             plugIn.SetConfiguration(old, ReferenceHandler.Preserve);
             Assert.That(plugIn.CustomConfiguration, Does.Contain("$values"));
@@ -222,7 +252,7 @@ internal class BossDropsDataTest
             await ApplyGoldenTwiceAsync(context, configuration).ConfigureAwait(false);
         }
 
-        var saved = plugIn.GetConfiguration<PeriodicInvasionConfiguration>(plugIn.CustomConfiguration!.Contains("$values", StringComparison.Ordinal) ? new ByDataSourceReferenceHandler(Mock.Of<IDataSource<GameConfiguration>>()) : null)!; // as the game reads it
+        var saved = ReadAsTheGame(plugIn);
         var added = saved.Mobs.Skip(9).ToList();
         Assert.Multiple(() =>
         {
@@ -315,6 +345,9 @@ internal class BossDropsDataTest
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         Assert.That(soldier.DropItemGroups, Is.EqualTo(new[] { own }));
     }
+
+    private static PeriodicInvasionConfiguration ReadAsTheGame(PlugInConfiguration plugIn)
+        => plugIn.GetConfiguration<PeriodicInvasionConfiguration>(plugIn.CustomConfiguration!.Contains("$values", StringComparison.Ordinal) ? new ByDataSourceReferenceHandler(Mock.Of<IDataSource<GameConfiguration>>()) : null)!;
 
     private static async Task ApplyGoldenTwiceAsync(IContext context, GameConfiguration configuration)
     {
