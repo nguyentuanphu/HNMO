@@ -56,6 +56,32 @@ public class HostSettingsPageTests
         Assert.That(fakeRestart.Requested, Is.True);
     }
 
+    /// <summary>The host is told when an own PostgreSQL can't prepare transactions, and only then.</summary>
+    /// <param name="isOff">Whether it can't.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PreparedTransactionsNoticeIsShown(bool isOff)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+        DatabaseConnectionLimits.PreparedTransactionsAreOff = isOff;
+        try
+        {
+            var notices = ctx.Render<HostSettingsPage>().FindAll("#db-prepared-transactions-off");
+            Assert.That(notices, Has.Count.EqualTo(isOff ? 1 : 0));
+            if (isOff)
+            {
+                Assert.That(notices[0].TextContent, Does.Contain("max_prepared_transactions = 64"));
+            }
+        }
+        finally
+        {
+            DatabaseConnectionLimits.PreparedTransactionsAreOff = false;
+        }
+    }
+
     /// <summary>
     /// i393: the welcome coins have their own card. This page was open while the host changed them there: saving another
     /// setting here must not put the old amount back.

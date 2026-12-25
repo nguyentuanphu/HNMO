@@ -1,5 +1,6 @@
 @page "/host-settings"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using HNMO.Interfaces
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
 <AdminPageTitle>@Resources.HostSettingsPage</AdminPageTitle>
@@ -208,6 +209,11 @@
     <div class="card mb-3">
         <div class="card-header fw-bold">@Resources.HostSettingsDatabaseSection</div>
         <div class="card-body row g-3">
+            @if (DatabaseConnectionLimits.PreparedTransactionsAreOff)
+            {
+                var (noticeEn, noticeVi) = DatabaseConnectionLimits.PreparedTransactionsAreOffNotice;
+                <div id="db-prepared-transactions-off" class="col-12"><div class="alert alert-warning mb-0" role="alert">@L(noticeEn, noticeVi)</div></div>
+            }
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsDatabaseHostHint">@Resources.HostSettingsDatabaseHost</label>
                 <input id="db-host" type="text" class="form-control" @bind="this._settings.DatabaseHost" />
