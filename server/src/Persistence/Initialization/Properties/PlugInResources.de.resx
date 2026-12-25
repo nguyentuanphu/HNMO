@@ -840,6 +840,8 @@
   <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Magic Gladiators erhalten Mana Rays nicht mehr, und Charaktere lernen HNMOs eigene Fertigkeiten nicht mehr durch Stufen: Beides ist neuer als Classic. Bekannte Fertigkeiten bleiben; der Betreiber kann beide Plug-ins wieder einschalten.</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Goldene Monster in Classic</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Goldener Goblin, Goldener Echsenkönig, Goldener Vepar, Goldener Tantallos und Goldenes Rad erscheinen in der goldenen Invasion von Classic.</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>Keine Fertigkeiten späterer Versionen in Classic</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Charaktere erhalten Crescent Moon Slash, Starfall und Spiral Slash nicht mehr, und die Prüfungsquests lehren die HNMO-Fertigkeiten nicht mehr: Alle sind neuer als Classic. Bekannte Fertigkeiten bleiben erhalten.</value></data>
   <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Wiederkehrzeiten in Classic</value></data>
   <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon und Dunkler Phönix kommen nach 150 Sekunden wieder. Eine Zeit, die du geändert hast, bleibt.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">

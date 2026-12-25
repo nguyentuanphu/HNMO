@@ -393,6 +393,8 @@
   <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>新魔剑士不再获得 Mana Rays，角色也不再按等级自动学会 HNMO 自有技能：两者都晚于 Classic 版本。已学会的技能保留；主机可以重新开启这两个插件。</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的黄金怪物</value></data>
   <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>黄金哥布林、黄金巫师王、黄金美人鱼、黄金破坏骑士和黄金铁轮战士会在 Classic 的黄金入侵中出现。</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 中没有后续版本的技能</value></data>
+  <data name="TrialQuestsUpdatePlugIn097d_Description" xml:space="preserve"><value>新角色不再获得 Crescent Moon Slash、Starfall 和 Spiral Slash，试炼任务不再传授 HNMO 自有技能：它们都比 Classic 更新。角色已学会的技能会保留。</value></data>
   <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的怪物重生时间</value></data>
   <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>魔鬼戈登和天魔菲尼斯在150秒后重生。您修改过的时间会保留。</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
