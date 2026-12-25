@@ -868,6 +868,8 @@
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Đóng phần đất bên ngoài các bản đồ Season 9 này và sửa các ô đi được của Loren Market, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPC chưa có chức năng</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Bỏ Deruvish (Acheron) và Ellin (Chợ Loren) khỏi bản đồ vì hiện chưa có gì để làm với họ. NPC bạn đã dời chỗ hoặc đã đổi thì giữ nguyên.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
