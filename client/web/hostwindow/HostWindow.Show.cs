@@ -23,7 +23,220 @@ internal sealed partial class HostWindow
         this._data = HostData.Read(summary, this._data);
         this._summaryError = null;
         this._title.Text = this.Title = this._data.GameName;
+        this.ApplyBrand(this._data);
         this.ShowAll();
+    }
+
+    internal void ApplyBrand(HostData data)
+    {
+        var key = $"{data.AccentColor}|{data.BackgroundColor}|{data.PanelColor}|{data.TextColor}";
+        if (!string.Equals(this._themeKey, key, StringComparison.Ordinal))
+        {
+            this._themeKey = key;
+            this.ApplyTheme(HostWindowTheme.Resolve(data.AccentColor, data.BackgroundColor, data.PanelColor, data.TextColor));
+        }
+
+        this.ApplyLogo(data.LogoUrl);
+    }
+
+    private void ApplyTheme(HostWindowTheme next)
+    {
+        var prev = this._theme;
+        this._theme = next;
+        var prevWindow = Ui.ToBrush(prev.BgWindow).Color;
+        var prevCard = Ui.ToBrush(prev.BgCard).Color;
+        var prevInner = Ui.ToBrush(prev.BgInner).Color;
+        var prevLight = Ui.ToBrush(prev.TextPrimary).Color;
+        var prevOnWindow = Ui.ToBrush(prev.TextOnWindow).Color;
+        var prevMuted = Ui.ToBrush(prev.TextMuted).Color;
+
+        var nextWindow = Ui.ToBrush(next.BgWindow);
+        var nextCard = Ui.ToBrush(next.BgCard);
+        var nextInner = Ui.ToBrush(next.BgInner);
+        var nextLine = Ui.ToBrush(next.BorderLine);
+        var nextLight = Ui.ToBrush(next.TextPrimary);
+        var nextOnWindow = Ui.ToBrush(next.TextOnWindow);
+        var nextMuted = Ui.ToBrush(next.TextMuted);
+
+        this.Background = nextWindow;
+        this.Foreground = nextOnWindow;
+        ApplyThemeToAvaloniaTree(
+            this.Content as Control,
+            next,
+            prevWindow,
+            prevCard,
+            prevInner,
+            prevLight,
+            prevOnWindow,
+            prevMuted,
+            nextWindow,
+            nextCard,
+            nextInner,
+            nextLine,
+            nextLight,
+            nextOnWindow,
+            nextMuted);
+        this._footer.Foreground = nextMuted;
+        this._footer.IsVisible = true;
+    }
+
+    private static void ApplyThemeToAvaloniaTree(
+        Control? control,
+        HostWindowTheme next,
+        Color prevWindow,
+        Color prevCard,
+        Color prevInner,
+        Color prevLight,
+        Color prevOnWindow,
+        Color prevMuted,
+        IBrush nextWindow,
+        IBrush nextCard,
+        IBrush nextInner,
+        IBrush nextLine,
+        IBrush nextLight,
+        IBrush nextOnWindow,
+        IBrush nextMuted)
+    {
+        if (control is null)
+        {
+            return;
+        }
+
+        if (control is Border border)
+        {
+            if (border.Background is ISolidColorBrush sb)
+            {
+                if (sb.Color == prevCard)
+                {
+                    border.Background = nextCard;
+                    border.BorderBrush = nextLine;
+                }
+                else if (sb.Color == prevInner)
+                {
+                    border.Background = nextInner;
+                    border.BorderBrush = nextLine;
+                }
+                else if (sb.Color == prevWindow)
+                {
+                    border.Background = nextWindow;
+                }
+            }
+        }
+        else if (control is Button button && button.Tag is ButtonKind kind)
+        {
+            Ui.Style(button, kind, next);
+        }
+        else if (control is TextBlock tb)
+        {
+            if (tb.Foreground is ISolidColorBrush fg)
+            {
+                var c = fg.Color;
+                var isFixed = c == ((ISolidColorBrush)Ui.Amber).Color
+                    || c == ((ISolidColorBrush)Ui.Red).Color
+                    || c == ((ISolidColorBrush)Ui.Green).Color
+                    || c == ((ISolidColorBrush)Ui.NoticeLight).Color;
+                if (!isFixed)
+                {
+                    if (c == prevMuted)
+                    {
+                        tb.Foreground = nextMuted;
+                    }
+                    else if (c == prevLight)
+                    {
+                        tb.Foreground = nextLight;
+                    }
+                    else if (c == prevOnWindow)
+                    {
+                        tb.Foreground = nextOnWindow;
+                    }
+                }
+            }
+        }
+
+        if (control is Panel panel)
+        {
+            if (panel.Background is ISolidColorBrush pb && pb.Color == prevWindow)
+            {
+                panel.Background = nextWindow;
+            }
+
+            foreach (var child in panel.Children)
+            {
+                ApplyThemeToAvaloniaTree(child, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+            }
+        }
+        else if (control is Decorator dec)
+        {
+            ApplyThemeToAvaloniaTree(dec.Child, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+        }
+        else if (control is ContentControl cc && cc.Content is Control contentCtrl)
+        {
+            ApplyThemeToAvaloniaTree(contentCtrl, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+        }
+    }
+
+    private void ApplyLogo(string? rawLogoUrl)
+    {
+        var normalized = HostBrandLogoCache.IsAllowedLogoUrl(rawLogoUrl) ? rawLogoUrl!.Trim() : string.Empty;
+        if (string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._logoUrl = normalized;
+        if (string.IsNullOrEmpty(normalized))
+        {
+            this.SetLogoBitmap(null);
+            return;
+        }
+
+        var cached = HostBrandLogoCache.TryGetCachedBytes(this._session.Root, normalized);
+        if (cached is not null && this.TrySetLogoBytes(cached))
+        {
+            return;
+        }
+
+        this.SetLogoBitmap(null);
+        _ = Task.Run(async () =>
+        {
+            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._session.Root, normalized).ConfigureAwait(false);
+            if (downloaded is null)
+            {
+                return;
+            }
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+                {
+                    this.TrySetLogoBytes(downloaded);
+                }
+            });
+        });
+    }
+
+    private bool TrySetLogoBytes(byte[] bytes)
+    {
+        try
+        {
+            using var ms = new MemoryStream(bytes);
+            var bmp = new Avalonia.Media.Imaging.Bitmap(ms);
+            this.SetLogoBitmap(bmp);
+            return true;
+        }
+        catch (Exception)
+        {
+            this.SetLogoBitmap(null);
+            return false;
+        }
+    }
+
+    private void SetLogoBitmap(Avalonia.Media.Imaging.Bitmap? custom)
+    {
+        var old = this._customLogo;
+        this._customLogo = custom;
+        this._logoImage.Source = custom ?? this._defaultLogo;
+        old?.Dispose();
     }
 
     internal void ApplySummaryError(string reason)
