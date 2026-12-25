@@ -16,6 +16,32 @@ using HNMO.Persistence.EntityFramework;
 [NonParallelizable]
 internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
 {
+    [SetUp]
+    public async Task ResetAuctionStateAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+        await ExecuteAsync(
+            this.DatabaseConnection,
+            $"""
+            TRUNCATE TABLE hnmo.item_auction_bids, hnmo.item_auction_deliveries, hnmo.item_auction_payouts, hnmo.item_auctions;
+            DELETE FROM data."Item" WHERE "ItemStorageId" IN (
+                SELECT c."InventoryId" FROM data."Character" c
+                JOIN data."Account" a ON a."Id" = c."AccountId"
+                WHERE a."LoginName" IN ('test0', 'test1', 'test2'));
+            UPDATE data."ItemStorage" SET "Money" = {StartMoney}
+            WHERE "Id" IN (
+                SELECT c."InventoryId" FROM data."Character" c
+                JOIN data."Account" a ON a."Id" = c."AccountId"
+                WHERE a."LoginName" IN ('test0', 'test1', 'test2'));
+            """).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task ConcurrentBids_SerializeCleanly_HighestWins_AndOutbidRefundsQueuedAsync()
     {
