@@ -18,6 +18,20 @@ using Microsoft.Extensions.Logging;
 /// </remarks>
 public sealed class MapInitializer : IMapInitializer
 {
+    /// <summary>The stored behaviours of traps.</summary>
+    /// <remarks>
+    /// Unconfirmed: the specification has one behaviour for all of them, which hits every player within the range. How the four stored
+    /// ones differ from it isn't described.
+    /// </remarks>
+    private static readonly string[] TrapBehaviours =
+    [
+        nameof(AreaTrapIntelligence),
+        "RandomAttackInRangeTrapIntelligence",
+        "AttackAreaWhenPressedTrapIntelligence",
+        "AttackSingleWhenPressedTrapIntelligence",
+        "AttackAreaTargetInDirectionTrapIntelligence",
+    ];
+
     private readonly GameContext _gameContext;
     private readonly IRandomizer? _random;
     private readonly ILogger _logger;
@@ -145,7 +159,7 @@ public sealed class MapInitializer : IMapInitializer
                 await map.AddAsync(Prepare(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction })).ConfigureAwait(false);
                 break;
             case NpcObjectKind.Trap:
-                if (GetIntelligenceName(definition) is { Length: > 0 } trapName && trapName != nameof(AreaTrapIntelligence))
+                if (GetIntelligenceName(definition) is { Length: > 0 } trapName && !TrapBehaviours.Contains(trapName))
                 {
                     this.LogUnknown(trapName, definition);
                 }

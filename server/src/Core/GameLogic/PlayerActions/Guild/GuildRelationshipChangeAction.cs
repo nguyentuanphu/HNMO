@@ -188,12 +188,12 @@ public class GuildRelationshipChangeAction
 
     private static async ValueTask<GuildRelationshipChangeResultType?> FindAllianceRefusalAsync(Player player, IGuildServer guilds, uint guildId, uint targetId)
     {
-        if (await guilds.GetPersistentAllianceMasterGuildIdAsync(targetId).ConfigureAwait(false) is not null)
+        if (await guilds.IsInAllianceAsync(targetId).ConfigureAwait(false))
         {
             return GuildRelationshipChangeResultType.AlreadyInAlliance;
         }
 
-        var isInAlliance = await guilds.GetPersistentAllianceMasterGuildIdAsync(guildId).ConfigureAwait(false) is not null;
+        var isInAlliance = await guilds.IsInAllianceAsync(guildId).ConfigureAwait(false);
         if (isInAlliance && !await guilds.IsAllianceMasterAsync(guildId).ConfigureAwait(false))
         {
             return GuildRelationshipChangeResultType.NoAuthorization;

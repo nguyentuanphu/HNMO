@@ -192,8 +192,12 @@ internal class GuildRelationshipTests : ActionTestBase
         var isLeading = reason is "leads alliance" or "full" or "one place";
         this.Player.GuildStatus = reason switch { "no guild" => null, "no master" => new(4, GuildPosition.AssistantMaster), _ => this.Player.GuildStatus };
         this._other.GuildStatus = reason switch { "other without guild" => null, "other no master" => new(9, GuildPosition.AssistantMaster), "same guild" => new(4, GuildPosition.GuildMaster), _ => this._other.GuildStatus };
-        this.Servers.Answers["GetGuildAsync"] = args => reason == "unknown guild" ? null : new Guild { Hostility = reason == ((uint)args[0]! == 4 ? "own hostility" : "other hostility") ? new Guild() : null };
-        this.Servers.Answers["GetPersistentAllianceMasterGuildIdAsync"] = args => ((uint)args[0]! == 9 ? reason == "other in alliance" : reason == "own in alliance" || isLeading) ? Guid.NewGuid() : null;
+        this.Servers.Answers["GetGuildAsync"] = args => reason == "unknown guild" ? null : new Guild
+        {
+            Hostility = reason == ((uint)args[0]! == 4 ? "own hostility" : "other hostility") ? new Guild() : null,
+            AllianceGuild = ((uint)args[0]! == 9 ? reason == "other in alliance" : reason == "own in alliance" || isLeading) ? new Guild() : null,
+        };
+        this.Servers.Answers["GetPersistentAllianceMasterGuildIdAsync"] = _ => Guid.NewGuid();
         this.Servers.Answers["IsAllianceMasterAsync"] = _ => isLeading;
         this.Servers.Answers["GetAllianceGuildsAsync"] = _ => ImmutableList.CreateRange(Enumerable.Range(1, 3).Select(x => new AllianceGuildEntry((uint)x, "x", 1, default)));
         this.Set(Stats.MaximumAllianceSize, reason switch { "full" => 3, "one place" => 4, "limit 1" => 1, "limit 2" => 2, _ => 0 });

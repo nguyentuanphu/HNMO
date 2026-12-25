@@ -51,7 +51,7 @@ public class GuildKickPlayerAction
             return GuildKickSuccess.Failed;
         }
 
-        if (isEnd && await guilds.GetPersistentAllianceMasterGuildIdAsync(guildId).ConfigureAwait(false) is not null)
+        if (isEnd && await guilds.IsInAllianceAsync(guildId).ConfigureAwait(false))
         {
             player.ShowMessage(() => PlayerMessage.GuildInAllianceCantDisband);
             return GuildKickSuccess.Failed;

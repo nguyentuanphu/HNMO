@@ -260,6 +260,11 @@ internal class GameContextTests : GameContextTestBase
     [TestCase(NpcObjectKind.Monster, "Something", false, 1)]
     [TestCase(NpcObjectKind.Trap, null, false, 0)]
     [TestCase(NpcObjectKind.Trap, "Something", false, 1)]
+    [TestCase(NpcObjectKind.Trap, "HNMO.GameLogic.NPC.AreaTrapIntelligence", false, 0)]
+    [TestCase(NpcObjectKind.Trap, "HNMO.GameLogic.NPC.RandomAttackInRangeTrapIntelligence", false, 0)]
+    [TestCase(NpcObjectKind.Trap, "HNMO.GameLogic.NPC.AttackAreaWhenPressedTrapIntelligence", false, 0)]
+    [TestCase(NpcObjectKind.Trap, "HNMO.GameLogic.NPC.AttackSingleWhenPressedTrapIntelligence", false, 0)]
+    [TestCase(NpcObjectKind.Trap, "HNMO.GameLogic.NPC.AttackAreaTargetInDirectionTrapIntelligence", false, 0)]
     public async Task BehaviourAsync(NpcObjectKind kind, string? intelligence, bool attacksOutlawOnly, int logs)
     {
         var definition = Map(5);

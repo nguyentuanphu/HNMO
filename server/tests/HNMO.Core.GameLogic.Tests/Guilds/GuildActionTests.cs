@@ -207,6 +207,10 @@ internal class GuildActionTests : ActionTestBase
     {
         this.Player.GuildStatus = new(4, position);
         this.Player.Account!.SecurityCode = "1234567";
+
+        // The guild server gives the own identifier for a guild without an alliance.
+        this.Servers.Answers["GetPersistentAllianceMasterGuildIdAsync"] = _ => Guid.NewGuid();
+        this.Servers.Answers["GetGuildAsync"] = _ => new Guild();
         await this.KickAsync(name, "1234567").ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"kick {expected}" }));
         Assert.That(this.Servers.TakeLog().Contains($"KickMemberAsync 4 {name}"), Is.EqualTo(!expected.StartsWith("Failed")));
@@ -235,7 +239,8 @@ internal class GuildActionTests : ActionTestBase
     public async Task CantDisbandAsync(bool ownsCastle)
     {
         this.World.GuildRules = new Rules { Castle = ownsCastle ? 4u : 5u };
-        this.Servers.Answers["GetPersistentAllianceMasterGuildIdAsync"] = _ => ownsCastle ? null : Guid.NewGuid();
+        this.Servers.Answers["GetPersistentAllianceMasterGuildIdAsync"] = _ => Guid.NewGuid();
+        this.Servers.Answers["GetGuildAsync"] = _ => new Guild { AllianceGuild = ownsCastle ? null : new Guild() };
         this.Player.GuildStatus = new(4, GuildPosition.GuildMaster);
         this.Player.Account!.SecurityCode = "1234567";
         await this.KickAsync("A", "1234567").ConfigureAwait(false);
