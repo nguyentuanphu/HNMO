@@ -1,0 +1,303 @@
+// <copyright file="PersistenceContextProvider.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework;
+
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework.AdminAuth;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+/// <summary>Creates the contexts for a database of PostgreSQL, and creates and updates this database.</summary>
+/// <param name="loggerFactory">Creates the loggers of the contexts.</param>
+/// <param name="changePublisher">Gets the changes of the configuration after they are stored.</param>
+/// <remarks>The connections come from the <see cref="ConnectionConfigurator"/>, which is asked for each new context.</remarks>
+public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider
+{
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
+
+    private readonly CacheAwareRepositoryProvider _repositoryProvider = new(CreateOwnerContext, () => new ConfigurationContext(ConnectionConfigurator.GetOptions(typeof(ConfigurationContext))));
+    private readonly NonCachingRepositoryProvider _directProvider = new(CreateOwnerContext);
+    private readonly ILogger _logger = loggerFactory.CreateLogger<PersistenceContextProvider>();
+    private readonly Lock _gateLock = new();
+    private TaskCompletionSource? _gate;
+    private int _closedCount;
+
+    /// <inheritdoc />
+    public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
+
+    private ConfigurationChangeListener ChangeListener => new(this._repositoryProvider, changePublisher ?? IConfigurationChangePublisher.None);
+
+    /// <inheritdoc />
+    public IContext CreateNewContext() => new EntityFrameworkContext(CreateOwnerContext(), this._repositoryProvider, loggerFactory.CreateLogger<EntityFrameworkContext>(), this.ChangeListener);
+
+    /// <inheritdoc />
+    /// <remarks>This context loads everything itself, so that the given configuration isn't used.</remarks>
+    public IContext CreateNewContext(GameConfiguration gameConfiguration) => this.CreateNewContext();
+
+    /// <inheritdoc />
+    public IConfigurationContext CreateNewConfigurationContext()
+        => new GameConfigurationContext(new(ConnectionConfigurator.GetOptions(typeof(ConfigurationContext))), this._repositoryProvider, loggerFactory.CreateLogger<GameConfigurationContext>());
+
+    /// <inheritdoc />
+    /// <remarks>HNMO has its own context for the trade, which takes the place of this one.</remarks>
+    public IContext CreateNewTradeContext()
+        => new CachingEntityFrameworkContext(new TradeContext(ConnectionConfigurator.GetOptions(typeof(TradeContext))), this._repositoryProvider, loggerFactory.CreateLogger<CachingEntityFrameworkContext>());
+
+    /// <inheritdoc />
+    public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration)
+        => new PlayerContext(new(ConnectionConfigurator.GetOptions(typeof(AccountContext))), this._repositoryProvider, loggerFactory.CreateLogger<PlayerContext>());
+
+    /// <inheritdoc />
+    public IFriendServerContext CreateNewFriendServerContext()
+        => new FriendServerContext(new(ConnectionConfigurator.GetOptions(typeof(FriendContext))), this._directProvider, loggerFactory.CreateLogger<FriendServerContext>());
+
+    /// <inheritdoc />
+    public IGuildServerContext CreateNewGuildContext()
+        => new GuildServerContext(new(ConnectionConfigurator.GetOptions(typeof(GuildContext))), this._directProvider, loggerFactory.CreateLogger<GuildServerContext>());
+
+    /// <inheritdoc />
+    /// <remarks>New objects of the type belong to the given configuration.</remarks>
+    public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null)
+    {
+        var context = TypedContext.Create(editType, ConnectionConfigurator.GetOptions(typeof(TypedContext)));
+        context.CurrentGameConfigurationId = gameConfiguration?.GetId();
+        return useCache
+            ? new CachingEntityFrameworkContext(context, this._repositoryProvider, loggerFactory.CreateLogger<CachingEntityFrameworkContext>(), this.ChangeListener)
+            : new EntityFrameworkContext(context, this._repositoryProvider, loggerFactory.CreateLogger<EntityFrameworkContext>(), this.ChangeListener);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>A server which answers that it doesn't know the database can be reached.</remarks>
+    public async Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await this.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (DatabaseCheckFailedException ex)
+        {
+            this._logger.LogDebug(ex, "The database can't be reached.");
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
+    public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default) => CheckAsync(
+        async context =>
+        {
+            await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        },
+        state => state is PostgresErrorCodes.InvalidCatalogName ? false : null);
+
+    /// <inheritdoc />
+    /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
+    public Task<bool> IsDatabaseUpToDateAsync(CancellationToken cancellationToken = default) => CheckAsync(
+        async context =>
+        {
+            await using var administration = new AdminPanelContext(ConnectionConfigurator.GetOptions(typeof(AdminPanelContext)));
+            return !(await context.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any()
+                && !(await administration.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+        },
+        state => state is PostgresErrorCodes.InvalidCatalogName ? false : null);
+
+    /// <inheritdoc />
+    /// <remarks>A new database is always updated. Unconfirmed: a database with the table, but without a row, isn't.</remarks>
+    /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
+    public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => CheckAsync(
+        async context => (await context.Database.SqlQueryRaw<bool>("SELECT \"AutoUpdateSchema\" AS \"Value\" FROM config.\"SystemConfiguration\"").ToListAsync(cancellationToken).ConfigureAwait(false)) is [true, ..],
+        state => state is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.UndefinedTable ? true : null);
+
+    /// <inheritdoc />
+    /// <remarks>The database which all realms share comes first, so that a realm can run without the main one.</remarks>
+    public async Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        var own = ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
+        var shared = ConnectionConfigurator.SharedDatabaseConnectionString();
+        if (new NpgsqlConnectionStringBuilder(shared).Database != new NpgsqlConnectionStringBuilder(own).Database)
+        {
+            await this.UpdateDatabaseAsync(shared, true, cancellationToken).ConfigureAwait(false);
+            await this.UpdateDatabaseAsync(own, false, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await this.UpdateDatabaseAsync(own, true, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Lets everyone who calls <see cref="WaitForUpdatedDatabaseAsync"/> wait until the result is disposed.</summary>
+    /// <returns>The object which ends the waiting.</returns>
+    public IDisposable WaitForUpdatedDatabase()
+    {
+        lock (this._gateLock)
+        {
+            this._closedCount++;
+            this._gate ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        return new GateHandle(this);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>An error of the database doesn't end the waiting.</remarks>
+    public async Task WaitForUpdatedDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            while (this.GetGate() is { } gate)
+            {
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                if (await this.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false) && this.GetGate() is null)
+                {
+                    return;
+                }
+            }
+            catch (DatabaseCheckFailedException ex)
+            {
+                this._logger.LogDebug(ex, "The database can't be checked yet.");
+            }
+
+            await Task.Delay(CheckInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Only the database of this realm is deleted. Who waits for the database waits until the result is disposed.
+    /// Unconfirmed: without the flag, nothing is deleted, and the database only gets its updates.
+    /// </remarks>
+    public async Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)
+    {
+        var handle = this.WaitForUpdatedDatabase();
+        try
+        {
+            if (recreate)
+            {
+                NpgsqlConnection.ClearAllPools();
+                await PostgresBootstrap.DeleteDatabaseAsync(ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext)), CancellationToken.None).ConfigureAwait(false);
+            }
+
+            await this.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            this.ResetCache();
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public void ResetCache() => this._repositoryProvider.ResetCache();
+
+    /// <summary>Forgets the objects which were loaded, and loads the configuration anew.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public async Task ResetCacheAsync(CancellationToken cancellationToken = default)
+    {
+        this.ResetCache();
+        await this._repositoryProvider.EnsureCachesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static EntityDataContext CreateOwnerContext() => new(ConnectionConfigurator.GetOptions(typeof(EntityDataContext)));
+
+    /// <summary>Asks the database. The error doesn't tell the login, but the code of the database.</summary>
+    private static async Task<bool> CheckAsync(Func<EntityDataContext, Task<bool>> check, Func<string, bool?> getAnswer)
+    {
+        await using var context = CreateOwnerContext();
+        try
+        {
+            return await check(context).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (FindError(ex) is { } error)
+        {
+            return error.SqlState is { } state && getAnswer(state) is { } answer
+                ? answer
+                : throw new DatabaseCheckFailedException("The database couldn't be checked.", ex) { SqlState = error.SqlState };
+        }
+    }
+
+    private static NpgsqlException? FindError(Exception? exception)
+    {
+        while (exception is not (null or NpgsqlException))
+        {
+            exception = exception.InnerException;
+        }
+
+        return exception as NpgsqlException;
+    }
+
+    private async Task UpdateDatabaseAsync(string connectionString, bool hasAdministration, CancellationToken cancellationToken)
+    {
+        var name = new NpgsqlConnectionStringBuilder(connectionString).Database;
+        this._logger.LogInformation("The database {Name} is updated.", name);
+        await PostgresBootstrap.CreateDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        await using (await PostgresBootstrap.LockAsync(connectionString, cancellationToken).ConfigureAwait(false))
+        {
+            await using (var context = CreateOwnerContext())
+            {
+                context.Database.SetConnectionString(connectionString);
+                await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (hasAdministration)
+            {
+                await using var administration = new AdminPanelContext(ConnectionConfigurator.GetOptions(typeof(AdminPanelContext)));
+                await administration.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await PostgresBootstrap.EnsureBootstrappedAsync(connectionString, ConnectionConfigurator.GetRoleName(DatabaseRole.Account), cancellationToken).ConfigureAwait(false);
+        }
+
+        this._logger.LogInformation("The database {Name} is up to date.", name);
+    }
+
+#pragma warning disable VSTHRD200 // It gives the task which others wait for.
+    private Task? GetGate()
+    {
+        lock (this._gateLock)
+        {
+            return this._gate?.Task;
+        }
+    }
+#pragma warning restore VSTHRD200
+
+    private void OpenGate()
+    {
+        TaskCompletionSource? gate = null;
+        lock (this._gateLock)
+        {
+            if (--this._closedCount == 0)
+            {
+                (gate, this._gate) = (this._gate, null);
+            }
+        }
+
+        gate?.SetResult();
+    }
+
+    private sealed class GateHandle(PersistenceContextProvider owner) : IDisposable
+    {
+        private int _isDisposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._isDisposed, 1) == 0)
+            {
+                owner.OpenGate();
+            }
+        }
+    }
+}

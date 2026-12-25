@@ -1,0 +1,448 @@
+// <copyright file="PersistenceContextProviderTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.EntityFramework.Tests;
+
+using System.Collections.Generic;
+using System.Threading;
+using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework.AdminAuth;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using Configuration = HNMO.DataModel.Configuration;
+
+/// <summary>Tests creating and updating databases, and the contexts for them.</summary>
+[TestFixture]
+[NonParallelizable]
+public class PersistenceContextProviderTests
+{
+    private const string HnmoTables = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'hnmo'";
+    private const string AdminTables = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'admin'";
+
+    private string _suffix = null!;
+    private Connections _connections = null!;
+    private PersistenceContextProvider _provider = null!;
+
+    /// <summary>Chooses names for the database and the logins. Nothing is created yet.</summary>
+    [SetUp]
+    public void ChooseNames()
+    {
+        this._suffix = Guid.NewGuid().ToString("N")[..12];
+        this._connections = new(TestDatabase.Create().ConnectionString, this._suffix);
+        this._provider = new(NullLoggerFactory.Instance);
+    }
+
+    /// <summary>Deletes the databases and the logins.</summary>
+    /// <returns>The task.</returns>
+    [TearDown]
+    public async Task DeleteDatabasesAsync()
+    {
+        foreach (var name in new[] { this._connections.SharedName + "_s9", this._connections.SharedName })
+        {
+            await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(name), CancellationToken.None).ConfigureAwait(false);
+        }
+
+        foreach (var role in new[] { "account", "config", "guild", "friend" })
+        {
+            await this.ExecuteAsync("postgres", $"DROP ROLE IF EXISTS {role}_{this._suffix}").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A missing database is created with everything, and a second update changes nothing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DatabaseIsCreatedAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, false, false, true)));
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, false)), "Without a row, nobody has allowed it.");
+        await this.ExecuteAsync(null, "INSERT INTO hnmo.item_trace_meta VALUES ('key', 'value')").ConfigureAwait(false);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetTextAsync("SELECT value FROM hnmo.item_trace_meta").ConfigureAwait(false), Is.EqualTo("value"));
+        Assert.That(await this.GetTextAsync(HnmoTables).ConfigureAwait(false), Is.EqualTo("6"));
+        Assert.That(await this.GetTextAsync(AdminTables).ConfigureAwait(false), Is.EqualTo("9"));
+        foreach (var name in new[] { PostgresBootstrap.AccountLoginLowerIndexName, PostgresBootstrap.CharacterNameLowerIndexName, PostgresBootstrap.GuildNameLowerIndexName })
+        {
+            Assert.That(await this.GetTextAsync($"SELECT indisunique FROM pg_index WHERE indexrelid::regclass::text LIKE '%{name}'").ConfigureAwait(false), Is.EqualTo("true"), name);
+        }
+
+        using (var context = this._provider.CreateNewContext())
+        {
+            context.CreateNew<Configuration.SystemConfiguration>().AutoUpdateSchema = true;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await this._provider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false), Is.True);
+        await this.ExecuteAsync(null, "UPDATE config.\"SystemConfiguration\" SET \"AutoUpdateSchema\" = false").ConfigureAwait(false);
+        Assert.That(await this._provider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>A database without tables exists, but isn't up to date and may be updated.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EmptyDatabaseAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await PostgresBootstrap.CreateDatabaseAsync(this._connections.GetOwner(), CancellationToken.None).ConfigureAwait(false);
+        await PostgresBootstrap.CreateDatabaseAsync(this._connections.GetOwner(), CancellationToken.None).ConfigureAwait(false);
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, false, true)));
+    }
+
+    /// <summary>The missing updates of the game or of the administration are found.</summary>
+    /// <param name="schema">The schema with the history.</param>
+    /// <returns>The task.</returns>
+    [TestCase("public")]
+    [TestCase("admin")]
+    public async Task BothHistoriesCountAsync(string schema)
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        await this.ExecuteAsync(null, $"DELETE FROM {schema}.\"__EFMigrationsHistory\"").ConfigureAwait(false);
+        Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>The tables of the bootstrap have the keys, indexes and rights of the catalogue.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TablesOfTheBootstrapAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        const string Keys = "SELECT string_agg(conrelid::regclass || ' ' || pg_get_constraintdef(oid), '|' ORDER BY conrelid::regclass::text) FROM pg_constraint WHERE connamespace = 'hnmo'::regnamespace AND contype = 'p'";
+        Assert.That(
+            await this.GetTextAsync(Keys).ConfigureAwait(false),
+            Is.EqualTo("hnmo.chat_log PRIMARY KEY (id)|hnmo.item_origin PRIMARY KEY (serial)|hnmo.item_trace_event PRIMARY KEY (id)|hnmo.item_trace_meta PRIMARY KEY (key)|hnmo.player_feature_state PRIMARY KEY (feature, scope_id)"));
+        var indexes = await this.GetTextAsync("SELECT string_agg(regexp_replace(indexdef, '^CREATE INDEX (\\S+) ON hnmo\\.(\\S+) USING ', '\\1 \\2 '), E'\\n' ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'hnmo' AND indexname LIKE 'ix%'").ConfigureAwait(false);
+        Assert.That(indexes!.Split('\n'), Is.EquivalentTo(new[]
+        {
+            "ix_hnmo_afs_feature_archived archived_feature_state btree (feature, archived_at_utc)",
+            "ix_hnmo_chat_log_time_utc chat_log btree (time_utc)",
+            "ix_hnmo_item_origin_admin item_origin btree (created_at_utc DESC) WHERE (admin_user IS NOT NULL)",
+            "ix_hnmo_item_origin_admin_user item_origin btree (lower(admin_user)) WHERE (admin_user IS NOT NULL)",
+            "ix_hnmo_item_origin_owner_account item_origin btree (lower(owner_account))",
+            "ix_hnmo_item_origin_owner_character item_origin btree (lower(owner_character))",
+            "ix_hnmo_item_trace_event_actor_account item_trace_event btree (lower(actor_account))",
+            "ix_hnmo_item_trace_event_actor_character item_trace_event btree (lower(actor_character))",
+            "ix_hnmo_item_trace_event_serial_time item_trace_event btree (serial, occurred_at_utc)",
+            "ix_hnmo_item_trace_event_target_account item_trace_event btree (lower(target_account))",
+            "ix_hnmo_item_trace_event_target_character item_trace_event btree (lower(target_character))",
+            "ix_hnmo_pfs_activity_combat player_feature_state btree (((payload_json ->> 'kind'::text)), ((payload_json ->> 'pvpMode'::text)), updated_at_utc DESC, scope_id DESC) WHERE (feature = 'activityLog.entry'::text)",
+            "ix_hnmo_pfs_activity_item_serials player_feature_state gin (string_to_array((payload_json ->> 'itemSerials'::text), ','::text)) WHERE (feature = 'activityLog.entry'::text)",
+            "ix_hnmo_pfs_expires player_feature_state btree (expires_at_utc) WHERE (expires_at_utc IS NOT NULL)",
+            "ix_hnmo_pfs_feature_recent player_feature_state btree (feature, updated_at_utc DESC, scope_id)",
+            "ix_hnmo_pfs_safety_login player_feature_state btree (scope_id text_pattern_ops) WHERE (feature = 'accountSafety.login'::text)",
+        }));
+        const string Rights = "SELECT string_agg(table_name || ' ' || privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants WHERE table_schema = 'hnmo' AND grantee = ";
+        Assert.That(
+            await this.GetTextAsync($"{Rights}'account_{this._suffix}'").ConfigureAwait(false),
+            Is.EqualTo("player_feature_state DELETE,player_feature_state INSERT,player_feature_state SELECT,player_feature_state UPDATE"));
+        Assert.That(await this.GetTextAsync($"{Rights}'config_{this._suffix}'").ConfigureAwait(false), Is.Null);
+    }
+
+    /// <summary>An older table gets the version, and its rows keep what they have.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VersionIsAddedAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        await this.ExecuteAsync(null, "ALTER TABLE hnmo.player_feature_state DROP COLUMN version; INSERT INTO hnmo.player_feature_state VALUES ('feature', 'scope', '{}', now(), NULL)").ConfigureAwait(false);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetTextAsync("SELECT scope_id || version FROM hnmo.player_feature_state").ConfigureAwait(false), Is.EqualTo("scope0"));
+    }
+
+    /// <summary>A server which can't be reached, or which refuses the login, is an error and not a missing database.</summary>
+    /// <param name="isRefused">If set to <c>true</c>, the server answers, but doesn't know the login.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ErrorIsNoAnswerAsync(bool isRefused)
+    {
+        var target = new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Timeout = 5 };
+        if (isRefused)
+        {
+            target.Username = "nobody_" + this._suffix;
+        }
+        else
+        {
+            target.Port = 1;
+        }
+
+        using var scope = ConnectionConfigurator.UseTemporarily(new Connections(target.ConnectionString, this._suffix));
+        Assert.That(await this._provider.CanConnectToDatabaseAsync().ConfigureAwait(false), Is.False);
+        foreach (var check in new Func<Task>[] { () => this._provider.DatabaseExistsAsync(), () => this._provider.IsDatabaseUpToDateAsync(), () => this._provider.ShouldDoAutoSchemaUpdateAsync() })
+        {
+            var error = Assert.ThrowsAsync<DatabaseCheckFailedException>(() => check())!;
+            Assert.That(error.SqlState, isRefused ? Does.StartWith("28") : Is.Null);
+            Assert.That(error.Message, Does.Not.Contain(this._suffix));
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+        Assert.That(async () => await this._provider.WaitForUpdatedDatabaseAsync(cancellation.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>(), "It tries again.");
+    }
+
+    /// <summary>Several programs can start at the same time.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdatesAtTheSameTimeAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => new PersistenceContextProvider(NullLoggerFactory.Instance).ApplyAllPendingUpdatesAsync())).ConfigureAwait(false);
+        Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await this.GetTextAsync("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").ConfigureAwait(false), Is.EqualTo("0"));
+    }
+
+    /// <summary>The update waits for another program, also longer than for a usual lock.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdateWaitsForOthersAsync()
+    {
+        var owner = new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Options = "-c lock_timeout=100" }.ConnectionString;
+        using var scope = ConnectionConfigurator.UseTemporarily(new Connections(owner, this._suffix));
+        await PostgresBootstrap.CreateDatabaseAsync(owner, CancellationToken.None).ConfigureAwait(false);
+        Task update;
+        await using (var other = new NpgsqlConnection(owner))
+        {
+            await other.OpenAsync().ConfigureAwait(false);
+            await using var command = new NpgsqlCommand($"SELECT pg_advisory_lock({PostgresBootstrap.GetLockKey(owner)})", other);
+            await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+            update = this._provider.ApplyAllPendingUpdatesAsync();
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            Assert.That(async () => await PostgresBootstrap.LockAsync(owner, cancellation.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+            await Task.Delay(700).ConfigureAwait(false);
+            Assert.That(update.IsCompleted, Is.False);
+            Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.False);
+        }
+
+        await update.ConfigureAwait(false);
+        Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.True);
+        await using (await PostgresBootstrap.LockAsync(owner, CancellationToken.None).ConfigureAwait(false))
+        {
+            // It's free again.
+        }
+    }
+
+    /// <summary>All programs need the same key.</summary>
+    /// <param name="connectionString">The connection.</param>
+    /// <param name="expected">The expected key.</param>
+    [TestCase("Host=localhost;Database=hnmo;Username=postgres", 9170315437313399856)]
+    [TestCase("Host=127.0.0.1;Port=5433;Database=hnmo_s9;Pooling=false", -7900763925532036603)]
+    public void KeyOfTheLock(string connectionString, long expected) => Assert.That(PostgresBootstrap.GetLockKey(connectionString), Is.EqualTo(expected));
+
+    /// <summary>Another realm also creates the shared database. The administration is only there.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherRealmCreatesTheSharedDatabaseAsync()
+    {
+        this._connections.RealmSuffix = "_s9";
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, false)));
+        var shared = this._connections.SharedName;
+        Assert.That((await this.GetTextAsync(HnmoTables, shared).ConfigureAwait(false), await this.GetTextAsync(HnmoTables, shared + "_s9").ConfigureAwait(false)), Is.EqualTo(("6", "6")));
+        Assert.That((await this.GetTextAsync(AdminTables, shared).ConfigureAwait(false), await this.GetTextAsync(AdminTables, shared + "_s9").ConfigureAwait(false)), Is.EqualTo(("9", "0")));
+        await this.ExecuteAsync(shared, "INSERT INTO hnmo.item_trace_meta VALUES ('key', 'value')").ConfigureAwait(false);
+        await this.ExecuteAsync(shared + "_s9", "INSERT INTO hnmo.item_trace_meta VALUES ('key', 'value')").ConfigureAwait(false);
+
+        (await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false)).Dispose();
+        const string Rows = "SELECT count(*) FROM hnmo.item_trace_meta";
+        Assert.That((await this.GetTextAsync(Rows, shared).ConfigureAwait(false), await this.GetTextAsync(Rows, shared + "_s9").ConfigureAwait(false)), Is.EqualTo(("1", "0")), "The accounts of the other realms stay.");
+    }
+
+    /// <summary>Who waits goes on when every handle is disposed and the database is up to date.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WaitingAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var first = this._provider.WaitForUpdatedDatabase();
+        var second = this._provider.WaitForUpdatedDatabase();
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        var waiting = this._provider.WaitForUpdatedDatabaseAsync();
+        first.Dispose();
+        first.Dispose();
+        await Task.Delay(300).ConfigureAwait(false);
+        Assert.That(waiting.IsCompleted, Is.False);
+        second.Dispose();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+        await PostgresBootstrap.DeleteDatabaseAsync(this._connections.GetOwner(), CancellationToken.None).ConfigureAwait(false);
+        waiting = this._provider.WaitForUpdatedDatabaseAsync();
+        await Task.Delay(300).ConfigureAwait(false);
+        Assert.That(waiting.IsCompleted, Is.False);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+    }
+
+    /// <summary>A new database has none of the former data, and nobody uses it before the first data is written.</summary>
+    /// <param name="recreate">The flag.</param>
+    /// <param name="expected">The expected number of configurations.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true, 0)]
+    [TestCase(false, 1)]
+    public async Task ReCreateAsync(bool recreate, int expected)
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        await this.CreateConfigurationAsync().ConfigureAwait(false);
+        await this._provider.ResetCacheAsync().ConfigureAwait(false);
+        var former = ((CacheAwareRepositoryProvider)this._provider.RepositoryProvider).LoadedGameConfiguration;
+        Assert.That(former, Is.Not.Null);
+
+        // Another connection doesn't prevent it.
+        await using var other = new NpgsqlConnection(this._connections.GetOwner());
+        await other.OpenAsync().ConfigureAwait(false);
+        var handle = await this._provider.ReCreateDatabaseAsync(recreate).ConfigureAwait(false);
+        var waiting = this._provider.WaitForUpdatedDatabaseAsync();
+        await Task.Delay(300).ConfigureAwait(false);
+        Assert.That(waiting.IsCompleted, Is.False);
+        handle.Dispose();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(((CacheAwareRepositoryProvider)this._provider.RepositoryProvider).LoadedGameConfiguration, Is.Null);
+        using var context = this._provider.CreateNewConfigurationContext();
+        Assert.That((await context.GetAsync<Configuration.GameConfiguration>().ConfigureAwait(false)).Count(), Is.EqualTo(expected));
+    }
+
+    /// <summary>After an error, nobody waits for ever.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ErrorOfReCreateAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        using (ConnectionConfigurator.UseTemporarily(new Connections(new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Port = 1 }.ConnectionString, this._suffix)))
+        {
+            Assert.That(async () => await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false), Throws.InstanceOf<NpgsqlException>());
+        }
+
+        await this._provider.WaitForUpdatedDatabaseAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+    }
+
+    /// <summary>Each context has the login and the cache of its purpose.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ContextsAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        var configuration = await this.CreateConfigurationAsync().ConfigureAwait(false);
+        foreach (var (create, type, database) in new (Func<IContext> Create, Type Type, Type Database)[]
+                 {
+                     (this._provider.CreateNewContext, typeof(EntityFrameworkContext), typeof(EntityDataContext)),
+                     (() => this._provider.CreateNewContext(configuration), typeof(EntityFrameworkContext), typeof(EntityDataContext)),
+                     (this._provider.CreateNewConfigurationContext, typeof(GameConfigurationContext), typeof(ConfigurationContext)),
+                     (this._provider.CreateNewTradeContext, typeof(CachingEntityFrameworkContext), typeof(TradeContext)),
+                     (() => this._provider.CreateNewPlayerContext(configuration), typeof(PlayerContext), typeof(AccountContext)),
+                     (this._provider.CreateNewFriendServerContext, typeof(FriendServerContext), typeof(FriendContext)),
+                     (this._provider.CreateNewGuildContext, typeof(GuildServerContext), typeof(GuildContext)),
+                     (() => this._provider.CreateNewTypedContext(typeof(Configuration.MonsterDefinition), true), typeof(CachingEntityFrameworkContext), typeof(TypedContext)),
+                     (() => this._provider.CreateNewTypedContext(typeof(HNMO.Core.PlugIns.PlugInConfiguration), false), typeof(EntityFrameworkContext), typeof(PlugInConfigurationTypedContext)),
+                 })
+        {
+            using var context = (EntityFrameworkContextBase)create();
+            Assert.That((context.GetType(), context.Context.GetType()), Is.EqualTo((type, database)));
+        }
+
+        using var guilds = this._provider.CreateNewGuildContext();
+        Assert.That(await guilds.GuildWithNameExistsAsync("Guild").ConfigureAwait(false), Is.False);
+        using var players = this._provider.CreateNewPlayerContext(configuration);
+        Assert.That(await players.AccountLoginNameExistsAsync("Person").ConfigureAwait(false), Is.False);
+        Assert.That((await players.GetAsync<Configuration.GameConfiguration>().ConfigureAwait(false)).Single().GetId(), Is.EqualTo(configuration.GetId()), "It comes from the cache, because this login can't read it.");
+    }
+
+    /// <summary>A new object of the edited type belongs to the given configuration, and the change is told after the save.</summary>
+    /// <param name="useCache">If the cache is used.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ChangesAreToldAsync(bool useCache)
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        var configuration = await this.CreateConfigurationAsync().ConfigureAwait(false);
+        var publisher = new Publisher();
+        var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, publisher);
+        using var context = provider.CreateNewTypedContext(typeof(Configuration.MonsterDefinition), useCache, configuration);
+        var monster = context.CreateNew<Configuration.MonsterDefinition>();
+        monster.Number = 7;
+        Assert.That(publisher.Ids, Is.Empty);
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        Assert.That(publisher.Ids, Does.Contain(monster.GetId()));
+        Assert.That(await this.GetTextAsync("SELECT \"GameConfigurationId\" FROM config.\"MonsterDefinition\" WHERE \"Number\" = 7").ConfigureAwait(false), Is.EqualTo(configuration.GetId().ToString()));
+        Assert.That(((CacheAwareRepositoryProvider)provider.RepositoryProvider).LoadedGameConfiguration!.RawMonsters.Select(x => x.Number), Is.EqualTo(new[] { 7 }));
+    }
+
+    private async Task<(bool CanConnect, bool Exists, bool IsUpToDate, bool AutoUpdate)> GetStateAsync() => (
+        await this._provider.CanConnectToDatabaseAsync().ConfigureAwait(false),
+        await this._provider.DatabaseExistsAsync().ConfigureAwait(false),
+        await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false),
+        await this._provider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false));
+
+    private async Task<Configuration.GameConfiguration> CreateConfigurationAsync()
+    {
+        using var context = this._provider.CreateNewContext();
+        var result = context.CreateNew<Configuration.GameConfiguration>();
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        return result;
+    }
+
+    private Task<string?> GetTextAsync(string query, string? database = null) => this.RunAsync(database, $"SELECT ({query})::text");
+
+    private Task ExecuteAsync(string? database, string command) => this.RunAsync(database, command);
+
+    private async Task<string?> RunAsync(string? database, string text)
+    {
+        await using var connection = new NpgsqlConnection(this._connections.GetOwner(database));
+        await connection.OpenAsync().ConfigureAwait(false);
+#pragma warning disable CA2100 // The text comes from the tests.
+        await using var command = new NpgsqlCommand(text, connection);
+#pragma warning restore CA2100
+        return await command.ExecuteScalarAsync().ConfigureAwait(false) as string;
+    }
+
+    /// <summary>Each role has a login of its own, as on a server.</summary>
+    private sealed class Connections(string owner, string suffix) : IDatabaseConnectionSettingProvider
+    {
+        public string SharedName { get; } = new NpgsqlConnectionStringBuilder(owner).Database!;
+
+        public string RealmSuffix { get; set; } = string.Empty;
+
+        public string GetOwner(string? database = null) => new NpgsqlConnectionStringBuilder(owner) { Database = database ?? this.SharedName + this.RealmSuffix }.ConnectionString;
+
+        public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public ConnectionSetting GetConnectionSetting(Type contextType) => new()
+        {
+            ContextTypeName = contextType.FullName,
+            DatabaseEngine = DatabaseEngine.Npgsql,
+            ConnectionString = contextType == typeof(AdminPanelContext) ? this.GetOwner(this.SharedName)
+                : contextType == typeof(AccountContext) || contextType == typeof(TradeContext) ? this.GetLogin("account")
+                : contextType == typeof(ConfigurationContext) ? this.GetLogin("config")
+                : contextType == typeof(GuildContext) ? this.GetLogin("guild")
+                : contextType == typeof(FriendContext) ? this.GetLogin("friend")
+                : this.GetOwner(),
+        };
+
+        private string GetLogin(string role) => new NpgsqlConnectionStringBuilder(this.GetOwner()) { Username = $"{role}_{suffix}", Password = suffix }.ConnectionString;
+    }
+
+    /// <summary>Remembers what was told.</summary>
+    private sealed class Publisher : IConfigurationChangePublisher
+    {
+        public List<Guid> Ids { get; } = [];
+
+        public Task ConfigurationChangedAsync(Type type, Guid id, object configuration) => this.AddAsync(id);
+
+        public Task ConfigurationAddedAsync(Type type, Guid id, object configuration) => this.AddAsync(id);
+
+        public Task ConfigurationRemovedAsync(Type type, Guid id) => this.AddAsync(id);
+
+        private Task AddAsync(Guid id)
+        {
+            this.Ids.Add(id);
+            return Task.CompletedTask;
+        }
+    }
+}
