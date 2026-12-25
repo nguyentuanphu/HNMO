@@ -4,6 +4,8 @@
 
 namespace HNMO.Startup.Tests;
 
+using HNMO.Network;
+
 /// <summary>The settings of the host.</summary>
 internal sealed class FakeHostSettings : IServerHostSettings
 {
@@ -21,4 +23,7 @@ internal sealed class FakeHostSettings : IServerHostSettings
 
     /// <inheritdoc />
     public int? PlayerLimit { get; set; }
+
+    /// <inheritdoc />
+    public PreAuthGateOptions PreAuthGate { get; set; } = new();
 }

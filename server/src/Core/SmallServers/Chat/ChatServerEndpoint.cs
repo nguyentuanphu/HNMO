@@ -4,7 +4,7 @@
 
 namespace HNMO.ChatServer;
 
-using HNMO.Network.PlugIns;
+using HNMO.Core.PlugIns;
 
 /// <summary>
 /// Describes a TCP port and expected <see cref="ClientVersion"/> encryption profile for a <see cref="ChatServer"/> listener.

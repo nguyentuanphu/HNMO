@@ -43,6 +43,6 @@ public sealed class SpecVectorCatalogCompletenessTests
         Assert.That(HnmoSeasonInstance.DatabaseNameFor("arena"), Is.EqualTo("hnmo_arena"));
         Assert.That(HnmoSeasonInstance.DatabaseNameFor("classic"), Is.EqualTo("hnmo_classic"));
 
-        Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.Parse("invalid_realm"));
+        Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.Normalize("invalid_realm"));
     }
 }

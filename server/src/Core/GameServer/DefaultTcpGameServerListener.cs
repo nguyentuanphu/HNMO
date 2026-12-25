@@ -23,7 +23,8 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
     /// <summary>The time without a packet after which a client is asked whether it's still there.</summary>
     public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(120);
 
-    private static readonly TimeSpan MinimumIdleTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>The shortest such time which the host can set.</summary>
+    public static readonly TimeSpan MinimumIdleTimeout = TimeSpan.FromSeconds(5);
 
     private readonly GameServerEndpoint _endpoint;
     private readonly ServerInfo _serverInfo;

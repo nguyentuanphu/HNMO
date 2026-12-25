@@ -72,7 +72,8 @@ public sealed class GameServerFactory(
                 addressResolver,
                 loggerFactory,
                 null,
-                hostSettings.ConnectionIdleTimeout));
+                hostSettings.ConnectionIdleTimeout,
+                hostSettings.PreAuthGate));
         }
 
         return server;

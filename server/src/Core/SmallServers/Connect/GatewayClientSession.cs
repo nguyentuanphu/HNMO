@@ -11,7 +11,6 @@ using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
-using HNMO.Network.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -69,25 +68,17 @@ internal sealed class GatewayClientSession : ICapturedConnectionInfo, IDisposabl
 
     public Guid Id => this._connection.Id;
 
-    public ServerType ServerType => ServerType.ConnectServer;
-
     public int ServerId => this._owner.Id;
-
-    public string ServerDescription => this._owner.Description;
 
     public string? AccountName => null;
 
     public string? CharacterName => null;
 
-    public string? RemoteEndPoint => this._connection.EndPoint?.ToString();
+    public EndPoint? RemoteEndPoint => this._connection.EndPoint;
 
-    public ClientVersion ClientVersion => this._owner.ClientVersion;
-
-    public PacketDefinitionSet DefinitionSet => PacketDefinitionSet.ConnectServer;
+    public (byte Season, byte Episode)? ClientVersion => (this._owner.ClientVersion.Season, this._owner.ClientVersion.Episode);
 
     public bool IsConnected => this._connection.Connected;
-
-    public string DisplayName => this.RemoteEndPoint ?? this.Id.ToString();
 
     internal int FtpRequestCount => Volatile.Read(ref this._ftpRequestCount);
 
@@ -386,7 +377,7 @@ internal sealed class GatewayClientSession : ICapturedConnectionInfo, IDisposabl
 
     private void RecordMalformedStrike()
     {
-        this._preAuthGate.RecordMalformedPacket(this._connection, this._connection.EndPoint);
+        this._preAuthGate.RecordMalformedPacket(this._connection);
     }
 
     private ValueTask HandleTransportDisconnectedAsync() => this.DisconnectAsync();

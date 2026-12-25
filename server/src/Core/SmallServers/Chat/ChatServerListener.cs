@@ -6,10 +6,10 @@ namespace HNMO.ChatServer;
 
 using System.IO.Pipelines;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
-using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -35,12 +35,14 @@ public class ChatServerListener : IDisposable
     /// <param name="plugInManager">Optional plug-in manager used to resolve client-to-server decryption strategies.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     /// <param name="idleTimeout">Optional socket idle timeout.</param>
+    /// <param name="preAuthGateOptions">The limits for clients; the environment can change each of them.</param>
     public ChatServerListener(
         ChatServerEndpoint endpoint,
         PlugInManager? plugInManager,
         ILoggerFactory loggerFactory,
-        TimeSpan? idleTimeout = null)
-        : this(endpoint, plugInManager, loggerFactory, idleTimeout, preAuthGate: null)
+        TimeSpan? idleTimeout = null,
+        PreAuthGateOptions? preAuthGateOptions = null)
+        : this(endpoint, plugInManager, loggerFactory, idleTimeout, new PreAuthIpGate(PreAuthGateOptions.ApplyEnvironmentOverrides(preAuthGateOptions ?? new())))
     {
     }
 
@@ -49,7 +51,7 @@ public class ChatServerListener : IDisposable
         PlugInManager? plugInManager,
         ILoggerFactory loggerFactory,
         TimeSpan? idleTimeout,
-        PreAuthIpGate? preAuthGate)
+        PreAuthIpGate preAuthGate)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(loggerFactory);
@@ -59,13 +61,13 @@ public class ChatServerListener : IDisposable
         this._loggerFactory = loggerFactory;
         this._logger = loggerFactory.CreateLogger<ChatServerListener>();
         this._idleTimeout = idleTimeout > TimeSpan.Zero ? idleTimeout : null;
-        this._preAuthGate = preAuthGate ?? CreateConfiguredPreAuthGate();
+        this._preAuthGate = preAuthGate;
     }
 
     /// <summary>
     /// Occurs before an incoming connection is accepted.
     /// </summary>
-    public event AsyncEventHandler<ClientAcceptingEventArgs>? ClientAccepting;
+    public event EventHandler<ClientAcceptingEventArgs>? ClientAccepting;
 
     /// <summary>
     /// Occurs after an incoming connection has been accepted and passed pre-authentication admission.
@@ -150,91 +152,62 @@ public class ChatServerListener : IDisposable
         this.Stop();
     }
 
-    private static PreAuthIpGate CreateConfiguredPreAuthGate()
+    private DecryptingListener BuildSocketListener(int port, bool bridge)
     {
-        var baseOpts = new PreAuthGateOptions();
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        if (hostSettings is not null)
-        {
-            baseOpts = baseOpts with
-            {
-                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
-                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
-                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
-                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
-                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
-                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
-                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
-                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
-                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
-                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
-            };
-        }
-
-        return new PreAuthIpGate(PreAuthGateOptions.ApplyEnvironmentOverrides(baseOpts));
-    }
-
-    private Listener BuildSocketListener(int port, bool bridge)
-    {
-        var listener = new Listener(
-            port,
-            this.CreateInboundDecryptor,
-            encryptorCreator: null,
-            this._loggerFactory,
-            bridge,
-            this._idleTimeout);
-
-        listener.ClientAccepting += this.ForwardRawAcceptingAsync;
-        listener.ClientEndpointAccepting += this.OnEndpointAcceptingAsync;
-        listener.ClientAccepted += this.OnAcceptedAsync;
+        var listener = new DecryptingListener(this, port, bridge);
+        listener.ClientAccepting += this.OnRawAccepting;
+        listener.ClientEndpointAccepting += this.OnEndpointAccepting;
+        listener.ClientAccepted += this.OnAccepted;
         return listener;
     }
 
-    private IPipelinedDecryptor? CreateInboundDecryptor(PipeReader source)
-    {
-        var strategy = ResolveEncryptionStrategy(this._plugInManager, this._endpoint.ClientVersion);
-        return strategy?.CreateDecryptor(source, DataDirection.ClientToServer);
-    }
+    private void OnRawAccepting(object? sender, ClientAcceptingEventArgs e) => this.ClientAccepting?.Invoke(this, e);
 
-    private async ValueTask ForwardRawAcceptingAsync(ClientAcceptingEventArgs e)
+    private void OnEndpointAccepting(object? sender, ClientAcceptingEventArgs e)
     {
-        if (this.ClientAccepting is { } handler)
+        if (!this._preAuthGate.TryAdmit(e.RemoteEndPoint, out var lease))
         {
-            await handler.SafeInvokeAsync(e).ConfigureAwait(false);
-        }
-    }
-
-    private async ValueTask OnEndpointAcceptingAsync(ClientAcceptingEventArgs e)
-    {
-        if (!this._preAuthGate.TryAdmit(e))
-        {
+            e.Cancel = true;
             return;
         }
 
-        if (this.ClientAccepting is { } handler)
+        if (lease is not null)
         {
-            await handler.SafeInvokeAsync(e).ConfigureAwait(false);
+            e.RegisterCleanup(lease.Dispose);
         }
+
+        this.ClientAccepting?.Invoke(this, e);
     }
 
-    private async ValueTask OnAcceptedAsync(ClientAcceptedEventArgs e)
+    private void OnAccepted(object? sender, ClientAcceptedEventArgs e) => _ = this.TakeInAsync(e);
+
+    private async Task TakeInAsync(ClientAcceptedEventArgs e)
     {
-        if (e.AcceptedConnection is Connection concreteConnection)
+        try
         {
-            if (!await this._preAuthGate.AttachConnectionAsync(concreteConnection, this._logger).ConfigureAwait(false))
+            var connection = e.AcceptedConnection;
+            await this._preAuthGate.AttachConnectionAsync(connection).ConfigureAwait(false);
+            if (this._preAuthGate.IsBlocked(connection.EndPoint))
             {
+                await connection.DisconnectAsync().ConfigureAwait(false);
                 return;
             }
-        }
-        else if (this._preAuthGate.IsBlocked(e.AcceptedConnection, e.AcceptedConnection.EndPoint))
-        {
-            await e.AcceptedConnection.DisconnectAsync().ConfigureAwait(false);
-            return;
-        }
 
-        if (this.ClientAccepted is { } handler)
-        {
-            await handler.SafeInvokeAsync(e).ConfigureAwait(false);
+            await this.ClientAccepted.SafeInvokeAsync(e).ConfigureAwait(false);
         }
+#pragma warning disable CA1031 // The next client must be able to connect.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "A chat client couldn't be taken in.");
+            await e.AcceptedConnection.DisconnectAsync().ConfigureAwait(false);
+        }
+    }
+
+    private sealed class DecryptingListener(ChatServerListener owner, int port, bool bridge)
+        : Listener(port, owner._loggerFactory, bridge, owner._idleTimeout)
+    {
+        protected override IPipelinedDecryptor? CreateDecryptor(PipeReader source)
+            => ResolveEncryptionStrategy(owner._plugInManager, owner._endpoint.ClientVersion)?.CreateDecryptor(source, DataDirection.ClientToServer);
     }
 }

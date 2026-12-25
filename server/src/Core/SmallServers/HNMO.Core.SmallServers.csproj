@@ -24,12 +24,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\DataModel\HNMO.DataModel.csproj" />
-    <ProjectReference Include="..\..\Interfaces\HNMO.Interfaces.csproj" />
-    <ProjectReference Include="..\..\Network\Analyzer\HNMO.Network.Analyzer.csproj" />
-    <ProjectReference Include="..\..\Network\HNMO.Network.csproj" />
-    <ProjectReference Include="..\..\Persistence\HNMO.Persistence.csproj" />
-    <ProjectReference Include="..\..\PlugIns\HNMO.PlugIns.csproj" />
+    <ProjectReference Include="..\DataModel\HNMO.Core.DataModel.csproj" />
+    <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Network.Analyzer\HNMO.Core.Network.Analyzer.csproj" />
+    <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
+    <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
   </ItemGroup>
 
 </Project>

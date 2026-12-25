@@ -33,6 +33,16 @@ public static class HnmoSeasonInstance
     /// <returns><c>true</c>, if it has.</returns>
     public static bool IsPrimary(string? season) => Normalize(season) == Primary;
 
+    /// <summary>Gets the distance of the ports of a realm to the ones of the first realm.</summary>
+    /// <param name="season">The realm.</param>
+    /// <returns>The distance.</returns>
+    public static int PortOffsetFor(string? season) => 100 * AdminPortOffsetFor(season);
+
+    /// <summary>Gets the distance of the port of the admin panel to the one of the first realm.</summary>
+    /// <param name="season">The realm.</param>
+    /// <returns>The distance.</returns>
+    public static int AdminPortOffsetFor(string? season) => Array.IndexOf(SecondaryRealms, Normalize(season)) + 1;
+
     /// <summary>Gets the name of the database of a realm.</summary>
     /// <param name="season">The realm.</param>
     /// <param name="primaryDatabase">The database of the first realm.</param>

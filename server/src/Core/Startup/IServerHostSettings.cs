@@ -4,6 +4,8 @@
 
 namespace HNMO.Startup;
 
+using HNMO.Network;
+
 /// <summary>What the host decides about the servers of this realm. It's asked at each start of a server.</summary>
 public interface IServerHostSettings
 {
@@ -16,9 +18,12 @@ public interface IServerHostSettings
     /// <summary>Gets the port which the host chose for the connect server of the first realm.</summary>
     int? ConnectServerPort => null;
 
-    /// <summary>Gets the time after which a silent connection ends; without a positive value, the one of the server counts.</summary>
+    /// <summary>Gets the time after which a silent connection ends. Less than five seconds count as not set; then it's two minutes.</summary>
     TimeSpan? ConnectionIdleTimeout => null;
 
     /// <summary>Gets the most players which the licence allows; without a positive value, there's no such limit.</summary>
     int? PlayerLimit => null;
+
+    /// <summary>Gets the limits for clients before their login; the environment can change each of them.</summary>
+    PreAuthGateOptions PreAuthGate => new();
 }

@@ -79,17 +79,18 @@ internal sealed class ConnectServerContainerTests
         Assert.That(this._log, Is.Empty);
     }
 
-    /// <summary>A single server can be added, made again and removed.</summary>
+    /// <summary>A single server can be added, made again and removed. It knows the game servers, but doesn't start by itself.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task SingleServerAsync()
     {
+        this._observer.RegisterGameServer(new(3, "G", 0, 9), new(System.Net.IPAddress.Loopback, 55901));
         var id = await this.StoreAsync(1).ConfigureAwait(false);
         await this._container.InitializeConnectServerAsync(id).ConfigureAwait(false);
         await this._container.InitializeConnectServerAsync(id).ConfigureAwait(false);
         await this._container.InitializeConnectServerAsync(Guid.NewGuid()).ConfigureAwait(false);
-        Assert.That(this._log, Is.EqualTo(new[] { "1: StartAsync", "1: ShutdownAsync", "1: StartAsync" }));
-        Assert.That(this._servers.Servers, Has.Count.EqualTo(1));
+        Assert.That(this._log.Select(x => string.Join(' ', x.Split(' ').Take(2))), Is.EqualTo(new[] { "1: RegisterGameServer", "1: ShutdownAsync", "1: RegisterGameServer" }));
+        Assert.That(this._servers.Servers.Single().ServerState, Is.EqualTo(ServerState.Stopped));
         await this._container.RemoveConnectServerAsync(id).ConfigureAwait(false);
         await this._container.RemoveConnectServerAsync(id).ConfigureAwait(false);
         Assert.That(this._servers.Servers, Is.Empty);
@@ -124,6 +125,29 @@ internal sealed class ConnectServerContainerTests
         }
     }
 
+    /// <summary>The host shortens the idle time, or sets it if there's none; it never makes it longer.</summary>
+    /// <param name="stored">The stored seconds.</param>
+    /// <param name="host">The seconds of the host.</param>
+    /// <param name="expected">The expected seconds.</param>
+    /// <returns>The task.</returns>
+    [TestCase(60, null, 60)]
+    [TestCase(120, null, 120)]
+    [TestCase(121, null, 120)]
+    [TestCase(0, null, 120)]
+    [TestCase(60, 5, 5)]
+    [TestCase(60, 4, 60)]
+    [TestCase(0, 4, 120)]
+    [TestCase(60, 200, 60)]
+    [TestCase(0, 200, 200)]
+    [TestCase(150, 200, 150)]
+    public async Task IdleTimeAsync(int stored, int? host, int expected)
+    {
+        this._host.ConnectionIdleTimeout = host is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+        await this.StoreAsync(1, TimeSpan.FromSeconds(stored)).ConfigureAwait(false);
+        await this._container.StartAsync(default).ConfigureAwait(false);
+        Assert.That(this._settings.Single().Timeout, Is.EqualTo(TimeSpan.FromSeconds(expected)));
+    }
+
     private IConnectServer Create(IConnectServerSettings settings)
     {
         if (settings.ServerId == 9)
@@ -142,12 +166,13 @@ internal sealed class ConnectServerContainerTests
         return server.Server;
     }
 
-    private async Task<Guid> StoreAsync(byte id)
+    private async Task<Guid> StoreAsync(byte id, TimeSpan? timeout = null)
     {
         using var context = this._storage.CreateNewContext();
         var definition = context.CreateNew<ConnectServerDefinition>();
         definition.InitializeDefaults();
         (definition.ServerId, definition.Description, definition.ClientListenerPort) = (id, $"Connect {id}", 44506);
+        definition.Timeout = timeout ?? definition.Timeout;
         definition.Client = context.CreateNew<GameClientDefinition>();
         await context.SaveChangesAsync().ConfigureAwait(false);
         return definition.ConfigurationId;

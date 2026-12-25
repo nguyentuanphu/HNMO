@@ -4,6 +4,7 @@
 
 namespace HNMO.Startup;
 
+using HNMO.GameServer;
 using HNMO.Interfaces;
 
 /// <summary>The stored settings of a connect server, with what the host decides.</summary>
@@ -33,7 +34,7 @@ internal sealed class ConnectServerHostSettings(IConnectServerSettings stored, I
     public IGameClientVersion Client => stored.Client;
 
     /// <inheritdoc />
-    public TimeSpan Timeout { get; } = host.ConnectionIdleTimeout is { } timeout && timeout > TimeSpan.Zero ? timeout : stored.Timeout;
+    public TimeSpan Timeout { get; } = LimitTimeout(stored.Timeout, host.ConnectionIdleTimeout);
 
     /// <inheritdoc />
     public byte[] CurrentPatchVersion => stored.CurrentPatchVersion;
@@ -61,4 +62,11 @@ internal sealed class ConnectServerHostSettings(IConnectServerSettings stored, I
 
     /// <inheritdoc />
     public int MaxServerListRequests => stored.MaxServerListRequests;
+
+    /// <summary>The host only shortens the time, or sets it if there's none.</summary>
+    private static TimeSpan LimitTimeout(TimeSpan stored, TimeSpan? host)
+    {
+        var limit = host >= DefaultTcpGameServerListener.MinimumIdleTimeout ? host.Value : DefaultTcpGameServerListener.DefaultIdleTimeout;
+        return stored == TimeSpan.Zero || stored > limit ? limit : stored;
+    }
 }

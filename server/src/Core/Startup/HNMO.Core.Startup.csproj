@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
     <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
+    <ProjectReference Include="..\SmallServers\HNMO.Core.SmallServers.csproj" />
   </ItemGroup>
 
 </Project>

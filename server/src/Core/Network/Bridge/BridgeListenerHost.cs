@@ -21,6 +21,7 @@ public sealed class BridgeListenerHost : IDisposable
     private readonly CancellationTokenSource stopCts = new();
     private readonly int offset;
     private readonly string? offsetError;
+    private readonly int backlog;
 
     private Listener? listener;
     private Task? watchTask;
@@ -35,8 +36,9 @@ public sealed class BridgeListenerHost : IDisposable
     /// <param name="primaryPort">Primary public listening port.</param>
     /// <param name="listenerFactory">Factory creating a loopback bridge listener for the computed bridge port.</param>
     /// <param name="logger">Logger instance.</param>
-    public BridgeListenerHost(int primaryPort, Func<int, Listener> listenerFactory, ILogger logger)
-        : this(primaryPort, ProxyHeader.BridgePortOffset, ProxyHeader.BridgePortOffsetError, listenerFactory, logger)
+    /// <param name="backlog">TCP listen backlog.</param>
+    public BridgeListenerHost(int primaryPort, Func<int, Listener> listenerFactory, ILogger logger, int backlog = Listener.DefaultBacklog)
+        : this(primaryPort, ProxyHeader.BridgePortOffset, ProxyHeader.BridgePortOffsetError, listenerFactory, logger, backlog)
     {
     }
 
@@ -46,12 +48,14 @@ public sealed class BridgeListenerHost : IDisposable
     /// <param name="offsetError">Optional pre-existing configuration error.</param>
     /// <param name="listenerFactory">Factory creating a loopback bridge listener for the computed bridge port.</param>
     /// <param name="logger">Logger instance.</param>
+    /// <param name="backlog">TCP listen backlog.</param>
     public BridgeListenerHost(
         int primaryPort,
         int offset,
         string? offsetError,
         Func<int, Listener> listenerFactory,
-        ILogger logger)
+        ILogger logger,
+        int backlog = Listener.DefaultBacklog)
     {
         ArgumentNullException.ThrowIfNull(listenerFactory);
         ArgumentNullException.ThrowIfNull(logger);
@@ -61,6 +65,7 @@ public sealed class BridgeListenerHost : IDisposable
         this.offsetError = offsetError;
         this.listenerFactory = listenerFactory;
         this.logger = logger;
+        this.backlog = backlog;
 
         if (!string.IsNullOrEmpty(offsetError))
         {
@@ -244,7 +249,7 @@ public sealed class BridgeListenerHost : IDisposable
 
         try
         {
-            this.listener.Start();
+            this.listener.Start(this.backlog);
             this.state = EndpointBindState.Bound;
             this.error = null;
             this.attempts = 0;

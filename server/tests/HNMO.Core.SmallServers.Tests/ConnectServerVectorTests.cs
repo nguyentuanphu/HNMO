@@ -7,11 +7,11 @@ namespace HNMO.Core.SmallServers.Tests;
 using System.Net;
 using System.Net.Sockets;
 using HNMO.ConnectServer;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
-using HNMO.Network.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -490,63 +490,54 @@ public sealed class ConnectServerVectorTests
     [Test]
     public async Task Lifecycle_TwentyStartStopCyclesAndProxyBridgeRelayedAdmission()
     {
-        var originalBridgeOffset = ProxyHeader.BridgePortOffset;
-        ProxyHeader.BridgePortOffset = 10_000;
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var dynamicPort = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+
+        if (dynamicPort + 10_000 > IPEndPoint.MaxPort)
+        {
+            dynamicPort = 47123;
+        }
+
+        var sut = CreateServer(season: 6, port: dynamicPort, maxPerAddress: 1);
+        for (var cycle = 0; cycle < 20; cycle++)
+        {
+            await sut.StartAsync();
+            Assert.That(sut.ServerState, Is.EqualTo(ServerState.Started));
+            await sut.ShutdownAsync();
+            Assert.That(sut.ServerState, Is.EqualTo(ServerState.Stopped));
+        }
+
+        await sut.StartAsync();
         try
         {
-            using var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var dynamicPort = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
+            var bridgePort = dynamicPort + 10_000;
+            var relayedIp = IPAddress.Parse("203.0.113.77");
 
-            if (dynamicPort + 10_000 > IPEndPoint.MaxPort)
-            {
-                dynamicPort = 47123;
-            }
+            using var firstBridgeClient = new TcpClient();
+            await firstBridgeClient.ConnectAsync(IPAddress.Loopback, bridgePort);
+            var proxyLine = ProxyHeader.Line(new IPEndPoint(relayedIp, 52001), new IPEndPoint(IPAddress.Loopback, dynamicPort));
+            await firstBridgeClient.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes(proxyLine));
 
-            var sut = CreateServer(season: 6, port: dynamicPort, maxPerAddress: 1);
-            for (var cycle = 0; cycle < 20; cycle++)
-            {
-                await sut.StartAsync();
-                Assert.That(sut.ServerState, Is.EqualTo(ServerState.Started));
-                await sut.ShutdownAsync();
-                Assert.That(sut.ServerState, Is.EqualTo(ServerState.Stopped));
-            }
+            var helloBuf = new byte[4];
+            await firstBridgeClient.GetStream().ReadExactlyAsync(helloBuf);
+            Assert.That(HexPacketUtility.FormatHex(helloBuf), Is.EqualTo("C1 04 00 01"));
+            Assert.That(sut.AddressLedger.GetConnectionCount(relayedIp), Is.EqualTo(1));
 
-            await sut.StartAsync();
-            try
-            {
-                var bridgePort = dynamicPort + 10_000;
-                var relayedIp = IPAddress.Parse("203.0.113.77");
+            var captured = sut.GetConnections().ToList();
+            Assert.That(captured, Has.Count.EqualTo(1));
+            Assert.That(captured[0].ServerId, Is.EqualTo(sut.Id));
+            Assert.That(captured[0].AccountName, Is.Null);
+            Assert.That(captured[0].CharacterName, Is.Null);
 
-                using var firstBridgeClient = new TcpClient();
-                await firstBridgeClient.ConnectAsync(IPAddress.Loopback, bridgePort);
-                var proxyLine = ProxyHeader.Line(new IPEndPoint(relayedIp, 52001), new IPEndPoint(IPAddress.Loopback, dynamicPort));
-                await firstBridgeClient.GetStream().WriteAsync(proxyLine);
-
-                var helloBuf = new byte[4];
-                await firstBridgeClient.GetStream().ReadExactlyAsync(helloBuf);
-                Assert.That(HexPacketUtility.FormatHex(helloBuf), Is.EqualTo("C1 04 00 01"));
-                Assert.That(sut.AddressLedger.GetConnectionCount(relayedIp), Is.EqualTo(1));
-
-                var captured = await sut.GetConnectionsAsync();
-                Assert.That(captured, Has.Count.EqualTo(1));
-                Assert.That(captured[0].DefinitionSet, Is.EqualTo(PacketDefinitionSet.ConnectServer));
-                Assert.That(captured[0].AccountName, Is.Null);
-                Assert.That(captured[0].CharacterName, Is.Null);
-
-                firstBridgeClient.Close();
-                await SpinWaitUntilAsync(() => sut.AddressLedger.GetConnectionCount(relayedIp) == 0);
-                Assert.That(sut.AddressLedger.TrackedAddressCount, Is.EqualTo(0));
-            }
-            finally
-            {
-                await sut.ShutdownAsync();
-            }
+            firstBridgeClient.Close();
+            await SpinWaitUntilAsync(() => sut.AddressLedger.GetConnectionCount(relayedIp) == 0);
+            Assert.That(sut.AddressLedger.TrackedAddressCount, Is.EqualTo(0));
         }
         finally
         {
-            ProxyHeader.BridgePortOffset = originalBridgeOffset;
+            await sut.ShutdownAsync();
         }
     }
 

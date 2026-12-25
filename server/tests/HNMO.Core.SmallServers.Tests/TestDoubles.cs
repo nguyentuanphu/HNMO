@@ -10,8 +10,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO.Pipelines;
 using System.Net;
+using HNMO.Core.PlugIns;
 using HNMO.Network;
-using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 
@@ -114,7 +114,7 @@ internal sealed class InMemoryPacketPipeConnection : IConnection
 
     public Task BeginReceiveAsync() => Task.CompletedTask;
 
-    public async ValueTask DisconnectAsync()
+    public async Task DisconnectAsync()
     {
         if (!this._connected)
         {

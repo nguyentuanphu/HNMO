@@ -5,6 +5,7 @@
 namespace HNMO.Startup;
 
 using System.Threading;
+using HNMO.ChatServer;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -20,7 +21,7 @@ using Microsoft.Extensions.Logging;
 public sealed class ChatServerContainer(
     ServerList servers,
     IChatServer chatServer,
-    Action<ChatServerDefinition> initialize,
+    Action<ChatServerSettings> initialize,
     IPersistenceContextProvider persistenceContextProvider,
     IServerHostSettings hostSettings,
     ILogger<ChatServerContainer> logger)
@@ -54,7 +55,9 @@ public sealed class ChatServerContainer(
             return;
         }
 
-        initialize(definition);
+        var settings = definition.ConvertToSettings();
+        settings.PreAuthGate = hostSettings.PreAuthGate;
+        initialize(settings);
         this._isInitialized = true;
         servers.Add(chatServer);
     }

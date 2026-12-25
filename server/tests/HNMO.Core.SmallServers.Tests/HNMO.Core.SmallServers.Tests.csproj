@@ -21,12 +21,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\SmallServers\HNMO.Core.SmallServers.csproj" />
-    <ProjectReference Include="..\..\src\DataModel\HNMO.DataModel.csproj" />
-    <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
-    <ProjectReference Include="..\..\src\Network\Analyzer\HNMO.Network.Analyzer.csproj" />
-    <ProjectReference Include="..\..\src\Network\HNMO.Network.csproj" />
-    <ProjectReference Include="..\..\src\Persistence\HNMO.Persistence.csproj" />
-    <ProjectReference Include="..\..\src\PlugIns\HNMO.PlugIns.csproj" />
+    <ProjectReference Include="..\..\src\Core\DataModel\HNMO.Core.DataModel.csproj" />
+    <ProjectReference Include="..\..\src\Core\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\..\src\Core\Network.Analyzer\HNMO.Core.Network.Analyzer.csproj" />
+    <ProjectReference Include="..\..\src\Core\Network\HNMO.Core.Network.csproj" />
+    <ProjectReference Include="..\..\src\Core\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\Core\PlugIns\HNMO.Core.PlugIns.csproj" />
   </ItemGroup>
 
 </Project>

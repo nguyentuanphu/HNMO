@@ -9,10 +9,10 @@ using System.ComponentModel;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
-using HNMO.Network.PlugIns;
 using HNMO.Network.Xor;
 using Microsoft.Extensions.Logging;
 
@@ -76,8 +76,9 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
     /// <param name="settings">The connect-server settings.</param>
     /// <param name="clientVersion">The client version used to determine server-list wire format.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ConnectServer(IConnectServerSettings settings, ClientVersion clientVersion, ILoggerFactory loggerFactory)
-        : this(settings, clientVersion, loggerFactory, preAuthGate: null, xor3Keys: null, retryDelayFunc: null, echoAddressOverride: null)
+    /// <param name="preAuthGateOptions">The limits for clients; the environment can change each of them.</param>
+    public ConnectServer(IConnectServerSettings settings, ClientVersion clientVersion, ILoggerFactory loggerFactory, PreAuthGateOptions? preAuthGateOptions = null)
+        : this(settings, clientVersion, loggerFactory, CreatePreAuthGate(preAuthGateOptions), xor3Keys: null, retryDelayFunc: null, echoAddressOverride: null)
     {
     }
 
@@ -98,7 +99,7 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
         this._loggerFactory = loggerFactory;
         this._logger = loggerFactory.CreateLogger<ConnectServer>();
         this._directory = new RealmGatewayDirectory(clientVersion.Season);
-        this._preAuthGate = preAuthGate ?? CreateConfiguredPreAuthGate();
+        this._preAuthGate = preAuthGate ?? CreatePreAuthGate(null);
         this._xor3Keys = xor3Keys ?? DefaultKeys.Xor3Keys;
         this._retryDelayFunc = retryDelayFunc ?? Task.Delay;
         this._echoAddressOverride = echoAddressOverride;
@@ -364,10 +365,27 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
         this._directory.RefreshAllLoads();
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<ICapturedConnectionInfo>> GetConnectionsAsync()
+    public IEnumerable<ICapturedConnectionInfo> GetConnections() => this._activeSessions.Values;
+
+    /// <inheritdoc />
+    public bool AttachCaptureSink(Guid connectionId, IPacketCaptureSink sink)
     {
-        IReadOnlyList<ICapturedConnectionInfo> list = [.. this._activeSessions.Values];
-        return ValueTask.FromResult(list);
+        if (!this._activeSessions.TryGetValue(connectionId, out var session))
+        {
+            return false;
+        }
+
+        session.AddCaptureSink(sink);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void DetachCaptureSink(Guid connectionId, IPacketCaptureSink sink)
+    {
+        if (this._activeSessions.TryGetValue(connectionId, out var session))
+        {
+            session.RemoveCaptureSink(sink);
+        }
     }
 
     internal IPAddress? ResolveEchoAddress(IPAddress? registeredServerIp, IPAddress? clientLocalIp, IPAddress? clientRemoteIp)
@@ -377,16 +395,7 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
             return this._echoAddressOverride(registeredServerIp, clientLocalIp, clientRemoteIp);
         }
 
-        var inContainer = bool.TryParse(
-            Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"),
-            out var parsedContainer) && parsedContainer;
-
-        return AdvertisedAddressPolicy.SelectEchoAddress(
-            registeredServerIp,
-            clientLocalIp,
-            clientRemoteIp,
-            AdvertisedAddressPolicy.GatewayMode,
-            inContainer);
+        return AdvertisedAddressPolicy.SelectEchoAddress(registeredServerIp, clientLocalIp, clientRemoteIp);
     }
 
     internal GatewayClientSession AttachTestConnection(IConnection connection)
@@ -407,96 +416,85 @@ public class ConnectServer : HNMO.Interfaces.IConnectServer, IConnectionSource
         return session;
     }
 
-    private static PreAuthIpGate CreateConfiguredPreAuthGate()
-    {
-        var baseOpts = new PreAuthGateOptions();
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        if (hostSettings is not null)
-        {
-            baseOpts = baseOpts with
-            {
-                MaxConcurrentPerIp = Math.Max(1, hostSettings.PreAuthMaxConcurrentPerIp),
-                BurstPerIp = Math.Max(1, hostSettings.PreAuthBurstPerIp),
-                ReplenishPerSecond = hostSettings.PreAuthReplenishPerSecond > 0 ? hostSettings.PreAuthReplenishPerSecond : PreAuthIpGate.DefaultReplenishPerSecond,
-                MalformedStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedStrikeThreshold),
-                MalformedIpStrikeThreshold = Math.Max(1, hostSettings.PreAuthMalformedIpStrikeThreshold),
-                BanDuration = hostSettings.PreAuthBanSeconds > 0 ? TimeSpan.FromSeconds(hostSettings.PreAuthBanSeconds) : PreAuthIpGate.DefaultBanDuration,
-                ConnectionRateBurst = Math.Max(1, hostSettings.PreAuthConnectionRateBurst),
-                ConnectionRateReplenishPerSecond = hostSettings.PreAuthConnectionRateReplenishPerSecond > 0 ? hostSettings.PreAuthConnectionRateReplenishPerSecond : PreAuthIpGate.DefaultConnectionRateReplenishPerSecond,
-                ExemptLoopback = hostSettings.PreAuthExemptLoopback,
-                ExemptIps = hostSettings.PreAuthExemptIps ?? [],
-            };
-        }
-
-        return new PreAuthIpGate(PreAuthGateOptions.ApplyEnvironmentOverrides(baseOpts));
-    }
+    private static PreAuthIpGate CreatePreAuthGate(PreAuthGateOptions? options)
+        => new(PreAuthGateOptions.ApplyEnvironmentOverrides(options ?? new()));
 
     private Listener CreateConfiguredListener(int port, bool bridge, TimeSpan idleTimeout)
     {
-        var listener = new Listener(port, decryptorCreator: null, encryptorCreator: null, this._loggerFactory, bridge, idleTimeout);
-        listener.ClientAccepting += this.OnRawSocketAcceptingAsync;
-        listener.ClientEndpointAccepting += this.OnResolvedEndpointAcceptingAsync;
-        listener.ClientAccepted += this.OnClientConnectionAcceptedAsync;
+        var listener = new Listener(port, this._loggerFactory, bridge, idleTimeout);
+        listener.ClientAccepting += this.OnRawSocketAccepting;
+        listener.ClientEndpointAccepting += this.OnResolvedEndpointAccepting;
+        listener.ClientAccepted += this.OnClientConnectionAccepted;
         return listener;
     }
 
-    private ValueTask OnRawSocketAcceptingAsync(ClientAcceptingEventArgs e)
+    private void OnRawSocketAccepting(object? sender, ClientAcceptingEventArgs e)
     {
         if (this.CurrentConnections >= this.Settings.MaxConnections)
         {
             e.Cancel = true;
         }
-
-        return ValueTask.CompletedTask;
     }
 
-    private ValueTask OnResolvedEndpointAcceptingAsync(ClientAcceptingEventArgs e)
+    private void OnResolvedEndpointAccepting(object? sender, ClientAcceptingEventArgs e)
     {
-        if (!this._preAuthGate.TryAdmit(e))
+        if (!this._preAuthGate.TryAdmit(e.RemoteEndPoint, out var lease))
         {
-            return ValueTask.CompletedTask;
+            e.Cancel = true;
+            return;
+        }
+
+        if (lease is not null)
+        {
+            e.RegisterCleanup(lease.Dispose);
         }
 
         if (this.CurrentConnections >= this.Settings.MaxConnections)
         {
             e.Cancel = true;
+            return;
         }
 
-        if (e.Cancel)
+        if (!this.Settings.CheckMaxConnectionsPerAddress)
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
-        if (this.Settings.CheckMaxConnectionsPerAddress)
+        if (!this._addressLedger.TryAcquireAddressSlot(
+                e.RemoteEndPoint,
+                this.Settings.MaxConnectionsPerAddress,
+                this._logger,
+                out var releaseSlot))
         {
-            if (!this._addressLedger.TryAcquireAddressSlot(
-                    e.RemoteEndPoint,
-                    this.Settings.MaxConnectionsPerAddress,
-                    this._logger,
-                    out var releaseSlot))
-            {
-                e.Cancel = true;
-            }
-            else if (releaseSlot is not null)
-            {
-                e.RegisterCleanup(releaseSlot);
-            }
+            e.Cancel = true;
         }
-
-        return ValueTask.CompletedTask;
+        else if (releaseSlot is not null)
+        {
+            e.RegisterCleanup(releaseSlot);
+        }
     }
 
-    private async ValueTask OnClientConnectionAcceptedAsync(ClientAcceptedEventArgs e)
+    private void OnClientConnectionAccepted(object? sender, ClientAcceptedEventArgs e) => _ = this.TakeInAsync(e.AcceptedConnection);
+
+    private async Task TakeInAsync(IConnection connection)
     {
-        var connection = e.AcceptedConnection;
-        if (connection is Connection concreteConnection)
+        try
         {
-            if (!await this._preAuthGate.AttachConnectionAsync(concreteConnection, this._logger).ConfigureAwait(false))
-            {
-                return;
-            }
+            await this.GreetAsync(connection).ConfigureAwait(false);
         }
-        else if (this._preAuthGate.IsBlocked(connection, connection.EndPoint))
+#pragma warning disable CA1031 // The next client must be able to connect.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "A client couldn't be taken in.");
+            await connection.DisconnectAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask GreetAsync(IConnection connection)
+    {
+        await this._preAuthGate.AttachConnectionAsync(connection).ConfigureAwait(false);
+        if (this._preAuthGate.IsBlocked(connection.EndPoint))
         {
             await connection.DisconnectAsync().ConfigureAwait(false);
             return;

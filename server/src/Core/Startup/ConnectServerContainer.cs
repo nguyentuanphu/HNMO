@@ -26,8 +26,6 @@ public sealed class ConnectServerContainer(
     ILogger<ConnectServerContainer> logger)
     : ServerContainerBase(logger), IConnectServerInstanceManager
 {
-    private const int DefaultWebPort = 44406;
-
     private readonly System.Threading.Lock _lock = new();
     private readonly List<IConnectServer> _connectServers = [];
 
@@ -37,19 +35,20 @@ public sealed class ConnectServerContainer(
     /// <param name="seasonOffset">The distance of the ports of this realm.</param>
     /// <returns>The port.</returns>
     public static int ResolveClientListenerPort(int storedPort, int? hostConnectServerPort, int seasonOffset)
-        => hostConnectServerPort is > 0 and not DefaultWebPort && storedPort == DefaultWebPort + seasonOffset ? hostConnectServerPort.Value + seasonOffset : storedPort;
+        => HNMO.ConnectServer.ConnectServer.ResolveClientListenerPort(storedPort, hostConnectServerPort ?? 0, seasonOffset);
 
     /// <inheritdoc />
     public Task RestartAllAsync(CancellationToken cancellationToken) => this.RestartAllAsync(true, cancellationToken);
 
     /// <inheritdoc />
+    /// <remarks>The server gets to know the game servers, but it doesn't start; that's a step of its own.</remarks>
     public async ValueTask InitializeConnectServerAsync(Guid connectServerDefinitionId)
     {
         await this.RemoveConnectServerAsync(connectServerDefinitionId).ConfigureAwait(false);
         using var context = persistenceContextProvider.CreateNewConfigurationContext();
         if (await context.GetByIdAsync<ConnectServerDefinition>(connectServerDefinitionId).ConfigureAwait(false) is { } definition)
         {
-            await this.StartServerAsync(definition).ConfigureAwait(false);
+            this.CreateServer(definition);
         }
     }
 
@@ -96,6 +95,25 @@ public sealed class ConnectServerContainer(
 
     private async Task StartServerAsync(IConnectServerSettings settings)
     {
+        if (this.CreateServer(settings) is not { } server)
+        {
+            return;
+        }
+
+        try
+        {
+            await server.StartAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The other servers have to start.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(exception, "The connect server {Server} couldn't be started.", settings.Description);
+        }
+    }
+
+    private IConnectServer? CreateServer(IConnectServerSettings settings)
+    {
         try
         {
             var server = createServer(new ConnectServerHostSettings(settings, hostSettings));
@@ -106,13 +124,14 @@ public sealed class ConnectServerContainer(
 
             servers.Add(server);
             observer.AddObserver(server);
-            await server.StartAsync().ConfigureAwait(false);
+            return server;
         }
 #pragma warning disable CA1031 // The other servers have to start.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            this.Logger.LogError(exception, "The connect server {Server} couldn't be started.", settings.Description);
+            this.Logger.LogError(exception, "The connect server {Server} couldn't be made.", settings.Description);
+            return null;
         }
     }
 

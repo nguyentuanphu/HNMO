@@ -26,7 +26,7 @@ public class GuildServer : IGuildServer
     private readonly ILogger<GuildServer> _logger;
     private readonly IdGenerator _runtimeIdAllocator = new(1, int.MaxValue)
     {
-        ReUseSetting = IdGenerator.ReUsePolicy.ReUseWhenExceeded,
+        ReUseSetting = ReUsePolicy.ReUseWhenExceeded,
     };
 
     private readonly SemaphoreSlim _coordinationGate = new(1, 1);

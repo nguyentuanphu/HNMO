@@ -10,11 +10,11 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
 using HNMO.Network.Xor;
-using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx.Synchronous;
 
@@ -216,8 +216,9 @@ public class ChatServer : IChatServer, IDisposable, IConnectionSource
                         endpoint,
                         this._plugInManager,
                         this._loggerFactory,
-                        this._settings.ClientTimeout);
-                    listener.ClientAccepting += this.OnClientAcceptingAsync;
+                        this._settings.ClientTimeout,
+                        this._settings.PreAuthGate);
+                    listener.ClientAccepting += this.OnClientAccepting;
                     listener.ClientAccepted += this.OnClientAcceptedAsync;
                     this._endpointListeners.Add(listener);
                     listener.Start();
@@ -300,10 +301,27 @@ public class ChatServer : IChatServer, IDisposable, IConnectionSource
         this.ShutdownAsync().AsTask();
 
     /// <inheritdoc />
-    public ValueTask<IReadOnlyList<ICapturedConnectionInfo>> GetConnectionsAsync()
+    public IEnumerable<ICapturedConnectionInfo> GetConnections() => this._connectedPeers.Values;
+
+    /// <inheritdoc />
+    public bool AttachCaptureSink(Guid connectionId, IPacketCaptureSink sink)
     {
-        IReadOnlyList<ICapturedConnectionInfo> list = [.. this._connectedPeers.Values];
-        return ValueTask.FromResult(list);
+        if (!this._connectedPeers.TryGetValue(connectionId, out var peer))
+        {
+            return false;
+        }
+
+        peer.AddCaptureSink(sink);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void DetachCaptureSink(Guid connectionId, IPacketCaptureSink sink)
+    {
+        if (this._connectedPeers.TryGetValue(connectionId, out var peer))
+        {
+            peer.RemoveCaptureSink(sink);
+        }
     }
 
     /// <inheritdoc />
@@ -357,14 +375,12 @@ public class ChatServer : IChatServer, IDisposable, IConnectionSource
         }
     }
 
-    private ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)
+    private void OnClientAccepting(object? sender, ClientAcceptingEventArgs e)
     {
         if (this.CurrentConnections >= this.MaximumConnections)
         {
             e.Cancel = true;
         }
-
-        return ValueTask.CompletedTask;
     }
 
     private ValueTask OnClientAcceptedAsync(ClientAcceptedEventArgs e)

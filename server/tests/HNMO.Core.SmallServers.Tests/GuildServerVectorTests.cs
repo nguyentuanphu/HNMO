@@ -667,8 +667,8 @@ public sealed class GuildServerVectorTests
                     this.Members.Remove(m.Id);
                     return ValueTask.FromResult(true);
                 });
-            ctx.Setup(c => c.GetMemberNamesAsync(It.IsAny<Guid>()))
-                .Returns<Guid>(guildId =>
+            ctx.Setup(c => c.GetMemberNamesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns<Guid, CancellationToken>((guildId, _) =>
                 {
                     var dict = new Dictionary<Guid, string>();
                     if (this.Guilds.TryGetValue(guildId, out var g))
@@ -684,16 +684,16 @@ public sealed class GuildServerVectorTests
 
                     return ValueTask.FromResult<IReadOnlyDictionary<Guid, string>>(dict);
                 });
-            ctx.Setup(c => c.GuildWithNameExistsAsync(It.IsAny<string>()))
-                .Returns<string>(name => ValueTask.FromResult(this.Guilds.Values.Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))));
-            ctx.Setup(c => c.GetPersistentGuildIdByNameAsync(It.IsAny<string>()))
-                .Returns<string>(name =>
+            ctx.Setup(c => c.GuildWithNameExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns<string, CancellationToken>((name, _) => ValueTask.FromResult(this.Guilds.Values.Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))));
+            ctx.Setup(c => c.GetPersistentGuildIdByNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns<string, CancellationToken>((name, _) =>
                 {
                     var match = this.Guilds.Values.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
                     return ValueTask.FromResult(match?.Id);
                 });
-            ctx.Setup(c => c.GetPersistentGuildNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>()))
-                .Returns<IReadOnlyCollection<Guid>>(ids =>
+            ctx.Setup(c => c.GetPersistentGuildNamesAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+                .Returns<IReadOnlyCollection<Guid>, CancellationToken>((ids, _) =>
                 {
                     var dict = new Dictionary<Guid, string>();
                     foreach (var id in ids)
@@ -706,10 +706,10 @@ public sealed class GuildServerVectorTests
 
                     return ValueTask.FromResult<IReadOnlyDictionary<Guid, string>>(dict);
                 });
-            ctx.Setup(c => c.GetAlliancesAsync(It.IsAny<Guid>()))
-                .Returns<Guid>(masterGuid =>
+            ctx.Setup(c => c.GetAlliancesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns<Guid, CancellationToken>((masterGuid, _) =>
                 {
-                    IReadOnlyList<DataModel.Entities.Guild> list = this.Guilds.Values
+                    IEnumerable<DataModel.Entities.Guild> list = this.Guilds.Values
                         .Where(g => (g.AllianceGuild as DataModel.Entities.Guild)?.Id == masterGuid)
                         .Cast<DataModel.Entities.Guild>()
                         .ToList();

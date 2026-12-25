@@ -5,16 +5,17 @@
 namespace HNMO.Core.SmallServers.Tests;
 
 using System.Buffers.Binary;
+using System.ComponentModel.Design;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.ChatServer;
+using HNMO.Core.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
-using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -692,7 +693,7 @@ public sealed class ChatServerVectorTests
 
     private static PlugInManager CreateDiscoveredPlugInManager()
     {
-        var manager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, new ServiceContainer(), null);
         manager.RegisterPlugIn<INetworkEncryptionFactoryPlugIn, Season6Episode3NetworkEncryptionFactoryPlugIn>();
         manager.RegisterPlugIn<INetworkEncryptionFactoryPlugIn, OpenSourceClientNetworkEncryptionFactoryPlugIn>();
         manager.RegisterPlugIn<INetworkEncryptionFactoryPlugIn, PreSeason6NetworkEncryptionFactoryPlugIn>();

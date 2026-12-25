@@ -7,13 +7,13 @@ namespace HNMO.ChatServer;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Network;
 using HNMO.Network.Analyzer;
-using HNMO.Network.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -34,7 +34,7 @@ internal sealed class MessengerSocketPeer : IChatClient, ICapturedConnectionInfo
     private readonly byte[] _xor3Keys;
     private readonly Func<DateTime> _localClock;
     private readonly Guid _connectionId;
-    private readonly string? _remoteEndpointLabel;
+    private readonly EndPoint? _remoteEndPoint;
 
     private IConnection? _activeConnection;
     private HostedChatChannel? _joinedChannel;
@@ -60,7 +60,7 @@ internal sealed class MessengerSocketPeer : IChatClient, ICapturedConnectionInfo
         this._logger = logger;
         this._localClock = localClock ?? (static () => DateTime.Now);
         this._connectionId = connection.Id;
-        this._remoteEndpointLabel = connection.EndPoint?.ToString();
+        this._remoteEndPoint = connection.EndPoint;
         this.LastActivity = this._localClock();
 
         connection.PacketReceived += this.HandlePacketSequenceAsync;
@@ -77,25 +77,17 @@ internal sealed class MessengerSocketPeer : IChatClient, ICapturedConnectionInfo
 
     public Guid Id => this._connectionId;
 
-    public ServerType ServerType => ServerType.ChatServer;
-
     public int ServerId => this._server.Id;
-
-    public string ServerDescription => this._server.Description;
 
     public string? AccountName => null;
 
     public string? CharacterName => this.Nickname;
 
-    public string? RemoteEndPoint => this._remoteEndpointLabel;
+    public EndPoint? RemoteEndPoint => this._remoteEndPoint;
 
-    public ClientVersion ClientVersion => default;
-
-    public PacketDefinitionSet DefinitionSet => PacketDefinitionSet.ChatServer;
+    public (byte Season, byte Episode)? ClientVersion => null;
 
     public bool IsConnected => Volatile.Read(ref this._activeConnection)?.Connected ?? false;
-
-    public string DisplayName => this.Nickname ?? this._remoteEndpointLabel ?? this._connectionId.ToString();
 
     public ValueTask SendMessageAsync(byte senderId, string message)
     {

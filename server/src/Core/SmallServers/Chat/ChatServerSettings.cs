@@ -4,6 +4,8 @@
 
 namespace HNMO.ChatServer;
 
+using HNMO.Network;
+
 /// <summary>
 /// Runtime configuration settings for a <see cref="ChatServer"/> instance.
 /// </summary>
@@ -53,6 +55,11 @@ public class ChatServerSettings
     /// Gets or sets the configured network listener endpoints.
     /// </summary>
     public IList<ChatServerEndpoint> Endpoints { get; set; } = new List<ChatServerEndpoint>();
+
+    /// <summary>
+    /// Gets or sets the limits for clients before their login; the environment can change each of them.
+    /// </summary>
+    public PreAuthGateOptions PreAuthGate { get; set; } = new();
 
     /// <summary>
     /// Normalizes a raw maximum-connections setting, replacing non-positive values and <see cref="int.MaxValue"/> with <see cref="DefaultMaximumConnections"/>.

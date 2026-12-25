@@ -414,8 +414,10 @@ public sealed class FriendServerVectorTests
         {
             var charId = this.EnsureCharacter(characterName);
             var friendId = this.EnsureCharacter(friendName);
-            this.Rows.Add(new FriendViewItem(characterName, friendName)
+            this.Rows.Add(new FriendViewItem
             {
+                CharacterName = characterName,
+                FriendName = friendName,
                 Id = Guid.NewGuid(),
                 CharacterId = charId,
                 FriendId = friendId,
@@ -435,18 +437,20 @@ public sealed class FriendServerVectorTests
         {
             var ctx = new Mock<IFriendServerContext>();
             ctx.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-            ctx.Setup(c => c.GetFriendByNamesAsync(It.IsAny<string>(), It.IsAny<string>()))
-                .Returns<string, string>((charName, friendName) =>
+            ctx.Setup(c => c.GetFriendByNamesAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns<string, string, CancellationToken>((charName, friendName, _) =>
                 {
                     this.DbQueryCount++;
                     var match = this.Rows.FirstOrDefault(r => r.CharacterName == charName && r.FriendName == friendName);
                     return ValueTask.FromResult<Friend?>(match);
                 });
-            ctx.Setup(c => c.CreateNewFriendAsync(It.IsAny<string>(), It.IsAny<string>()))
-                .Returns<string, string>((charName, friendName) =>
+            ctx.Setup(c => c.CreateNewFriendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Returns<string, string, CancellationToken>((charName, friendName, _) =>
                 {
-                    var item = new FriendViewItem(charName, friendName)
+                    var item = new FriendViewItem
                     {
+                        CharacterName = charName,
+                        FriendName = friendName,
                         Id = Guid.NewGuid(),
                         CharacterId = this.EnsureCharacter(charName),
                         FriendId = this.EnsureCharacter(friendName),
@@ -454,26 +458,26 @@ public sealed class FriendServerVectorTests
                     this.Rows.Add(item);
                     return ValueTask.FromResult<Friend>(item);
                 });
-            ctx.Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<string>()))
-                .Callback<string, string>((charName, friendName) =>
+            ctx.Setup(c => c.DeleteAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback<string, string, CancellationToken>((charName, friendName, _) =>
                 {
                     this.Rows.RemoveAll(r => r.CharacterName == charName && r.FriendName == friendName);
                 })
                 .Returns(ValueTask.CompletedTask);
-            ctx.Setup(c => c.GetFriendsAsync(It.IsAny<Guid>()))
-                .Returns<Guid>(charId =>
+            ctx.Setup(c => c.GetFriendsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns<Guid, CancellationToken>((charId, _) =>
                 {
                     IEnumerable<FriendViewItem> list = this.Rows.Where(r => r.CharacterId == charId).ToArray();
                     return ValueTask.FromResult(list);
                 });
-            ctx.Setup(c => c.GetFriendNamesAsync(It.IsAny<Guid>()))
-                .Returns<Guid>(charId =>
+            ctx.Setup(c => c.GetFriendNamesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns<Guid, CancellationToken>((charId, _) =>
                 {
                     IEnumerable<string> list = this.Rows.Where(r => r.CharacterId == charId && r.Accepted).Select(r => r.FriendName).ToArray();
                     return ValueTask.FromResult(list);
                 });
-            ctx.Setup(c => c.GetOpenFriendRequesterNamesAsync(It.IsAny<Guid>()))
-                .Returns<Guid>(charId =>
+            ctx.Setup(c => c.GetOpenFriendRequesterNamesAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .Returns<Guid, CancellationToken>((charId, _) =>
                 {
                     IEnumerable<string> list = this.Rows.Where(r => r.FriendId == charId && r.RequestOpen).Select(r => r.CharacterName).ToArray();
                     return ValueTask.FromResult(list);
