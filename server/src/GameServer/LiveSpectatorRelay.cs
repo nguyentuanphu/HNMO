@@ -37,7 +37,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
 
     private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>The time in which a character which can't be found (a map change, or the change to the offline mode) may come back.</summary>
+    /// <summary>The time in which a character which can't be found (the change to the offline mode, or a new login) may come back.</summary>
     private static readonly TimeSpan ReturnTime = TimeSpan.FromSeconds(5);
 
     /// <summary>How often the VIP of the account is looked at again.</summary>
@@ -229,7 +229,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
                 return;
             }
 
-            if (this._findPlayer() is { CurrentMap: { } map, Id: not 0 } player)
+            if (this._findPlayer() is { } player)
             {
                 lastSeenUtc = now;
                 if (now - lastVipCheckUtc >= VipCheckInterval)
@@ -242,7 +242,11 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
                     }
                 }
 
-                await this.StayWithAsync(player, map).ConfigureAwait(false);
+                // Between two maps it has none, until its client has loaded the new one. A slow device takes its time for that.
+                if (player is { CurrentMap: { } map, Id: not 0 })
+                {
+                    await this.StayWithAsync(player, map).ConfigureAwait(false);
+                }
             }
             else if (now - lastSeenUtc > ReturnTime)
             {
@@ -251,7 +255,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
             }
             else
             {
-                // It may be between two maps.
+                // It may come back.
             }
         }
         while (await timer.WaitForNextTickAsync(this._stop.Token).ConfigureAwait(false));

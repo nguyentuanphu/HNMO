@@ -130,6 +130,47 @@ public sealed class LiveSpectatorRelayTests
         Assert.That(System.Text.Encoding.UTF8.GetString(await reader.NextPacketAsync(0x12).ConfigureAwait(false)), Does.Contain("Hero"));
     }
 
+    /// <summary>
+    /// The client of a slow device needs longer to load a map than a character may be gone: the view waits for it and goes on
+    /// in the new map. When the character then leaves the game, the view ends as usual.
+    /// </summary>
+    [Test]
+    public async Task WaitsForASlowMapChangeAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await this._map.RemoveAsync(this._player).ConfigureAwait(false);
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(this._player, [null]);
+        await Task.Delay(TimeSpan.FromSeconds(7)).ConfigureAwait(false);
+        await this.MoveToMapAsync(this.CreateMap(3), new Point(20, 30)).ConfigureAwait(false);
+        using var map = JsonDocument.Parse(await reader.NextMessageAsync("map").ConfigureAwait(false));
+        Assert.That(map.RootElement.GetProperty("mapId").GetInt32(), Is.EqualTo(3));
+
+        this._found = null;
+        var last = (await reader.ReadToEndAsync().ConfigureAwait(false))[^1];
+        Assert.That(System.Text.Encoding.UTF8.GetString(last.Data.Span), Does.Contain("\"character_left\""));
+    }
+
+    /// <summary>The character leaves the game while its client still loads the new map: the view ends as for every other character which left.</summary>
+    [Test]
+    public async Task EndsWhenTheCharacterLeavesDuringAMapChangeAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await this._map.RemoveAsync(this._player).ConfigureAwait(false);
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(this._player, [null]);
+        await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        this._found = null;
+        var rest = await reader.ReadToEndAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(System.Text.Encoding.UTF8.GetString(rest[^1].Data.Span), Does.Contain("\"character_left\""));
+            Assert.That(rest.Where(f => f.Kind == LiveSpectatorFrameKind.Message).Select(f => System.Text.Encoding.UTF8.GetString(f.Data.Span)), Has.None.Contains("\"type\":\"map\""));
+        });
+    }
+
     /// <summary>Nobody in the game notices the viewer: no packet for the player when it comes, moves or goes.</summary>
     [Test]
     public async Task IsNotNoticedInTheGameAsync()
