@@ -10,6 +10,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.Resets;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -199,6 +200,70 @@ internal sealed class BotGenerator
     }
 
     /// <summary>
+    /// Creates the account and the character of a bot for a test run. Only for the world of a run: it exists in memory.
+    /// </summary>
+    /// <param name="world">The world of the run.</param>
+    /// <param name="characterClass">The class.</param>
+    /// <param name="level">The level it starts with.</param>
+    /// <param name="startMap">The map it starts on; <c>null</c> for the home of its class.</param>
+    /// <param name="index">The one-based number of the bot in this run.</param>
+    /// <param name="reservedNames">The names which are taken in this run; the new one is added.</param>
+    /// <param name="wantSupport">Whether an elf helps others instead of fighting.</param>
+    /// <param name="wantGearOfLevel">Whether it wears what it could have found until its level, instead of the gear bots start with.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The login name and the name of the character.</returns>
+    internal static async ValueTask<(string LoginName, string CharacterName)> CreateForTestAsync(BotTestWorld world, CharacterClass characterClass, int level, GameMapDefinition? startMap, int index, ISet<string> reservedNames, bool wantSupport, bool wantGearOfLevel, CancellationToken cancellationToken)
+    {
+        var generator = new BotGenerator(world, world.LoggerFactory.CreateLogger<BotGenerator>());
+        using var context = world.PersistenceContextProvider.CreateNewPlayerContext(world.Configuration);
+        var name = await generator.GenerateBuildNameAsync(context, reservedNames, characterClass, wantSupport, cancellationToken).ConfigureAwait(false);
+        var account = context.CreateNew<Account>();
+        account.LoginName = GetLoginName(index);
+        account.IsBot = true;
+        account.PasswordHash = string.Empty;
+        account.Vault = context.CreateNew<ItemStorage>();
+        var profile = BotStartupProfile.For(startAsFreshCharacters: level <= 1);
+        generator.CreateCharacter(context, account, name, characterClass, Math.Clamp(level, 1, world.Configuration.MaximumLevel), 0, world.ExperienceTable, 0, profile.StarterItemLevel, profile.EquipStarterArmor, BotResetHandler.GetResetConfiguration(world));
+        if (wantGearOfLevel)
+        {
+            GiveGearOfLevel(context, world.Configuration, account.Characters.First(), level, profile.StarterItemLevel);
+        }
+
+        if (startMap is not null && BotTestWorld.FindStart(startMap) is { } start)
+        {
+            var character = account.Characters.First();
+            character.CurrentMap = startMap;
+            (character.PositionX, character.PositionY) = (start.X, start.Y);
+        }
+
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return (account.LoginName, name);
+    }
+
+    /// <summary>
+    /// Gives a character the gear of a bot of its class, and spends its points for it.
+    /// </summary>
+    /// <param name="context">The context of the character.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="character">The character, with its class, level and empty inventory.</param>
+    /// <param name="level">Its level.</param>
+    /// <param name="wantGearOfLevel">Whether it gets what it could have found until its level, instead of the gear bots start with.</param>
+    internal static void GiveGear(IPlayerContext context, GameConfiguration configuration, Character character, int level, bool wantGearOfLevel)
+    {
+        var profile = BotStartupProfile.For(startAsFreshCharacters: level <= 1);
+        character.LevelUpPoints = CalculateLevelUpPoints(character.CharacterClass!, level, 0, null);
+        var gear = new BotStarterGearEquipper(context, configuration, character, profile.StarterItemLevel);
+        gear.EquipWeapon();
+        gear.EquipArmorSet();
+        DistributeStatPoints(character, character.CharacterClass!, false, configuration, level);
+        gear.AddPotions();
+        if (wantGearOfLevel)
+        {
+            GiveGearOfLevel(context, configuration, character, level, profile.StarterItemLevel);
+        }
+    }
+
+    /// <summary>
     /// Deletes all bot accounts with their characters, item storages and items.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -301,6 +366,14 @@ internal sealed class BotGenerator
         }
 
         return new Queue<CharacterClass>(pool);
+    }
+
+    /// <summary>Puts the gear on for which the points of the character were split: what it could have found until this level.</summary>
+    private static void GiveGearOfLevel(IPlayerContext context, GameConfiguration configuration, Character character, int level, byte itemLevel)
+    {
+        var points = CalculateLevelUpPoints(character.CharacterClass!, level, 0, null);
+        var worn = character.Inventory!.Items.Where(item => item.ItemSlot < InventoryConstants.EquippableSlotsCount).ToList();
+        new BotStarterGearEquipper(context, configuration, character, itemLevel).Replace(BotGearPlanner.ChooseGear(configuration, character, level, worn, points));
     }
 
     /// <summary>

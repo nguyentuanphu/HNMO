@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
@@ -142,6 +143,7 @@ internal static class BotShoppingHandler
             // wandering-merchant bug for a long time. At Debug it stays out of the default log but
             // surfaces the moment bot logging is turned up.
             player.Logger.LogDebug("Bot '{Name}' found no merchant near {Position} and gives up the trip.", player.Name, merchantPosition);
+            BotTestWorld.Failed(player, BotTestParts.Shop, "No merchant stood where one should", $"{merchantPosition}");
             return false;
         }
 
@@ -149,6 +151,7 @@ internal static class BotShoppingHandler
         if (player.OpenedNpc is null)
         {
             player.Logger.LogDebug("Bot '{Name}' could not open the dialog of '{Merchant}'.", player.Name, merchant.Definition.Designation);
+            BotTestWorld.Failed(player, BotTestParts.Shop, "The merchant didn't open", merchant.Definition.Designation.ToString());
             return false;
         }
 
@@ -170,6 +173,11 @@ internal static class BotShoppingHandler
             // piece instead of destroying it.
             var (soldLate, discarded) = await ClearUnsoldAsync(player, inventory, unsold).ConfigureAwait(false);
             sold += soldLate;
+
+            if (sold + repaired + boughtPotions + boughtJewels > 0)
+            {
+                BotTestWorld.Worked(player, BotTestParts.Shop);
+            }
 
             // Logged even for a 0/0 visit: at Debug this is the bot's per-trip audit trail, telling
             // "went and had nothing to do" apart from a silently failed trip. Every counter reports

@@ -1308,6 +1308,7 @@ app.Map("/relay", async context =>
         return;
     }
 
+    var browser = HostOnly.RelayedBrowser(context, launcherOptions.HostSetupToken);
     using var socket = await context.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext
     {
         // A browser whose network is gone closes nothing: without an answer to the relay's ping its game session ends, so
@@ -1315,7 +1316,6 @@ app.Map("/relay", async context =>
         KeepAliveInterval = TimeSpan.FromSeconds(20),
         KeepAliveTimeout = TimeSpan.FromSeconds(30),
     }).ConfigureAwait(false);
-    var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
     await RelayAsync(socket, decision, encrypted, context.Request.Query["beat"] == "1", browser, context.RequestAborted).ConfigureAwait(false);
 }).RequireRateLimiting("relay-upgrade");
 

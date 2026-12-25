@@ -2366,7 +2366,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             try
             {
-                await Task.Delay(this.RespawnDelay ?? TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.RespawnDelay ?? TimeSpan.FromSeconds(3), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
 
                 if (cancellationToken.IsCancellationRequested || this.CurrentMap is null)
                 {

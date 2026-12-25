@@ -51,6 +51,13 @@ public class PickupItemAction
         }
 
         var droppedLocateable = player.CurrentMap?.GetDrop(dropId);
+        if (droppedLocateable is DroppedItem { IsFromTestSpeedUp: true } or DroppedMoney { IsFromTestSpeedUp: true }
+            && !TestModeGameSpeed.MayTake(player))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+            return;
+        }
 
         switch (droppedLocateable)
         {

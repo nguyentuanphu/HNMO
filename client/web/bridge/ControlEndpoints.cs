@@ -349,6 +349,8 @@ internal static class ControlEndpoints
             return Results.Ok(new { ok = true });
         });
 
+        app.MapGet(HNMO.Interfaces.HostPlayerLink.Path, (HttpContext ctx) => HostOnly.OpenGameAsHost(ctx, options.HostSetupToken));
+
         app.MapGet("/api/control/status", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

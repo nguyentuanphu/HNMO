@@ -364,7 +364,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             {
                 try
                 {
-                    await Task.Delay(this.Definition.RespawnDelay).ConfigureAwait(false);
+                    await Task.Delay(TestModeGameSpeed.Scale(this.CurrentMap, this.Definition.RespawnDelay, TestModeGameSpeed.MinimumRespawnDelay)).ConfigureAwait(false);
                     await this.RespawnAsync(logger).ConfigureAwait(false);
                 }
                 catch (Exception ex)

@@ -113,6 +113,11 @@ public sealed class WebsiteMarketController(
             return this.BadRequest(new { error = "listing" });
         }
 
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(account.LoginName))
+        {
+            return this.StatusCode(403, new { error = "test_speed" });
+        }
+
         // The market's one-off access fee is paid in the game (F6).
         if (!engine.HasBuyerAccess(account.LoginName))
         {

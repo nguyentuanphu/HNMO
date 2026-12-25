@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.Views.World;
@@ -102,7 +103,7 @@ public sealed class HealingHandler
 
     private async ValueTask PerformSelfPotionRecoveryAsync()
     {
-        if (this._config!.UseHealPotion && this.IsHealthBelowThreshold(this._player, this._config.PotionThresholdPercent))
+        if (this._config!.UseHealPotion && this._player is not BotPlayer { Fight.AllowsHealingPotions: false } && this.IsHealthBelowThreshold(this._player, this._config.PotionThresholdPercent))
         {
             await this.UseHealthPotionAsync().ConfigureAwait(false);
             return;

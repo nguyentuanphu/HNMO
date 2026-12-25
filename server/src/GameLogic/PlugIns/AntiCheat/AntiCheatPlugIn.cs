@@ -184,6 +184,11 @@ public sealed class AntiCheatPlugIn :
             return;
         }
 
+        if (TestModeGameSpeed.IsExemptFromSpeedChecks(player))
+        {
+            return;
+        }
+
         var nowTimestamp = this._timeProvider.GetTimestamp();
         var nowUtc = this._timeProvider.GetUtcNow().UtcDateTime;
         var tracker = this._trackers.GetOrCreateValue(player);

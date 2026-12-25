@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -70,6 +71,7 @@ public sealed class TestToolsService : IDisposable
     private readonly IPersistenceContextProvider _persistence;
     private readonly ISharedPersistenceContextProvider? _sharedPersistence;
     private readonly GameConfiguration? _gameConfiguration;
+    private readonly IDataSource<GameConfiguration>? _configurationSource;
     private readonly string? _registryPath;
     private readonly IHubFeatureGate _featureGate;
     private readonly object _botGate = new();
@@ -84,14 +86,17 @@ public sealed class TestToolsService : IDisposable
     /// <param name="registryPath">Optional test account registry file override.</param>
     /// <param name="featureGate">Optional Hub feature gate override.</param>
     /// <param name="sharedPersistence">The accounts of all seasons, when they are in another database.</param>
+    /// <param name="configurationSource">The game settings the server runs with, used without <paramref name="gameConfiguration"/>.</param>
     public TestToolsService(
         IPersistenceContextProvider persistence,
         GameConfiguration? gameConfiguration = null,
         string? registryPath = null,
         IHubFeatureGate? featureGate = null,
-        ISharedPersistenceContextProvider? sharedPersistence = null)
+        ISharedPersistenceContextProvider? sharedPersistence = null,
+        IDataSource<GameConfiguration>? configurationSource = null)
     {
         this._persistence = persistence;
+        this._configurationSource = configurationSource;
         this._sharedPersistence = sharedPersistence is not null && SharedPersistenceResolver.IsSeparateProvider(persistence, sharedPersistence) ? sharedPersistence : null;
         this._gameConfiguration = gameConfiguration;
         this._registryPath = registryPath;
@@ -169,14 +174,16 @@ public sealed class TestToolsService : IDisposable
         var created = new List<GeneratedTestCredential>(clamped);
         var accounts = new List<Account>(clamped);
 
-        var config = this._gameConfiguration ?? (await this._persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
+        var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         await this.AddSharedLoginsAsync(config, existingAccounts, cancellationToken).ConfigureAwait(false);
-        var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 16) ?? config.CharacterClasses?.FirstOrDefault();
-        var lorencia = config.Maps?.FirstOrDefault(m => m.Number == 0) ?? config.Maps?.FirstOrDefault();
+
+        // One class after the other, so that every class of the season can be tried.
+        var classes = config.CharacterClasses is null ? [] : BotTestSettings.GetClasses(config);
+        var level = (short)Math.Clamp((int)config.MaximumLevel, 1, preset == TestAccountPreset.Lv1Empty ? 1 : 400);
 
         var suffix = 1;
         for (var i = 0; i < clamped; i++)
@@ -197,14 +204,25 @@ public sealed class TestToolsService : IDisposable
             account.EMail = $"{login}@test.local";
             account.Vault = context.CreateNew<ItemStorage>();
 
-            var charName = Truncate10($"c_{login}");
+            // Never cut: the names of the accounts 1 and 10 would become the same.
+            var charName = login.Length <= 8 ? $"c_{login}" : login;
             var character = context.CreateNew<Character>();
             character.Name = charName;
-            character.CharacterClass = dkClass;
-            character.CurrentMap = lorencia;
-            character.PositionX = 125;
-            character.PositionY = 125;
-            character.Inventory = context.CreateNew<ItemStorage>();
+            var characterClass = classes.Count > 0 ? TestCharacterGear.GetClassOfLevel(classes[i % classes.Count], level) : null;
+            if (characterClass is not null)
+            {
+                // As the game itself does it. The base values of the class are no attributes of a character: with those, it couldn't
+                // enter the game.
+                context.InitializeNewCharacter(character, characterClass);
+                if (preset != TestAccountPreset.Lv1Empty)
+                {
+                    character.Attributes.First(a => a.Definition == Stats.Level).Value = level;
+                    character.Experience = GameContext.BuildExperienceTable(config.ExperienceFormula, level)[level];
+                    TestCharacterGear.Give(context, config, character, level, preset == TestAccountPreset.Lv400FullSet);
+                }
+            }
+
+            character.Inventory ??= context.CreateNew<ItemStorage>();
             character.Inventory.Money = preset switch
             {
                 TestAccountPreset.Lv400StarterKit => 1_000_000,
@@ -212,23 +230,13 @@ public sealed class TestToolsService : IDisposable
                 _ => 0,
             };
 
-            var level = preset == TestAccountPreset.Lv1Empty ? 1 : 400;
-            if (dkClass is not null)
+            if (characterClass is not null)
             {
-                foreach (var baseAttr in dkClass.BaseAttributeValues)
-                {
-                    var stat = context.CreateNew<HNMO.AttributeSystem.StatAttribute>(baseAttr.Definition, baseAttr.Value);
-                    character.Attributes.Add(stat);
-                }
-            }
-
-            if (level > 1 && character.Attributes.FirstOrDefault(a => a.Definition == Stats.Level) is { } lvlAttr)
-            {
-                lvlAttr.Value = level;
+                context.FillVitalAttributes(account, character, config);
             }
 
             account.Characters.Add(character);
-            created.Add(new GeneratedTestCredential(login, password, $"Test ({preset})", charName));
+            created.Add(new GeneratedTestCredential(login, password, characterClass is null ? $"Test ({preset})" : $"Test ({preset}, {characterClass.Name})", charName));
         }
 
         await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
@@ -255,7 +263,7 @@ public sealed class TestToolsService : IDisposable
         var created = new List<GeneratedTestCredential>(clamped);
         var accounts = new List<Account>(clamped);
 
-        var config = this._gameConfiguration ?? new GameConfiguration();
+        var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
@@ -342,13 +350,19 @@ public sealed class TestToolsService : IDisposable
             return;
         }
 
+        var effectiveTicks = ticks;
+        if (effectiveTicks == 1 && TestModeSpeedController.Default.GetSnapshot() is { IsTestModeEnabled: true, SpeedMultiplier: >= TestModeSpeedController.MinMultiplier and var mult })
+        {
+            effectiveTicks = Math.Clamp(mult, 1, TestModeSpeedController.MaxMultiplier);
+        }
+
         try
         {
             lock (this._botGate)
             {
                 foreach (var bot in this._bots)
                 {
-                    for (var t = 0; t < ticks; t++)
+                    for (var t = 0; t < effectiveTicks; t++)
                     {
                         if (bot.Behaviour != TestBotBehaviour.Idle)
                         {
@@ -397,7 +411,7 @@ public sealed class TestToolsService : IDisposable
         var deleted = 0;
         if (testLogins.Count > 0)
         {
-            var config = this._gameConfiguration ?? new GameConfiguration();
+            var config = await this.GetConfigurationAsync(cancellationToken).ConfigureAwait(false);
             await this.DeleteSharedAccountsAsync(config, testLogins, cancellationToken).ConfigureAwait(false);
             using var context = this._persistence.CreateNewPlayerContext(config);
             var accounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
@@ -416,7 +430,9 @@ public sealed class TestToolsService : IDisposable
             }
         }
 
+        TestModeSpeedController.Default.KeepUsed(testLogins);
         TestAccountRegistry.Clear(this._registryPath);
+        TestModeSpeedController.Default.Reset(isHostCaller: true, actor: "host", out _);
         RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");
         return deleted;
     }
@@ -473,17 +489,81 @@ public sealed class TestToolsService : IDisposable
         await shared.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private void EnsureTestToolsAllowed()
+    /// <summary>Gets the current test-mode speed and fast click-to-move snapshot.</summary>
+    /// <returns>Current snapshot (always <c>1x</c> / off when Test mode is disabled).</returns>
+    public TestModeSpeedSnapshot GetTestSpeedSnapshot() => TestModeSpeedController.Default.GetSnapshot();
+
+    /// <summary>Gets recent audit entries for test-mode speed changes and blocked attempts.</summary>
+    /// <returns>Newest-first audit entries.</returns>
+    public IReadOnlyList<TestModeSpeedAuditEntry> GetTestSpeedAudit() => TestModeSpeedController.Default.GetAuditEntries();
+
+    /// <summary>
+    /// Updates test-mode game speed (<c>1</c> = off or <c>2..100</c>) and fast click-to-move on the host computer.
+    /// </summary>
+    /// <param name="speedMultiplier">Requested speed multiplier (<c>1</c> or <c>2..100</c>).</param>
+    /// <param name="fastClickToMove">Whether fast click-to-move is enabled.</param>
+    /// <param name="isHostCaller">Whether the caller sits directly on the host computer.</param>
+    /// <param name="actor">Actor name for audit logging.</param>
+    /// <returns>Updated snapshot.</returns>
+    public TestModeSpeedSnapshot SetTestSpeed(int speedMultiplier, bool fastClickToMove, bool isHostCaller, string? actor = null)
+    {
+        EnsureTestModeEnabled();
+        if (!TestModeSpeedController.Default.TryUpdate(speedMultiplier, fastClickToMove, isHostCaller, actor ?? "host", out var error))
+        {
+            throw new InvalidOperationException(error ?? "Unable to update test-mode speed.");
+        }
+
+        return TestModeSpeedController.Default.GetSnapshot();
+    }
+
+    /// <summary>Resets test-mode game speed to <c>1x</c> and disables fast click-to-move.</summary>
+    /// <param name="isHostCaller">Whether the caller sits directly on the host computer.</param>
+    /// <param name="actor">Actor name for audit logging.</param>
+    /// <returns>Reset snapshot.</returns>
+    public TestModeSpeedSnapshot ResetTestSpeed(bool isHostCaller, string? actor = null)
+    {
+        EnsureTestModeEnabled();
+        if (!TestModeSpeedController.Default.Reset(isHostCaller, actor ?? "host", out var error))
+        {
+            throw new InvalidOperationException(error ?? "Unable to reset test-mode speed.");
+        }
+
+        return TestModeSpeedController.Default.GetSnapshot();
+    }
+
+    /// <summary>The speed needs Test mode only: whatever else is switched off, the host can always turn it off.</summary>
+    private static void EnsureTestModeEnabled()
     {
         if (!AdminPanelEnvironment.AreTestToolsAvailable)
         {
             throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
         }
+    }
+
+    private void EnsureTestToolsAllowed()
+    {
+        EnsureTestModeEnabled();
 
         if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
         {
             throw new InvalidOperationException("Test tools are disabled by Hub feature policy (scale-bots:test-bots).");
         }
+    }
+
+    private async ValueTask<GameConfiguration> GetConfigurationAsync(CancellationToken cancellationToken)
+    {
+        if (this._gameConfiguration is { } configuration)
+        {
+            return configuration;
+        }
+
+        if (this._configurationSource is { } source)
+        {
+            return await source.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+
+        using var context = this._persistence.CreateNewContext();
+        return (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
     }
 
     private static string SanitizePrefix(string? raw, string fallback)

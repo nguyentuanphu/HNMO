@@ -34,6 +34,13 @@ public class BuyRequestAction
             return;
         }
 
+        if (TestModeGameSpeed.MustNotExchangeGoods(player, requestedPlayer))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (ReferenceEquals(player, requestedPlayer)
             || (player.Account is { } buyerAccount
                 && requestedPlayer.Account is { } sellerAccount

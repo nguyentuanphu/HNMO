@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.Bots.TestRuns;
 
 /// <summary>
 /// Server-side intelligence that drives an <see cref="OfflinePlayer"/> after the real
@@ -21,6 +23,8 @@ using System.Threading;
 /// </summary>
 public sealed class OfflinePlayerMuHelper : AsyncDisposable
 {
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(500);
+
     private readonly OfflinePlayer _player;
 
     private readonly CombatHandler _combatHandler;
@@ -33,7 +37,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private readonly PetHandler _petHandler;
     private readonly CancellationTokenSource _cts = new();
     private readonly EventHandler<DeathInformation> _deathHandler;
-    private readonly PeriodicTimer _timer = new(TimeSpan.FromMilliseconds(500));
+    private readonly PeriodicTimer _timer = new(TickInterval);
 
     private Task? _loopTask;
 
@@ -190,6 +194,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             await this.SafeTickAsync(cancellationToken).ConfigureAwait(false);
+            if (this._player.GameContext is BotTestWorld)
+            {
+                // The map decides about the speed of a test run, and it can be another one now.
+                this._timer.Period = BotTestClock.Shorten(TickInterval, BotTestWorld.GetSpeed(this._player));
+            }
         }
     }
 
@@ -217,6 +226,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private async ValueTask TickAsync(CancellationToken cancellationToken)
     {
+        if (this._player is BotPlayer { IsPaused: true })
+        {
+            return;
+        }
+
         // Actions queued from outside the tick (e.g. skill learning on level-up) run here, serialized
         // with the combat handler - so nothing mutates the skill list while combat is enumerating it.
         await this._player.DrainPendingBotActionsAsync().ConfigureAwait(false);

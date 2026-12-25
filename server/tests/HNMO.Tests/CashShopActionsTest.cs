@@ -370,11 +370,48 @@ public class CashShopActionsTest
         Assert.That(recipientStorage, Is.Empty);
     }
 
-    private static async ValueTask<Guid> CreateRecipientAsync(Player player)
+    /// <summary>A test account which used the test speed-up (i230) can't give a real account anything, and keeps its coins.</summary>
+    /// <param name="usedSpeedUp">Whether the sender used the speed-up.</param>
+    /// <param name="recipientLogin">The login name of the recipient: "test2" is a test account.</param>
+    /// <param name="expected">The expected result.</param>
+    [TestCase(false, "recipient", CashShopGiftResult.Success)]
+    [TestCase(true, "recipient", CashShopGiftResult.NotGiftable)]
+    [TestCase(true, "test2", CashShopGiftResult.Success)]
+    public async Task GiftFromTheSpeedUpStaysAmongTestAccountsAsync(bool usedSpeedUp, string recipientLogin, CashShopGiftResult expected)
+    {
+        var speed = HNMO.Interfaces.TestModeSpeedController.Default;
+        try
+        {
+            speed.ConfigureTestMode(true);
+            var player = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+            player.Account!.LoginName = "test1";
+            player.Account.GoblinPoints = 100;
+            var recipientAccountId = await CreateRecipientAsync(player, recipientLogin).ConfigureAwait(false);
+            if (usedSpeedUp)
+            {
+                speed.RecordUse("test1", 50, fastClickToMove: false, string.Empty, string.Empty);
+            }
+
+            await this._actions.GiftAsync(player, BundlePackage, 0, CashShopCoinType.GoblinPoints, RecipientName, string.Empty).ConfigureAwait(false);
+
+            GetView(player).Verify(v => v.ShowGiftResultAsync(expected), Times.Once);
+            var arrived = expected == CashShopGiftResult.Success;
+            Assert.That(player.Account.GoblinPoints, Is.EqualTo(arrived ? 20 : 100));
+            var storage = await player.PersistenceContext.GetCashShopStorageItemsAsync(recipientAccountId).ConfigureAwait(false);
+            Assert.That(storage, arrived ? Is.Not.Empty : Is.Empty);
+        }
+        finally
+        {
+            speed.ClearForTests();
+            speed.ConfigureTestMode(false);
+        }
+    }
+
+    private static async ValueTask<Guid> CreateRecipientAsync(Player player, string loginName = "recipient")
     {
         player.SelectedCharacter!.Name = SenderName;
         var account = player.PersistenceContext.CreateNew<Account>();
-        account.LoginName = "recipient";
+        account.LoginName = loginName;
         var character = player.PersistenceContext.CreateNew<Character>();
         character.Name = RecipientName;
         account.Characters.Add(character);
