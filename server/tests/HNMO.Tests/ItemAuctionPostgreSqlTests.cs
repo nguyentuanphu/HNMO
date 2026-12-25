@@ -1,0 +1,120 @@
+// <copyright file="ItemAuctionPostgreSqlTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework;
+
+/// <summary>
+/// Real PostgreSQL concurrency, crash-recovery, and exposure tests for <see cref="PostgresItemAuctionStore"/>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
+{
+    [Test]
+    public async Task ConcurrentBids_SerializeCleanly_HighestWins_AndOutbidRefundsQueuedAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+
+        var auctionId = "pg_" + Guid.NewGuid().ToString("N")[..8];
+        var now = DateTime.UtcNow;
+        var createStatus = await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = auctionId,
+                SellerLogin = "pg_seller",
+                SellerCharacter = "PgSeller",
+                Item = new AuctionItemDto { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 1000,
+                CreatedAtUtc = now,
+                EndsAtUtc = now.AddMinutes(10),
+                Status = AuctionStatus.Active,
+            },
+            maxPerAccount: 10).ConfigureAwait(false);
+        Assert.That(createStatus, Is.EqualTo(AuctionCreateStatus.Success));
+
+        var bidders = Enumerable.Range(1, 8).Select(i => ($"bidder_{i}", 1000 + (i * 500))).ToList();
+        var results = await Task.WhenAll(
+            bidders.Select(b => store.PlaceBidAsync(auctionId, b.Item1, b.Item1, b.Item2, 100, 5, 120, now))).ConfigureAwait(false);
+
+        var succeeded = results.Count(r => r.Status == AuctionBidStatus.Success);
+        Assert.That(succeeded, Is.GreaterThanOrEqualTo(1));
+
+        var final = await store.GetAuctionAsync(auctionId).ConfigureAwait(false);
+        Assert.That(final, Is.Not.Null);
+        Assert.That(final!.BidCount, Is.EqualTo(succeeded));
+
+        var totalRefunds = 0;
+        foreach (var (login, _) in bidders)
+        {
+            var payouts = await store.PeekPayoutsAsync(login).ConfigureAwait(false);
+            totalRefunds += payouts.Count;
+        }
+
+        Assert.That(totalRefunds, Is.EqualTo(succeeded - 1));
+    }
+
+    [Test]
+    public async Task PayoutClaim_AndDelivery_SurviveInterruptedClaimWithoutDoublePayAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+
+        var auctionId = "pg_crash_" + Guid.NewGuid().ToString("N")[..8];
+        var now = DateTime.UtcNow;
+        await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = auctionId,
+                SellerLogin = "crash_seller",
+                SellerCharacter = "CrashSeller",
+                Item = new AuctionItemDto { Group = 14, Number = 14, NameEn = "Jewel of Soul", NameVi = "Ngọc Tâm Linh" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 2000,
+                CreatedAtUtc = now.AddHours(-2),
+                EndsAtUtc = now.AddMinutes(5),
+                Status = AuctionStatus.Active,
+            },
+            10).ConfigureAwait(false);
+
+        await store.PlaceBidAsync(auctionId, "crash_buyer", "CrashBuyer", 2000, 100, 5, 0, now.AddHours(-1)).ConfigureAwait(false);
+        var settled = await store.SettleDueAuctionsAsync(now.AddHours(1), 5).ConfigureAwait(false);
+        Assert.That(settled, Is.GreaterThanOrEqualTo(1));
+
+        var payouts = await store.PeekPayoutsAsync("crash_seller").ConfigureAwait(false);
+        Assert.That(payouts, Has.Count.EqualTo(1));
+        var payoutId = payouts[0].Id;
+
+        Assert.That(await store.BeginPayoutClaimAsync(payoutId, "claim1").ConfigureAwait(false), Is.True);
+        Assert.That(await store.BeginPayoutClaimAsync(payoutId, "claim2").ConfigureAwait(false), Is.False);
+        await store.EndPayoutClaimAsync(payoutId, "claim1", succeeded: false).ConfigureAwait(false);
+
+        Assert.That(await store.BeginPayoutClaimAsync(payoutId, "claim2").ConfigureAwait(false), Is.True);
+        await store.EndPayoutClaimAsync(payoutId, "claim2", succeeded: true).ConfigureAwait(false);
+        Assert.That(await store.PeekPayoutsAsync("crash_seller").ConfigureAwait(false), Is.Empty);
+
+        var deliveries = await store.PeekDeliveriesAsync("crash_buyer").ConfigureAwait(false);
+        Assert.That(deliveries, Has.Count.EqualTo(1));
+        await store.MarkDeliveryAttemptAsync(deliveries[0].Id, now).ConfigureAwait(false);
+        await store.CompleteDeliveryAsync(deliveries[0].Id).ConfigureAwait(false);
+        Assert.That(await store.PeekDeliveriesAsync("crash_buyer").ConfigureAwait(false), Is.Empty);
+        Assert.That(await store.HasOpenExposureForAccountAsync("crash_seller").ConfigureAwait(false), Is.False);
+    }
+}

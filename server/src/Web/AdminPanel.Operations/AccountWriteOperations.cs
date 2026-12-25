@@ -344,6 +344,15 @@ public sealed class AccountWriteOperations(
                 foreach (var name in loginNames.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     await this.RequireOfflineAsync(name).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(name, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{name}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa."
+                                : $"Account '{name}' has active item auctions or unclaimed auction items/payouts and cannot be deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     var account = await context.GetAccountByLoginNameAsync(name, cancellationToken).ConfigureAwait(false);
                     if (account is null)
                     {
@@ -468,6 +477,15 @@ public sealed class AccountWriteOperations(
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                    if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' đang có đấu giá hoặc vật phẩm/tiền chờ nhận nên chưa thể xóa vĩnh viễn."
+                                : $"Account '{record.LoginName}' has active item auctions or unclaimed auction items/payouts and cannot be permanently deleted yet.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 }
@@ -515,6 +533,12 @@ public sealed class AccountWriteOperations(
 
                         if (account.State != AccountState.Banned)
                         {
+                            continue;
+                        }
+
+                        if (await HNMO.Interfaces.AuctionAccountGuardRegistry.HasOpenExposureAsync(account.LoginName, cancellationToken).ConfigureAwait(false))
+                        {
+                            kept.Add(record.LoginName);
                             continue;
                         }
 

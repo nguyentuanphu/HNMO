@@ -137,6 +137,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString), loadImmediately: false);
             HNMO.Interfaces.GiftItemRegistry.Configure(new PostgresGiftItemStore(connectionString));
             HNMO.Interfaces.GmCommandLogRegistry.Configure(new PostgresGmCommandLogStore(connectionString));
+            HNMO.Interfaces.AuctionStoreRegistry.Configure(new PostgresItemAuctionStore(connectionString));
             NameDuplicateReportStore.ConfigurePersistentReader(() => PostgresBootstrap.GetDuplicateReportAsync(connectionString).GetAwaiter().GetResult());
             StorageOverflowNoticeStore.ConfigurePersistentBackend(new PostgresHnmoPlayerStateRowBackend(connectionString));
         }

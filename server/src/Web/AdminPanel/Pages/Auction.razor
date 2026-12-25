@@ -1,0 +1,90 @@
+@page "/auction"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.GameLogic.PlugIns.ItemAuction
+@using HNMO.Web.AdminPanel.Properties
+
+<AdminPageTitle>@L("Item auction", "Đấu giá vật phẩm")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Item auction", "Đấu giá vật phẩm")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Item auction", "Đấu giá vật phẩm")</h1>
+</div>
+<PageHelp Text="@L("Configure per-season Item Auction rules, currencies, bid steps, last-minute extension, and review recent auctions.", "Cấu hình quy tắc Đấu giá vật phẩm theo mùa, loại tiền, bước giá, gia hạn phút cuối và xem các phiên đấu giá gần đây.")" />
+
+@if (this._isLoading)
+{
+    <p>@Resources.Loading</p>
+}
+else if (this._configuration is not { } c)
+{
+    <div class="alert alert-warning" role="status">@L("Item auction plug-in configuration is not available yet.", "Chưa có cấu hình plug-in Đấu giá vật phẩm.")</div>
+}
+else
+{
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow and Gremory Case delivery.", "Đấu giá vật phẩm theo mùa với giữ đồ an toàn và giao vào Gremory Case khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
+        <ChildContent>
+            <div class="event-fields">
+                <h3 class="event-fields__all h6 mb-0">@L("Fees and currencies", "Phí và tiền tệ")</h3>
+                <AmountField Id="auction-fee" TValue="double" Label="@L("Sale fee", "Phí bán thành công")" Unit="%" Step="0.5" Min="0d" Max="50d" @bind-Value="c.FeePercent" />
+                <AmountField Id="auction-zenfee" TValue="int" Label="@L("Listing Zen fee", "Phí Zen mở phiên")" Unit="Zen" Min="0" Max="100_000_000" @bind-Value="c.ListingZenFee" />
+                <div class="event-fields__all d-flex flex-wrap gap-4">
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="auc-zen" @bind="c.AllowZen" /><span class="form-check-label">Zen</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="auc-wcoinc" @bind="c.AllowWCoinC" /><span class="form-check-label">WCoinC</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="auc-wcoinp" @bind="c.AllowWCoinP" /><span class="form-check-label">WCoinP</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="auc-goblin" @bind="c.AllowGoblinPoints" /><span class="form-check-label">@L("Goblin Points", "Điểm Goblin")</span></label>
+                </div>
+
+                <h3 class="event-fields__all h6 mb-0">@L("Bidding rules", "Quy tắc đặt giá")</h3>
+                <AmountField Id="auction-max" TValue="int" Label="@L("Max active auctions per account", "Số phiên mở tối đa mỗi tài khoản")" Min="1" Max="50" @bind-Value="c.MaxAuctionsPerAccount" />
+                <AmountField Id="auction-def-hours" TValue="int" Label="@L("Default duration", "Thời lượng mặc định")" Unit="@L("hours", "giờ")" Min="1" Max="720" @bind-Value="c.DefaultDurationHours" />
+                <AmountField Id="auction-step-pct" TValue="int" Label="@L("Minimum bid step (%)", "Bước giá tối thiểu (%)")" Unit="%" Min="1" Max="100" @bind-Value="c.MinBidStepPercent" />
+                <AmountField Id="auction-step-abs" TValue="int" Label="@L("Minimum bid step (flat)", "Bước giá tối thiểu (cố định)")" Min="1" Max="1_000_000" @bind-Value="c.MinBidStepAbsolute" />
+                <AmountField Id="auction-ext" TValue="int" Label="@L("Last-minute extension", "Gia hạn phút cuối")" Unit="@L("seconds", "giây")" Min="0" Max="600" @bind-Value="c.LastMinuteExtensionSeconds" />
+                <AmountField Id="auction-gremory" TValue="int" Label="@L("Gremory Case expiry", "Hạn Gremory Case")" Unit="@L("days", "ngày")" Min="1" Max="365" @bind-Value="c.GremoryExpiryDays" />
+                <div class="event-fields__all">
+                    <label class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="auc-safezone" @bind="c.SafeZoneOnly" />
+                        <span class="form-check-label">@L("Safe zone required", "Yêu cầu đứng ở vùng an toàn")</span>
+                    </label>
+                </div>
+                <div class="event-fields__wide">
+                    <label class="form-label" for="auction-banned">@L("Banned items (group:number, one per line)", "Vật phẩm cấm (group:number, mỗi dòng một mã)")</label>
+                    <textarea id="auction-banned" class="form-control form-control-sm" rows="3" @bind="this._bannedText"></textarea>
+                </div>
+            </div>
+        </ChildContent>
+    </EventCard>
+
+    <div class="card mt-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">@L("Recent auctions", "Các phiên đấu giá gần đây") (@this._recent.Count)</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.RefreshRecentAsync">@Resources.Refresh</button>
+        </div>
+        <div class="card-body">
+            @if (this._recent.Count == 0)
+            {
+                <p class="text-muted mb-0">@L("No auctions recorded yet.", "Chưa có phiên đấu giá nào.")</p>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var a in this._recent)
+                    {
+                        <div class="border rounded p-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <strong>@a.Id</strong> — @(IsVi ? a.Item.NameVi : a.Item.NameEn)
+                                <span class="text-muted">(@a.SellerCharacter)</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <span>@(a.BidCount == 0 ? a.StartPrice : a.CurrentBid).ToString("N0") @a.Currency</span>
+                                <span class="badge bg-secondary">@a.Status</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}
