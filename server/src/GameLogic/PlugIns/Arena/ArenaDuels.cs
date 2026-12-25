@@ -138,7 +138,7 @@ public sealed class ArenaDuels
         try
         {
             var now = DateTime.UtcNow;
-            List<(Player A, Player B)> pairs = [];
+            List<((Player Player, DateTime JoinedUtc) A, (Player Player, DateTime JoinedUtc) B)> pairs = [];
             lock (this._gate)
             {
                 // Only who left the game (or is in a duel) leaves the queue; a map change is no reason.
@@ -157,12 +157,12 @@ public sealed class ArenaDuels
                     var b = waiting.Where(e => e.Player != a && !taken.Contains(e.Player) && e.Player.CurrentMap == a.CurrentMap
                             && !string.Equals(e.Player.Account?.LoginName, a.Account?.LoginName, StringComparison.OrdinalIgnoreCase)
                             && Math.Abs(ratings[e.Player] - ratings[a]) <= gap)
-                        .OrderBy(e => Math.Abs(ratings[e.Player] - ratings[a])).Select(e => e.Player).FirstOrDefault();
-                    if (b is not null)
+                        .OrderBy(e => Math.Abs(ratings[e.Player] - ratings[a])).FirstOrDefault();
+                    if (b.Player is not null)
                     {
                         taken.Add(a);
-                        taken.Add(b);
-                        pairs.Add((a, b));
+                        taken.Add(b.Player);
+                        pairs.Add(((a, joined), b));
                     }
                 }
 
@@ -258,15 +258,102 @@ public sealed class ArenaDuels
 
     private static string ClassOf(Player player) => player.SelectedCharacter?.CharacterClass?.Name.ToString() ?? string.Empty;
 
-    private async ValueTask StartAsync(Player a, Player b, ILogger logger)
+    /// <summary>What keeps a player from a duel now, in both languages; the same rules as in <see cref="DuelActions"/>.</summary>
+    private static (string En, string Vi)? ObstacleOf(Player player)
     {
+        if (player.SelectedCharacter is not { } character || !player.IsConnected || !player.IsAlive || player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        {
+            return ("not ready", "chưa sẵn sàng");
+        }
+
+        if (player.OpenedNpc is not null)
+        {
+            return ("talking to an NPC", "đang mở cửa sổ NPC");
+        }
+
+        if (character.State >= HeroState.PlayerKiller2ndStage)
+        {
+            return ("a murderer", "đang là sát nhân");
+        }
+
+        if (player.CurrentMiniGame is not null
+            || player.GuildWarContext?.State is GuildWar.GuildWarState.Requested or GuildWar.GuildWarState.Started
+            || ArenaPlugIn.Get(player.GameContext)?.IsInBattle(player) == true)
+        {
+            return ("in another battle", "đang trong trận khác");
+        }
+
+        return player.IsAnySelfDefenseActive()
+            ? ("in a fight", "đang giao chiến")
+            : null;
+    }
+
+    private static ValueTask TellAsync(Player player, string en, string vi) =>
+        player.ShowBlueMessageAsync(string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en);
+
+    /// <summary>The duel didn't begin: both get the reason, and who can still fight waits again at the old place.</summary>
+    private async ValueTask ReturnToQueueAsync((Player Player, DateTime JoinedUtc) a, (Player Player, DateTime JoinedUtc) b, ILogger logger)
+    {
+        var obstacles = new[] { (Entry: a, Obstacle: ObstacleOf(a.Player)), (Entry: b, Obstacle: ObstacleOf(b.Player)) };
+        var onOneMap = a.Player.CurrentMap == b.Player.CurrentMap;
+        if (onOneMap && obstacles.All(o => o.Obstacle is null))
+        {
+            // Nothing which the players could change: trying it again every two seconds wouldn't help.
+            logger.LogError("Arena: the ranked 1v1 {A} against {B} couldn't be started; check the duel settings.", a.Player.Name, b.Player.Name);
+            foreach (var (entry, _) in obstacles)
+            {
+                await TellAsync(entry.Player, "The ranked 1v1 couldn't be started. Please tell the host.", "Không bắt đầu được trận xếp hạng 1v1. Hãy báo cho chủ server.").ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        lock (this._gate)
+        {
+            foreach (var (entry, obstacle) in obstacles)
+            {
+                if (obstacle is null && this._queue.All(e => e.Player != entry.Player))
+                {
+                    this._queue.Add(entry);
+                }
+            }
+        }
+
+        for (var i = 0; i < obstacles.Length; i++)
+        {
+            var player = obstacles[i].Entry.Player;
+            var other = obstacles[1 - i];
+            if (obstacles[i].Obstacle is { } own)
+            {
+                await TellAsync(player, $"The ranked 1v1 didn't start, because you were {own.En}. Join the queue again when you're ready.", $"Trận xếp hạng 1v1 không bắt đầu vì bạn {own.Vi}. Khi sẵn sàng hãy vào lại hàng chờ.").ConfigureAwait(false);
+            }
+            else if (other.Obstacle is { } reason)
+            {
+                await TellAsync(player, $"The ranked 1v1 didn't start: {other.Entry.Player.Name} was {reason.En}. You keep your place in the queue.", $"Trận xếp hạng 1v1 không bắt đầu: {other.Entry.Player.Name} {reason.Vi}. Bạn vẫn giữ chỗ trong hàng chờ.").ConfigureAwait(false);
+            }
+            else
+            {
+                await TellAsync(player, "The ranked 1v1 didn't start: you weren't on the same map. You keep your place in the queue.", "Trận xếp hạng 1v1 không bắt đầu vì hai người không ở cùng bản đồ. Bạn vẫn giữ chỗ trong hàng chờ.").ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async ValueTask StartAsync((Player Player, DateTime JoinedUtc) first, (Player Player, DateTime JoinedUtc) second, ILogger logger)
+    {
+        var (a, b) = (first.Player, second.Player);
+        if (a.CurrentMap != b.CurrentMap || ObstacleOf(a) is not null || ObstacleOf(b) is not null)
+        {
+            await this.ReturnToQueueAsync(first, second, logger).ConfigureAwait(false);
+            return;
+        }
+
         if (await a.GameContext.DuelRoomManager.GetFreeDuelRoomAsync(a, b).ConfigureAwait(false) is not { } room)
         {
             // No free duel arena: both wait again, first in line.
             lock (this._gate)
             {
-                this._queue.Insert(0, (b, DateTime.UtcNow));
-                this._queue.Insert(0, (a, DateTime.UtcNow));
+                this._queue.Insert(0, second);
+                this._queue.Insert(0, first);
             }
 
             return;
@@ -299,6 +386,12 @@ public sealed class ArenaDuels
 
         // The game's own duel: b takes a's request (the same checks and the warp into a duel arena).
         await new DuelActions().HandleDuelResponseAsync(b, a, true).ConfigureAwait(false);
+        if (a.DuelRoom != room || b.DuelRoom != room || room.State == DuelState.DuelRequested)
+        {
+            await this.ReturnToQueueAsync(first, second, logger).ConfigureAwait(false);
+            return;
+        }
+
         logger.LogInformation("Arena: ranked 1v1 {A} against {B}.", a.Name, b.Name);
     }
 }
