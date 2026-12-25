@@ -147,6 +147,29 @@ public sealed class UnpaidCoinGrantsTests
         Assert.That(UnpaidCoinGrantStore.Current.All(), Is.Empty);
     }
 
+    /// <summary>An owed grant whose account isn't there (a changed login name) is kept, tried once a day, and doesn't hold up the others.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnOwedGrantWithoutAnAccountIsKeptAsync()
+    {
+        var context = await this.CreateContextAsync("winner").ConfigureAwait(false);
+        var renamed = Grant with { LoginName = "latecomer", Reference = "test:prize:2" };
+        MissionCoinGranter.Owe(renamed, "HNMO test");
+        MissionCoinGranter.Owe(Grant, "HNMO test");
+        await MissionCoinGranter.GrantAsync(context, renamed, "HNMO test").ConfigureAwait(false);
+        Assert.That(new UnpaidCoinGrantStore(this._file).All(), Has.Count.EqualTo(2), "the first try keeps it as well");
+
+        UnpaidCoinGrantStore.Current.MakeAllDue();
+        var now = DateTime.UtcNow;
+        Assert.That(await MissionCoinGranter.RetryUnpaidAsync(context, now).ConfigureAwait(false), Is.EqualTo(1), "the other one is given");
+        Assert.That(new UnpaidCoinGrantStore(this._file).All().Single().NextAttemptUtc, Is.EqualTo(now.AddDays(1)));
+
+        await CreatePlayerAsync(context, "latecomer").ConfigureAwait(false);
+        Assert.That(await MissionCoinGranter.RetryUnpaidAsync(context, now.AddDays(1)).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(UnpaidCoinGrantStore.Current.All(), Is.Empty);
+        Assert.That(await AmountsAsync(context, "latecomer").ConfigureAwait(false), Is.EqualTo(new[] { 120 }));
+    }
+
     /// <summary>The time between attempts grows up to an hour.</summary>
     [Test]
     public void AttemptsGetRarer()

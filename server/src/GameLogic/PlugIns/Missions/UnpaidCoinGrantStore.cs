@@ -18,6 +18,7 @@ public sealed class UnpaidCoinGrantStore
     private const string SectionKey = "unpaidCoinGrants";
     private static readonly TimeSpan FirstDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan LongestDelay = TimeSpan.FromHours(1);
+    private static readonly TimeSpan WithoutAccountDelay = TimeSpan.FromDays(1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, UnpaidCoinGrantStore> Shared = new(StringComparer.Ordinal);
     private static readonly AsyncLocal<UnpaidCoinGrantStore?> TestList = new();
@@ -131,6 +132,30 @@ public sealed class UnpaidCoinGrantStore
             entry.NextAttemptUtc = utcNow + (delay < LongestDelay ? delay : LongestDelay);
             this._changed = true;
             this.SaveIfChanged();
+        }
+    }
+
+    /// <summary>
+    /// Keeps a grant whose account isn't there and tries it once a day: the account may have got another login name, or
+    /// the shared database isn't the one it was. Nothing happens when the grant isn't on the list.
+    /// </summary>
+    /// <param name="reference">Its reference.</param>
+    /// <param name="utcNow">The current time.</param>
+    /// <returns><c>true</c>, if the grant is on the list.</returns>
+    public bool KeepWithoutAccount(string reference, DateTime utcNow)
+    {
+        lock (this._lock)
+        {
+            if (this._entries.Find(e => e.Reference == reference) is not { } entry)
+            {
+                return false;
+            }
+
+            entry.Attempts++;
+            entry.NextAttemptUtc = utcNow + WithoutAccountDelay;
+            this._changed = true;
+            this.SaveIfChanged();
+            return true;
         }
     }
 

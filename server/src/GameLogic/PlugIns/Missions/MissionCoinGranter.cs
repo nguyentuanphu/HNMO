@@ -153,6 +153,12 @@ public static class MissionCoinGranter
                     break;
                 }
 
+                if (result == CoinGrantResult.NoAccount)
+                {
+                    KeepWithoutAccount(entry.ToGrant(), utcNow, logger);
+                    continue;
+                }
+
                 SettleUnpaid(entry.ToGrant(), entry.GrantedBy, result, logger);
                 settled++;
                 logger.LogInformation("The unpaid coin grant {Reference} ({Amount} {CoinType} for {Login}) is settled: {Result}.", entry.Reference, entry.Amount, entry.CoinType, entry.LoginName, result);
@@ -228,7 +234,7 @@ public static class MissionCoinGranter
         return CoinGrantResult.Granted;
     }
 
-    /// <summary>Puts a failed grant on the list of unpaid grants; takes one off which is given or can never be given.</summary>
+    /// <summary>Puts a failed grant on the list of unpaid grants; takes one off which is given.</summary>
     private static void SettleUnpaid(CoinGrant grant, string grantedBy, CoinGrantResult result, ILogger? logger)
     {
         if (result == CoinGrantResult.Failed)
@@ -239,10 +245,24 @@ public static class MissionCoinGranter
 
         if (result == CoinGrantResult.NoAccount)
         {
-            logger?.LogWarning("The coin grant {Reference} ({Amount} {CoinType}) has no account {Login} any more; nothing is given.", grant.Reference, grant.Amount, grant.CoinType, grant.LoginName);
+            KeepWithoutAccount(grant, DateTime.UtcNow, logger);
+            return;
         }
 
         UnpaidCoinGrantStore.Current.Remove(grant.Reference);
+    }
+
+    /// <summary>Tells the host about a grant without an account. One which was owed before stays on the list.</summary>
+    private static void KeepWithoutAccount(CoinGrant grant, DateTime utcNow, ILogger? logger)
+    {
+        if (UnpaidCoinGrantStore.Current.KeepWithoutAccount(grant.Reference, utcNow))
+        {
+            logger?.LogError("The unpaid coin grant {Reference} ({Amount} {CoinType}) finds no account {Login}. It is kept and tried again once a day.", grant.Reference, grant.Amount, grant.CoinType, grant.LoginName);
+        }
+        else
+        {
+            logger?.LogWarning("The coin grant {Reference} ({Amount} {CoinType}) has no account {Login}; nothing is given.", grant.Reference, grant.Amount, grant.CoinType, grant.LoginName);
+        }
     }
 
     private static async ValueTask<CoinGrantResult> SaveGrantAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, CoinGrant grant, string grantedBy)
