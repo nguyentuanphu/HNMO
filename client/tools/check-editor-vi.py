@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate Vietnamese editor catalogs, formatting tokens and hidden widget IDs."""
 from pathlib import Path
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -103,6 +104,56 @@ def check_game_texts(errors):
     return total
 
 
+# The texts which stand in the item data: tooltip lines, options. A name without a translation stays English.
+ITEMS = ROOT / 'src/bin/Data/Items'
+NAME_KEYS = {'name', 'nameLines'}
+NAME_LINE = re.compile(r'"nameLines": \[(.*?)\n      \]', re.S)
+PLACEHOLDER = re.compile(r'\{\w+\}')
+
+
+def item_texts(value, path):
+    """Every text of the item data which other languages have, with the place where it stands."""
+    if isinstance(value, dict):
+        if isinstance(value.get('en'), str) and 'de' in value:
+            yield path, value
+            return
+        for key, child in value.items():
+            yield from item_texts(child, path + (key,))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from item_texts(child, path + (index,))
+
+
+def check_item_texts(errors):
+    game = {name: read(CATALOGS / f'Game.{name}.resx', allow_duplicates=name == 'en') for name in ('en', 'vi')}
+    printed = {}
+    for key, translated in game['vi'].items():
+        original = game['en'].get(key, '')
+        if '%' not in original:
+            printed.setdefault(original, set()).add(translated)
+    sources = {file: file.read_text(encoding='utf-8-sig') for file in sorted(ITEMS.rglob('*.json'))}
+    found = [(file, path, text) for file, source in sources.items() for path, text in item_texts(json.loads(source), ())]
+    # A line may repeat an item's name, directly or by its key in the tooltip file.
+    names = {text['en'] for _, path, text in found if NAME_KEYS.intersection(path)}
+    named = {key for source in sources.values() for lines in NAME_LINE.findall(source) for key in re.findall(r'"@(\w+)"', lines)}
+    total = 0
+    for file, path, text in found:
+        original, translated = text['en'], text.get('vi')
+        place = f'{file.name} {"/".join(map(str, path))}: {original}'
+        if translated is None:
+            is_name = NAME_KEYS.intersection(path) or original in names or named.intersection(path)
+            if not is_name and 'levelValues' not in path:
+                errors.append(f'Item data: missing Vietnamese: {place}')
+            continue
+        total += 1
+        if sorted(PLACEHOLDER.findall(original)) != sorted(PLACEHOLDER.findall(translated)):
+            errors.append(f'Item data: placeholders changed: {place}')
+        # The game prints some of these lines from its own texts: a player must not read two versions.
+        if not NAME_KEYS.intersection(path) and original in printed and translated not in printed[original]:
+            errors.append(f'Item data: differs from the game text: {place}')
+    return total
+
+
 def check():
     errors = []
     total = 0
@@ -125,6 +176,7 @@ def check():
             if 'ZXQ' in translated:
                 errors.append(f'{group}: unresolved translation marker: {key}')
     total += check_game_texts(errors)
+    total += check_item_texts(errors)
     check_dialog_rows(errors)
     print(f'Checked {total} Vietnamese editor/metadata entries; {len(errors)} errors.')
     for error in errors:
