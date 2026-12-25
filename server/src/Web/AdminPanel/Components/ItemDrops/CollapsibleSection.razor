@@ -59,6 +59,12 @@
     public bool InitiallyExpanded { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the section must stay open (e.g. warning or unsaved changes).
+    /// </summary>
+    [Parameter]
+    public bool ForceExpanded { get; set; }
+
+    /// <summary>
     /// Gets or sets the content.
     /// </summary>
     [Parameter]
@@ -70,15 +76,19 @@
         base.OnParametersSet();
         if (!this._initialized)
         {
-            this._isExpanded = this.InitiallyExpanded;
+            this._isExpanded = this.InitiallyExpanded || this.ForceExpanded;
             this._initialized = true;
+        }
+        else if (this.ForceExpanded && !this._isExpanded)
+        {
+            this._isExpanded = true;
         }
     }
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (!firstRender || this.ForceExpanded)
         {
             return;
         }
