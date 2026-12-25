@@ -6,6 +6,8 @@ namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.PlugIns;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -111,6 +113,41 @@ public class BotSkillRepertoireTest
 
         Assert.That(BotProgression.RequiresPet(plasmaStorm), Is.True);
         Assert.That(BotProgression.RequiresPet(strikeOfDestruction), Is.False);
+    }
+
+    /// <summary>
+    /// Tests that a bot learns HNMO's own skills only where players learn them by level. Classic has that switched off;
+    /// other skills don't depend on it.
+    /// </summary>
+    /// <param name="skillsByLevel">Whether the skills by level are switched on.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task HnmoSkillIsOnlyLearnedWherePlayersLearnItAsync(bool skillsByLevel)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext([
+            new HNMO.PlugIns.PlugInConfiguration { TypeId = typeof(LearnSkillsByLevelPlugIn).GUID, IsActive = skillsByLevel },
+        ]);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.IsBot = true;
+        foreach (var (number, name) in new[] { ((short)700, "HNMO skill"), ((short)9, "Evil Spirit") })
+        {
+            var definition = new Mock<HNMO.Persistence.BasicModel.Skill> { CallBase = true };
+            definition.SetupGet(d => d.QualifiedCharacters).Returns([player.SelectedCharacter!.CharacterClass!]);
+            var skill = definition.Object;
+            skill.Number = number;
+            skill.Name = name;
+            skill.AttackDamage = 45;
+            skill.NumberOfHitsPerAttack = 1;
+            skill.SkillType = SkillType.DirectHit;
+            skill.Range = 6;
+            gameContext.Configuration.Skills.Add(skill);
+        }
+
+        new BotSkillProgressionPlugIn().CharacterLeveledUp(player);
+
+        Assert.That(() => player.SkillList!.ContainsSkill(9), Is.True.After(2000, 20));
+        Assert.That(player.SkillList!.ContainsSkill(700), Is.EqualTo(skillsByLevel));
     }
 
     private static Skill CreateAttackSkill(short number, int attackDamage, string name, byte hits = 1, SkillType skillType = SkillType.DirectHit, DamageType damageType = DamageType.Physical)
