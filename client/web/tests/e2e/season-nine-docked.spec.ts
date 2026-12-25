@@ -123,6 +123,12 @@ const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({
   const picture = panel.querySelector('.bg-panel')?.getBoundingClientRect().bottom ?? 0;
   if (picture > innerHeight + 0.5 || (getComputedStyle(panel).overflowY !== 'visible' && picture > frame.bottom + 0.5)) faults.push('its picture is cut off below');
   if (Math.abs(windows.bag.panel.getBoundingClientRect().left - frame.right) > 1) faults.push('the window is not beside the bag');
+  if (Math.abs(windows.bag.panel.getBoundingClientRect().top - frame.top) > 1) faults.push('the window and the bag are not in one line');
+  if (name === 'vault' && panel.querySelector('#btn_insert.s9-button')) {
+    const row = ['btn_insert', 'btn_take', 'btn_lock'].map((id) => panel.querySelector(`#${id}`)!.getBoundingClientRect());
+    if (Math.abs((row[0]!.left + row[2]!.right) / 2 - (frame.left + frame.right) / 2) > 2) faults.push('the buttons are not in the middle');
+    if (row.some((box, index) => index > 0 && box.left < row[index - 1]!.right)) faults.push('the buttons overlap');
+  }
   for (const [id, [count, first]] of Object.entries(grids) as [string, readonly [number, number]][]) {
     const cells = [...panel.querySelectorAll(`#${id} .item-cell`)];
     if (cells.length !== count) faults.push(`${id}: ${cells.length} cells`);

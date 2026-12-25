@@ -234,6 +234,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** How wide the window is in the docked row, in reference pixels. */
   get dockedWidth(): number { return this.size.width * this.size.unit; }
 
+  /** A Season 9 frame's own place: how far below the screen's top and how tall, in reference pixels. */
+  get dockedLine(): { top: number; height: number } | null {
+    const frame = this.doc?.seasonNine, { height, unit } = this.size;
+    return frame ? { top: frame.top * unit, height: height * unit } : null;
+  }
+
   private opening: Promise<void> | null = null;
 
   // Opens the window; calls while it's opening wait for the same window (no second document).
@@ -273,13 +279,15 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   get isOpen(): boolean { return Boolean(this.doc); }
 
   // Panel placement: docked from the right edge, like the original's dock-right column.
-  place(right: number, totalWidth = right + this.dockedWidth): void {
+  // `line`: where the row of Season 9 frames stands, else each frame would stand where the game puts it alone.
+  place(right: number, totalWidth = right + this.dockedWidth, line = this.dockedLine): void {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
-    const scale = fittedPanelScale(totalWidth, height * unit);
+    const row = frame && line ? line : { top: 0, height: height * unit };
+    const scale = fittedPanelScale(totalWidth, row.height);
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
-      top: `${frame ? framedTop(frame.top * unit, height * unit, scale) : fittedDockTop(height, scale)}px`,
+      top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
       transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
@@ -1232,12 +1240,15 @@ export class ItemWindows {
     const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
     const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
     const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
-    this.bag.place(right, totalWidth);
-    this.extension.place(right + bagWidth, totalWidth);
-    this.vault.place(right + bagWidth + extWidth, totalWidth);
-    this.shop.place(right + bagWidth + extWidth, totalWidth);
-    this.trade.place(right + bagWidth + extWidth, totalWidth);
-    for (const d of this.docked) { d.window.place(right + bagWidth + extWidth, totalWidth); d.window.refresh(); }
+    // The frames beside the bag stand on the bag's line, with room for the tallest of them.
+    const lines = [this.bag, this.extension, ...this.secondary].map((window) => window.dockedLine).filter((line) => line !== null);
+    const line = lines.length ? { top: lines[0]!.top, height: Math.max(...lines.map((one) => one.height)) } : null;
+    this.bag.place(right, totalWidth, line);
+    this.extension.place(right + bagWidth, totalWidth, line);
+    this.vault.place(right + bagWidth + extWidth, totalWidth, line);
+    this.shop.place(right + bagWidth + extWidth, totalWidth, line);
+    this.trade.place(right + bagWidth + extWidth, totalWidth, line);
+    for (const d of this.docked) { d.window.place(right + bagWidth + extWidth, totalWidth, line); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();

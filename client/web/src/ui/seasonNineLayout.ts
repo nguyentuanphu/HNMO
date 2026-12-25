@@ -144,7 +144,12 @@ function setText(element: HTMLElement, rect: FrameRect, text: FrameText): void {
 export interface SeasonNineSize { width: number; height: number; top: number }
 
 /** A button whose words the window's data leaves empty is not shown as an empty plate. */
-const WEB_RULES = '.s9-frame .option-label:empty { display: none; }';
+const WEB_RULES = `.s9-frame .option-label:empty { display: none; }
+/* The vault's frame has four buttons in its row: without the last one the three stand in the middle, a little wider for their words. */
+.s9w-storage:has(#btn_expand.hidden) :is(#btn_insert, #btn_take, #btn_lock) { width: 80px !important; }
+.s9w-storage:has(#btn_expand.hidden) #btn_insert { left: 38.5px !important; }
+.s9w-storage:has(#btn_expand.hidden) #btn_take { left: 123.5px !important; }
+.s9w-storage:has(#btn_expand.hidden) #btn_lock { left: 208.5px !important; }`;
 
 /**
  * Lays a parsed document out on its frame; returns the window's size in canvas units and the CSS of its bitmaps.
