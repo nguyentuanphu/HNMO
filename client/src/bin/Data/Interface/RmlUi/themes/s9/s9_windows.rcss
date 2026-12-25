@@ -935,6 +935,7 @@
 .s9w-gremory_case .s9-body > *:nth-child(5) .sharp-text { text-align: center; }
 .s9w-gremory_case .s9-list { left: 28px; top: 201px; width: 270px; height: 384px; }
 .s9w-gremory_case .s9-row { position: relative; width: 246px; height: 63px; margin: 0px; padding: 0px; decorator: image(s9tex://gremory_itembtn00.png fill); }
+.s9w-gremory_case .s9-row:hover { decorator: image(s9tex://gremory_itembtn01.png fill); }
 .s9w-gremory_case .s9-row .s9-line { position: absolute; left: 24px; top: 5px; width: 214px; height: 15px; overflow: hidden; }
 .s9w-gremory_case .s9-row .s9-line .sharp-text { white-space: nowrap; }
 .s9w-gremory_case .s9-row .s9-line:nth-child(2) { left: 12px; top: 33px; width: 154px; }
