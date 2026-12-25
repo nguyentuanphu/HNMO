@@ -112,6 +112,9 @@ test.describe('on a phone held sideways', () => {
       await q.npcQuest.view.open();
       const root = document.querySelector('.rml-npc_quest')!.shadowRoot!;
       const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+      q.log.showDialogText(1); q.npcQuest.sync();
+      await new Promise((done) => requestAnimationFrame(done));
+      await document.fonts.ready;
       const wrong: string[] = [];
       let scrolling = 0;
       for (const page of Object.keys(LEGACY_DIALOGS).map(Number)) {
@@ -131,9 +134,23 @@ test.describe('on a phone held sideways', () => {
         if (box(ing ? '.nq-answers' : '.nq-message-line').bottom > box('.nq-divider-dialogue').bottom) say('over the divider');
         if (box('.nq-answers').bottom > box(ing ? '.nq-divider-dialogue' : '#btn_exit').bottom) say('answers too low');
         if (message.clientHeight < 45 && message.scrollHeight > message.clientHeight + 1) say(`message only ${message.clientHeight} high`);
+        // A line cut in half looks like a fault: whole lines, and the game's arrow where the text goes on.
+        for (const part of parts.filter((one) => one.matches('.nq-message-line, .nq-answers, #conditions_anchor') && one.scrollHeight > one.clientHeight + 1)) {
+          const rows = part.clientHeight / parseFloat(getComputedStyle(part).lineHeight);
+          if (Math.abs(rows - Math.round(rows)) > 0.05) say(`${part.id || part.className} shows ${rows.toFixed(2)} lines`);
+          const end = part.getBoundingClientRect().bottom;
+          if (![...root.querySelectorAll('.nq-more-down:not(.hidden)')].some((arrow) => arrow.getBoundingClientRect().height > 8 && Math.abs(arrow.getBoundingClientRect().bottom - end) < 3)) say(`${part.id || part.className} has no arrow`);
+        }
         if (message.scrollHeight > message.clientHeight + 1) { scrolling++; message.scrollTop = 9999; if (!message.scrollTop) say('message does not scroll'); }
         if (answers.scrollHeight > answers.clientHeight + 1) { answers.scrollTop = 9999; if (!answers.scrollTop) say('answers do not scroll'); }
       }
+      // The arrow leads to the last line and goes away there.
+      const longest = Object.keys(LEGACY_DIALOGS).map(Number).reduce((a, b) => { q.log.showDialogText(a); const one = q.log.dialogText().length; q.log.showDialogText(b); return q.log.dialogText().length > one ? b : a; });
+      q.log.showDialogText(longest); q.npcQuest.sync();
+      const text = root.querySelector('.nq-message-line')!;
+      const down = [...root.querySelectorAll<HTMLElement>('.nq-more-down')].find((arrow) => Math.abs(arrow.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom) < 3 && !arrow.classList.contains('hidden'));
+      for (let press = 0; press < 20 && down && !down.classList.contains('hidden'); press++) { down.click(); await new Promise((done) => setTimeout(done, 500)); }
+      if (!down?.classList.contains('hidden') || text.scrollTop + text.clientHeight < text.scrollHeight - 2) wrong.push('the arrow does not lead to the last line');
       return { wrong, scrolling };
     }, state === 'in progress');
     expect(found.wrong).toEqual([]);

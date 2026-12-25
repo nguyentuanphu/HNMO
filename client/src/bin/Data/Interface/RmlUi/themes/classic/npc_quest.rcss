@@ -163,7 +163,7 @@
 	top: calc(190px * var(--root-scale));
 	width: 100%;
 }
-/* 18 reference px a row. The text wraps at the width of the window, whatever the font: the longest page has nine rows,
+/* 17 reference px a row. The text wraps at the width of the window, whatever the font: the longest page has ten rows,
    as many as fit over the divider. */
 .nq-message-line {
 	display: block;
@@ -193,8 +193,8 @@
 #btn_complete { width: calc(108px * var(--root-scale)); height: calc(29px * var(--root-scale)); line-height: calc(29px * var(--root-scale)); }
 .nq-cost-amount.gold-amount { width: calc(150px * var(--root-scale)); }
 /* With a quest in progress the answers stand under the message in the same band: up to eleven rows. */
-#nq_dialogue { line-height: calc(15px * var(--root-scale)); }
-#nq_dialogue.answers-anchored { line-height: calc(18px * var(--root-scale)); }
+#nq_dialogue { line-height: calc(14px * var(--root-scale)); }
+#nq_dialogue.answers-anchored { line-height: calc(17px * var(--root-scale)); }
 
 /* The native text size, counter-scaled out of the placed root's scale. */
 #content_root { font-size: calc(var(--text-px) / var(--root-scale)); }

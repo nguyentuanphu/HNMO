@@ -625,21 +625,84 @@ const SMALL_SCREEN_CSS = `@media ${SMALL_SCREEN} {
   #title { top: 14px; }
   .nq-quest-title { top: 45px; left: 9px; width: calc(172px * var(--root-scale)); line-height: 14px; }
   #nq_dialogue { top: 80px; --flow-h: 140px; line-height: 16px; }
-  ${SCROLLING} { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+  ${SCROLLING} { overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
   .nq-message-line { flex: 0 1 auto; min-height: 0; }
   .nq-answers { flex: none; max-height: 50%; }
   #nq_dialogue.answers-anchored .nq-answers { top: calc(152px * var(--root-scale)); max-height: calc(124px * var(--root-scale)); }
-  .nq-answer-row { padding: 3px 0; }
+  .nq-answers { line-height: 19px; }
+  .scrolls { box-sizing: border-box; padding-right: 20px; }
+  .scrolls::-webkit-scrollbar { display: none; }
   #conditions_anchor { left: 30px; top: 236px; width: calc(152px * var(--root-scale)); max-height: calc(88px * var(--root-scale)); line-height: 15px; }
-  .nq-condition-row { height: auto; padding-bottom: 4px; }
+  .nq-condition-row { height: auto; }
+  .nq-more.hidden { display: none; }
+  .nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
+  .nq-more::after { content: ""; position: absolute; inset: -7px -5px; }
+  .nq-condition-text { box-sizing: border-box; padding-left: 6px; text-indent: -6px; }
 }`;
-const SCROLL_PICTURES = `
-@spritesheet nq-web-scroll-track { src: "../../../newui_scrollbar_m.tga"; nq-scroll-track: 0px 0px 7px 15px; }
-@spritesheet nq-web-scroll-thumb { src: "../../../newui_scroll_on.tga"; nq-scroll-thumb: 0px 0px 15px 30px; }`;
-const SCROLL_CSS = `
-${SCROLLING}::-webkit-scrollbar { width: 15px; }
-${SCROLLING}::-webkit-scrollbar-track { decorator: image(nq-scroll-track repeat-y center top); }
-${SCROLLING}::-webkit-scrollbar-thumb { min-height: 30px; decorator: image(nq-scroll-thumb no-repeat center center); }`;
+/** The game's own scroll arrows, beside a text which goes on. */
+const ARROW_PICTURES = `
+@spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }
+@spritesheet nq-web-down { src: "../../../newui_Bt_scroll_dn.jpg"; nq-down: 0px 0px 15px 13px; nq-down-down: 0px 26px 15px 13px; }`;
+const ARROW_CSS = `
+.nq-more-up { decorator: image(nq-up); }
+.nq-more-up:active { decorator: image(nq-up-down); }
+.nq-more-down { decorator: image(nq-down); }
+.nq-more-down:active { decorator: image(nq-down-down); }`;
+
+/** A text band which scrolls on a small screen: it shows whole lines only, with an arrow where the text goes on. */
+class ScrollBand {
+  private readonly up: HTMLElement;
+  private readonly down: HTMLElement;
+
+  constructor(private readonly root: HTMLElement, private readonly find: () => HTMLElement | null) {
+    this.up = this.arrow('up', -1);
+    this.down = this.arrow('down', 1);
+  }
+
+  private arrow(name: string, direction: number): HTMLElement {
+    const element = document.createElement('div');
+    element.className = `nq-more nq-more-${name} hidden`;
+    element.addEventListener('click', () => {
+      const box = this.find();
+      box?.scrollBy({ top: direction * Math.max(this.line(box), box.clientHeight - this.line(box)), behavior: 'smooth' });
+    });
+    this.root.append(element);
+    return element;
+  }
+
+  private line(box: HTMLElement): number { return parseFloat(getComputedStyle(box).lineHeight) || 1; }
+
+  fit(fromStart: boolean): void {
+    const box = this.find();
+    if (!box) return;
+    box.classList.remove('scrolls');
+    box.style.maxHeight = '';
+    if (matchMedia(SMALL_SCREEN).matches && box.offsetWidth && box.scrollHeight > box.clientHeight + 1) {
+      box.classList.add('scrolls');
+      box.style.maxHeight = `${Math.max(1, Math.floor(box.clientHeight / this.line(box))) * this.line(box)}px`;
+    }
+    if (fromStart) box.scrollTop = 0;
+    box.onscroll = () => this.arrows();
+    // A finger may stop between two lines.
+    box.onscrollend = () => {
+      const top = Math.round(box.scrollTop / this.line(box)) * this.line(box);
+      if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: 'smooth' });
+    };
+  }
+
+  /** After every band has its size, since one moves the other. */
+  arrows(): void {
+    const box = this.find();
+    const scrolls = box?.classList.contains('scrolls') ?? false;
+    this.up.classList.toggle('hidden', !scrolls || box!.scrollTop < 2);
+    this.down.classList.toggle('hidden', !scrolls || box!.scrollTop + box!.clientHeight > box!.scrollHeight - 2);
+    if (!scrolls) return;
+    const outer = this.root.getBoundingClientRect(), inner = box!.getBoundingClientRect(), scale = outer.width / this.root.offsetWidth;
+    const left = `${(inner.right - outer.left) / scale - 18}px`;
+    Object.assign(this.up.style, { left, top: `${(inner.top - outer.top) / scale}px` });
+    Object.assign(this.down.style, { left, top: `${(inner.bottom - outer.top) / scale - 16}px` });
+  }
+}
 
 const MET = 'rgba(223,191,103,255)', UNMET = 'rgba(255,30,30,255)';
 
@@ -647,6 +710,7 @@ class NpcQuestWindow {
   readonly view: DockedDocument<NpcQuestModel>;
   private completeEnabled = false;
   private shownText = '';
+  private bands: ScrollBand[] = [];
 
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<NpcQuestModel>('npc_quest', {
@@ -661,15 +725,30 @@ class NpcQuestWindow {
         this.quests.sound('SOUND_INTERFACE01');
       },
     }, '#content_root');
+    window.addEventListener('resize', () => this.sync());
+    // The window's font may come in after its first picture and break the lines elsewhere.
+    document.fonts.addEventListener('loadingdone', () => this.fitBands(false));
     this.view.smallestText = () => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
     this.view.opened = (doc) => {
       this.shownText = '';
       addWebStyle(doc, SMALL_SCREEN_CSS);
-      compileArtSheet('npc_quest.rcss', SCROLL_PICTURES, SCROLL_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
+      const root = doc.$('#content_root');
+      if (root) this.bands = ['.nq-answers', '.nq-message-line', '#conditions_anchor'].map((name) => new ScrollBand(root, () => doc.$(name)));
+      compileArtSheet('npc_quest.rcss', ARROW_PICTURES, ARROW_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
     };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
+
+  /** Now, and before the next picture once more: the Vietnamese words come in after the window's update. */
+  private fitBands(fromStart: boolean): void {
+    const fit = (start: boolean) => {
+      for (const band of this.bands) band.fit(start);
+      for (const band of this.bands) band.arrows();
+    };
+    fit(fromStart);
+    requestAnimationFrame(() => fit(false));
+  }
 
   /** ProcessOpening */
   async opening(): Promise<void> {
@@ -747,7 +826,7 @@ class NpcQuestWindow {
     this.view.update();
     // Another page starts at its first line.
     const text = this.log.dialogText();
-    if (text !== this.shownText) for (const box of this.view.doc?.root.querySelectorAll('.nq-message-line, .nq-answers') ?? []) box.scrollTop = 0;
+    this.fitBands(text !== this.shownText);
     this.shownText = text;
   }
 }
