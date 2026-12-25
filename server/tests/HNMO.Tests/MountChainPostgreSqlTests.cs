@@ -14,6 +14,7 @@ using HNMO.Persistence;
 /// <summary>
 /// Craft and salvage of the Mount Chain against a real PostgreSQL database: the bag, the Zen and the receipt are in the
 /// database together, and the shards follow exactly once, also when the answer of the write got lost.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]

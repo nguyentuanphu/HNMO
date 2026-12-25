@@ -8,7 +8,8 @@
         @foreach (var number in this.Maps.ToList())
         {
             var name = this.Name(number);
-            <span class="maps-field__map" title="@string.Format(EventText.L("Map number {0}", "Bản đồ số {0}"), number)">
+            var displayName = string.IsNullOrEmpty(name) ? EventText.L("Unknown in this season", "Không có trong mùa này") : name;
+            <span class="maps-field__map" title="@displayName">
                 <GamePicture Kind="GamePictureKind.Map" Number="number" Size="36" />
                 <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong mùa này"))</span>
                 <button type="button" class="btn btn-sm btn-link maps-field__remove" title="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name)" aria-label="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name)" @onclick="() => this.RemoveAsync(number)">&times;</button>

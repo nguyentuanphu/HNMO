@@ -185,6 +185,47 @@ public class NameRulesWebTests
         Assert.That(await verify.GetAccountByLoginNameAsync("Admin01").ConfigureAwait(false), Is.Not.Null);
     }
 
+    /// <summary>The host can't make a new account with the name of one which was deleted for good, in no spelling.</summary>
+    [Test]
+    public async Task NameOfADeletedAccountStaysTakenAsync()
+    {
+        var name = "Gone" + Guid.NewGuid().ToString("N")[..6];
+        AccountDeletionStore.RecordPurgedTombstone(name, DateTime.UtcNow);
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var dataSource = new AccountDataSource(NullLogger<DataSourceBase<Account>>.Instance, provider, configSource.Object);
+        using var bunit = new BunitContext();
+        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        var modals = new ModalService();
+        bunit.Services.AddSingleton(modals);
+        bunit.Services.AddSingleton<IModalService>(modals);
+        bunit.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+        var container = bunit.Render<ModalContainer>();
+        var toast = new Mock<IToastService>();
+        var service = new AccountService(dataSource, modals, AdminOperationTestServices.CreateExecutor(), toast.Object);
+        Task dialog = null!;
+        await container.InvokeAsync(() => { dialog = service.CreateNewInModalDialogAsync(); }).ConfigureAwait(false);
+        container.WaitForAssertion(() => Assert.That(container.FindAll("input#LoginName"), Has.Count.EqualTo(1)));
+
+        container.Find("input#LoginName").Change(name.ToUpperInvariant());
+        container.Find("input#Password").Change("secret1");
+        container.Find("input#SecurityCode").Change("sec01");
+        container.Find("form").Submit();
+        await dialog.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        toast.Verify(t => t.ShowError(It.Is<string>(m => m.Contains(name.ToUpperInvariant())), It.IsAny<string?>()), Times.Once);
+        using var verify = provider.CreateNewPlayerContext(config);
+        Assert.That(await verify.GetAccountByLoginNameAsync(name.ToUpperInvariant()).ConfigureAwait(false), Is.Null);
+    }
+
     /// <summary>CharacterCreationForm validates CharacterNameRegex and BannedWords with GM and admin opt-in exemptions.</summary>
     [Test]
     public async Task CharacterCreationForm_EnforcesNameRulesAndExemptionsAsync()
@@ -478,20 +519,13 @@ public class NameRulesWebTests
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
 
-        // Clean rename succeeds; GM status exemption preserved; invalid/reserved account rename rejected.
+        // Clean rename succeeds; GM status exemption preserved.
         ch.Name = "Hostel";
         await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
 
-        account.LoginName = "user_1";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
-        account.LoginName = "playertwo";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
-        account.LoginName = "HostHN";
-        Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
+        // The login name is in the data of all seasons and has its own button.
         account.LoginName = "Moody";
-        await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await EditAccount.ValidateRenamesAsync(ctx, account, before, source.Object).ConfigureAwait(false));
     }
 }

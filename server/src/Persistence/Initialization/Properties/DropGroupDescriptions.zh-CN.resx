@@ -27,6 +27,16 @@
   <data name="ItemsFromRedDragon" xml:space="preserve">
     <value>红龙掉落物品</value>
   </data>
+  <data name="ItemsFromKundun" xml:space="preserve"><value>昆顿掉落物品</value></data>
+  <data name="AncientItemsFromKundun" xml:space="preserve"><value>昆顿掉落的远古物品</value></data>
+  <data name="ItemsFromErohim" xml:space="preserve"><value>炼狱魔王掉落物品</value></data>
+  <data name="ItemsFromDarkElf" xml:space="preserve"><value>暗黑指挥官掉落物品</value></data>
+  <data name="ItemsFromBalgass" xml:space="preserve"><value>巴尔盖斯掉落物品</value></data>
+  <data name="ItemsFromNightmare" xml:space="preserve"><value>咒怨魔王掉落物品</value></data>
+  <data name="ItemsFromMayaLeftHand" xml:space="preserve"><value>玛雅左手掉落物品</value></data>
+  <data name="ItemsFromMayaRightHand" xml:space="preserve"><value>玛雅右手掉落物品</value></data>
+  <data name="ItemsFromSelupan" xml:space="preserve"><value>冰霜巨蛛掉落物品</value></data>
+  <data name="ItemsFromMedusa" xml:space="preserve"><value>美杜莎掉落物品</value></data>
   <data name="BoxOfKundunPlus2" xml:space="preserve">
     <value>昆顿之盒 +2</value>
   </data>

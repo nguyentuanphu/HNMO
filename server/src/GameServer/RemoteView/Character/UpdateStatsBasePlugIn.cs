@@ -66,9 +66,12 @@ public abstract class UpdateStatsBasePlugIn : Disposable, IUpdateStatsPlugIn
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        foreach (var are in this._resetEvents)
+        if (disposing)
         {
-            are.Dispose();
+            foreach (var are in this._resetEvents)
+            {
+                are.Dispose();
+            }
         }
 
         base.Dispose(disposing);

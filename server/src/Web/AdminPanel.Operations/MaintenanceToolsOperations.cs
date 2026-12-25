@@ -121,7 +121,7 @@ public sealed class MaintenanceToolsOperations(
 
                 if (pending.Count > 0)
                 {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                     foreach (var rec in pending)
                     {
                         await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
@@ -199,7 +199,7 @@ public sealed class MaintenanceToolsOperations(
 
                 if (removed > 0)
                 {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 }
 
                 return removed;
@@ -251,7 +251,7 @@ public sealed class MaintenanceToolsOperations(
 
                 if (matches.Count > 0)
                 {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 }
 
                 return matches.Count;

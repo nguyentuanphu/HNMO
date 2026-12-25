@@ -19,6 +19,7 @@ using HNMO.Persistence;
 /// <summary>
 /// Things which players delete, against a real PostgreSQL database: what belongs to them is deleted with them, so the
 /// save doesn't fail on it and no row stays behind.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]

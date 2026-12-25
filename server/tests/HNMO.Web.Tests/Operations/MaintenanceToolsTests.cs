@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Operations;
 
+using System.IO;
 using System.Threading;
 using Moq;
 using HNMO.AttributeSystem;
@@ -11,6 +12,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -221,6 +223,48 @@ public sealed class MaintenanceToolsTests
             {
                 AccountDeletionStore.Remove(login);
             }
+        }
+    }
+
+    /// <summary>Also with one database for everything, open business stops the deletion, one by one and for all expired ones.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenBusinessStopsTheDeletionInOneDatabaseAsync()
+    {
+        const string login = "emptyold";
+        var path = HnmoStateStore.ResolveRealmStateFilePath(HnmoStateStore.StateFileName, HnmoSeasonInstance.Classic)!;
+        Assume.That(File.Exists(path), Is.False);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            using (var context = this._provider.CreateNewPlayerContext(this._config))
+            {
+                (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.State = AccountState.Banned;
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            AccountDeletionStore.Upsert(new AccountDeletionStore.DeletedAccountRecord { LoginName = login, DeletedAtUtc = DateTime.UtcNow.AddDays(-31), PurgeAfterUtc = DateTime.UtcNow.AddDays(-1), DeletedBy = "admin", Reason = "Cheating" });
+            await File.WriteAllTextAsync(path, """{"sections":{"escrow":{"TradeCreditAccounts":{"EmptyOld":{"GeneralUnits":5}}}}}""").ConfigureAwait(false);
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
+            var loginServer = new Mock<ILoginServer>();
+            loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+            var writer = new AccountWriteOperations(this._provider, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor());
+
+            Assert.That(async () => await writer.PermanentlyDeleteAccountAsync(login, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>().With.Message.Contains("trade credit"));
+            var result = await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false);
+            Assert.That(result["purged"]!.AsArray(), Is.Empty);
+            Assert.That(result["postponed"]!.AsArray().Single()!.ToString(), Does.Contain("trade credit"));
+
+            File.Delete(path);
+            await writer.PermanentlyDeleteAccountAsync(login, default).ConfigureAwait(false);
+            using var check = this._provider.CreateNewPlayerContext(this._config);
+            Assert.That(await check.GetAccountByLoginNameAsync(login).ConfigureAwait(false), Is.Null);
+        }
+        finally
+        {
+            File.Delete(path);
+            AccountDeletionStore.Remove(login);
         }
     }
 
