@@ -66,7 +66,7 @@ public sealed class BannedWordsPlugIn :
 
         try
         {
-            return JsonSerializer.Deserialize<BannedWordsConfiguration>(json) ?? new BannedWordsConfiguration();
+            return SavedPlugInSettings.Read<BannedWordsConfiguration>(json) ?? new BannedWordsConfiguration();
         }
         catch (JsonException)
         {
