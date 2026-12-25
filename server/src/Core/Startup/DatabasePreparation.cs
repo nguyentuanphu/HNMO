@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.Threading;
 using HNMO.Persistence;
+using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +18,6 @@ using Microsoft.Extensions.Logging;
 /// <param name="updates">Installs updates of the data.</param>
 /// <param name="logger">The logger.</param>
 /// <param name="timeProvider">The clock; by default the one of the system.</param>
-/// <remarks>Missing: accounts for tests in a database which has its first data already.</remarks>
 public sealed class DatabasePreparation(
     IMigratableDatabaseContextProvider contextProvider,
     RealmProfile realm,
@@ -42,6 +42,14 @@ public sealed class DatabasePreparation(
     /// <exception cref="StartupCancelledException">The program can't start with this database.</exception>
     public async Task PrepareAsync(CancellationToken cancellationToken = default)
     {
+        // A mistake must be found before anything is deleted, also if the value doesn't count.
+        var offset = options.PortOffset;
+        if (offset != 0 && !options.IsDemo)
+        {
+            logger.LogWarning("HNMO_PORT_OFFSET is ignored, because it only counts together with -demo.");
+            offset = 0;
+        }
+
         await this.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
 
         // The data in memory is always new. In a database, it must be clear that there is none before something is written.
@@ -49,14 +57,14 @@ public sealed class DatabasePreparation(
         var recreate = options.Reinitialize || options.IsDemo;
         if (exists && !recreate)
         {
-            await this._setup.InstallUpdatesAsync(cancellationToken).ConfigureAwait(false);
+            await this.UpdateSchemaAsync(cancellationToken).ConfigureAwait(false);
         }
 
         var isInstalled = exists && !recreate && await this.IsInstalledAsync(cancellationToken).ConfigureAwait(false);
         var decision = DatabaseInitializationDecision.Decide(exists, recreate, isInstalled);
         if (decision.ShouldInitializeData)
         {
-            await this.InitializeAsync(decision.RecreateSchema).ConfigureAwait(false);
+            await this.InitializeAsync(decision.RecreateSchema, realm.PortOffset + offset).ConfigureAwait(false);
             return;
         }
 
@@ -78,6 +86,21 @@ public sealed class DatabasePreparation(
         }
     }
 
+    private async Task UpdateSchemaAsync(CancellationToken cancellationToken)
+    {
+        if (await contextProvider.ShouldDoAutoSchemaUpdateAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await this._setup.InstallUpdatesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else if (!await contextProvider.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new StartupCancelledException(
+                "The database needs an update, but automatic updates (AutoUpdateSchema) are off in the system settings. Nothing was changed. Make a backup, switch them on and start again."
+                + Environment.NewLine
+                + "Cơ sở dữ liệu cần được cập nhật, nhưng tự động cập nhật (AutoUpdateSchema) đang tắt trong cài đặt hệ thống. Chưa có gì thay đổi. Hãy sao lưu, bật lại rồi khởi động lại.");
+        }
+    }
+
     private async Task<bool> IsInstalledAsync(CancellationToken cancellationToken)
         => await this._setup.GetDataInitializationStateAsync(cancellationToken).ConfigureAwait(false) switch
         {
@@ -86,12 +109,16 @@ public sealed class DatabasePreparation(
             _ => throw new StartupCancelledException("It couldn't be found out whether the database has data. Nothing was changed."),
         };
 
-    private async Task InitializeAsync(bool recreate)
+    private async Task InitializeAsync(bool recreate, int offset)
     {
         var version = options.DataVersion ?? realm.DefaultDataVersion;
         var initialization = initializations.FirstOrDefault(x => string.Equals(x.Key, version, StringComparison.OrdinalIgnoreCase))
             ?? throw new StartupCancelledException($"There is no version \"{version}\". There are: {string.Join(", ", initializations.Select(x => x.Key))}.");
-        var offset = realm.PortOffset + options.PortOffset;
+        if (initialization is ISocialTestAccounts social)
+        {
+            social.CreateSocialTestAccounts = options.CreateSocialTestAccounts;
+        }
+
         logger.LogInformation("The first data of the version {Version} is written.", initialization.Key);
         if (recreate)
         {

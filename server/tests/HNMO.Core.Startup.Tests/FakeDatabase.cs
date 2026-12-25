@@ -24,6 +24,12 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     /// <summary>Gets or sets a value indicating whether nothing can be read.</summary>
     public bool IsBroken { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether no migration waits.</summary>
+    public bool IsUpToDate { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the setting allows migrations.</summary>
+    public bool UpdatesItself { get; set; } = true;
+
     /// <summary>Gets or sets how many checks fail before the database can be reached.</summary>
     public int FailedChecks { get; set; }
 
@@ -61,7 +67,7 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.Exists);
 
     /// <inheritdoc />
-    public Task<bool> IsDatabaseUpToDateAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<bool> IsDatabaseUpToDateAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.IsUpToDate);
 
     /// <inheritdoc />
     public Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
@@ -77,7 +83,7 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.Checks++ >= this.FailedChecks);
 
     /// <inheritdoc />
-    public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => Task.FromResult(this.UpdatesItself);
 
     /// <inheritdoc />
     public Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)

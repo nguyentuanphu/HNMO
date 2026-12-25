@@ -113,6 +113,35 @@ public class AccountTableTests
         Assert.That(again.All(x => x.Value.SequenceEqual(this._files[$"accounts/{x.Key}"])), Is.True);
     }
 
+    /// <summary>A copy has everything the other account has, but nothing together with it, and its names are its own.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CopyOfAnAccountAsync()
+    {
+        using var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var game = (GameConfiguration)context.CreateNewWithId(typeof(GameConfiguration), RootId);
+        var reader = GameTableReader.Read(this._files.GetValueOrDefault);
+        var accounts = reader.ReadAccounts(x => this._files.GetValueOrDefault($"accounts/{x}"));
+        reader.AddTo(context, game)();
+        var source = accounts.AddAccountsTo(context).Single();
+        source.Characters.Single().Name = "changed";
+        Assert.That((accounts.AddCopyTo(context, "nobody", "copy"), reader.AddCopyTo(context, "test0", "copy")), Is.EqualTo(((Account?)null, (Account?)null)));
+        var copy = accounts.AddCopyTo(context, "test0", "copy")!;
+        var second = accounts.AddCopyTo(context, "test0", "copy2")!;
+        var (character, item) = (copy.Characters.Single(), copy.Characters.Single().Inventory!.Items.Single());
+        Assert.Multiple(() =>
+        {
+            Assert.That((copy.LoginName, character.Name, second.Characters.Single().Name), Is.EqualTo(("copy", "copytestChar", "copy2testChar")));
+            Assert.That((copy.State, copy.Vault!.Money, character.Experience, item.ItemSlot), Is.EqualTo((source.State, 5000, 12345678901, (byte)12)));
+            Assert.That(character.CharacterClass, Is.SameAs(game.CharacterClasses.Single()));
+            Assert.That(item.Definition, Is.SameAs(game.Items.Single()));
+            Assert.That(character.LearnedSkills.Single().Skill, Is.SameAs(game.Skills.Single()));
+            Assert.That(character.Attributes.Single().Value, Is.EqualTo(28f));
+            var ids = new[] { source, copy, second }.SelectMany(x => new object[] { x, x.Vault!, x.Characters.Single(), x.Characters.Single().Inventory!, x.Characters.Single().Inventory!.Items.Single(), x.Characters.Single().LearnedSkills.Single(), x.Characters.Single().Attributes.Single() }).Select(x => x.GetId());
+            Assert.That(ids, Is.Unique.And.No.Member(Guid.Empty));
+        });
+    }
+
     /// <summary>Nothing private is in the files.</summary>
     [Test]
     public void NothingPrivateIsWritten()

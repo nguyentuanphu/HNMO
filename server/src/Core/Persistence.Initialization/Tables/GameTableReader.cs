@@ -122,6 +122,50 @@ public sealed class GameTableReader
         return [.. this._items.Values.OfType<Account>()];
     }
 
+    /// <summary>Makes an account like another one. The game has to be made already.</summary>
+    /// <param name="context">The context which makes it.</param>
+    /// <param name="source">The login name of the other one.</param>
+    /// <param name="name">The login name of the new one. The names of its characters begin with it, too.</param>
+    /// <returns>The account; <c>null</c> if there is no other one.</returns>
+    public Account? AddCopyTo(IContext context, string source, string name)
+    {
+        var row = this._rows.FirstOrDefault(x => x.Value.Table.Type == typeof(Account) && Equals(x.Value.Cells[GetIndex(x.Value.Table, nameof(Account.LoginName))], source));
+        if (row.Value.Table is null || this._game is not { } game)
+        {
+            return null;
+        }
+
+        var copies = new Dictionary<Guid, object>();
+        var open = new Queue<Guid>([row.Key]);
+        while (open.TryDequeue(out var id))
+        {
+            var (table, cells) = this._rows[id];
+            copies.Add(id, context.CreateNewWithId(table.Type, new(SHA256.HashData(Encoding.UTF8.GetBytes($"{name} {id}")).AsSpan(0, 16))));
+            foreach (var part in cells.SelectMany(x => x as Guid[] ?? (x is Guid single ? [single] : [])).Where(this._rows.ContainsKey))
+            {
+                open.Enqueue(part);
+            }
+        }
+
+        var items = new Dictionary<Guid, object>(game._items.Concat(copies));
+        foreach (var id in copies.Keys)
+        {
+            foreach (var (column, cell) in this._rows[id].Table.Columns.Zip(this._rows[id].Cells))
+            {
+                Fill(column, items[id], cell, items);
+            }
+        }
+
+        var account = (Account)copies[row.Key];
+        account.LoginName = name;
+        foreach (var character in account.Characters)
+        {
+            character.Name = name + (character.Name.StartsWith(source, StringComparison.Ordinal) ? character.Name[source.Length..] : character.Name);
+        }
+
+        return account;
+    }
+
     private static GameTableReader Read(Func<string, byte[]?> read, GameTableReader result)
     {
         foreach (var table in result._tables)

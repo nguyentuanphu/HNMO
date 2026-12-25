@@ -63,7 +63,7 @@ public class PersistenceContextProviderTests
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, false, false, true)));
         await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, false)), "Without a row, nobody has allowed it.");
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, true)), "Without a row, nobody has switched it off.");
         await this.ExecuteAsync(null, "INSERT INTO hnmo.item_trace_meta VALUES ('key', 'value')").ConfigureAwait(false);
         await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
         Assert.That(await this.GetTextAsync("SELECT value FROM hnmo.item_trace_meta").ConfigureAwait(false), Is.EqualTo("value"));
@@ -383,7 +383,7 @@ public class PersistenceContextProviderTests
         this._connections.RealmSuffix = "_s9";
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, false)));
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo((true, true, true, true)));
         var shared = this._connections.SharedName;
         Assert.That((await this.GetTextAsync(HnmoTables, shared).ConfigureAwait(false), await this.GetTextAsync(HnmoTables, shared + "_s9").ConfigureAwait(false)), Is.EqualTo(("6", "6")));
         Assert.That((await this.GetTextAsync(AdminTables, shared).ConfigureAwait(false), await this.GetTextAsync(AdminTables, shared + "_s9").ConfigureAwait(false)), Is.EqualTo(("9", "0")));

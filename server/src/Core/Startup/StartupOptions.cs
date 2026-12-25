@@ -25,7 +25,8 @@ public sealed class StartupOptions(IReadOnlyList<string> args, Func<string, stri
     /// <summary>Gets the version of the first data; <c>null</c> for the one of the realm.</summary>
     public string? DataVersion { get; } = args.FirstOrDefault(x => x.StartsWith(VersionPrefix, StringComparison.OrdinalIgnoreCase))?[VersionPrefix.Length..].Trim() is { Length: > 0 } version ? version : null;
 
-    /// <summary>Gets the distance which the host adds to the ports of new data.</summary>
+    /// <summary>Gets the distance which the host adds to the ports of new data in memory. A real database ignores it.</summary>
+    /// <remarks>Whoever needs it has to look at <see cref="IsDemo"/>, too. So a wrong value is found in each case.</remarks>
     /// <exception cref="StartupCancelledException">It isn't a whole number.</exception>
     public int PortOffset => getVariable("HNMO_PORT_OFFSET")?.Trim() switch
     {
@@ -34,8 +35,11 @@ public sealed class StartupOptions(IReadOnlyList<string> args, Func<string, stri
         var text => throw new StartupCancelledException($"HNMO_PORT_OFFSET must be a whole number, but it's \"{text}\"."),
     };
 
-    /// <summary>Gets a value indicating whether there should be accounts for tests. In memory, there are always some.</summary>
-    public bool CreateTestAccounts => this.IsDemo || getVariable("HNMO_TEST_ACCOUNTS")?.Trim().ToLowerInvariant() is "1" or "true";
+    /// <summary>Gets a value indicating whether there should be accounts for tests. In memory, there are always some; a database gets them only with its first data.</summary>
+    public bool CreateTestAccounts => this.IsDemo || getVariable("HNMO_TEST_ACCOUNTS") == "1";
+
+    /// <summary>Gets a value indicating whether there should be two more accounts, for tests of guilds and friends. Only in memory.</summary>
+    public bool CreateSocialTestAccounts => this.IsDemo && getVariable("HNMO_SOCIAL_TEST_ACCOUNTS") == "1";
 
     private static bool Has(IEnumerable<string> args, string name) => args.Contains(name, StringComparer.OrdinalIgnoreCase);
 }

@@ -40,6 +40,9 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
     /// <summary>Gets a value indicating whether fights between players follow the rules of Classic 0.97d.</summary>
     protected virtual bool UseClassicPvp => false;
 
+    /// <summary>Gets a value indicating whether the accounts for tests of guilds and friends are made, too.</summary>
+    protected virtual bool HasSocialTestAccounts => false;
+
     /// <inheritdoc />
     /// <exception cref="InvalidOperationException">The data couldn't be saved.</exception>
     public async Task CreateInitialDataAsync(byte numberOfGameServers, bool createTestAccounts)
@@ -75,6 +78,10 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
         if (createTestAccounts)
         {
             await content.AddTestAccountsAsync(context, configuration).ConfigureAwait(false);
+            if (this.HasSocialTestAccounts)
+            {
+                await content.AddSocialTestAccountsAsync(context, configuration).ConfigureAwait(false);
+            }
         }
 
         var updates = new PlugInSettings(context, configuration, loggerFactory).Create(this.ChangePlugIn);

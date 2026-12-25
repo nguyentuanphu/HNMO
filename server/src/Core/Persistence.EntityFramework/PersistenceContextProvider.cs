@@ -109,10 +109,10 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
         state => state is PostgresErrorCodes.InvalidCatalogName ? false : null);
 
     /// <inheritdoc />
-    /// <remarks>A new database is always updated. Unconfirmed: a database with the table, but without a row, isn't.</remarks>
+    /// <remarks>Only the setting itself can switch it off. Unconfirmed: a database without it, which has no first data yet, is updated.</remarks>
     /// <exception cref="DatabaseCheckFailedException">The server gave no answer, or an error.</exception>
     public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => CheckAsync(
-        async context => (await context.Database.SqlQueryRaw<bool>("SELECT \"AutoUpdateSchema\" AS \"Value\" FROM config.\"SystemConfiguration\"").ToListAsync(cancellationToken).ConfigureAwait(false)) is [true, ..],
+        async context => (await context.Database.SqlQueryRaw<bool>("SELECT \"AutoUpdateSchema\" AS \"Value\" FROM config.\"SystemConfiguration\"").ToListAsync(cancellationToken).ConfigureAwait(false)) is not [false, ..],
         state => state is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.UndefinedTable ? true : null);
 
     /// <inheritdoc />

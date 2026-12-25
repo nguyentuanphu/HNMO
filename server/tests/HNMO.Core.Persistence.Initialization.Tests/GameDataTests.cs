@@ -162,6 +162,36 @@ public class GameDataTests(string realm)
         Assert.That(await context.GetAsync<HNMO.DataModel.Entities.Account>().ConfigureAwait(false), Has.Exactly(20).Items);
     }
 
+    /// <summary>Season 6 can have two more accounts for tests of guilds and friends, but only together with the other ones.</summary>
+    /// <param name="createTestAccounts">Whether there are the other ones.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SocialTestAccountsAsync(bool createTestAccounts)
+    {
+        if (realm != "s6")
+        {
+            Assert.Ignore("Only the first realm has them.");
+        }
+
+        var provider = new InMemoryPersistenceContextProvider();
+        await new SeasonSix(provider, new TableGameContent(this.Read, _ => TestContent.Serial), NullLoggerFactory.Instance) { Realm = realm, CreateSocialTestAccounts = true }
+            .CreateInitialDataAsync(3, createTestAccounts).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        List<HNMO.DataModel.Entities.Account> accounts = [.. await context.GetAsync<HNMO.DataModel.Entities.Account>().ConfigureAwait(false)];
+        Assert.That(accounts, Has.Count.EqualTo(createTestAccounts ? 22 : 0));
+        foreach (var (name, source, level) in createTestAccounts ? [("socmas", "test300", 300), ("socmem", "test4", 41)] : Array.Empty<(string, string, int)>())
+        {
+            var (account, other) = (accounts.Single(x => x.LoginName == name), accounts.Single(x => x.LoginName == source));
+            Assert.That(BCrypt.Net.BCrypt.Verify(name, account.PasswordHash), Is.True);
+            Assert.That(account.Characters.Select(x => x.Name), Is.EquivalentTo(new[] { "Dk", "Dl", "Elf", "Dw" }.Select(x => name + x)));
+            Assert.That(account.Characters.Select(x => x.CreateDate), Is.All.EqualTo(DateTime.UnixEpoch));
+            Assert.That(account.Characters.Select(x => x.Attributes.Single(y => y.Definition!.GetId() == HNMO.GameLogic.Attributes.Stats.Level.Id).Value), Is.All.EqualTo((float)level));
+            Assert.That(account.Characters.Sum(x => x.Inventory!.Items.Count), Is.EqualTo(other.Characters.Sum(x => x.Inventory!.Items.Count)).And.Positive);
+            Assert.That(other.Characters.Select(x => x.CreateDate), Is.All.GreaterThan(DateTime.UnixEpoch));
+        }
+    }
+
     private static Dictionary<string, Dictionary<string, JsonNode?>> GetRows(byte[] file)
     {
         var table = JsonNode.Parse(file)!;

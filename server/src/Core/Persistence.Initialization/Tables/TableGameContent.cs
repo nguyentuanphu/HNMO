@@ -74,9 +74,32 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
     {
         foreach (var account in this._accounts?.AddAccountsTo(context) ?? [])
         {
-            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(account.LoginName);
+            SetPassword(account);
         }
 
         return ValueTask.CompletedTask;
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// "socmas" is like the account with level 300, and "socmem" like the one with level 41. Their characters are so old that they get no gifts
+    /// for new ones. It's up to the test to make one of them the master of a guild.
+    /// </remarks>
+    public ValueTask AddSocialTestAccountsAsync(IContext context, GameConfiguration configuration)
+    {
+        foreach (var (source, name) in new[] { ("test300", "socmas"), ("test4", "socmem") })
+        {
+            var account = this._accounts?.AddCopyTo(context, source, name)
+                ?? throw new InvalidOperationException($"The account {source} is missing. {name} would be like it.");
+            SetPassword(account);
+            foreach (var character in account.Characters)
+            {
+                character.CreateDate = DateTime.UnixEpoch;
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private static void SetPassword(Account account) => account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(account.LoginName);
 }

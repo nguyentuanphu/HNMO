@@ -60,11 +60,24 @@ internal class StartupOptionsTests
     [TestCase("0", false)]
     [TestCase("yes", false)]
     [TestCase("1", true)]
-    [TestCase("TRUE", true)]
+    [TestCase("TRUE", false)]
+    [TestCase(" 1", false)]
     public void AccountsForTests(string? value, bool expected)
     {
         Assert.That(Create([], ("HNMO_TEST_ACCOUNTS", value)).CreateTestAccounts, Is.EqualTo(expected));
         Assert.That(Create(["-demo"], ("HNMO_TEST_ACCOUNTS", value)).CreateTestAccounts, Is.True);
+    }
+
+    /// <summary>Only in memory, and only with exactly this variable.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="expected">Whether they are wanted.</param>
+    [TestCase(null, false)]
+    [TestCase("true", false)]
+    [TestCase("1", true)]
+    public void AccountsForTestsOfGuilds(string? value, bool expected)
+    {
+        Assert.That(Create(["-demo"], ("HNMO_SOCIAL_TEST_ACCOUNTS", value)).CreateSocialTestAccounts, Is.EqualTo(expected));
+        Assert.That(Create(["-reinit"], ("HNMO_SOCIAL_TEST_ACCOUNTS", value), ("HNMO_TEST_ACCOUNTS", "1")).CreateSocialTestAccounts, Is.False);
     }
 
     [Test]

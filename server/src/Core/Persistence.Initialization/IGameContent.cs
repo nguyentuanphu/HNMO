@@ -49,4 +49,10 @@ public interface IGameContent
     /// <param name="configuration">The configuration.</param>
     /// <returns>The task.</returns>
     ValueTask AddTestAccountsAsync(IContext context, GameConfiguration configuration);
+
+    /// <summary>Adds the two accounts for tests of guilds and friends.</summary>
+    /// <param name="context">The context which makes the objects.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <returns>The task.</returns>
+    ValueTask AddSocialTestAccountsAsync(IContext context, GameConfiguration configuration) => default;
 }

@@ -6,17 +6,24 @@ namespace HNMO.Startup.Tests;
 
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
+using HNMO.Persistence.Initialization;
 
 /// <summary>Writes only servers.</summary>
 /// <param name="database">The database.</param>
 /// <param name="key">The key of the version.</param>
-internal sealed class FakeInitialization(FakeDatabase database, string key) : IDataInitializationPlugIn
+internal sealed class FakeInitialization(FakeDatabase database, string key) : IDataInitializationPlugIn, ISocialTestAccounts
 {
     /// <summary>Gets or sets the ports of the connect servers.</summary>
     public int[] ConnectPorts { get; set; } = [44405, 44406];
 
+    /// <inheritdoc />
+    public bool CreateSocialTestAccounts { get; set; }
+
     /// <summary>Gets or sets the ports of the game servers.</summary>
     public int[] GamePorts { get; set; } = [45901, 45902];
+
+    /// <summary>Gets or sets the port of the chat server.</summary>
+    public int ChatPort { get; set; } = 45980;
 
     /// <inheritdoc />
     public string Key => key;
@@ -44,7 +51,7 @@ internal sealed class FakeInitialization(FakeDatabase database, string key) : ID
         }
 
         var chat = context.CreateNew<ChatServerEndpoint>();
-        chat.NetworkPort = 45980;
+        chat.NetworkPort = this.ChatPort;
         context.CreateNew<ChatServerDefinition>().Endpoints.Add(chat);
         await context.SaveChangesAsync().ConfigureAwait(false);
     }

@@ -39,6 +39,17 @@ public sealed class ConnectServerRulesTests
         this._settings.Client = new GameClientDefinition { Season = 6, Episode = 3, Description = "Client" };
     }
 
+    /// <summary>The load is rounded down, so a server is only shown as full when it is.</summary>
+    /// <param name="connections">The number of connections.</param>
+    /// <param name="maximum">The highest number.</param>
+    /// <param name="expected">The load in percent.</param>
+    [TestCase(199, 200, 99)]
+    [TestCase(200, 200, 100)]
+    [TestCase(1, 200, 0)]
+    [TestCase(2, 200, 1)]
+    public void LoadIsRoundedDown(int connections, int maximum, int expected)
+        => Assert.That(ConnectWireCodec.ComputeLoadPercentage(connections, maximum, null), Is.EqualTo(expected));
+
     /// <summary>What isn't right is a strike and ends the connection. Unknown packets end it only if the settings say so.</summary>
     /// <param name="packet">The packet.</param>
     /// <param name="disconnectUnknown">Whether unknown packets end a connection.</param>

@@ -18,6 +18,7 @@ internal class DatabasePreparationTests
     private FakeDatabase _database = null!;
     private FakeInitialization _seasonSix = null!;
     private JumpingTime _time = null!;
+    private TestLogger<DatabasePreparation> _logger = null!;
 
     [SetUp]
     public void SetUp()
@@ -26,6 +27,7 @@ internal class DatabasePreparationTests
         this._database = new();
         this._seasonSix = new(this._database, "season6");
         this._time = new();
+        this._logger = new();
     }
 
     [Test]
@@ -113,6 +115,71 @@ internal class DatabasePreparationTests
         Assert.That(this._database.Calls, Is.EqualTo(new[] { "update", "0.97d servers=3 accounts=False", "recreate", "season6 servers=3 accounts=False" }));
     }
 
+    /// <summary>A real database ignores the offset of the host, but not without a word.</summary>
+    /// <param name="offset">The offset.</param>
+    /// <param name="warnings">The number of warnings.</param>
+    /// <returns>The task.</returns>
+    [TestCase("3000", 1)]
+    [TestCase("0", 0)]
+    [TestCase(null, 0)]
+    public async Task OffsetIsOnlyForMemoryAsync(string? offset, int warnings)
+    {
+        this._variables["HNMO_PORT_OFFSET"] = offset;
+        foreach (var argument in new[] { "-reinit", "-autostart" })
+        {
+            this._logger.Warnings.Clear();
+            await this.PrepareAsync("s9", argument).ConfigureAwait(false);
+            await this.CheckPortsAsync([44505, 44506], [46001, 46002], 46080).ConfigureAwait(false);
+            Assert.That(this._logger.Warnings.Count(x => x.Contains("HNMO_PORT_OFFSET", StringComparison.Ordinal)), Is.EqualTo(warnings));
+        }
+    }
+
+    /// <summary>The two accounts for tests of guilds are only made in memory.</summary>
+    /// <param name="argument">The argument.</param>
+    /// <param name="value">The variable.</param>
+    /// <param name="expected">Whether they are made.</param>
+    /// <returns>The task.</returns>
+    [TestCase("-demo", "1", true)]
+    [TestCase("-demo", "0", false)]
+    [TestCase("-reinit", "1", false)]
+    public async Task SocialTestAccountsAsync(string argument, string value, bool expected)
+    {
+        this._variables["HNMO_SOCIAL_TEST_ACCOUNTS"] = value;
+        this._variables["HNMO_TEST_ACCOUNTS"] = "1";
+        await this.PrepareAsync("s6", argument).ConfigureAwait(false);
+        Assert.That(this._seasonSix.CreateSocialTestAccounts, Is.EqualTo(expected));
+    }
+
+    /// <summary>When the host has switched updates off, nothing is changed. The start only goes on if none waits.</summary>
+    /// <param name="updatesItself">The setting.</param>
+    /// <param name="isUpToDate">Whether no migration waits.</param>
+    /// <param name="calls">What happens.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true, true, "update")]
+    [TestCase(true, false, "update")]
+    [TestCase(false, true, "")]
+    [TestCase(false, false, null)]
+    public async Task SwitchedOffUpdatesAsync(bool updatesItself, bool isUpToDate, string? calls)
+    {
+        await this.PrepareAsync().ConfigureAwait(false);
+        this._database.Calls.Clear();
+        (this._database.UpdatesItself, this._database.IsUpToDate) = (updatesItself, isUpToDate);
+        if (calls is null)
+        {
+            var error = Assert.ThrowsAsync<StartupCancelledException>(() => this.PrepareAsync());
+            Assert.That(error!.Message.Split(Environment.NewLine), Has.Length.EqualTo(2));
+            Assert.That(error.Message, Does.StartWith("The database needs an update").And.Contain("Cơ sở dữ liệu cần được cập nhật"));
+            Assert.That(this._database.Calls, Is.Empty);
+            await this.PrepareAsync("s6", "-reinit").ConfigureAwait(false);
+            Assert.That(this._database.Calls, Does.Contain("recreate").And.Not.Contain("update"));
+        }
+        else
+        {
+            await this.PrepareAsync().ConfigureAwait(false);
+            Assert.That(string.Join(' ', this._database.Calls), Is.EqualTo(calls));
+        }
+    }
+
     /// <summary>A mistake of the host must be found before the old data is gone.</summary>
     /// <param name="argument">The argument.</param>
     /// <param name="offset">The offset of the ports.</param>
@@ -138,18 +205,33 @@ internal class DatabasePreparationTests
         }
     }
 
+    /// <summary>An older version didn't move the chat. Then only the chat moves, and another port of a host stays.</summary>
+    /// <param name="chatPort">The stored port.</param>
+    /// <param name="expected">The port after the start.</param>
+    /// <returns>The task.</returns>
+    [TestCase(45980, 46080)]
+    [TestCase(46080, 46080)]
+    [TestCase(50000, 50000)]
+    public async Task ChatMovesOnItsOwnAsync(int chatPort, int expected)
+    {
+        (this._seasonSix.ConnectPorts, this._seasonSix.GamePorts, this._seasonSix.ChatPort) = ([44505, 44506], [46001], chatPort);
+        await this._seasonSix.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        Assert.That(await ServerPorts.MoveOnceAsync(this._database, 100).ConfigureAwait(false), Is.EqualTo(chatPort == 45980));
+        await this.CheckPortsAsync([44505, 44506], [46001], expected).ConfigureAwait(false);
+    }
+
     [Test]
     public async Task PortsMoveOnlyOnceAsync()
     {
         var (input, expected) = (Cases.Input("PRT-02"), Cases.Expected("PRT-02"));
-        foreach (var (before, after) in new[] { ("firstBoot", "afterFirstBoot"), ("secondBoot", "afterSecondBoot") })
+        foreach (var (before, after, chat) in new[] { ("firstBoot", "afterFirstBoot", 45980), ("secondBoot", "afterSecondBoot", 46080) })
         {
             this._database = new();
-            this._seasonSix = new(this._database, "season6") { ConnectPorts = Ports(input.GetProperty(before), "connectPorts"), GamePorts = Ports(input.GetProperty(before), "gamePorts") };
+            this._seasonSix = new(this._database, "season6") { ConnectPorts = Ports(input.GetProperty(before), "connectPorts"), GamePorts = Ports(input.GetProperty(before), "gamePorts"), ChatPort = chat };
             await this._seasonSix.CreateInitialDataAsync(1, false).ConfigureAwait(false);
             var moved = expected.GetProperty(after).GetProperty("persisted").GetBoolean();
             Assert.That(await ServerPorts.MoveOnceAsync(this._database, 100).ConfigureAwait(false), Is.EqualTo(moved));
-            await this.CheckPortsAsync(Ports(expected.GetProperty(after), "connectPorts"), Ports(expected.GetProperty(after), "gamePorts"), moved ? 46080 : 45980).ConfigureAwait(false);
+            await this.CheckPortsAsync(Ports(expected.GetProperty(after), "connectPorts"), Ports(expected.GetProperty(after), "gamePorts"), 46080).ConfigureAwait(false);
         }
 
         static int[] Ports(System.Text.Json.JsonElement parent, string name) => [.. parent.Numbers(name).Select(x => (int)x)];
@@ -180,7 +262,7 @@ internal class DatabasePreparationTests
         using var services = new ServiceCollection().BuildServiceProvider();
         var updates = new DataUpdateService(this._database, new PlugInManager(null, NullLoggerFactory.Instance, services, null));
         FakeInitialization[] versions = [this._seasonSix, new(this._database, "0.97d")];
-        await new DatabasePreparation(this._database, new(realm), new(args, this._variables.GetValueOrDefault), versions, updates, NullLogger<DatabasePreparation>.Instance, this._time)
+        await new DatabasePreparation(this._database, new(realm), new(args, this._variables.GetValueOrDefault), versions, updates, this._logger, this._time)
             .PrepareAsync().ConfigureAwait(false);
     }
 

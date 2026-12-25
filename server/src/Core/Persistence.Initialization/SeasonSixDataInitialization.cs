@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 [Guid("9C21C359-F192-4AF5-8C05-1AC4AFD10897")]
 [PlugIn]
 public class SeasonSixDataInitialization(IPersistenceContextProvider contextProvider, IGameContent content, ILoggerFactory loggerFactory)
-    : DataInitializationBase(contextProvider, content, loggerFactory)
+    : DataInitializationBase(contextProvider, content, loggerFactory), ISocialTestAccounts
 {
     /// <summary>The key of the version.</summary>
     public const string Id = "season6";
@@ -30,6 +30,12 @@ public class SeasonSixDataInitialization(IPersistenceContextProvider contextProv
 
     /// <summary>Gets the realm for which the data is. Season 9 and Arena use this version, too.</summary>
     public string Realm { get; init; } = HnmoSeasonInstance.Current;
+
+    /// <inheritdoc />
+    public bool CreateSocialTestAccounts { get; set; }
+
+    /// <inheritdoc />
+    protected override bool HasSocialTestAccounts => this.CreateSocialTestAccounts;
 
     /// <inheritdoc />
     protected override IReadOnlyList<GameClientProfile> Clients => GameClientProfile.SeasonSix;
