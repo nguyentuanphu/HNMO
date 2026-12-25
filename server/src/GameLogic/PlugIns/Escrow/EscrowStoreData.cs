@@ -12,6 +12,9 @@ using System.Collections.Generic;
 /// </summary>
 public sealed class EscrowStoreData
 {
+    /// <summary>Gets or sets the payments from the Shared Host which were carried out (<see cref="EscrowHostPayments"/>).</summary>
+    public List<string> CarriedOutHostPayments { get; set; } = [];
+
     /// <summary>Gets or sets all escrow contracts (open and historical).</summary>
     public List<EscrowContract> Contracts { get; set; } = [];
 

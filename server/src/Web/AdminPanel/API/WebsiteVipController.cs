@@ -186,13 +186,23 @@ public sealed class WebsiteVipController(
 
             var nowUtc = VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime);
             var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-            var isSeparateRealm = SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                || sharedStore is not null
-                || HnmoSeasonInstance.IsSecondary;
+            // A shared store is another database unless it says otherwise (the Shared Host's accounts are its own
+            // database): coins are then taken there, never from this realm's copy alone.
+            var storeIsSeparate = sharedStore is ISharedPersistenceContextProvider storeProvider
+                ? storeProvider.IsSeparateDatabase
+                : sharedStore is not null;
+            var isSeparateRealm = storeIsSeparate
+                || (resolvedShared.IsSeparateDatabase
+                    && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
+                        || HnmoSeasonInstance.UsesSeparateSharedDatabase()));
             if (action == "purchase")
             {
-                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);
-                if (!await this.ApplyPendingCoinsAsync(sharedStore, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false))
+                if (isSeparateRealm)
+                {
+                    await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);
+                }
+
+                if (!await this.ApplyPendingCoinsAsync(isSeparateRealm ? sharedStore : null, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false))
                 {
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }

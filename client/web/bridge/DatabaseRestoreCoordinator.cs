@@ -28,6 +28,7 @@ internal static class DatabaseRestoreCoordinator
     private static readonly HashSet<string> AllowedDatabaseNames = new(StringComparer.Ordinal)
     {
         MainDatabaseName,
+        "hnmo_s6",
         "hnmo_s9",
         "hnmo_arena",
         "hnmo_classic",
@@ -81,7 +82,7 @@ internal static class DatabaseRestoreCoordinator
             port,
             password,
             "postgres",
-            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s6', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
             cancellationToken,
             host,
             username).ConfigureAwait(false);
@@ -251,10 +252,23 @@ internal static class DatabaseRestoreCoordinator
                 // i273: a backup without a realm database that this HNMO has would put the shared accounts and coins
                 // (hnmo) back in time while that realm keeps today's characters. Refused before anything changes, unless
                 // the host has seen the list and chose to restore anyway.
-                var leftAsTheyAre = existingDbs.Where(db => !targets.Contains(db, StringComparer.Ordinal)).ToList();
+                // A backup from before Season 6.3 had its own database holds it in the shared one: it isn't missing. The
+                // next start moves it into its own database again and sets the present one aside (GameLauncher.WorldDataMove).
+                var holdsSeasonSix = targets.Contains(MainDatabaseName, StringComparer.Ordinal)
+                    && ControlOperations.ReadBackupSeparateSeasonSix(Path.Combine(fullSaveDir, "backups", Path.GetFileName(fileName))) == false;
+                var leftAsTheyAre = existingDbs
+                    .Where(db => !targets.Contains(db, StringComparer.Ordinal) && !(holdsSeasonSix && db == "hnmo_s6"))
+                    .ToList();
                 if (leftAsTheyAre.Count > 0 && !allowMissingRealms)
                 {
                     throw new RestoreMissingRealmsException(leftAsTheyAre);
+                }
+
+                // Before the rescue copies, so that they hold the settled coins too.
+                if (await HasOpenCoinChangesAsync(psql, databasePort, databasePassword, existingSet, cancellationToken, databaseHost, databaseUsername).ConfigureAwait(false)
+                    && await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken).ConfigureAwait(false) is var settled and > 0)
+                {
+                    logger?.LogInformation("Restore: settled {Count} open coin change(s) first.", settled);
                 }
 
                 if (toSnapshot.Count > 0)
@@ -419,6 +433,36 @@ internal static class DatabaseRestoreCoordinator
 
                 ControlOperations.PruneAndListPendingRestoreSnapshots(fullSaveDir, activeRunId: null, pruneTempStreams: false);
             }
+        }
+    }
+
+    private static async Task<bool> HasOpenCoinChangesAsync(string psql, int port, string password, HashSet<string> existingDatabases, CancellationToken cancellationToken, string host, string username)
+    {
+        if (!existingDatabases.Contains(MainDatabaseName))
+        {
+            return false;
+        }
+
+        // Only a clear "0" means none. After an error, no answer in time or anything else, the settling itself decides over its
+        // own connection; it refuses the restore when the database gives no answer.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            var answer = await RunPsqlAsync(
+                psql,
+                port,
+                password,
+                MainDatabaseName,
+                ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT count(*) FROM pg_prepared_xacts WHERE database = current_database();"],
+                limit.Token,
+                host,
+                username).ConfigureAwait(false);
+            return answer.Trim() != "0";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return true;
         }
     }
 
@@ -763,7 +807,25 @@ internal static class DatabaseRestoreCoordinator
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
         var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = proc.StandardError.ReadToEndAsync(cancellationToken);
-        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Nobody waits for it anymore.
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It has just ended.
+            }
+
+            throw;
+        }
+
         if (proc.ExitCode != 0)
         {
             throw new InvalidOperationException($"psql failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");

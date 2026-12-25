@@ -81,7 +81,7 @@ internal static class ConfigurationPatch
     /// <param name="context">The persistence context used for reference resolution.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="pluginSettings">Whether to use plugin secret metadata when selecting patchable fields.</param>
-    internal static async ValueTask<Dictionary<PropertyInfo, object?>> ConvertAsync(Type type, JsonObject patch, IContext context, CancellationToken cancellationToken, bool pluginSettings = false)
+    internal static async ValueTask<Dictionary<PropertyInfo, object?>> ConvertAsync(Type type, JsonObject patch, IContext? context, CancellationToken cancellationToken, bool pluginSettings = false)
     {
         if (patch.Count is < 1 or > 50)
         {
@@ -125,8 +125,10 @@ internal static class ConfigurationPatch
                             throw new JsonException();
                         }
 
-                        var target = await context.GetByIdAsync(id, elementType, cancellationToken).ConfigureAwait(false)
-                            ?? throw new AdminOperationException("A referenced collection member does not exist.", AdminOperationErrorKind.InvalidInput);
+                        var target = context is null
+                            ? throw new AdminOperationException("Reference resolution requires a persistence context.", AdminOperationErrorKind.InvalidInput)
+                            : await context.GetByIdAsync(id, elementType, cancellationToken).ConfigureAwait(false)
+                                ?? throw new AdminOperationException("A referenced collection member does not exist.", AdminOperationErrorKind.InvalidInput);
                         if (resolved.Any(o => o.GetId() == id))
                         {
                             throw new JsonException();
@@ -144,8 +146,10 @@ internal static class ConfigurationPatch
                         throw new JsonException();
                     }
 
-                    converted = await context.GetByIdAsync(id, property.PropertyType, cancellationToken).ConfigureAwait(false)
-                        ?? throw new AdminOperationException("A referenced configuration object does not exist.", AdminOperationErrorKind.InvalidInput);
+                    converted = context is null
+                        ? throw new AdminOperationException("Reference resolution requires a persistence context.", AdminOperationErrorKind.InvalidInput)
+                        : await context.GetByIdAsync(id, property.PropertyType, cancellationToken).ConfigureAwait(false)
+                            ?? throw new AdminOperationException("A referenced configuration object does not exist.", AdminOperationErrorKind.InvalidInput);
                 }
                 else
                 {
