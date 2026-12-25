@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -27,6 +28,7 @@ using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.GameServer.MessageHandler.Login;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
@@ -88,7 +90,7 @@ public sealed class AntiCheatUntestedChecksTests
         {
             Name = "SafeHero",
             CharacterClass = new HNMO.Persistence.BasicModel.CharacterClass { Number = 1 },
-            CurrentMap = context.Maps.First().Definition,
+            CurrentMap = context.Configuration.Maps.First(),
             PositionX = 125,
             PositionY = 125,
         };
@@ -107,6 +109,7 @@ public sealed class AntiCheatUntestedChecksTests
             },
         };
         context.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackSpeedCheckPlugIn>(plugIn);
+        context.PlugInManager.ActivatePlugIn(typeof(AntiCheatPlugIn).GUID);
 
         var skill = new Skill { Number = 41, Name = "Twisting Slash" };
         Assert.That(await AttackActionValidator.CanAttackAsync(player, null).ConfigureAwait(false), Is.False);
@@ -138,6 +141,7 @@ public sealed class AntiCheatUntestedChecksTests
             },
         };
         context.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackSpeedCheckPlugIn>(plugIn);
+        context.PlugInManager.ActivatePlugIn(typeof(AntiCheatPlugIn).GUID);
 
         AntiCheatPlugIn.RecordSafeZoneAttempt(player, null);
         Assert.That(AntiCheatAuditStore.Open(this._statePath).ListRecent(), Is.Empty);
@@ -199,10 +203,12 @@ public sealed class AntiCheatUntestedChecksTests
         var gmEn = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
         gmEn.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
         gmEn.Culture = CultureInfo.GetCultureInfo("en-US");
+        await player.GameContext.AddPlayerAsync(gmEn).ConfigureAwait(false);
 
         var gmVi = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
         gmVi.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
         gmVi.Culture = CultureInfo.GetCultureInfo("vi-VN");
+        await player.GameContext.AddPlayerAsync(gmVi).ConfigureAwait(false);
 
         var enMessages = new List<string>();
         var viMessages = new List<string>();
@@ -301,7 +307,7 @@ public sealed class AntiCheatUntestedChecksTests
 
         await handler.HandlePacketAsync(player, new byte[] { 0xC3, 0x05, 0xF1, 0x03, 0x00 }).ConfigureAwait(false);
 
-        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Disconnected));
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished));
         Assert.That(logs.Entries.Any(e => e.Level == LogLevel.Error && e.Message.Contains("detected cheat on client side", StringComparison.Ordinal)), Is.True);
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
             .Verify(v => v.LogoutAsync(LogoutType.CloseGame), Times.Once);
@@ -323,8 +329,8 @@ public sealed class AntiCheatUntestedChecksTests
             DuplicateItemsEngine.Record(
                 data,
                 [
-                    new DuplicateItemRow(frozenSerial, "Jewel of Bless", "acc1", "Char1", "Inventory"),
-                    new DuplicateItemRow(frozenSerial, "Jewel of Bless", "acc2", "Char2", "Vault"),
+                    new DuplicateItemRow(frozenSerial, Guid.NewGuid(), Guid.NewGuid(), "inventory", "Char1", "acc1", "Jewel of Bless", 0),
+                    new DuplicateItemRow(frozenSerial, Guid.NewGuid(), Guid.NewGuid(), "vault", "Char2", "acc2", "Jewel of Bless", 0),
                 ],
                 DateTime.UtcNow);
             return (true, true);
@@ -391,6 +397,7 @@ public sealed class AntiCheatUntestedChecksTests
         var logs = new RecordingLoggerFactory();
         var context = CreateGameContextWithLogger(logs);
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
         player.Money = 5_000_000;
         player.OpenedNpc = null;
 
@@ -398,7 +405,7 @@ public sealed class AntiCheatUntestedChecksTests
         await action.StackItemsAsync(player, 0, 10).ConfigureAwait(false);
         await action.UnstackItemsAsync(player, 0, InventoryConstants.EquippableSlotsCount).ConfigureAwait(false);
 
-        Assert.That(player.Money, Is.EqualTo(5_000_000));
+        Assert.That(character.Inventory!.Money, Is.EqualTo(5_000_000));
         Assert.That(logs.Entries.Count(e => e.Level == LogLevel.Warning && e.Message.Contains("without talking to Lahap", StringComparison.Ordinal)), Is.EqualTo(2));
     }
 
@@ -430,7 +437,12 @@ public sealed class AntiCheatUntestedChecksTests
     {
         var logs = new RecordingLoggerFactory();
         var context = CreateGameContextWithLogger(logs);
-        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var player = new SafeZoneTestPlayer(context, "127.0.0.1")
+        {
+            Account = new HNMO.Persistence.BasicModel.Account { LoginName = "dc_user" },
+        };
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
 
         await new DeleteCharacterAction().DeleteCharacterAsync(player, "NotMyChar", "1234").ConfigureAwait(false);
@@ -472,7 +484,7 @@ public sealed class AntiCheatUntestedChecksTests
         gameConfig.ItemDropDuration = TimeSpan.FromMinutes(1);
 
         var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-        var plugInManager = new PlugInManager([], new NullLoggerFactory(), null, null);
+        var plugInManager = new PlugInManager(null, new NullLoggerFactory(), null, null);
         var gameContext = new GameContext(gameConfig, contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;
@@ -494,7 +506,7 @@ public sealed class AntiCheatUntestedChecksTests
         gameConfig.ItemDropDuration = TimeSpan.FromMinutes(1);
 
         var mapInitializer = new MapInitializer(gameConfig, loggerFactory.CreateLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-        var plugInManager = new PlugInManager([], loggerFactory, null, null);
+        var plugInManager = new PlugInManager(null, loggerFactory, null, null);
         var gameContext = new GameContext(gameConfig, contextProvider, mapInitializer, loggerFactory, plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;
