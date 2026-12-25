@@ -93,6 +93,7 @@ internal sealed class HostWindowForm : Form
     private readonly Button _dismissActionErrorBtn;
 
     // Navigation + sections
+    private readonly ColumnStyle _navColumnStyle;
     private readonly FlowLayoutPanel _navPanel;
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
@@ -429,7 +430,8 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0),
             Padding = new Padding(0),
         };
-        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
+        this._navColumnStyle = new ColumnStyle(SizeType.AutoSize);
+        body.ColumnStyles.Add(this._navColumnStyle);
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         body.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -467,6 +469,7 @@ internal sealed class HostWindowForm : Form
             this._navPanel.Controls.Add(nav);
         }
 
+        this.SizeNavButtons();
         this._bodyScrollPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = BgDark };
         for (var i = 0; i < this._sections.Length; i++)
         {
@@ -551,6 +554,7 @@ internal sealed class HostWindowForm : Form
             BackColor = BgCardInner,
             ForeColor = TextLight,
             BorderStyle = BorderStyle.FixedSingle,
+            PlaceholderText = this.T("Search player…", "Tìm người chơi…"),
             Margin = new Padding(0, 4, 8, 6),
         };
         this._playersSearchBox.TextChanged += (_, _) => this.RenderPlayers();
@@ -843,6 +847,32 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
+    private void SizeNavButtons()
+    {
+        var scale = Math.Max(1f, this.DeviceDpi / 96f);
+        var minW = (int)Math.Round(142f * scale);
+        var minH = (int)Math.Round(32f * scale);
+        var maxTextW = 0;
+        var maxTextH = 0;
+        using var boldFont = new Font(this.Font.FontFamily, this.Font.Size * (10f / 9.5f), FontStyle.Bold, this.Font.Unit);
+        foreach (var btn in this._navButtons)
+        {
+            var measured = TextRenderer.MeasureText(btn.Text, boldFont);
+            maxTextW = Math.Max(maxTextW, measured.Width);
+            maxTextH = Math.Max(maxTextH, measured.Height);
+        }
+
+        var navW = Math.Max(minW, maxTextW + (int)Math.Round(28f * scale));
+        var navH = Math.Max(minH, maxTextH + (int)Math.Round(14f * scale));
+        foreach (var btn in this._navButtons)
+        {
+            btn.Size = new Size(navW, navH);
+        }
+
+        this._navPanel.MinimumSize = new Size(navW + this._navPanel.Padding.Horizontal, 0);
+    }
+
+
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
     internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
     {
@@ -878,14 +908,19 @@ internal sealed class HostWindowForm : Form
     {
         base.OnLoad(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+        this.SizeNavButtons();
         this.RefitSections();
     }
+
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
     {
         base.OnDpiChangedAfterParent(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+        this.SizeNavButtons();
+        this.RefitSections();
     }
+
 
     public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
     {
@@ -1263,6 +1298,8 @@ internal sealed class HostWindowForm : Form
 
         this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
         this._creditFooterLabel.Text = this.FooterText();
+        this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this.SizeNavButtons();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();
@@ -1647,6 +1684,7 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
+
     private void RenderRecent()
     {
         var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
@@ -1661,6 +1699,7 @@ internal sealed class HostWindowForm : Form
         this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
         this.RefitSections();
     }
+
 
     // The status is read every 1.5 s. Rows are only built anew when they differ; building them each time made the window flicker.
     private bool RowsChanged(string list, string content)
@@ -1754,6 +1793,7 @@ internal sealed class HostWindowForm : Form
         target.ResumeLayout(true);
         this.RefitSections();
     }
+
 
     private string RealmDisplayName(string season) => season.ToLowerInvariant() switch
     {
@@ -3501,6 +3541,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 7, 10, 0),
         };
         var copy = this.ActionButton(key, "Copy", "Sao chép", ButtonKind.Normal);
+        flow.SizeChanged += (_, _) => lbl.MaximumSize = new Size(Math.Max(160, flow.ClientSize.Width - copy.Width - 28), 0);
         flow.Controls.AddRange([lbl, copy]);
         card.AddRow(flow);
         return (lbl, copy);
@@ -3568,6 +3609,7 @@ internal sealed class HostWindowForm : Form
         this._localized[titleLbl] = (titleEn, titleVi);
         var valLbl = NewText(value, 20f, TextLight, bold: true);
         var subLbl = NewText(this.T(subEn, subVi), 8.5f, TextMuted);
+        this._localized[subLbl] = (subEn, subVi);
         card.AddRow(titleLbl);
         card.AddRow(valLbl);
         card.AddRow(subLbl);
