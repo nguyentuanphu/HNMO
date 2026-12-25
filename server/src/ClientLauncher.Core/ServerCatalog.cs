@@ -698,8 +698,12 @@ public static class ServerCatalog
             ?? server.Tagline;
         server.ServerVersion = NormalizeVersionString(GetOptionalString(root, "version") ?? GetOptionalString(root, "serverVersion")) ?? server.ServerVersion;
         server.MinClientVersion = NormalizeVersionString(GetOptionalString(root, "minClientVersion")) ?? server.MinClientVersion;
-        server.LogoUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "logoUrl")) ?? server.LogoUrl;
+        server.LogoUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "logoUrl"));
         server.LogoHash = GetOptionalString(root, "logoHash") ?? server.LogoHash;
+        server.AccentColor = GetOptionalString(root, "accentColor");
+        server.BackgroundColor = GetOptionalString(root, "backgroundColor");
+        server.PanelColor = GetOptionalString(root, "panelColor");
+        server.TextColor = GetOptionalString(root, "textColor");
         server.WebPlayUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "webPlayUrl")) ?? server.WebPlayUrl;
         server.ClientManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "clientManifestUrl")) ?? server.ClientManifestUrl;
         server.PakManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "pakManifestUrl")) ?? server.PakManifestUrl;

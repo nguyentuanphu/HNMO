@@ -558,6 +558,75 @@ public sealed class AvaloniaUiLayoutTests
         _avaloniaInitialized = true;
     }
 
+    [Test]
+    public void MainWindow_BrandPalette_AppliesLightDarkBadAndSwitchesServers()
+    {
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-brand-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                var light = new SavedServerEntry
+                {
+                    Name = "Light MU",
+                    Host = "light.example.com",
+                    Port = 44406,
+                    AccentColor = "#1E56A0",
+                    BackgroundColor = "#F3F6FA",
+                    PanelColor = "#FFFFFF",
+                    TextColor = "#1A202C",
+                };
+                var dark = new SavedServerEntry
+                {
+                    Name = "Dark MU",
+                    Host = "dark.example.com",
+                    Port = 44406,
+                    AccentColor = "#C084FC",
+                    BackgroundColor = "#12101A",
+                    PanelColor = "#1C1829",
+                    TextColor = "#F3EFFA",
+                };
+
+                win.SetTestServers([light, dark], light.GetStableKey());
+                Assert.That(win.ActiveBrandPalette.BgWindow, Is.EqualTo(new HNMO.ClientLauncher.Core.BrandRgb(0xF3, 0xF6, 0xFA)));
+                Assert.That(win.DeveloperCreditText, Does.Contain("Powered by HNMO"));
+
+                win.SetTestServers([light, dark], dark.GetStableKey());
+                Assert.That(win.ActiveBrandPalette.BgWindow, Is.EqualTo(new HNMO.ClientLauncher.Core.BrandRgb(0x12, 0x10, 0x1A)));
+                Assert.That(win.DeveloperCreditText, Does.Contain("Powered by HNMO"));
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
     private static string FindMacOsLauncherProjectDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -16,24 +16,30 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// The main window of the HNMO desktop launcher (Mock-up V2 aligned).
 /// </summary>
 public partial class MainForm : Form
 {
-    private static readonly Color BgWindow = Color.FromArgb(17, 22, 19);
-    private static readonly Color BgCard = Color.FromArgb(25, 31, 27);
-    private static readonly Color BgInner = Color.FromArgb(29, 37, 31);
-    private static readonly Color BgButton = Color.FromArgb(35, 44, 37);
-    private static readonly Color BgChipSelected = Color.FromArgb(40, 48, 41);
-    private static readonly Color BorderMuted = Color.FromArgb(48, 59, 50);
-    private static readonly Color Gold = Color.FromArgb(241, 198, 126);
-    private static readonly Color DarkInk = Color.FromArgb(27, 23, 16);
-    private static readonly Color TextLight = Color.FromArgb(237, 241, 233);
-    private static readonly Color TextMuted = Color.FromArgb(163, 177, 166);
-    private static readonly Color PlayButtonDisabledBackColor = Color.FromArgb(44, 52, 46);
-    private static readonly Color PlayButtonDisabledForeColor = Color.FromArgb(196, 208, 199);
+    private static Color ToDrawing(BrandRgb c) => Color.FromArgb(c.R, c.G, c.B);
+
+    private LauncherBrandPalette _palette = LauncherBrandPalette.Default;
+    private Color BgWindow => ToDrawing(this._palette.BgWindow);
+    private Color BgCard => ToDrawing(this._palette.BgCard);
+    private Color BgInner => ToDrawing(this._palette.BgInner);
+    private Color BgButton => ToDrawing(this._palette.BgButton);
+    private Color BgChipSelected => ToDrawing(this._palette.BgChipSelected);
+    private Color BorderMuted => ToDrawing(this._palette.BorderMuted);
+    private Color Gold => ToDrawing(this._palette.Accent);
+    private Color GoldOnPanel => ToDrawing(this._palette.AccentOnPanel);
+    private Color DarkInk => ToDrawing(this._palette.AccentInk);
+    private Color TextLight => ToDrawing(this._palette.TextPrimary);
+    private Color TextOnWindow => ToDrawing(this._palette.TextOnWindow);
+    private Color TextMuted => ToDrawing(this._palette.TextMuted);
+    private Color PlayButtonDisabledBackColor => ToDrawing(this._palette.PlayDisabledBack);
+    private Color PlayButtonDisabledForeColor => ToDrawing(this._palette.PlayDisabledFore);
     private static readonly Color StatusGreen = Color.FromArgb(158, 214, 174);
     private static readonly Color StatusAmber = Color.FromArgb(241, 198, 126);
     private static readonly Color StatusRed = Color.FromArgb(245, 166, 143);
@@ -465,6 +471,7 @@ public partial class MainForm : Form
         this._serverRefreshGeneration++;
         this.ClearTransientProgress();
         this._selectedServer = entry;
+        this.ApplyBrandTheme(entry);
         this.RebuildServerCards();
         this.BindSelectedServer();
         this.LayoutNewsHeaderRow();
@@ -1268,12 +1275,12 @@ public partial class MainForm : Form
         }
     }
 
-    private static Bitmap BuildMonogramLogo(string serverName)
+    private Bitmap BuildMonogramLogo(string serverName)
     {
         var bmp = new Bitmap(46, 46);
         using var g = Graphics.FromImage(bmp);
-        g.Clear(BgInner);
-        using var brush = new SolidBrush(Gold);
+        g.Clear(this.BgInner);
+        using var brush = new SolidBrush(this.Gold);
         g.FillRectangle(brush, 2, 2, 42, 42);
 
         var words = serverName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -1286,7 +1293,7 @@ public partial class MainForm : Form
                     : "HN";
 
         using var font = new Font("Segoe UI", 14F, FontStyle.Bold);
-        using var textBrush = new SolidBrush(DarkInk);
+        using var textBrush = new SolidBrush(this.DarkInk);
         using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(initials, font, textBrush, new RectangleF(0, 0, 46, 46), sf);
         return bmp;
@@ -2079,9 +2086,81 @@ public partial class MainForm : Form
         }
     }
 
+    /// <summary>Gets the active resolved brand palette (for launcher tests).</summary>
+    public LauncherBrandPalette ActiveBrandPalette => this._palette;
+
+    private void ApplyBrandTheme(SavedServerEntry? server)
+    {
+        this._palette = server is null
+            ? LauncherBrandPalette.Default
+            : LauncherBrandPalette.FromBrand(server.AccentColor, server.BackgroundColor, server.PanelColor, server.TextColor);
+
+        this.BackColor = this.BgWindow;
+        this.ForeColor = this.TextOnWindow;
+        this._topBarPanel.BackColor = this.BgWindow;
+        this._topActionsPanel.BackColor = this.BgWindow;
+        this._brandTilePanel.BackColor = this.Gold;
+        this._brandLogoGlyphLabel.ForeColor = this.DarkInk;
+        this._brandTitleLabel.ForeColor = this.TextOnWindow;
+        this._bodyScrollHost.BackColor = this.BgWindow;
+        this._shellTable.BackColor = this.BgWindow;
+        this._leftColumnPanel.BackColor = this.BgWindow;
+        this._creditFooterPanel.BackColor = this.BgWindow;
+        this._developerCreditLabel.ForeColor = this.TextOnWindow;
+        this._creditFooterLabel.ForeColor = this.TextOnWindow;
+
+        foreach (var btn in new[] { this._settingsButton, this._supportButton, this._langToggleButton, this._viewAllNewsButton, this._serverMenuButton, this._signInWebsiteButton, this._playInBrowserButton, this._usePasswordButton, this._repairButton, this._reportProblemButton })
+        {
+            btn.BackColor = this.BgButton;
+            btn.ForeColor = this.TextLight;
+            btn.FlatAppearance.BorderColor = this.BorderMuted;
+        }
+
+        this._newsPreviewCard.BackColor = this.BgCard;
+        this._selectedServerEyebrowLabel.ForeColor = this.TextMuted;
+        this._serverNameLabel.ForeColor = this.TextLight;
+        this._serverMetaLabel.ForeColor = this.TextMuted;
+        this._serverDescriptionLabel.ForeColor = this.TextLight;
+        this._newsDividerPanel.BackColor = this.BorderMuted;
+        this._newsHeaderLabel.ForeColor = this.TextLight;
+        this._newsPreviewInnerPanel.BackColor = this.BgInner;
+        this._newsPreviewKindLabel.BackColor = this.BgChipSelected;
+        this._newsPreviewKindLabel.ForeColor = this.GoldOnPanel;
+        this._newsPreviewTimeLabel.ForeColor = this.TextMuted;
+        this._newsPreviewTitleLabel.ForeColor = this.TextLight;
+        this._newsPreviewSummaryLabel.ForeColor = this.TextMuted;
+
+        this._playBoxCard.BackColor = this.BgCard;
+        this._playBoxTable.BackColor = this.BgCard;
+        this._serversHeaderTable.BackColor = this.BgCard;
+        this._serversHeaderLabel.ForeColor = this.TextLight;
+        this._serverCardsPanel.BackColor = this.BgCard;
+        this._realmChipsPanel.BackColor = this.BgCard;
+        this._seasonLabel.ForeColor = this.TextMuted;
+        this._offlineHintLabel.ForeColor = this.TextMuted;
+        this._progressLabel.ForeColor = this.TextMuted;
+        this._secondaryWebTable.BackColor = this.BgCard;
+
+        this._passwordRowPanel.BackColor = this.BgInner;
+        this._passwordTable.BackColor = this.BgInner;
+        this._passwordUsernameLabel.ForeColor = this.TextMuted;
+        this._passwordLabel.ForeColor = this.TextMuted;
+        this._rememberMeCheckBox.ForeColor = this.TextLight;
+        this._usernameTextBox.BackColor = this.BgCard;
+        this._usernameTextBox.ForeColor = this.TextLight;
+        this._passwordTextBox.BackColor = this.BgCard;
+        this._passwordTextBox.ForeColor = this.TextLight;
+
+        this._topBarPanel.Invalidate();
+        this._newsPreviewCard.Invalidate();
+        this._playBoxCard.Invalidate();
+        this._heroPanel.Invalidate();
+    }
+
     private void BindSelectedServer()
     {
         var s = this._selectedServer;
+        this.ApplyBrandTheme(s);
         if (!ReferenceEquals(s, this._boundLogoServer)
             || !string.Equals(s?.LogoUrl, this._boundLogoUrl, StringComparison.Ordinal))
         {
@@ -3210,6 +3289,9 @@ public partial class MainForm : Form
                 target.Port = 44406;
                 target.LogoUrl = null;
                 target.AccentColor = null;
+                target.BackgroundColor = null;
+                target.PanelColor = null;
+                target.TextColor = null;
                 target.Description = string.Empty;
                 target.News.Clear();
                 target.Notices.Clear();
