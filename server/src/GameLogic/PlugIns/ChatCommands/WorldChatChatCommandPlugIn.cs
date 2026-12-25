@@ -33,8 +33,13 @@ public class WorldChatChatCommandPlugIn : IChatCommandPlugIn
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
         var message = command.Length > CommandKey.Length ? command[CommandKey.Length..].Trim() : string.Empty;
-        if (string.IsNullOrWhiteSpace(message)
-            || player.SelectedCharacter is not { } character
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MessageCommandUsage), CommandKey).ConfigureAwait(false);
+            return;
+        }
+
+        if (player.SelectedCharacter is not { } character
             || player.GameContext is not IGameServerContext context)
         {
             return;
