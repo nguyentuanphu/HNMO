@@ -69,7 +69,7 @@ function render(): void {
     return;
   }
 
-  const server = guide.servers.find(candidate => candidate.id === selectedServer) ?? guide.servers[0];
+  const server = Array.isArray(guide.servers) ? (guide.servers.find(candidate => candidate.id === selectedServer) ?? guide.servers[0]) : undefined;
   if (!server) return;
   const serverLabel = text('label', label('Game server', 'Máy chủ'));
   const picker = document.createElement('select');

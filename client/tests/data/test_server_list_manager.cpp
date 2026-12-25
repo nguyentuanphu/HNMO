@@ -612,3 +612,45 @@ TEST_CASE("ServerListManager: host-set world names override ServerList.json in E
     manager.ClearHostWorldNames();
     CHECK(std::wstring(GroupsInOrder(manager)[0]->m_szName) == L"Valhalla");
 }
+
+TEST_CASE("ServerListManager: VIP and PvP are what the host says, not what ServerList.json says")
+{
+    I18N::SetLocale("en");
+    TestServerListManager manager;
+    ServerGroup world = Group(0, "World 1");
+    world.channels[0] = {.pvp = false, .vip = "gold"};
+    world.channels[1] = {.pvp = false, .vip = "gold"};
+    manager.SetServerList(List({world}));
+    manager.InsertServerGroup(ServerId(0, 1), LowLoad);
+    CServerGroup* group = GroupsInOrder(manager)[0];
+    const auto label = [&](int sequence)
+    { return manager.GetSharedServerButtonName(*group, *group->GetServerInfo(sequence)); };
+    manager.SetSelectServerInfo(0, group->m_szName, 1, group->GetServerInfo(0)->m_channel);
+    REQUIRE(label(0) == "World 1-1 (VIP Non-PvP) 10%");
+    REQUIRE(manager.IsNonPvP());
+
+    // The host's answer comes after the connect server's list, and also changes the selected channel.
+    manager.SetHostChannels({{ServerId(0, 1), {.vipOnly = false, .pvp = true}},
+                             {ServerId(0, 2), {.vipOnly = false, .pvp = true}},
+                             {ServerId(0, 3), {.vipOnly = true, .pvp = false}}});
+    CHECK(label(0) == "World 1-1 (PvP) 10%");
+    CHECK(manager.GetServerButtonName(*group, 1) == "World 1-1 (PvP)");
+    CHECK(manager.GetSelectServerTitle(ChannelNamePlace::Login) == L"[World 1-1 (PvP)]");
+    CHECK_FALSE(manager.IsNonPvP());
+    CHECK_FALSE(group->m_bPvPServer);
+
+    // Servers which come later know it too; a VIP server the list knows nothing about gets the first VIP type.
+    manager.InsertServerGroup(ServerId(0, 3), LowLoad);
+    CHECK(label(1) == "World 1-3 (VIP Non-PvP) 10%");
+    CHECK(manager.GetServerButtonName(*group, 3) == "World 1-3 (Gold Non-PvP)");
+
+    // All on: the login screen shows the PvP notice.
+    manager.SetHostChannels({{ServerId(0, 1), {}}, {ServerId(0, 2), {}}, {ServerId(0, 3), {}}});
+    CHECK(label(1) == "World 1-3 (PvP) 10%");
+    CHECK(group->m_bPvPServer);
+
+    // Another host which says nothing: the list again.
+    manager.ClearHostChannels();
+    CHECK(label(0) == "World 1-1 (VIP Non-PvP) 10%");
+    CHECK(manager.IsNonPvP());
+}

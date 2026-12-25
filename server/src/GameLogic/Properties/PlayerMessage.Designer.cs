@@ -169,6 +169,15 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Your bag is full. Your prize lies on the ground next to you: pick it up before you leave..
+        /// </summary>
+        public static string PrizeOnTheGround {
+            get {
+                return ResourceManager.GetString("PrizeOnTheGround", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The trade was cancelled: a trader would carry more zen than the inventory can hold..
         /// </summary>
         public static string TradeMoneyExceedsMaximum {
@@ -1243,6 +1252,15 @@ namespace HNMO.GameLogic.Properties {
         public static string CommandExtensionsArgumentInvalidType {
             get {
                 return ResourceManager.GetString("CommandExtensionsArgumentInvalidType", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The argument {0} must be between {1} and {2}..
+        /// </summary>
+        public static string CommandExtensionsArgumentOutOfRange {
+            get {
+                return ResourceManager.GetString("CommandExtensionsArgumentOutOfRange", resourceCulture);
             }
         }
         

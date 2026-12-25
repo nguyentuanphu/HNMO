@@ -375,7 +375,13 @@
       if (definition is not null)
       {
         await context.DeleteAsync(definition).ConfigureAwait(false);
-        await context.SaveChangesAsync().ConfigureAwait(false);
+        if (!await context.SaveChangesAsync().ConfigureAwait(false))
+        {
+          var isVi = string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+          this.ToastService.ShowError(isVi ? "Không thể lưu thay đổi vào cơ sở dữ liệu." : "Could not save changes to the database.");
+          return;
+        }
+
         this._isDeleted = true;
       }
     }

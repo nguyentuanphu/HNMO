@@ -478,7 +478,7 @@ internal class BoxOfLuck : InitializerBase
         this.AddDropItem(boxOfKundun3, 4, 6); // Chaos Nature Bow
         this.AddDropItem(boxOfKundun3, 4, 13); // Bluewing Crossbow
         this.AddDropItem(boxOfKundun3, 4, 14); // Aquagold Crossbow
-        this.AddDropItem(boxOfKundun3, 5, 3); // Staff of Resurrection
+        this.AddDropItem(boxOfKundun3, 5, 6); // Staff of Resurrection
         this.AddDropItem(boxOfKundun3, 5, 5); // Legendary Staff
         this.AddDropItem(boxOfKundun3, 5, 7); // Chaos Lightning Staff
         this.AddDropItem(boxOfKundun3, 5, 17); // Ancient Stick
@@ -515,19 +515,15 @@ internal class BoxOfLuck : InitializerBase
         this.AddDropItem(boxOfKundun4, 0, 16); // Sword of Destruction
         this.AddDropItem(boxOfKundun4, 0, 17); // Dark Breaker
         this.AddDropItem(boxOfKundun4, 0, 18); // Thunder Blade
-        this.AddDropItem(boxOfKundun4, 0, 19); // Divine Sword of Archangel
         this.AddDropItem(boxOfKundun4, 0, 33); // Storm Jahad Glove
         this.AddDropItem(boxOfKundun4, 2, 11); // Lord Scepter
         this.AddDropItem(boxOfKundun4, 2, 12); // Great Lord Scepter
-        this.AddDropItem(boxOfKundun4, 2, 13); // Divine Scepter of Archangel
         this.AddDropItem(boxOfKundun4, 3, 10); // Dragon Spear
         this.AddDropItem(boxOfKundun4, 4, 16); // Saint Crossbow
         this.AddDropItem(boxOfKundun4, 4, 17); // Celestial Bow
-        this.AddDropItem(boxOfKundun4, 4, 18); // Divine Crossbow of Archangel
         this.AddDropItem(boxOfKundun4, 4, 19); // Great Reign Crossbow
         this.AddDropItem(boxOfKundun4, 5, 8); // Staff of Destruction
         this.AddDropItem(boxOfKundun4, 5, 9); // Dragon Soul Staff
-        this.AddDropItem(boxOfKundun4, 5, 10); // Divine Staff of Archangel
         this.AddDropItem(boxOfKundun4, 5, 19); // Aura Stick
         this.AddDropItem(boxOfKundun4, 6, 13); // Chaos Dragon Shield
         this.AddDropItem(boxOfKundun4, 6, 15); // Grand Soul Shield

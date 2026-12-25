@@ -54,6 +54,9 @@ public sealed class AccountDeletionStore
 
         /// <summary>Gets or sets the account's previous <see cref="AccountState"/> before soft deletion.</summary>
         public AccountState PreviousState { get; set; } = AccountState.Normal;
+
+        /// <summary>Gets or sets when the final deletion began. From then on the account can't be restored, only deleted completely.</summary>
+        public DateTime? FinalDeletionStartedAtUtc { get; set; }
     }
 
     private sealed class DeletionSettings

@@ -433,7 +433,7 @@ public partial class BankTopUps
         nameof(BankTopUpResult.MissingTransferId) => L("Missing transfer id", "Thiếu mã giao dịch"),
         nameof(BankTopUpResult.SeasonRequired) => L("Which season?", "Chưa rõ mùa"),
         nameof(BankTopUpResult.CodeUsedTwice) => L("Two seasons used this code", "Hai mùa dùng cùng mã nạp"),
-        nameof(BankTopUpResult.BelowMinimum) => L("Below 1 coin", "Chưa đủ 1 coin"),
+        nameof(BankTopUpResult.BelowMinimum) => L("Below the minimum", "Dưới mức tối thiểu"),
         _ => reason,
     };
 
