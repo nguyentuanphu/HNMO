@@ -217,6 +217,16 @@ internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Conf
 
 internal static class ControlEndpoints
 {
+    /// <summary>Gets the Tailscale address which is offered to phones; <c>null</c> without Tailscale, or when this host doesn't have the function.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <param name="detect">Finds the address of this computer (tests).</param>
+    /// <param name="isAllowed">Whether this host has a function (tests).</param>
+    /// <returns>The address.</returns>
+    internal static string? FindTailscaleAddress(string saveDirectory, Func<string?>? detect = null, Func<string, bool>? isAllowed = null)
+        => isAllowed?.Invoke(HNMO.Integrity.HostFeatureKeys.Tailscale) ?? HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.Tailscale, saveDirectory)
+            ? (detect ?? HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4)()
+            : null;
+
     internal static string? ResolveInternetPlayUrl(
         HostSettings? hostSettings,
         int webPort,
@@ -448,7 +458,7 @@ internal static class ControlEndpoints
             // webGame: active primary realm's web readiness (its server list and game servers' greetings through /relay), not
             // only "the web server runs"; desktopReady: the players' listeners of its endpoint snapshot are bound.
             var s6Readiness = readiness?.Get(primarySeason);
-            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+            var tailscaleIp = FindTailscaleAddress(saveDir);
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             var hubLinked = launcher?.IsHubAccountLinked()
@@ -789,7 +799,7 @@ internal static class ControlEndpoints
                 TimeSpan.FromSeconds(60),
                 () =>
                 {
-                    var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+                    var tailscaleIp = FindTailscaleAddress(saveDir);
                     var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
                     var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
                     var lanIp = HomeNetwork.FindAddress();

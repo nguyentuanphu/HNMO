@@ -328,9 +328,17 @@
             else if (this.BlockedFeatureId is { } hostFeature && hostFeature.StartsWith(HostFeatureSource.IdPrefix, StringComparison.Ordinal))
             {
                 <div class="alert alert-info" role="status" id="host-feature-route-guard">
-                    <h2 class="h5">@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h2>
-                    <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho máy chủ có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
-                    <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                    @if (HostFeatureSource.Current()?.IsLinked == true)
+                    {
+                        <h2 class="h5">@L("This function is off for your server", "Chức năng này đang tắt cho máy chủ của bạn")</h2>
+                        <p class="mb-0">@L("HNMO has switched it off. What you set here before is kept.", "HNMO đã tắt chức năng này. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                    }
+                    else
+                    {
+                        <h2 class="h5">@L("Sign in with Google to use this page", "Đăng nhập Google để dùng trang này")</h2>
+                        <p class="mb-2">@L("This function is for servers with a Google account. What you set here before is kept.", "Chức năng này dành cho máy chủ có tài khoản Google. Những gì bạn đã cài ở đây vẫn được giữ nguyên.")</p>
+                        <a class="btn btn-primary btn-sm" href="host-profile">@L("Host profile", "Hồ sơ máy chủ")</a>
+                    }
                 </div>
             }
             else if (this.BlockedFeatureId is { } blockedFeature)

@@ -1097,7 +1097,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // It stands at its open store.
         if (await this._store.StayAsync().ConfigureAwait(false))
         {
-            this._lastMoveUtc = DateTime.UtcNow;
+            this._lastMoveUtc = this.UtcNow;
             return;
         }
 

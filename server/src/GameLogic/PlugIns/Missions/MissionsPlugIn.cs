@@ -15,6 +15,7 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Interfaces;
+using HNMO.Integrity;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -36,7 +37,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
 
     private readonly ConcurrentDictionary<Player, DateTime> _lastTick = new();
     private DateTime _nextTickUtc = DateTime.UtcNow + TickInterval;
-    private (MissionsConfiguration Configuration, MissionEngine Engine)? _engine;
+    private (MissionsConfiguration Configuration, bool HasCalendar, bool HasCoins, MissionEngine Engine)? _engine;
 
     /// <inheritdoc />
     public MissionsConfiguration? Configuration { get; set; }
@@ -53,13 +54,17 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     public object CreateDefaultConfig() => new MissionsConfiguration();
 
     /// <summary>
-    /// Gets the engine of the current configuration. All game servers of this process share the store.
+    /// Gets the engine of the current configuration, without what this host doesn't have
+    /// (<see cref="MissionsConfiguration.For"/>). All game servers of this process share the store.
     /// </summary>
     /// <returns>The engine.</returns>
     public MissionEngine GetEngine()
     {
         var configuration = this.Configuration ??= new MissionsConfiguration();
-        if (this._engine is { } cached && ReferenceEquals(cached.Configuration, configuration))
+        var hasCalendar = HostFeatureSource.IsAllowed(HostFeatureKeys.DailyCheckIn);
+        var hasCoins = HostFeatureSource.IsAllowed(HostFeatureKeys.CoinQuests);
+        if (this._engine is { } cached && ReferenceEquals(cached.Configuration, configuration)
+            && cached.HasCalendar == hasCalendar && cached.HasCoins == hasCoins)
         {
             return cached.Engine;
         }
@@ -76,8 +81,8 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             store = _store;
         }
 
-        var engine = new MissionEngine(configuration, store);
-        this._engine = (configuration, engine);
+        var engine = new MissionEngine(configuration.For(hasCalendar, hasCoins), store);
+        this._engine = (configuration, hasCalendar, hasCoins, engine);
         return engine;
     }
 

@@ -1,4 +1,5 @@
-﻿@using HNMO.GameLogic.PlugIns
+﻿@using HNMO.GameLogic
+@using HNMO.GameLogic.PlugIns
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.API
 @using HNMO.Web.AdminPanel.Properties
@@ -123,8 +124,8 @@
                                         <span class="visually-hidden">(@scope.LocalizedText)</span>
                                         @if (AdminNavAccess.NeedsGoogleAccount(entry.Route, this.FeatureGate))
                                         {
-                                            <span class="oi oi-lock-locked ms-2" data-needs-google="true" title="@L("Sign in with Google to open", "Đăng nhập Google để mở")" aria-hidden="true"></span>
-                                            <span class="visually-hidden">@L("Sign in with Google to open", "Đăng nhập Google để mở")</span>
+                                            <span class="oi oi-lock-locked ms-2" data-needs-google="true" title="@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho máy chủ này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))" aria-hidden="true"></span>
+                                            <span class="visually-hidden">@(HostFeatureSource.Current()?.IsLinked == true ? L("Off for this server", "Đang tắt cho máy chủ này") : L("Sign in with Google to open", "Đăng nhập Google để mở"))</span>
                                         }
                                         @if (entry.Route == "updates" && this._availableConfigUpdates > 0)
                                         {

@@ -6,7 +6,10 @@ namespace HNMO.Integrity;
 
 using System;
 using System.Collections.Concurrent;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 /// <summary>
 /// The functions which this host may use, read from its save folder: for the launcher, which has no hub module. The game
@@ -16,6 +19,11 @@ public static class SavedHostRules
 {
     private static readonly ConcurrentDictionary<string, bool> LastLinked =
         new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, HostRuleClaims?> LastSwitches = new(LastLinked.Comparer);
+
+    /// <summary>Gets or sets a replacement of the Hub's public key (tests).</summary>
+    internal static byte[]? PublicKeyForTests { get; set; }
 
     /// <summary>Gets or sets a replacement of the linked account's state (tests); its argument is the save folder.</summary>
     internal static Func<string, HostHubLinkStatus>? LinkStatusForTests { get; set; }
@@ -33,7 +41,7 @@ public static class SavedHostRules
         var noticeEnds = HostRulesNotice.EndsUtc(saveDirectory) is { } end
             ? new DateTimeOffset(DateTime.SpecifyKind(end, DateTimeKind.Utc))
             : DateTimeOffset.MaxValue;
-        return new HostFeatureRules(isLinked, noticeEnds, now);
+        return SignedHostSwitches.ToRules(isLinked, noticeEnds, now, ReadSwitches(System.IO.Path.GetFullPath(saveDirectory)));
     }
 
     /// <summary>Determines whether the host may use a function.</summary>
@@ -44,7 +52,32 @@ public static class SavedHostRules
     public static bool IsAllowed(string key, string saveDirectory, DateTimeOffset? nowUtc = null) => Read(saveDirectory, nowUtc).IsAllowed(key);
 
     /// <summary>Forgets what was read before (tests).</summary>
-    internal static void Forget() => LastLinked.Clear();
+    internal static void Forget()
+    {
+        LastLinked.Clear();
+        LastSwitches.Clear();
+    }
+
+    private static HostRuleClaims? ReadSwitches(string folder)
+    {
+        var path = System.IO.Path.Combine(folder, "developer-hub.json");
+        try
+        {
+            if (!System.IO.File.Exists(path))
+            {
+                return null;
+            }
+
+            var root = JsonNode.Parse(System.IO.File.ReadAllText(path)) as JsonObject;
+            var policy = (root?["FeaturePolicy"] ?? root?["featurePolicy"]) as JsonObject;
+            return LastSwitches[folder] = SignedHostSwitches.Read(policy, HostMachineIdentity.MachineId, HostMachineIdentity.LegacyMachineId, PublicKeyForTests);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or JsonException)
+        {
+            // The game server writes the file at this moment: what was read before still counts.
+            return LastSwitches.GetValueOrDefault(folder);
+        }
+    }
 
     private static bool IsLinked(string saveDirectory)
     {

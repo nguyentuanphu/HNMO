@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 
@@ -53,7 +54,11 @@ public static partial class DeveloperHub
     /// <param name="nowUtc">The time.</param>
     /// <returns>The rules.</returns>
     public static HostFeatureRules EvaluateHostRules(DateTimeOffset nowUtc)
-        => new(IsHostLinkedToHub(nowUtc: nowUtc).IsLinked, HostRulesNoticeEndsUtc(), nowUtc);
+        => SignedHostSwitches.ToRules(
+            IsHostLinkedToHub(nowUtc: nowUtc).IsLinked,
+            HostRulesNoticeEndsUtc(),
+            nowUtc,
+            SignedHostSwitches.Read(ReadState().FeaturePolicy, MachineId, LegacyMachineId, Volatile.Read(ref _testFeaturePolicyPublicKeyPem)));
 
     private static string HostRulesRecordId()
         => "host-rules-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(FolderCode)))[..16];

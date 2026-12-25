@@ -78,10 +78,16 @@ public class AntiCheatPageTests
 
             Assert.That(cut.Find("label[for=acStrikeLimit]").TextContent.Trim(), Is.EqualTo(label));
             Assert.That(cut.Find("#acStrikeLimitHelp").TextContent.Trim(), Is.EqualTo(note));
+            Assert.That(cut.FindAll("[role=status] a[href=host-profile]"), Is.Empty, "nothing is held back here");
+            HNMO.GameLogic.HostFeatureSource.Use(now => new HNMO.Integrity.HostFeatureRules(false, null, now));
+            cut.Render();
+            Assert.That(cut.FindAll("[role=status] a[href=host-profile]"), Has.Count.EqualTo(1), "a host without a linked account is told what is held back");
+            Assert.That(cut.FindAll("#acStrikeLimit"), Has.Count.EqualTo(1), "the settings stay on the page");
             Assert.That(cut.Markup, Does.Not.Contain("Strikes Before Kick").And.Not.Contain("Ngưỡng Vi Phạm Ngắt"));
         }
         finally
         {
+            HNMO.GameLogic.HostFeatureSource.Use(null);
             CultureInfo.CurrentUICulture = previous;
             if (File.Exists(file))
             {

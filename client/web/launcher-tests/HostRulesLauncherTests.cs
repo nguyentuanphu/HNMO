@@ -48,6 +48,15 @@ public sealed class HostRulesLauncherTests
         });
     }
 
+    /// <summary>The Tailscale address isn't offered when the Hub switched the function off for this host.</summary>
+    [Test]
+    [NonParallelizable]
+    public void TheTailscaleAddressFollowsTheSwitch()
+    {
+        Assert.That(ControlEndpoints.FindTailscaleAddress(this._folder, () => "address"), Is.EqualTo("address"));
+        Assert.That(ControlEndpoints.FindTailscaleAddress(this._folder, () => "address", key => key != HostFeatureKeys.Tailscale), Is.Null);
+    }
+
     /// <summary>A pause of the host itself keeps its own text.</summary>
     /// <returns>The task.</returns>
     [Test]

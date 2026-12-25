@@ -2300,6 +2300,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Guild war is off on this server..
+        /// </summary>
+        public static string GuildWarIsOff {
+            get {
+                return ResourceManager.GetString("GuildWarIsOff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The auto-play helper can be used after level {0}..
         /// </summary>
         public static string MuHelperMinimumLevel {

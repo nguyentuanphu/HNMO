@@ -561,6 +561,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Killers can't enter!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war is off on this server.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>You can't enter this event during a guild war.</value>
   </data>
