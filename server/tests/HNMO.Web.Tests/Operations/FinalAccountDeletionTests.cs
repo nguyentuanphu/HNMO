@@ -5,9 +5,11 @@
 namespace HNMO.Web.Tests.Operations;
 
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using Moq;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -106,6 +108,29 @@ public sealed class FinalAccountDeletionTests
                 async () => await this.Create().RestoreDeletedAccountAsync(Logins[1], default).ConfigureAwait(false),
                 Throws.TypeOf<AdminOperationException>().With.Message.Contains(culture == "vi" ? "không khôi phục được" : "can't be restored"));
         }
+    }
+
+    /// <summary>An offer on the market of a season stops it before anything is deleted, and the message names it.</summary>
+    [Test]
+    public void OpenBusinessStopsTheDeletion()
+    {
+        var path = HnmoStateStore.ResolveRealmStateFilePath(HnmoStateStore.StateFileName, HnmoSeasonInstance.Classic)!;
+        Assume.That(File.Exists(path), Is.False);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            File.WriteAllText(path, """{"sections":{"itemMarket":{"Listings":[{"SellerLogin":"@"}]}}}""".Replace("@", Logins[0]));
+            Assert.That(
+                async () => await this.Create().PermanentlyDeleteAccountAsync(Logins[0], default).ConfigureAwait(false),
+                Throws.TypeOf<AdminOperationException>().With.Message.Contains("on the market").And.Message.Contains(HnmoSeasonInstance.Describe(HnmoSeasonInstance.Classic).DisplayName));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        this._deletion.Verify(d => d.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.That(AccountDeletionStore.FindByLogin(Logins[0])!.FinalDeletionStartedAtUtc, Is.Null);
     }
 
     /// <summary>One account which can't be deleted doesn't stop the others.</summary>

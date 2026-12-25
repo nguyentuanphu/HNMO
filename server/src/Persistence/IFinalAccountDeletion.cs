@@ -31,6 +31,9 @@ public enum FinalAccountDeletionObstacle
     /// <summary>The shared account isn't banned any more.</summary>
     NotBanned,
 
+    /// <summary>Several accounts have this name, apart from capital letters, or it is a bot: nobody knows which one is meant.</summary>
+    NotOnePlayer,
+
     /// <summary>A coin change or a sale of the account isn't finished yet.</summary>
     OpenPayment,
 

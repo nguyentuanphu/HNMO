@@ -618,6 +618,9 @@ public sealed class AccountWriteOperations(
             FinalAccountDeletionObstacle.NotBanned => IsVietnamese
                 ? $"Tài khoản '{loginName}' không còn bị khóa, nên không bị xóa. Hãy khôi phục hoặc khóa lại tài khoản."
                 : $"Account '{loginName}' is not banned any more, so it was not deleted. Restore it or ban it again.",
+            FinalAccountDeletionObstacle.NotOnePlayer => IsVietnamese
+                ? $"Có nhiều tài khoản chỉ khác '{loginName}' ở chữ hoa, chữ thường, hoặc đó là bot ({place}), nên không xóa gì."
+                : $"Several accounts differ from '{loginName}' only in capital letters, or it is a bot ({place}), so nothing was deleted there.",
             FinalAccountDeletionObstacle.OpenPayment => IsVietnamese
                 ? $"Tài khoản '{loginName}' còn một giao dịch chưa xong ở {place}. Hãy thử lại sau vài phút."
                 : $"Account '{loginName}' has a payment which isn't finished yet ({place}). Try again in a few minutes.",
@@ -628,6 +631,25 @@ public sealed class AccountWriteOperations(
         return !result.HasDeleted
             ? reason
             : reason + (IsVietnamese ? " Một phần đã bị xóa; lần sau HNMO xóa tiếp phần còn lại." : " A part is already deleted; the next try goes on with the rest.");
+    }
+
+    private static string TextOf((AccountOpenBusiness.Kind Kind, string? Season) open, string loginName)
+    {
+        var place = open.Season is { } season
+            ? HnmoSeasonInstance.Describe(season).DisplayName
+            : IsVietnamese ? "phần dùng chung" : "shared by all seasons";
+        var (en, vi) = open.Kind switch
+        {
+            AccountOpenBusiness.Kind.Escrow => ("a trade contract which isn't finished, or money of one which must be paid out or sent back. Settle it on the page of the trade contracts", "một hợp đồng giao dịch chưa xong, hoặc tiền của hợp đồng chưa trả hay chưa hoàn. Hãy giải quyết ở trang hợp đồng giao dịch"),
+            AccountOpenBusiness.Kind.CashOut => ("a request for a payout which isn't paid or refused", "một yêu cầu rút tiền chưa trả hoặc chưa từ chối"),
+            AccountOpenBusiness.Kind.Market => ("an offer, a purchase or a payout on the market. Take the offer down or wait until it is finished", "một món đang bán, một lần mua hoặc một khoản trả ở chợ. Hãy gỡ món đang bán hoặc chờ xong"),
+            AccountOpenBusiness.Kind.Vip => ("a VIP purchase or removal which isn't finished", "một lần mua hoặc gỡ VIP chưa xong"),
+            AccountOpenBusiness.Kind.TopUp => ("a top-up which isn't finished, or a transfer you still have to check", "một lần nạp chưa xong, hoặc một khoản chuyển tiền bạn chưa kiểm tra"),
+            _ => ("a saved file which can't be read, so HNMO doesn't know what is open", "một tệp lưu không đọc được nên HNMO không biết còn gì chưa xong"),
+        };
+        return IsVietnamese
+            ? $"Chưa xóa tài khoản '{loginName}' vì còn ({place}): {vi}."
+            : $"Account '{loginName}' was not deleted, because there still is ({place}): {en}.";
     }
 
     private static bool IsPurgeAllowedInCurrentTopology()
@@ -698,6 +720,11 @@ public sealed class AccountWriteOperations(
         }
 
         await this.RequireOfflineAsync(record.LoginName).ConfigureAwait(false);
+
+        if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+        {
+            return TextOf(open, record.LoginName);
+        }
 
         // Written before the first season, so that nobody restores half an account after an interruption.
         var isFirstTry = record.FinalDeletionStartedAtUtc is null;

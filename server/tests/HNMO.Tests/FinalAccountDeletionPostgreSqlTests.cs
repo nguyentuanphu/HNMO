@@ -110,6 +110,33 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(await this.Deletion.DeleteAsync(Login).ConfigureAwait(false), Is.EqualTo(new FinalAccountDeletionResult(null, null, true)));
     }
 
+    /// <summary>Vault pages which aren't in use and items which didn't fit go too, but never those of another account.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task DeletesItemsKeptOutsideTheAccountAsync()
+    {
+        var season = Seasons[0];
+        await ExecuteAsync(this.ConnectionOf(season), PostgresBootstrap.SharedSchemaSql + """
+            INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('00000000-0000-0000-0000-0000000000e1', 5), ('00000000-0000-0000-0000-0000000000e2', 6);
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc)
+            SELECT 'multiVault.account', 'TEST0', jsonb_build_object('StorageIds', jsonb_build_object('0', a."VaultId", '1', '00000000-0000-0000-0000-0000000000e1', '2', (SELECT "VaultId" FROM data."Account" WHERE "LoginName" = 'test1'))), now()
+            FROM data."Account" a WHERE a."LoginName" = 'test0';
+            INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES
+                ('multiVault.account', 'test01', '{"StorageIds":{"1":"00000000-0000-0000-0000-0000000000e2"}}', now()),
+                ('multiVault.storage', 'test0:1', '{}', now()), ('multiVault.storage', 'test01:1', '{}', now()),
+                ('itemStacks.account', 'test0', '{}', now()),
+                ('storage.overflow.items', 'test0|someone|Inventory', '[]', now()), ('storage.overflow.items', 'test01|someone|Inventory', '[]', now()),
+                ('gm.permissions', 'test0', '{}', now());
+            """).ConfigureAwait(false);
+
+        Assert.That(await this.Deletion.DeleteAsync(Login).ConfigureAwait(false), Is.EqualTo(new FinalAccountDeletionResult(null, null, true)));
+
+        Assert.That(await this.ScalarAsync(season, "SELECT count(*) FROM data.\"ItemStorage\" WHERE \"Id\" = '00000000-0000-0000-0000-0000000000e1'").ConfigureAwait(false), Is.Zero, "the second page");
+        Assert.That(await this.ScalarAsync(season, "SELECT count(*) FROM data.\"ItemStorage\" WHERE \"Id\" = '00000000-0000-0000-0000-0000000000e2'").ConfigureAwait(false), Is.EqualTo(1), "a page of test01");
+        Assert.That(await this.ScalarAsync(season, "SELECT count(*) FROM data.\"Account\" WHERE \"LoginName\" = 'test1' AND \"VaultId\" IS NOT NULL").ConfigureAwait(false), Is.EqualTo(1), "a wrong id never takes another account's vault");
+        Assert.That(await this.ScalarAsync(season, "SELECT count(*) FROM hnmo.player_feature_state WHERE feature <> 'gm.permissions'").ConfigureAwait(false), Is.EqualTo(3), "the rows of test01");
+    }
+
     /// <summary>When a later season can't be changed, the shared account stays, and the next try goes on.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -141,6 +168,9 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
     [TestCase("coins", null)]
     [TestCase("sale", HnmoSeasonInstance.Classic)]
     [TestCase("restored", null)]
+    [TestCase("two-spellings", HnmoSeasonInstance.Classic)]
+    [TestCase("two-spellings", null)]
+    [TestCase("bot", HnmoSeasonInstance.Classic)]
     public async Task DeletesNothingWhenSomethingIsOpenAsync(string obstacle, string? season)
     {
         await using var other = new NpgsqlConnection(this.ConnectionOf(null));
@@ -162,6 +192,12 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
                     FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" WHERE a."LoginName" = 'test0' LIMIT 1;
                     """).ConfigureAwait(false);
                 break;
+            case "two-spellings":
+                await ExecuteAsync(this.ConnectionOf(season), $"DROP INDEX IF EXISTS data.ix_account_login_name_lower; UPDATE data.\"Account\" SET \"LoginName\" = 'TEST0' WHERE \"LoginName\" = 'test1';").ConfigureAwait(false);
+                break;
+            case "bot":
+                await ExecuteAsync(this.ConnectionOf(season), $"UPDATE data.\"Account\" SET \"IsBot\" = true WHERE \"LoginName\" = '{Login}';").ConfigureAwait(false);
+                break;
             default:
                 await this.SetStateAsync(AccountState.Normal).ConfigureAwait(false);
                 break;
@@ -169,7 +205,12 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
 
         var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
 
-        var expected = obstacle == "restored" ? FinalAccountDeletionObstacle.NotBanned : FinalAccountDeletionObstacle.OpenPayment;
+        var expected = obstacle switch
+        {
+            "restored" => FinalAccountDeletionObstacle.NotBanned,
+            "two-spellings" or "bot" => FinalAccountDeletionObstacle.NotOnePlayer,
+            _ => FinalAccountDeletionObstacle.OpenPayment,
+        };
         Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(expected, season, false)));
         foreach (var name in Seasons.Append(null))
         {

@@ -21,7 +21,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 {
     private const string LockLimitSql = "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s';";
 
-    private const string FindAccountSql = """SELECT "Id", "State", "VaultId" FROM data."Account" WHERE lower("LoginName") = lower(@login) FOR UPDATE;""";
+    private const string FindAccountSql = """SELECT "Id", "State", "VaultId", "IsBot" OR "IsTemplate" FROM data."Account" WHERE lower("LoginName") = lower(@login) FOR UPDATE;""";
 
     // The foreign keys delete the rest of a character and an account. A letter's body has no such key.
     private const string DeleteSql = """
@@ -58,6 +58,20 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         WHERE p.feature = 'playerStore.pendingSale' AND replace(p.payload_json::text, '-', '') ILIKE '%' || replace(c::text, '-', '') || '%');
         """;
 
+    // Items the account owns outside its own tables: the vault pages which aren't in use (MultiVaultPlugIn), stacks with
+    // more pieces than fit, and what didn't fit into a storage (StorageOverflowRecovery).
+    private const string DeleteStateSql = """
+        DELETE FROM data."ItemStorage" s USING hnmo.player_feature_state p,
+            jsonb_each_text(coalesce(p.payload_json::jsonb -> 'StorageIds', p.payload_json::jsonb -> 'storageIds', '{}')) page
+        WHERE p.feature = 'multiVault.account' AND lower(p.scope_id) = lower(@login) AND s."Id" = page.value::uuid
+            AND NOT EXISTS (SELECT 1 FROM data."Account" a WHERE a."VaultId" = s."Id")
+            AND NOT EXISTS (SELECT 1 FROM data."Character" c WHERE c."InventoryId" = s."Id");
+        DELETE FROM hnmo.player_feature_state p
+        WHERE (p.feature IN ('multiVault.account', 'itemStacks.account') AND lower(p.scope_id) = lower(@login))
+            OR (p.feature = 'multiVault.storage' AND starts_with(lower(p.scope_id), lower(@login) || ':'))
+            OR (p.feature IN ('storage.overflow.items', 'storage.overflow.corrupt') AND starts_with(lower(p.scope_id), lower(@login) || '|'));
+        """;
+
     private readonly NpgsqlConnectionStringBuilder _shared = new(sharedConnectionString) { Pooling = false, Timeout = 5, CommandTimeout = 90 };
 
     /// <inheritdoc />
@@ -84,6 +98,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
             foreach (var (key, connectionString) in databases)
             {
                 season = key;
+                await CheckAccountAsync(connectionString, loginName, cancellationToken).ConfigureAwait(false);
                 if (await HasOpenSaleAsync(connectionString, shared, loginName, cancellationToken).ConfigureAwait(false))
                 {
                     return new(FinalAccountDeletionObstacle.OpenPayment, season, false);
@@ -114,12 +129,26 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 
             return new(null, null, true);
         }
+        catch (NotOnePlayerException)
+        {
+            return new(FinalAccountDeletionObstacle.NotOnePlayer, season, hasDeleted);
+        }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException)
         {
             logger.LogWarning(ex, "The final deletion of an account stopped at {Season}; it can go on later.", season ?? "the shared database");
             var isLocked = ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable };
             return new(isLocked ? FinalAccountDeletionObstacle.OpenPayment : FinalAccountDeletionObstacle.DatabaseUnavailable, season, hasDeleted);
         }
+    }
+
+    // Before anything is deleted anywhere, each season must have at most one account of this name, and a player's.
+    private static async Task CheckAccountAsync(string connectionString, string loginName, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await ExecuteAsync(connection, LockLimitSql, cancellationToken).ConfigureAwait(false);
+        _ = await FindAsync(connection, loginName, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<bool> HasOpenSaleAsync(string connectionString, NpgsqlConnection shared, string loginName, CancellationToken cancellationToken)
@@ -144,16 +173,19 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 
     private static async Task<bool> IsInSaleAsync(NpgsqlConnection connection, List<Guid> characters, CancellationToken cancellationToken)
     {
-        await using (var exists = new NpgsqlCommand("SELECT to_regclass('hnmo.player_feature_state') IS NOT NULL;", connection))
+        if (!await HasStateTableAsync(connection, cancellationToken).ConfigureAwait(false))
         {
-            if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
-            {
-                return false;
-            }
+            return false;
         }
 
         await using var command = new NpgsqlCommand(PendingSaleSql, connection);
         command.Parameters.AddWithValue("characters", characters.ToArray());
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task<bool> HasStateTableAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT to_regclass('hnmo.player_feature_state') IS NOT NULL;", connection);
         return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
@@ -169,6 +201,13 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         }
 
         await DeleteAsync(connection, account, cancellationToken).ConfigureAwait(false);
+        if (await HasStateTableAsync(connection, cancellationToken).ConfigureAwait(false))
+        {
+            await using var command = new NpgsqlCommand(DeleteStateSql, connection);
+            command.Parameters.AddWithValue("login", loginName);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -189,9 +228,18 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
         await using var command = new NpgsqlCommand(FindAccountSql, connection);
         command.Parameters.AddWithValue("login", loginName);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? (reader.GetGuid(0), (AccountState)reader.GetInt32(1), await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false) ? null : reader.GetGuid(2))
-            : null;
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        (Guid Id, AccountState State, Guid? Vault) account = (reader.GetGuid(0), (AccountState)reader.GetInt32(1), await reader.IsDBNullAsync(2, cancellationToken).ConfigureAwait(false) ? null : reader.GetGuid(2));
+        if (reader.GetBoolean(3) || await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new NotOnePlayerException();
+        }
+
+        return account;
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
@@ -233,4 +281,7 @@ public sealed class PostgresFinalAccountDeletion(string sharedConnectionString, 
 
         return result;
     }
+
+    /// <summary>The name doesn't stand for exactly one player.</summary>
+    private sealed class NotOnePlayerException : Exception;
 }
