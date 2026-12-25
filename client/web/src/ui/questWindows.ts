@@ -13,7 +13,7 @@
 //    the kill counts, the cost, "Proceed with quest" (LegacyQuestStateSetRequest).
 // The quest state and the packets are game/quests.ts.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { addWebStyle, compileArtSheet, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { confirmInGame } from './confirmDialog.js';
 import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
@@ -44,6 +44,10 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   doc: RmlDocument | null = null;
   private opening: Promise<void> | null = null;
   column = 0;
+  /** The least size of the window's texts in screen pixels, where a window asks for one. */
+  smallestText = (): number => 0;
+  /** A fresh document, before its first layout. */
+  opened: (doc: RmlDocument) => void = () => undefined;
 
   constructor(private readonly name: string, readonly model: M, private readonly rootSelector = '#panel', private readonly parent: HTMLElement = document.body) {
     prepareDocument(name).catch((error: unknown) => console.warn('Interface', error));
@@ -59,6 +63,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       if (this.doc) { doc.close(); return; }
       this.doc = doc;
       doc.host.style.zIndex = '30';
+      this.opened(doc);
       const root = doc.$(this.rootSelector);
       if (root) {
         // The themes leave pointer events to the game (the desktop does its hit tests in C++).
@@ -92,7 +97,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     Object.assign(root.style, {
       left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
-    this.model.text_px = panelTextPx(scale, this.doc.root);
+    this.model.text_px = Math.max(panelTextPx(scale, this.doc.root), this.smallestText());
     this.update();
   }
 
@@ -610,11 +615,38 @@ interface NpcQuestModel extends RmlModel {
   npcquest_click_close: () => void; npcquest_select_answer: (index: number) => void; npcquest_complete: () => void;
 }
 
+/** A phone held sideways: the window fills the height, but its texts would be under 9 pixels high. */
+const SMALL_SCREEN = '(pointer: coarse) and (max-height: 520px)';
+const READABLE_PX = 12;
+
+const SCROLLING = ':is(.nq-message-line, .nq-answers, #conditions_anchor)';
+/** There the texts are larger, and what no longer fits its band scrolls. Lengths are the window's own pixels. */
+const SMALL_SCREEN_CSS = `@media ${SMALL_SCREEN} {
+  #title { top: 14px; }
+  .nq-quest-title { top: 45px; left: 9px; width: calc(172px * var(--root-scale)); line-height: 14px; }
+  #nq_dialogue { top: 80px; --flow-h: 140px; line-height: 16px; }
+  ${SCROLLING} { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+  .nq-message-line { flex: 0 1 auto; min-height: 0; }
+  .nq-answers { flex: none; max-height: 50%; }
+  #nq_dialogue.answers-anchored .nq-answers { top: calc(152px * var(--root-scale)); max-height: calc(124px * var(--root-scale)); }
+  .nq-answer-row { padding: 3px 0; }
+  #conditions_anchor { left: 30px; top: 236px; width: calc(152px * var(--root-scale)); max-height: calc(88px * var(--root-scale)); line-height: 15px; }
+  .nq-condition-row { height: auto; padding-bottom: 4px; }
+}`;
+const SCROLL_PICTURES = `
+@spritesheet nq-web-scroll-track { src: "../../../newui_scrollbar_m.tga"; nq-scroll-track: 0px 0px 7px 15px; }
+@spritesheet nq-web-scroll-thumb { src: "../../../newui_scroll_on.tga"; nq-scroll-thumb: 0px 0px 15px 30px; }`;
+const SCROLL_CSS = `
+${SCROLLING}::-webkit-scrollbar { width: 15px; }
+${SCROLLING}::-webkit-scrollbar-track { decorator: image(nq-scroll-track repeat-y center top); }
+${SCROLLING}::-webkit-scrollbar-thumb { min-height: 30px; decorator: image(nq-scroll-thumb no-repeat center center); }`;
+
 const MET = 'rgba(223,191,103,255)', UNMET = 'rgba(255,30,30,255)';
 
 class NpcQuestWindow {
   readonly view: DockedDocument<NpcQuestModel>;
   private completeEnabled = false;
+  private shownText = '';
 
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<NpcQuestModel>('npc_quest', {
@@ -629,6 +661,12 @@ class NpcQuestWindow {
         this.quests.sound('SOUND_INTERFACE01');
       },
     }, '#content_root');
+    this.view.smallestText = () => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
+    this.view.opened = (doc) => {
+      this.shownText = '';
+      addWebStyle(doc, SMALL_SCREEN_CSS);
+      compileArtSheet('npc_quest.rcss', SCROLL_PICTURES, SCROLL_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
+    };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
@@ -707,6 +745,10 @@ class NpcQuestWindow {
     m.message_lines = [{ text: this.log.dialogText() }];
     m.answers = this.log.dialogAnswers().map((text, index) => ({ text, index }));
     this.view.update();
+    // Another page starts at its first line.
+    const text = this.log.dialogText();
+    if (text !== this.shownText) for (const box of this.view.doc?.root.querySelectorAll('.nq-message-line, .nq-answers') ?? []) box.scrollTop = 0;
+    this.shownText = text;
   }
 }
 

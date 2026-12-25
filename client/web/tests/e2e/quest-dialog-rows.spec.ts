@@ -94,3 +94,49 @@ for (const [font, state, language, size] of [
   await page.evaluate((index) => { const q = (window as unknown as Win).__quests; q.log!.showDialogText(index); q.npcQuest.sync(); }, long.index);
   if (process.env.PICTURES) await page.locator('.rml-npc_quest #content_root').screenshot({ path: `${process.env.PICTURES}/quest-dialog-rows-${font}-${state.replace(' ', '-')}.png` });
 });
+
+// A phone held sideways: the whole window at once would have letters of 8.5 pixels.
+test.describe('on a phone held sideways', () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+  for (const state of ['open', 'in progress']) test(`the class change dialogs are readable and scroll, quest ${state}`, async ({ page }) => {
+    await page.goto('/index.html');
+    const found = await page.evaluate(async (ing) => {
+      await (await import('/js/i18n.js' as string)).setLanguage('vi');
+      const { QuestWindows } = await import('/js/ui/questWindows.js' as string);
+      const { LEGACY_DIALOGS } = await import('/js/game/legacyQuestDialog.generated.js' as string);
+      const hero = { baseClass: 1, characterClass: 1, level: 400, money: 0, bagItems: () => [] };
+      const q = new QuestWindows({ connection: { onPacket: () => () => undefined, send: () => undefined }, hero });
+      while (!q.log) await new Promise((done) => setTimeout(done, 100));
+      q.log.legacyState = () => (ing ? 1 : 0);
+      if (ing) q.log.currQuestIndex = 4;
+      await q.npcQuest.view.open();
+      const root = document.querySelector('.rml-npc_quest')!.shadowRoot!;
+      const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+      const wrong: string[] = [];
+      let scrolling = 0;
+      for (const page of Object.keys(LEGACY_DIALOGS).map(Number)) {
+        q.log.showDialogText(page); q.npcQuest.sync();
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const say = (what: string) => wrong.push(`page ${page}: ${what}`);
+        const parts = [...root.querySelectorAll<HTMLElement>('#title, .nq-quest-title, .nq-message-line, .nq-answers, #conditions_anchor')].filter((part) => part.offsetWidth);
+        for (const part of parts) {
+          const size = parseFloat(getComputedStyle(part).fontSize) * part.getBoundingClientRect().width / part.offsetWidth;
+          if (size < 11.9) say(`${part.id || part.className} ${size.toFixed(1)}px`);
+          if (part.scrollWidth > part.clientWidth + 1) say(`${part.id || part.className} wider than its band`);
+        }
+        const message = root.querySelector('.nq-message-line')!, answers = root.querySelector('.nq-answers')!;
+        if (message.scrollTop) say('does not start at its first line');
+        if (box('.nq-quest-title').bottom > box('.nq-message-line').top + 1) say('title over the message');
+        if (box('.nq-message-line').bottom > box('.nq-answers').top + 1) say('message over the answers');
+        if (box(ing ? '.nq-answers' : '.nq-message-line').bottom > box('.nq-divider-dialogue').bottom) say('over the divider');
+        if (box('.nq-answers').bottom > box(ing ? '.nq-divider-dialogue' : '#btn_exit').bottom) say('answers too low');
+        if (message.clientHeight < 45 && message.scrollHeight > message.clientHeight + 1) say(`message only ${message.clientHeight} high`);
+        if (message.scrollHeight > message.clientHeight + 1) { scrolling++; message.scrollTop = 9999; if (!message.scrollTop) say('message does not scroll'); }
+        if (answers.scrollHeight > answers.clientHeight + 1) { answers.scrollTop = 9999; if (!answers.scrollTop) say('answers do not scroll'); }
+      }
+      return { wrong, scrolling };
+    }, state === 'in progress');
+    expect(found.wrong).toEqual([]);
+    expect(found.scrolling).toBeGreaterThan(0);
+  });
+});
