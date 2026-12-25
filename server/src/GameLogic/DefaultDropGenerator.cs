@@ -435,7 +435,7 @@ public partial class DefaultDropGenerator : IDropGenerator
             for (int i = 0; i < remainingDrops; i++)
             {
                 var group = i == 0 && ownGroups.Count > 0
-                    ? this.SelectRandomGroup(ownGroups, ownGroups.Sum(g => g.Chance)) ?? ownGroups[^1]
+                    ? this.SelectOwnGroup(ownGroups, this._excellentChanceBonus)
                     : this.SelectRandomGroup(chanceGroups, totalChance, this._excellentChanceBonus);
                 if (group is null)
                 {
@@ -464,7 +464,8 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// </summary>
     /// <remarks>
     /// Without this rule, they would share their roll with the common groups of the map and lose almost half of it.
-    /// A destructible object has no common groups, so nothing changes for it.
+    /// A destructible object has no common groups, so nothing changes for it. When they add up to more than 100 %, also by a
+    /// bonus for excellent items, their shares shrink in proportion.
     /// </remarks>
     /// <param name="monster">The monster.</param>
     /// <returns>The groups, or none.</returns>
@@ -726,6 +727,15 @@ public partial class DefaultDropGenerator : IDropGenerator
         => excellentBonus > 0 && group.ItemType == SpecialItemType.Excellent && group.Monster is null && group.PossibleItems.Count == 0
             ? group.Chance + excellentBonus
             : group.Chance;
+
+    /// <summary>
+    /// Selects one of the own groups of a monster which cover 100 %. Above 100 %, their shares shrink in proportion.
+    /// </summary>
+    /// <param name="groups">The own groups.</param>
+    /// <param name="excellentBonus">The bonus for groups of excellent items.</param>
+    /// <returns>The selected group.</returns>
+    internal DropItemGroup SelectOwnGroup(IList<DropItemGroup> groups, double excellentBonus)
+        => this.SelectRandomGroup(groups, groups.Sum(group => GetChance(group, excellentBonus)), excellentBonus) ?? groups[^1];
 
     private DropItemGroup? SelectRandomGroup(IEnumerable<DropItemGroup> groups, double totalChance, double excellentBonus = 0)
     {

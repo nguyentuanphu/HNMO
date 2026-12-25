@@ -106,6 +106,44 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// Own drops of a boss which add up to more than 100 % share its roll in proportion, also when a bonus for excellent
+    /// items raises the group of its excellent items.
+    /// </summary>
+    /// <param name="excellentChance">The chance of the group of excellent items.</param>
+    /// <param name="otherChance">The chance of the other group.</param>
+    /// <param name="bonus">The bonus for excellent items.</param>
+    /// <param name="expectedShare">The expected share of the group of excellent items.</param>
+    [TestCase(0.3, 0.7, 0, 0.3)]
+    [TestCase(0.9, 0.6, 0, 0.6)]
+    [TestCase(0.3, 0.7, 0.4, 0.5)]
+    public void OwnDropsAboveFullChanceShareTheRollInProportion(double excellentChance, double otherChance, double bonus, double expectedShare)
+    {
+        var excellent = this.CreateDropItemGroup(this.CreateItemDefinition(0, 16, 100));
+        excellent.Chance = excellentChance;
+        excellent.ItemType = SpecialItemType.Excellent;
+        excellent.PossibleItems.Clear(); // the bonus is only for groups without items of their own
+        var other = this.CreateDropItemGroup(this.CreateItemDefinition(0, 17, 100));
+        other.Chance = otherChance;
+        var groups = new List<DropItemGroup> { excellent, other };
+
+        double roll = 0;
+        var randomizer = new Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextDouble()).Returns(() => roll);
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), randomizer.Object);
+        var selected = 0;
+        const int Steps = 1000;
+        for (var step = 0; step < Steps; step++)
+        {
+            roll = (step + 0.5) / Steps;
+            var group = generator.SelectOwnGroup(groups, bonus);
+            Assert.That(group, Is.Not.Null);
+            selected += group == excellent ? 1 : 0;
+        }
+
+        Assert.That(selected / (double)Steps, Is.EqualTo(expectedShare).Within(0.002));
+    }
+
+    /// <summary>
     /// Tests that items with a maximum drop level are filtered from generic monster drops.
     /// </summary>
     [Test]

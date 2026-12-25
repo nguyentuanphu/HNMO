@@ -8,6 +8,8 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.InMemory;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Tests the drops of the bosses, the GM Gift and the golden monsters 493 to 502.
@@ -54,6 +56,31 @@ internal class BossDropsDataTest
             Assert.That(selupan.Where(g => g.ItemType == SpecialItemType.Excellent).Sum(g => g.Chance), Is.EqualTo(0.3).Within(0.000001));
             Assert.That(selupan.Where(g => g.ItemType == SpecialItemType.None).Select(g => g.ItemLevel), Is.EquivalentTo(new byte?[] { 3, 4, 5 }));
         });
+    }
+
+    /// <summary>
+    /// Only these monsters have own groups with a chance which cover 100 %, so the rule of the drop generator for them
+    /// changes no other one. 542 is the destructible Golden Compensation Box, which the rule leaves out.
+    /// </summary>
+    /// <param name="classic">Whether it's Classic, else Season 6.3 (as the Arena).</param>
+    /// <returns>A task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OnlyTheseMonstersHaveOwnGroupsOfFullChanceAsync(bool classic)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase initialization = classic
+            ? new Version097d.DataInitialization(provider, new NullLoggerFactory())
+            : new VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory());
+        await initialization.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var full = configuration.Monsters
+            .Where(m => m.DropItemGroups.Where(g => g.Chance is > 0 and < 1).Sum(g => g.Chance) >= 0.9999)
+            .Select(m => (int)m.Number);
+
+        Assert.That(full, Is.EquivalentTo(classic ? [542] : new[] { 361, 362, 363, 459, 542 }));
     }
 
     /// <summary>
