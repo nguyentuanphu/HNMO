@@ -207,3 +207,37 @@ test('windows somebody waits for are not in the list; on a computer there is no 
   await expect(bag(page)).toBeVisible();
   await expect(button(page)).toBeHidden();
 });
+
+test('the button does not show over a window which just opened', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await setUp(page, 's6');
+  const seen = await page.evaluate(async () => {
+    const js = '/js';
+    const { MoveWindow } = await import(`${js}/ui/moveWindow.js`);
+    const move = new MoveWindow({ check: () => ({ level: 400, classIndex: 0, money: 1e9, outlaw: false }), warp: () => undefined });
+    const fold = document.getElementById('windowFold')!;
+    const bar = () => document.querySelector('.rml-move_command')!.shadowRoot!.querySelector('#close_bar')!.getBoundingClientRect();
+    const covers = () => {
+      const { left, top, right, bottom } = fold.getBoundingClientRect();
+      const box = bar();
+      return fold.checkVisibility({ visibilityProperty: true }) && left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+    };
+    await move.open();
+    const { left, top } = bar();
+    move.close();
+    // Where the button stood for the window before.
+    Object.assign(fold.style, { left: `${left + 40}px`, top: `${top - 10}px` });
+    fold.dataset.placed = 'true';
+    const covered: boolean[] = [];
+    await move.open();
+    for (let frame = 0; frame < 20; frame++) {
+      covered.push(covers());
+      await new Promise(requestAnimationFrame);
+    }
+    return covered;
+  });
+  expect(seen).not.toContain(true);
+  await expect(button(page)).toBeVisible();
+  await context.close();
+});
