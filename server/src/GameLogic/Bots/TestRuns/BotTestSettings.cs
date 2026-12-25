@@ -39,8 +39,20 @@ public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsP
     {
     }
 
+    /// <summary>The most fights of two classes with each other.</summary>
+    public const int MaximumFightsPerPair = 50;
+
+    /// <summary>Gets how often two classes fight each other, in a run of fights in pairs.</summary>
+    public int FightsPerPair { get; init; } = 6;
+
+    /// <summary>Gets a value indicating whether the bots drink healing potions in these fights.</summary>
+    public bool AllowsHealingPotions { get; init; }
+
+    /// <summary>Gets a value indicating whether every class fights every other one in pairs.</summary>
+    public bool IsPairRun => this.Parts.HasFlag(BotTestParts.Pairs);
+
     /// <summary>Gets a value indicating whether many bots play, not one.</summary>
-    public bool IsBigRun => this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves;
+    public bool IsBigRun => !this.IsPairRun && (this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves);
 
     /// <summary>Gets the parts which can be tried in this season: the Arena refuses trades to everybody.</summary>
     public static BotTestParts AvailableParts => ArenaRules.Active ? BotTestParts.All & ~BotTestParts.Trade : BotTestParts.All;

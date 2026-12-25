@@ -68,7 +68,7 @@
                 </button>
             </div>
 
-            @if (service.Current is { Settings.IsBigRun: false, Latest: { } latest } run)
+            @if (service.Current is { Settings: { IsBigRun: false, IsPairRun: false }, Latest: { } latest } run)
             {
                 <hr />
                 <h3 class="h6" id="bot-test-title">

@@ -66,6 +66,11 @@ public sealed class BotPlayer : OfflinePlayer
     /// </summary>
     internal bool IsPaused { get; set; }
 
+    /// <summary>
+    /// Gets or sets the fight of a test run in which the bot is. It then only fights, and goes nowhere by itself.
+    /// </summary>
+    internal TestRuns.BotTestFight? Fight { get; set; }
+
     /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
     internal bool IsNavigating => this._navigator?.IsEvaluating is true;
 
@@ -75,6 +80,12 @@ public sealed class BotPlayer : OfflinePlayer
         await this.StopNavigatorAsync().ConfigureAwait(false);
         await base.StopAsync().ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Fills up its potions and arrows.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal ValueTask RefillAsync() => this._navigator?.EnsurePotionsAsync() ?? ValueTask.CompletedTask;
 
     /// <inheritdoc />
     internal override void OnAiTickSucceeded()

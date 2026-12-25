@@ -57,6 +57,7 @@ public sealed class BotTestRunPanelTests
         await using var context = CreateContext(service);
         Assert.That(context.Render<BotTestRunPanel>().Markup.Trim(), Is.Empty);
         Assert.That(context.Render<BotTestBigRunPanel>().Markup.Trim(), Is.Empty);
+        Assert.That(context.Render<BotTestPairsPanel>().Markup.Trim(), Is.Empty);
         Assert.That(service.TryPlan(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1, DateTime.UtcNow), Is.False);
         Assert.That(await service.TryStartAsync(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1).ConfigureAwait(false), Is.False);
         Assert.That(service.Current, Is.Null);
@@ -92,6 +93,38 @@ public sealed class BotTestRunPanelTests
 
         isGranted = false;
         Assert.That(await service.TryStartAsync(new BotTestSettings(0, 1, null, TimeSpan.FromMinutes(1)), 1).ConfigureAwait(false), Is.False, "switched off in the hub");
+    }
+
+    /// <summary>Two classes fight each other as often as the host wants, the table shows it, and the other panels leave it alone.</summary>
+    [Test]
+    public async Task TwoClassesFightEachOtherAsync()
+    {
+        await using var service = new BotTestRunService(await CreateSourceAsync().ConfigureAwait(false), static () => true, static () => new MemoryStream());
+        await using var context = CreateContext(service);
+        var panel = context.Render<BotTestPairsPanel>();
+        panel.WaitForElement("#bot-pairs-class-4");
+        foreach (var box in panel.FindAll("input[id^=bot-pairs-class-]").Select(box => box.Id!).Where(id => id is not "bot-pairs-class-4").ToList())
+        {
+            panel.Find("#" + box).Change(false);
+        }
+
+        Assert.That(panel.Find("#bot-pairs-start").HasAttribute("disabled"), Is.True, "one class alone can't fight");
+        panel.Find("#bot-pairs-class-0").Change(true);
+        panel.Find("#bot-pairs-level").Change("150");
+        panel.Find("#bot-pairs-fights").Change("2");
+        panel.Find("#bot-pairs-count").Change("2");
+        panel.Find("#bot-pairs-start").Click();
+        panel.WaitForState(() => panel.FindAll("#bot-pairs-table tbody tr").Count == 1, TimeSpan.FromSeconds(60));
+        Assert.That(service.Current!.Settings, Has.Property(nameof(BotTestSettings.IsBigRun)).False.And.Property(nameof(BotTestSettings.FightsPerPair)).EqualTo(2));
+        Assert.That(service.Current.Speed, Is.EqualTo(1));
+        var others = new[] { context.Render<BotTestRunPanel>().Markup, context.Render<BotTestBigRunPanel>().Markup };
+        Assert.That(others, Has.None.Contains("bot-test-table").And.None.Contains("bot-big-title"));
+
+        panel.WaitForState(() => panel.FindAll("#bot-pairs-end").Count == 1, TimeSpan.FromMinutes(5));
+        Assert.That(service.Current.End, Is.EqualTo(BotTestEnd.Done));
+        Assert.That(panel.Find("#bot-pairs-title").TextContent, Does.Contain("2 of 2 fights"));
+        Assert.That(panel.FindAll("#bot-pairs-classes tbody tr"), Has.Count.EqualTo(2));
+        Assert.That(service.Current.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
     }
 
     /// <summary>

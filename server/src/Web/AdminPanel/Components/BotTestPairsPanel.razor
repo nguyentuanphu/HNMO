@@ -1,0 +1,132 @@
+@using HNMO.GameLogic.Bots.TestRuns
+@using HNMO.Web.AdminPanel.Services
+@using static HNMO.Web.AdminPanel.Components.BotTestTexts
+@implements IDisposable
+
+@if (this._service is { IsAvailable: true } service)
+{
+    <section class="card mb-3" id="bot-pairs">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h5 mb-0">@L("Class against class", "Lớp nhân vật đấu với nhau")</h2>
+            <span class="badge @(this.IsPairRunOn ? "text-bg-success" : "text-bg-secondary")" id="bot-pairs-state">
+                @(this.IsPairRunOn ? L("Running", "Đang chạy") : L("Not running", "Không chạy"))
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="form-text mt-0">
+                @L("Every class you choose fights every other one, two bots at a time, at the same level and with the gear bots start with. This runs in a world of its own and only in memory; your players notice nothing.",
+                   "Mỗi lớp nhân vật bạn chọn đấu với từng lớp khác, mỗi trận hai bot, cùng cấp và mặc bộ đồ bot có lúc đầu. Lượt này chạy trong thế giới riêng, chỉ nằm trong bộ nhớ; người chơi không thấy gì.")
+                @L("The damage follows the game's rules between players. The bots fight like auto play: with one best skill, at most twice a second, whatever their attack speed is. So the table shows big differences between classes, not what a good player can do.",
+                   "Sát thương theo đúng luật đánh giữa người chơi. Bot đánh như tự động chơi: một kỹ năng tốt nhất, nhiều nhất hai lần mỗi giây, bất kể tốc độ đánh. Vì vậy bảng cho thấy chênh lệch lớn giữa các lớp, không cho thấy người chơi giỏi làm được gì.")
+            </p>
+            @if (this._message is not null)
+            {
+                <div class="alert alert-warning" id="bot-pairs-message" role="alert">@this._message</div>
+            }
+
+            <fieldset class="mb-3" disabled="@this.IsLocked">
+                <legend class="h6">@L("Classes (two or more)", "Lớp nhân vật (từ hai lớp)")</legend>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var item in this._classes)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="bot-pairs-class-@item.Number" checked="@this._chosenClasses.Contains(item.Number)" @onchange="args => this.Choose(item.Number, args.Value is true)" />
+                            <label class="form-check-label" for="bot-pairs-class-@item.Number">@item.Name.ToString()</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-pairs-level">@L($"Level (1 to {this._maximumLevel})", $"Cấp (1 đến {this._maximumLevel})")</label>
+                    <input id="bot-pairs-level" type="number" class="form-control" min="1" max="@this._maximumLevel" @bind="this._level" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-pairs-fights">@L($"Fights per pair (1 to {BotTestSettings.MaximumFightsPerPair})", $"Số trận mỗi cặp (1 đến {BotTestSettings.MaximumFightsPerPair})")</label>
+                    <input id="bot-pairs-fights" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumFightsPerPair" @bind="this._fights" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="bot-pairs-count">@L($"Bots per class (1 to {BotTestSettings.MaximumBotsPerClass})", $"Số bot mỗi lớp (1 đến {BotTestSettings.MaximumBotsPerClass})")</label>
+                    <input id="bot-pairs-count" type="number" class="form-control" min="1" max="@BotTestSettings.MaximumBotsPerClass" @bind="this._count" disabled="@this.IsLocked" />
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bot-pairs-potions" @bind="this._allowsHealingPotions" disabled="@this.IsLocked" />
+                        <label class="form-check-label" for="bot-pairs-potions">@L("With healing potions", "Được uống thuốc máu")</label>
+                    </div>
+                </div>
+            </div>
+            <p class="form-text">
+                @L("More bots per class means more fights at the same time and more different builds. A fight without a winner ends after two minutes. The run ends by itself when all fights are over, at the latest after two hours.",
+                   "Càng nhiều bot mỗi lớp thì càng nhiều trận cùng lúc và càng nhiều cách cộng điểm. Trận không phân thắng bại dừng sau hai phút. Lượt thử tự dừng khi xong mọi trận, chậm nhất là sau hai giờ.")
+            </p>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" id="bot-pairs-start" title="@L("Start the fights", "Bắt đầu các trận đấu")" disabled="@(this.IsLocked || this._chosenClasses.Count < 2)" @onclick="this.StartAsync">@L("Start", "Bắt đầu")</button>
+                <button type="button" class="btn btn-outline-danger" id="bot-pairs-stop" title="@L("End the run now; the table stays", "Kết thúc ngay; bảng vẫn còn")" disabled="@(!this.IsPairRunOn)" @onclick="this.StopAsync">@L("Stop", "Dừng")</button>
+            </div>
+
+            @if (service.Current is { Settings.IsPairRun: true } run && run.Fights is { Count: > 0 } fights)
+            {
+                <hr />
+                <h3 class="h6" id="bot-pairs-title">
+                    @L($"{fights.Sum(f => f.Fights)} of {fights.Sum(f => f.Planned)} fights", $"{fights.Sum(f => f.Fights)} / {fights.Sum(f => f.Planned)} trận") · @L($"level {run.Settings.Level}", $"cấp {run.Settings.Level}") · @(run.Settings.AllowsHealingPotions ? L("with healing potions", "có thuốc máu") : L("without healing potions", "không thuốc máu")) · @Format(run.Elapsed)
+                    @if (!run.IsRunning && GetEnd(run.End) is { } end)
+                    {
+                        <span class="badge text-bg-secondary" id="bot-pairs-end">@end</span>
+                    }
+                </h3>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-pairs-classes">
+                        <thead>
+                            <tr>
+                                <th>@L("Class", "Lớp nhân vật")</th>
+                                <th>@L("Fights", "Số trận")</th>
+                                <th>@L("Won", "Thắng")</th>
+                                <th>@L("Share of wins", "Tỉ lệ thắng")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in GetClassResults(fights))
+                            {
+                                <tr>
+                                    <td>@line.Name</td>
+                                    <td>@line.Fights</td>
+                                    <td>@line.Wins</td>
+                                    <td>@(line.Fights == 0 ? "-" : ((double)line.Wins / line.Fights).ToString("P0"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="bot-pairs-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Pair", "Cặp")</th>
+                                <th>@L("Fights", "Số trận")</th>
+                                <th>@L("Wins", "Thắng")</th>
+                                <th>@L("No winner", "Không ai thắng")</th>
+                                <th>@L("Average time", "Thời gian trung bình")</th>
+                                <th>@L("Damage per second", "Sát thương mỗi giây")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var pair in fights)
+                            {
+                                <tr>
+                                    <td>@pair.FirstClass – @pair.SecondClass</td>
+                                    <td>@pair.Fights / @pair.Planned</td>
+                                    <td>@pair.FirstWins : @pair.SecondWins</td>
+                                    <td>@pair.Undecided</td>
+                                    <td>@(pair.Fights == 0 ? "-" : Format(pair.AverageTime))</td>
+                                    <td>@pair.FirstDamagePerSecond.ToString("N0") : @pair.SecondDamagePerSecond.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <BotTestProblems Run="run" Id="bot-pairs-problems" />
+            }
+        </div>
+    </section>
+}

@@ -29,7 +29,7 @@ internal static class BotTestTexts
     /// <returns>The text; <c>null</c> while it goes on.</returns>
     public static string? GetEnd(BotTestEnd end) => end switch
     {
-        BotTestEnd.TimeOver => L("Finished", "Đã xong"),
+        BotTestEnd.TimeOver or BotTestEnd.Done => L("Finished", "Đã xong"),
         BotTestEnd.Stopped => L("Stopped early", "Đã dừng sớm"),
         BotTestEnd.ProcessorLimit => L("Stopped by itself: it needed too much of the processor", "Tự dừng: dùng quá nhiều CPU"),
         BotTestEnd.ServerSlow => L("Stopped by itself: the server became slow", "Tự dừng: máy chủ bị chậm"),
@@ -61,6 +61,7 @@ internal static class BotTestTexts
         BotTestParts.Trade => L("Trade an item and zen", "Giao dịch đồ và zen"),
         BotTestParts.Quests => L("Start quests and hand them in", "Nhận và trả nhiệm vụ"),
         BotTestParts.Events => L("Devil Square, Blood Castle, Chaos Castle", "Devil Square, Blood Castle, Chaos Castle"),
+        BotTestParts.Pairs => L("Fight in pairs", "Đấu từng cặp"),
         _ => part.ToString(),
     };
 

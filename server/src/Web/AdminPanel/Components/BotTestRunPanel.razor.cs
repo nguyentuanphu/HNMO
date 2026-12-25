@@ -57,7 +57,7 @@ public partial class BotTestRunPanel : ComponentBase, IDisposable
         this._maps = BotTestSettings.GetMaps(configuration);
         this._maximumLevel = configuration.MaximumLevel;
         this._class = this._classes.FirstOrDefault()?.Number ?? 0;
-        if (service.Current is { Settings.IsBigRun: false } run)
+        if (service.Current is { Settings: { IsBigRun: false, IsPairRun: false } } run)
         {
             // The boxes show what the run below them was started with, not the defaults of a new one.
             this._class = run.Settings.ClassNumbers[0];

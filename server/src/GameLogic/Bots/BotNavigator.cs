@@ -1002,7 +1002,7 @@ internal sealed class BotNavigator : AsyncDisposable
     internal async ValueTask EvaluateAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
-            || this._player is BotPlayer { IsPaused: true }
+            || this._player is BotPlayer { IsPaused: true } or BotPlayer { Fight: not null }
             || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !this._player.IsAlive
             || this._player.CurrentMap is not { } map
@@ -2058,7 +2058,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// stacks the first time (covering bots generated before they were granted) and refills them once they
     /// run low, so the bot never goes without a way to heal or to keep casting.
     /// </summary>
-    private async ValueTask EnsurePotionsAsync()
+    internal async ValueTask EnsurePotionsAsync()
     {
         await this.EnsurePotionStackAsync(HealPotionNumber).ConfigureAwait(false);
         await this.EnsurePotionStackAsync(ManaPotionNumber).ConfigureAwait(false);

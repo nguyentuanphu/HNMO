@@ -128,6 +128,55 @@ public class BotTestRunTest
         });
     }
 
+    /// <summary>
+    /// Every class fights every other one: nobody becomes an outlaw, each fight is written down once, and the run ends by itself.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <param name="level">The level of the bots.</param>
+    /// <param name="allowsHealingPotions">If set, they drink healing potions.</param>
+    [TestCase("s6", 220, false)]
+    [TestCase("classic", 160, true)]
+    public async Task EveryClassFightsEveryOtherOneAsync(string season, int level, bool allowsHealingPotions)
+    {
+        var (_, original) = await CreateAsync(season).ConfigureAwait(false);
+        var monsters = original.Maps.Sum(map => map.MonsterSpawns.Count);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        var classNumbers = BotTestSettings.GetClasses(copy).Select(c => c.Number).ToList();
+        var fightsPerPair = int.TryParse(Environment.GetEnvironmentVariable("HNMO_FIGHTS_PER_PAIR"), out var number) ? number : 1;
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 1);
+        var settings = new BotTestSettings(classNumbers, 2, level, null, BotTestSettings.MaximumDuration, BotTestParts.Pairs) { FightsPerPair = fightsPerPair, AllowsHealingPotions = allowsHealingPotions };
+        await using var run = await BotTestRun.StartAsync(world, settings).ConfigureAwait(false);
+        var outlaws = 0;
+        while (run.IsRunning)
+        {
+            outlaws += run.Bots.Count(bot => bot.Bot?.SelectedCharacter?.State > HeroState.Normal);
+            await Task.Delay(200).ConfigureAwait(false);
+        }
+
+        TestContext.Out.WriteLine($"end: {run.End} after {run.Elapsed}, share {run.HighestShare:P0}");
+        foreach (var pair in run.Fights)
+        {
+            TestContext.Out.WriteLine($"{pair.FirstClass} - {pair.SecondClass}: {pair.FirstWins}:{pair.SecondWins}, undecided {pair.Undecided}, {pair.AverageTime.TotalSeconds:0.0} s, {pair.FirstDamagePerSecond:0} : {pair.SecondDamagePerSecond:0}");
+        }
+
+        foreach (var problem in run.Problems)
+        {
+            TestContext.Out.WriteLine($"{(problem.IsError ? "ERROR" : "warning")} x{problem.Count} {problem.FirstAfter:mm\\:ss} {problem.Bot} {problem.Map} {problem.Source}: {problem.Text}");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.End, Is.EqualTo(BotTestEnd.Done));
+            Assert.That(run.Fights, Has.Count.EqualTo(classNumbers.Count * (classNumbers.Count - 1) / 2));
+            Assert.That(run.Fights.Select(pair => pair.Fights), Is.All.EqualTo(fightsPerPair));
+            Assert.That(run.Fights.Sum(pair => pair.FirstWins + pair.SecondWins), Is.GreaterThan(0), "somebody won");
+            Assert.That(outlaws, Is.Zero, "nobody becomes an outlaw");
+            Assert.That(run.Parts.Select(part => part.Part), Is.EqualTo(new[] { BotTestParts.Pairs }));
+            Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+            Assert.That(original.Maps.Sum(map => map.MonsterSpawns.Count), Is.EqualTo(monsters), "the server keeps its monsters");
+        });
+    }
+
     /// <summary>Every file of the save folder with its content.</summary>
     /// <returns>One line for each file.</returns>
     internal static IReadOnlyList<string> DescribeSaveFolder()

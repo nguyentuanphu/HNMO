@@ -36,6 +36,9 @@ public sealed class BotTestWorld : GameContext
         this.Clock = speed > 1 ? new BotTestClock(speed) : TimeProvider.System;
         dropGenerator.GameContext = this;
         plugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(this.Kills);
+        var fightRules = new BotTestFightRules();
+        plugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotHitPlugIn>(fightRules);
+        plugInManager.RegisterPlugInAtPlugInPoint<IPlayerKillPenaltyExemptionPlugIn>(fightRules);
         this.GameMapCreated += (_, map) => map.TestSpeed = this.Speed;
 
         // An event keeps its time: its waves, its end and its monsters belong together.

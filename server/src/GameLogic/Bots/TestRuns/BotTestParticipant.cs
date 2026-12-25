@@ -54,6 +54,9 @@ public sealed class BotTestParticipant
     /// <summary>Gets or sets when something is tried with it again, as time since the start of the run.</summary>
     internal TimeSpan NextTry { get; set; }
 
+    /// <summary>Gets or sets when its last fight in pairs ended, as a timestamp.</summary>
+    internal long LastFight { get; set; }
+
     /// <summary>Gets the quests which were tried with it.</summary>
     internal HashSet<Guid> TriedQuests { get; } = [];
 
@@ -144,7 +147,10 @@ public sealed class BotTestParticipant
         }
 
         this._isInParty = isInParty;
-        this.LookForProgress(world, bot, kills);
+        if (world.Parts.HasFlag(BotTestParts.Hunt))
+        {
+            this.LookForProgress(world, bot, kills);
+        }
     }
 
     /// <summary>

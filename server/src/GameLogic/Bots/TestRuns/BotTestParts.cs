@@ -5,7 +5,7 @@
 namespace HNMO.GameLogic.Bots.TestRuns;
 
 /// <summary>
-/// The parts of the game which a test run tries. Hunting is always one of them.
+/// The parts of the game which a test run tries. Hunting is always one of them, except in fights in pairs.
 /// </summary>
 [Flags]
 public enum BotTestParts
@@ -37,9 +37,12 @@ public enum BotTestParts
     /// <summary>They enter Devil Square, Blood Castle and Chaos Castle.</summary>
     Events = 128,
 
+    /// <summary>Every class fights every other one in pairs. A run of its own, without the other parts.</summary>
+    Pairs = 256,
+
     /// <summary>What every bot does by itself.</summary>
     ByThemselves = Hunt | Gear | Shop | ChaosMachine,
 
-    /// <summary>Everything.</summary>
+    /// <summary>Everything which bots do in one common run.</summary>
     All = ByThemselves | Groups | Trade | Quests | Events,
 }

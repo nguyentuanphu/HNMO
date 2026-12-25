@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots.TestRuns;
 using System.Diagnostics;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -35,6 +36,8 @@ public sealed class BotTestRun : IAsyncDisposable
     private BotTestWorld? _world;
     private Task? _work;
     private Task _scripts = Task.CompletedTask;
+    private BotTestFights? _fights;
+    private IReadOnlyList<BotTestFightReport> _fightReport = [];
     private int _disposed;
     private BotTestLoadGuard? _load;
 
@@ -70,6 +73,9 @@ public sealed class BotTestRun : IAsyncDisposable
 
     /// <summary>Gets how each part of the game went so far.</summary>
     public IReadOnlyList<BotTestPartReport> Parts => this._partLog.GetReport(this._settings.Parts);
+
+    /// <summary>Gets how each class did against each other one, in a run of fights in pairs.</summary>
+    public IReadOnlyList<BotTestFightReport> Fights => this._fights?.GetReport() ?? this._fightReport;
 
     /// <summary>Gets a value indicating whether the bots still play.</summary>
     public bool IsRunning => this._work is { IsCompleted: false };
@@ -126,7 +132,8 @@ public sealed class BotTestRun : IAsyncDisposable
                 : settings.Duration > BotTestSettings.MaximumDuration ? BotTestSettings.MaximumDuration
                 : settings.Duration,
             BotsPerClass = Math.Clamp(settings.BotsPerClass, 1, BotTestSettings.MaximumBotsPerClass),
-            Parts = (settings.Parts & BotTestSettings.AvailableParts) | BotTestParts.Hunt,
+            Parts = settings.IsPairRun ? BotTestParts.Pairs : (settings.Parts & BotTestSettings.AvailableParts) | BotTestParts.Hunt,
+            FightsPerPair = Math.Clamp(settings.FightsPerPair, 1, BotTestSettings.MaximumFightsPerPair),
         };
         world.Parts = settings.Parts;
         var run = new BotTestRun(world, settings);
@@ -145,6 +152,24 @@ public sealed class BotTestRun : IAsyncDisposable
             var map = settings.MapNumber is { } number
                 ? BotTestSettings.GetMaps(world.Configuration).FirstOrDefault(m => m.Number == number) ?? throw new ArgumentException("A bot can't start on this map.", nameof(settings))
                 : null;
+            (GameMapDefinition Map, IReadOnlyList<Point> Places) ground = default;
+            if (settings.IsPairRun)
+            {
+                if (classes.Count < 2)
+                {
+                    throw new ArgumentException("A fight needs two classes.", nameof(settings));
+                }
+
+                ground = BotTestFights.FindGround(world);
+                map = ground.Map;
+
+                // The settings are this run's own copy: only the bots fight on this map.
+                foreach (var spawn in map.MonsterSpawns.Where(spawn => spawn.MonsterDefinition?.ObjectKind == NpcObjectKind.Monster).ToList())
+                {
+                    map.MonsterSpawns.Remove(spawn);
+                }
+            }
+
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < settings.BotsPerClass; i++)
             {
@@ -157,6 +182,11 @@ public sealed class BotTestRun : IAsyncDisposable
             if (settings.Parts.HasFlag(BotTestParts.Groups))
             {
                 await run._bots.FormPartiesAsync(world).ConfigureAwait(false);
+            }
+
+            if (settings.IsPairRun)
+            {
+                run._fights = new BotTestFights(world, run._participants, settings, ground);
             }
 
             run.Look();
@@ -217,6 +247,8 @@ public sealed class BotTestRun : IAsyncDisposable
             throw new InvalidOperationException("The bot couldn't enter its world.");
         }
 
+        // Between its fights it waits.
+        bot.IsPaused = this._settings.IsPairRun;
         participant.Watch(bot);
         this._participants.Add(participant);
     }
@@ -230,6 +262,11 @@ public sealed class BotTestRun : IAsyncDisposable
             var keepEvery = this._settings.Duration / 10;
             var nextKeep = keepEvery;
             var processor = Environment.CpuUsage.TotalTime;
+            if (this._fights is { } fights)
+            {
+                this._scripts = fights.PlayAsync(this._stop.Token);
+            }
+
             while (!this._stop.IsCancellationRequested && Stopwatch.GetElapsedTime(this._start) < this._settings.Duration)
             {
                 var lookStart = Stopwatch.GetTimestamp();
@@ -241,6 +278,16 @@ public sealed class BotTestRun : IAsyncDisposable
                 {
                     nextGroups += GroupInterval;
                     await this._bots.FormPartiesAsync(this._world!).ConfigureAwait(false);
+                }
+
+                if (this._settings.IsPairRun && this._scripts.IsCompleted)
+                {
+                    if (!this._stop.IsCancellationRequested)
+                    {
+                        this.End = this._scripts.IsCompletedSuccessfully ? BotTestEnd.Done : BotTestEnd.Failed;
+                    }
+
+                    break;
                 }
 
                 if (this._scripts.IsCompleted)
@@ -282,7 +329,7 @@ public sealed class BotTestRun : IAsyncDisposable
             await this._scripts.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             this.Look();
             this.Keep();
-            if (this.End == BotTestEnd.TimeOver && this.Elapsed >= ShortestFairTime && this._world is { } world)
+            if (this.End == BotTestEnd.TimeOver && this.Elapsed >= ShortestFairTime && !this._settings.IsPairRun && this._world is { } world)
             {
                 this._participants.ForEach(bot => bot.LookBack(world));
             }
@@ -310,6 +357,7 @@ public sealed class BotTestRun : IAsyncDisposable
         {
             if (current.TryGetValue(participant.LoginName, out var bot) && !ReferenceEquals(bot, participant.Bot))
             {
+                bot.IsPaused = this._settings.IsPairRun;
                 participant.Watch(bot);
             }
         }
@@ -354,6 +402,8 @@ public sealed class BotTestRun : IAsyncDisposable
             return;
         }
 
+        this._fightReport = this.Fights;
+        this._fights = null;
         using var visit = world.Scope.Enter();
         try
         {
