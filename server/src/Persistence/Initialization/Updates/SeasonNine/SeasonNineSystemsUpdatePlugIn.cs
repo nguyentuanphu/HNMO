@@ -5,11 +5,13 @@
 namespace HNMO.Persistence.Initialization.Updates.SeasonNine;
 
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.Skills;
@@ -57,11 +59,11 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     public override DateTime CreatedAt => new(2026, 11, 26, 9, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    /// <remarks>Version 4: Registers learnable Group 15 monster-drop scrolls (37-40) for Season 9 skills 618-621.</remarks>
-    public override int Version => 4;
+    /// <remarks>Version 5: Seeds Season 9 monster elemental attributes while preserving host-edited entries.</remarks>
+    public override int Version => 5;
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
@@ -154,6 +156,61 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
             }
         }
 
+        ApplyDefaultMonsterElements(gameConfiguration);
+
         return ValueTask.CompletedTask;
+    }
+
+    private static void ApplyDefaultMonsterElements(GameConfiguration gameConfiguration)
+    {
+        var plugInConfig = gameConfiguration.PlugInConfigurations
+            .FirstOrDefault(c => c.TypeId == typeof(SeasonNineSystemsPlugIn).GUID);
+        if (plugInConfig is null)
+        {
+            return;
+        }
+
+        SeasonNineSystemsConfiguration? cfg = null;
+        if (!string.IsNullOrWhiteSpace(plugInConfig.CustomConfiguration))
+        {
+            try
+            {
+                cfg = plugInConfig.GetConfiguration<SeasonNineSystemsConfiguration>(null);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Could not read SeasonNineSystemsConfiguration while seeding monster elements: {ex.Message}");
+                return;
+            }
+        }
+
+        cfg ??= new SeasonNineSystemsConfiguration();
+        cfg.MonsterElements ??= [];
+        var existingNumbers = cfg.MonsterElements.Select(m => m.MonsterNumber).ToHashSet();
+        var added = false;
+        foreach (var entry in SeasonNineSystemsCatalog.MonsterElements)
+        {
+            if (existingNumbers.Contains(entry.MonsterNumber))
+            {
+                continue;
+            }
+
+            cfg.MonsterElements.Add(new PentagramMonsterElement
+            {
+                MonsterNumber = entry.MonsterNumber,
+                Element = entry.Element,
+                DamageMin = entry.DamageMin,
+                DamageMax = entry.DamageMax,
+                AttackRate = entry.AttackRate,
+                DefenseRate = entry.DefenseRate,
+                Defense = entry.Defense,
+            });
+            added = true;
+        }
+
+        if (added)
+        {
+            plugInConfig.SetConfiguration(cfg, null);
+        }
     }
 }

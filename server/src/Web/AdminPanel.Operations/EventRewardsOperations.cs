@@ -164,7 +164,7 @@ public sealed class EventRewardsOperations(
 
                 static Guid? rId(MiniGameReward reward) => reward is PersistenceIdentifiable id ? id.Id : null;
 
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
 
                 // Keep cached owner synchronized in memory if owner instance differs from configuration context.
                 var cachedOwner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);

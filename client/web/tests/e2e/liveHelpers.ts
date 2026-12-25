@@ -987,9 +987,9 @@ export async function setMiniGameDurationForTest(
     }
     for (const pluginId of enablePlugInIds) {
       await openAdmin(admin, `/plugins?${new URLSearchParams({ id: pluginId })}`, 'article.content table');
-      const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${pluginId}" i]`) }).first();
+      const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${pluginId}" i]`) }).first();
       await expect(row).toBeVisible({ timeout: 20_000 });
-      const wasActive = await row.locator('button.btn-warning').isVisible().catch(() => false);
+      const wasActive = await row.getByRole('switch').isChecked();
       origPlugInStates.push({ id: pluginId, wasActive });
     }
   });
@@ -1008,13 +1008,13 @@ export async function setMiniGameDurationForTest(
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
       for (const state of origPlugInStates) {
         await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
-        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${state.id}" i]`) }).first();
         await expect(row).toBeVisible({ timeout: 20_000 });
-        if (!state.wasActive && await row.locator('button.btn-warning').isVisible().catch(() => false)) {
-          await row.locator('button.btn-warning').click();
+        if (!state.wasActive && await row.getByRole('switch').isChecked()) {
+          await row.getByRole('switch').click();
           const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
           await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
-          await expect(row.locator('button.btn-success')).toBeVisible({ timeout: 15_000 });
+          await expect(row.getByRole('switch')).not.toBeChecked({ timeout: 15_000 });
         }
       }
     });
@@ -1035,13 +1035,13 @@ export async function setMiniGameDurationForTest(
       for (const state of origPlugInStates) {
         if (state.wasActive) continue;
         await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
-        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[data-plugin-id="${state.id}" i]`) }).first();
         await expect(row).toBeVisible({ timeout: 20_000 });
-        if (await row.locator('button.btn-success').isVisible().catch(() => false)) {
-          await row.locator('button.btn-success').click();
+        if (!await row.getByRole('switch').isChecked()) {
+          await row.getByRole('switch').click();
           const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
           await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
-          await expect(row.locator('button.btn-warning')).toBeVisible({ timeout: 15_000 });
+          await expect(row.getByRole('switch')).toBeChecked({ timeout: 15_000 });
         }
       }
     });
