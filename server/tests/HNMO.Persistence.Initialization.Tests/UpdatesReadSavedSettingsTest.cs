@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
@@ -83,6 +84,26 @@ internal class UpdatesReadSavedSettingsTest
         Assert.That(words.EnglishWords, Is.EqualTo(new[] { "hostword" }));
         Assert.That(words.FilterChat, Is.False);
         Assert.That(words.ReservedEnglishWords, Is.Not.Empty);
+    }
+
+    /// <summary>
+    /// Settings with a reference to another object can't be read without it: the updates leave them as they are instead of
+    /// losing that part.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SettingsWithAReferenceStayAsTheyAreAsync()
+    {
+        const string text = """{"$id":"","EnglishWords":{"$id":"","$values":["hostword"]},"WordMatchModes":{"$ref":"1"}}""";
+        Assert.Throws<JsonException>(() => SavedPlugInSettings.Read<BannedWordsConfiguration>(text));
+
+        var (_, context, configuration) = await CreateConfigurationAsync("season6").ConfigureAwait(false);
+        using var _ = context;
+        var plugIn = configuration.PlugInConfigurations.Single(p => p.TypeId == typeof(BannedWordsPlugIn).GUID);
+        plugIn.CustomConfiguration = text;
+
+        Assert.That(BannedWordsPlugIn.ApplyOneTimeMigration(plugIn), Is.False);
+        Assert.That(plugIn.CustomConfiguration, Is.EqualTo(text));
     }
 
     private static async Task<(int Updates, List<string> Failed, Dictionary<string, string?> Settings)> RunAllUpdatesAsync(string version, bool asTheServer)

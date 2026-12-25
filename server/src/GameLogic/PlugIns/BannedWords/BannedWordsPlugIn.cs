@@ -84,7 +84,17 @@ public sealed class BannedWordsPlugIn :
     public static bool ApplyOneTimeMigration(PlugInConfiguration row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        var cfg = DeserializeConfiguration(row.CustomConfiguration);
+        BannedWordsConfiguration cfg;
+        try
+        {
+            cfg = SavedPlugInSettings.Read<BannedWordsConfiguration>(row.CustomConfiguration) ?? new BannedWordsConfiguration();
+        }
+        catch (JsonException)
+        {
+            // Settings which can't be read stay as they are: the defaults would replace the host's own words.
+            return false;
+        }
+
         if (cfg.Migrated)
         {
             return false;

@@ -4,6 +4,7 @@
 
 namespace HNMO.PlugIns;
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 /// <summary>
@@ -43,14 +44,17 @@ public static class SavedPlugInSettings
     /// <summary>Removes the reference markers.</summary>
     /// <param name="node">The node with markers.</param>
     /// <returns>A copy without them.</returns>
+    /// <exception cref="System.Text.Json.JsonException">A part refers to another one (<c>$ref</c>): it would be lost without the object it means.</exception>
     public static JsonNode? WithoutReferences(JsonNode? node)
     {
         switch (node)
         {
             case JsonObject obj when obj["$values"] is JsonArray values:
                 return WithoutReferences(values);
+            case JsonObject obj when obj.ContainsKey("$ref"):
+                throw new JsonException("The settings refer to another object, which can't be read here.");
             case JsonObject obj:
-                return new JsonObject(obj.Where(property => property.Key is not ("$id" or "$ref"))
+                return new JsonObject(obj.Where(property => property.Key is not "$id")
                     .Select(property => KeyValuePair.Create(property.Key, WithoutReferences(property.Value))));
             case JsonArray array:
                 return new JsonArray(array.Select(WithoutReferences).ToArray());
