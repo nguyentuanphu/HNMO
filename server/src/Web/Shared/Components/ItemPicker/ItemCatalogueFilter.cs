@@ -56,9 +56,14 @@ public sealed class ItemCatalogueFilter
             .Where(d => this.ClassNumber < 0 || d.QualifiedCharacters.Count == 0 || d.QualifiedCharacters.Any(c => c.Number == this.ClassNumber))
             .Where(d => !this.OnlyMissing || !stocked.Contains((d.Group, d.Number)))
             .Where(d => RequiredLevel(d) >= this.MinimumLevel && RequiredLevel(d) <= this.MaximumLevel);
-        if (search.Length > 0)
+        if (search.Length == 0)
         {
-            query = query.Where(d => NameSearch.Matches(d.Name, search)
+            // An inactive item can't be sold or given; only its exact group:number still finds it.
+            query = query.Where(d => d.IsActive);
+        }
+        else
+        {
+            query = query.Where(d => (d.IsActive && NameSearch.Matches(d.Name, search))
                 || FormattableString.Invariant($"{d.Group}:{d.Number}").Equals(search, StringComparison.OrdinalIgnoreCase));
         }
 

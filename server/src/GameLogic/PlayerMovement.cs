@@ -192,6 +192,13 @@ internal sealed class PlayerMovement : IDisposable
             return;
         }
 
+        if (this._player.IsTeleporting)
+        {
+            this._player.Logger.LogDebug("WalkToAsync: Player requested to walk to {0} during a teleport. Keeping the server position.", target);
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return;
+        }
+
         if (steps.IsEmpty)
         {
             this._player.Logger.LogDebug("WalkToAsync: Player requested to walk to {0} without steps. Keeping the server position.", target);
@@ -322,6 +329,12 @@ internal sealed class PlayerMovement : IDisposable
     {
         if (this._player.CurrentMap is not { } currentMap)
         {
+            return;
+        }
+
+        if (this._player.IsTeleporting)
+        {
+            await this.ResynchronizeClientAsync().ConfigureAwait(false);
             return;
         }
 
