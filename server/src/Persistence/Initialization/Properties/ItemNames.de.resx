@@ -2304,6 +2304,9 @@
   <data name="WornHorseshoe" xml:space="preserve">
     <value>Abgenutztes Hufeisen</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Ehre des Gladiators</value>
+  </data>
   <data name="TalismanOfResurrection" xml:space="preserve">
     <value>Talisman der Wiederbelebung</value>
   </data>

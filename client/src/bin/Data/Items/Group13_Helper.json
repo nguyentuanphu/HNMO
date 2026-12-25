@@ -5394,11 +5394,25 @@
         "de": "Ehre des Gladiators",
         "es": "Honor de Gladiador",
         "pl": "Honor Gladiatora",
-        "pt": "Honra do Gladiador"
+        "pt": "Honra do Gladiador",
+        "vi": "Vinh Quang Đấu Sĩ"
       },
+      "tags": ["cashShop"],
+      "description": [
+        {"text": "@increasesExperienceAndDrops", "color": "blue"},
+        {"text": "@onlyInVulcanus", "color": "blue"},
+        {"text": "@noMasterExperience", "color": "yellow"}
+      ],
+      "tooltipLayout": "noClassLines",
       "width": 1,
       "height": 1,
-      "durability": 255,
+      "durability": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
+      "repairable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,

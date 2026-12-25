@@ -32,6 +32,13 @@ internal sealed class CashShopInitializer : InitializerBase
     /// </summary>
     internal const int ResetFruitDurability = 100;
 
+    /// <summary>
+    /// The number of the package of Gladiator's Honor in the script of the game client.
+    /// </summary>
+    internal const int GladiatorsHonorPackage = 2225;
+
+    private const int GladiatorsHonorPrice = 20;
+
     // The script and banner versions which come with the game client.
     private const short ScriptSaleZone = 512;
 
@@ -88,8 +95,21 @@ internal sealed class CashShopInitializer : InitializerBase
                && configuration.ScriptYearId == ScriptYearId;
     }
 
+    /// <summary>
+    /// Adds the package of Gladiator's Honor, which the script of the original client doesn't have.
+    /// </summary>
+    /// <param name="configuration">The cash shop configuration.</param>
+    /// <returns>The added package.</returns>
+    internal CashShopPackage AddGladiatorsHonorPackage(CashShopConfiguration configuration)
+    {
+        this.AddPackage(configuration, GladiatorsHonorPackage, LocalizedString.FromResource(() => CashShopPackageNames.GladiatorsHonor), GladiatorsHonorPrice, CashShopCoinType.WCoinC, isForSale: true, isGiftable: false, isBundle: false)
+            .AddProduct(1358, 1562, GladiatorsHonorPrice, 13, 95, 0, 1, 3600);
+        return configuration.Packages.First(package => package.PackageSequence == GladiatorsHonorPackage);
+    }
+
     private void AddPackages(CashShopConfiguration configuration)
     {
+        this.AddGladiatorsHonorPackage(configuration);
         this.AddPackage(configuration, 260, LocalizedString.FromResource(() => CashShopPackageNames.MagicBackpack), 690, CashShopCoinType.WCoinC, isForSale: true, isGiftable: false, isBundle: false)
             .AddProduct(281, 349, 690, 14, 162, 0, 1, 0);
         this.AddPackage(configuration, 258, LocalizedString.FromResource(() => CashShopPackageNames.VaultExpansionCertificate), 2490, CashShopCoinType.WCoinC, isForSale: true, isGiftable: false, isBundle: false)

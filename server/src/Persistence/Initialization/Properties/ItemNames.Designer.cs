@@ -5601,6 +5601,9 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized WornHorseshoe text.</summary>
         public static string WornHorseshoe => ResourceManager.GetString("WornHorseshoe", resourceCulture);
 
+        /// <summary>Gets the localized GladiatorsHonor text.</summary>
+        public static string GladiatorsHonor => ResourceManager.GetString("GladiatorsHonor", resourceCulture);
+
         /// <summary>Gets the localized TalismanOfResurrection text.</summary>
         public static string TalismanOfResurrection => ResourceManager.GetString("TalismanOfResurrection", resourceCulture);
 

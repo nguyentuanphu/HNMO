@@ -798,6 +798,9 @@
   <data name="OakCharm" xml:space="preserve"><value>Bùa Sồi</value></data>
   <data name="GoldenOakCharm" xml:space="preserve"><value>Bùa Sồi Vàng</value></data>
   <data name="WornHorseshoe" xml:space="preserve"><value>Móng Ngựa Mòn</value></data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Vinh Quang Đấu Sĩ</value>
+  </data>
   <data name="TalismanOfResurrection" xml:space="preserve"><value>Bùa Hồi Sinh</value></data>
   <data name="TalismanOfMobility" xml:space="preserve"><value>Bùa Dịch Chuyển</value></data>
   <data name="OpenAccessTicketToVarka7" xml:space="preserve"><value>Vé Tự Do Varka Tầng 7</value></data>
