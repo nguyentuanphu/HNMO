@@ -222,4 +222,70 @@ internal class Version097dDataInitializationTests
             Assert.That(SpawnOf(config, 4, 69).Quantity, Is.EqualTo(35), "Alquamos in Devil Square 4");
         });
     }
+
+    /// <summary>
+    /// Classic 0.97d daily missions do not name Chaos Castle (which Classic doesn't have),
+    /// and existing Classic databases are updated by <see cref="HNMO.Persistence.Initialization.Updates.ClassicMissionsDailyEventUpdatePlugIn"/>.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassicDailyEventMissionDoesNotNameChaosCastleAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var initializer = new Version097d.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var missionsPlugIn = config.PlugInConfigurations.Single(p => p.TypeId == typeof(HNMO.GameLogic.PlugIns.Missions.MissionsPlugIn).GUID);
+        var missionsConfig = HNMO.PlugIns.PlugInConfigurationExtensions.GetConfiguration<HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration>(missionsPlugIn, null)!;
+        var dailyEvent = missionsConfig.Missions.Single(m => m.Id == "daily-event");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(dailyEvent.TitleEn, Does.Not.Contain("Chaos Castle"));
+            Assert.That(dailyEvent.TitleVi, Does.Not.Contain("Hỗn Nguyên Lâu"));
+            Assert.That(dailyEvent.TitleEn, Does.Contain("Blood Castle").And.Contain("Devil Square"));
+        });
+
+        // Simulate an existing Classic database that still had the default Chaos Castle title.
+        missionsConfig.Missions = HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration.CreateDefaultMissions();
+        HNMO.PlugIns.PlugInConfigurationExtensions.SetConfiguration(missionsPlugIn, missionsConfig, null);
+
+        var update = new HNMO.Persistence.Initialization.Updates.ClassicMissionsDailyEventUpdatePlugIn();
+        Assert.That(update.DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        var updated = HNMO.PlugIns.PlugInConfigurationExtensions.GetConfiguration<HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration>(missionsPlugIn, null)!;
+        var updatedDaily = updated.Missions.Single(m => m.Id == "daily-event");
+        Assert.Multiple(() =>
+        {
+            Assert.That(updatedDaily.TitleEn, Does.Not.Contain("Chaos Castle"));
+            Assert.That(updatedDaily.TitleVi, Does.Not.Contain("Hỗn Nguyên Lâu"));
+        });
+    }
+
+    /// <summary>
+    /// Classic 0.97d test accounts do not receive Dark Lord or any other class inactive in Classic 0.97d.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassicTestAccountsHaveNoDarkLordOrInactiveClassesAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var initializer = new Version097d.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var accounts = (await context.GetAsync<HNMO.DataModel.Entities.Account>().ConfigureAwait(false)).ToList();
+        var characters = accounts.SelectMany(a => a.Characters).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(accounts, Is.Not.Empty);
+            Assert.That(characters, Is.Not.Empty);
+            Assert.That(characters.Any(c => c.CharacterClass?.Number is 16 or 17), Is.False, "Classic test accounts must not have Dark Lord or Lord Emperor.");
+            Assert.That(characters.All(c => c.CharacterClass is { IsActive: true }), Is.True, "All Classic test account characters must use active Classic classes.");
+        });
+    }
 }

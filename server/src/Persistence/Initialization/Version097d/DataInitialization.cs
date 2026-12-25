@@ -19,6 +19,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
@@ -114,7 +115,7 @@ public class DataInitialization : DataInitializationBase
     protected override IGameMapsInitializer GameMapsInitializer => new VersionSeasonSix.GameMapsInitializer(this.Context, this.GameConfiguration);
 
     /// <inheritdoc />
-    protected override IInitializer? TestAccountsInitializer => new TestAccountsInitialization(this.Context, this.GameConfiguration);
+    protected override IInitializer? TestAccountsInitializer => new ClassicTestAccountsInitialization(this.Context, this.GameConfiguration);
 
     /// <inheritdoc />
     protected override void CreateGameClientDefinition()
@@ -170,6 +171,15 @@ public class DataInitialization : DataInitializationBase
                     Enabled = false,
                 },
                 referenceHandler);
+        }
+        else if (plugInType == typeof(MissionsPlugIn))
+        {
+            plugInConfiguration.SetConfiguration(
+                new MissionsConfiguration
+                {
+                    Missions = MissionsConfiguration.CreateDefaultMissions(isClassic: true),
+                },
+                null);
         }
     }
 
