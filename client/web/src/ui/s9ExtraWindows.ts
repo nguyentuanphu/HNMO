@@ -351,31 +351,32 @@ export class GremoryCaseWindow {
     const visible = this.items.filter((item) => item.storage === this.tab);
     const body = this.panel.body;
     body.innerHTML = `
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div class="hnmo-tabs">
         <button type="button" class="hnmo-s9-tab" data-tab="character">${escapeHtml(tx('Character', 'Nhân vật'))}</button>
         <button type="button" class="hnmo-s9-tab" data-tab="account">${escapeHtml(tx('Account', 'Tài khoản'))}</button>
       </div>
-      <p style="margin:0 0 10px;opacity:0.85;">${escapeHtml(tx(
+      <p class="hnmo-muted" style="margin:0;">${escapeHtml(tx(
         'Event rewards are held here temporarily before claiming into your inventory.',
         'Phần thưởng sự kiện được giữ tạm tại đây trước khi nhận vào túi đồ.',
       ))}</p>
-      <div id="hnmo-gremory-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
+      <div id="hnmo-gremory-status" class="hnmo-err"></div>
       <div id="hnmo-gremory-list"></div>
     `;
     body.querySelector<HTMLElement>('#hnmo-gremory-status')!.textContent = this.status;
     body.querySelectorAll<HTMLButtonElement>('.hnmo-s9-tab').forEach((btn) => {
       const active = btn.dataset.tab === this.tab;
-      btn.style.cssText = `padding:4px 10px;border:1px solid ${active ? '#f0d27a' : '#6d5528'};background:${active ? '#4a3817' : 'rgba(0,0,0,0.4)'};color:#ffe9a8;cursor:pointer;`;
+      btn.classList.add('hnmo-tab');
+      btn.classList.toggle('active', active);
       btn.onclick = () => { this.tab = btn.dataset.tab === 'account' ? 'account' : 'character'; this.render(); };
     });
     const list = body.querySelector<HTMLElement>('#hnmo-gremory-list')!;
     if (this.loading && this.items.length === 0) {
-      list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      list.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
       loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (visible.length === 0) {
-      list.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx(
+      list.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx(
         'No unclaimed rewards in this storage.',
         'Chưa có phần thưởng nào trong ngăn này.',
       ))}</div>`;
@@ -383,18 +384,16 @@ export class GremoryCaseWindow {
     }
     for (const item of visible) {
       const row = document.createElement('div');
-      row.className = 'hnmo-gremory-row';
+      row.className = 'hnmo-gremory-row hnmo-card';
       row.dataset.rewardId = item.id;
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
       const bound = item.bound ? ` · ${tx('Bound', 'Khoá')}` : '';
-      row.innerHTML = `<div><strong>${escapeHtml(item.name)}</strong><div style="font-size:12px;opacity:0.8;">${escapeHtml(item.source)} · ${escapeHtml(formatGremoryExpiry(item.expiresAtUtc))}${escapeHtml(bound)}</div></div>`;
+      row.innerHTML = `<div><strong>${escapeHtml(item.name)}</strong><div class="hnmo-muted">${escapeHtml(item.source)} · ${escapeHtml(formatGremoryExpiry(item.expiresAtUtc))}${escapeHtml(bound)}</div></div>`;
       const claim = document.createElement('button');
       claim.type = 'button';
-      claim.className = 'hnmo-gremory-claim';
+      claim.className = 'hnmo-gremory-claim hnmo-btn hnmo-btn-primary';
       const pending = this.claiming === item.id;
       claim.textContent = pending ? tx('Claiming...', 'Đang nhận...') : tx('Claim', 'Nhận');
       claim.disabled = this.claiming !== null;
-      claim.style.cssText = `padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;opacity:${claim.disabled ? '0.6' : '1'};`;
       claim.onclick = () => this.claim(item);
       row.append(claim);
       list.append(row);
@@ -402,10 +401,10 @@ export class GremoryCaseWindow {
   }
 }
 
-const RUMMY_COLORS: Record<number, { bg: string; border: string; en: string; vi: string }> = {
-  1: { bg: '#681c1c', border: '#e26868', en: 'Red', vi: 'Đỏ' },
-  2: { bg: '#17386b', border: '#66a8ff', en: 'Blue', vi: 'Xanh' },
-  3: { bg: '#5d440d', border: '#f0c44d', en: 'Yellow', vi: 'Vàng' },
+const RUMMY_COLORS: Record<number, { text: string; en: string; vi: string }> = {
+  1: { text: '#e26868', en: 'Red', vi: 'Đỏ' },
+  2: { text: '#66a8ff', en: 'Blue', vi: 'Xanh' },
+  3: { text: '#f0c44d', en: 'Yellow', vi: 'Vàng' },
 };
 
 export class EventInventoryRummyWindow {
@@ -489,23 +488,23 @@ export class EventInventoryRummyWindow {
       : escapeHtml(tx('No active game. Combine Card Pieces into a Card Deck and press Start Game.', 'Chưa có ván đang chơi. Ghép Mảnh Bài thành Bộ Bài rồi bấm Bắt Đầu Ván.'));
 
     body.innerHTML = `
-      <div id="rummy-summary" style="display:flex;flex-wrap:wrap;gap:12px;padding:6px 8px;border:1px solid #6d5528;background:rgba(0,0,0,0.35);">
+      <div id="rummy-summary" class="hnmo-box" style="display:flex;flex-wrap:wrap;gap:12px;">
         <span>${escapeHtml(tx('Card Pieces', 'Mảnh Bài'))}: <strong id="rummy-pieces">${piecesLabel}</strong></span>
         <span>${escapeHtml(tx('Card Decks', 'Bộ Bài'))}: <strong id="rummy-decks">${decksLabel}</strong></span>
       </div>
-      <div id="rummy-line" style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      <div id="rummy-line">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
+      <div class="hnmo-row">
         <button type="button" id="rummy-status">${escapeHtml(tx('Refresh', 'Làm Mới'))}</button>
         <button type="button" id="rummy-combine">${escapeHtml(tx('Combine Pieces', 'Ghép Mảnh'))}</button>
         <button type="button" id="rummy-start">${escapeHtml(tx('Start Game', 'Bắt Đầu Ván'))}</button>
         <button type="button" id="rummy-finish">${escapeHtml(tx('Finish & Claim', 'Kết Thúc & Nhận'))}</button>
       </div>
-      <div id="rummy-status-text" style="min-height:18px;font-size:12px;color:${state && !state.ok ? '#ff9a7a' : '#b7e8a0'};"></div>
-      <div id="rummy-reward-banner" style="padding:6px 8px;border:1px solid #917133;background:#2f2411;color:#ffe9a8;${this.lastReward ? '' : 'display:none;'}"></div>
-      <div style="font-size:12px;opacity:0.85;">${escapeHtml(tx('Select 3 hand cards (1–5) to form a set or sequence:', 'Chọn 3 lá bài trên tay (1–5) cùng số khác màu hoặc dãy liên tiếp:'))}</div>
-      <div id="rummy-slots" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-      <div id="rummy-meld-preview" style="font-size:12px;min-height:18px;opacity:0.9;"></div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      <div id="rummy-status-text" class="${state && !state.ok ? 'hnmo-err' : 'hnmo-ok'}" style="min-height:16px;"></div>
+      <div id="rummy-reward-banner" class="hnmo-warn" style="${this.lastReward ? '' : 'display:none;'}"></div>
+      <div class="hnmo-muted">${escapeHtml(tx('Select 3 hand cards (1–5) to form a set or sequence:', 'Chọn 3 lá bài trên tay (1–5) cùng số khác màu hoặc dãy liên tiếp:'))}</div>
+      <div id="rummy-slots" class="hnmo-row"></div>
+      <div id="rummy-meld-preview" style="min-height:16px;"></div>
+      <div class="hnmo-row">
         <button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button>
         <button type="button" id="rummy-throw" title="${escapeHtml(tx('Throws the selected card away for the next one of the deck. It gives no points.', 'Bỏ lá đã chọn để lấy lá kế tiếp trong bộ bài. Không được điểm.'))}">${escapeHtml(tx('Throw Away 1 Card', 'Bỏ 1 Lá'))}</button>
       </div>
@@ -517,9 +516,9 @@ export class EventInventoryRummyWindow {
       body.querySelector<HTMLElement>('#rummy-reward-banner')!.textContent = `${tx('Reward', 'Phần thưởng')}: ${this.lastReward}`;
     }
 
-    const styleBtn = (btn: HTMLButtonElement, enabled: boolean, border = '#8a6a30', bg = '#3a2b12') => {
+    const styleBtn = (btn: HTMLButtonElement, enabled: boolean) => {
       btn.disabled = !enabled;
-      btn.style.cssText = `padding:4px 10px;border:1px solid ${border};background:${bg};color:#ffe9a8;cursor:${enabled ? 'pointer' : 'default'};opacity:${enabled ? '1' : '0.45'};`;
+      btn.classList.add('hnmo-btn');
     };
 
     const statusBtn = body.querySelector<HTMLButtonElement>('#rummy-status')!;
@@ -543,19 +542,20 @@ export class EventInventoryRummyWindow {
     for (let i = 1; i <= 5; i++) {
       const card = hand[i - 1];
       const active = Boolean(card && this.selected.includes(i));
-      const palette = card ? (RUMMY_COLORS[card.color] ?? { bg: '#222', border: '#6d5528', en: '?', vi: '?' }) : { bg: 'rgba(0,0,0,0.35)', border: '#4e3f21', en: '', vi: '' };
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'rummy-slot';
       btn.dataset.slot = String(i);
       if (card) {
-        const colorName = currentLanguage() === 'vi' ? palette.vi : palette.en;
+        const color = RUMMY_COLORS[card.color] ?? { text: '#ffffff', en: '?', vi: '?' };
+        const colorName = currentLanguage() === 'vi' ? color.vi : color.en;
+        btn.style.color = color.text;
         btn.textContent = `#${i} ${colorName} ${card.number}`;
       } else {
         btn.textContent = `#${i} —`;
       }
-      styleBtn(btn, Boolean(state?.enabled && state.active && card), active ? '#ffe28a' : palette.border, palette.bg);
-      if (active) btn.style.boxShadow = '0 0 0 2px #f0d27a';
+      styleBtn(btn, Boolean(state?.enabled && state.active && card));
+      btn.setAttribute('aria-pressed', String(active));
       btn.onclick = () => {
         if (!card) return;
         if (this.selected.includes(i)) this.selected = this.selected.filter((n) => n !== i);
@@ -569,7 +569,7 @@ export class EventInventoryRummyWindow {
     const chosenCards = this.selected.map((idx) => hand[idx - 1]).filter((c): c is MuRummyCard => Boolean(c));
     if (state?.active && chosenCards.length === 3) {
       const pts = evaluateRummyMeld(chosenCards);
-      previewEl.style.color = pts > 0 ? '#b7e8a0' : '#ffcf7d';
+      previewEl.className = pts > 0 ? 'hnmo-ok' : 'hnmo-warn';
       previewEl.textContent = pts > 0
         ? tx(`Valid meld: +${pts} pts`, `Bộ hợp lệ: +${pts} điểm`)
         : tx('Selected 3 cards do not form a meld.', '3 lá đã chọn chưa tạo thành bộ hợp lệ.');
@@ -647,22 +647,23 @@ export class MatchingWindow {
     const state = this.state?.kind === this.tab ? this.state : null;
     const level = Math.max(1, this.options.level());
     body.innerHTML = `
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div class="hnmo-tabs">
         <button type="button" class="hnmo-match-tab" data-tab="party">${escapeHtml(tx('Party Matching', 'Tìm Nhóm'))}</button>
         <button type="button" class="hnmo-match-tab" data-tab="guild">${escapeHtml(tx('Guild Matching', 'Tìm Bang Hội'))}</button>
       </div>
-      <div style="display:flex;gap:6px;margin-bottom:8px;">
-        <input id="hnmo-match-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Search title, leader or guild...', 'Tìm theo tiêu đề, chủ phòng hoặc bang...'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-        <button type="button" id="hnmo-match-search" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Search', 'Tìm'))}</button>
+      <div class="hnmo-row" style="flex-wrap:nowrap;">
+        <input id="hnmo-match-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Search title, leader or guild...', 'Tìm theo tiêu đề, chủ phòng hoặc bang...'))}" style="flex:1;" />
+        <button type="button" id="hnmo-match-search" class="hnmo-btn">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
-      <div id="hnmo-match-own" style="padding:6px 8px;border:1px solid #6d5528;margin-bottom:8px;"></div>
-      <div id="hnmo-match-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
+      <div id="hnmo-match-own" class="hnmo-box hnmo-column"></div>
+      <div id="hnmo-match-status" class="hnmo-err"></div>
       <div id="hnmo-match-list"></div>
     `;
     body.querySelector<HTMLElement>('#hnmo-match-status')!.textContent = this.status;
     body.querySelectorAll<HTMLButtonElement>('.hnmo-match-tab').forEach((btn) => {
       const active = btn.dataset.tab === this.tab;
-      btn.style.cssText = `padding:4px 10px;border:1px solid ${active ? '#f0d27a' : '#6d5528'};background:${active ? '#4a3817' : 'rgba(0,0,0,0.4)'};color:#ffe9a8;cursor:pointer;`;
+      btn.classList.add('hnmo-tab');
+      btn.classList.toggle('active', active);
       btn.onclick = () => {
         this.tab = btn.dataset.tab === 'guild' ? 'guild' : 'party';
         this.state = null;
@@ -686,9 +687,8 @@ export class MatchingWindow {
       if (state.applicants.length === 0) applicants.textContent = tx('No requests yet.', 'Chưa có yêu cầu nào.');
       for (const applicant of state.applicants) {
         const row = document.createElement('div');
-        row.className = 'hnmo-match-applicant';
+        row.className = 'hnmo-match-applicant hnmo-card';
         row.dataset.name = applicant.name;
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;';
         const label = document.createElement('span');
         label.textContent = `${applicant.name} · Lv ${applicant.level}${applicant.class ? ` · ${applicant.class}` : ''}`;
         const accept = button(tx('Accept', 'Nhận'), '');
@@ -696,6 +696,7 @@ export class MatchingWindow {
         const reject = button(tx('Decline', 'Từ chối'), '');
         reject.onclick = () => this.command('reject', { name: applicant.name });
         const actions = document.createElement('span');
+        actions.className = 'hnmo-row';
         actions.append(accept, reject);
         row.append(label, actions);
         applicants.append(row);
@@ -703,9 +704,13 @@ export class MatchingWindow {
     } else {
       own.innerHTML = `
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <input id="hnmo-match-title" type="text" maxlength="40" placeholder="${escapeHtml(tx('Title of your listing', 'Tiêu đề tin của bạn'))}" style="flex:1;min-width:140px;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-          <label>${escapeHtml(tx('Level', 'Cấp'))} <input id="hnmo-match-min" type="number" min="1" max="1000" value="${Math.max(1, level - 50)}" style="width:60px;" /></label>
-          <label>- <input id="hnmo-match-max" type="number" min="1" max="1000" value="${level + 50}" style="width:60px;" /></label>
+          <input id="hnmo-match-title" type="text" maxlength="40" placeholder="${escapeHtml(tx('Title of your listing', 'Tiêu đề tin của bạn'))}" style="flex:1;min-width:140px;" />
+          <span class="hnmo-row" style="flex-wrap:nowrap;">
+            <label for="hnmo-match-min">${escapeHtml(tx('Level', 'Cấp'))}</label>
+            <input id="hnmo-match-min" type="number" min="1" max="1000" value="${Math.max(1, level - 50)}" title="${escapeHtml(tx('Lowest level', 'Cấp thấp nhất'))}" style="width:60px;" />
+            <span aria-hidden="true">-</span>
+            <input id="hnmo-match-max" type="number" min="1" max="1000" value="${level + 50}" title="${escapeHtml(tx('Highest level', 'Cấp cao nhất'))}" aria-label="${escapeHtml(tx('Highest level', 'Cấp cao nhất'))}" style="width:60px;" />
+          </span>
         </div>`;
       const post = button(tx('Post My Listing', 'Đăng Tin'), 'hnmo-match-post');
       post.onclick = () => {
@@ -721,24 +726,23 @@ export class MatchingWindow {
     const list = body.querySelector<HTMLElement>('#hnmo-match-list')!;
     const listings = state?.listings ?? [];
     if (!state) {
-      list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      list.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
       loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (listings.length === 0) {
-      list.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx('No matching listings found.', 'Chưa có tin tuyển nào phù hợp.'))}</div>`;
+      list.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx('No matching listings found.', 'Chưa có tin tuyển nào phù hợp.'))}</div>`;
       return;
     }
     for (const item of listings) {
       const row = document.createElement('div');
-      row.className = 'hnmo-match-row';
+      row.className = 'hnmo-match-row hnmo-card';
       row.dataset.listingId = String(item.id);
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
       const info = document.createElement('div');
       const title = document.createElement('strong');
       title.textContent = item.title;
       const detail = document.createElement('div');
-      detail.style.cssText = 'font-size:12px;opacity:0.8;';
+      detail.className = 'hnmo-muted';
       detail.textContent = `${item.guild ? `${item.guild} · ` : ''}${item.leader} · Lv ${item.minLevel}-${item.maxLevel}${this.tab === 'party' ? ` · ${item.members}${item.maxMembers ? `/${item.maxMembers}` : ''}` : ''}`;
       info.append(title, detail);
       row.append(info);
@@ -752,7 +756,7 @@ export class MatchingWindow {
         row.append(cancel);
       } else {
         const join = button(tx('Ask to join', 'Xin tham gia'), '');
-        join.className = 'hnmo-match-join';
+        join.classList.add('hnmo-match-join');
         join.onclick = () => this.command('join', { id: item.id });
         row.append(join);
       }
@@ -766,7 +770,7 @@ function button(text: string, id: string): HTMLButtonElement {
   element.type = 'button';
   if (id) element.id = id;
   element.textContent = text;
-  element.style.cssText = 'margin-left:4px;padding:3px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;';
+  element.className = 'hnmo-btn';
   return element;
 }
 
@@ -825,11 +829,11 @@ export class StoreSearchWindow {
   private render(): void {
     const body = this.panel.body;
     body.innerHTML = `
-      <div style="display:flex;gap:6px;margin-bottom:10px;">
-        <input id="hnmo-store-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Item name, e.g. Jewel of Bless', 'Tên vật phẩm, ví dụ Ngọc Ước Nguyện'))}" style="flex:1;padding:4px 8px;background:#16120b;color:#ffe9a8;border:1px solid #6d5528;" />
-        <button type="button" id="hnmo-store-refresh" style="padding:4px 10px;border:1px solid #8a6a30;background:#3a2b12;color:#ffe9a8;cursor:pointer;">${escapeHtml(tx('Search', 'Tìm'))}</button>
+      <div class="hnmo-row" style="flex-wrap:nowrap;">
+        <input id="hnmo-store-query" type="text" maxlength="40" value="${escapeHtml(this.query)}" placeholder="${escapeHtml(tx('Item name, e.g. Jewel of Bless', 'Tên vật phẩm, ví dụ Ngọc Ước Nguyện'))}" style="flex:1;" />
+        <button type="button" id="hnmo-store-refresh" class="hnmo-btn">${escapeHtml(tx('Search', 'Tìm'))}</button>
       </div>
-      <div id="hnmo-store-status" style="margin:0 0 8px;color:#ff9a7a;"></div>
+      <div id="hnmo-store-status" class="hnmo-err"></div>
       <div id="hnmo-store-results"></div>
     `;
     body.querySelector<HTMLElement>('#hnmo-store-status')!.textContent = this.status;
@@ -839,33 +843,32 @@ export class StoreSearchWindow {
     body.querySelector<HTMLButtonElement>('#hnmo-store-refresh')!.onclick = () => this.search();
     const container = body.querySelector<HTMLElement>('#hnmo-store-results')!;
     if (!this.searched) {
-      container.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx(
+      container.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx(
         'Search every open personal store on this server by item name. To buy, walk to the store.',
         'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.',
       ))}</div>`;
       return;
     }
     if (this.hits.length === 0) {
-      container.innerHTML = `<div style="padding:10px;border:1px dashed #6d5528;opacity:0.8;">${escapeHtml(tx('No open store sells that item.', 'Không có cửa hàng nào đang bán vật phẩm này.'))}</div>`;
+      container.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx('No open store sells that item.', 'Không có cửa hàng nào đang bán vật phẩm này.'))}</div>`;
       return;
     }
     if (this.total > this.hits.length) {
       const more = document.createElement('div');
-      more.style.cssText = 'font-size:12px;opacity:0.8;margin-bottom:6px;';
+      more.className = 'hnmo-muted';
       more.textContent = tx(`Showing ${this.hits.length} of ${this.total}. Search more exactly to see the rest.`, `Hiện ${this.hits.length}/${this.total}. Hãy tìm cụ thể hơn để xem thêm.`);
       container.append(more);
     }
     const nearby = new Set(this.options.nearbyStores().map((store) => store.id));
     for (const hit of this.hits) {
       const row = document.createElement('div');
-      row.className = 'hnmo-store-hit';
-      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
+      row.className = 'hnmo-store-hit hnmo-card';
       const info = document.createElement('div');
       const name = document.createElement('strong');
       name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${coinName(hit.currency)}`;
-      if (hit.excellent) name.style.color = '#7cfc7c';
+      if (hit.excellent) name.className = 'hnmo-ok';
       const where = document.createElement('div');
-      where.style.cssText = 'font-size:12px;opacity:0.8;';
+      where.className = 'hnmo-muted';
       where.textContent = `${hit.seller}${hit.store ? ` · ${hit.store}` : ''} · ${hit.mapName} (${hit.x}, ${hit.y})`;
       info.append(name, where);
       row.append(info);
@@ -875,7 +878,7 @@ export class StoreSearchWindow {
         row.append(open);
       } else {
         const walk = document.createElement('span');
-        walk.style.cssText = 'font-size:12px;opacity:0.8;';
+        walk.className = 'hnmo-muted';
         walk.textContent = tx('Walk there to buy', 'Đi đến để mua');
         row.append(walk);
       }

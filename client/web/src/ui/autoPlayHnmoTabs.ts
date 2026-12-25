@@ -6,6 +6,7 @@ import { normalizeExtraItems, PetAttackMode, SkillActivation, type AutoPlayConfi
 import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings, type UltimateFeatureKey, type UltimatePreset } from '../game/autoPlayExtras.js';
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
+import { gameArtStyle } from './gameArt.js';
 import { decoratorBackground } from './rml.js';
 
 export type AutoPlaySectionId = 'combat' | 'buffs' | 'recovery' | 'loot' | 'patrol' | 'stats';
@@ -81,6 +82,9 @@ const HNMO_TABS_CSS = `
 #panel:not(.hnmo-onepage-panel) #tab_1_label,
 #panel:not(.hnmo-onepage-panel) #tab_2_label { padding: 0 2px; box-sizing: border-box; }
 #panel #btn_init_label, #panel #btn_save_label { padding: 0 3px; box-sizing: border-box; }
+/* These words are drawn at the screen's own size: they shrink towards the corner which holds them. */
+#panel.hnmo-onepage-panel > #btn_init_label { transform-origin: left bottom; }
+#panel.hnmo-onepage-panel > #btn_save_label { transform-origin: right bottom; }
 #panel.hnmo-onepage-panel {
   width: 280px !important;
   height: 429px !important;
@@ -148,37 +152,20 @@ const HNMO_TABS_CSS = `
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #ece4d0;
   font: 10px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
   pointer-events: auto;
   z-index: 4;
 }
-.hnmo-ap-sticky {
-  flex: 0 0 auto;
-  display: grid;
-  gap: 4px;
-  padding: 5px 6px;
-  background: rgba(14, 17, 26, 0.92);
-  border: 1px solid #6b5630;
-  border-radius: 4px;
-}
+.hnmo-ap-sticky { flex: 0 0 auto; display: grid; gap: 4px; padding: 5px 6px 7px; }
 .hnmo-ap-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .hnmo-ap-status-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.hnmo-pill {
-  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;
-  font-size: 9px; font-weight: 700; white-space: nowrap;
-}
-.hnmo-pill-off { background: #334155; color: #cbd5e1; }
-.hnmo-pill-on { background: #166534; color: #bbf7d0; border: 1px solid #4ade80; }
-.hnmo-tier { font-size: 9px; color: #f4d06f; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hnmo-pill { font-size: 10px; font-weight: 700; white-space: nowrap; }
+.hnmo-tier { font-size: 9px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hnmo-presets-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
-.hnmo-preset-btn {
-  padding: 3px 2px; border-radius: 3px; border: 1px solid #475569;
-  background: #161b26; color: #e2e8f0; font-size: 8.8px; font-weight: 600;
-  cursor: pointer; text-align: center; pointer-events: auto;
+.hnmo-btn, .hnmo-preset-btn, .hnmo-seg, .hnmo-step-btn {
+  box-sizing: border-box; height: 23px; padding: 0; border: 0 solid transparent; border-width: 0 6px; background: none;
+  font: inherit; font-size: 9px; font-weight: 600; line-height: 23px; text-align: center; white-space: nowrap; cursor: pointer; pointer-events: auto;
 }
-.hnmo-preset-btn.active { border-color: #f4d06f; background: rgba(212, 175, 55, 0.22); color: #fde68a; }
-.hnmo-preset-btn:disabled { opacity: 0.52; cursor: not-allowed; }
 
 .hnmo-ap-scroll {
   flex: 1 1 auto;
@@ -189,21 +176,11 @@ const HNMO_TABS_CSS = `
   gap: 5px;
   padding-right: 2px;
 }
-.hnmo-sec {
-  background: rgba(10, 12, 19, 0.78);
-  border: 1px solid #5a4b32;
-  border-radius: 4px;
-  overflow: hidden;
-  flex: 0 0 auto;
-}
+.hnmo-sec { overflow: hidden; flex: 0 0 auto; }
 .hnmo-sec-head {
-  width: 100%; box-sizing: border-box;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 5px 7px; border: 0; border-bottom: 1px solid rgba(201, 162, 74, 0.22);
-  background: linear-gradient(180deg, rgba(46, 37, 20, 0.85), rgba(22, 19, 13, 0.9));
-  color: #fde68a; font-size: 10px; font-weight: 700; cursor: pointer; text-align: left; pointer-events: auto;
+  width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 7px 7px; border: 0; background: none; font-size: 10px; font-weight: 700; cursor: pointer; text-align: left; pointer-events: auto;
 }
-.hnmo-sec.collapsed .hnmo-sec-head { border-bottom-color: transparent; }
 .hnmo-sec-body { padding: 6px; display: flex; flex-direction: column; gap: 5px; }
 .hnmo-sec.collapsed .hnmo-sec-body { display: none; }
 
@@ -211,83 +188,66 @@ const HNMO_TABS_CSS = `
 .hnmo-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; width: 100%; min-width: 0; pointer-events: auto; }
 .hnmo-row.clickable { cursor: pointer; }
 .hnmo-row.disabled { opacity: 0.72; cursor: not-allowed; }
-.hnmo-label { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: break-word; color: #ece4d0; }
+.hnmo-label { flex: 1 1 auto; min-width: 0; white-space: normal; word-break: break-word; }
 .hnmo-onepage .checkbox-box { width: 13px; height: 13px; flex: 0 0 auto; cursor: pointer; }
-.hnmo-num {
-  width: 44px; flex: 0 0 auto; box-sizing: border-box;
-  background: #0f172a; color: #f8fafc; border: 1px solid #5a4b32;
-  border-radius: 3px; padding: 2px 4px; font-size: 9.5px; text-align: right; pointer-events: auto;
+.hnmo-num, .hnmo-text, .hnmo-sel {
+  box-sizing: border-box; height: 23px; padding: 0 7px; border: 0; background: none; font-size: 9.5px; appearance: none; pointer-events: auto;
 }
-.hnmo-text {
-  flex: 1 1 auto; min-width: 0; box-sizing: border-box;
-  background: #0f172a; color: #f8fafc; border: 1px solid #5a4b32;
-  border-radius: 3px; padding: 2px 5px; font-size: 9.5px; pointer-events: auto;
-}
-.hnmo-sel {
-  width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc;
-  border: 1px solid #5a4b32; border-radius: 3px; padding: 2px 4px;
-  font-size: 9.5px; pointer-events: auto;
-}
+.hnmo-num { width: 44px; flex: 0 0 auto; text-align: right; }
+.hnmo-text { flex: 1 1 auto; min-width: 0; }
+.hnmo-sel { width: 100%; }
 .hnmo-stepper { display: inline-flex; align-items: center; gap: 4px; }
-.hnmo-step-btn {
-  width: 20px; height: 20px; padding: 0; border-radius: 3px; border: 1px solid #6b5630;
-  background: #1e293b; color: #fde68a; font-weight: 700; cursor: pointer; pointer-events: auto;
-}
-.hnmo-step-val { min-width: 18px; text-align: center; font-weight: 700; color: #fde68a; }
+.hnmo-step-btn { width: 26px; }
+.hnmo-step-val { min-width: 18px; text-align: center; font-weight: 700; }
 
 .hnmo-slots-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.hnmo-slot-card {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 3px; border: 1px solid #5a4b32; border-radius: 3px; background: rgba(0, 0, 0, 0.35);
-}
-.hnmo-slot-title { font-size: 8.5px; color: #cbd5e1; text-align: center; }
+.hnmo-slot-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; }
+.hnmo-slot-title { font-size: 8.5px; text-align: center; }
 .hnmo-slot-btn-wrap { position: relative; }
 .hnmo-slot-btn {
-  width: 28px; height: 28px; border-radius: 3px; border: 1px solid #8a703f;
-  background: #0b0e16; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
+  width: 32px; height: 32px; border: 0; background: none; cursor: pointer; display: grid; place-items: center; padding: 0; pointer-events: auto;
 }
 .hnmo-slot-ico { width: 22px; height: 22px; background-size: cover !important; background-position: center !important; }
 .hnmo-slot-clr {
-  position: absolute; top: -5px; right: -5px; width: 13px; height: 13px;
-  border-radius: 999px; border: 1px solid #475569; background: #1e293b; color: #fca5a5;
-  font-size: 9px; line-height: 11px; padding: 0; cursor: pointer; text-align: center; pointer-events: auto;
+  position: absolute; top: -5px; right: -7px; width: 15px; height: 15px; border: 0; background: none;
+  font-size: 12px; font-weight: 700; line-height: 15px; padding: 0; cursor: pointer; text-align: center; pointer-events: auto;
 }
-.hnmo-subbox {
-  padding: 4px 5px; border-left: 2px solid #8a703f; background: rgba(15, 23, 42, 0.55);
-  border-radius: 0 3px 3px 0; display: grid; gap: 4px;
-}
+.hnmo-subbox { padding: 2px 0 7px 8px; display: grid; gap: 4px; }
+.hnmo-foot { padding-bottom: 7px; }
 .hnmo-segs { display: flex; flex-wrap: wrap; gap: 3px; }
-.hnmo-seg {
-  padding: 2px 6px; border-radius: 3px; border: 1px solid #475569; background: #1e293b;
-  color: #cbd5e1; font-size: 8.8px; cursor: pointer; pointer-events: auto;
-}
-.hnmo-seg.active { border-color: #d4af37; background: #423212; color: #fde68a; font-weight: 700; }
 
-.hnmo-badge {
-  display: inline-block; margin-left: 3px; padding: 0 3px; border-radius: 2px;
-  font-size: 8px; font-weight: 700; vertical-align: middle;
-}
-.hnmo-badge-vip { background: #78350f; color: #fde68a; }
-.hnmo-badge-hvip { background: #581c87; color: #f3e8ff; border: 1px solid rgba(212, 175, 55, 0.55); }
-.hnmo-badge-off { background: #334155; color: #cbd5e1; }
-.hnmo-btn {
-  width: 100%; box-sizing: border-box; padding: 4px 6px; font-size: 9.5px; font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 3px;
-  color: #f8fafc; cursor: pointer; pointer-events: auto; text-align: center;
-}
-.hnmo-btn-sm { width: auto; padding: 2px 7px; font-size: 9px; }
-.hnmo-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.hnmo-badge { margin-left: 4px; font-size: 8px; font-weight: 700; }
+.hnmo-seg { min-width: 34px; }
+.hnmo-col > .hnmo-btn { align-self: flex-start; }
+.hnmo-check { width: 15px; height: 15px; flex: 0 0 auto; margin: 0; appearance: none; cursor: inherit; }
+:is(.hnmo-btn, .hnmo-preset-btn):disabled { opacity: 0.5; cursor: not-allowed; }
 .hnmo-stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; }
-.hnmo-stat-row {
-  display: flex; flex-direction: column; gap: 1px;
-  padding: 3px 5px; background: #161b26; border-radius: 3px; font-size: 8.8px;
-}
-.hnmo-stat-row span { color: #94a3b8; }
-.hnmo-extra-chip {
-  display: flex; justify-content: space-between; align-items: center;
-  padding: 2px 5px; background: #161b26; border: 1px solid #334155; border-radius: 3px; font-size: 9px;
-}
-.hnmo-extra-chip button { all: unset; cursor: pointer; color: #fca5a5; padding: 0 3px; pointer-events: auto; }
+.hnmo-stat-row { display: flex; flex-direction: column; gap: 1px; padding: 3px 5px; font-size: 8.8px; }
+.hnmo-extra-chip { display: flex; justify-content: space-between; align-items: center; padding: 2px 5px; font-size: 9px; }
+.hnmo-extra-chip button { all: unset; cursor: pointer; padding: 0 3px; pointer-events: auto; }
+`;
+
+/** The game's pictures and colours for the page: the same as in HNMO's other windows (gameArt.ts). */
+const HNMO_TABS_LOOK = `
+.hnmo-onepage { color: token(text-primary); }
+.hnmo-ap-sticky, .hnmo-sec, .hnmo-foot, .hnmo-subbox { decorator: image(hnmo-line repeat-x left bottom); }
+.hnmo-pill-on { color: token(text-success); }
+.hnmo-pill-off, .hnmo-badge-off, .hnmo-slot-title, .hnmo-stat-row span { color: token(text-muted); }
+.hnmo-tier, .hnmo-sec-head, .hnmo-step-val, .hnmo-badge { color: token(accent-gold); }
+.hnmo-btn, .hnmo-preset-btn, .hnmo-seg, .hnmo-step-btn { color: token(text-primary); decorator: ninepatch(hnmo-btn-idle, hnmo-btn-idle-in); border-image-width: 0 14px; border-width: 0 6px; }
+:is(.hnmo-btn, .hnmo-preset-btn, .hnmo-seg, .hnmo-step-btn):hover:not(:disabled) { decorator: ninepatch(hnmo-btn-hover, hnmo-btn-hover-in); border-image-width: 0 14px; border-width: 0 6px; }
+:is(.hnmo-btn, .hnmo-preset-btn, .hnmo-seg, .hnmo-step-btn):active:not(:disabled) { decorator: ninepatch(hnmo-btn-pressed, hnmo-btn-pressed-in); border-image-width: 0 14px; border-width: 0 6px; }
+:is(.hnmo-preset-btn, .hnmo-seg).active { color: token(accent-gold); decorator: ninepatch(hnmo-btn-pressed, hnmo-btn-pressed-in); border-image-width: 0 14px; border-width: 0 6px; }
+.hnmo-btn.start { color: token(text-success); }
+.hnmo-btn.danger, .hnmo-slot-clr, .hnmo-extra-chip button { color: token(text-error); }
+.hnmo-num, .hnmo-text, .hnmo-sel { color: token(text-input); decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r); }
+.hnmo-sel option { color: #000000; }
+.hnmo-check { decorator: image(hnmo-check-off no-repeat center center); }
+.hnmo-check:checked { decorator: image(hnmo-check-on no-repeat center center); }
+.hnmo-slot-btn { decorator: tiled-box(hnmo-area-tl, hnmo-area-t, hnmo-area-tr, hnmo-area-l, hnmo-back, hnmo-area-r, hnmo-area-bl, hnmo-area-b, hnmo-area-br); }
+.hnmo-ap-scroll::-webkit-scrollbar { width: 15px; }
+.hnmo-ap-scroll::-webkit-scrollbar-track { decorator: image(hnmo-scroll-track repeat-y center top); }
+.hnmo-ap-scroll::-webkit-scrollbar-thumb { min-height: 30px; decorator: image(hnmo-scroll-thumb no-repeat center center); }
 `;
 
 export class AutoPlayHnmoTabs {
@@ -354,7 +314,7 @@ export class AutoPlayHnmoTabs {
       const style = document.createElement('style');
       style.id = 'hnmo-helper-style';
       style.textContent = HNMO_TABS_CSS;
-      configRoot.appendChild(style);
+      configRoot.append(style, gameArtStyle(HNMO_TABS_LOOK));
     }
 
     let onePage = panel.querySelector<HTMLElement>('#hnmo_autoplay_onepage');
@@ -488,7 +448,7 @@ export class AutoPlayHnmoTabs {
             <span class="hnmo-pill ${active ? 'hnmo-pill-on' : 'hnmo-pill-off'}">${active ? tx('ON', 'BẬT') : tx('OFF', 'TẮT')}</span>
             <span class="hnmo-tier">${tierLabel}</span>
           </div>
-          ${this.host.onToggleActive ? `<button type="button" id="uap-quick-toggle" class="hnmo-btn hnmo-btn-sm" style="background:${active ? '#991b1b' : '#166534'}">${active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy')}</button>` : ''}
+          ${this.host.onToggleActive ? `<button type="button" id="uap-quick-toggle" class="hnmo-btn ${active ? 'danger' : 'start'}">${active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy')}</button>` : ''}
         </div>
         <div class="hnmo-presets-bar">
           ${presetBtn('balanced', tx('Balanced', 'Cân bằng'))}
@@ -598,7 +558,7 @@ export class AutoPlayHnmoTabs {
 
     return `<div class="hnmo-col">
       ${cfgPart}
-      <button type="button" id="uap-autopick-skills" class="hnmo-btn" style="background:#1d4ed8">${tx('Auto-Pick Best Skills', 'Tự chọn Skill tối ưu')}</button>
+      <button type="button" id="uap-autopick-skills" class="hnmo-btn">${tx('Auto-Pick Best Skills', 'Tự chọn Skill tối ưu')}</button>
       <div class="hnmo-col" style="gap:2px">
         <span class="hnmo-label">${tx('Target priority', 'Ưu tiên mục tiêu')}${targ.tag}</span>
         <select id="uap-target-priority" class="hnmo-sel"${targ.disabled ? ' disabled' : ''}>
@@ -693,7 +653,7 @@ export class AutoPlayHnmoTabs {
       ${cfgCheckbox('pickExtraItems', tx('Pick extra items by name', 'Nhặt thêm vật phẩm theo tên'), cfg.pickExtraItems)}
       <div class="hnmo-row">
         <input type="text" id="hnmo-extra-item-input" class="hnmo-text" maxlength="50" placeholder="${tx('Item name...', 'Tên vật phẩm...')}" value="${escapeHtml(this.extraItemInput)}"/>
-        <button type="button" id="hnmo-extra-add" class="hnmo-btn hnmo-btn-sm" style="background:#1e40af">${tx('Add', 'Thêm')}</button>
+        <button type="button" id="hnmo-extra-add" class="hnmo-btn">${tx('Add', 'Thêm')}</button>
       </div>
       ${cfg.extraItems.length ? `<div class="hnmo-col">${cfg.extraItems.map((name, i) => `<div class="hnmo-extra-chip"><span>${escapeHtml(name)}</span><button type="button" data-cfg-del-item="${i}">×</button></div>`).join('')}</div>` : ''}
     ` : '';
@@ -702,13 +662,13 @@ export class AutoPlayHnmoTabs {
       ${cfgPart}
       ${uapCheckboxRow('autoDepositJewels', tx('Auto-deposit Jewels (F7)', 'Tự gửi Ngọc (F7)') + jwl.tag, d.autoDepositJewels, jwl.disabled)}
       ${uapCheckboxRow('prioritizeRareDrops', tx('Prioritize Rare Drops', 'Ưu tiên nhặt đồ hiếm') + targ.tag, d.prioritizeRareDrops, targ.disabled)}
-      <div class="hnmo-col" style="padding-top:4px;border-top:1px solid rgba(255,255,255,0.1)">
+      <div class="hnmo-col">
         ${extrasCheckboxRow('returnWhenBagFull', tx('Back to town when bag is full', 'Về thành khi túi đồ đầy') + town.tag, d.returnWhenBagFull, town.disabled)}
         ${extrasCheckboxRow('returnWhenOutOfPotions', tx('Back to town when potions run out', 'Về thành khi hết bình máu') + town.tag, d.returnWhenOutOfPotions, town.disabled)}
         ${extrasNumberRow('potionsToBuy', tx('Healing potions to buy', 'Số bình máu cần mua'), d.potionsToBuy, 0, 255, town.disabled)}
         ${extrasCheckboxRow('sellJunk', tx('Sell junk in town', 'Bán đồ rác ở thành') + town.tag, d.sellJunk, town.disabled)}
         ${extrasNumberRow('stopAfterMinutes', tx('Stop after (minutes, 0 = never)', 'Tự dừng sau (phút, 0 = tắt)'), d.stopAfterMinutes, 0, 1440, false)}
-        <button type="button" id="uap-go-town" class="hnmo-btn" style="background:#334155"${town.disabled ? ' disabled' : ''}>${tx('Trip to Town Now', 'Về thành ngay')}${town.tag}</button>
+        <button type="button" id="uap-go-town" class="hnmo-btn"${town.disabled ? ' disabled' : ''}>${tx('Trip to Town Now', 'Về thành ngay')}${town.tag}</button>
       </div>
     </div>`;
   }
@@ -718,18 +678,18 @@ export class AutoPlayHnmoTabs {
     const d = this.draft;
     const pat = this.badge('patrol');
     const spotsHtml = d.patrolSpots.length === 0
-      ? `<span style="color:#94a3b8">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
-      : d.patrolSpots.map((s, idx) => `<div style="padding:1px 4px;margin-top:2px;background:#1e293b;border:1px solid #334155;border-radius:2px">#${idx + 1} ${this.host.mapName(s.map)} (${s.x}, ${s.y})</div>`).join('');
+      ? `<span class="hnmo-stat-row">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
+      : d.patrolSpots.map((s, idx) => `<div class="hnmo-foot">#${idx + 1} ${this.host.mapName(s.map)} (${s.x}, ${s.y})</div>`).join('');
 
     return `<div class="hnmo-col">
       ${uapCheckboxRow('patrolEnabled', tx('Multi-spot patrol', 'Tuần tra nhiều điểm') + pat.tag, d.patrolEnabled, pat.disabled)}
       ${uapNumberRow('patrolIdleSeconds', tx('Switch spot idle (s)', 'Đổi điểm sau (giây)'), d.patrolIdleSeconds, 0, 120, pat.disabled)}
       <div id="uap-spots-list">${spotsHtml}</div>
       <div class="hnmo-row">
-        <button type="button" id="uap-add-spot" class="hnmo-btn" style="background:#1e40af"${pat.disabled ? ' disabled' : ''}>${tx('+ Add Spot', '+ Lưu điểm')}</button>
-        <button type="button" id="uap-clear-spots" class="hnmo-btn" style="background:#475569"${pat.disabled ? ' disabled' : ''}>${tx('Clear', 'Xóa điểm')}</button>
+        <button type="button" id="uap-add-spot" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('+ Add Spot', '+ Lưu điểm')}</button>
+        <button type="button" id="uap-clear-spots" class="hnmo-btn"${pat.disabled ? ' disabled' : ''}>${tx('Clear', 'Xóa điểm')}</button>
       </div>
-      ${cfg ? `<div class="hnmo-col" style="padding-top:4px;border-top:1px solid rgba(255,255,255,0.1)">
+      ${cfg ? `<div class="hnmo-col">
         ${cfgCheckbox('autoAcceptFriend', tx('Auto accept - Friend', 'Tự đồng ý kết bạn'), cfg.autoAcceptFriend)}
         ${cfgCheckbox('autoAcceptGuild', tx('Auto accept - Guild member', 'Tự đồng ý vào Bang'), cfg.autoAcceptGuild)}
       </div>` : ''}
@@ -741,7 +701,7 @@ export class AutoPlayHnmoTabs {
     return `<div class="hnmo-col">
       ${uapCheckboxRow('showUltimateHud', tx('Show floating Ultimate HUD bar', 'Hiện thanh Ultimate nổi'), d.showUltimateHud, false)}
       <div id="uap-stats-body" class="hnmo-stats-grid">${this.renderStatsHtml()}</div>
-      <button type="button" id="uap-reset-stats" class="hnmo-btn" style="background:#475569">${tx('Reset Stats', 'Đặt lại thống kê')}</button>
+      <button type="button" id="uap-reset-stats" class="hnmo-btn">${tx('Reset Stats', 'Đặt lại thống kê')}</button>
     </div>`;
   }
 
@@ -995,7 +955,7 @@ function extrasNumberRow(key: string, label: string, value: number, min: number,
 function uapCheckboxRow(key: string, label: string, checked: boolean, disabled: boolean): string {
   return `<label class="hnmo-row${disabled ? ' disabled' : ' clickable'}">
     <span class="hnmo-label">${label}</span>
-    <input type="checkbox" data-uap-key="${key}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''} style="width:14px;height:14px;flex:0 0 auto;accent-color:#d4af37;cursor:${disabled ? 'not-allowed' : 'pointer'}"/>
+    <input type="checkbox" data-uap-key="${key}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''} class="hnmo-check"/>
   </label>`;
 }
 

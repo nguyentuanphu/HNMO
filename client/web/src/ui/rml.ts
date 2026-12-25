@@ -434,7 +434,7 @@ async function imageCss(this: { sprites: Sprites; sheetUrl: string; limit?: Retr
   const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
   const url = decoratorImageUrl(this.sprites, name, this.sheetUrl);
-  const natural = tokens.find((t) => t === 'repeat-x' || t === 'no-repeat');
+  const natural = tokens.find((t) => t === 'repeat-x' || t === 'repeat-y' || t === 'no-repeat');
   if (tokens.includes('cover') || natural) {
     const cut = await spriteUrl(url || null, sprite?.rect ?? null, this.limit);
     if (!cut) return 'background: none;';
@@ -861,6 +861,20 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites, limit)); style.remove(); }
   const css = BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body');
   return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
+}
+
+/**
+ * A look for windows built on the page itself, as CSS: `rules` (RCSS) drawn with the pictures which the sheet
+ * `sheetName` of the desktop client names, and those of `morePictures`.
+ */
+export async function compileArtSheet(sheetName: string, morePictures: string, rules: string): Promise<{ css: string; complete: boolean }> {
+  const failuresBefore = pictureFailures;
+  const limit = createRetryLimit();
+  const sheet = await findStylesheet(sheetName, `${ROOT}/window.rml`);
+  if (!sheet) return { css: '', complete: false };
+  const pictures = sheet.text.replace(/\/\*[\s\S]*?\*\//g, '').match(/@spritesheet\s+[\w-]+\s*\{[^}]*\}/g) ?? [];
+  const css = await rcssToCss([...pictures, morePictures, rules].join('\n'), sheet.url, new Map(), limit);
+  return { css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
 }
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
