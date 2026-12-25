@@ -30,6 +30,7 @@ bladeMaster 0/34 f6d5932b9a1a6314
 bladeMaster 0/35 b14d228ebfa520c5
 bladeMaster 0/36 07331768374d375b
 bladeMaster 0/37 ef03d955bde15e7b
+bladeMaster 0/38 76f72ef43241be0f
 bladeMaster 0/39 925cf979ed4e8eb9
 bladeMaster 0/4 fb553d501336a513
 bladeMaster 0/40 c8b9b5fc796f531c
@@ -198,6 +199,7 @@ bladeMaster 11/73 b4431098d0cdf230
 bladeMaster 11/74 88196cf8608a7b1e
 bladeMaster 11/75 4069a088ee6e1893
 bladeMaster 11/76 f118720ecad5e1b3
+bladeMaster 11/77 3c9f0ef64af08c7a
 bladeMaster 11/78 9275687a04f77fa8
 bladeMaster 11/79 2222c0a1e789269e
 bladeMaster 11/8 0b4982e68a99c631
@@ -271,6 +273,7 @@ bladeMaster 12/17 79d013b99eaae644
 bladeMaster 12/18 ef5ee2e58be80b78
 bladeMaster 12/19 497dce7b6341e94c
 bladeMaster 12/2 41e7c47ca4a29008
+bladeMaster 12/20 4248e4ad4bd3b3fc
 bladeMaster 12/200 d21a30e551bd5304
 bladeMaster 12/201 cf787296c472161b
 bladeMaster 12/202 478f31cfcdf0a349
@@ -407,9 +410,12 @@ bladeMaster 13/159 91c486f0ab5defe2
 bladeMaster 13/16 0e793b2f56c36818
 bladeMaster 13/160 83573505cc9465d2
 bladeMaster 13/161 ae53882a920d6d5e
+bladeMaster 13/162 1a96dffee25762a6
 bladeMaster 13/163 dca54b10b645720e
 bladeMaster 13/164 743b7b2a30c46a94
 bladeMaster 13/165 b72fbc5bd8d210e0
+bladeMaster 13/166 4ced78d7bf00a60c
+bladeMaster 13/168 4a09e41af716c2a4
 bladeMaster 13/169 5fddcc5ac82beac0
 bladeMaster 13/17 5771722e4297e152
 bladeMaster 13/170 a5b898991cb91260
@@ -681,6 +687,10 @@ bladeMaster 14/169 594beea6626ff9be
 bladeMaster 14/17 29aa3fff7727a0f4
 bladeMaster 14/170 58156a3ae06505de
 bladeMaster 14/171 2344276aebb5c3f0
+bladeMaster 14/172 addefcf08b8e3116
+bladeMaster 14/173 f8f4c66b98550a42
+bladeMaster 14/174 6180430bb578503a
+bladeMaster 14/175 5ea2aaaeb986c89e
 bladeMaster 14/176 c0a61036d2d3c2b0
 bladeMaster 14/177 aad9c149ff5f38b6
 bladeMaster 14/178 1ba6f5c02210b1bc
@@ -712,6 +722,7 @@ bladeMaster 14/20 91c9456c261f6630
 bladeMaster 14/200 885ac26b2145f1e6
 bladeMaster 14/201 8bd976385d554908
 bladeMaster 14/202 774ce84e339399fa
+bladeMaster 14/203 3e674983150215e8
 bladeMaster 14/206 d0c00aa0e2fe21fe
 bladeMaster 14/207 49b92bdf1adff222
 bladeMaster 14/208 7b9fcd597729132c
@@ -775,6 +786,7 @@ bladeMaster 14/261 4777ae62b146b5ba
 bladeMaster 14/262 e985b6f19b515fd8
 bladeMaster 14/263 7a00e5d0fb8fa35a
 bladeMaster 14/264 1b874d88f13ea480
+bladeMaster 14/27 35fb81d98e204e9c
 bladeMaster 14/277 b49f6302874e263e
 bladeMaster 14/278 9633649f9ba47cc0
 bladeMaster 14/28 c132b360871a628c
@@ -872,6 +884,7 @@ bladeMaster 15/21 ce528442e85fa510
 bladeMaster 15/22 265ed9eab73b2025
 bladeMaster 15/23 4af36b770495df4e
 bladeMaster 15/24 b506b837e02489f0
+bladeMaster 15/25 20b273dbadf5364a
 bladeMaster 15/26 f96be02902dbcab2
 bladeMaster 15/27 f9026bd7482a6b3b
 bladeMaster 15/28 6496cf3a96b60450
@@ -884,7 +897,11 @@ bladeMaster 15/33 3413460168bfa2a5
 bladeMaster 15/34 520a06e7a0407553
 bladeMaster 15/35 c183ee185b835d53
 bladeMaster 15/36 057c95b2ac90f82c
+bladeMaster 15/37 0a78c3cb358d9d5a
+bladeMaster 15/38 19c2f38fa2f268f4
+bladeMaster 15/39 c8929101dacea036
 bladeMaster 15/4 cca4c98fc3461efa
+bladeMaster 15/40 b5ba31d50c8a81d4
 bladeMaster 15/5 57e02a76cb1baec6
 bladeMaster 15/6 a1886db20fc1139a
 bladeMaster 15/7 53aad8a73468ce86
@@ -1081,6 +1098,7 @@ bladeMaster 7/72 7063d57bd87f5b1f
 bladeMaster 7/73 d51b8bf6ae546ecd
 bladeMaster 7/74 a37171191b04f39d
 bladeMaster 7/75 5f40d1b99d664641
+bladeMaster 7/77 b4adfe102fa1c64f
 bladeMaster 7/78 29190f4f9c285110
 bladeMaster 7/79 7ef9f9be3dc27b6c
 bladeMaster 7/8 d766cb09fd7d1f99
@@ -1163,6 +1181,7 @@ bladeMaster 8/73 03a03ec1e5ba31f3
 bladeMaster 8/74 442a5bd9ca6f0a5d
 bladeMaster 8/75 d12b0eb21f21e54d
 bladeMaster 8/76 542585c636567c4d
+bladeMaster 8/77 1947e80a7fd635ab
 bladeMaster 8/78 8ba268ba736d00d9
 bladeMaster 8/79 7777b3d65a511834
 bladeMaster 8/8 0a824ed2923a0937
@@ -1245,6 +1264,7 @@ bladeMaster 9/73 bead598145e5a1ce
 bladeMaster 9/74 e82fcf7c9d90fa2e
 bladeMaster 9/75 32bfe494acdbcfe0
 bladeMaster 9/76 088d88f7dba313c2
+bladeMaster 9/77 c9c846ad9b40df68
 bladeMaster 9/78 2661c7a518980a54
 bladeMaster 9/79 c9512e01aa98f88f
 bladeMaster 9/8 07bc57f32c115a98
@@ -1285,6 +1305,7 @@ newDarkWizard 0/34 6ce57a7137989f37
 newDarkWizard 0/35 71f04689168f5677
 newDarkWizard 0/36 1cd5a2be040e0021
 newDarkWizard 0/37 4b4214c5691cb625
+newDarkWizard 0/38 725d551b952b22f0
 newDarkWizard 0/39 08a56367efa36745
 newDarkWizard 0/4 2717751dbcb8a5d7
 newDarkWizard 0/40 e55d533199afd01d
@@ -1453,6 +1474,7 @@ newDarkWizard 11/73 d84640a79af8bdac
 newDarkWizard 11/74 66fac25295767839
 newDarkWizard 11/75 dab62d8aa9273751
 newDarkWizard 11/76 c3f119524acef0e0
+newDarkWizard 11/77 7821c72eb76e6cb5
 newDarkWizard 11/78 39370532cf96448b
 newDarkWizard 11/79 31beefb4b53c3e70
 newDarkWizard 11/8 b91e93b0ff8170bf
@@ -1526,6 +1548,7 @@ newDarkWizard 12/17 3a8d0dffa49a4aa4
 newDarkWizard 12/18 dec5e842bfeabf50
 newDarkWizard 12/19 37c0feff1cec03b0
 newDarkWizard 12/2 2074712a3d95604c
+newDarkWizard 12/20 4248e4ad4bd3b3fc
 newDarkWizard 12/200 e5b623112be48482
 newDarkWizard 12/201 b8dc28ef46a9b2d8
 newDarkWizard 12/202 909f8848e1dc57c3
@@ -1662,9 +1685,12 @@ newDarkWizard 13/159 91c486f0ab5defe2
 newDarkWizard 13/16 0e793b2f56c36818
 newDarkWizard 13/160 83573505cc9465d2
 newDarkWizard 13/161 ae53882a920d6d5e
+newDarkWizard 13/162 1a96dffee25762a6
 newDarkWizard 13/163 dca54b10b645720e
 newDarkWizard 13/164 743b7b2a30c46a94
 newDarkWizard 13/165 b72fbc5bd8d210e0
+newDarkWizard 13/166 4ced78d7bf00a60c
+newDarkWizard 13/168 4a09e41af716c2a4
 newDarkWizard 13/169 5fddcc5ac82beac0
 newDarkWizard 13/17 5771722e4297e152
 newDarkWizard 13/170 a5b898991cb91260
@@ -1936,6 +1962,10 @@ newDarkWizard 14/169 594beea6626ff9be
 newDarkWizard 14/17 29aa3fff7727a0f4
 newDarkWizard 14/170 58156a3ae06505de
 newDarkWizard 14/171 2344276aebb5c3f0
+newDarkWizard 14/172 addefcf08b8e3116
+newDarkWizard 14/173 f8f4c66b98550a42
+newDarkWizard 14/174 6180430bb578503a
+newDarkWizard 14/175 5ea2aaaeb986c89e
 newDarkWizard 14/176 c0a61036d2d3c2b0
 newDarkWizard 14/177 aad9c149ff5f38b6
 newDarkWizard 14/178 1ba6f5c02210b1bc
@@ -1967,6 +1997,7 @@ newDarkWizard 14/20 91c9456c261f6630
 newDarkWizard 14/200 885ac26b2145f1e6
 newDarkWizard 14/201 8bd976385d554908
 newDarkWizard 14/202 774ce84e339399fa
+newDarkWizard 14/203 3e674983150215e8
 newDarkWizard 14/206 d0c00aa0e2fe21fe
 newDarkWizard 14/207 49b92bdf1adff222
 newDarkWizard 14/208 7b9fcd597729132c
@@ -2030,6 +2061,7 @@ newDarkWizard 14/261 4777ae62b146b5ba
 newDarkWizard 14/262 e985b6f19b515fd8
 newDarkWizard 14/263 7a00e5d0fb8fa35a
 newDarkWizard 14/264 1b874d88f13ea480
+newDarkWizard 14/27 35fb81d98e204e9c
 newDarkWizard 14/277 b49f6302874e263e
 newDarkWizard 14/278 9633649f9ba47cc0
 newDarkWizard 14/28 098fa891a2274ebc
@@ -2127,6 +2159,7 @@ newDarkWizard 15/21 9bef7cc3e5f697e0
 newDarkWizard 15/22 674a35c786edfe15
 newDarkWizard 15/23 283ff8c7b616db72
 newDarkWizard 15/24 71dbdfdf68865650
+newDarkWizard 15/25 6560db14261f12be
 newDarkWizard 15/26 8aaeecff0a988ec2
 newDarkWizard 15/27 42e85a21cd9d7353
 newDarkWizard 15/28 13f16504b136c070
@@ -2139,7 +2172,11 @@ newDarkWizard 15/33 1a35467b330ada4d
 newDarkWizard 15/34 bc4bd2bfcc597573
 newDarkWizard 15/35 946c30304c0d826d
 newDarkWizard 15/36 2ff5b28222f77178
+newDarkWizard 15/37 1fc7d8042d8e9a9a
+newDarkWizard 15/38 7b38364b83ed479c
+newDarkWizard 15/39 c9f9365c9b9522fe
 newDarkWizard 15/4 75520a92a6ed64ae
+newDarkWizard 15/40 b361b5f81f98bc54
 newDarkWizard 15/5 ed3071554d69ebce
 newDarkWizard 15/6 7e26bb700d71c8ea
 newDarkWizard 15/7 ba439864b3f603b2
@@ -2336,6 +2373,7 @@ newDarkWizard 7/72 f4995a0984c20977
 newDarkWizard 7/73 4e886cac8200748b
 newDarkWizard 7/74 53b6af5308b481e2
 newDarkWizard 7/75 735a06863290561a
+newDarkWizard 7/77 e5af8fbfb520b656
 newDarkWizard 7/78 c778de4353a7ea3f
 newDarkWizard 7/79 875ad2d790b2dada
 newDarkWizard 7/8 8ace899bd237d60f
@@ -2418,6 +2456,7 @@ newDarkWizard 8/73 25f71681fcbc3c4b
 newDarkWizard 8/74 19b8274c24a95d82
 newDarkWizard 8/75 02805157b92a1cac
 newDarkWizard 8/76 55589653a155759f
+newDarkWizard 8/77 90ea8e98abe60ecd
 newDarkWizard 8/78 db77df4ea742da3d
 newDarkWizard 8/79 79da30a8d1796a29
 newDarkWizard 8/8 31a321f588d10f0f
@@ -2500,6 +2539,7 @@ newDarkWizard 9/73 0210277ce622faf7
 newDarkWizard 9/74 caa3fc8eb4fd890a
 newDarkWizard 9/75 0ad3ad090c3ec2e7
 newDarkWizard 9/76 8cc3f888505ff9fc
+newDarkWizard 9/77 f0cd4977a4b42da8
 newDarkWizard 9/78 31177af7d905b328
 newDarkWizard 9/79 40e17d1a94bb643b
 newDarkWizard 9/8 3641669789cd2618

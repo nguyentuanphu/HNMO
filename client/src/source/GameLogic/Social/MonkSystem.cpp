@@ -93,6 +93,10 @@ void CMonkSystem::RegistItem()
     m_cItemEqualType.SetModelType(MODEL_PHOENIX_SOUL_STAR, MODEL_SWORD_35_LEFT, MODEL_SWORD_35_RIGHT);
     m_mapItemEqualType.insert(tm_ItemEqualType::value_type(m_cItemEqualType.GetModelType(), m_cItemEqualType));
 
+    // Season 9's glove. Its models are opened with the other Season 9 items (ItemModelLoader).
+    m_cItemEqualType.SetModelType(MODEL_FRICK_LARGE_GLOVE, MODEL_SWORD_38_LEFT, MODEL_SWORD_38_RIGHT);
+    m_mapItemEqualType.insert(tm_ItemEqualType::value_type(m_cItemEqualType.GetModelType(), m_cItemEqualType));
+
     for (const auto& [modelType, equalType] : m_mapItemEqualType)
     {
         m_subItemModels.insert(equalType.GetSubLeftType());

@@ -37,7 +37,7 @@ public sealed class WebsiteEventGuideTests
         var world = persistence.CreateNew<GameConfiguration>();
         AddMap(persistence, world, 0, "First map");
         AddMap(persistence, world, 2, "Featured map");
-        var featuredMonster = InvasionConfigurationDefaults.Golden.Mobs.Single(spawn => spawn.MapIds.Count > 1).MonsterId;
+        var featuredMonster = InvasionConfigurationDefaults.Golden.Mobs.First(spawn => spawn.MapIds.Count > 1).MonsterId;
         var customLoot = persistence.CreateNew<ItemDefinition>();
         customLoot.Name = new("Test configured invasion loot");
         var lootGroup = persistence.CreateNew<DropItemGroup>();

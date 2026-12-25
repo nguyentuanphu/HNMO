@@ -298,6 +298,22 @@
         "scale": 0.0023
       },
       "renderStyle": "skillParchment"
+    },
+    {
+      "number": 37,
+      "model": "wizardScroll"
+    },
+    {
+      "number": 38,
+      "model": "wizardScroll"
+    },
+    {
+      "number": 39,
+      "model": "wizardScroll"
+    },
+    {
+      "number": 40,
+      "model": "wizardScroll"
     }
   ]
 }

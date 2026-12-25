@@ -88,6 +88,12 @@ public sealed class SeasonNineSystemsConfiguration
     /// <summary>Gets or sets elemental affinity advantage bonus percentage (default 15%).</summary>
     public int PentagramElementalAdvantageBonusPct { get; set; } = 15;
 
+    /// <summary>
+    /// Gets or sets how much more damage a critical elemental hit does, in percent (default 20). The chance comes from a
+    /// set option of some pentagrams; the client's data has no value for the damage, so this one is HNMO's own.
+    /// </summary>
+    public int PentagramCriticalBonusPct { get; set; } = 20;
+
     /// <summary>Gets or sets flat additive Errtel mix success bonus percentage (default 0).</summary>
     public int PentagramErrtelMixBonusPct { get; set; }
 
@@ -150,6 +156,28 @@ public sealed class SeasonNineSystemsConfiguration
 
     /// <summary>Gets or sets the pentagram grades (usable slots = grade + 2); empty: the built-in table.</summary>
     public List<PentagramGradeSetting> PentagramGrades { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the pentagram materials are in use: monsters drop them, the mixes at the mix
+    /// NPC are open, and a level-up or a rank-up of an errtel needs them. Without them, these need just Zen and, for a
+    /// rank-up, a second errtel.
+    /// </summary>
+    public bool PentagramMaterialsEnabled { get; set; } = true;
+
+    /// <summary>Gets or sets the monsters which drop materials; empty: the built-in table.</summary>
+    public List<PentagramMaterialDropSetting> PentagramMaterialDrops { get; set; } = [];
+
+    /// <summary>Gets or sets the pentagram mixes; empty: the 18 built-in ones.</summary>
+    public List<PentagramMixSetting> PentagramMixes { get; set; } = [];
+
+    /// <summary>Gets or sets the materials of an errtel level-up; empty: the built-in ones.</summary>
+    public List<PentagramMaterial> ErrtelLevelUpMaterials { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets what each errtel rank needs and opens; empty: the built-in table. A changed
+    /// <see cref="ErrtelRankUpZen"/> or <see cref="ErrtelRankUpRatePct"/> counts for all ranks.
+    /// </summary>
+    public List<ErrtelRankUpSetting> ErrtelRankUps { get; set; } = [];
 
     /// <summary>Gets or sets a value indicating whether the 4 Season 9-only skills (618-621) are active.</summary>
     public bool SeasonNineSkillsEnabled { get; set; } = true;

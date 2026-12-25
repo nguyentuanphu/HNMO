@@ -1840,6 +1840,31 @@
       }
     },
     {
+      "number": 77,
+      "name": {
+        "en": "Bloody Dragon Helm",
+        "de": "Blutiger Drache-Helm",
+        "vi": "Mũ Rồng Đẫm Máu",
+        "zh-CN": "血龙头盔"
+      },
+      "options": ["luck", "defenseOption", "excellentDefense"],
+      "width": 2,
+      "height": 2,
+      "slot": "helm",
+      "statProfile": "armor",
+      "level": 143,
+      "durability": 1,
+      "defense": 1,
+      "requirements": {
+        "level": 400,
+        "strength": 95,
+        "energy": 83
+      },
+      "classRequirements": {
+        "rageFighter": 3
+      }
+    },
+    {
       "number": 78,
       "name": {
         "en": "Dragon Helm-J"
