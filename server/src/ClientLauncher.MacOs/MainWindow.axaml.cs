@@ -82,6 +82,15 @@ public sealed partial class MainWindow : Window
     private MenuItem? _menuScanLan;
     private MenuItem? _menuRemoveServer;
     private TextBlock? _developerCreditLabel;
+    private Border? _topBarBrandBadge;
+    private TextBlock? _topBarBrandGlyph;
+    private Border? _langSwitchBorder;
+    private Border? _heroCardBorder;
+    private Border? _selectedServerCardBorder;
+    private Border? _serverMonogramBorder;
+    private Border? _rightColumnCardBorder;
+    private Border? _noticePreviewCard;
+    private LauncherBrandPalette _palette = LauncherBrandPalette.Default;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainWindow"/> class for XAML designer / default runtime.
@@ -161,6 +170,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
     public string DeveloperCreditText => this._developerCreditLabel?.Text ?? string.Empty;
+
+    /// <summary>Gets the active resolved brand palette (for tests).</summary>
+    public LauncherBrandPalette ActiveBrandPalette => this._palette;
 
     /// <summary>Gets the currently selected server entry, if any.</summary>
     public SavedServerEntry? GetSelectedServer() => this._selectedServer;
@@ -392,6 +404,14 @@ public sealed partial class MainWindow : Window
         this._playOnWebButton = this.FindControl<Button>("PlayOnWebButton");
         this._menuAddByUrl = this.FindControl<MenuItem>("MenuAddByUrl");
         this._menuAddManual = this.FindControl<MenuItem>("MenuAddManual");
+        this._topBarBrandBadge = this.FindControl<Border>("TopBarBrandBadge");
+        this._topBarBrandGlyph = this.FindControl<TextBlock>("TopBarBrandGlyph");
+        this._langSwitchBorder = this.FindControl<Border>("LangSwitchBorder");
+        this._heroCardBorder = this.FindControl<Border>("HeroCardBorder");
+        this._selectedServerCardBorder = this.FindControl<Border>("SelectedServerCardBorder");
+        this._serverMonogramBorder = this.FindControl<Border>("ServerMonogramBorder");
+        this._rightColumnCardBorder = this.FindControl<Border>("RightColumnCardBorder");
+        this._noticePreviewCard = this.FindControl<Border>("NoticePreviewCard");
         this._menuScanLan = this.FindControl<MenuItem>("MenuScanLan");
         this._menuRemoveServer = this.FindControl<MenuItem>("MenuRemoveServer");
         this._developerCreditLabel = this.FindControl<TextBlock>("DeveloperCreditLabel");
@@ -519,6 +539,7 @@ public sealed partial class MainWindow : Window
 
     private void RenderAllUi()
     {
+        this.ApplyBrandTheme(this._selectedServer);
         var lang = this._language;
         this.Title = LauncherLocalization.Get("WindowTitle", lang);
         if (this._appTitleText is not null)
@@ -592,11 +613,156 @@ public sealed partial class MainWindow : Window
         this.RenderPrimaryActions();
     }
 
+    private void ApplyBrandTheme(SavedServerEntry? server)
+    {
+        this._palette = server is null
+            ? LauncherBrandPalette.Default
+            : LauncherBrandPalette.FromBrand(server.AccentColor, server.BackgroundColor, server.PanelColor, server.TextColor);
+
+        var bgWindowBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.BgWindow));
+        var bgCardBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.BgCard));
+        var bgInnerBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.BgInner));
+        var bgButtonBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.BgButton));
+        var borderBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.BorderMuted));
+        var accentBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.Accent));
+        var accentInkBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.AccentInk));
+        var accentOnPanelBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.AccentOnPanel));
+        var textOnWindowBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextOnWindow));
+        var textPrimaryBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextPrimary));
+        var textMutedBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextMuted));
+
+        this.Background = bgWindowBrush;
+        this.Foreground = textOnWindowBrush;
+
+        if (this._topBarBrandBadge is not null)
+        {
+            this._topBarBrandBadge.Background = accentBrush;
+        }
+
+        if (this._topBarBrandGlyph is not null)
+        {
+            this._topBarBrandGlyph.Foreground = accentInkBrush;
+        }
+
+        if (this._appTitleText is not null)
+        {
+            this._appTitleText.Foreground = textOnWindowBrush;
+        }
+
+        if (this._appSubtitleText is not null)
+        {
+            this._appSubtitleText.Foreground = textOnWindowBrush;
+        }
+
+        if (this._developerCreditLabel is not null)
+        {
+            this._developerCreditLabel.Foreground = textOnWindowBrush;
+        }
+
+        if (this._langSwitchBorder is not null)
+        {
+            this._langSwitchBorder.Background = bgCardBrush;
+            this._langSwitchBorder.BorderBrush = borderBrush;
+        }
+
+        foreach (var btn in new[] { this._optionsButton, this._supportButton, this._webSignInButton, this._playOnWebButton })
+        {
+            if (btn is not null)
+            {
+                btn.Background = bgButtonBrush;
+                btn.Foreground = textPrimaryBrush;
+                btn.BorderBrush = borderBrush;
+            }
+        }
+
+        if (this._heroCardBorder is not null)
+        {
+            this._heroCardBorder.Background = bgCardBrush;
+            this._heroCardBorder.BorderBrush = borderBrush;
+        }
+
+        if (this._selectedServerCardBorder is not null)
+        {
+            this._selectedServerCardBorder.Background = bgCardBrush;
+            this._selectedServerCardBorder.BorderBrush = borderBrush;
+        }
+
+        if (this._serverMonogramBorder is not null)
+        {
+            this._serverMonogramBorder.Background = bgInnerBrush;
+            this._serverMonogramBorder.BorderBrush = borderBrush;
+        }
+
+        if (this._serverMonogramText is not null)
+        {
+            this._serverMonogramText.Foreground = accentOnPanelBrush;
+        }
+
+        if (this._selectedServerTitleText is not null)
+        {
+            this._selectedServerTitleText.Foreground = textPrimaryBrush;
+        }
+
+        if (this._selectedServerMetaText is not null)
+        {
+            this._selectedServerMetaText.Foreground = textMutedBrush;
+        }
+
+        if (this._selectedServerTaglineText is not null)
+        {
+            this._selectedServerTaglineText.Foreground = textPrimaryBrush;
+        }
+
+        if (this._noticePreviewCard is not null)
+        {
+            this._noticePreviewCard.Background = bgInnerBrush;
+            this._noticePreviewCard.BorderBrush = borderBrush;
+        }
+
+        if (this._noticePreviewTitleText is not null)
+        {
+            this._noticePreviewTitleText.Foreground = accentOnPanelBrush;
+        }
+
+        if (this._noticePreviewSummaryText is not null)
+        {
+            this._noticePreviewSummaryText.Foreground = textMutedBrush;
+        }
+
+        if (this._rightColumnCardBorder is not null)
+        {
+            this._rightColumnCardBorder.Background = bgCardBrush;
+            this._rightColumnCardBorder.BorderBrush = borderBrush;
+        }
+
+        if (this._serversHeaderText is not null)
+        {
+            this._serversHeaderText.Foreground = textPrimaryBrush;
+        }
+
+        if (this._statusFeedbackText is not null)
+        {
+            this._statusFeedbackText.Foreground = textMutedBrush;
+        }
+
+        if (this._operationProgressBar is not null)
+        {
+            this._operationProgressBar.Foreground = accentBrush;
+            this._operationProgressBar.Background = bgInnerBrush;
+        }
+
+        if (this._primaryCtaButton is not null)
+        {
+            this._primaryCtaButton.Background = accentBrush;
+            this._primaryCtaButton.Foreground = accentInkBrush;
+        }
+    }
+
     private void RenderLanguageToggle()
     {
-        var goldBrush = new SolidColorBrush(LauncherThemeColors.Gold);
-        var darkInkBrush = new SolidColorBrush(LauncherThemeColors.DarkInk);
-        var mutedBrush = new SolidColorBrush(LauncherThemeColors.TextMuted);
+        var goldBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.Accent));
+        var darkInkBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.AccentInk));
+        var mutedBrush = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextMuted));
         var transparentBrush = new SolidColorBrush(Colors.Transparent);
 
         if (this._langEnButton is not null)
@@ -800,14 +966,14 @@ public sealed partial class MainWindow : Window
                 Text = server.Name,
                 FontWeight = FontWeight.SemiBold,
                 FontSize = 13,
-                Foreground = new SolidColorBrush(LauncherThemeColors.TextPrimary),
+                Foreground = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextPrimary)),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
             center.Children.Add(new TextBlock
             {
                 Text = $"{server.Host}:{server.Port}",
                 FontSize = 11,
-                Foreground = new SolidColorBrush(LauncherThemeColors.TextMuted),
+                Foreground = new SolidColorBrush(LauncherThemeColors.ToColor(this._palette.TextMuted)),
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
             Grid.SetColumn(center, 1);
@@ -820,7 +986,7 @@ public sealed partial class MainWindow : Window
             {
                 Text = pingLabel,
                 FontSize = 11,
-                Foreground = new SolidColorBrush(isSelected ? LauncherThemeColors.Gold : LauncherThemeColors.TextMuted),
+                Foreground = new SolidColorBrush(LauncherThemeColors.ToColor(isSelected ? this._palette.AccentOnPanel : this._palette.TextMuted)),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(right, 2);
@@ -830,8 +996,8 @@ public sealed partial class MainWindow : Window
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Background = new SolidColorBrush(isSelected ? LauncherThemeColors.BgChipSelected : LauncherThemeColors.BgInner),
-                BorderBrush = new SolidColorBrush(isSelected ? LauncherThemeColors.Gold : LauncherThemeColors.BorderMuted),
+                Background = new SolidColorBrush(LauncherThemeColors.ToColor(isSelected ? this._palette.BgChipSelected : this._palette.BgInner)),
+                BorderBrush = new SolidColorBrush(LauncherThemeColors.ToColor(isSelected ? this._palette.AccentOnPanel : this._palette.BorderMuted)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(9),
                 Padding = new Thickness(12, 9),
@@ -893,9 +1059,9 @@ public sealed partial class MainWindow : Window
                 Padding = new Thickness(6, 7),
                 FontSize = 11.5,
                 FontWeight = selected ? FontWeight.Bold : FontWeight.SemiBold,
-                Background = new SolidColorBrush(selected ? LauncherThemeColors.BgChipSelected : LauncherThemeColors.BgInner),
-                Foreground = new SolidColorBrush(selected ? LauncherThemeColors.Gold : LauncherThemeColors.TextPrimary),
-                BorderBrush = new SolidColorBrush(selected ? LauncherThemeColors.Gold : LauncherThemeColors.BorderMuted),
+                Background = new SolidColorBrush(LauncherThemeColors.ToColor(selected ? this._palette.BgChipSelected : this._palette.BgInner)),
+                Foreground = new SolidColorBrush(LauncherThemeColors.ToColor(selected ? this._palette.AccentOnPanel : this._palette.TextPrimary)),
+                BorderBrush = new SolidColorBrush(LauncherThemeColors.ToColor(selected ? this._palette.AccentOnPanel : this._palette.BorderMuted)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
