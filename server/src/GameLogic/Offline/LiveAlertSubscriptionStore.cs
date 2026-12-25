@@ -695,7 +695,7 @@ public sealed class LiveDailyHistoryStore
 
     // With the length in front, "a:b" with "c" is something else than "a" with "b:c".
     private static string BuildScopeId((string Login, string Character) key)
-        => string.Create(CultureInfo.InvariantCulture, $"{key.Login.Length}:{key.Login}:{key.Character}");
+        => $"{key.Login}|{key.Character}";
 
     private static bool TryParseSydneyDate(string? dateText, out DateOnly parsed)
         => DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);

@@ -128,6 +128,8 @@ public sealed class LoginNameChangeTests
     [TestCase("onboarding.claim", "mixed|other", null)]
     [TestCase("storage.overflow.items", "mixed|hero|vault", "freshone|hero|vault")]
     [TestCase("storage.overflow.items", "other|mixed|vault", null)]
+    [TestCase("liveViewHistory", "mixed|hero", "freshone|hero")]
+    [TestCase("liveViewHistory", "other|mixed", null)]
     [TestCase("accountSafety.login", "mixed|0001|abc", "freshone|0001|abc")]
     [TestCase("accounts.purgedTombstones", "mixed", null)]
     [TestCase("missions.char", "mixed", null)]
