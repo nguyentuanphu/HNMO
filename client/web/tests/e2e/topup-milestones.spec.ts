@@ -75,5 +75,5 @@ test('the website home page shows public top-up milestones from the API', async 
   await page.goto('/home.html');
   await expect(page.locator('#topup-milestones-section')).toBeVisible();
   await expect(page.locator('#topup-milestones-list')).toContainText('100');
-  await expect(page.locator('#topup-milestones-list')).toContainText(/1[,.]200 WCoinC/);
+  await expect(page.locator('#topup-milestones-list')).toContainText(/1[,.]200 W Coin \(C\)/);
 });

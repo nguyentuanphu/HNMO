@@ -1,6 +1,7 @@
 @page "/timetable"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.MiniGames
 @using HNMO.Web.AdminPanel.Properties
 
 <AdminPageTitle>@L("Event & Boss Timetable", "Lịch sự kiện & Boss")</AdminPageTitle>
@@ -62,6 +63,10 @@ else
                             {
                                 <AmountField Label="@L("Winners", "Số người thắng")" Hint="@L("The first players who find and talk to the hidden GM win.", "Những người đầu tiên tìm thấy và nói chuyện với GM đang trốn sẽ thắng.")" Min="1" Max="20" @bind-Value="find.MaxWinners" />
                                 <div class="event-fields__all"><RewardFields Label="@L("Each winner gets", "Mỗi người thắng nhận")" @bind-Coins="find.RewardCoins" @bind-CoinType="find.RewardCoinType" Zen="(uint)Math.Max(0, find.RewardZen)" ZenChanged="value => find.RewardZen = (int)value" /></div>
+                            }
+                            @if (item.WinnerPrize is { } prize)
+                            {
+                                <div class="event-fields__all"><PrizeBagField Id="@($"{item.Id}-prize")" Prize="prize" Original="PrizeBag.CreateIllusionTemple" Game="this._book.Game" /></div>
                             }
                             @if (item.Page is { } link)
                             {

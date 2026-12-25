@@ -19,6 +19,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.CombiningLeftovers;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
@@ -27,6 +28,7 @@ using HNMO.GameLogic.PlugIns.SeasonPlan;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.GameLogic.Raklion;
 using HNMO.Network.PlugIns;
+using HNMO.Persistence.Initialization.PlugIns.CharacterCreated;
 using HNMO.Persistence.Initialization.Properties;
 using HNMO.Persistence.Initialization.VersionSeasonSix.TestAccounts;
 using HNMO.PlugIns;
@@ -62,6 +64,8 @@ public class DataInitialization : DataInitializationBase
         typeof(SeasonPlanPlugIn),
         typeof(OfflineLevelingChatCommandPlugIn),
         typeof(UltimateAutoPlayPlugIn),
+        typeof(AddManaRaysForMagicGladiator),
+        typeof(LearnSkillsByLevelPlugIn),
     };
 
     private static readonly IReadOnlySet<NpcWindow> NonClassicNpcWindows = new HashSet<NpcWindow>
@@ -101,6 +105,12 @@ public class DataInitialization : DataInitializationBase
     /// <summary>Gets the identifier by which Classic 0.97d initialization is selected.</summary>
     public static string Id => "0.97d";
 
+    /// <summary>
+    /// Gets the golden monsters whose version isn't known, but which appear in the golden invasion of Classic (owner, 2026-12-25):
+    /// Golden Goblin, Golden Lizard King, Golden Vepar, Golden Tantallos and Golden Wheel.
+    /// </summary>
+    internal static IReadOnlySet<short> GoldenMonsters { get; } = new HashSet<short> { 78, 80, 81, 82, 83 };
+
     /// <inheritdoc />
     public override string Key => Id;
 
@@ -114,7 +124,7 @@ public class DataInitialization : DataInitializationBase
     protected override IGameMapsInitializer GameMapsInitializer => new VersionSeasonSix.GameMapsInitializer(this.Context, this.GameConfiguration);
 
     /// <inheritdoc />
-    protected override IInitializer? TestAccountsInitializer => new TestAccountsInitialization(this.Context, this.GameConfiguration);
+    protected override IInitializer? TestAccountsInitializer => new ClassicTestAccountsInitialization(this.Context, this.GameConfiguration);
 
     /// <inheritdoc />
     protected override void CreateGameClientDefinition()
@@ -171,6 +181,15 @@ public class DataInitialization : DataInitializationBase
                 },
                 referenceHandler);
         }
+        else if (plugInType == typeof(MissionsPlugIn))
+        {
+            plugInConfiguration.SetConfiguration(
+                new MissionsConfiguration
+                {
+                    Missions = MissionsConfiguration.CreateDefaultMissions(isClassic: true),
+                },
+                null);
+        }
     }
 
     private static void RestrictToVersion097d(GameConfiguration configuration)
@@ -213,7 +232,7 @@ public class DataInitialization : DataInitializationBase
 
         foreach (var monster in configuration.Monsters)
         {
-            if (monster.IntroducedIn == GameVersion.Unknown
+            if ((monster.IntroducedIn == GameVersion.Unknown && !GoldenMonsters.Contains(monster.Number))
                 || monster.IntroducedIn > GameVersion.Version097d
                 || NonClassicNpcWindows.Contains(monster.NpcWindow))
             {

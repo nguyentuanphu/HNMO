@@ -169,6 +169,15 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Your bag is full. Your prize lies on the ground next to you: pick it up before you leave..
+        /// </summary>
+        public static string PrizeOnTheGround {
+            get {
+                return ResourceManager.GetString("PrizeOnTheGround", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The trade was cancelled: a trader would carry more zen than the inventory can hold..
         /// </summary>
         public static string TradeMoneyExceedsMaximum {
@@ -1729,6 +1738,24 @@ namespace HNMO.GameLogic.Properties {
         public static string MapIsNotActive {
             get {
                 return ResourceManager.GetString("MapIsNotActive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The pentagram system is disabled on this server..
+        /// </summary>
+        public static string PentagramSystemIsOff {
+            get {
+                return ResourceManager.GetString("PentagramSystemIsOff", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Errtels are mixed here. The pentagram window also opens with Ctrl+P.
+        /// </summary>
+        public static string PentagramWindowHint {
+            get {
+                return ResourceManager.GetString("PentagramWindowHint", resourceCulture);
             }
         }
         
@@ -3552,6 +3579,15 @@ namespace HNMO.GameLogic.Properties {
         public static string ItemRegistrationNotAvailable {
             get {
                 return ResourceManager.GetString("ItemRegistrationNotAvailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your account has reached the maximum number of characters..
+        /// </summary>
+        public static string AccountCharacterSlotsFull {
+            get {
+                return ResourceManager.GetString("AccountCharacterSlotsFull", resourceCulture);
             }
         }
     }

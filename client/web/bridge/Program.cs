@@ -47,7 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || WorldDataMoveBackCli.IsCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
@@ -124,6 +124,12 @@ if (RescueCli.IsRescueCommand(args))
 if (HostAccountCliArguments.IsHostAccountCommand(args))
 {
     Environment.ExitCode = await HostAccountCli.RunAsync(args, Console.In, Console.Out, HostAccountCli.ReadHidden).ConfigureAwait(false);
+    return;
+}
+
+if (WorldDataMoveBackCli.IsCommand(args))
+{
+    Environment.ExitCode = await WorldDataMoveBackCli.RunAsync(args, Console.In, Console.Out).ConfigureAwait(false);
     return;
 }
 
@@ -289,6 +295,8 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.ServerProgram = hostSettings.ServerProgram;
     launcherOptions.AdminUrl = $"http://127.0.0.1:{hostSettings.AdminPort}";
     launcherOptions.ConnectServerPort = hostSettings.ConnectServerPort;
+    launcherOptions.StandaloneSharedHostMode = hostSettings.StandaloneSharedHostMode;
+    launcherOptions.MovesWorldData = true;
     launcherOptions.SeasonSixEnabled = hostSettings.SeasonSixEnabled;
     launcherOptions.SeasonNineEnabled = hostSettings.SeasonNineEnabled;
     launcherOptions.ArenaEnabled = hostSettings.ArenaEnabled;
@@ -339,16 +347,11 @@ string ResolvePrimaryAdminUrl()
         return portalOptions.ApiBaseUrl;
     }
 
-    var live = LoadLiveSettings();
-    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(ResolvePrimarySeason(live)), live?.AdminPort);
+    return GameLauncher.ResolveHostAdminUrl(launcherOptions, LoadLiveSettings(), launcherOfAddresses?.PrimarySeason);
 }
 
-int ResolvePrimaryConnectPort()
-{
-    var live = LoadLiveSettings();
-    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    return connectPort + HnmoSeasonInstance.PortOffsetFor(ResolvePrimarySeason(live));
-}
+int ResolvePrimaryConnectPort() =>
+    GameLauncher.ResolveHostConnectPort(launcherOptions, LoadLiveSettings(), launcherOfAddresses?.PrimarySeason);
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
@@ -498,7 +501,7 @@ if (relayOffset.Error is { } relayOffsetError)
 }
 
 var relayBase = new Uri($"ws://127.0.0.1:{launcherOptions.WebPort}/");
-var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken)
+var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken, SharedHostSource)
 {
     SnapshotRead = snapshot => portReservation?.SetSeason(snapshot.Realm, snapshot.Endpoints.Select(e => e.PrimaryPort)),
 };
@@ -534,23 +537,9 @@ builder.Services.AddHostedService(services => new UpnpPortForwardingHostedServic
     services.GetRequiredService<UpnpPortForwardingEngine>(),
     services.GetRequiredService<ILogger<UpnpPortForwardingHostedService>>()));
 
-IReadOnlyList<RealmSource> RealmSources()
-{
-    var live = LoadLiveSettings();
-    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    var adminPort = live?.AdminPort;
-    var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9Enabled = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
-    var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-    return
-    [
-        new RealmSource(HnmoSeasonInstance.SeasonSix, AdminAt(0, adminPort), s6Enabled, connectPort),
-        new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1, adminPort), s9Enabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
-        new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2, adminPort), arenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
-        new RealmSource(HnmoSeasonInstance.Classic, AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), adminPort), classicEnabled, connectPort + HnmoSeasonInstance.ClassicPortOffset),
-    ];
-}
+IReadOnlyList<RealmSource> RealmSources() => BuildRealmSources(LoadLiveSettings(), launcherOptions, AdminAt);
+
+RealmSource? SharedHostSource() => BuildSharedHostSource(LoadLiveSettings(), launcherOptions, AdminAt);
 
 bool IsRefusedRelayPort(int port) =>
     RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
@@ -728,7 +717,9 @@ AdminGateway.Use(app, new AdminGateway(
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonNine),
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Arena),
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Classic),
-    ResolvePrimaryAdminUrl));
+    ResolvePrimaryAdminUrl,
+    () => AdminGateway.ResolveSeasonSixAdminUrl(LoadLiveSettings(), launcherOptions.AdminUrl, launcherOptions.SeasonSixEnabled, launcherOptions.StandaloneSharedHostMode),
+    () => app.Services.GetService<GameLauncher>()?.DescribeWorldDataMove()));
 
 app.MapGet("/health", () => "ok");
 
@@ -1027,7 +1018,19 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
 // the body and the webhooks' key headers; the admin panel checks the keys.
 string CurrentTopUpBase() => ResolveGameNameBaseUrl() + "/api/topup/";
 var topUpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-MapTopUpRoutes(app, portalOptions, topUpClient, ResolveGameNameBaseUrl);
+var topUpReports = new TopUpReportKeeper(
+    Path.Combine(startingLauncher.SaveFullPath, TopUpReportKeeper.FolderName),
+    topUpClient,
+    ResolveGameNameBaseUrl,
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("TopUpReports"));
+app.Lifetime.ApplicationStarted.Register(() => _ = topUpReports.StartAsync(app.Lifetime.ApplicationStopping));
+MapTopUpRoutes(
+    app,
+    portalOptions,
+    topUpClient,
+    ResolveGameNameBaseUrl,
+    () => LoadLiveSettings()?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode,
+    topUpReports);
 
 // The game page lets the performance report (Settings, "Performance report") sample the page's own
 // scripts with the JS Self-Profiling API, which a page may only do when its response allows it.
@@ -1186,8 +1189,12 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
-portalOptions.PlayableApiBaseUrlResolver = ResolvePrimaryAdminUrl;
-string? LiveSeasonSixUrl() => LiveSeasonAdminUrl(0, s => s!.SeasonSixEnabled, launcherOptions.SeasonSixEnabled, launcherOptions.AdminUrl);
+// The website's own requests need a world (accounts with their characters, market, guides): with a Shared Host they go to
+// the first season which is on, as without one. The web pages leave the season out for that one.
+portalOptions.PlayableApiBaseUrlResolver = HasArg("--Portal:ApiBaseUrl")
+    ? ResolvePrimaryAdminUrl
+    : BuildPlayableApiBaseUrlResolver(LoadLiveSettings, launcherOptions, ResolvePrimaryAdminUrl, portalOptions.ResolveSecondaryApiBaseUrl!);
+string? LiveSeasonSixUrl() => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonSix);
 Website.Map(
     app,
     portalOptions,
@@ -1588,6 +1595,43 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
 
 internal partial class Program
 {
+    /// <summary>The Realms the endpoint catalog and the web readiness ask, each at its own admin panel.</summary>
+    /// <param name="live">The saved host settings, if there are any.</param>
+    /// <param name="launcherOptions">The launcher options, used without saved settings.</param>
+    /// <param name="adminAt">Builds an admin panel address from its port offset and the saved admin port.</param>
+    /// <returns>All Realms, with the disabled ones marked.</returns>
+    internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt)
+    {
+        var standalone = live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode;
+        var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
+        RealmSource Source(string season, bool enabled) => new(
+            season,
+            adminAt(HnmoSeasonInstance.AdminPortOffsetFor(season, standalone), live?.AdminPort),
+            enabled,
+            connectPort + HnmoSeasonInstance.PortOffsetFor(season));
+        return
+        [
+            Source(HnmoSeasonInstance.SeasonSix, s6),
+            Source(HnmoSeasonInstance.SeasonNine, s9),
+            Source(HnmoSeasonInstance.Arena, arena),
+            Source(HnmoSeasonInstance.Classic, classic),
+        ];
+    }
+
+    /// <summary>The Shared Host, which holds every Realm's connect server in the standalone layout.</summary>
+    /// <param name="live">The saved host settings, if there are any.</param>
+    /// <param name="launcherOptions">The launcher options, used without saved settings.</param>
+    /// <param name="adminAt">Builds an admin panel address from its port offset and the saved admin port.</param>
+    /// <returns>The Shared Host, or <c>null</c> when each Realm runs its own connect server.</returns>
+    internal static RealmSource? BuildSharedHostSource(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt) =>
+        live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode
+            ? new RealmSource(RealmEndpointCatalog.SharedHostKey, adminAt(0, live?.AdminPort), true, live?.ConnectServerPort ?? launcherOptions.ConnectServerPort)
+            : null;
+
     internal static string? ResolveArenaAdminUrl(
         Func<HostSettings?> loadLiveSettings,
         LauncherOptions launcherOptions)
@@ -1626,7 +1670,7 @@ internal partial class Program
             var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             return season switch
             {
-                HnmoSeasonInstance.SeasonSix => s6 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix), l?.AdminPort) : null,
+                HnmoSeasonInstance.SeasonSix => s6 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, l?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode), l?.AdminPort) : null,
                 HnmoSeasonInstance.SeasonNine => s9 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine), l?.AdminPort) : null,
                 HnmoSeasonInstance.Arena => arena ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena), l?.AdminPort) : null,
                 HnmoSeasonInstance.Classic => classic ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null,
@@ -1634,15 +1678,42 @@ internal partial class Program
             };
         };
 
+    /// <summary>
+    /// Builds the resolver of the panel which answers the website's requests without a season. The Shared Host has no
+    /// world, so there it is the panel of the first season which is on; the host's own panel only when no season is on.
+    /// </summary>
+    internal static Func<string> BuildPlayableApiBaseUrlResolver(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions,
+        Func<string> resolveHostUrl,
+        Func<string, string?> resolveSeasonUrl)
+        => () =>
+        {
+            if (!(loadLiveSettings()?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode))
+            {
+                return resolveHostUrl();
+            }
+
+            return resolveSeasonUrl(HnmoSeasonInstance.SeasonSix)
+                ?? resolveSeasonUrl(HnmoSeasonInstance.SeasonNine)
+                ?? resolveSeasonUrl(HnmoSeasonInstance.Classic)
+                ?? resolveHostUrl();
+        };
+
     internal static void MapTopUpRoutes(
         WebApplication app,
         PortalOptions portalOptions,
         HttpClient topUpClient,
-        Func<string> resolveDefaultBaseUrl)
+        Func<string> resolveDefaultBaseUrl,
+        Func<bool>? isSharedHostMode = null,
+        TopUpReportKeeper? reports = null)
     {
         async Task<IResult> ForwardTopUpAsync(HttpContext context, string action, bool allowSeason)
         {
             var resolvedBase = resolveDefaultBaseUrl();
+
+            // The Shared Host keeps the top-ups of all seasons, also of one which is off.
+            var keepsSeason = isSharedHostMode?.Invoke() == true;
             if (allowSeason
                 && context.Request.Query.TryGetValue("season", out var seasonRaw)
                 && seasonRaw.Count > 0
@@ -1651,7 +1722,7 @@ internal partial class Program
                 var (seasonUrl, error) = Website.ResolveSeasonApiBaseUrl(
                     context,
                     portalOptions,
-                    portalOptions.ResolveSecondaryApiBaseUrl ?? (_ => null));
+                    keepsSeason ? _ => resolvedBase : portalOptions.ResolveSecondaryApiBaseUrl ?? (_ => null));
                 if (error is not null)
                 {
                     return error;
@@ -1666,7 +1737,7 @@ internal partial class Program
                 var extraQuery = QueryString.Empty;
                 foreach (var pair in context.Request.Query)
                 {
-                    if (string.Equals(pair.Key, "season", StringComparison.OrdinalIgnoreCase))
+                    if (!keepsSeason && string.Equals(pair.Key, "season", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -1685,10 +1756,11 @@ internal partial class Program
 
             var topUpBase = resolvedBase.TrimEnd('/') + "/api/topup/";
             using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + forwardedAction);
+            var body = string.Empty;
             if (HttpMethods.IsPost(context.Request.Method))
             {
                 using var reader = new StreamReader(context.Request.Body);
-                var body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+                body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
                 if (body.Length > 64 * 1024)
                 {
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -1707,13 +1779,19 @@ internal partial class Program
             try
             {
                 using var response = await topUpClient.SendAsync(request, context.RequestAborted).ConfigureAwait(false);
+                if (TopUpReportKeeper.IsUndelivered((int)response.StatusCode))
+                {
+                    reports?.Keep(action, body, context.Request.Headers);
+                }
+
                 context.Response.Headers.CacheControl = "no-cache";
                 var payload = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
                 return Results.Content(payload, "application/json", statusCode: (int)response.StatusCode);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                // The admin panel isn't up: the services send the webhook again later.
+                // The admin panel isn't up: the report waits here, and the services send it again later.
+                reports?.Keep(action, body, context.Request.Headers);
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }

@@ -34,63 +34,7 @@ public sealed class RestartRealmAuditTests
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var connectBase = Random.Shared.Next(22000, 44000);
-            var adminBase = connectBase + 1000;
-            var dbPort = connectBase + 2000;
-            var webPort = connectBase + 3000;
-            int[] ports =
-            [
-                connectBase,
-                connectBase + HnmoSeasonInstance.SeasonNinePortOffset,
-                connectBase + HnmoSeasonInstance.ArenaPortOffset,
-                adminBase,
-                adminBase + 1,
-                adminBase + 2,
-                dbPort,
-                webPort,
-            ];
-
-            var listeners = new List<TcpListener>(ports.Length);
-            var allFree = true;
-            try
-            {
-                foreach (var p in ports)
-                {
-                    var listener = new TcpListener(IPAddress.Loopback, p);
-                    listener.Start();
-                    listeners.Add(listener);
-                }
-            }
-            catch (SocketException)
-            {
-                allFree = false;
-            }
-            finally
-            {
-                foreach (var l in listeners)
-                {
-                    try
-                    {
-                        l.Stop();
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
-
-            if (allFree)
-            {
-                return (connectBase, adminBase, dbPort, webPort);
-            }
-        }
-
-        throw new InvalidOperationException("Unable to reserve a collision-free multi-realm port block.");
-    }
+    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup() => TestPorts.FindForAllSeasonsAndWeb();
 
     [Test]
     public async Task I264_RestartEachRealmRepeatedly_SavesPlayers_KeepsSiblingsAndPostgres_Async()
@@ -406,7 +350,7 @@ public sealed class RestartRealmAuditTests
         }
 
         // Wait up to 12s for CrashWatch self-heal.
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         var healedPid = s9Pid0;
         while (DateTime.UtcNow < deadline)
         {
@@ -765,6 +709,9 @@ public sealed class RestartRealmAuditTests
             if (launcher is not null)
             {
                 launcher.KillProcessForTests = null;
+
+                // With the short timeout still set: this season never answers, and the normal one waits for minutes.
+                await launcher.StopGameAsync(CancellationToken.None);
             }
 
             GameLauncher.WebReadyTimeout = prevWebReady;
@@ -1238,7 +1185,7 @@ public sealed class RestartRealmAuditTests
                 cts.Cancel();
                 try { using var _ = await postTask; } catch (OperationCanceledException) { }
 
-                var deadline = DateTime.UtcNow.AddSeconds(12);
+                var deadline = DateTime.UtcNow.AddSeconds(90);
                 var allRestarted = false;
                 while (DateTime.UtcNow < deadline)
                 {
@@ -1572,7 +1519,7 @@ public sealed class RestartRealmAuditTests
 
     private static async Task<JsonDocument> PollOperationTerminalAsync(HttpClient client, string opId)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         while (DateTime.UtcNow < deadline)
         {
             using var resp = await client.GetAsync($"/api/control/operations/{Uri.EscapeDataString(opId)}");

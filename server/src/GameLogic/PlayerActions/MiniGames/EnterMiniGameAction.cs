@@ -141,7 +141,10 @@ public class EnterMiniGameAction
                 player.TryRemoveMoney(entranceFee);
             }
 
-            await this.ConsumeTicketItemAsync(ticketItem, player).ConfigureAwait(false);
+            if (ticketItem is not null)
+            {
+                await MiniGameTickets.UseAsync(player, ticketItem).ConfigureAwait(false);
+            }
 
             if (!miniGameDefinition.AllowParty && player.Party is { } party)
             {
@@ -209,33 +212,6 @@ public class EnterMiniGameAction
 
         // As in the Season 6/9 server suites, outlaws of every stage (the Warning stage included) can't enter.
         return player.SelectedCharacter?.State < HeroState.PlayerKillWarning;
-    }
-
-    private async ValueTask ConsumeTicketItemAsync(Item? ticketItem, Player player)
-    {
-        if (ticketItem is null)
-        {
-            return;
-        }
-
-        if (ticketItem.Durability > 0)
-        {
-            ticketItem.Durability -= 1;
-        }
-
-        if (ticketItem.Durability == 0)
-        {
-            if (player.Inventory is { } inventory)
-            {
-                await inventory.RemoveItemAsync(ticketItem).ConfigureAwait(false);
-            }
-
-            await player.DestroyInventoryItemAsync(ticketItem).ConfigureAwait(false);
-        }
-        else
-        {
-            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(ticketItem, false)).ConfigureAwait(false);
-        }
     }
 
     private bool CheckTicketItem(MiniGameDefinition miniGameDefinition, Player player, byte gameTicketInventoryIndex, out Item? ticketItem)
