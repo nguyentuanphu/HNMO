@@ -22,4 +22,16 @@ public class AppleConsumeHandlerPlugIn : HealthPotionConsumeHandlerPlugIn
 
     /// <inheritdoc/>
     protected override int Multiplier => 0;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The multiplier of 0 only gives the additional recover, which is reduced by the character level: without a percentage,
+    /// an apple would heal nothing from level 50 on. The original apple heals 10 % of the maximum health.
+    /// </remarks>
+    public override object CreateDefaultConfig()
+    {
+        var configuration = (RecoverConsumeHandlerConfiguration)base.CreateDefaultConfig();
+        configuration.TotalRecoverPercentage = 10;
+        return configuration;
+    }
 }

@@ -21,6 +21,18 @@ using Moq;
 public class BotCharactersPerAccountTests
 {
     /// <summary>
+    /// The host linked an account.
+    /// </summary>
+    [SetUp]
+    public void SetUp() => BotLimit.LinkCheck = () => true;
+
+    /// <summary>
+    /// Restores the check.
+    /// </summary>
+    [TearDown]
+    public void TearDown() => BotLimit.LinkCheck = BotLimit.IsHostLinked;
+
+    /// <summary>
     /// Partition sizing must divide server bot capacity by the same clamped characters-per-account
     /// limit used when generating and spawning characters, instead of ignoring
     /// <see cref="GameConfiguration.MaximumCharactersPerAccount"/>.
@@ -55,6 +67,30 @@ public class BotCharactersPerAccountTests
         var partition = await BotServerPartition.CreateAsync(gameContext, botConfig, NullLogger.Instance).ConfigureAwait(false);
 
         Assert.That(partition.AccountCount, Is.EqualTo(30));
+
+        BotLimit.LinkCheck = () => false;
+        partition = await BotServerPartition.CreateAsync(gameContext, botConfig, NullLogger.Instance).ConfigureAwait(false);
+        Assert.That(partition.AccountCount, Is.EqualTo(5), "10 bots without a linked account");
+        Assert.That(botConfig.NumberOfAccounts, Is.EqualTo(30), "the setting of the host is kept");
+    }
+
+    /// <summary>
+    /// Without a linked account, there are never more than ten bots, whatever the host sets.
+    /// </summary>
+    [Test]
+    public void TenBotsWithoutAnAccount()
+    {
+        foreach (var characters in Enumerable.Range(1, BotConfiguration.MaxCharactersPerAccountLimit))
+        {
+            foreach (var accounts in new[] { 0, 1, 2, 10, 1000 })
+            {
+                BotLimit.LinkCheck = () => true;
+                Assert.That(BotLimit.GetAccounts(accounts, characters), Is.EqualTo(accounts));
+                BotLimit.LinkCheck = () => false;
+                Assert.That(BotLimit.GetAccounts(accounts, characters) * characters, Is.LessThanOrEqualTo(10));
+                Assert.That(BotLimit.GetAccounts(accounts, characters), Is.EqualTo(Math.Min(accounts, 10 / characters)));
+            }
+        }
     }
 
     /// <summary>

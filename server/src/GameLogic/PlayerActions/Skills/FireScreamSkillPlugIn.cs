@@ -6,7 +6,6 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
-using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
@@ -81,22 +80,9 @@ public class FireScreamSkillPlugIn : IAreaSkillPlugIn
                 return FilterTarget(summoned.SummonedBy);
             }
 
-            if (attackable is Player { DuelRoom.State: DuelState.DuelStarted } targetPlayer
-                && attacker is Player { DuelRoom.State: DuelState.DuelStarted } duelPlayer
-                && targetPlayer.DuelRoom == duelPlayer.DuelRoom
-                && targetPlayer.DuelRoom.IsDuelist(targetPlayer) && targetPlayer.DuelRoom.IsDuelist(duelPlayer))
-            {
-                return true;
-            }
-
-            if (attackable is Player { GuildWarContext.State: GuildWarState.Started } guildWarTarget
-                && attacker is Player { GuildWarContext.State: GuildWarState.Started } guildWarAttacker
-                && guildWarTarget.GuildWarContext == guildWarAttacker.GuildWarContext)
-            {
-                return true;
-            }
-
-            return false;
+            return attackable is Player targetPlayer
+                   && attacker is Player attackingPlayer
+                   && (attackingPlayer.IsDuelOpponent(targetPlayer) || attackingPlayer.IsGuildWarOpponent(targetPlayer));
         }
 
         var explosionTargets = target.CurrentMap?

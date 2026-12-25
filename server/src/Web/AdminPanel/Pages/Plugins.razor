@@ -51,7 +51,7 @@
             </th>
         </FilterHeader>
         <ItemTemplate Context="item">
-            <td title=@item.PlugInPointDescription>@item.PlugInPointName</td>
+            <td data-plugin-id="@item.TypeId" title=@item.PlugInPointDescription>@item.PlugInPointName</td>
             <td title=@item.PlugInDescription>
                 <MarkedText Marked=@this.PlugInController.NameFilter Text=@item.PlugInName />
                 @if (HNMO.Web.AdminPanel.Services.PlugInPages.For(item.TypeId) is { } ownPage)
