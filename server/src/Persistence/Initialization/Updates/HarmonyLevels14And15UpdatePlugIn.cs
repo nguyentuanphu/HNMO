@@ -100,7 +100,7 @@ public class HarmonyLevels14And15UpdatePlugIn : UpdatePlugInBase
             // PvP attack rate, SD decrease, SD ignore chance.
             (physical, 1, 23, 26), (physical, 2, 32, 35), (physical, 3, 43, 46), (physical, 4, 43, 46),
             (physical, 5, 22, 25), (physical, 6, 33, 36), (physical, 7, 24, 26), (physical, 8, 16, 18),
-            (physical, 9, 11, 12), (physical, 10, 0.12f, 0.14f),
+            (physical, 9, 0.11f, 0.12f), (physical, 10, 0.12f, 0.14f),
 
             // Armors: defense, maximum AG, maximum life, life recovery, mana recovery, PvP defense rate, damage decrease, SD rate.
             (defense, 1, 28, 31), (defense, 2, 28, 31), (defense, 3, 32, 34), (defense, 4, 9, 10),
@@ -114,7 +114,7 @@ public class HarmonyLevels14And15UpdatePlugIn : UpdatePlugInBase
             result.AddRange(
             [
                 (staff, 1, 33, 35), (staff, 2, 43, 46), (staff, 3, 43, 46), (staff, 4, 33, 36),
-                (staff, 5, 30, 32), (staff, 6, 15, 17), (staff, 7, 15, 16), (staff, 8, 0.17f, 0.19f),
+                (staff, 5, 30, 32), (staff, 6, 0.15f, 0.17f), (staff, 7, 15, 16), (staff, 8, 0.17f, 0.19f),
             ]);
         }
 
