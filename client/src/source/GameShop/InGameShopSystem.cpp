@@ -546,6 +546,14 @@ std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
     return GameShop::ScriptText(text, locale != nullptr ? locale : "");
 }
 
+std::optional<std::uint32_t> CInGameShopSystem::TakeServerPrices(std::span<const std::uint8_t> message)
+{
+    const auto listNumber = m_ServerPrices.Add(message);
+    if (listNumber)
+        g_pInGameShop->OnPricesChanged();
+    return listNumber;
+}
+
 CInGameShopSystem::ShownPrice CInGameShopSystem::GetShownPrice(const CShopPackage& package, int priceSeq)
 {
     int price = package.Price;

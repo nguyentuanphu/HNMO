@@ -12897,11 +12897,8 @@ bool ReceiveIGS_CashPoint(const BYTE* pReceiveBuffer)
 // The server takes the new prices for a purchase only after this answer, so what still shows an old one closes before.
 void ReceiveIGS_Prices(std::span<const BYTE> message)
 {
-    const auto listNumber = g_InGameShopSystem->ServerPrices().Add(message);
-    if (!listNumber)
-        return;
-    g_pInGameShop->OnPricesChanged();
-    SocketClient->ToGameServer()->SendCashShopPricesShownExtended(*listNumber);
+    if (const auto listNumber = g_InGameShopSystem->TakeServerPrices(message))
+        SocketClient->ToGameServer()->SendCashShopPricesShownExtended(*listNumber);
 }
 
 // (0xD2)(0x02)

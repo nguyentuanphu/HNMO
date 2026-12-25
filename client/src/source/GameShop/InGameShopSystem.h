@@ -127,7 +127,9 @@ public:
     };
     // The server's price of a package or of one of its options, or the script's until the server told it.
     ShownPrice GetShownPrice(const CShopPackage& package, int priceSeq = 0);
-    GameShop::ServerShopPrices& ServerPrices() { return m_ServerPrices; }
+    // Takes a part of the server's prices. When all are here, the windows which show an old one close, and the number of
+    // the list is returned: the server waits for it.
+    std::optional<std::uint32_t> TakeServerPrices(std::span<const std::uint8_t> message);
     // Rises with each new list: a confirmation which shows an older price isn't valid any more.
     int GetPriceListRevision() const { return m_iPriceListRevision; }
     void PriceListChanged() { ++m_iPriceListRevision; }
