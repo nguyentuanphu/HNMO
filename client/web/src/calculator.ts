@@ -229,9 +229,9 @@ function renderSlots(): void {
       sel,
       lvlIn,
       optIn,
-      mkFlag('Luck', state.luck, 'Luck', (v) => { state.luck = v; }),
-      mkFlag('Skill', state.skill, 'Skill', (v) => { state.skill = v; }),
-      mkFlag('Exc', state.exc, t('Excellent damage/defense tier', 'Đồ Hoàn Hảo'), (v) => { state.exc = v; }),
+      mkFlag(t('Luck', 'May mắn'), state.luck, t('The item has luck', 'Vật phẩm có dòng may mắn'), (v) => { state.luck = v; }),
+      mkFlag(t('Skill', 'Kỹ năng'), state.skill, t('The weapon has its skill', 'Vũ khí có kỹ năng'), (v) => { state.skill = v; }),
+      mkFlag(t('Excellent', 'Hoàn hảo'), state.exc, t('Excellent damage/defense tier', 'Đồ hoàn hảo'), (v) => { state.exc = v; }),
     );
     host.append(row);
   }
