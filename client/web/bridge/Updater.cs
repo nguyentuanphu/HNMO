@@ -580,24 +580,14 @@ internal sealed class HnmoUpdater
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
         var hostSettings = HostSettingsStore.TryLoad(settingsPath);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
+        if (Path.GetDirectoryName(settingsPath) is { } saveDir
+            && FolderLicenceFiles.ReadStored(Path.Combine(saveDir, HubFolderLimits.StateFileName)) is { } stored)
         {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(configured);
-            }
-            else
-            {
-                candidates.Add(Path.Combine(this._root, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
-            }
+            return stored;
         }
 
-        candidates.Add(Path.Combine(this._root, "license.hnmo"));
-        candidates.Add(Path.Combine(serverDir, "license.hnmo"));
-        var found = candidates.FirstOrDefault(File.Exists);
+        // The server program hasn't taken the file of an earlier version over yet.
+        var found = FolderLicenceFiles.OldFiles(this._root, serverDir, hostSettings?.LicenseFilePath).FirstOrDefault(File.Exists);
         return found is null ? null : File.ReadAllText(found);
     }
 

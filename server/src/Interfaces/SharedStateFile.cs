@@ -7,6 +7,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 
 /// <summary>
@@ -94,7 +95,12 @@ public static class SharedStateFile
         var temporary = $"{stateFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, text);
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(Encoding.UTF8.GetBytes(text));
+                stream.Flush(flushToDisk: true); // a power cut right after the rename would leave an empty file otherwise
+            }
+
             for (var attempt = 0; ; attempt++)
             {
                 try

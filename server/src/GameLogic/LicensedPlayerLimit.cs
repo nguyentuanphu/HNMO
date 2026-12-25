@@ -692,6 +692,13 @@ public static class LicensedPlayerLimit
         }
     }
 
+    /// <summary>Whether a licence is genuine, for this computer and not over.</summary>
+    /// <param name="licence">The licence's text as bytes.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns><c>true</c>, if it can be used here.</returns>
+    internal static bool IsUsableHere(byte[] licence, DateTime nowUtc)
+        => (_licenseEvaluator ?? DefaultLicenseEvaluator)(licence, DeveloperHub.LicenceDay(Encoding.UTF8.GetString(licence), nowUtc)).IsValid;
+
     private static PlayerLicense DefaultLicenseEvaluator(byte[]? bytes, DateOnly today)
     {
         var licenceId = bytes is { Length: > 0 } ? DeveloperHub.LicenceIdOf(Encoding.UTF8.GetString(bytes)) : null;

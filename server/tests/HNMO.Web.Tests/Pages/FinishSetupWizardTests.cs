@@ -1704,8 +1704,8 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         public LicenseStatusInfo ApplyLicense(string? path) => this.GetLicenseStatus(path);
 
-        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default)
-            => Task.FromResult(configuredPath ?? "server-plan.dat");
+        public Task SaveLicenseAsync(byte[] content, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeConfirmationMail : IWebsiteConfirmationMail
