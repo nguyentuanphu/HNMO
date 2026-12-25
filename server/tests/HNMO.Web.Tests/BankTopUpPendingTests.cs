@@ -252,6 +252,32 @@ public sealed class BankTopUpPendingTests
         Assert.That(await this.GrantsOfAsync("other").ConfigureAwait(false), Is.EqualTo(new[] { 300 }));
     }
 
+    /// <summary>
+    /// The shown number of coins counts for a day after the top-up ran out, for slow banks; a transfer which comes later is
+    /// counted with today's rate. That the host refused the top-up in the meantime changes neither.
+    /// </summary>
+    /// <param name="hoursAgo">How long ago the top-up was asked for; it runs out after 24 hours.</param>
+    /// <param name="refused">Whether the host refused it.</param>
+    /// <param name="expected">The coins.</param>
+    /// <returns>The task.</returns>
+    [TestCase(47, false, 500)]
+    [TestCase(47, true, 500)]
+    [TestCase(49, false, 250)]
+    [TestCase(49, true, 250)]
+    [TestCase(24 * 30, false, 250)]
+    public async Task AnOldRequestIsCountedWithTodaysRateAsync(int hoursAgo, bool refused, int expected)
+    {
+        var (topUp, _) = this._store.Create("buyer", 50_000, 500, this._config.Accounts.First(), this._config.TransferPrefix, Ticket, DateTime.UtcNow.AddHours(-hoursAgo));
+        if (refused)
+        {
+            this._store.Finish(topUp!.Id, BankTopUpPendingStatus.Rejected, "admin", null, DateTime.UtcNow);
+        }
+
+        this._config.VndPerCoin = 200;
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "1", "FT1", 50_000, topUp!.Code), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantsOfAsync("buyer").ConfigureAwait(false), Is.EqualTo(new[] { expected }));
+    }
+
     /// <summary>A requested amount which waits for the host, as the minimum was raised, gives the shown coins to its player only.</summary>
     /// <param name="login">The account the host chooses.</param>
     /// <param name="expected">The coins.</param>

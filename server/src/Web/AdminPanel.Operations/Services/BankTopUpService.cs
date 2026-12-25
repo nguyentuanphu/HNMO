@@ -88,6 +88,9 @@ public class BankTopUpService
     /// <summary>The largest amount one top-up may ask for, in VND.</summary>
     public const long MaximumVnd = 100_000_000;
 
+    /// <summary>For so long after a top-up ran out, a slow bank transfer still gives the coins which were shown.</summary>
+    private static readonly TimeSpan SlowTransferTime = TimeSpan.FromHours(24);
+
     /// <summary>Serializes all credit/confirm/resolve operations per state file so pending-vs-direct and dual-provider races cannot double-credit.</summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> StoreGates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -324,7 +327,7 @@ public class BankTopUpService
             var written = (targetLogin ?? string.Empty).Trim();
             var requested = string.IsNullOrWhiteSpace(parked.PendingId) ? null : this.Pending.Find(parked.PendingId);
             var isForRequester = string.Equals(requested?.Login, written, StringComparison.OrdinalIgnoreCase);
-            var coins = CoinsOf(isForRequester ? requested : null, parked.AmountVnd, configuration);
+            var coins = CoinsOf(isForRequester ? requested : null, parked.AmountVnd, configuration, parked.CreatedUtc);
             if (coins < 1)
             {
                 return BankTopUpResult.BelowMinimum;
@@ -448,11 +451,12 @@ public class BankTopUpService
 
     /// <summary>
     /// The coins of a transfer: the number the player was shown, when the transfer pays a waiting top-up with exactly its
-    /// amount, whatever the rate is by now. Any other transfer, also a second one with the code of a credited top-up, is
-    /// counted with today's rate.
+    /// amount, whatever the rate is by now. It holds until <see cref="SlowTransferTime"/> after the top-up ran out. Any other
+    /// transfer, also a second one with the code of a credited top-up, is counted with today's rate.
     /// </summary>
-    private static int CoinsOf(BankTopUpPending? requested, long amountVnd, BankTopUpConfiguration configuration)
+    private static int CoinsOf(BankTopUpPending? requested, long amountVnd, BankTopUpConfiguration configuration, DateTime arrivedUtc)
         => requested is not null && requested.Status != BankTopUpPendingStatus.Credited && requested.AmountVnd == amountVnd
+            && arrivedUtc < requested.ExpiresUtc + SlowTransferTime
             ? requested.Coins
             : CoinsFor(amountVnd, configuration.VndPerCoin);
 
@@ -519,7 +523,7 @@ public class BankTopUpService
             return BankTopUpResult.BelowMinimum;
         }
 
-        var coins = CoinsOf(this.FindRequested(transfer, configuration), transfer.AmountVnd, configuration);
+        var coins = CoinsOf(this.FindRequested(transfer, configuration), transfer.AmountVnd, configuration, DateTime.UtcNow);
         if (coins < 1)
         {
             this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND yields {Coins} coins at rate {Rate}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.VndPerCoin);

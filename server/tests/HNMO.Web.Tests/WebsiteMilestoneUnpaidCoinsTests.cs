@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
@@ -70,6 +71,28 @@ public sealed class WebsiteMilestoneUnpaidCoinsTests
             Assert.That(answer, Is.InstanceOf<ContentResult>());
             var unpaid = UnpaidCoinGrantStore.Current.All().Single();
             Assert.That((unpaid.LoginName, unpaid.Amount), Is.EqualTo(("buyer", 70)));
+
+            // The coins were saved after all, only the answer of the database was lost: the next try finds them by the
+            // reference and adds nothing.
+            using (var context = database.CreateNewPlayerContext(new GameConfiguration()))
+            {
+                var account = context.CreateNew<Account>();
+                account.LoginName = "buyer";
+                var grant = context.CreateNew<CashShopCoinGrant>();
+                grant.AccountId = account.GetId();
+                grant.Amount = 70;
+                grant.Reference = unpaid.Reference;
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var game = new Mock<IGameContext>();
+            game.SetupGet(g => g.PersistenceContextProvider).Returns(database);
+            game.SetupGet(g => g.Configuration).Returns(new GameConfiguration());
+            game.SetupGet(g => g.LoggerFactory).Returns(NullLoggerFactory.Instance);
+            Assert.That(await MissionCoinGranter.RetryUnpaidAsync(game.Object, DateTime.UtcNow.AddDays(1)).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(UnpaidCoinGrantStore.Current.All(), Is.Empty);
+            using var saved = database.CreateNewPlayerContext(new GameConfiguration());
+            Assert.That((await saved.GetAsync<CashShopCoinGrant>().ConfigureAwait(false)).Select(g => g.Amount), Is.EqualTo(new[] { 70 }));
         }
         finally
         {
