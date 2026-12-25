@@ -40,20 +40,20 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     await expect(guide).toContainText(language === 'vi' ? 'Tùy nguyên liệu' : 'Depends on ingredients');
     await expect(guide).toContainText(language === 'vi' ? 'Thăng lớp' : 'Promotion');
     await expect(guide).toContainText('80%');
-    await expect(guide).toContainText('123456'); await expect(guide).toContainText('111 WCoinC');
+    await expect(guide).toContainText('123456'); await expect(guide).toContainText('111 W Coin (C)');
     await expect(guide).toContainText('230%'); await expect(guide).toContainText(language === 'vi' ? 'Bình Mana' : 'Mana potion');
     await expect(guide.locator('img')).toHaveCount(0);
     await expect(guide).not.toContainText(language === 'vi' ? 'Zen rơi thêm' : 'Dropped zen +');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await guide.screenshot({ path: `test-results/screenshots/server-guide/home-${language}-${width}.png` });
-    await page.locator('#server').selectOption('s9:8'); await expect(page.locator('#server-guide-season')).toHaveText('S9'); await expect(guide).not.toContainText('111 WCoinC');
+    await page.locator('#server').selectOption('s9:8'); await expect(page.locator('#server-guide-season')).toHaveText('S9'); await expect(guide).not.toContainText('111 W Coin (C)');
     await expect(guide).toContainText(language === 'vi' ? 'chưa công bố gói VIP' : 'No paid VIP offer');
     await expect(rules).toContainText(language === 'vi' ? 'Lập bang hội không yêu cầu cấp tối thiểu.' : 'Guild creation has no minimum level.');
     await expect(rules).not.toContainText(language === 'vi' ? 'Huyết Lâu' : 'Blood Castle');
-    await page.locator('#server').selectOption('s6:7'); await expect(guide).toContainText('111 WCoinC');
+    await page.locator('#server').selectOption('s6:7'); await expect(guide).toContainText('111 W Coin (C)');
     available = false; await guide.getByRole('button').click();
     await expect(guide).toContainText(language === 'vi' ? 'Đã xóa quy định và giá cũ' : 'Old rules and prices have been cleared');
-    await expect(guide).not.toContainText('111 WCoinC'); await expect(guide.locator('table')).toHaveCount(0);
+    await expect(guide).not.toContainText('111 W Coin (C)'); await expect(guide.locator('table')).toHaveCount(0);
     await expect(rules).not.toContainText(/\d/);
   });
 }

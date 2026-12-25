@@ -70,6 +70,7 @@ export type EffectType =
   // The rank 6-9 master skills' Season 9 models (masterSkillEffects.ts):
   | 'bloodStormSword' | 'bloodStormFall' | 'bloodStormFallBig' | 'bloodStormImpact'
   | 'earthPrisonTower' | 'earthPrisonGlow' | 'earthPrisonColumn' | 'poisonArrow'
+  | 'butterfly' // MODEL_BUTTERFLY01: a butterfly with its glow, by SubType's colour (olderMapParticles.ts)
   | 'fallStone' // MODEL_FALL_STONE_EFFECT: a stone of Illusion Temple's falling stone box (ambientParticles.ts)
   | 'ironDefenseCircle' | 'runeCircle' | 'masterEmblem' | 'bloodHowlColumn' | 'bloodHowlRing'
   | 'blessSphere' | 'cureBurst' | 'partyHealingRing'
@@ -220,6 +221,9 @@ export type ParticleType = 'energy' | 'spark' | 'spark3' | 'fire' | 'fire3' | 's
   | 'mapSpray' // BITMAP_WATERFALL_3 0, 3, 7, 8, 14: water thrown up
   | 'iceFlame' // BITMAP_FIRE_HIK1_MONO (2), _HIK2_MONO (6), _HIK3_MONO (2): a leaning flame in the caller's colour
   | 'lowFlame' // BITMAP_FLAME 7
+  | 'bubble' // BITMAP_BUBBLE 0 and 5
+  | 'ventSmoke' // BITMAP_SMOKE 4, 6, 7 and 8: Tarkan's dust and smoking vents
+  | 'geyser' // BITMAP_WATERFALL_2 6
   | 'risingLight'; // BITMAP_LIGHT 6 and 15: a light rising, 15 in circles
 
 /** CreateSprite types: the bitmap drawn. */
@@ -233,6 +237,7 @@ export type JointType = 'jointThunder' | 'jointHealing' | 'spearSkill' | 'jointS
   | 'fenrirSkillThunder' // MODEL_FENRIR_SKILL_THUNDER: Plasma Storm's bolts
   | 'groundWind' // BITMAP_GROUND_WIND: Dragon Slasher's wind along the kick
   | 'flash' // BITMAP_FLASH: Stun's bolts, the cancels' falling flashes
+  | 'mapBolt' // BITMAP_JOINT_THUNDER+1 8, 9, 10 and 11: the bolts of Kanturu's machines
   | 'lavaJoint'; // BITMAP_LAVA as a joint: Dragon Roar's burning trails on the fists
 
 /** The desktop's model render types the ported effects use: normal, or RENDER_DARK (subtracted). */

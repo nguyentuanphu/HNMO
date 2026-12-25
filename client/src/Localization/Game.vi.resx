@@ -215,10 +215,13 @@
     <value>Kết Thúc &amp; Nhận</value>
   </data>
   <data name="S9 Rummy Select" xml:space="preserve">
-    <value>Chọn 3 ô bài (1-5) để ghép bộ:</value>
+    <value>Chọn 3 ô bài (1-5) để ghép bộ, hoặc 1 ô để bỏ:</value>
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Ghép 3 Lá Đã Chọn</value>
+  </data>
+  <data name="S9 Rummy Throw" xml:space="preserve">
+    <value>Bỏ 1 Lá</value>
   </data>
   <data name="Please enter your WEBZEN.COM password." xml:space="preserve">
     <value>Vui lòng nhập mật khẩu tài khoản game.</value>
