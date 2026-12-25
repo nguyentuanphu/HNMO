@@ -47,6 +47,7 @@
     <ProjectReference Include="..\..\src\Core\Persistence.EntityFramework.DesignTime\HNMO.Core.Persistence.EntityFramework.DesignTime.csproj" />
     <ProjectReference Include="..\..\src\Core\Persistence.Initialization\HNMO.Core.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\..\src\Core\Persistence.SourceGenerator\HNMO.Core.Persistence.SourceGenerator.csproj" />
+    <ProjectReference Include="..\..\src\Core\SmallServers\HNMO.Core.SmallServers.csproj" />
   </ItemGroup>
 
 </Project>

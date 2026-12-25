@@ -27,7 +27,7 @@ public class PersistenceContextProviderTests
     private const string AdminTables = "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'admin'";
 
     private string _suffix = null!;
-    private Connections _connections = null!;
+    private TestConnections _connections = null!;
     private PersistenceContextProvider _provider = null!;
 
     /// <summary>Chooses names for the database and the logins. Nothing is created yet.</summary>
@@ -314,7 +314,7 @@ public class PersistenceContextProviderTests
             target.Port = 1;
         }
 
-        using var scope = ConnectionConfigurator.UseTemporarily(new Connections(target.ConnectionString, this._suffix));
+        using var scope = ConnectionConfigurator.UseTemporarily(new TestConnections(target.ConnectionString, this._suffix));
         Assert.That(await this._provider.CanConnectToDatabaseAsync().ConfigureAwait(false), Is.False);
         foreach (var check in new Func<Task>[] { () => this._provider.DatabaseExistsAsync(), () => this._provider.IsDatabaseUpToDateAsync(), () => this._provider.ShouldDoAutoSchemaUpdateAsync() })
         {
@@ -344,7 +344,7 @@ public class PersistenceContextProviderTests
     public async Task UpdateWaitsForOthersAsync()
     {
         var owner = new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Options = "-c lock_timeout=100" }.ConnectionString;
-        using var scope = ConnectionConfigurator.UseTemporarily(new Connections(owner, this._suffix));
+        using var scope = ConnectionConfigurator.UseTemporarily(new TestConnections(owner, this._suffix));
         await PostgresBootstrap.CreateDatabaseAsync(owner, CancellationToken.None).ConfigureAwait(false);
         Task update;
         await using (var other = new NpgsqlConnection(owner))
@@ -456,7 +456,7 @@ public class PersistenceContextProviderTests
     {
         using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
         await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-        using (ConnectionConfigurator.UseTemporarily(new Connections(new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Port = 1 }.ConnectionString, this._suffix)))
+        using (ConnectionConfigurator.UseTemporarily(new TestConnections(new NpgsqlConnectionStringBuilder(this._connections.GetOwner()) { Port = 1 }.ConnectionString, this._suffix)))
         {
             Assert.That(async () => await this._provider.ReCreateDatabaseAsync().ConfigureAwait(false), Throws.InstanceOf<NpgsqlException>());
         }
@@ -544,32 +544,6 @@ public class PersistenceContextProviderTests
         await using var command = new NpgsqlCommand(text, connection);
 #pragma warning restore CA2100
         return await command.ExecuteScalarAsync().ConfigureAwait(false) as string;
-    }
-
-    /// <summary>Each role has a login of its own, as on a server.</summary>
-    private sealed class Connections(string owner, string suffix) : IDatabaseConnectionSettingProvider
-    {
-        public string SharedName { get; } = new NpgsqlConnectionStringBuilder(owner).Database!;
-
-        public string RealmSuffix { get; set; } = string.Empty;
-
-        public string GetOwner(string? database = null) => new NpgsqlConnectionStringBuilder(owner) { Database = database ?? this.SharedName + this.RealmSuffix }.ConnectionString;
-
-        public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public ConnectionSetting GetConnectionSetting(Type contextType) => new()
-        {
-            ContextTypeName = contextType.FullName,
-            DatabaseEngine = DatabaseEngine.Npgsql,
-            ConnectionString = contextType == typeof(AdminPanelContext) ? this.GetOwner(this.SharedName)
-                : contextType == typeof(AccountContext) || contextType == typeof(TradeContext) ? this.GetLogin("account")
-                : contextType == typeof(ConfigurationContext) ? this.GetLogin("config")
-                : contextType == typeof(GuildContext) ? this.GetLogin("guild")
-                : contextType == typeof(FriendContext) ? this.GetLogin("friend")
-                : this.GetOwner(),
-        };
-
-        private string GetLogin(string role) => new NpgsqlConnectionStringBuilder(this.GetOwner()) { Username = $"{role}_{suffix}", Password = suffix }.ConnectionString;
     }
 
     /// <summary>Remembers what was told.</summary>

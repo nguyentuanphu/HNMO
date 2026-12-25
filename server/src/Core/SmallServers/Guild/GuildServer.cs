@@ -565,12 +565,7 @@ public class GuildServer : IGuildServer
                     }
                 }
 
-                if (!ReferenceEquals(masterRecord.Context, targetRecord.Context))
-                {
-                    targetRecord.Context.Attach(masterRecord.Entity);
-                }
-
-                targetRecord.Entity.AllianceGuild = masterRecord.Entity;
+                targetRecord.Entity.AllianceGuild = await targetRecord.GetOtherGuildAsync(masterRecord).ConfigureAwait(false);
                 if (!await targetRecord.Context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     targetRecord.Entity.AllianceGuild = null;
@@ -712,14 +707,9 @@ public class GuildServer : IGuildServer
 
             if (create)
             {
-                if (!ReferenceEquals(recordA.Context, recordB.Context))
-                {
-                    recordA.Context.Attach(recordB.Entity);
-                    recordB.Context.Attach(recordA.Entity);
-                }
-
-                recordA.Entity.Hostility = recordB.Entity;
-                recordB.Entity.Hostility = recordA.Entity;
+                var (enemyOfA, enemyOfB) = (await recordA.GetOtherGuildAsync(recordB).ConfigureAwait(false), await recordB.GetOtherGuildAsync(recordA).ConfigureAwait(false));
+                recordA.Entity.Hostility = enemyOfA;
+                recordB.Entity.Hostility = enemyOfB;
 
                 var savedA = await recordA.Context.SaveChangesAsync().ConfigureAwait(false);
                 var savedB = await recordB.Context.SaveChangesAsync().ConfigureAwait(false);

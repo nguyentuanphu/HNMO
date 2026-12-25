@@ -78,6 +78,13 @@ internal sealed class ResidentGuildRecord : IDisposable
         }
     }
 
+    /// <summary>Gets another guild as the context of this one knows it. The context may already have an object for it, and then it doesn't take a second one.</summary>
+    /// <param name="other">The other guild.</param>
+    /// <returns>The guild for the references of this one.</returns>
+    public async ValueTask<DataModel.Entities.Guild> GetOtherGuildAsync(ResidentGuildRecord other)
+        => await this.Context.GetByIdAsync<DataModel.Entities.Guild>(other.PersistentId).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"The guild {other.PersistentId} isn't stored.");
+
     public DataModel.Entities.GuildMember? FindPersistentMember(Guid characterId)
     {
         if (this.Entity.Members is null)
