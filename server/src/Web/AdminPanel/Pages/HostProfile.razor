@@ -203,6 +203,12 @@ else
                     @L("Linked Google account", "Tài khoản Google đã liên kết"):
                     <strong id="hub-link-email">@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)</strong>
                 </p>
+                @if (this._hubLinkStatus.IsRenewalOverdue)
+                {
+                    <div class="alert alert-warning" id="hub-link-overdue" role="status">
+                        @L("The link couldn't be renewed for a while. Everything keeps working. Please check this computer's internet connection, or sign in with Google again.", "Đã lâu chưa gia hạn được liên kết. Mọi chức năng vẫn dùng bình thường. Hãy kiểm tra Internet của máy này, hoặc đăng nhập Google lại.")
+                    </div>
+                }
             }
 
             @if (!this._isHostComputer)

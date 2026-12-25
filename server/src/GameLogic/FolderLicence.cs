@@ -36,6 +36,11 @@ public static class FolderLicence
     {
         ArgumentNullException.ThrowIfNull(oldFiles);
         var stored = ReadStored(out isUnreadable, wait);
+        if (stored is not null && DeveloperHub.StateFile is { } stateFile)
+        {
+            FolderLicenceFiles.RenewCopy(stateFile);
+        }
+
         if (oldFiles.FirstOrDefault(File.Exists) is not { } file)
         {
             return stored;
@@ -96,14 +101,14 @@ public static class FolderLicence
                 return true;
             }
 
-            if (!string.Equals(DeveloperHub.ReadState().Licence, licence, StringComparison.Ordinal)
-                || !string.Equals(FolderLicenceFiles.ReadStored(stateFile), licence, StringComparison.Ordinal))
+            // Another season may have stored a newer one meanwhile, so any licence counts here.
+            if (DeveloperHub.ReadState().Licence is not { Length: > 0 } || FolderLicenceFiles.ReadStored(stateFile) is not { Length: > 0 })
             {
                 return false;
             }
 
             // A second copy for the case that the state file gets damaged; without it the plan would be gone with it.
-            SharedStateFile.Replace(FolderLicenceFiles.CopyOf(stateFile), licence);
+            FolderLicenceFiles.RenewCopy(stateFile);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

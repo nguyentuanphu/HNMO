@@ -128,6 +128,31 @@ public sealed class SeasonAdmissionServiceTests
         }
     }
 
+    /// <summary>The state file is held at the start for a moment: a linked host still gets all its seasons.</summary>
+    [Test]
+    public void AHeldStateFileAtTheStartDoesNotTakeSeasonsAway()
+    {
+        var dir = CreateTempSaveDir();
+        var wait = SeasonAdmissionService.StartReadWait;
+        SeasonAdmissionService.StartReadWait = TimeSpan.Zero;
+        try
+        {
+            var reads = 0;
+            var service = SeasonAdmissionService.CreateForTests(dir, null, () => ++reads % 4 == 0
+                ? new HostHubLinkStatus(true, "a***@example.com", "acc", ["google"], DateTimeOffset.UtcNow, "Valid")
+                : new HostHubLinkStatus(false, null, null, [], null, HostAccountLinkStore.UnreadableReason));
+            var settings = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true, ClassicEnabled = true };
+
+            Assert.That(service.EvaluateStart(settings, HnmoSeasonInstance.SeasonNine).Allowed, Is.True);
+            Assert.That(service.EvaluateBoot(settings).PermittedSeasons, Has.Count.EqualTo(3));
+        }
+        finally
+        {
+            SeasonAdmissionService.StartReadWait = wait;
+            Cleanup(dir);
+        }
+    }
+
     [Test]
     public void PaidPlanAndLocalAdminGoogleDoNotUnlockMultiSeasonWithoutVerifiedEd25519HubLink()
     {

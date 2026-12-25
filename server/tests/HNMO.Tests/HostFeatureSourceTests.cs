@@ -37,6 +37,7 @@ public class HostFeatureSourceTests
         DeveloperHub.FolderCode = "TESTFOLDER";
         LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._folder, "records");
         LicenceHighWaterStore.ClearReadCache();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._folder, "seals");
         LicensedPlayerLimit.Maximum = LicensedPlayerLimit.DefaultMaximum;
     }
 
@@ -46,6 +47,7 @@ public class HostFeatureSourceTests
     {
         HostFeatureSource.Use(null);
         LicenceHighWaterStore.StoreDirectoryOverrideForTests = null;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
         LicenceHighWaterStore.ClearReadCache();
         (DeveloperHub.StateFile, DeveloperHub.FolderCode) = (this._stateFile, this._folderCode);
         Directory.Delete(this._folder, true);
@@ -201,5 +203,22 @@ public class HostFeatureSourceTests
 
         File.SetLastWriteTimeUtc(file, Now.UtcDateTime.AddDays(-3));
         Assert.That(HostRulesStart.WasInUse(this._folder, state, Now), Is.True);
+    }
+
+    /// <summary>
+    /// A server whose database is on another computer has no database files here. The record of its earlier start shows that it
+    /// isn't new: it keeps its days of notice.
+    /// </summary>
+    /// <param name="hadSeasons">Whether the record names seasons with characters.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ServerInUseWithADatabaseElsewhereIsKnownByItsRecord(bool hadSeasons)
+    {
+        GrandfatherSealStore.EvaluateOrRecordFirstStart(this._folder, _ => hadSeasons ? [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine] : []);
+
+        var state = new DeveloperHubState();
+        var now = DateTimeOffset.UtcNow;
+        Assert.That(HostRulesStart.WasInUse(this._folder, state, now), Is.EqualTo(hadSeasons), "the first start");
+        Assert.That(HostRulesStart.WasInUse(this._folder, state, now.AddDays(3)), Is.True, "a later start");
     }
 }
