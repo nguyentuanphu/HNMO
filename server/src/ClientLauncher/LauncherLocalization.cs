@@ -36,6 +36,7 @@ public static class LauncherLocalization
         ["UsePasswordInstead"] = ("Use a password instead ▸", "Dùng mật khẩu thay thế ▸"),
         ["HidePasswordLogin"] = ("Use a password instead ▾", "Dùng mật khẩu thay thế ▾"),
         ["ServerOffline"] = ("Server offline", "Máy chủ ngoại tuyến"),
+        ["ChooseServerBadge"] = ("Choose a server", "Chọn máy chủ"),
         ["NoNews"] = ("No server news yet.", "Chưa có tin tức máy chủ."),
         ["ScanningLan"] = ("Scanning local network…", "Đang quét mạng LAN…"),
         ["PlayersShort"] = ("players", "người chơi"),

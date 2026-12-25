@@ -1632,6 +1632,11 @@ public partial class MainForm : Form
             // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
             entry.Status = "offline";
         }
+        else if (entry.PingMs.HasValue && string.Equals(entry.Status, "offline", StringComparison.OrdinalIgnoreCase))
+        {
+            // Game port responded after an earlier outage, so do not leave the server stuck as offline.
+            entry.Status = "online";
+        }
 
         if (entry.Port != initialPort)
         {
@@ -2279,9 +2284,9 @@ public partial class MainForm : Form
             : LauncherLocalization.Get("HeroHeadline", this._language);
         if (s is null)
         {
-            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("Offline", this._language)}";
-            this._heroBadgeLabel.BackColor = Color.FromArgb(40, 29, 28);
-            this._heroBadgeLabel.ForeColor = StatusRed;
+            this._heroBadgeLabel.Text = $"● {LauncherLocalization.Get("ChooseServerBadge", this._language)}";
+            this._heroBadgeLabel.BackColor = this.BgInner;
+            this._heroBadgeLabel.ForeColor = this.TextMuted;
             this._viewServerNewsButton.Enabled = false;
             this._viewServerNewsButton.Text = string.Format(
                 CultureInfo.CurrentCulture,
