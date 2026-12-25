@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using System.Globalization;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 
 /// <summary>
 /// The Season 9 pentagram and errtel rules: which items they are, how the errtels sit in the pentagram's five slots
@@ -17,7 +18,7 @@ using HNMO.DataModel.Entities;
 /// levels 0, 5 and 10, linear in between). A hit's elemental damage is the attacker's elemental attack less the
 /// defender's elemental defense, scaled by the element advantage
 /// (<see cref="SeasonNineSystemsEngine.CalculateElementalMultiplier"/>) and the errtels' "against an element" and PvP
-/// bonuses. Only a character wearing a pentagram of an element deals it. A monster's element is an admin setting
+/// bonuses, and the set options of both pentagrams (<see cref="PentagramSetOptions"/>). Only a character wearing a pentagram of an element deals it. A monster's element is an admin setting
 /// (<see cref="SeasonNineSystemsConfiguration.MonsterElements"/>, none by default).
 /// </remarks>
 public static class Pentagram
@@ -141,34 +142,128 @@ public static class Pentagram
         => player.SelectedCharacter?.Inventory?.Items.FirstOrDefault(i => i.ItemSlot == InventoryConstants.PentagramSlot && IsPentagram(i.Definition));
 
     /// <summary>
-    /// The elemental damage one hit adds: none unless the attacker wears a pentagram of an element and the Season 9
-    /// pentagram system is on in this realm.
+    /// Rolls a monster's active element on spawn when Season 9 pentagrams are active; returns
+    /// <see cref="PentagramElement.Undefined"/> outside Season 9 or when the monster has no element.
+    /// </summary>
+    /// <param name="plugInManager">The plug-in manager.</param>
+    /// <param name="monsterNumber">The monster definition number.</param>
+    /// <returns>The active element for this spawn.</returns>
+    public static PentagramElement RollMonsterElement(HNMO.PlugIns.PlugInManager? plugInManager, int monsterNumber)
+    {
+        var plugIn = plugInManager?.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineSystemsPlugIn>().FirstOrDefault();
+        if (plugIn is null || !plugIn.IsActive() || plugIn.Configuration is not { PentagramEnabled: true, PentagramMonstersHaveElements: true } configuration)
+        {
+            return PentagramElement.Undefined;
+        }
+
+        var element = PentagramData.MonsterElement(configuration, monsterNumber);
+        return element == PentagramElement.Random
+            ? (PentagramElement)Rand.NextInt(1, 6)
+            : element;
+    }
+
+    /// <summary>
+    /// Resolves the concrete elemental affinity (<see cref="PentagramElement.Fire"/>–<see cref="PentagramElement.Darkness"/>)
+    /// of a monster instance, rolling and caching <see cref="PentagramElement.Random"/> if not yet rolled on spawn.
+    /// </summary>
+    /// <param name="configuration">The Season 9 systems configuration.</param>
+    /// <param name="monster">The monster instance.</param>
+    /// <returns>The resolved element.</returns>
+    public static PentagramElement ResolveMonsterElement(SeasonNineSystemsConfiguration? configuration, NPC.Monster monster)
+    {
+        if (configuration is { PentagramMonstersHaveElements: false })
+        {
+            return PentagramElement.Undefined;
+        }
+
+        if (monster.ActiveElement is >= PentagramElement.Fire and <= PentagramElement.Darkness)
+        {
+            return monster.ActiveElement;
+        }
+
+        var configured = PentagramData.MonsterElement(configuration, monster.Definition.Number);
+        if (configured == PentagramElement.Random)
+        {
+            var rolled = (PentagramElement)Rand.NextInt(1, 6);
+            monster.ActiveElement = rolled;
+            return rolled;
+        }
+
+        return configured;
+    }
+
+    /// <summary>
+    /// The elemental damage one hit adds: applies when Season 9 pentagrams are active in this realm, for both
+    /// pentagram-wearing players and elemental Season 9 monsters attacking players.
     /// </summary>
     /// <param name="attacker">The attacker.</param>
     /// <param name="defender">The defender.</param>
     /// <param name="isPvp">Whether a player hits a player.</param>
+    /// <param name="hitDamage">The damage of the hit without it, of which a set option turns a part into elemental attack.</param>
     /// <returns>The elemental damage.</returns>
-    public static int ElementalDamage(IAttacker attacker, IAttackable defender, bool isPvp)
+    public static int ElementalDamage(IAttacker attacker, IAttackable defender, bool isPvp, int hitDamage = 0)
     {
-        if (attacker is not Player attackerPlayer
-            || SeasonNineSystemsPlugIn.Get(attackerPlayer.GameContext) is not { } plugIn
+        var gameContext = attacker switch
+        {
+            Player ap => ap.GameContext,
+            NPC.Monster when defender is Player dp => dp.GameContext,
+            _ => null,
+        };
+        if (gameContext is null
+            || SeasonNineSystemsPlugIn.Get(gameContext) is not { } plugIn
             || !plugIn.IsActive()
-            || plugIn.Configuration is not { PentagramEnabled: true } configuration
-            || Worn(attackerPlayer) is not { PentagramElement: > 0 } pentagram)
+            || plugIn.Configuration is not { PentagramEnabled: true } configuration)
+        {
+            return 0;
+        }
+
+        if (attacker is NPC.Monster attackingMonster && defender is Player defendingPlayer)
+        {
+            return MonsterElementalDamage(configuration, attackingMonster, defendingPlayer);
+        }
+
+        if (attacker is not Player attackerPlayer || Worn(attackerPlayer) is not { PentagramElement: > 0 } pentagram)
         {
             return 0;
         }
 
         var attackerElement = (PentagramElement)pentagram.PentagramElement;
         var defenderPentagram = defender is Player defenderPlayer ? Worn(defenderPlayer) : null;
+        var defenderMonsterEntry = defender is NPC.Monster dm && configuration.PentagramMonstersHaveElements
+            ? PentagramData.MonsterElementEntry(configuration, dm.Definition.Number)
+            : null;
+        if (defenderMonsterEntry is { DefenseRate: > 0 })
+        {
+            var attackRateBonusPct = SumPercent(configuration, pentagram, 100);
+            var baseAttackRate = Math.Max(0, (int)(attackerPlayer.Attributes?[Attributes.Stats.AttackRatePvm] ?? 0));
+            var playerAttackRate = baseAttackRate > 0
+                ? (int)Math.Round(baseAttackRate * (1 + (attackRateBonusPct / 100.0)))
+                : 0;
+            if (playerAttackRate > 0
+                && Rand.NextInt(0, playerAttackRate) < defenderMonsterEntry.DefenseRate
+                && Rand.NextInt(0, 100) >= 5)
+            {
+                return 0;
+            }
+        }
+
         var defenderElement = defender switch
         {
             Player => (PentagramElement)(defenderPentagram?.PentagramElement ?? 0),
-            NPC.Monster monster => PentagramData.MonsterElement(configuration, monster.Definition.Number),
+            NPC.Monster monster => ResolveMonsterElement(configuration, monster),
             _ => PentagramElement.Undefined,
         };
         var attack = Sum(configuration, pentagram, isPvp, 0, 20, 120);
-        var defense = defenderPentagram is null ? 0 : Sum(configuration, defenderPentagram, isPvp, 50, 70, 170);
+        var defense = defender switch
+        {
+            Player => defenderPentagram is null ? 0 : Sum(configuration, defenderPentagram, isPvp, 50, 70, 170),
+            NPC.Monster => Math.Max(0, defenderMonsterEntry?.Defense ?? 0),
+            _ => 0,
+        };
+        var attackSet = PentagramSetOptions.Active(configuration, pentagram);
+        var defenseSet = PentagramSetOptions.Active(configuration, defenderPentagram);
+        attack = WithSetOptions(attack, attackSet, PentagramSetOptions.Attack, PentagramSetOptions.DamageToElemental, 1, hitDamage);
+        defense = WithSetOptions(defense, defenseSet, PentagramSetOptions.Defense, PentagramSetOptions.DefenseToElemental, 5, defender.Attributes?[Stats.DefensePvp] ?? 0);
         var damage = Math.Max(0, attack - defense);
         if (damage == 0)
         {
@@ -201,7 +296,93 @@ public static class Pentagram
             }
         }
 
+        if (defenseSet.Contains(PentagramSetOptions.ResistAll))
+        {
+            multiplier *= 0.95;
+        }
+
+        if (defenseSet.Contains(PentagramSetOptions.ResistStronger) && SeasonNineSystemsEngine.IsStrongAgainst(attackerElement, defenderElement))
+        {
+            multiplier *= 0.95;
+        }
+
+        if (attackSet.Contains(PentagramSetOptions.Critical) && Rand.NextRandomBool(10))
+        {
+            multiplier *= 1 + (Math.Max(0, configuration.PentagramCriticalBonusPct) / 100.0);
+        }
+
         return Math.Max(0, (int)Math.Round(damage * multiplier));
+    }
+
+    private static int MonsterElementalDamage(SeasonNineSystemsConfiguration configuration, NPC.Monster monster, Player defender)
+    {
+        if (!configuration.PentagramMonstersHaveElements)
+        {
+            return 0;
+        }
+
+        var entry = PentagramData.MonsterElementEntry(configuration, monster.Definition.Number);
+        if (entry is null || entry.Element == PentagramElement.Undefined || entry.DamageMax <= 0 || entry.AttackRate <= 0)
+        {
+            return 0;
+        }
+
+        var defenderPentagram = Worn(defender);
+        var defenseRate = 0;
+        if (defenderPentagram is not null)
+        {
+            var bonusPct = SumPercent(configuration, defenderPentagram, 150);
+            var baseRate = Math.Max(0, (int)(defender.Attributes?[Attributes.Stats.DefenseRatePvm] ?? 0));
+            defenseRate = baseRate > 0 ? (int)Math.Round(baseRate * (1 + (bonusPct / 100.0))) : bonusPct;
+        }
+
+        // Elemental hit/miss: 5% minimum hit floor when attackRate > 0.
+        if (defenseRate > 0 && Rand.NextInt(0, entry.AttackRate) < defenseRate && Rand.NextInt(0, 100) >= 5)
+        {
+            return 0;
+        }
+
+        var attackerElement = ResolveMonsterElement(configuration, monster);
+        if (attackerElement == PentagramElement.Undefined)
+        {
+            return 0;
+        }
+
+        var defenderElement = (PentagramElement)(defenderPentagram?.PentagramElement ?? 0);
+        var attack = entry.DamageMax <= entry.DamageMin
+            ? entry.DamageMin
+            : Rand.NextInt(entry.DamageMin, entry.DamageMax + 1);
+        var defense = defenderPentagram is null ? 0 : Sum(configuration, defenderPentagram, false, 50, 70, 170);
+        var damage = Math.Max(0, attack - defense);
+        if (damage == 0)
+        {
+            return 0;
+        }
+
+        var multiplier = SeasonNineSystemsEngine.CalculateElementalMultiplier(
+            attackerElement,
+            defenderElement,
+            configuration.PentagramElementalAdvantageBonusPct,
+            configuration.PentagramElementalDamageMultiplier);
+        if (defenderPentagram is not null)
+        {
+            var from = (int)attackerElement - 1;
+            multiplier *= Math.Max(0, 1 - ((SumPercent(configuration, defenderPentagram, 60 + from) + SumPercent(configuration, defenderPentagram, 160 + from)) / 100.0));
+        }
+
+        return Math.Max(0, (int)Math.Round(damage * multiplier));
+    }
+
+    // One set option adds 10 % to the value, another one adds a part (percent) of a value of the character.
+    private static int WithSetOptions(int value, HashSet<int> active, int more, int converted, int percent, float source)
+    {
+        var result = active.Contains(more) ? value * 1.1 : value;
+        if (active.Contains(converted))
+        {
+            result += Math.Max(0, source) * percent / 100.0;
+        }
+
+        return (int)Math.Round(result);
     }
 
     private static int Sum(SeasonNineSystemsConfiguration configuration, Item pentagram, bool isPvp, int always, int pvp1, int pvp2)

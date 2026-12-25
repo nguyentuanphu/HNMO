@@ -4,6 +4,8 @@
 
 namespace HNMO.Tests;
 
+using System.Collections;
+using System.Reflection;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -85,6 +87,40 @@ public class ChaosCastleMinimumPlayerCountTests
         Assert.That(player.Money, Is.EqualTo(0));
         Assert.That(otherPlayer.Money, Is.EqualTo(0));
     }
+
+    /// <summary>
+    /// Tests that the survivor of a round wins, even if a player who died before collected more points.
+    /// </summary>
+    [Test]
+    public async Task SurvivorWinsOverADeadPlayerWithMorePointsAsync()
+    {
+        var survivor = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var deadPlayer = await PlayerTestHelper.CreatePlayerAsync(survivor.GameContext).ConfigureAwait(false);
+        deadPlayer.SelectedCharacter!.Name = "Other";
+        var game = this.CreateGame(survivor.GameContext);
+        await EnterAsync(game, survivor).ConfigureAwait(false);
+        await EnterAsync(game, deadPlayer).ConfigureAwait(false);
+        var deadline = DateTime.UtcNow.Add(Timeout);
+        while (GetGameStates(game).Count < 2 && DateTime.UtcNow < deadline)
+        {
+            game.SkipCurrentWait();
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        var deadPlayerState = GetGameStates(game)[deadPlayer.Name]!;
+        deadPlayerState.GetType().GetMethod("AddScore")!.Invoke(deadPlayerState, [100]);
+        deadPlayer.IsAlive = false;
+
+        ICollection<Player> finishers = [deadPlayer, survivor];
+        var gameEnded = typeof(ChaosCastleContext).GetMethod("GameEndedAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        await ((ValueTask)gameEnded.Invoke(game, [finishers])!).ConfigureAwait(false);
+
+        var winner = typeof(ChaosCastleContext).GetProperty("Winner", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(game);
+        Assert.That(winner, Is.SameAs(survivor));
+    }
+
+    private static IDictionary GetGameStates(ChaosCastleContext game)
+        => (IDictionary)typeof(ChaosCastleContext).GetField("_gameStates", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(game)!;
 
     private static async Task EnterAsync(MiniGameContext game, Player player)
     {

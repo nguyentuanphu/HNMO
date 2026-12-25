@@ -74,12 +74,16 @@ public sealed class TimetablePageTests
         var provider = new InMemoryPersistenceContextProvider();
         using var setup = provider.CreateNewContext();
         this._game = setup.CreateNew<GameConfiguration>();
+        var temple = setup.CreateNew<MiniGameDefinition>();
+        temple.Type = MiniGameType.IllusionTemple;
+        this._game.MiniGameDefinitions.Add(temple);
         var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
         foreach (var (type, isActive, settings) in new (Type Type, bool IsActive, object? Settings)[]
                  {
                      (typeof(GoldenInvasionPlugIn), true, InvasionConfigurationDefaults.Golden),
                      (typeof(RedDragonInvasionPlugIn), true, InvasionConfigurationDefaults.RedDragon),
                      (typeof(KanturuStartPlugIn), true, null),
+                     (typeof(IllusionTempleStartPlugIn), true, IllusionTempleStartConfiguration.Default),
                      (typeof(S6EventsPlugIn), false, new S6EventsConfiguration()),
                      (typeof(TimetablePlugIn), false, new TimetableConfiguration()),
                      (typeof(WorldBossesPlugIn), true, new WorldBossesConfiguration
@@ -108,6 +112,7 @@ public sealed class TimetablePageTests
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, GoldenInvasionPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, RedDragonInvasionPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, KanturuStartPlugIn>();
+        manager.RegisterPlugIn<IPeriodicTaskPlugIn, IllusionTempleStartPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, WorldBossesPlugIn>();
         manager.RegisterPlugIn<IPlayerStateChangedPlugIn, TimetablePlugIn>();
@@ -193,6 +198,34 @@ public sealed class TimetablePageTests
         cut.Find("#timetable-save").Click();
         var saved = PlugInSettings.Parse<WorldBossesConfiguration>(this._rows[typeof(WorldBossesPlugIn)].CustomConfiguration)!;
         Assert.That(saved.Bosses.Select(boss => (boss.FixedTimes, boss.MonsterNumber, boss.EveryHours)), Is.EqualTo(new[] { ("11:45, 20:00", (short)9999, 4), ("20:00", (short)44, 6) }));
+    }
+
+    /// <summary>The host changes the prize of the Illusion Temple; only that is saved, and the original prize comes back on demand.</summary>
+    [Test]
+    public void ThePrizeOfTheTempleIsSaved()
+    {
+        var before = this.Stored();
+        var cut = this.Open();
+        const string prize = "#event-illusiontemple-prize";
+        cut.Find("#event-event-illusiontemple").TriggerEvent("ontoggle", EventArgs.Empty);
+        Assert.That(cut.Find(prize + "-sum").TextContent, Is.EqualTo("Each winner draws once: 58 % for an item, 42 % for the Zen alone."));
+        cut.Find(prize + "-zen").Change("1000");
+        Assert.That(cut.FindAll(prize + " .edit-row"), Has.Count.EqualTo(6));
+        cut.FindAll(prize + " .edit-row")[5].TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.FindAll(prize + " .prize-bag__item button").First(button => button.TextContent == "Remove").Click();
+        cut.FindAll(prize + " .prize-bag__chance input").Single().Change("45");
+        Assert.That(cut.Find(prize + "-sum").TextContent, Is.EqualTo("Every winner gets one item."));
+        cut.Find("#timetable-save").Click();
+
+        var after = this.Stored();
+        Assert.That(after.Keys.Where(type => after[type] != before[type]), Is.EqualTo(new[] { typeof(IllusionTempleStartPlugIn) }));
+        var saved = this.Prize();
+        Assert.That((saved.Zen, saved.Groups[5].Chance, saved.Groups[5].Items.Count, saved.Groups[5].Items[0].Number), Is.EqualTo((1000, 45d, 4, (short)14)));
+
+        cut.Find(prize + "-original").Click();
+        cut.Find("#timetable-save").Click();
+        saved = this.Prize();
+        Assert.That((saved.Zen, saved.Groups[5].Chance, saved.Groups.Sum(group => group.Items.Count)), Is.EqualTo((300_000, 3d, 87)));
     }
 
     /// <summary>Turning one event on doesn't turn on the others of the same plug-in, which were off as well.</summary>
@@ -357,6 +390,9 @@ public sealed class TimetablePageTests
 
     private static AngleSharp.Dom.IElement Chip(IRenderedComponent<Timetable> cut, string title) =>
         cut.FindAll(".week-chip").First(chip => chip.GetAttribute("title")!.StartsWith(title, StringComparison.Ordinal));
+
+    private HNMO.GameLogic.MiniGames.PrizeBag Prize() =>
+        PlugInSettings.Parse<IllusionTempleStartConfiguration>(this._rows[typeof(IllusionTempleStartPlugIn)].CustomConfiguration)!.WinnerPrize;
 
     private Dictionary<Type, string> Stored() => this._rows.ToDictionary(row => row.Key, row => row.Value.IsActive + row.Value.CustomConfiguration);
 

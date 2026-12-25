@@ -228,6 +228,14 @@ TEST_CASE("Potions cannot be repaired [data][items][rules]")
     CHECK(RepairBan(ITEM_JEWEL_OF_BLESS));
 }
 
+TEST_CASE("Repair all repairs what is worn, but neither the pet nor the bag [data][items][rules]")
+{
+    CHECK(IsRepairedWithAll(EQUIPMENT_WEAPON_RIGHT));
+    CHECK(IsRepairedWithAll(EQUIPMENT_RING_LEFT));
+    CHECK_FALSE(IsRepairedWithAll(EQUIPMENT_HELPER));
+    CHECK_FALSE(IsRepairedWithAll(MAX_EQUIPMENT));
+}
+
 TEST_CASE("Valuable items ask for confirmation [data][items][rules]")
 {
     ShippedItemsScope items;

@@ -29,6 +29,7 @@ else if (this._failed)
 else if (this._shared is { } shared)
 {
     <div class="alert alert-info" role="status" id="account-not-in-season">@string.Format(Resources.SeasonAccountNotEntered, shared.LoginName, this.SeasonName)</div>
+    <AccountLoginName LoginName="@shared.LoginName" CanWrite="@this._canWrite" />
     <SharedAccountCard Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
 }
 else

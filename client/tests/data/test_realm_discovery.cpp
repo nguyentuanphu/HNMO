@@ -1093,3 +1093,21 @@ TEST_CASE("DefaultChatPortForRealm and ActiveChatPort resolve custom or per-real
 
     cache.ClearAll();
 }
+
+TEST_CASE("RealmDiscovery: a server's VIP and PvP settings are read, and an older server that names none has PvP and no VIP")
+{
+    std::string text = kValidWebsiteS6;
+    const WebsiteDataSnapshot older = ParseWebsiteDataJson(text);
+    REQUIRE(older.ok);
+    REQUIRE_FALSE(older.servers.empty());
+    CHECK_FALSE(older.servers[0].vipOnly);
+    CHECK(older.servers[0].pvpEnabled);
+
+    const std::string last = "\"maximumCharactersPerAccount\": 5";
+    REQUIRE(text.find(last) != std::string::npos);
+    text.replace(text.find(last), last.size(), last + ", \"vipOnly\": true, \"pvpEnabled\": false");
+    const WebsiteDataSnapshot now = ParseWebsiteDataJson(text);
+    REQUIRE(now.ok);
+    CHECK(now.servers[0].vipOnly);
+    CHECK_FALSE(now.servers[0].pvpEnabled);
+}

@@ -24,7 +24,7 @@ using BasicModel = HNMO.Persistence.BasicModel;
 [NonParallelizable]
 public class PentagramTests
 {
-    private const byte FirstBagSlot = 12;
+    internal const byte FirstBagSlot = 12;
 
     private Func<int, int> _random = null!;
 
@@ -377,6 +377,36 @@ public class PentagramTests
         Assert.That(Pentagram.ReadErrtel(errtel!).Options, Has.Count.EqualTo(1));
     }
 
+    /// <summary>A pentagram or an errtel which the host switched off doesn't drop.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SwitchedOffPiecesDontDropAsync()
+    {
+        var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var configuration = SeasonNineSystemsPlugIn.Get(player.GameContext)!.Configuration!;
+        var first = player.GameContext.Configuration.Items.First(Pentagram.IsPentagram);
+        first.IsActive = false;
+        configuration.PentagramDropChance = 10;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0)?.Definition, Is.Not.SameAs(first));
+
+        // Monster 611 drops the pentagram 210 with a roll of 100 (208 and 209 come before it with 50 each).
+        configuration.PentagramDropChance = 0;
+        configuration.PentagramDropsOfMonsters = true;
+        var ofTheTable = player.GameContext.Configuration.Items.First(i => i.Group == 12 && i.Number == 210);
+        ofTheTable.IsActive = true;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max)?.Definition, Is.SameAs(ofTheTable));
+        ofTheTable.IsActive = false;
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max), Is.Null);
+
+        configuration.ErrtelDropChance = 10;
+        foreach (var errtel in player.GameContext.Configuration.Items.Where(Pentagram.IsErrtel))
+        {
+            errtel.IsActive = false;
+        }
+
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0), Is.Null);
+    }
+
     /// <summary>The admin's tables replace the built-in ones: an option's values and a monster's element.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -643,7 +673,7 @@ public class PentagramTests
         }
     }
 
-    private static void BindForTest(Item item)
+    internal static void BindForTest(Item item)
         => HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
 
     private static void Wear(Player player, PentagramElement element, params ErrtelInfo[] errtels)
@@ -660,7 +690,7 @@ public class PentagramTests
         inventory.Items.Add(pentagram);
     }
 
-    private static async Task<Item> AddAsync(Player player, ItemDefinition definition, int slot, PentagramElement element)
+    internal static async Task<Item> AddAsync(Player player, ItemDefinition definition, int slot, PentagramElement element)
     {
         var item = player.PersistenceContext.CreateNew<Item>();
         item.Definition = definition;
@@ -670,9 +700,10 @@ public class PentagramTests
         return item;
     }
 
-    private static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger, ItemDefinition Blessing) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
+    // The tests of this class are about the actions without materials; PentagramMaterialsTests covers them.
+    internal static async Task<(Player Attacker, Player Defender, (ItemDefinition Pentagram, ItemDefinition Anger, ItemDefinition Blessing) Definitions)> CreateAsync(bool seasonNine, Action<SeasonNineSystemsConfiguration>? tweak = null)
     {
-        var settings = new SeasonNineSystemsConfiguration { Enabled = true, PentagramEnabled = true };
+        var settings = new SeasonNineSystemsConfiguration { Enabled = true, PentagramEnabled = true, PentagramMaterialsEnabled = false };
         tweak?.Invoke(settings);
         var configuration = new PlugInConfiguration
         {

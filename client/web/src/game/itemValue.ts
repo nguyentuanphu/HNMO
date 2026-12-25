@@ -925,23 +925,19 @@ export function repairCost(item: Item, selfRepair: boolean, petLevel?: number): 
   return calcRepairCost(value, item.durability, max, hasTag(p, 'darkLordPet'), selfRepair);
 }
 
+/** What "repair all" repairs (the server's RepairAllItemsAsync): the worn items, but not the pet and nothing in the bag. */
+export function isRepairedWithAll(slot: number): boolean {
+  return slot >= 0 && slot < 12 && slot !== 8;
+}
+
 /**
- * RepairAllGold: the cost of repairing every item, over the equipment and the bag ([slot, item] pairs). The desktop
- * shows it on the repair NPC's "repair all" button, so it is the NPC's price unless `selfRepair`. `petLevel` prices
- * an equipped Dark Lord pet.
+ * RepairAllGold: what "repair all" costs, from the inventory's [slot, item] pairs. The desktop shows it on the repair
+ * NPC's "repair all" button, so it is the NPC's price unless `selfRepair`.
  */
-export function repairAllCost(items: Iterable<[number, Item]>, selfRepair = false, petLevel?: (item: Item) => number | undefined): number {
+export function repairAllCost(items: Iterable<[number, Item]>, selfRepair = false): number {
   let total = 0;
-  for (const [, item] of items) {
-    if (isRepairBan(item)) continue;
-    const p = definitionOf(item);
-    const max = maxDurability(item);
-    if (item.durability >= max) continue;
-    const value = itemValue(item, 2, petLevel?.(item));
-    if (value < 0) continue;
-    let gold = calcRepairCost(value, item.durability, max, hasTag(p, 'darkLordPet'), selfRepair) | 0;
-    if (hasTag(p, 'luckyItem')) gold = 0;
-    total += gold;
+  for (const [slot, item] of items) {
+    if (isRepairedWithAll(slot)) total += repairCost(item, selfRepair) | 0;
   }
   return total;
 }

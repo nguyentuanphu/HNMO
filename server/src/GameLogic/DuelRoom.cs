@@ -212,7 +212,8 @@ public sealed class DuelRoom : AsyncDisposable
     /// Removes the spectator from the room.
     /// </summary>
     /// <param name="spectator">The spectator which should be removed.</param>
-    public async ValueTask RemoveSpectatorAsync(Player spectator)
+    /// <param name="hasLeftMap">If set to <c>true</c>, the spectator already left the duel map. It gets visible again, but isn't placed on the map again.</param>
+    public async ValueTask RemoveSpectatorAsync(Player spectator, bool hasLeftMap = false)
     {
         Player[] remainingSpectators;
         using (await this._spectatorLock.LockAsync().ConfigureAwait(false))
@@ -236,7 +237,7 @@ public sealed class DuelRoom : AsyncDisposable
         }
 
         await spectator.InvokeViewPlugInAsync<IDuelEndedPlugIn>(p => p.DuelEndedAsync()).ConfigureAwait(false);
-        await spectator.RemoveInvisibleEffectAsync().ConfigureAwait(false);
+        await spectator.RemoveInvisibleEffectAsync(!hasLeftMap).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -464,8 +465,10 @@ public sealed class DuelRoom : AsyncDisposable
         var exitGate = duelConfig?.Exit;
         var duelArenaMapNumber = this.Area.FirstPlayerGate?.Map?.Number;
 
+        // Materialized, because warping the spectators away removes them from the spectators of this room.
         var players = this.AllPlayers
-            .Where(p => p.CurrentMap?.MapId == duelArenaMapNumber);
+            .Where(p => p.CurrentMap?.MapId == duelArenaMapNumber)
+            .ToList();
 
         foreach (var player in players)
         {

@@ -107,6 +107,26 @@ public static class S9StoreSearchService
         return (hits, total);
     }
 
+    /// <summary>Opens the Private Store Bulletin Board search window for the player (NPC 651).</summary>
+    /// <param name="player">The player.</param>
+    public static ValueTask OpenBoardAsync(Player player)
+    {
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                query = string.Empty,
+                ok = true,
+                error = (string?)null,
+                message = (string?)null,
+                total = 0,
+                partial = false,
+                truncated = false,
+                results = Array.Empty<S9StoreSearchHit>(),
+            },
+            JsonOptions);
+        return player.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(p => p.ShowStoreSearchResultAsync(json));
+    }
+
     /// <summary>Finds the items whose English or Vietnamese name contains the text.</summary>
     /// <param name="player">The player who searches (names in the player's language).</param>
     /// <param name="text">The text.</param>

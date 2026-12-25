@@ -57,6 +57,7 @@ public sealed class MapObjectFactory
         gate.Y1 = 120;
         gate.X2 = 140;
         gate.Y2 = 140;
+        gate.Number = EnterGateNumbers.Next(map);
         map.EnterGates.Add(gate);
         return gate;
     }
@@ -149,7 +150,7 @@ public sealed class MapObjectFactory
         gate.Y2 = outY2;
         gate.TargetGate = original.TargetGate;
         gate.LevelRequirement = original.LevelRequirement;
-        gate.Number = original.Number;
+        gate.Number = EnterGateNumbers.Next(map);
         map.EnterGates.Add(gate);
         return gate;
     }

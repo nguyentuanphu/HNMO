@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -134,7 +134,7 @@ export function assertCleanWorldEditorOutputs(jsText, mapText = null) {
   }
 }
 
-export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
+export async function renderWorldEditorBundle(outfile = defaultOutfile, options = {}) {
   const sourcemap = Boolean(options.sourcemap);
   const minify = options.minify ?? true;
   const { build } = await import('esbuild');
@@ -151,7 +151,7 @@ export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
     sourcemap,
     metafile: true,
     write: false,
-    logLevel: 'info',
+    logLevel: options.logLevel ?? 'info',
   });
 
   const jsFile = result.outputFiles.find((f) => f.path.endsWith('.js'));
@@ -171,6 +171,13 @@ export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
   const sanitizedMap = sourcemap ? sanitizeWorldEditorSourceMap(mapFile.text) : null;
   assertCleanWorldEditorOutputs(sanitizedJs, sanitizedMap);
 
+  return { sanitizedJs, sanitizedMap };
+}
+
+export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
+  const sourcemap = Boolean(options.sourcemap);
+  const { sanitizedJs, sanitizedMap } = await renderWorldEditorBundle(outfile, options);
+
   mkdirSync(dirname(outfile), { recursive: true });
   writeFileSync(outfile, sanitizedJs, 'utf8');
   if (sourcemap && sanitizedMap !== null) {
@@ -180,8 +187,47 @@ export async function buildWorldEditor(outfile = defaultOutfile, options = {}) {
   }
 }
 
+/**
+ * Verifies offline (without CI) that the committed `world-editor.js` matches its TypeScript source build
+ * and has no stale companion `.map` file on disk.
+ */
+export async function checkWorldEditorMatchesSource(outfile = defaultOutfile, options = {}) {
+  if (!existsSync(outfile)) {
+    return { ok: false, reason: `Missing built bundle: ${outfile}` };
+  }
+  if (existsSync(`${outfile}.map`)) {
+    return { ok: false, reason: `Unexpected source map on disk: ${outfile}.map` };
+  }
+
+  const { sanitizedJs } = await renderWorldEditorBundle(outfile, {
+    sourcemap: false,
+    minify: true,
+    logLevel: 'silent',
+    ...options,
+  });
+  const committedNormalized = readFileSync(outfile, 'utf8').replace(/\r\n/g, '\n');
+  const expectedNormalized = sanitizedJs.replace(/\r\n/g, '\n');
+  if (committedNormalized !== expectedNormalized) {
+    return {
+      ok: false,
+      reason: `world-editor.js differs from source build (${fingerprintValue(committedNormalized)} != ${fingerprintValue(expectedNormalized)})`,
+    };
+  }
+  return { ok: true, fingerprint: fingerprintValue(expectedNormalized) };
+}
+
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : '';
 if (import.meta.url === invokedPath) {
   const sourcemap = process.argv.includes('--sourcemap');
-  await buildWorldEditor(defaultOutfile, { sourcemap });
+  if (process.argv.includes('--check')) {
+    const check = await checkWorldEditorMatchesSource(defaultOutfile);
+    if (!check.ok) {
+      console.error(`FAIL world-editor.js check: ${check.reason}. Run 'npm run build' in client/web.`);
+      process.exitCode = 1;
+    } else {
+      console.log(`PASS world-editor.js matches source build (${check.fingerprint}).`);
+    }
+  } else {
+    await buildWorldEditor(defaultOutfile, { sourcemap });
+  }
 }
