@@ -82,11 +82,10 @@ public class SettingsHaveReadersTests
                            || !(name.StartsWith("HNMO.Web.AdminPanel.Pages", StringComparison.Ordinal) || name.StartsWith("HNMO.Persistence", StringComparison.Ordinal)))
             .SelectMany(GetReadGetters)
             .ToHashSet();
-        // Not in the list: the installed updates (read by the persistence), a type which nothing uses, and the terms of the item
-        // tables, which are read where new game data is made.
+        // Not in the list: the installed updates (read by the persistence) and a type which nothing uses.
         var unread = types
             .Where(type => type.IsClass && type.IsPublic && type.Namespace?.StartsWith("HNMO.DataModel.Configuration", StringComparison.Ordinal) is true)
-            .Where(type => type != typeof(DataModel.Configuration.ConfigurationUpdate) && type != typeof(DataModel.Configuration.LevelDependentDamage) && type != typeof(DataModel.Configuration.Items.ItemStatTerms))
+            .Where(type => type != typeof(DataModel.Configuration.ConfigurationUpdate) && type != typeof(DataModel.Configuration.LevelDependentDamage))
             .SelectMany(type => VisibleProperties(type).Where(property => property.DeclaringType == type && !IsRead(type, property, read)).Select(property => $"{type.Name}.{property.Name}"))
             .Where(name => !name.EndsWith(".Name", StringComparison.Ordinal) && !name.EndsWith(".Description", StringComparison.Ordinal) && name != "ItemOptionCombinationBonus.Number")
             .Order(StringComparer.Ordinal)
