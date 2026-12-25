@@ -138,6 +138,7 @@ public static class LoginNameStates
         new("topRaces", Own("Runs.*.Entries.*.Login"), Own("History[].Tables[].Lines[].Login")),
         new("topRaces.run", Own("Entries.*.Login")),
         new("topUpMilestones", Keys("Accounts", Lower), Reference("Accounts.*.Owed[].Reference")),
+        new("unpaidCoinGrants", Own("[].LoginName"), Reference("[].Reference")),
         new(
             "vip",
             Keys("memberships", Upper),

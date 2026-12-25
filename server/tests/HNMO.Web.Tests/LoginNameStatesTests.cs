@@ -65,6 +65,7 @@ public sealed partial class LoginNameStatesTests
         ["topRaces"] = "TopRaceStoreData",
         ["topRaces.run"] = "TopRaceRun",
         ["topUpMilestones"] = "TopUpMilestoneStoreData",
+        ["unpaidCoinGrants"] = "UnpaidCoinGrant[]",
         ["vip"] = "VipState",
         ["worldBosses"] = "WorldBossStoreData",
         ["worldBosses.owed"] = "WorldBossOwedReward[]",
