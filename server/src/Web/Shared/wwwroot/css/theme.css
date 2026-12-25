@@ -148,6 +148,20 @@
 }
 
 html,
+html {
+  background-color: var(--hn-bg);
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
 body {
   background-color: var(--hn-bg);
   color: var(--hn-text);

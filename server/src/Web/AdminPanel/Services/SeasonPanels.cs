@@ -218,6 +218,38 @@ public static class SeasonPanels
         _ => Properties.Resources.SeasonSixButton,
     };
 
+    /// <summary>
+    /// Builds a target panel URL that preserves <paramref name="relativeRoute"/> when switching seasons,
+    /// falling back to the panel root when the route belongs only to the Shared Host.
+    /// </summary>
+    /// <param name="panel">The target season panel.</param>
+    /// <param name="relativeRoute">The current base-relative route.</param>
+    /// <returns>The target URL.</returns>
+    public static string PanelUrlForRoute(SeasonPanel panel, string? relativeRoute)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (string.IsNullOrEmpty(panel.Url))
+        {
+            return string.Empty;
+        }
+
+        var clean = (relativeRoute ?? string.Empty).Trim().TrimStart('/');
+        var queryIndex = clean.IndexOfAny(['?', '#']);
+        var pathOnly = queryIndex >= 0 ? clean[..queryIndex] : clean;
+        if (string.IsNullOrEmpty(pathOnly))
+        {
+            return panel.Url;
+        }
+
+        if (!string.Equals(panel.Season, SharedHost, StringComparison.OrdinalIgnoreCase)
+            && SharedHostSettingRoutes.Contains(pathOnly))
+        {
+            return panel.Url;
+        }
+
+        return panel.Url.TrimEnd('/') + "/" + clean;
+    }
+
     private static readonly HashSet<string> SharedHostSettingRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "accounts",

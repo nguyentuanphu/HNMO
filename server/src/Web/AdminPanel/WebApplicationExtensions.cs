@@ -202,7 +202,21 @@ public static class WebApplicationExtensions
         app.UseAdminPanelForwardedHeaders();
 
         app.UseResponseCompression();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                var path = ctx.Context.Request.Path.Value ?? string.Empty;
+                var hasQueryVersion = ctx.Context.Request.Query.ContainsKey("v");
+                var hasFingerprintedSegment = System.Text.RegularExpressions.Regex.IsMatch(
+                    path,
+                    @"(\.[0-9a-fA-F]{8,}|-[A-Za-z0-9_-]{8,})\.(js|css|wasm|woff2?|png|webp|jpg|svg)$");
+                if (hasQueryVersion || hasFingerprintedSegment)
+                {
+                    ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+                }
+            },
+        });
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
