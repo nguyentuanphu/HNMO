@@ -83,9 +83,14 @@ else if (this._configuration is { } cfg)
                                 <input type="checkbox" class="form-check-input" id="@($"crTierEnabled-{idx}")" @bind="tier.Enabled" />
                                 <label class="form-check-label fw-semibold" for="@($"crTierEnabled-{idx}")">@L("On", "Bật")</label>
                             </div>
+                            @{
+                                var tierHeading = L(
+                                    string.IsNullOrWhiteSpace(tier.TitleEn) ? (string.IsNullOrWhiteSpace(tier.TitleVi) ? $"#{idx + 1}" : tier.TitleVi) : tier.TitleEn,
+                                    string.IsNullOrWhiteSpace(tier.TitleVi) ? (string.IsNullOrWhiteSpace(tier.TitleEn) ? $"#{idx + 1}" : tier.TitleEn) : tier.TitleVi);
+                            }
                             <div class="d-flex align-items-center gap-2">
                                 <span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #888;background:@tier.ColorHex"></span>
-                                <span class="fw-semibold">@(string.IsNullOrWhiteSpace(tier.Id) ? $"#{idx + 1}" : tier.Id)</span>
+                                <span class="fw-semibold">@tierHeading</span>
                             </div>
                         </div>
                         <button type="button" class="btn btn-sm btn-outline-danger"

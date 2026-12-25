@@ -61,8 +61,14 @@
                                             <code class="text-muted">@parameter.ShortName</code>
                                         }
                                         <span class="text-muted">@parameter.TypeName</span>
+                                        @{
+                                            var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                                            var reqLabel = parameter.IsRequired
+                                                ? (isVi ? "Bắt buộc" : "Required")
+                                                : (isVi ? "Không bắt buộc" : "Optional");
+                                        }
                                         <span class="badge @(parameter.IsRequired ? "bg-primary" : "bg-secondary")">
-                                            @(parameter.IsRequired ? Resources.Required : Resources.No)
+                                            @reqLabel
                                         </span>
                                     </div>
                                     @if (!string.IsNullOrWhiteSpace(validValues))

@@ -294,9 +294,12 @@ public sealed class AdminNamesAndTablesPageTests
         var cut = ui.Render<ChatCommands>();
         Assert.That(cut.FindAll("details"), Is.Not.Empty);
         Assert.That(cut.FindAll("details table"), Is.Empty);
+        var badges = cut.FindAll("details .badge").Select(b => b.TextContent.Trim()).ToList();
+        Assert.That(badges, Is.Not.Empty);
+        Assert.That(badges.All(b => b is "Required" or "Optional"), Is.True);
     }
 
-    /// <summary>Verifies <see cref="CustomRanks"/> renders tiers without a horizontal-scroll table.</summary>
+    /// <summary>Verifies <see cref="CustomRanks"/> renders tiers without a horizontal-scroll table and shows title in header.</summary>
     [Test]
     public void CustomRanksPageRendersTiersWithoutHorizontalScrollTable()
     {
@@ -304,5 +307,8 @@ public sealed class AdminNamesAndTablesPageTests
         var cut = page.Render<CustomRanks>("#crChat");
         Assert.That(cut.FindAll(".table-responsive"), Is.Empty);
         Assert.That(cut.FindAll("table"), Is.Empty);
+        var headers = cut.FindAll(".border.rounded.p-3 span.fw-semibold").Select(s => s.TextContent.Trim()).ToList();
+        Assert.That(headers, Is.Not.Empty);
+        Assert.That(headers[0], Is.Not.EqualTo("rookie"));
     }
 }
