@@ -15,7 +15,9 @@ import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/ite
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { currentLanguage } from '../i18n.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -77,7 +79,12 @@ export interface CharacterInfoModel extends RmlModel {
   classname_opacity: number;
   servername_opacity: number;
   level_text: string;
+  level_label: string;
+  level_value: string;
+  resets_text: string;
   levelup_point_text: string;
+  levelup_point_label: string;
+  levelup_point_value: string;
   exp_text: string;
   point_probability_text: string;
   point_text: string;
@@ -125,6 +132,8 @@ export interface CharacterWindowOptions {
   currentSkill?: () => number;
   /** Reference px between the screen's right edge and the window (0: docked at the right edge). */
   dockRight?: () => number;
+  /** Total reference width of all docked right-edge columns (keeps scale in sync with open bag/shop). */
+  totalWidth?: () => number;
   /** The Quest, Pet and Master Skill Tree buttons (the desktop opens those windows). */
   onQuest?: () => void;
   onPet?: () => void;
@@ -157,7 +166,7 @@ export class CharacterWindow {
       text_px: 12, can_level_up: false, show_charisma: options.classIndex === BaseClass.DARK_LORD,
       name_text: options.name, pk_level: PVP_NEUTRAL, classname_text: '', servername_text: options.serverName ?? '',
       classname_opacity: 1, servername_opacity: 0,
-      level_text: '', levelup_point_text: '', exp_text: '', point_probability_text: '', point_text: '',
+      level_text: '', level_label: '', level_value: '', resets_text: '', levelup_point_text: '', levelup_point_label: '', levelup_point_value: '', exp_text: '', point_probability_text: '', point_text: '',
       str_label: T.STR, agi_label: T.AGI, vit_label: T.STA, ene_label: T.ENG, cmd_label: T.Command,
       str_value_text: '', str_value_source: 'base', agi_value_text: '', agi_value_source: 'base',
       vit_value_text: '', vit_value_source: 'base', ene_value_text: '', ene_value_source: 'base',
@@ -192,6 +201,11 @@ export class CharacterWindow {
 
   get isOpen(): boolean {
     return this.doc !== null;
+  }
+
+  get dockedWidth(): number {
+    const frame = this.doc?.seasonNine;
+    return frame ? frame.width * SEASON_NINE_UNIT : PANEL_WIDTH;
   }
 
   async toggle(): Promise<void> {
@@ -254,13 +268,20 @@ export class CharacterWindow {
   /** Docks the window at the right edge (the workspace's dock-right column, where it is the first window). */
   place(): void {
     if (!this.doc || !this.panel) return;
+    const frame = this.doc.seasonNine;
+    const unit = frame ? SEASON_NINE_UNIT : 1;
+    const width = (frame ? frame.width : PANEL_WIDTH) * unit;
+    const height = (frame ? frame.height : 429) * unit;
     const right = this.options.dockRight?.() ?? 0;
-    const scale = fittedPanelScale(right + PANEL_WIDTH, 429);
+    const total = Math.max(right + width, this.options.totalWidth?.() ?? 0);
+    const scale = fittedPanelScale(total, height);
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`,
+      left: `${window.innerWidth - (right + width) * scale}px`,
+      top: `${frame ? framedTop(frame.top * unit, height, scale) : fittedDockTop(429, scale)}px`,
+      transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
-    this.doc.setScale(scale);
+    this.doc.setScale(scale * unit);
     this.model.text_px = nativeTextPx();
     this.doc.update();
   }
@@ -323,7 +344,12 @@ export class CharacterWindow {
 
     // BuildTableTexts.
     model.level_text = format(T.LevelUResetsU, stats.level, stats.resets);
+    model.level_label = 'Lv.';
+    model.level_value = String(stats.level);
+    model.resets_text = stats.resets > 0 ? `(${stats.resets})` : '';
     model.levelup_point_text = stats.levelUpPoints > 0 ? format(T.PointD, stats.levelUpPoints) : '';
+    model.levelup_point_label = stats.levelUpPoints > 0 ? (currentLanguage() === 'vi' ? 'Điểm' : 'Points') : '';
+    model.levelup_point_value = stats.levelUpPoints > 0 ? String(stats.levelUpPoints) : '';
     model.exp_text = format(T.EXPI64dI64d, stats.experience, stats.nextExperience);
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {

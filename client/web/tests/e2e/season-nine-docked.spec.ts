@@ -261,3 +261,69 @@ for (const missing of ['InventoryFrame.ozg', 'popup_bg03.ozd', 'btn_s02.ozd']) {
     await expect.poll(() => check(page)).toEqual([]);
   });
 }
+
+async function openCharacterAndBag(page: Page, season: string, language: string): Promise<{ isS9: boolean; overlap: boolean; outOfScreen: boolean; statBtns: number }> {
+  await page.route('**/data/s9/Interface/GFx/*', (route) => {
+    const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
+    return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
+  });
+  await page.goto('/index.html');
+  return page.evaluate(async ({ season, language }) => {
+    const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
+    (await load('dataRoot')).setSeason(season);
+    await (await load('i18n')).setLanguage(language);
+    for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
+    const connection = new Proxy({}, { get: () => () => undefined });
+    const stats = new (await load('game/stats')).CharacterStats(connection, 400, {
+      CurrentExperience: 1000n, ExperienceForNextLevel: 2000n, LevelUpPoints: 250, Resets: 12,
+      Strength: 1200, Agility: 800, Vitality: 500, Energy: 300, Leadership: 100,
+      CurrentHealth: 1500, MaximumHealth: 1500, CurrentMana: 600, MaximumMana: 600,
+    });
+    const inventory = new (await load('game/inventory')).Inventory(connection, { money: 1234567890 });
+    const windows = new (await load('ui/itemWindows')).ItemWindows({ inventory, parent: document.body });
+    const { CharacterWindow } = await load('ui/characterWindow');
+    const charWin = new CharacterWindow({
+      connection, stats, inventory, classIndex: 4, name: 'DarkLordHN', serverName: 'World 1', parent: document.body,
+      totalWidth: () => windows.columnsWidth,
+      onToggle: (open: boolean) => {
+        windows.dockedRight = open ? 1 : 0;
+        windows.dockedRightWidth = open ? charWin.dockedWidth : 0;
+        windows.placeAll();
+      },
+    });
+    await windows.bag.open(document.body);
+    await charWin.open();
+    windows.dockedRight = 1;
+    windows.dockedRightWidth = charWin.dockedWidth;
+    windows.placeAll();
+    charWin.place();
+    const charPanel = (charWin as any).doc.$('#panel') as HTMLElement;
+    const bagPanel = windows.bag.panel as HTMLElement;
+    const cr = charPanel.getBoundingClientRect();
+    const br = bagPanel.getBoundingClientRect();
+    return {
+      isS9: charPanel.classList.contains('s9-frame') && charPanel.classList.contains('s9w-character_info'),
+      overlap: br.right > cr.left + 0.5,
+      outOfScreen: cr.left < -0.5 || cr.top < -0.5 || cr.right > innerWidth + 0.5 || cr.bottom > innerHeight + 0.5 || br.left < -0.5 || br.bottom > innerHeight + 0.5,
+      statBtns: charPanel.querySelectorAll('.stat-btn:not(.hidden)').length,
+    };
+  }, { season, language });
+}
+
+for (const [label, vp] of [['390x844', { width: 390, height: 844 }], ['844x390', { width: 844, height: 390 }], ['1366x768', { width: 1366, height: 768 }]] as const) {
+  for (const language of ['en', 'vi'] as const) {
+    test(`character_info stands in CharacterFrame beside open bag (${label}, ${language})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      const res = await openCharacterAndBag(page, 's9', language);
+      expect(res).toEqual({ isS9: true, overlap: false, outOfScreen: false, statBtns: 5 });
+    });
+  }
+}
+
+for (const season of ['s6', 'arena', 'classic']) {
+  test(`another season keeps its own character_info (${season})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const res = await openCharacterAndBag(page, season, 'vi');
+    expect(res).toEqual({ isS9: false, overlap: false, outOfScreen: false, statBtns: 5 });
+  });
+}

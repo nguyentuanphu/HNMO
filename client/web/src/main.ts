@@ -2733,6 +2733,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   }, isVi);
   const characterWindow = new CharacterWindow({
     connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
+    totalWidth: () => itemWindows.columnsWidth,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
     onQuest: () => quests.toggleMyQuest(),
@@ -2745,6 +2746,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.hud?.setAlertStates({ character: stats.levelUpPoints > 0 && !open });
       state.hud?.syncQuestBlink();
       itemWindows.dockedRight = open ? 1 : 0;
+      itemWindows.dockedRightWidth = open ? characterWindow.dockedWidth : 0;
       itemWindows.placeAll();
     },
   });
