@@ -5,11 +5,16 @@
 namespace HNMO.Tests;
 
 using System.IO;
-using HNMO.GameLogic;
+using System.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Startup;
+using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>Tests for the functions of a host without a linked account in the running server.</summary>
 [TestFixture]
@@ -62,7 +67,7 @@ public class HostFeatureSourceTests
         HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
         var gate = HubFeatureGate.Default;
 
-        foreach (var route in HostFeatureMap.Routes.Keys.Concat(["bank-topups", "vip", "stripe", "cash-shop-catalog", "market", "escrow-contracts", "brand", "accounts/1/cash-shop"]))
+        foreach (var route in HostFeatureMap.Routes.Where(route => !new HostFeatureRules(false, null, Now).IsAllowed(route.Value)).Select(route => route.Key).Concat(["bank-topups", "vip", "stripe", "cash-shop-catalog", "market", "escrow-contracts", "brand", "accounts/1/cash-shop"]))
         {
             Assert.That(gate.ResolveRouteFeatureId(route), Does.StartWith(HostFeatureSource.IdPrefix), route);
         }
@@ -80,6 +85,54 @@ public class HostFeatureSourceTests
         Assert.That(gate.IsOperationAllowed("rates_set"), Is.True);
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(3));
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(3));
+    }
+
+    /// <summary>Each function which every host has can be switched off by the Hub, too: its page closes and its operations are refused.</summary>
+    /// <param name="key">The function.</param>
+    /// <param name="route">Its page.</param>
+    /// <param name="operation">Its operation.</param>
+    [TestCase(HostFeatureKeys.Rates, "rate-tuning", "rates_set")]
+    [TestCase(HostFeatureKeys.OwnEvents, "events", "events_start")]
+    [TestCase(HostFeatureKeys.OwnEvents, "events", "events_schedule")]
+    [TestCase(HostFeatureKeys.Gifts, "gift-box", "gift_box_send")]
+    [TestCase(HostFeatureKeys.Gifts, "gift-codes", "gift_code_save")]
+    [TestCase(HostFeatureKeys.CastleSiege, "castle-siege", null)]
+    [TestCase(HostFeatureKeys.AdminTeam, null, "gm_manager_assign")]
+    public void ASwitchOfTheHubClosesTheFunction(string key, string? route, string? operation)
+    {
+        var off = new HostFeatureSwitches(new Dictionary<string, bool> { [key] = false });
+        foreach (var isOff in new[] { false, true })
+        {
+            HostFeatureSource.Use(now => new HostFeatureRules(true, null, now, hostSwitches: isOff ? off : null));
+
+            Assert.That(route is null || HubFeatureGate.Default.IsRouteAllowed(route) == !isOff, Is.True, $"{route} {isOff}");
+            Assert.That(operation is null || HubFeatureGate.Default.IsOperationAllowed(operation) == !isOff, Is.True, $"{operation} {isOff}");
+        }
+    }
+
+    /// <summary>An operation of a closed function is refused also when it's called without its page.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnOperationOfAClosedFunctionIsRefusedAsync()
+    {
+        var caller = new Mock<IAdminOperationContext>();
+        caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AdminActor("id", "test-admin", "panel", [AdminRoles.Administrator]));
+        var executor = new AdminOperationExecutor(caller.Object, new Mock<IAdminAuditRepository>().Object, new AdminWriteSettings { ReadOnly = false }, NullLogger<AdminOperationExecutor>.Instance, new AdminAuditSettings { IsDemo = false });
+        var calls = 0;
+
+        HostFeatureSource.Use(now => new HostFeatureRules(false, null, now));
+        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await RunAsync().ConfigureAwait(false));
+        Assert.That(refusal!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        Assert.That(refusal.Message, Does.Contain(HostFeatureKeys.GameDataEditing));
+        Assert.That(calls, Is.Zero);
+
+        HostFeatureSource.Use(now => new HostFeatureRules(true, null, now));
+        await RunAsync().ConfigureAwait(false);
+        Assert.That(calls, Is.EqualTo(1));
+
+        async ValueTask<int> RunAsync()
+            => await executor.ExecuteAsync(AdminRoles.Administrator, "drops_update", new { }, _ => ValueTask.FromResult(++calls), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>With a linked account the places come back without a restart.</summary>

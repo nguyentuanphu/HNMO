@@ -456,6 +456,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Sát thủ không được vào!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war đang tắt trên máy chủ này.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Không thể vào sự kiện này khi đang chiến tranh guild.</value>
   </data>

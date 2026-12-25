@@ -53,6 +53,9 @@ public sealed class HostFeatureRules
         this._hostSwitches = hostSwitches ?? HostFeatureSwitches.None;
     }
 
+    /// <summary>Gets a value indicating whether the host is linked to a Google account: signing in opens nothing more.</summary>
+    public bool IsLinked => this._isLinked;
+
     /// <summary>Gets all functions which can be switched, in the order in which the Hub shows them.</summary>
     public static IReadOnlyCollection<HostFeature> All => Catalogue.Values;
 

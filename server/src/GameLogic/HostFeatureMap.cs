@@ -37,6 +37,11 @@ public static class HostFeatureMap
         ["activity-log"] = HostFeatureKeys.ActivityHistory,
         ["economy-dashboard"] = HostFeatureKeys.Charts,
         ["api-keys"] = HostFeatureKeys.ApiKeys,
+        ["rate-tuning"] = HostFeatureKeys.Rates,
+        ["events"] = HostFeatureKeys.OwnEvents,
+        ["gift-box"] = HostFeatureKeys.Gifts,
+        ["gift-codes"] = HostFeatureKeys.Gifts,
+        ["castle-siege"] = HostFeatureKeys.CastleSiege,
     };
 
     /// <summary>Gets the function of each operation which is refused with it, besides the operations of <see cref="Features"/>.</summary>
@@ -45,6 +50,12 @@ public static class HostFeatureMap
         ["merchant_shop_save"] = HostFeatureKeys.GameDataEditing,
         ["drops_update"] = HostFeatureKeys.GameDataEditing,
         ["spawns_update"] = HostFeatureKeys.GameDataEditing,
+        ["rates_set"] = HostFeatureKeys.Rates,
+        ["events_start"] = HostFeatureKeys.OwnEvents,
+        ["events_schedule"] = HostFeatureKeys.OwnEvents,
+        ["gift_box_send"] = HostFeatureKeys.Gifts,
+        ["gift_code_save"] = HostFeatureKeys.Gifts,
+        ["gm_manager_assign"] = HostFeatureKeys.AdminTeam,
     };
 
     /// <summary>Gets the function a page belongs to.</summary>
