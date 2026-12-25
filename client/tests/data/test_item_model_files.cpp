@@ -1888,6 +1888,15 @@ TEST_CASE("The second models of the Rage Fighter gloves are drawn like their glo
         INFO("model " << modelType);
         CHECK(MODEL_ITEM + GetItemTypeOfModel(modelType) == g_CMonkSystem.EqualItemModelType(modelType));
     }
+    // Season 9's glove is one too: without that a Rage Fighter wearing it can't use the glove skills.
+    for (const int modelType : {MODEL_SWORD_38_LEFT, MODEL_SWORD_38_RIGHT})
+    {
+        CHECK(GetItemTypeOfModel(modelType) == ITEM_FRICK_LARGE_GLOVE);
+        CHECK(g_CMonkSystem.EqualItemModelType(modelType) == ToModelSlot(ITEM_FRICK_LARGE_GLOVE));
+        CHECK(g_CMonkSystem.IsSwordformGloves(modelType));
+    }
+    CHECK(g_CMonkSystem.IsSwordformGlovesItemType(ITEM_FRICK_LARGE_GLOVE));
+    CHECK_FALSE(g_CMonkSystem.IsSwordformGlovesItemType(ITEM_KRIS));
     CHECK(GetItemTypeOfModel(ToModelSlot(ITEM_KRIS)) == ITEM_KRIS);
     CHECK(GetItemTypeOfModel(MODEL_PLAYER) == -1);
 

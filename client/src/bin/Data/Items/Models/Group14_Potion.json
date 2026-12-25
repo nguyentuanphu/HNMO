@@ -2113,6 +2113,62 @@
       "model": "skillParchment"
     },
     {
+      "number": 172,
+      "file": "Data/Item/Mbag.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 173,
+      "file": "Data/Item/Mbag.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 174,
+      "file": "Data/Item/Mbag.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 175,
+      "file": "Data/Item/Mbag.bmd",
+      "textureFolders": ["Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
       "number": 176,
       "file": "Data/s9/Item/DeathKingBone.bmd",
       "textureFolders": ["s9/Item"]
@@ -2243,6 +2299,10 @@
     },
     {
       "number": 202,
+      "model": "doubtPaper"
+    },
+    {
+      "number": 203,
       "model": "doubtPaper"
     },
     {

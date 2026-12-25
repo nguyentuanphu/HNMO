@@ -185,6 +185,52 @@ std::vector<std::wstring> LoaderFolders(const std::vector<std::string>& textureF
     return folders;
 }
 
+// The second models of a Season 9 glove, one for each hand (CMonkSystem draws them on the character). They come and
+// go with their glove, and use its texture folders.
+struct GloveHandModel
+{
+    int itemType;
+    int modelType;
+    const char* file;
+};
+
+constexpr GloveHandModel SeasonNineGloveHandModels[] = {
+    {ITEM_FRICK_LARGE_GLOVE, MODEL_SWORD_38_LEFT, "Data/s9/Item/PrickleGlove_left.bmd"},
+    {ITEM_FRICK_LARGE_GLOVE, MODEL_SWORD_38_RIGHT, "Data/s9/Item/PrickleGlove_right.bmd"},
+};
+
+void ReleaseGloveHandModels(int itemType)
+{
+    for (const GloveHandModel& hand : SeasonNineGloveHandModels)
+    {
+        if (hand.itemType == itemType)
+        {
+            Models[hand.modelType].Release();
+        }
+    }
+}
+
+void OpenGloveHandModels(int itemType)
+{
+    const ItemModelDefinition* glove = g_ItemModelDatabase.Find(itemType);
+    for (const GloveHandModel& hand : SeasonNineGloveHandModels)
+    {
+        if (hand.itemType != itemType || glove == nullptr)
+        {
+            continue;
+        }
+        if (!AccessModelFile(hand.modelType, hand.file))
+        {
+            ItemModelProblem problem = MakeProblem(ItemModelProblemType::PackModelFileMissing, *glove);
+            problem.modelFile = hand.file;
+            AddProblem(std::move(problem));
+            continue;
+        }
+        const std::vector<std::wstring> folders = LoaderFolders(glove->textureFolders);
+        gLoadData.OpenTexture(hand.modelType, folders);
+    }
+}
+
 // Whether the file was opened.
 bool OpenModel(int itemType, const ItemModelDefinition& model, const LookNames& lookNames)
 {
@@ -380,10 +426,12 @@ bool StepSeasonNineModels(SeasonNineModelLoadState& state, const LookNames& look
             if (state.deactivate)
             {
                 Models[ToModelSlot(itemType)].Release();
+                ReleaseGloveHandModels(itemType);
             }
             else
             {
                 ReopenSingleModelEntry(itemType, lookNames, state.sharedModelsOpenedBy);
+                OpenGloveHandModels(itemType);
             }
             const double elapsedMs =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
