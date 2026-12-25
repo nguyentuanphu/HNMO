@@ -11,84 +11,42 @@ using HNMO.DataModel.Configuration;
 /// </summary>
 public class MonsterAttributeScalerConfiguration
 {
-    private float _scaleAllPercentage;
-    private float _damagePercentage = 25.0f;
-    private float _attackRatePercentage = 25.0f;
-    private float _defenseRatePercentage = 25.0f;
-    private float _defensePercentage = 25.0f;
-    private float _healthPercentage = 25.0f;
-
     /// <summary>
     /// Gets or sets the percentage applied to all stats at once.
-    /// When set above 0, cascades to all individual fields.
+    /// Above 0 it counts instead of the five values below. They keep what the host entered, for when it's back at 0.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float ScaleAllPercentage
-    {
-        get => this._scaleAllPercentage;
-        set
-        {
-            this._scaleAllPercentage = value;
-            if (value > 0)
-            {
-                this._damagePercentage = value;
-                this._attackRatePercentage = value;
-                this._defenseRatePercentage = value;
-                this._defensePercentage = value;
-                this._healthPercentage = value;
-            }
-        }
-    }
+    public float ScaleAllPercentage { get; set; }
 
     /// <summary>
     /// Gets or sets the percentage by which monster damage (MinPhysBaseDmg, MaxPhysBaseDmg) is increased.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_DamagePercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float DamagePercentage
-    {
-        get => this.ScaleAllActive ? this._scaleAllPercentage : this._damagePercentage;
-        set => this.SetIndividualField(ref this._damagePercentage, value);
-    }
+    public float DamagePercentage { get; set; } = 25.0f;
 
     /// <summary>
     /// Gets or sets the percentage by which the monster attack rate is increased.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float AttackRatePercentage
-    {
-        get => this.ScaleAllActive ? this._scaleAllPercentage : this._attackRatePercentage;
-        set => this.SetIndividualField(ref this._attackRatePercentage, value);
-    }
+    public float AttackRatePercentage { get; set; } = 25.0f;
 
     /// <summary>
     /// Gets or sets the percentage by which monster defense rate is increased.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float DefenseRatePercentage
-    {
-        get => this.ScaleAllActive ? this._scaleAllPercentage : this._defenseRatePercentage;
-        set => this.SetIndividualField(ref this._defenseRatePercentage, value);
-    }
+    public float DefenseRatePercentage { get; set; } = 25.0f;
 
     /// <summary>
     /// Gets or sets the percentage by which monster defense is increased.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_DefensePercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float DefensePercentage
-    {
-        get => this.ScaleAllActive ? this._scaleAllPercentage : this._defensePercentage;
-        set => this.SetIndividualField(ref this._defensePercentage, value);
-    }
+    public float DefensePercentage { get; set; } = 25.0f;
 
     /// <summary>
     /// Gets or sets the percentage by which monster maximum health is increased.
     /// </summary>
     [System.ComponentModel.DataAnnotations.Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.MonsterAttributeScalerConfiguration_HealthPercentage_Caption), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public float HealthPercentage
-    {
-        get => this.ScaleAllActive ? this._scaleAllPercentage : this._healthPercentage;
-        set => this.SetIndividualField(ref this._healthPercentage, value);
-    }
+    public float HealthPercentage { get; set; } = 25.0f;
 
     /// <summary>
     /// Gets or sets the maps with their own strength. On a map of this list, all five stats of the monsters are
@@ -98,23 +56,11 @@ public class MonsterAttributeScalerConfiguration
     [System.ComponentModel.DataAnnotations.ScaffoldColumn(true)]
     public ICollection<MonsterMapStrength> PerMap { get; set; } = new List<MonsterMapStrength>();
 
-    private bool ScaleAllActive => this._scaleAllPercentage > 0;
-
     /// <summary>The percentage of a map from <see cref="PerMap"/>, or <c>null</c> if the map uses the values for all maps.</summary>
     /// <param name="mapNumber">The number of the map.</param>
     /// <returns>The percentage, or <c>null</c>.</returns>
     public float? PercentageForMap(short mapNumber) =>
         this.PerMap?.LastOrDefault(entry => entry.Map?.Number == mapNumber)?.Percentage;
-
-    private void SetIndividualField(ref float field, float value)
-    {
-        if (this.ScaleAllActive)
-        {
-            return;
-        }
-
-        field = value;
-    }
 
     /// <summary>
     /// The strength of the monsters on one map.

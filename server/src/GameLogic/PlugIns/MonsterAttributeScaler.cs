@@ -116,9 +116,10 @@ public class MonsterAttributeScaler : IFeaturePlugIn, IObjectAddedToMapPlugIn, I
                 return;
             }
 
-            if (configuration.PercentageForMap(mapNumber) is { } mapPercentage)
+            var all = configuration.ScaleAllPercentage > 0 ? configuration.ScaleAllPercentage : (float?)null;
+            if ((configuration.PercentageForMap(mapNumber) ?? all) is { } percentage)
             {
-                this._damage.Value = this._attackRate.Value = this._defenseRate.Value = this._defense.Value = this._health.Value = Factor(mapPercentage);
+                this._damage.Value = this._attackRate.Value = this._defenseRate.Value = this._defense.Value = this._health.Value = Factor(percentage);
                 return;
             }
 

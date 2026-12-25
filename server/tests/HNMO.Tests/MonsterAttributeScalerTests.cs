@@ -85,6 +85,30 @@ public class MonsterAttributeScalerTests
         Assert.That(scaler.MultiplierOf(3, Stats.DefenseBase), Is.EqualTo(1.0f));
     }
 
+    /// <summary>The five values of the host are still there after "All stats at once" was used, saved, and set back to 0.</summary>
+    [Test]
+    public void ScaleAllKeepsTheSingleValues()
+    {
+        var configuration = Reload(new MonsterAttributeScalerConfiguration { DamagePercentage = 10, AttackRatePercentage = 20, DefenseRatePercentage = 30, DefensePercentage = 50, HealthPercentage = 60 });
+        configuration.ScaleAllPercentage = 100;
+        configuration = Reload(configuration);
+        Assert.That(new MonsterAttributeScaler { Configuration = configuration }.MultiplierOf(0, Stats.MaximumHealth), Is.EqualTo(2.0f));
+
+        configuration.ScaleAllPercentage = 0;
+        var scaler = new MonsterAttributeScaler { Configuration = Reload(configuration) };
+        Assert.Multiple(() =>
+        {
+            Assert.That(scaler.MultiplierOf(0, Stats.MaximumPhysBaseDmg), Is.EqualTo(1.1f).Within(0.0001f));
+            Assert.That(scaler.MultiplierOf(0, Stats.AttackRatePvm), Is.EqualTo(1.2f).Within(0.0001f));
+            Assert.That(scaler.MultiplierOf(0, Stats.DefenseRatePvm), Is.EqualTo(1.3f).Within(0.0001f));
+            Assert.That(scaler.MultiplierOf(0, Stats.DefenseBase), Is.EqualTo(1.5f).Within(0.0001f));
+            Assert.That(scaler.MultiplierOf(0, Stats.MaximumHealth), Is.EqualTo(1.6f).Within(0.0001f));
+        });
+
+        static MonsterAttributeScalerConfiguration Reload(MonsterAttributeScalerConfiguration settings)
+            => JsonSerializer.Deserialize<MonsterAttributeScalerConfiguration>(JsonSerializer.Serialize(settings))!;
+    }
+
     /// <summary>A monster on a map of the list gets the map's strength, and loses it again when it leaves the map.</summary>
     /// <returns>The task.</returns>
     [Test]
