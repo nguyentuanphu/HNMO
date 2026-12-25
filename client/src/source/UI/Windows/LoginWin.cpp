@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "UI/Windows/LoginWin.h"
+#include "UI/Windows/LoginInputFilter.h"
 #include "Core/Input/Input.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/CreditWin.h"
@@ -105,6 +106,8 @@ void CLoginWin::Create()
     auto& model = m_RmlView.GetModel();
     model.username.clear();
     model.password.clear();
+    model.credentialWarning.clear();
+    m_showCredentialWarning = false;
     if (m_RememberMe) {
         model.username = StringUtils::WideToNarrow(m_Username);
         model.password = StringUtils::WideToNarrow(m_Password);
@@ -144,6 +147,7 @@ void CLoginWin::BindRmlModel(Rml::DataModelConstructor& c, LoginRmlModel& model)
     c.Bind("remember_me_label", &model.rememberMeLabel);
     c.Bind("save_password_label", &model.savePasswordLabel);
     c.Bind("trust_warning", &model.trustWarning);
+    c.Bind("credential_warning", &model.credentialWarning);
     c.Bind("ok_label", &model.okLabel);
     c.Bind("cancel_label", &model.cancelLabel);
     c.Bind("developer_credit", &model.developerCredit);
@@ -213,9 +217,12 @@ void CLoginWin::Show(bool bShow)
 
     if (m_RmlView.Document())
     {
-        if (bShow) { SyncRmlModel(); m_RmlView.Document()->Show(); }
+        if (bShow) { m_showCredentialWarning = false; SyncRmlModel(); m_RmlView.Document()->Show(); }
         else if (m_RmlView.Document()->IsVisible())
+        {
+            m_showCredentialWarning = false;
             m_RmlView.Document()->Hide();
+        }
     }
 }
 
@@ -478,6 +485,28 @@ void CLoginWin::SyncRmlModel()
 {
     if (!m_RmlView.Document()) return;
 
+    auto& model = m_RmlView.GetModel();
+    bool userInvalid = false;
+    bool passInvalid = false;
+    std::string filteredUser = UI::Login::FilterAccountNameUtf8(model.username, MAX_USERNAME_SIZE, userInvalid);
+    std::string filteredPass = UI::Login::FilterPasswordUtf8(model.password, MAX_PASSWORD_SIZE, passInvalid);
+    if (userInvalid || filteredUser != model.username)
+    {
+        model.username = std::move(filteredUser);
+        m_RmlView.MarkDirty("username");
+        if (Rml::Element* field = m_RmlView.Document()->GetElementById("input_account"))
+            field->SetAttribute("value", model.username);
+    }
+    if (passInvalid || filteredPass != model.password)
+    {
+        model.password = std::move(filteredPass);
+        m_RmlView.MarkDirty("password");
+        if (Rml::Element* field = m_RmlView.Document()->GetElementById("input_password"))
+            field->SetAttribute("value", model.password);
+    }
+    if (userInvalid || passInvalid)
+        m_showCredentialWarning = true;
+
     const bool rememberChecked = m_bRememberMeChecked;
     if (m_RmlView.GetModel().rememberMeChecked != rememberChecked)
     {
@@ -516,6 +545,7 @@ void CLoginWin::SyncRmlModel()
     syncLabel(&LoginRmlModel::rememberMeLabel, "remember_me_label", I18N::Game::LoginRememberUsername);
     syncLabel(&LoginRmlModel::savePasswordLabel, "save_password_label", I18N::Game::LoginRememberPassword);
     syncLabel(&LoginRmlModel::trustWarning, "trust_warning", I18N::Game::LoginTrustWarning);
+    syncLabel(&LoginRmlModel::credentialWarning, "credential_warning", m_showCredentialWarning ? I18N::Game::LoginCredentialAsciiOnly : L"");
     syncLabel(&LoginRmlModel::okLabel, "ok_label", I18N::Game::OK);
     syncLabel(&LoginRmlModel::cancelLabel, "cancel_label", I18N::Game::Cancel);
 
