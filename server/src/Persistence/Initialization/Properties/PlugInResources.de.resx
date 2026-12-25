@@ -834,6 +834,14 @@
   <data name="AddRageFighterAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Dieses Update fügt die Ancient-Sets Vega und Chamer der Sacred-Gegenstände hinzu.</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>Wachen von Castle Siege konfigurieren</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>Die Gardisten an der Brücke der Karte von Castle Siege öffnen das Anmeldefenster, und die Wache am Eingang zum Land der Prüfungen wird zu einem passiven NPC, der den Dialog des Landes der Prüfungen öffnet.</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>Blitzresistenz der Monster (Classic)</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>Die Blitzresistenz von 47 Monstern war als Wasserresistenz gespeichert, daher ignorierten Blitzfertigkeiten sie. Vom Betreiber geänderte Werte bleiben erhalten.</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Keine neueren Fertigkeiten in Classic</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>Neue Magic Gladiators erhalten Mana Rays nicht mehr, und Charaktere lernen HNMOs eigene Fertigkeiten nicht mehr durch Stufen: Beides ist neuer als Classic. Bekannte Fertigkeiten bleiben; der Betreiber kann beide Plug-ins wieder einschalten.</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Goldene Monster in Classic</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>Goldener Goblin, Goldener Echsenkönig, Goldener Vepar, Goldener Tantallos und Goldenes Rad erscheinen in der goldenen Invasion von Classic.</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Wiederkehrzeiten in Classic</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>Gorgon und Dunkler Phönix kommen nach 150 Sekunden wieder. Eine Zeit, die du geändert hast, bleibt.</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>Gegenstands-Werteprofile hinzufügen</value>
   </data>
@@ -1008,14 +1016,20 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Übernimmt Datenkorrekturen der Prüfung vom 25.11.2026, die bisher nur für neue Server galten: Laden von Hanzo dem Schmied (zwei Waffen auf einem Platz, ein Morgenstern auf dem Platz des Streitkolbens); in Season 6 außerdem die Chance auf exzellenten Schaden des Kantata-Sets (jeder Treffer war exzellent) und den SD der Guardian-Option auf Stiefeln (700) sowie in Season 6 die normalen Gegenstände der Blauen Schokoladenbox und der Tiefblauen Bonbonbox (sie gaben nur Zen oder exzellente Gegenstände).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Segenstrank nur für die Belagerung</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Der Segenstrank erhöht den Schaden gegen Monster und Spieler nicht mehr; nur noch gegen Tore und Statuen der Burgbelagerung.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Effektnamen</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der magischen Effekte durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Karten und Kombinationen hinzufügen</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die vier Chaos-Karten (14-54, 14-92, 14-93, 14-95) hinzu, verknüpft die Kombination beim Chaos-Karten-Meister (MixType 40) und aktiviert die zugehörigen Shop-Pakete.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode-1/2-Quests und Episode-19-Belohnungen</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die fehlenden Episode-1-Anfänger- und Episode-2-Chaos-Castle-Quests für NPC 257 hinzu und gleicht alle 120 Episode-19-Zufallsquest-Belohnungen (Erfahrung und Zen) an die Season-6-Serversuite an.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monster von zehn Quests</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Zehn Quests des Elfensoldaten verlangen die richtigen Monster und Anzahlen (Summoner 15 bis 25; Stufen 80 bis 100, 141 bis 160 und 206 bis 209). Vom Betreiber geänderte Quests bleiben erhalten.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item-Sets, Quest-Belohnungen und Kombinationen der Referenzdaten</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs ohne Funktion</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
 </root>

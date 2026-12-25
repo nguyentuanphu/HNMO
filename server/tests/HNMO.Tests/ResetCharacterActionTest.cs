@@ -51,6 +51,27 @@ public class ResetCharacterActionTest
     }
 
     /// <summary>
+    /// Verifies that the reset doesn't ask for more than the realm's highest level (Classic ends at 350, the setting says 400).
+    /// </summary>
+    [Test]
+    public async Task TheRealmsHighestLevelIsEnoughAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumLevel = 350;
+        player.Attributes![Stats.Level] = 349;
+        player.Money = 10_000;
+        player.GameContext.FeaturePlugIns.AddPlugIn(new ResetFeaturePlugIn { Configuration = this.CreateConfigurationWithoutItem() }, true);
+        var action = new ResetCharacterAction(player, await CreateResetNpcAsync(player).ConfigureAwait(false));
+
+        await action.ResetCharacterAsync().ConfigureAwait(false);
+        Assert.That((int)player.Attributes[Stats.Resets], Is.EqualTo(0));
+
+        player.Attributes[Stats.Level] = 350;
+        await action.ResetCharacterAsync().ConfigureAwait(false);
+        Assert.That((int)player.Attributes[Stats.Resets], Is.EqualTo(1));
+    }
+
+    /// <summary>
     /// Verifies that reset consumes configured zen and required items when all conditions are met.
     /// </summary>
     [Test]

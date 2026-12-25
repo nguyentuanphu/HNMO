@@ -57,7 +57,7 @@ internal static class BotResetHandler
         }
 
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0f);
-        return (resets * Math.Max(0, configuration.RequiredLevel)) + level;
+        return (resets * Math.Max(0, RequiredLevelOf(player, configuration))) + level;
     }
 
     /// <summary>
@@ -74,7 +74,7 @@ internal static class BotResetHandler
             return false;
         }
 
-        if (player.Level < configuration.RequiredLevel)
+        if (player.Level < RequiredLevelOf(player, configuration))
         {
             return false;
         }
@@ -82,6 +82,9 @@ internal static class BotResetHandler
         var nextResetCount = (int)attributes[Stats.Resets] + 1;
         return configuration.ResetLimit is not > 0 || nextResetCount <= configuration.ResetLimit;
     }
+
+    private static int RequiredLevelOf(Player player, ResetConfiguration configuration)
+        => ResetLevel.Limit(configuration.RequiredLevel, player.GameContext.Configuration.MaximumLevel);
 
     /// <summary>
     /// Resets the bot character, mirroring the effect of <see cref="ResetCharacterAction"/>: the reset
