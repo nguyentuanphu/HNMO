@@ -1,0 +1,13 @@
+@* The game's own picture of an item, NPC, monster, map or skill; nothing when the game has none. *@
+@if (this.MapUrl is { } url)
+{
+    <img class="game-picture" loading="lazy" src="@url" alt="" style="@this.BoxStyle" />
+}
+else if ((this.ItemStyle ?? this.SheetStyle) is { } style)
+{
+    <span class="game-picture" role="presentation" style="@this.BoxStyle"><span class="game-picture__cell" style="@style"></span></span>
+}
+else if (this.KeepSpace)
+{
+    <span class="game-picture game-picture--none" role="presentation" style="@this.BoxStyle"></span>
+}

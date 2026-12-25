@@ -1024,4 +1024,6 @@
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
+  <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
+  <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
 </root>

@@ -122,6 +122,21 @@ public sealed class WebsiteAppearancePageTests
         Assert.That(page.FindAll("label.wa-option").All(o => !string.IsNullOrWhiteSpace(o.GetAttribute("title"))), Is.True);
     }
 
+    /// <summary>The preview shows the chosen theme before it's saved.</summary>
+    [Test]
+    public void ThePreviewFollowsTheChosenTheme()
+    {
+        var page = this._context.Render<WebsiteAppearance>();
+        page.WaitForState(() => page.FindAll(".wa-option").Count == 6, Timeout);
+        Assert.That(page.Find(".banner-preview").GetAttribute("style"), Does.Contain("--bp-bg:#091626"));
+        Assert.That(page.Find(".banner-preview__picture").GetAttribute("src"), Is.EqualTo("images/portal-themes/azure.webp"));
+        Assert.That(page.Find(".banner-preview__name").TextContent, Does.Contain("Henry Realm"));
+
+        page.Find("#wa-theme-jade").Change(true);
+        Assert.That(page.Find(".banner-preview").GetAttribute("style"), Does.Contain("--bp-bg:#081d18"));
+        Assert.That(page.FindAll(".banner-preview__picture"), Is.Empty, "This theme's picture is missing.");
+    }
+
     /// <summary>
     /// Each card shows the website's own picture of its theme (Classic uses Ember's, as on the website); a theme
     /// whose picture is missing keeps the colour preview, and a picture that can't load hides itself.

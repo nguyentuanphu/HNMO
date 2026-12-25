@@ -1,0 +1,27 @@
+@* The kind of coin of a reward. *@
+@using HNMO.DataModel.Configuration
+<div>
+    <label class="form-label" for="@this.Id">@EventText.L("Kind of coin", "Loại coin")</label>
+    <select id="@this.Id" class="form-select form-select-sm" value="@this.Value" @onchange="this.ChangeAsync">
+        @foreach (var type in Enum.GetValues<CashShopCoinType>())
+        {
+            <option value="@type">@EventText.CoinName(type)</option>
+        }
+    </select>
+</div>
+
+@code {
+    /// <summary>Gets or sets the id of the field.</summary>
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the kind of coin.</summary>
+    [Parameter]
+    public CashShopCoinType Value { get; set; }
+
+    /// <summary>Gets or sets the callback for another kind.</summary>
+    [Parameter]
+    public EventCallback<CashShopCoinType> ValueChanged { get; set; }
+
+    private Task ChangeAsync(ChangeEventArgs args) => Enum.TryParse<CashShopCoinType>(args.Value?.ToString(), out var type) ? this.ValueChanged.InvokeAsync(type) : Task.CompletedTask;
+}

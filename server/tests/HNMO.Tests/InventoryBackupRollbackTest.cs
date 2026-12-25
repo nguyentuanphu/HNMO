@@ -4,12 +4,17 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.PlugIns.Guilds;
+using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.S6Events;
+using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -115,6 +120,99 @@ public class InventoryBackupRollbackTest
         });
     }
 
+    /// <summary>A worn item isn't repaired while a trade is open, neither alone nor with all others; afterwards it is.</summary>
+    /// <param name="all">If set to <c>true</c>, all worn items are repaired.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask RepairDuringTradeIsRefusedAsync(bool all)
+    {
+        var (player, _) = await OpenTradeAsync().ConfigureAwait(false);
+        var item = CreateItem(durability: 1);
+        item.Definition!.ItemSlot = new HNMO.Persistence.BasicModel.ItemSlotType { ItemSlots = { InventoryConstants.LeftHandSlot } };
+        Assert.That(await player.Inventory!.AddItemAsync(InventoryConstants.LeftHandSlot, item).ConfigureAwait(false), Is.True);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        player.Money = 1_000_000;
+        player.BackupInventory = new BackupItemStorage(player.Inventory.ItemStorage);
+        ValueTask RepairAsync() => all ? new ItemRepairAction().RepairAllItemsAsync(player) : new ItemRepairAction().RepairItemAsync(player, InventoryConstants.LeftHandSlot);
+
+        await RepairAsync().ConfigureAwait(false);
+        Assert.That(item.Durability, Is.EqualTo(1));
+        Assert.That(player.Money, Is.EqualTo(1_000_000));
+
+        await new TradeCancelAction().CancelTradeAsync(player).ConfigureAwait(false);
+        await RepairAsync().ConfigureAwait(false);
+        Assert.That(item.Durability, Is.EqualTo(10));
+    }
+
+    /// <summary>
+    /// A reward which comes while a trade is open waits instead of being given: the cancel would take it away again.
+    /// </summary>
+    /// <param name="source">Who gives the reward.</param>
+    [TestCase("guild")]
+    [TestCase("s6")]
+    [TestCase("s9")]
+    public async ValueTask ARewardDuringTradeWaitsAsync(string source)
+    {
+        var (player, _) = await OpenTradeAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var money = player.Money;
+        ValueTask<bool> GiveAsync() => source switch
+        {
+            "guild" => GuildsPlugIn.GiveGoodsAsync(player, new MissionReward { Zen = 500 }),
+            "s6" => S6EventsEngine.TryDeliverGoodsAsync(player, new S6EventsOwedReward { Zen = 500 }),
+            _ => SeasonNineEventsEngine.TryDeliverGoodsAsync(player, new S9EventOwedReward { Zen = 500 }),
+        };
+
+        Assert.That(await GiveAsync().ConfigureAwait(false), Is.False, "it waits");
+        await new TradeCancelAction().CancelTradeAsync(player).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(money));
+
+        Assert.That(await GiveAsync().ConfigureAwait(false), Is.True);
+        Assert.That(player.Money, Is.EqualTo(money + 500));
+    }
+
+    /// <summary>
+    /// The backups of both traders are made while nothing else can change their bag or money: the lock of each is held
+    /// when its bag and money are read for the backup.
+    /// </summary>
+    [Test]
+    public async ValueTask TheBackupIsMadeUnderTheTradersOwnLockAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var partner = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
+        player.Position = new Point(10, 10);
+        partner.Position = new Point(11, 10);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(player, partner).ConfigureAwait(false), Is.True);
+        var playerLock = ObserveLock(player);
+        var partnerLock = ObserveLock(partner);
+
+        await new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).ConfigureAwait(false);
+
+        Assert.That(player.BackupInventory, Is.Not.Null, "test setup");
+        Assert.That(playerLock(), Is.True);
+        Assert.That(partnerLock(), Is.True);
+    }
+
+    /// <summary>Tells if the player's lock was held at the last read of the bag's money before the backup existed.</summary>
+    private static Func<bool?> ObserveLock(Player player)
+    {
+        bool? isHeld = null;
+        var storage = player.SelectedCharacter!.Inventory!;
+        var money = storage.Money;
+        Moq.Mock.Get(storage).SetupGet(s => s.Money).Returns(() =>
+        {
+            if (player.BackupInventory is null)
+            {
+                using var patience = new CancellationTokenSource(100);
+                var other = DetachedTask.Run(() => player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(true), patience.Token).AsTask());
+                isHeld = !Task.WhenAny(other).ContinueWith(_ => other.IsCompletedSuccessfully, TaskScheduler.Default).GetAwaiter().GetResult();
+            }
+
+            return money;
+        });
+        return () => isHeld;
+    }
+
     private static async ValueTask<(Player Player, Player Partner)> OpenTradeAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -156,6 +254,7 @@ public class InventoryBackupRollbackTest
             IsPersonalStoreSellable = true,
             IsStorable = true,
             IsSellableToNpc = true,
+            IsRepairable = true,
         };
 
         return new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = definition, Durability = durability };

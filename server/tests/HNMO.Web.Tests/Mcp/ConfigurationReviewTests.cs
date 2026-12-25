@@ -169,6 +169,9 @@ public sealed class ConfigurationReviewTests
             var preview = await writes.ReplaceFromPanelAsync(plugin.TypeId, editorModel, json, false, null, default).ConfigureAwait(false);
             await writes.ReplaceFromPanelAsync(plugin.TypeId, editorModel, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
             Assert.That(plugin.CustomConfiguration, Is.EqualTo(json));
+
+            // Loading the whole game configuration takes seconds and is not needed for one plug-in.
+            source.Verify(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         }
         else
         {

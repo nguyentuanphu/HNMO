@@ -48,8 +48,8 @@ bool HasWord(const std::wstring& text)
 
 TEST_CASE("a text of the shop's script is said in Vietnamese, and as written in any other language [ui][ingameshop]")
 {
-    CHECK(ScriptText(L"Panda Ring", "vi") == L"Nhẫn gấu trúc");
-    CHECK(ScriptText(L" Panda Ring ", "vi") == L"Nhẫn gấu trúc");
+    CHECK(ScriptText(L"Panda Ring", "vi") == L"Nhẫn Biến Hình Gấu Trúc");
+    CHECK(ScriptText(L" Panda Ring ", "vi") == L"Nhẫn Biến Hình Gấu Trúc");
     CHECK(ScriptText(L"Scroll of Mana_P", "vi") == L"Cuộn Mana");
     CHECK(ScriptText(L"Panda Ring", "en") == L"Panda Ring");
     CHECK(ScriptText(L"Panda Ring", "") == L"Panda Ring");
@@ -61,7 +61,7 @@ TEST_CASE("a text of the shop's script is said in Vietnamese, and as written in 
 TEST_CASE("each line of a description is said by itself [ui][ingameshop]")
 {
     CHECK(ScriptText(L"Panda Ring#Not in the script##Enables entrance into Devil Square", "vi") ==
-          L"Nhẫn gấu trúc#Not in the script##Cho phép vào Quảng Trường Quỷ");
+          L"Nhẫn Biến Hình Gấu Trúc#Not in the script##Cho phép vào Quảng Trường Quỷ");
 }
 
 TEST_CASE("the script's empty unit is no text [ui][ingameshop]")

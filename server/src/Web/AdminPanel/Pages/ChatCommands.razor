@@ -81,14 +81,7 @@
             </td>
             <td>@HNMO.DataModel.ModelResourceProvider.GetEnumCaption(typeof(CharacterStatus), item.Info.MinimumCharacterStatus)</td>
             <td class="text-nowrap">
-                @if (item.IsActive)
-                {
-                    <button title="@HelpResources.PageHelpHintDisable" class="btn btn-warning me-1" @onclick="async () => await this.SetActiveAsync(item, false)">@Resources.Deactivate</button>
-                }
-                else
-                {
-                    <button title="@HelpResources.PageHelpHintEnable" class="btn btn-success me-1" @onclick="async () => await this.SetActiveAsync(item, true)">@Resources.Activate</button>
-                }
+                <OnOffSwitch IsOn="@item.IsActive" Name="@item.Info.Command" Hint="@(item.IsActive ? HelpResources.PageHelpHintDisable : HelpResources.PageHelpHintEnable)" OnChange="@(isOn => this.SetActiveAsync(item, isOn))" />
 
                 @if (item.PlugIn.ConfigurationType is { })
                 {

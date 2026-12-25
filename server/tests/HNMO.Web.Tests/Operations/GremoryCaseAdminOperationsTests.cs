@@ -297,7 +297,7 @@ public class GremoryCaseAdminOperationsTests
         using var context = this.PageContext(this._operations);
         var page = context.Render<HNMO.Web.AdminPanel.Pages.GremoryCase>();
         page.Find("#gc-login").Change("ann");
-        page.Find("#gc-character").Change("AnnDK");
+        page.Find("#gc-character").Input("AnnDK");
         page.Find("#gc-reason").Change("Compensation for the outage");
         Assert.That(page.Find("#gc-login").HasAttribute("disabled"), Is.False);
         page.Find("#gc-review").Click();
@@ -312,6 +312,7 @@ public class GremoryCaseAdminOperationsTests
         var context = new BunitContext();
         context.AddAdministratorAuthorization();
         context.Services.AddSingleton(operations);
+        context.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == ValueTask.FromResult(this._game)));
         context.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
         return context;
     }

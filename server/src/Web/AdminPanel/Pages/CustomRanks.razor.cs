@@ -168,8 +168,10 @@ public partial class CustomRanks : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(CustomRanksPlugIn),
                 default).ConfigureAwait(true);
-            this._isActive = isActive;
             var cfg = saved ?? new CustomRankConfiguration();
+
+            // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
+            this._isActive = isActive && cfg.Enabled;
             this._configuration = JsonSerializer.Deserialize<CustomRankConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new CustomRankConfiguration();
             this.RefreshHolders();

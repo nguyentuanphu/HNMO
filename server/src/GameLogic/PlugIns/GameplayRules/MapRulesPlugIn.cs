@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.DropRules;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -21,6 +22,7 @@ public sealed class MapRulesPlugIn :
     IPlayerAttackRestrictionPlugIn,
     IPlayerKillPenaltyExemptionPlugIn,
     IExperienceCalculationPlugIn,
+    IMapExperienceRule,
     ISupportCustomConfiguration<MapRulesConfiguration>,
     ISupportDefaultCustomConfiguration
 {
@@ -38,13 +40,15 @@ public sealed class MapRulesPlugIn :
     /// <param name="player">The player.</param>
     /// <returns>Tuple of <c>(ItemDropMultiplier, ZenDropMultiplier)</c>.</returns>
     public static (double ItemDropMultiplier, double ZenDropMultiplier) GetDropModifiers(Player? player)
-    {
-        if (player?.CurrentMap?.Definition is not { } map)
-        {
-            return (1.0, 1.0);
-        }
+        => player?.CurrentMap?.Definition is { } map ? GetDropModifiersOfMap(player.GameContext, map.Number) : (1.0, 1.0);
 
-        var rule = Get(player.GameContext)?.FindRule(map.Number);
+    /// <summary>Gets item and zen drop multipliers of a map.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <returns>Tuple of <c>(ItemDropMultiplier, ZenDropMultiplier)</c>.</returns>
+    public static (double ItemDropMultiplier, double ZenDropMultiplier) GetDropModifiersOfMap(IGameContext? gameContext, short mapNumber)
+    {
+        var rule = Get(gameContext)?.FindRule(mapNumber);
         if (rule is null)
         {
             return (1.0, 1.0);
@@ -108,16 +112,15 @@ public sealed class MapRulesPlugIn :
     public ValueTask CalculateExperienceAsync(Player player, ExperienceCalculationArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (player.CurrentMap?.Definition is not { } map)
+        if (player.CurrentMap?.Definition is { } map)
         {
-            return ValueTask.CompletedTask;
-        }
-
-        if (this.FindRule(map.Number) is { ExpBonusPercent: not 0 } rule)
-        {
-            args.Experience *= PercentToMultiplier(rule.ExpBonusPercent);
+            args.Experience *= this.GetExperienceFactor(player.GameContext, map.Number);
         }
 
         return ValueTask.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public double GetExperienceFactor(IGameContext gameContext, short mapNumber)
+        => this.FindRule(mapNumber) is { ExpBonusPercent: not 0 } rule ? PercentToMultiplier(rule.ExpBonusPercent) : 1.0;
 }
