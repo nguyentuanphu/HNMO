@@ -159,7 +159,11 @@
   flex: 1;
 }
 
-.sidebar .hn-nav-title,
+.sidebar .hn-nav-title {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .sidebar .hn-nav-desc {
   overflow: hidden;
   white-space: nowrap;
@@ -265,6 +269,12 @@
     flex-direction: column;
     max-height: calc(100vh - var(--hn-header-height));
     overflow-y: auto;
+  }
+
+  .sidebar .nav-link,
+  .sidebar .hn-nav-group__toggle,
+  .hn-profile__button {
+    min-height: 40px;
   }
 }
 
@@ -553,4 +563,13 @@
 
 .sidebar .hn-scope-legend .hn-scope-dot {
   margin: 0;
+}
+
+@media (max-width: 767.98px) {
+  .hn-season-switch__option,
+  .hn-lang-switch__option {
+    min-height: 40px;
+    min-width: 40px;
+    justify-content: center;
+  }
 }

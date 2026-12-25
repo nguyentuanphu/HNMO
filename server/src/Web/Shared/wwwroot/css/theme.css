@@ -666,4 +666,20 @@ label {
     max-width: 100%;
     overflow-x: auto;
   }
+
+  .btn,
+  input[type="button"],
+  input[type="submit"],
+  .nav-tabs .nav-link,
+  .nav-pills .nav-link,
+  .quickgrid .col-title {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .btn-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
