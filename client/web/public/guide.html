@@ -57,24 +57,31 @@
 </head>
 <body data-page-label="Guide" data-website-page="guide">
 <main>
-  <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> Guide</h1>
+  <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> <span data-guide-lang="en">Guide</span><span data-guide-lang="vi" data-no-i18n hidden>Hướng dẫn</span></h1>
   <span role="group" aria-label="Page language" style="display:inline-flex;gap:6px"><button type="button" data-site-language="en">English</button><button type="button" data-site-language="vi">Tiếng Việt</button></span>
-  <p class="lead">What to play, how to play it, and what each part of the game does. Features marked <span class="tag ok">works</span> are in the game now; <span class="tag soon">coming</span> ones are being built.</p>
+  <p class="lead" data-guide-lang="en">What to play, how to play it, and what each part of the game does. Features marked <span class="tag ok">works</span> are in the game now; <span class="tag soon">coming</span> ones are being built.</p>
+  <p class="lead" data-guide-lang="vi" data-no-i18n hidden>Chơi gì, chơi thế nào và từng phần trong game làm gì. Mục có nhãn <span class="tag ok">hoạt động</span> đã có trong game; mục <span class="tag soon">sắp có</span> đang được hoàn thiện.</p>
   <nav>
-    <a href="#start">Getting started</a><a href="#controls">Controls</a><a href="#classes">Classes</a>
-    <a href="#where">Where to level</a><a href="#event-guide" data-event-guide-title data-no-i18n>Events and quests</a><a href="#items">Items and potions</a><a href="#features">All features</a><a href="#friends">Playing with friends</a><a href="#combat-guide" data-combat-guide-link data-no-i18n hidden>PvP and loot rules</a>
+    <a href="#start"><span data-guide-lang="en">Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu</span></a><a href="#controls"><span data-guide-lang="en">Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển</span></a><a href="#classes"><span data-guide-lang="en">Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Lớp nhân vật</span></a>
+    <a href="#where"><span data-guide-lang="en">Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></a><a href="#event-guide" data-event-guide-title data-no-i18n>Events and quests</a><a href="#items"><span data-guide-lang="en">Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></a><a href="#features"><span data-guide-lang="en">All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></a><a href="#friends"><span data-guide-lang="en">Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></a><a href="#combat-guide" data-combat-guide-link data-no-i18n hidden>PvP and loot rules</a>
   </nav>
 
-  <h2 id="start">Getting started</h2>
-  <ol>
+  <h2 id="start"><span data-guide-lang="en">Getting started</span><span data-guide-lang="vi" data-no-i18n hidden>Bắt đầu chơi</span></h2>
+  <ol data-guide-lang="en">
     <li>Sign in on the <a href="/account.html#play">account page</a> and click <b>Play now</b> (opens straight at server choice with a one-time ticket, no second password), or log in on the game page, then pick the server and a character (or create one with <b>+ Create a character</b>). Your characters stand in a 3D scene: click one to pick it (it lights up), double-click it or press <kbd>Enter</kbd> to play, or use the list at the bottom right.</li>
     <li>You start in town, a <b>safe zone</b>: nobody can attack there and you can't attack either. Weapons go on your back.</li>
     <li>Walk out of town and click a monster to fight it. Kill monsters for experience, money (zen) and items.</li>
     <li>Pick up what drops (click it), drink potions with <kbd>Q</kbd> <kbd>W</kbd> when life or mana runs low, and go back to town to store items in the vault.</li>
   </ol>
+  <ol data-guide-lang="vi" data-no-i18n hidden>
+    <li>Đăng nhập ở <a href="/account.html#play">trang tài khoản</a> rồi bấm <b>Chơi ngay</b> (vào thẳng màn hình chọn máy chủ bằng vé một lần, không cần nhập lại mật khẩu), hoặc đăng nhập trên trang game, sau đó chọn máy chủ và nhân vật (hoặc tạo mới bằng <b>+ Tạo nhân vật</b>). Nhân vật đứng trong cảnh 3D: bấm để chọn (sáng lên), bấm đúp hoặc nhấn <kbd>Enter</kbd> để vào game, hoặc chọn từ danh sách góc dưới bên phải.</li>
+    <li>Bạn bắt đầu trong thành — <b>khu an toàn</b>: không ai đánh được bạn và bạn cũng không đánh được ai. Vũ khí được đeo sau lưng.</li>
+    <li>Đi ra khỏi thành và bấm vào quái để đánh. Hạ quái để nhận kinh nghiệm (EXP), tiền (Zen) và vật phẩm.</li>
+    <li>Nhặt đồ rơi (bấm vào vật phẩm), uống bình bằng <kbd>Q</kbd> <kbd>W</kbd> khi máu hoặc mana xuống thấp, và quay về thành cất đồ vào rương (Vault).</li>
+  </ol>
 
-  <h2 id="controls">Controls</h2>
-  <table>
+  <h2 id="controls"><span data-guide-lang="en">Controls</span><span data-guide-lang="vi" data-no-i18n hidden>Điều khiển &amp; phím tắt</span></h2>
+  <table data-guide-lang="en">
     <tr><th>Key / mouse</th><th>What it does</th><th>Note</th></tr>
     <tr><td>Left click on the ground</td><td>Walk there</td><td>Finds the way around walls</td></tr>
     <tr><td>Left click on a monster</td><td>Walk into range and attack; keeps attacking (auto attack)</td><td>Bows reach 6 cells, spears 2.2, others 1.8</td></tr>
@@ -134,17 +141,84 @@
     <tr><td>(i) button</td><td>This guide</td><td></td></tr>
     <tr><td><kbd>O</kbd> or the ⚙ button</td><td>Settings: volume, text size, FPS limit, low-spec mode</td><td><kbd>Esc</kbd> closes it; kept in your browser</td></tr>
   </table>
+  <table data-guide-lang="vi" data-no-i18n hidden>
+    <tr><th>Phím / chuột</th><th>Chức năng</th><th>Ghi chú</th></tr>
+    <tr><td>Nhấp chuột trái xuống đất</td><td>Di chuyển tới đó</td><td>Tự tìm đường vòng qua tường</td></tr>
+    <tr><td>Nhấp chuột trái vào quái</td><td>Đi vào tầm đánh và tấn công liên tục (tự đánh)</td><td>Cung tầm 6 ô, thương 2.2 ô, vũ khí khác 1.8 ô</td></tr>
+    <tr><td>Nhấp chuột trái vào NPC</td><td>Đi tới và nói chuyện (thủ kho mở rương, NPC nhiệm vụ mở hội thoại)</td><td></td></tr>
+    <tr><td>Nhấp chuột trái vào đồ rơi</td><td>Đi tới và nhặt lên</td><td>Giữ <kbd>Alt</kbd> để hiện tên toàn bộ đồ trên đất</td></tr>
+    <tr><td>Nhấp chuột phải vào quái</td><td>Dùng kỹ năng đang chọn lên quái (nhấp xuống đất với kỹ năng diện rộng)</td><td>Tự đi vào tầm kỹ năng trước khi tung chiêu</td></tr>
+    <tr><td>Kéo chuột phải / lăn chuột</td><td>Xoay camera / phóng to thu nhỏ</td><td></td></tr>
+    <tr><td><kbd>I</kbd> hoặc <kbd>V</kbd></td><td>Túi đồ (Inventory)</td><td>Nhấn <kbd>Esc</kbd> để đóng</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Cửa sổ nhân vật: chỉ số và điểm cộng cấp</td><td></td></tr>
+    <tr data-no-classic="1"><td><kbd>A</kbd></td><td>Bảng kỹ năng Master (lớp 3)</td><td></td></tr>
+    <tr><td><kbd>M</kbd></td><td>Cửa sổ di chuyển: dịch chuyển tới bản đồ đủ cấp và Zen</td><td>Bản đồ xám cần cấp cao hơn, thêm Zen hoặc cánh</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Cửa sổ nhiệm vụ: nhiệm vụ đang nhận, yêu cầu, phần thưởng; hủy nhiệm vụ</td><td>Nhấn <kbd>Esc</kbd> để đóng</td></tr>
+    <tr><td><kbd>Tab</kbd></td><td>Bản đồ thu nhỏ: toàn bản đồ kèm NPC và cổng; rê chuột lên chấm để xem tên</td><td>Nhấn <kbd>Tab</kbd> hoặc <kbd>Esc</kbd> để đóng</td></tr>
+    <tr><td><code>/party</code>, <code>/trade</code> trong khung chat</td><td>Mời tổ đội hoặc giao dịch với người đứng cạnh đang quay mặt về bạn</td><td>Giao dịch từ cấp 6; người kia sẽ được hỏi xác nhận trước</td></tr>
+    <tr><td><kbd>G</kbd></td><td>Cửa sổ Bang hội: thành viên, chức vụ, huy hiệu, thông báo; rời hoặc giải tán</td><td>Rời, giải tán hoặc chuyển chức cần nhập mật khẩu</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Cửa sổ Bạn bè: danh sách bạn và máy chủ, kết bạn/xóa bạn, hộp thư (viết, đọc, trả lời, xóa)</td><td>Từ cấp 6; gửi thư tốn 1.000 Zen</td></tr>
+    <tr><td><code>/guild</code> trong khung chat</td><td>Xin chủ bang đứng cạnh đang quay mặt về bạn cho gia nhập</td><td><a href="/home.html#realm-rules">Xem hướng dẫn máy chủ về điều kiện lập bang.</a></td></tr>
+    <tr><td><code>@nội dung</code>, <code>~nội dung</code> trong chat</td><td>Nhắn cho bang hội (<code>@@nội dung</code>: liên minh) hoặc tổ đội</td><td></td></tr>
+    <tr><td>Ô bên trái dòng chat</td><td>Ghi tên người chơi để thì thầm (hoặc gõ <code>/w tên nội dung</code>); nhấp chuột phải vào người chơi hoặc dòng chat để điền nhanh</td><td>Xóa trống (hoặc <kbd>F3</kbd>) để chat chung lại</td></tr>
+    <tr><td>Các nút trên thanh chat</td><td>Chat thường, tổ đội, bang<span data-no-classic="1"> (hoặc Gia tộc)</span>; chặn thì thầm; bật/tắt thông báo hệ thống và khung chat; đổi khung, cỡ và độ mờ</td><td><kbd>F2</kbd> chỉ hiện thì thầm, <kbd>F4</kbd> đổi cỡ, <kbd>F5</kbd> đổi khung, <kbd>Page Up</kbd>/<kbd>Page Down</kbd> cuộn, <kbd>↑</kbd>/<kbd>↓</kbd> dòng cũ</td></tr>
+    <tr><td><kbd>S</kbd> khi đang mở túi đồ, hoặc <code>/personalshop</code></td><td>Mở cửa hàng cá nhân bên cạnh túi đồ</td><td>Từ cấp 6 (ngoài lúc giao dịch và hội thoại NPC); người mua phải ở trong tầm nhìn</td></tr>
+    <tr><td><code>/purchase tên</code> trong chat, hoặc bấm tiêu đề cửa hàng</td><td>Xem cửa hàng của người chơi khác và mua đồ</td><td>Không ghi tên: xem cửa hàng của người đứng cạnh</td></tr>
+    <tr><td><kbd>X</kbd> hoặc nút SHOP</td><td>Cửa hàng Cash Shop</td><td>Chỉ mở được trong thành; <kbd>Esc</kbd> để đóng. Bản Classic tắt Cash Shop thì nút SHOP và <kbd>X</kbd> không mở, coin dùng để mua VIP</td></tr>
+    <tr><td><kbd>J</kbd> (điện thoại: menu ⋯)</td><td>Nhiệm vụ ngày &amp; tuần: chuỗi ngày, lịch điểm danh, coin tích lũy, mã mời bạn</td><td>Nhận thưởng ngay trong bảng; <kbd>Esc</kbd> để đóng</td></tr>
+    <tr><td><kbd>G</kbd></td><td>Bảng Bang hội kèm cấp bang HNMO: cấp &amp; EXP bang, điểm &amp; hạng tuần, phần đóng góp, buff bang và top bang</td><td>Buff bang cũng hiển thị trên thanh buff</td></tr>
+    <tr><td><kbd>F9</kbd> (điện thoại: 🏆 trong menu ⋯)</td><td>Đua Top: các giải đang chạy, hạng và điểm của bạn, top 10, phần thưởng, thời gian còn lại, giải sắp tới và quà chờ nhận</td><td></td></tr>
+    <tr><td><code>/reset</code>, <code>/reset info</code>, <code>/relife</code>, <code>/autoreset on|off</code> (<code>/uythac on|off</code>)</td><td>Reset: thực hiện reset (hoặc tại NPC Reset), xem điều kiện reset/relife tiếp theo, hoặc bật tự reset khi ủy thác offline</td><td></td></tr>
+    <tr><td><code>/unlock 1234</code>, <code>/lockitem Ô</code>, <code>/lockitem list</code>, <code>/unlockitem Ô PIN</code></td><td>Bảo vệ tài khoản: nhập mã PIN rương 4 số; khóa vật phẩm trong túi (ô 1–64 theo hàng; e1–e12 đồ đang mặc) hoặc mở khóa. Trên web có thể giữ Alt + chuột phải vào đồ</td><td></td></tr>
+    <tr><td><code>/code MÃ</code>, <code>/code</code> (điện thoại: 🎁 trong menu ⋯)</td><td>Giftcode: nhập mã quà, xem kết quả, nhận quà chờ khi túi đầy</td><td></td></tr>
+    <tr><td><kbd>K</kbd> (điện thoại: menu ⋯)</td><td>Cộng đồng: nhận coin khi liên kết Discord và tham gia nhóm Zalo, sự kiện cộng đồng, quà chờ nhận</td><td>Không dùng khi đang mở túi đồ (lúc đó <kbd>K</kbd> là túi mở rộng)</td></tr>
+    <tr><td><kbd>Print Screen</kbd> (điện thoại: 📷 trong menu ⋯)</td><td>Chụp ảnh màn hình dạng JPG theo tên chuẩn</td><td>Có xem trước kèm tên game, nhân vật, bản đồ và nút Chia sẻ / Tải về</td></tr>
+    <tr><td><kbd>N</kbd> (điện thoại: menu ⋯)</td><td>Boss thế giới: giờ xuất hiện tiếp theo (giờ Sydney và giờ máy bạn), boss đang sống kèm bảng sát thương, quà chờ nhận và điểm săn boss</td><td>Khi boss sống có thanh thông báo ở phía trên</td></tr>
+    <tr><td><kbd>H</kbd> (điện thoại: menu ⋯; nút <i>Lịch sự kiện (H)</i>)</td><td>Lịch sự kiện &amp; Boss: toàn bộ sự kiện, xâm lăng (Quái vàng, Phù thủy trắng, Thỏ, Người tuyết, Tìm GM) và boss kèm giờ bắt đầu, bản đồ, vật phẩm rơi</td><td></td></tr>
+    <tr><td><kbd>L</kbd> (điện thoại: menu ⋯)</td><td>Số may mắn mỗi ngày: chọn số cho kỳ quay hôm nay (giờ Sydney), xem giải thưởng, tỷ lệ và nhận ngọc thưởng</td><td></td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>M</kbd> hoặc <code>/marry</code> (điện thoại: 💍 trong ⋯)</td><td>Kết hôn: cầu hôn, làm lễ tại Nhà thờ Devias (210, 23), đặt danh hiệu đôi, nhận buff EXP &amp; phòng thủ khi đi cùng, dịch chuyển tới bạn đời hoặc ly hôn</td><td></td></tr>
+    <tr><td><kbd>F6</kbd> (điện thoại: 🏪 trong ⋯)</td><td>Chợ vật phẩm: tìm mua hoặc đăng bán vật phẩm bằng Zen hoặc coin (ký gửi an toàn), hủy đăng bán và nhận đồ/Zen</td><td>Mỗi bản có chợ riêng. Phí mở khóa một lần mỗi tài khoản: mua 200 W Coin (C), bán (và mua) 1.000 W Coin (C); mỗi giao dịch thành công tính thuế 5%</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>A</kbd> (điện thoại: 🏟 trong ⋯), hoặc gặp Sứ giả Đấu trường</td><td>Đấu trường (Arena): đấu liên server với nhân vật cùng lớp, đồng cấp và đồ chuẩn: 1v1 xếp hạng (BO3), đấu đội 5v5, Sinh tồn (12:00, 20:00, 22:00 Sydney) và Công hội chiến (Thứ 7 &amp; Chủ nhật 21:00 Sydney); đổi điểm Arena ở máy chủ gốc</td><td>Thắng xếp hạng +5 điểm (thua +2), thắng 5v5 +8 (thua +3), nhất Sinh tồn +20 (khác +2), thắng Công hội chiến +15 (thua +4), tối đa 100 điểm/ngày</td></tr>
+    <tr><td>Báo lỗi: nút 🐞 hoặc <kbd>Alt</kbd>/<kbd>Option</kbd>+<kbd>B</kbd></td><td>Trên PC/Mac nút 🐞 nằm ở thanh trên dưới ⚙; trên điện thoại ở trong ⋯. Chọn loại lỗi và mô tả; game tự đính kèm bản đồ, trình duyệt và thiết bị (không gửi mật khẩu)</td><td>Tối đa 5 báo cáo/ngày (giờ Sydney). Admin trả lời ngay trong bảng và hiện khi vào game</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F6</kbd> hoặc <code>/contract</code> (điện thoại: 📜 trong ⋯)</td><td>Hợp đồng trung gian: bán vật phẩm, Zen hoặc ngọc cho một người qua hợp đồng hệ thống giữ đến khi hai bên thanh toán đủ</td><td>Đồ có dòng đặc biệt (Thần, Socket, Harmony, Cánh, Thú) giao dịch trực tiếp</td></tr>
+    <tr><td><kbd>F7</kbd><span data-no-classic="1"> hoặc <code>/clearmaster</code></span> (điện thoại: 💎 trong ⋯)</td><td>Ngân hàng ngọc: cất Bless, Soul, Life, Creation, Chaos, Harmony và Guardian theo tài khoản, rút vào túi<span data-no-classic="1">, hoặc tẩy &amp; hoàn lại điểm Master</span></td><td>Ngọc cũng rút được trên trang tài khoản và tự giao khi vào game</td></tr>
+    <tr><td><kbd>F8</kbd> (điện thoại: 📅 trong ⋯)</td><td>Lộ trình máy chủ: xem các mốc đã mở<span data-no-classic="1"> (giới hạn +9, cấp Master, Harmony, Cánh cấp 2, Sói Tinh, đồ 380, Cánh cấp 3)</span> và lịch mở tiếp theo theo giờ Sydney</td><td>Cũng hiển thị công khai trên trang chủ</td></tr>
+    <tr><td><kbd>F10</kbd> (điện thoại: ♻️ trong ⋯; hoặc NPC Đổi đồ)</td><td>Ghép đồ dư &amp; đổi điểm: nâng cấp Hộp Kundun dư bằng ngọc + Zen (theo mốc lộ trình), và đổi đồ sự kiện/boss dư lấy Goblin Point hoặc quà</td><td>Đồ đang khóa bảo vệ không bị tiêu thụ</td></tr>
+    <tr><td><kbd>Shift+U</kbd> (điện thoại: 🐴 trong ⋯)</td><td>Bộ sưu tập Thú cưỡi: mảnh Thú Boss Vàng, nâng cấp thú trùng bậc, rã thú dư thành mảnh và bật thưởng PvE đã mở khóa</td><td>Thưởng PvE nhẹ, không áp dụng trong PvP hay Đấu trường</td></tr>
+    <tr><td><code>/partypass MẬT_KHẨU</code>, <kbd>P</kbd></td><td>Tổ đội tự động &amp; mật khẩu: đặt hoặc vào tổ đội bằng mật khẩu không cần mời, hoặc bấm tự vào bãi đang mở trong cửa sổ P</td><td>Tắt quảng bá bằng <code>/partypass clear</code></td></tr>
+    <tr><td><kbd>Y</kbd> (điện thoại: menu ⋯)</td><td>Hướng dẫn tân thủ: xem bước hiện tại, mục tiêu, vị trí và phần thưởng từng bước</td><td>Tự mở cho nhân vật mới; mũi tên chỉ hướng NPC/bãi quái</td></tr>
+    <tr><td><code>/DuelChallenge</code> (hoặc <code>/duelstart</code>)</td><td>Thách đấu tay đôi với người đang chỉ vào hoặc đứng cạnh; <code>/DuelCancel</code> (<code>/duelend</code>) để hủy</td><td>Từ cấp 30; tốn 30.000 Zen mỗi bên</td></tr>
+    <tr data-no-classic="1"><td><kbd>B</kbd></td><td>Bảng Gia tộc (Gens): họ tộc, danh hiệu, thứ hạng và điểm cống hiến</td><td>Chỉ hiện sau khi đã gia nhập Gens</td></tr>
+    <tr><td><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td>Uống bình ở ô tương ứng (góc dưới màn hình)</td><td>Nhấp chuột phải vào ô cũng có tác dụng tương tự</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>Q</kbd>/<kbd>W</kbd>/<kbd>E</kbd>/<kbd>R</kbd> trên bình trong túi</td><td>Gán bình đó vào phím tắt</td><td>Lưu theo nhân vật</td></tr>
+    <tr><td>Nhấp chuột phải vào vật phẩm trong túi</td><td>Dùng (bình, cuộn, sách kỹ năng…), hoặc mặc lên người, hoặc vứt xuống đất</td><td>Khi đang mở rương sẽ cất vào rương</td></tr>
+    <tr><td><kbd>D</kbd></td><td>Bảng lệnh nhanh: chọn lệnh (giao dịch, mua, tổ đội, thì thầm, bang…) rồi nhấp chuột phải vào người chơi đứng cạnh</td><td>Không dùng trong Chaos Castle</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Mở chat; <code>/move devias</code>, <code>/move noria</code>, <code>/move lorencia</code> để dịch chuyển</td><td></td></tr>
+    <tr><td><kbd>1</kbd> … <kbd>9</kbd>, <kbd>0</kbd></td><td>Chọn kỹ năng ở phím tương ứng</td><td>Bấm ô kỹ năng lớn để mở toàn bộ danh sách kỹ năng</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + số trên kỹ năng</td><td>Gán kỹ năng vào phím số đó</td><td>Lưu theo nhân vật</td></tr>
+    <tr><td><kbd>Home</kbd></td><td>Bật / tắt tự đánh (Auto play)</td><td>Không dùng được trong khu an toàn</td></tr>
+    <tr><td>Trên điện thoại / máy tính bảng</td><td>Chạm để đi, đánh hoặc nói chuyện; giữ ngón tay lên quái để tung chiêu; chụm 2 ngón phóng to/thu nhỏ, vuốt xoay góc nhìn; dùng cần điều khiển trái để di chuyển, vòng cung chiêu để đánh và ☰ để mở Túi, Nhân vật, Tổ đội, Di chuyển, Auto và Cài đặt</td><td></td></tr>
+    <tr><td>Nút (i)</td><td>Mở hướng dẫn này</td><td></td></tr>
+    <tr><td><kbd>O</kbd> hoặc nút ⚙</td><td>Cài đặt: âm lượng, cỡ chữ, giới hạn FPS, chế độ máy yếu</td><td>Nhấn <kbd>Esc</kbd> để đóng; lưu trong trình duyệt</td></tr>
+  </table>
 
-  <h2 id="classes" data-no-i18n>Classes</h2>
+  <h2 id="classes"><span data-guide-lang="en">Classes</span><span data-guide-lang="vi" data-no-i18n hidden>Các lớp nhân vật</span></h2>
   <div id="classGuide" class="class-guide" data-no-i18n></div>
 
-  <h2 id="where">Where to level</h2>
-  <ul>
+  <h2 id="where"><span data-guide-lang="en">Where to level</span><span data-guide-lang="vi" data-no-i18n hidden>Nơi luyện cấp</span></h2>
+  <ul data-guide-lang="en">
     <li><b>Lorencia</b> — the first town. The spiders and budge dragons right outside are for the first levels.</li>
     <li><b>Noria</b> — the elves' town, with easy monsters around it.</li>
     <li><b>Devias</b> — the snow town, for characters that have outgrown the first fields.</li>
     <li>When a monster takes many hits and hurts you a lot, it's too strong: go back to weaker ones. When everything dies in one or two hits, move on.</li>
     <li><b>Field monsters and EXP:</b> <span>Monsters keep their spawn spot: when lured too far away they return home and heal. Experience in a shared fight splits by damage dealt, and jewels drop by monster level band.</span></li>
+  </ul>
+  <ul data-guide-lang="vi" data-no-i18n hidden>
+    <li><b>Lorencia</b> — thành phố khởi đầu. Nhện và Rồng con ngay ngoài cổng dành cho những cấp đầu tiên.</li>
+    <li><b>Noria</b> — thành phố của Tiên nữ, xung quanh có nhiều quái dễ đánh.</li>
+    <li><b>Devias</b> — vùng đất tuyết, dành cho nhân vật đã vượt qua các bãi đầu.</li>
+    <li>Nếu quái đánh lâu chết và gây sát thương lớn: hãy quay lại bãi yếu hơn. Khi mọi con đều chết sau 1–2 đòn, hãy chuyển bãi cao hơn.</li>
+    <li><b>Quái ngoài bãi và EXP:</b> <span>Quái giữ vị trí xuất hiện: kéo đi quá xa sẽ tự quay về và hồi máu. Kinh nghiệm khi đánh chung chia theo sát thương gây ra, ngọc rơi theo khoảng cấp của quái.</span></li>
   </ul>
 
   <section id="event-guide" data-no-i18n>
@@ -153,9 +227,9 @@
     <script type="module" src="/js/websiteEventGuide.js"></script>
   </section>
 
-  <h2 id="items">Items and potions</h2>
+  <h2 id="items"><span data-guide-lang="en">Items and potions</span><span data-guide-lang="vi" data-no-i18n hidden>Vật phẩm &amp; bình máu</span></h2>
   <p><a href="#item-guide" data-item-guide-title data-no-i18n>Items, drops and mixes</a></p>
-  <ul>
+  <ul data-guide-lang="en">
     <li><b>Potions:</b> healing potions go on <kbd>Q</kbd> and mana potions on <kbd>W</kbd> by default. A slot always drinks the best potion of its kind in your bag and shows how many are left.</li>
     <li><b>Wearing items:</b> drag an item onto its slot in the inventory, or right-click it. Item names show their level (+7 …) and extras (+Skill, +Luck, +Option); hover an item for its full tooltip.</li>
     <li><b>Excellent</b> items (green names) and <b>ancient</b> items glow; they can't be dropped by accident.</li>
@@ -166,6 +240,17 @@
     <li><b>Cash shop:</b> <kbd>X</kbd> in town. Pick a tab and a category, press Buy under an item; it goes to the storage list on the right. Select it and press Use: it moves to your inventory (seals and scrolls work at once). The buttons under your coins: the gift button lets you choose a package to give to another player (coins can't be given), the coins button opens the host's top-up page (only when the host takes payments), the arrow asks for your balance again. The coins are free: ask the host for them on the account page.</li>
     <li><b>Chaos machine:</b> the Chaos Goblin in Noria mixes items: pick the kind of mix, put the items in (click or right-click), check the recipe, success rate and zen, press the mix button. A failed mix can lose the items. Take everything out before closing.</li>
   </ul>
+  <ul data-guide-lang="vi" data-no-i18n hidden>
+    <li><b>Bình máu &amp; mana:</b> mặc định máu nằm ở <kbd>Q</kbd> và mana ở <kbd>W</kbd>. Mỗi ô luôn ưu tiên uống bình tốt nhất cùng loại trong túi và hiện số lượng còn lại.</li>
+    <li><b>Trang bị đồ:</b> kéo vật phẩm vào ô tương ứng trong túi hoặc nhấp chuột phải. Tên đồ hiển thị cấp (+7…) và dòng (+Kỹ năng, +May mắn, +Tùy chọn); rê chuột lên đồ để xem chú giải đầy đủ.</li>
+    <li><b>Đồ hoàn hảo</b> (tên xanh lá) và <b>đồ thần</b> có ánh sáng nổi bật và không thể vứt nhầm xuống đất.</li>
+    <li><b>Rương đồ (Vault):</b> gặp Thủ kho trong thành để cất đồ và Zen an toàn.</li>
+    <li><b>Sự kiện:</b> máy chủ thông báo khi Blood Castle, Devil Square và Chaos Castle mở cửa. Nhấp chuột phải vào vé trong túi (Áo tàng hình, Vé quỷ, Giáp vệ sĩ) để xem giờ mở tiếp theo. Trong Blood Castle: phá cổng, diệt quái và mang vũ khí về cho Thiên thần; Devil Square: tiêu diệt càng nhiều càng tốt; Chaos Castle: sống sót cuối cùng. Tại Devias, Mirage đưa vào Illusion Temple, Lugard vào Doppelganger và Jerint vào Imperial Guardian.</li>
+    <li><b>Sự kiện &amp; bản đồ:</b> <span>Xem hướng dẫn sự kiện trực tiếp để biết điều kiện và thời lượng. Không thể vào sự kiện khi đang chết, giao dịch, thách đấu hoặc mở hội thoại NPC khác.</span></li>
+    <li><b>Cửa hàng cá nhân:</b> mở túi đồ và nhấn <kbd>S</kbd>. Đặt đồ lên, nhập giá Zen (chuột phải để đổi giá), đặt tên cửa hàng rồi bấm Mở. Người khác mua bằng <code>/purchase tên</code> hoặc bấm vào tiêu đề cửa hàng.</li>
+    <li><b>Cash Shop:</b> nhấn <kbd>X</kbd> trong thành. Chọn mục, bấm Mua để chuyển vào danh sách lưu trữ bên phải, rồi chọn và bấm Dùng để đưa vào túi đồ.</li>
+    <li><b>Máy xoay Chaos:</b> gặp Yêu tinh Chaos ở Noria để ép đồ: chọn loại ép, bỏ nguyên liệu vào, kiểm tra công thức, tỷ lệ thành công và Zen rồi bấm Ép. Ép thất bại có thể mất đồ; nhớ lấy hết đồ ra trước khi đóng.</li>
+  </ul>
 
   <section id="item-guide" data-no-i18n>
     <h2 data-item-guide-title>Items, drops and mixes</h2>
@@ -173,8 +258,8 @@
     <script type="module" src="/js/websiteItemGuide.js"></script>
   </section>
 
-  <h2 id="features">All features</h2>
-  <table>
+  <h2 id="features"><span data-guide-lang="en">All features</span><span data-guide-lang="vi" data-no-i18n hidden>Tất cả tính năng</span></h2>
+  <table data-guide-lang="en">
     <tr><th>Feature</th><th>What it does</th><th>Status</th></tr>
     <tr><td>Fighting</td><td>Attacks with each weapon's own swing, damage numbers, the target's health bar, monsters' attacks and arrows, deaths</td><td><span class="tag ok">works</span></td></tr>
     <tr><td>Life, mana, SD, AG and experience</td><td>The bar at the bottom of the screen</td><td><span class="tag ok">works</span></td></tr>
@@ -250,13 +335,91 @@
     <tr><td>Custom items &amp; tooltips</td><td>Supports bilingual item names, custom glow colors, stat bonuses, and translated tooltip notes synced automatically from the realm</td><td><span class="tag ok">works</span></td></tr>
     <tr><td>Crash watch &amp; server recovery</td><td>Automatic realm recovery and status updates if a sub-server restarts unexpectedly</td><td><span class="tag ok">works</span></td></tr>
   </table>
+  <table data-guide-lang="vi" data-no-i18n hidden>
+    <tr><th>Tính năng</th><th>Mô tả</th><th>Trạng thái</th></tr>
+    <tr><td>Chiến đấu</td><td>Đòn đánh riêng từng loại vũ khí, số sát thương, thanh máu mục tiêu, đòn đánh quái và mũi tên</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Máu, Mana, SD, AG và Kinh nghiệm</td><td>Thanh hiển thị ở cạnh dưới màn hình</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Túi đồ và trang bị</td><td>Di chuyển, mặc, vứt và nhặt vật phẩm; xem chú giải chi tiết</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bình Q W E R và dùng vật phẩm</td><td>Uống bình, đọc sách kỹ năng, dùng vật phẩm bằng nhấp chuột phải</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Rương đồ (Vault)</td><td>Cất vật phẩm và Zen. Mỗi tài khoản có 2 trang rương (VIP thêm 1 trang); bấm nút trang bên trái, dấu + để mua thêm bằng coin hoặc gõ <code>/vault 2</code></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Xếp chồng vật phẩm</td><td>Bình máu, cuộn giấy, vé sự kiện, chìa khóa xếp tối đa 255 cái/ô; ngọc, hộp và nguyên liệu ghép xếp chồng sau khi mở khóa bằng coin (nút Xếp chồng cạnh trang rương). Shift + nhấp để tách</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Chat và dịch chuyển</td><td>Trò chuyện với mọi người; dùng <code>/move</code> tới các thành phố khác</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thanh kỹ năng</td><td>Gán kỹ năng vào phím 1–9, 0 bằng <code>Ctrl + số</code></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thi triển kỹ năng</td><td>Nhấp chuột phải lên quái để tung chiêu; đầy đủ hiệu ứng chiêu các lớp nhân vật, rung màn hình khi chí mạng, vệt kiếm và hiệu ứng buff/trạng thái trên nhân vật</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Biểu tượng Buff</td><td>Hiển thị phía trên màn hình; rê chuột xem thời gian còn lại, chuột phải để hủy buff</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Hiệu ứng kỹ năng nâng cao</td><td>Liên hoàn quyền, Rồng gầm, Hồn lực, Hào quang, phản sáng đồ; đang hoàn thiện thêm bóng lướt của Dark Side</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cửa sổ nhân vật (C)</td><td>Xem chỉ số, sát thương, phòng thủ và cộng điểm bằng nút +</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Bảng kỹ năng Master (A)</td><td>Dành cho lớp nhân vật cấp 3: xem cấp &amp; điểm Master, cộng điểm vào cây kỹ năng</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cửa hàng NPC</td><td>Mua đồ, bán đồ trong túi (chuột phải), sửa đồ ở thợ rèn</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Nhiệm vụ (T)</td><td>Nhận và trả nhiệm vụ tại NPC; bấm <kbd>T</kbd> xem tiến độ. <a href="#event-guide">Xem điều kiện chuyển cấp tại hướng dẫn nhiệm vụ.</a></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Tự đánh (Auto play)</td><td>Nhấn <kbd>Home</kbd> ngoài thành: tự đánh quái, tự buff cho bản thân và tổ đội, tự uống bình, tự nhặt đồ, quay về bãi và điều khiển Quạ Tinh</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Tự đánh: mở rộng</td><td><kbd>Shift</kbd> + <kbd>Z</kbd>: tự về thành bán rác, mua bình khi hết và quay lại bãi cũ; hẹn giờ dừng</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cài đặt tự đánh (Z)</td><td>Chỉnh tầm đánh, kỹ năng, buff, hồi máu, nhặt đồ và Quạ Tinh; lưu theo nhân vật</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Tổ đội (Party)</td><td>Tối đa 5 người chia sẻ EXP; xem máu đồng đội bên trái</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thách đấu (Duel)</td><td>Thách đấu người chơi đứng cạnh bằng <code>/DuelChallenge</code>; đấu tại võ đài tới 10 điểm; có chế độ xem người khác đấu</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Gia tộc (Gens)</td><td>Gia nhập Gens Duprian (Lorencia) hoặc Vanert (Noria) từ cấp 50 để tích điểm đóng góp và danh hiệu; nhấn <kbd>B</kbd> để xem</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Giao dịch</td><td>Trao đổi vật phẩm và Zen an toàn giữa hai người chơi</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Máy xoay Chaos</td><td>Ép đồ +10 đến +15, cánh, vũ khí Chaos, Sói Tinh, hoàn nguyên và hoa anh đào tại Noria</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Kỹ năng mới</td><td><a href="#classes">Xem hướng dẫn lớp nhân vật và nhiệm vụ để biết chi tiết kỹ năng.</a></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thú nuôi &amp; thú cưỡi</td><td>Kỳ lân, Dinorant, Chiến mã, Sói Tinh, Thiên thần, Tiểu quỷ, Quạ Tinh, Gấu trúc, Kỳ lân con, Bộ xương</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Giờ vàng &amp; sự kiện nhân tỷ lệ</td><td>Nhân EXP/Drop theo giờ Sydney; nếu trùng nhiều sự kiện thì áp dụng mức cao hơn</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cổng dịch chuyển</td><td>Đi qua cổng nối các bản đồ theo cấp, cánh hoặc điều kiện riêng</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bản đồ thu nhỏ (Tab)</td><td>Hiển thị toàn bản đồ, NPC, cổng và vị trí nhân vật</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bang hội (G)</td><td>Lập bang tại Devias, xin vào bằng <code>/guild</code>, quản lý thành viên, chat bang (<code>@</code>), liên minh/đối địch</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bạn bè &amp; Thư (F)</td><td>Danh sách bạn trực tuyến, kết bạn, gửi và đọc thư</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thì thầm</td><td>Nhắn riêng cho một người chơi (hiển thị màu vàng)</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Khung chat</td><td>Thanh chat đầy đủ bộ lọc kênh, đổi cỡ, đổi khung và độ mờ</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Phòng chat bạn bè, huy hiệu bang trên áo, ảnh chân dung thư</td><td>Nút Chat trong Bạn bè hiện mở thì thầm</td><td><span class="tag soon">sắp có</span></td></tr>
+    <tr><td>Blood Castle, Devil Square, Chaos Castle</td><td>Các phụ bản kinh điển với bảng đếm giờ, số quái hạ và phần thưởng cuối trận</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Illusion Temple</td><td>Phụ bản cướp thánh vật 2 đội tại Mirage (Devias)</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Doppelganger</td><td>Ngăn quái đi hết đường tại Lugard (Devias)</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Imperial Guardian</td><td>Vượt ải theo tổ đội tại Jerint (Devias)</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Kalima</td><td>Ném Bản đồ thất lạc ngoài thành để mở cổng vào Kalima cùng tổ đội</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Crywolf</td><td>Phòng thủ pháo đài Sói trước binh đoàn Balgass</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Công Thành Chiến (Castle Siege)</td><td>Đăng ký Sign of Lord, công/thủ thành tại Valley of Loren</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr data-no-classic="1"><td>Sự kiện khác</td><td>Kanturu, Raklion, Lucky Coin, Golden Bowman và các tính năng mở rộng</td><td><span class="tag soon">sắp có</span></td></tr>
+    <tr><td>Cửa hàng cá nhân (S)</td><td>Bày bán đồ lấy Zen ngay trong thành</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Nhiệm vụ ngày &amp; tuần (J)</td><td>Chuỗi nhiệm vụ ngày/tuần, lịch điểm danh tháng và thưởng mời bạn</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cấp Bang hội (G)</td><td>Tích điểm nâng cấp bang hội và nhận buff toàn bang</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Đua Top (F9)</td><td>Đua top ngày, tuần, tháng theo nhiều hạng mục kèm thưởng tự động</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Reset &amp; Relife</td><td>Reset tại NPC, bằng lệnh hoặc trên web; hỗ trợ ủy thác tự reset khi offline</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bảo vệ tài khoản</td><td>Mã PIN rương 4 số, khóa đồ giá trị cao và nhật ký đăng nhập/giao dịch</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Giftcode</td><td>Nhập mã quà bằng <code>/code</code> hoặc trên trang tài khoản</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cộng đồng (K)</td><td>Liên kết Discord, nhóm Zalo, sự kiện cộng đồng và vinh danh tự động</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Boss thế giới (N)</td><td>Boss xuất hiện theo lịch kèm bảng sát thương và quà chờ nhận</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Lịch sự kiện &amp; Boss (H)</td><td>Lịch trực tiếp sự kiện, xâm lăng và boss theo giờ Sydney và giờ máy bạn</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Hướng dẫn &amp; Quà tân thủ (Y)</td><td>Bộ quà khởi đầu khi mới vào game và chuỗi hướng dẫn từng bước</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bảng xếp hạng tuần</td><td><a href="/home.html#rankings">Xem bảng xếp hạng và người thắng giải trên trang chủ.</a></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Coin miễn phí</td><td>Nhận Goblin Point theo giờ chơi, mốc cấp 100/200/300/400, reset, điểm danh và mời bạn</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cash Shop (X)</td><td>Mua vật phẩm hỗ trợ trong thành bằng coin</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Âm thanh &amp; Nhạc nền</td><td>Nhạc nền từng bản đồ và hiệu ứng chiến đấu; bật/tắt bằng nút ♪</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cài đặt (O)</td><td>Âm lượng, cỡ chữ, giới hạn FPS, độ phân giải render, tầm nhìn, hiệu ứng, toàn màn hình</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Chế độ máy yếu</td><td>Một nút bật giảm tải đồ họa cho máy cấu hình thấp</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thưởng mốc nạp (<kbd>Alt+T</kbd>)</td><td>Theo dõi mốc tích lũy VND và nhận thưởng một lần từng mốc</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Chế độ mượt (<kbd>Alt</kbd>+<kbd>P</kbd>)</td><td>Ẩn người chơi khác, ẩn cánh/thú và giảm hiệu ứng khi đông người</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Báo cáo hiệu năng (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>)</td><td>Ghi 15 giây thông số khung hình để tải gửi kỹ thuật khi bị giật lag</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>NPC Buff hỗ trợ</td><td>Nói chuyện với Elf Soldier trong thành để nhận buff hỗ trợ tân thủ</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Lọc từ ngữ cấm</td><td>Lọc từ ngữ không phù hợp tiếng Anh/Việt trong chat và tên nhân vật/bang</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bán hàng offline (<code>/offtrade</code>)</td><td>Mở cửa hàng cá nhân rồi gõ <code>/offtrade</code> để treo bán khi thoát game</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bảng xếp hạng trong game (<kbd>Shift+R</kbd>, <code>/rank</code>)</td><td>Xem Top nhân vật, Top trực tuyến, Top bang hội và bảng xếp hạng sự kiện</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cộng điểm nhanh (<kbd>Shift+A</kbd>)</td><td>Cộng hàng trăm/nghìn điểm chỉ số chỉ với một lần bấm</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Bùa &amp; Tượng hỗ trợ</td><td>Vật phẩm mang trong túi tăng chỉ số thụ động hoặc cuộn cộng điểm</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Danh hiệu tùy chỉnh</td><td>Mở khóa danh hiệu theo cấp, reset, VIP hoặc thành tựu; đổi bằng <code>/title</code></td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>NPC Dịch chuyển</td><td>Dịch chuyển qua bản đồ theo cấu hình cấp, reset, VIP và PK</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Cố định dòng vật phẩm</td><td>Quy tắc bảo đảm vật phẩm rơi hoặc mở hộp có kỹ năng, may mắn hoặc dòng hoàn hảo</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Thông báo sự kiện (Web Push &amp; Discord)</td><td>Đăng ký nhận thông báo trình duyệt trước giờ sự kiện hoặc boss</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Vật phẩm &amp; chú giải song ngữ</td><td>Tên vật phẩm, màu phát sáng và chú giải song ngữ đồng bộ từ máy chủ</td><td><span class="tag ok">hoạt động</span></td></tr>
+    <tr><td>Tự phục hồi máy chủ</td><td>Tự động khởi động lại và cập nhật trạng thái khi máy chủ con gặp sự cố</td><td><span class="tag ok">hoạt động</span></td></tr>
+  </table>
 
-  <h2 id="friends">Playing with friends</h2>
-  <p>Open the game's address shared by the host in any modern browser. Your progress is saved securely on the server.</p>
+  <h2 id="friends"><span data-guide-lang="en">Playing with friends</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi cùng bạn bè</span></h2>
+  <p data-guide-lang="en">Open the game's address shared by the host in any modern browser. Your progress is saved securely on the server.</p>
+  <p data-guide-lang="vi" data-no-i18n hidden>Mở địa chỉ game do chủ máy chủ chia sẻ bằng bất kỳ trình duyệt hiện đại nào. Tiến trình của bạn được lưu an toàn trên máy chủ.</p>
   <p data-community-links="Talk to us: " hidden></p>
   <section id="combat-guide" data-no-i18n hidden></section>
-  <h2 id="phone">Play on your phone</h2>
-  <p>Open the game's address in Chrome (Android) or Safari (iPhone). To install it like an app: Android, Chrome's menu ⋮ then <i>Add to Home screen</i> or <i>Install app</i>; iPhone, the share button then <i>Add to Home Screen</i>. Play sideways: tap to walk, ⚔ fights the nearest monster, 1–5 and Q W E R are the skills and potions, ⋯ opens the other windows (missions too), ⛶ goes full screen.</p>
+  <h2 id="phone"><span data-guide-lang="en">Play on your phone</span><span data-guide-lang="vi" data-no-i18n hidden>Chơi trên điện thoại</span></h2>
+  <p data-guide-lang="en">Open the game's address in Chrome (Android) or Safari (iPhone). To install it like an app: Android, Chrome's menu ⋮ then <i>Add to Home screen</i> or <i>Install app</i>; iPhone, the share button then <i>Add to Home Screen</i>. Play sideways: tap to walk, ⚔ fights the nearest monster, 1–5 and Q W E R are the skills and potions, ⋯ opens the other windows (missions too), ⛶ goes full screen.</p>
+  <p data-guide-lang="vi" data-no-i18n hidden>Mở địa chỉ game bằng Chrome (Android) hoặc Safari (iPhone). Để cài như ứng dụng: trên Android bấm menu ⋮ của Chrome rồi chọn <i>Thêm vào màn hình chính</i> hoặc <i>Cài đặt ứng dụng</i>; trên iPhone bấm nút Chia sẻ rồi chọn <i>Thêm vào MH chính</i>. Xoay ngang màn hình để chơi: chạm để đi, ⚔ đánh quái gần nhất, 1–5 và Q W E R dùng kỹ năng và bình, ⋯ mở các cửa sổ khác, ⛶ bật toàn màn hình.</p>
 </main>
   <footer style="margin:24px auto 0;padding:12px 16px;text-align:center;">
     <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" style="display:block;visibility:visible;opacity:1;margin:10px auto 0;padding:4px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;box-sizing:border-box;max-width:100%;">Powered by HNMO, developed by HenryN</small>
