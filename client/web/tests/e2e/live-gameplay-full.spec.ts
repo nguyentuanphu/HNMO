@@ -25,6 +25,7 @@ import {
   hasAuthenticatedHostAdmin,
   installCombatObserver,
   moveAndSettle,
+  pressTradeOk,
   readCombatMetrics,
   restoreBagExtras,
   sayLine,
@@ -369,14 +370,8 @@ test('2-player live trade transfers both item and Zen cleanly across browsers', 
     await expect.poll(() => pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partnerGold ?? 0), { timeout: 30_000 }).toBe(2_000);
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partnerGold ?? 0), { timeout: 30_000 }).toBe(500);
 
-    // Wait past TRADE_WAIT_MS safety timer after gold/item changes before confirming both sides.
-    await expect.poll(() => pageA.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-    await expect.poll(() => pageB.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-
-    await expect(pageA.locator('.rml-trade #my_confirm')).toBeVisible({ timeout: 20_000 });
-    await pageA.locator('.rml-trade #my_confirm').click();
-    await expect(pageB.locator('.rml-trade #my_confirm')).toBeVisible({ timeout: 20_000 });
-    await pageB.locator('.rml-trade #my_confirm').click();
+    await pressTradeOk(pageA);
+    await pressTradeOk(pageB);
 
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
     await expect.poll(() => pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
@@ -1027,9 +1022,11 @@ test('Group 40 Trial quest (QuestRewardType.Skill) rewards real skill on S6/S9',
         await expect.poll(() => gmPage.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.trade.size), { timeout: 20_000 })
           .toBe(idx + 1);
       }
-      await expect.poll(() => gmPage.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
-      await gmPage.locator('.rml-trade #my_confirm').click();
-      await page.locator('.rml-trade #my_confirm').click();
+      // The player sees all jewels before either side confirms.
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.view.partner.size ?? 0), { timeout: 30_000 }).toBe(needed);
+      await pressTradeOk(gmPage);
+      await pressTradeOk(page);
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(false);
       await expect.poll(() => page.evaluate(() => [...(window as unknown as LiveGameWindow).__game.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 12 && it.number === 15).length), { timeout: 30_000 })
         .toBeGreaterThanOrEqual(5);
     }

@@ -30,6 +30,11 @@ public sealed class RummyChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        if (!HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine)
+        {
+            return;
+        }
+
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
             var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);

@@ -24,6 +24,7 @@ public partial class AntiCheat : ComponentBase
     private List<AntiCheatViolationEntry> _entries = [];
     private string _filter = string.Empty;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _statusMessage;
@@ -83,6 +84,7 @@ public partial class AntiCheat : ComponentBase
                 typeof(AntiCheatPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(AntiCheatPlugIn), saved, this._isActive);
             var cfg = saved ?? new AntiCheatConfiguration();
             this._configuration = JsonSerializer.Deserialize<AntiCheatConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new AntiCheatConfiguration();
@@ -122,28 +124,9 @@ public partial class AntiCheat : ComponentBase
             cfg.StrikeWindowMinutes = Math.Clamp(cfg.StrikeWindowMinutes, 1, 1440);
             cfg.MaxAuditEntries = Math.Clamp(cfg.MaxAuditEntries, 50, 5000);
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(AntiCheatPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+            if (await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true))
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<AntiCheatConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(AntiCheatPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
+                await this.LoadAsync().ConfigureAwait(true);
             }
 
             this._statusMessage = this.L("Anti-cheat settings saved.", "Đã lưu cài đặt chống gian lận.");

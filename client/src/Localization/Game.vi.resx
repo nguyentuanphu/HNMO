@@ -370,6 +370,9 @@
   <data name="LoginTrustWarning" xml:space="preserve">
     <value>Chỉ lưu mật khẩu trên máy tính mà bạn tin cậy.</value>
   </data>
+  <data name="LoginCredentialAsciiOnly" xml:space="preserve">
+    <value>Tên tài khoản chỉ dùng chữ A-Z, số 0-9; mật khẩu chỉ dùng ký tự không dấu (hãy tắt bộ gõ tiếng Việt).</value>
+  </data>
   <data name="Verifying your account" xml:space="preserve">
     <value>Đang kiểm tra tài khoản</value>
   </data>

@@ -89,6 +89,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private readonly Lazy<MuHelper.MuHelper> _muHelperLazy;
 
+    private Offline.LiveCharacterSessionTracker? _liveSessionTracker;
+
     private readonly MapPowerUps _mapPowerUps = new();
 
     private readonly AccountAttributeGrantPowerUps _accountAttributeGrantPowerUps = new();
@@ -138,6 +140,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// read by the auto-play combat (long range counter attack), so it is replaced as a whole.
     /// </summary>
     private volatile MonsterHit? _lastMonsterHit;
+
+    private volatile MonsterHit? _attackedMonster;
 
     /// <summary>
     /// The first hit which took the last health, until its death is handled (see <see cref="OnDeathAsync"/>).
@@ -723,6 +727,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public MuHelper.MuHelper MuHelper => this._muHelperLazy.Value;
 
     /// <summary>
+    /// Gets what the live character view knows about this session of the character.
+    /// </summary>
+    public Offline.LiveCharacterSessionTracker LiveSessionTracker => LazyInitializer.EnsureInitialized(ref this._liveSessionTracker, static () => new Offline.LiveCharacterSessionTracker());
+
+    /// <summary>
     /// Gets or sets the cooldown timestamp until no further potion can be consumed.
     /// </summary>
     public DateTime PotionCooldownUntil { get; set; } = DateTime.UtcNow;
@@ -863,6 +872,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         else
         {
             this._selectedCharacter = character;
+
+            // How the last visit in the world ended says nothing about this one.
+            this.LiveSessionTracker.LeftOnPurpose = false;
+            this.LiveSessionTracker.StopReason = null;
             await this.OnPlayerEnteredWorldAsync().ConfigureAwait(false);
             await this.PlayerEnteredWorld.SafeInvokeAsync(this).ConfigureAwait(false);
 
@@ -1894,6 +1907,41 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets the monster this player fights, if it was attacked within the specified time and is still alive.
+    /// The bots in the party of the player fight it, too.
+    /// </summary>
+    /// <param name="maximumAge">How long ago the attack may have been.</param>
+    /// <returns>The monster, or <c>null</c>.</returns>
+    internal Monster? GetRecentlyAttackedMonster(TimeSpan maximumAge)
+    {
+        return this._attackedMonster is { } attack
+               && DateTime.UtcNow - attack.AtUtc <= maximumAge
+               && attack.Monster.IsAlive
+            ? attack.Monster
+            : null;
+    }
+
+    /// <summary>
+    /// Remembers an attack on a monster. An area skill hits many monsters at once, so the first one stays the one this
+    /// player fights as long as it's attacked again within a short time.
+    /// </summary>
+    /// <param name="monster">The attacked monster.</param>
+    internal void RememberAttackedMonster(Monster monster)
+    {
+        var now = DateTime.UtcNow;
+        if (this._attackedMonster is { } last
+            && !ReferenceEquals(last.Monster, monster)
+            && last.Monster.IsAlive
+            && ReferenceEquals(last.Monster.CurrentMap, monster.CurrentMap)
+            && now - last.AtUtc < TimeSpan.FromSeconds(1.5))
+        {
+            return;
+        }
+
+        this._attackedMonster = new MonsterHit(monster, now);
+    }
+
+    /// <summary>
     /// Determines whether damage which arrives after the attack itself (poison and bleeding ticks, the
     /// delayed reflected hit) is void because this player is standing in a safe zone by now. Classic
     /// MU: no damage in the safe zone - the same rule as the target check of
@@ -2366,7 +2414,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             try
             {
-                await Task.Delay(this.RespawnDelay ?? TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.RespawnDelay ?? TimeSpan.FromSeconds(3), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
 
                 if (cancellationToken.IsCancellationRequested || this.CurrentMap is null)
                 {
@@ -2796,8 +2844,35 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return false;
         }
 
-        return this.GameContext.PvpEnabled || this.CurrentMap?.Definition.BattleZone != null
-            || this.CurrentMiniGame?.AllowPlayerKilling is not false;
+        var attackingPlayer = attacker as Player ?? (attacker as IPlayerSurrogate)?.Owner ?? (attacker as Monster)?.SummonedBy;
+        return attackingPlayer is null || this.MayBeFoughtBy(attackingPlayer);
+    }
+
+    /// <summary>
+    /// Determines whether the server allows a fight with the other player.
+    /// When the host turned PvP off, only the fights remain which are meant for it: duels, guild wars, the two sides of a
+    /// castle siege, the battle ground of the soccer game, the events between players, and the Arena.
+    /// </summary>
+    /// <param name="other">The other player, who attacks with a weapon, a skill, a pet or a summoned monster.</param>
+    /// <returns><c>true</c> when the fight is allowed.</returns>
+    internal bool MayBeFoughtBy(Player other)
+    {
+        return other == this
+            || this.GameContext.PvpEnabled
+            || PlugIns.Arena.ArenaRules.Active
+            || this.CurrentMap?.Definition.BattleZone is not null
+            || (this.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && other.CurrentMiniGame == miniGame)
+            || (this.DuelRoom is { State: DuelState.DuelStarted } duel && duel.IsDuelist(this) && duel.IsDuelist(other))
+            || this.IsAtGuildWarWith(other)
+            || CastleSiege.CastleSiegeContextResolver.GetContext(this)?.AreOnOpposingSides(this, other) is true;
+    }
+
+    private bool IsAtGuildWarWith(Player other)
+    {
+        return this.GuildWarContext is { State: GuildWarState.Started } war
+            && other.GuildWarContext is { State: GuildWarState.Started } otherWar
+            && war.Score == otherWar.Score
+            && war.Team != otherWar.Team;
     }
 
     private bool IsAttackPreventedByPlugIns(IAttacker attacker)

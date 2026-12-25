@@ -121,8 +121,8 @@ public sealed class FeatureGateLayer2EnforcementTests
     public void FeatureGateCatalog_Has7Groups47SubFeatures_CanonicalizesAliasesAndExemptsCoreRoutes()
     {
         Assert.That(FeatureGateCatalog.AllGroupIds, Has.Count.EqualTo(7));
-        Assert.That(FeatureGateCatalog.AllSubFeatureIds, Has.Count.EqualTo(47));
-        Assert.That(FeatureGateCatalog.AllCanonicalFeatureIds, Has.Count.EqualTo(54));
+        Assert.That(FeatureGateCatalog.AllSubFeatureIds, Has.Count.EqualTo(48));
+        Assert.That(FeatureGateCatalog.AllCanonicalFeatureIds, Has.Count.EqualTo(55));
 
         Assert.That(FeatureGateCatalog.NormalizeFeatureId("ultimate-autoplay:boss-alerts"), Is.EqualTo("ultimate-autoplay:boss-focus"));
         Assert.That(FeatureGateCatalog.NormalizeFeatureId("  ULTIMATE-AUTOPLAY:BOSS-ALERTS "), Is.EqualTo("ultimate-autoplay:boss-focus"));

@@ -19,11 +19,11 @@ public class RelifeOptions
     public int ResetsNeeded { get; set; } = 50;
 
     /// <summary>Gets or sets the level needed.</summary>
-    [Range(1, 2000)]
+    [Range(1, short.MaxValue)]
     public int RequiredLevel { get; set; } = 400;
 
     /// <summary>Gets or sets the level after the relife.</summary>
-    [Range(1, 2000)]
+    [Range(1, short.MaxValue)]
     public int LevelAfterRelife { get; set; } = 1;
 
     /// <summary>Gets or sets the zen it costs.</summary>

@@ -260,7 +260,8 @@
         "disputeOpenedAtUtc": null,
         "disputeOpenedBy": "",
         "disputeReason": "",
-        "disputeResolution": ""
+        "disputeResolution": "",
+        "lapsedReservations": []
       },
       "hostVnd": null,
       "latePayments": [],
@@ -278,6 +279,7 @@
       "boundPayoutClaimedBy": ""
     }
   ],
+  "lapsedReservations": [],
   "historyContracts": [
     {
       "contractId": "generated-3",

@@ -24,6 +24,8 @@ public partial class EventAlerts : ComponentBase
 {
     private EventAlertsConfiguration? _configuration;
     private bool _isActive;
+    private bool _loadedActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isSendingTest;
@@ -182,7 +184,8 @@ public partial class EventAlerts : ComponentBase
             var cfg = saved ?? new EventAlertsConfiguration();
 
             // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
-            this._isActive = isActive && cfg.Enabled;
+            this._isActive = this._loadedActive = isActive && cfg.Enabled;
+            this._edit = PlugInSettingsEdit.Of(typeof(EventAlertsPlugIn), saved, this._isActive);
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
             this._hasDiscordWebhook = !string.IsNullOrWhiteSpace(this._configuration.DiscordWebhookUrl);
@@ -223,7 +226,11 @@ public partial class EventAlerts : ComponentBase
         this._isSaving = true;
         try
         {
-            cfg.Enabled = this._isActive;
+            if (this._isActive != this._loadedActive)
+            {
+                cfg.Enabled = this._isActive;
+            }
+
             cfg.LeadTimeMinutes = Math.Clamp(cfg.LeadTimeMinutes, 0, 30);
             cfg.VapidSubject = string.IsNullOrWhiteSpace(cfg.VapidSubject) ? "mailto:admin@hnmo.local" : cfg.VapidSubject.Trim();
             if (!SharedHost)
@@ -244,29 +251,7 @@ public partial class EventAlerts : ComponentBase
                 : (this._removeDiscordWebhook
                     ? string.Empty
                     : WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.DiscordWebhookUrl, WebhookSecretProtection.EventAlertsWebhookContext, protector));
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(toStore, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(EventAlertsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(EventAlertsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, toStore, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Event alerts settings saved.", "Đã lưu cài đặt thông báo sự kiện."));
             await this.LoadAsync().ConfigureAwait(true);

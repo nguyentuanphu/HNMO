@@ -163,6 +163,16 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Loads <see cref="HostSettings"/> without waiting for another program which holds the file, for callers that answer a web request.
+    /// </summary>
+    /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
+    /// <returns>The loaded settings, or <c>null</c> if the file is missing or can't be read now.</returns>
+    public static HostSettings? TryLoadOnce(string settingsPath)
+        => Read(settingsPath, TimeSpan.Zero, out var raw, out _) == ReadResult.Read
+            ? Parse(raw, settingsPath, out _, skipGrandfatherCheck: false)
+            : null;
+
+    /// <summary>
     /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, returning a new instance only when the
     /// file does not exist yet and throwing <see cref="HostSettingsUnreadableException"/> if an existing file cannot be read.
     /// </summary>
@@ -562,12 +572,18 @@ public static class HostSettingsStore
         var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(tempPath, json);
+            using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(tempPath))
+            {
+                fs.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                fs.Flush(flushToDisk: true);
+            }
+
             for (var attempt = 0; attempt < 12; attempt++)
             {
                 try
                 {
                     File.Move(tempPath, fullPath, overwrite: replace);
+                    OwnerOnlyFilePermissions.RestrictFile(fullPath);
                     LastRead[fullPath] = json;
                     break;
                 }
@@ -818,7 +834,7 @@ public static class HostSettingsStore
         loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
         loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
         loaded.LaunchedPrimaryCheck = FollowsLauncher ? () => PrimarySeasonFile.Read(dir)?.Season : null;
-        if (verifiedSeasons.Length > 1)
+        if (verifiedSeasons.Length > 1 && !HostRulesNotice.IsOver(dir, DateTime.UtcNow))
         {
             loaded.GrandfatheredMultiSeason = true;
             loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
@@ -839,7 +855,7 @@ public static class HostSettingsStore
         }
 
         var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(directory);
-        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
+        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason || HostRulesNotice.IsOver(directory, DateTime.UtcNow))
         {
             ClearGrandfather(settings);
             return;
@@ -965,9 +981,13 @@ public static class HostSettingsStore
             var generated = RandomNumberGenerator.GetBytes(32);
             try
             {
-                using var fs = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
-                fs.Write(ascii, 0, ascii.Length);
+                using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(keyPath))
+                {
+                    var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
+                    fs.Write(ascii, 0, ascii.Length);
+                    fs.Flush(flushToDisk: true);
+                }
+
                 return generated;
             }
             catch (IOException) when (File.Exists(keyPath))
@@ -1048,16 +1068,42 @@ public static class HostSettingsStore
             Seasons = normalized,
             Hmac = ComputeHmacHex(loadedKey, AdmissionSealHmacDomain, CurrentGrandfatherSchemaVersion, normalized),
         };
+        var tmp = $"{sealPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var tmp = $"{sealPath}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(seal, JsonOptions));
+            using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(tmp))
+            {
+                using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                {
+                    writer.Write(JsonSerializer.Serialize(seal, JsonOptions));
+                    writer.Flush();
+                }
+
+                fs.Flush(flushToDisk: true);
+            }
+
             File.Move(tmp, sealPath, overwrite: false);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return File.Exists(sealPath);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                {
+                    File.Delete(tmp);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 }

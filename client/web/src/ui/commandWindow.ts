@@ -4,8 +4,8 @@
 // end hostility, add friend, follow, duel. While a command is armed the target box follows the
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
-import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
+import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { panelTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
 import type { Character } from '../game/characters.js';
 
 export const Command = {
@@ -16,6 +16,9 @@ export const Command = {
 // kCommandLabels (Game.en.resx).
 const LABELS = ['Trade', 'Buy', 'Party', 'Whisper', 'Guild', 'Alliance', 'Hostility guild', 'Suspend hostilities', 'Add Friend', 'Follow', 'Duel', 'Special'];
 const MAX_DISTANCE_TILE = 2;
+/** The title may use the whole plate of the frame, 100 units, not only the original's 72. */
+const WEB_CSS = '#title.sharp-text, #title.counter-scaled { left: 46px; width: calc(100px * var(--root-scale)); }';
+
 const PANEL_WIDTH = 190; // COMMAND_WINDOW_WIDTH
 const TARGET_OFFSET = 5; // kTargetBoxOffset
 
@@ -104,6 +107,7 @@ export class CommandWindow {
     const doc = await openDocument('command_window', this.model, { parent: this.options.parent ?? document.body, scale: uiScale() });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '26';
     const panel = doc.$('#panel');
     if (panel) {
@@ -181,7 +185,8 @@ export class CommandWindow {
   }
 
   private refresh(): void {
-    const text = nativeTextPx();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const text = panelTextPx(scale, this.doc?.root);
     for (const button of this.model.buttons) {
       button.selected = button.index === this.selected;
       button.label_text_px = text;
@@ -189,7 +194,7 @@ export class CommandWindow {
     }
     this.model.title_text_px = text;
     this.model.title_line_px = Math.round(text * 1.25);
-    this.model.big_text_px = nativeTextPx('big');
+    this.model.big_text_px = panelTextPx(scale, undefined, 'big');
     this.doc?.update();
   }
 

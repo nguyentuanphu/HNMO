@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CashShop;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
@@ -205,7 +206,12 @@ public class CashShopActions
                     () => player.PersistenceContext.GetAccountIdByCharacterNameAsync(recipientName))
                 .ConfigureAwait(false);
         CashShopGiftResult result;
-        if (!settings.IsGiftingEnabled)
+        if (recipientAccountId is { } receiver && receiver != account.GetId() && await IsGiftFromSpeedUpAsync(player, recipientName).ConfigureAwait(false))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            result = CashShopGiftResult.NotGiftable;
+        }
+        else if (!settings.IsGiftingEnabled)
         {
             result = CashShopGiftResult.NotGiftable;
         }
@@ -351,6 +357,20 @@ public class CashShopActions
                 () => GetStorageItemsAsync(player, account))
             .ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowStorageAsync(items, pageNumber, isGiftStorage)).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether a test account which used the test speed-up (i230) wants to give something to a real account.</summary>
+    private static async ValueTask<bool> IsGiftFromSpeedUpAsync(Player sender, string recipientName)
+    {
+        if (!TestModeSpeedController.Default.HasUsedSpeedUp(sender.Account?.LoginName))
+        {
+            return false;
+        }
+
+        // An own context: the account of another player must not be saved with the sender's.
+        using var context = sender.GameContext.PersistenceContextProvider.CreateNewPlayerContext(sender.GameContext.Configuration);
+        var recipient = await context.GetAccountByCharacterNameAsync(recipientName).ConfigureAwait(false);
+        return !TestModeSpeedController.Default.IsEligibleTestAccount(recipient?.LoginName);
     }
 
     /// <summary>

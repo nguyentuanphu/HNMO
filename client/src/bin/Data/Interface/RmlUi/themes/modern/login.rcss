@@ -272,6 +272,17 @@ body {
 	font-family: "token(font-body)";
 }
 
+.credential-warning {
+	position: absolute;
+	left: 30dp;
+	top: 278dp;
+	width: 280dp;
+	font-size: 10dp;
+	font-effect: shadow(0dp 1dp #000000);
+	color: #ff9b7a;
+	font-family: "token(font-body)";
+}
+
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
    Editor's Events tab gives each kind its sound (interfaceClick). */
 .btn-ok { click-sound: confirm; }

@@ -1012,7 +1012,7 @@
     <value>Steuer der Chaosmaschine</value>
   </data>
   <data name="CastleSiegePersonalStoreTax" xml:space="preserve">
-    <value>Steuer für persönliche Läden</value>
+    <value>Steuer für NPC-Läden</value>
   </data>
   <data name="CastleSiegeLandOfTrialsFee" xml:space="preserve">
     <value>Gebühr für das Land der Prüfungen</value>

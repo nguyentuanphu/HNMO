@@ -10,6 +10,7 @@ using System.IO;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -300,7 +301,7 @@ public partial class HostProfile : ComponentBase, IDisposable
     private void RefreshQrSvg()
     {
         var url = this.EffectivePhonePlayUrl;
-        if (string.IsNullOrEmpty(url))
+        if (string.IsNullOrEmpty(url) || !HostFeatureSource.IsAllowed(HostFeatureKeys.PhonePlay))
         {
             this._phoneQrSvg = string.Empty;
             return;

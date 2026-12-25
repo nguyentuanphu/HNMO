@@ -78,6 +78,25 @@ public class ChatCommandController : IDataService<ChatCommandViewItem>, ISupport
 
             return gameConfiguration.PlugInConfigurations
                 .Where(configuration => commandPlugIns.ContainsKey(configuration.TypeId))
+                .Where(configuration => HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || commandPlugIns[configuration.TypeId] != typeof(HNMO.GameLogic.PlugIns.S6Events.RummyChatCommandPlugIn))
+                .Where(configuration =>
+                {
+                    var plugInType = commandPlugIns[configuration.TypeId];
+                    if (!HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine
+                        && (plugInType == typeof(HNMO.GameLogic.PlugIns.SeasonNineSystems.MuunChatCommandPlugIn)
+                            || plugInType == typeof(HNMO.GameLogic.PlugIns.SeasonNineSystems.PentagramChatCommandPlugIn)))
+                    {
+                        return false;
+                    }
+
+                    if (HNMO.GameLogic.PlugIns.ClassicRules.Active
+                        && plugInType == typeof(HNMO.GameLogic.PlugIns.S6Events.LuckyCoinChatCommandPlugIn))
+                    {
+                        return false;
+                    }
+
+                    return true;
+                })
                 .Select(configuration => this.BuildViewItem(commandPlugIns[configuration.TypeId], gameConfiguration, configuration))
                 .Where(item => item is { })
                 .Select(item => item!)

@@ -1598,6 +1598,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to This seller has nothing more for you today (at most {0} items a day)..
+        /// </summary>
+        public static string StoreSellsNoMoreToday {
+            get {
+                return ResourceManager.GetString("StoreSellsNoMoreToday", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to This item can't be sold in a personal store..
         /// </summary>
         public static string ItemCannotBeSoldInPersonalStore {
@@ -2287,6 +2296,15 @@ namespace HNMO.GameLogic.Properties {
         public static string GuildOwnsCastleCantDisband {
             get {
                 return ResourceManager.GetString("GuildOwnsCastleCantDisband", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Guild war is off on this server..
+        /// </summary>
+        public static string GuildWarIsOff {
+            get {
+                return ResourceManager.GetString("GuildWarIsOff", resourceCulture);
             }
         }
         

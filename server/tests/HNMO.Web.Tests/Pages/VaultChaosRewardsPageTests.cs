@@ -381,6 +381,47 @@ public sealed class VaultChaosRewardsPageTests
         Assert.That(cutVi.Markup, Does.Not.Contain("@stamp="));
     }
 
+    /// <summary>Verifies saving rewards preserves rows added concurrently by another page.</summary>
+    [Test]
+    public async Task SaveRewardsForDefinitionAsync_PreservesRewardsAddedConcurrentlyByAnotherPageAsync()
+    {
+        var source = this._context.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+        var operations = this._context.Services.GetRequiredService<EventRewardsOperations>();
+        var definitionId = ((HNMO.Persistence.IIdentifiable)this._config.MiniGameDefinitions.First()).Id;
+
+        var pageARows = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards
+            .Where(r => r.MiniGameDefinitionId == definitionId)
+            .ToList();
+        var knownIds = pageARows.Select(r => r.RewardId).ToHashSet();
+
+        // Simulate another page adding a reward for the same definition before Page A saves.
+        var pageBRows = pageARows.Select(r => new MiniGameRewardEntryDto
+        {
+            RewardId = r.RewardId,
+            MiniGameDefinitionId = r.MiniGameDefinitionId,
+            RewardType = r.RewardType,
+            RewardAmount = r.RewardAmount,
+            RequiredSuccess = r.RequiredSuccess,
+        }).ToList();
+        pageBRows.Add(new MiniGameRewardEntryDto
+        {
+            MiniGameDefinitionId = definitionId,
+            RewardType = MiniGameRewardType.Money,
+            RewardAmount = 99999,
+            RequiredSuccess = MiniGameSuccessFlags.Winner,
+        });
+        await operations.SaveRewardsForDefinitionAsync(definitionId, pageBRows, default).ConfigureAwait(false);
+
+        pageARows[0].RewardAmount = 77777;
+        await operations.SaveRewardsForDefinitionAsync(definitionId, pageARows, default, knownIds).ConfigureAwait(false);
+
+        var reloaded = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards
+            .Where(r => r.MiniGameDefinitionId == definitionId)
+            .ToList();
+        Assert.That(reloaded.Any(r => r.RewardAmount == 77777), Is.True);
+        Assert.That(reloaded.Any(r => r.RewardAmount == 99999), Is.True, "Reward added by another page must not be deleted.");
+    }
+
     private static string IdOf(MiniGameDefinition definition) => ((HNMO.Persistence.IIdentifiable)definition).Id.ToString();
 
     private static string Again<T>(PlugInConfiguration plugIn) => JsonSerializer.Serialize(JsonSerializer.Deserialize<T>(plugIn.CustomConfiguration ?? "{}"));

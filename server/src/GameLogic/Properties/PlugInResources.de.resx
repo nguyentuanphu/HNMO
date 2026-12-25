@@ -1473,6 +1473,22 @@
   <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
     <value>Wenn aktiviert, erhalten Bots ab Stufe 180, 280 und 400 automatisch Meilenstein-Flügel (begrenzt durch die max. Ausrüstungsstufe).</value>
   </data>
+  <data name="BotConfiguration_LongConversations_Name" xml:space="preserve"><value>Längere Gespräche</value></data>
+  <data name="BotConfiguration_LongConversations_Description" xml:space="preserve"><value>Ein Spieler bekommt vom selben Bot bis zu 15 Antworten in 10 Minuten. Aus: 5.</value></data>
+  <data name="BotConfiguration_TeamPlay_Name" xml:space="preserve"><value>Zusammenspiel mit Spielern</value></data>
+  <data name="BotConfiguration_TeamPlay_Description" xml:space="preserve"><value>In einer Gruppe mit einem Spieler greifen Bots dasselbe Monster an und warten bis zu 2 Minuten, wenn der Spieler, der die Gruppe führt, stirbt.</value></data>
+  <data name="BotConfiguration_CarefulFighting_Name" xml:space="preserve"><value>Vorsichtiges Kämpfen</value></data>
+  <data name="BotConfiguration_CarefulFighting_Description" xml:space="preserve"><value>Bots weichen zurück, wenn sie fast tot sind, verlassen überfüllte Plätze und meiden eine Weile Orte und Karten, an denen Monster sie mehrmals getötet haben.</value></data>
+  <data name="BotConfiguration_OwnNature_Name" xml:space="preserve"><value>Eigener Charakter</value></data>
+  <data name="BotConfiguration_OwnNature_Description" xml:space="preserve"><value>Jeder Bot hat seine eigenen üblichen Spielzeiten und neigt zum Trainieren, Kämpfen oder Reden. Wie viele Bots online sind, ändert sich nicht.</value></data>
+  <data name="BotConfiguration_PersonalStores_Name" xml:space="preserve"><value>Persönliche Läden</value></data>
+  <data name="BotConfiguration_PersonalStores_Description" xml:space="preserve"><value>Ab und zu öffnet ein Bot in der Stadt einen Laden und verkauft einfache Ausrüstung, die er gefunden hat, für Zen. Sie kostet mindestens so viel wie beim Händler und immer mehr, als ein Händler zahlt.</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Name" xml:space="preserve"><value>Käufe bei Bots pro Tag</value></data>
+  <data name="BotConfiguration_MaximumPurchasesPerDay_Description" xml:space="preserve"><value>Wie viele Gegenstände ein Konto an einem Tag bei Bots kaufen kann.</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Name" xml:space="preserve"><value>Bots antworten Spielern</value></data>
+  <data name="BotConfiguration_AnswerPlayers_Description" xml:space="preserve"><value>Bots antworten auf private Nachrichten und auf Anfragen zu Handel, Duell oder Freundschaft mit einer kurzen privaten Nachricht.</value></data>
+  <data name="BotConfiguration_BotGuilds_Name" xml:space="preserve"><value>Gilden der Bots</value></data>
+  <data name="BotConfiguration_BotGuilds_Description" xml:space="preserve"><value>Bots gründen kleine eigene Gilden (bis zu 10 Mitglieder) und treten ihnen im Lauf der Stunden bei. Diese Gilden nehmen nicht an Gildenkriegen, Allianzen oder der Burgbelagerung teil, und Spieler können ihnen nicht beitreten. Bestehende Gilden bleiben, wenn dies ausgeschaltet wird.</value></data>
   <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
     <value>Bots in Auslastungsanzeigen zählen</value>
   </data>
@@ -2228,5 +2244,11 @@
   </data>
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>Schreibt die Goblin-Punkte eines Pakets dem Konto gut. Die Menge des Produkts ist der Betrag.</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>Ausstehende Coins</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>Versucht erneut, Coins gutzuschreiben, die nicht gespeichert werden konnten, z. B. weil die Datenbank nicht erreichbar war. Eingeschaltet lassen: Solange es aus ist, warten solche Coins.</value>
   </data>
 </root>

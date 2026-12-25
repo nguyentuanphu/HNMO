@@ -1183,6 +1183,9 @@ Extensões de inventário: {18}</value>
   <data name="MiniGameNotConfigured" xml:space="preserve">
     <value>Este evento não está configurado neste servidor e não pode ser iniciado.</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>A guerra de guilds está desativada neste servidor.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>Você não pode entrar neste evento durante uma guerra de guilds.</value>
   </data>
@@ -1343,5 +1346,8 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Outro talismã da mobilidade já está em uso.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>Este vendedor não tem mais nada para você hoje (no máximo {0} itens por dia).</value>
   </data>
 </root>

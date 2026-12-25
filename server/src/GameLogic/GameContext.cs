@@ -214,7 +214,7 @@ public class GameContext : AsyncDisposable, IGameContext
     public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
 
     /// <inheritdoc />
-    public virtual bool PvpEnabled { get; }
+    public virtual bool PvpEnabled { get; } = true;
 
     /// <inheritdoc/>
     public GameConfiguration Configuration { get; }

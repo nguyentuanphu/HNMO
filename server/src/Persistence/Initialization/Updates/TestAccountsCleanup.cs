@@ -15,13 +15,7 @@ using Microsoft.Extensions.Logging;
 public static class TestAccountsCleanup
 {
     /// <summary>Exact login names of the 20 accounts seeded by test account initializers.</summary>
-    public static readonly IReadOnlySet<string> SeededLoginNames = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "test0", "test1", "test2", "test3", "test4",
-        "test5", "test6", "test7", "test8", "test9",
-        "test300", "test400", "ancient", "socket",
-        "quest1", "quest2", "quest3", "testgm", "testgm2", "testunlock",
-    };
+    public static readonly IReadOnlySet<string> SeededLoginNames = TestModeSpeedController.SeededTestLoginNames;
 
     /// <summary>Gets or sets an optional callback invoked inside the update step to persist audit entries.</summary>
     public static Func<IReadOnlyList<DeletedSeededAccount>, Task>? AuditWriterAsync { get; set; }

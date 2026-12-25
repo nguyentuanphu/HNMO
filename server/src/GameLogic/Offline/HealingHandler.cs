@@ -146,7 +146,8 @@ public sealed class HealingHandler
                 continue;
             }
 
-            if (!member.IsActive() || !this._player.IsInRange(member, this._config!.HuntingRange))
+            // The range only compares the coordinates, so a member on another map could be in range, too.
+            if (!member.IsActive() || member.CurrentMap != this._player.CurrentMap || !this._player.IsInRange(member, this._config!.HuntingRange))
             {
                 continue;
             }

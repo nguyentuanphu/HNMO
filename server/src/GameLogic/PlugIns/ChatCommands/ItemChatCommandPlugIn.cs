@@ -57,7 +57,9 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
                 return;
             }
 
-            var item = GameMasterItemFactory.CreateItem(itemDefinition!, new ItemSpecification(arguments.Group, arguments.Number, arguments.Level, arguments.Skill, arguments.Luck, arguments.Opt, arguments.ExcellentNumber, arguments.Ancient, arguments.AncientBonusLevel));
+            // An option which the item doesn't have is left out; the skill and the other options stay. The ancient set is
+            // taken as asked: the command also allows one without its bonus option.
+            var item = GameMasterItemFactory.CreateItem(itemDefinition!, GameMasterItemFactory.KeepValidParts(itemDefinition!, new ItemSpecification(arguments.Group, arguments.Number, arguments.Level, arguments.Skill, arguments.Luck, arguments.Opt, arguments.ExcellentNumber, arguments.Ancient, arguments.AncientBonusLevel)) with { AncientSet = arguments.Ancient });
 
             // K3: the item goes into the GM's own bag (never onto the ground, where anyone nearby could pick it up), so
             // the GM's character is who receives it.

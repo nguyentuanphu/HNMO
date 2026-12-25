@@ -3,16 +3,19 @@
 <div class="reward-fields">
     <span class="form-label d-block fw-semibold">@this.Label</span>
     <div class="reward-fields__row">
-        <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="100_000_000" Value="this.Coins" ValueChanged="this.CoinsChanged" />
-        <div>
-            <label class="form-label" for="@this._id">@EventText.L("Kind of coin", "Loại coin")</label>
-            <select id="@this._id" class="form-select form-select-sm" value="@this.CoinType.ToString()" @onchange="this.CoinTypeChosenAsync">
-                @foreach (var type in Enum.GetValues<CashShopCoinType>())
-                {
-                    <option value="@type" selected="@(type == this.CoinType)">@EventText.CoinName(type)</option>
-                }
-            </select>
-        </div>
+        @if (this.GivesCoins)
+        {
+            <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="100_000_000" Value="this.Coins" ValueChanged="this.CoinsChanged" />
+            <div>
+                <label class="form-label" for="@this._id">@EventText.L("Kind of coin", "Loại coin")</label>
+                <select id="@this._id" class="form-select form-select-sm" value="@this.CoinType.ToString()" @onchange="this.CoinTypeChosenAsync">
+                    @foreach (var type in Enum.GetValues<CashShopCoinType>())
+                    {
+                        <option value="@type" selected="@(type == this.CoinType)">@EventText.CoinName(type)</option>
+                    }
+                </select>
+            </div>
+        }
         @if (this.ZenChanged.HasDelegate)
         {
             <AmountField TValue="uint" Label="Zen" Min="0u" Max="2_000_000_000u" Value="this.Zen" ValueChanged="this.ZenChanged">
@@ -54,6 +57,10 @@
     /// <summary>Gets or sets the label.</summary>
     [Parameter]
     public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether coins can be set; not on a season without a cash shop.</summary>
+    [Parameter]
+    public bool GivesCoins { get; set; } = true;
 
     /// <summary>Gets or sets the coins.</summary>
     [Parameter]

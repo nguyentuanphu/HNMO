@@ -1218,7 +1218,7 @@ public class I304AdmissionAndSyncTests
         }
     }
 
-    private static string LocateFakeRealmHostBuildDir()
+    internal static string LocateFakeRealmHostBuildDir()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
@@ -1226,7 +1226,7 @@ public class I304AdmissionAndSyncTests
             var candidate = Path.Combine(current.FullName, "FakeRealmHost");
             if (Directory.Exists(candidate))
             {
-                var found = Directory.EnumerateFiles(candidate, "FakeRealmHost.dll", SearchOption.AllDirectories).FirstOrDefault();
+                var found = Directory.EnumerateFiles(candidate, "FakeRealmHost.runtimeconfig.json", SearchOption.AllDirectories).FirstOrDefault();
                 if (found is not null)
                 {
                     return Path.GetDirectoryName(found)!;
@@ -1239,7 +1239,7 @@ public class I304AdmissionAndSyncTests
         throw new DirectoryNotFoundException("Could not locate compiled FakeRealmHost.dll.");
     }
 
-    private static void CopyFakeRuntime(string buildDir, string dstDir, string targetName)
+    internal static void CopyFakeRuntime(string buildDir, string dstDir, string targetName)
     {
         var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         foreach (var asset in new[] { "FakeRealmHost.dll", "FakeRealmHost.deps.json", "FakeRealmHost.runtimeconfig.json" })

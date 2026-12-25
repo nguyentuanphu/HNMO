@@ -11,7 +11,8 @@ using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
-using HNMO.PlugIns;
+using HNMO.Persistence;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
@@ -31,6 +32,7 @@ public partial class VipManager
     private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferPrices = new();
     private VipAdminSnapshot? _snapshot;
     private VipConfiguration _configuration = new();
+    private PlugInSettingsEdit? _edit;
     private List<VipAuditEntry> _auditEntries = [];
     private string _auditFilter = string.Empty;
     private int _auditPage;
@@ -57,6 +59,9 @@ public partial class VipManager
 
     [Inject]
     private VipAdminOperations Operations { get; set; } = null!;
+
+    [Inject]
+    private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations Plugins { get; set; } = null!;
@@ -219,6 +224,13 @@ public partial class VipManager
                 this._configuration.Enabled = false;
             }
 
+            var row = await PlugInSettings.ReadRowAsync(this.PersistenceContextProvider, typeof(VipPlugIn), default).ConfigureAwait(true);
+            this._edit = new PlugInSettingsEdit(
+                typeof(VipPlugIn),
+                this._configuration,
+                stored => PlugInSettings.Parse<VipConfiguration>(stored.CustomConfiguration),
+                !string.IsNullOrWhiteSpace(row?.CustomConfiguration),
+                this._snapshot.IsActive);
             this._invalidOfferDays.Clear();
             this._invalidOfferPrices.Clear();
         }
@@ -304,18 +316,19 @@ public partial class VipManager
         var targetActive = this._configuration.Enabled;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._configuration, null);
-            var id = typeof(VipPlugIn).GUID;
-            var json = serialized.CustomConfiguration!;
-            var preview = await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
+            // The switch is saved after the settings, so that a failure of the second step can be told from one of the first.
+            var isActive = this._snapshot?.IsActive is true;
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.Plugins, this._configuration, isActive).ConfigureAwait(true);
             settingsSaved = true;
-            if (this._snapshot?.IsActive != targetActive)
+            if (isActive != targetActive)
             {
                 activationRequested = true;
+                var id = typeof(VipPlugIn).GUID;
                 var activation = await this.Plugins.SetActiveAsync(id, targetActive, false, null, default).ConfigureAwait(true);
-                await this.Plugins.SetActiveAsync(id, targetActive, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
+                if (activation["confirmationToken"]?.GetValue<string>() is { } token)
+                {
+                    await this.Plugins.SetActiveAsync(id, targetActive, true, token, default).ConfigureAwait(true);
+                }
             }
 
             try
@@ -355,7 +368,7 @@ public partial class VipManager
             }
             else
             {
-                this.SetStatus(Resources.VipManagerUnavailable, isWarning: true);
+                this.SetStatus(exception is AdminOperationException { Kind: AdminOperationErrorKind.Conflict or AdminOperationErrorKind.InvalidInput } ? exception.Message : Resources.VipManagerUnavailable, isWarning: true);
             }
         }
         finally

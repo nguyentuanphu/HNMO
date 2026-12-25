@@ -25,6 +25,7 @@ public partial class DuplicateItems : ComponentBase
     private DuplicateItemsData _data = new();
     private DuplicateItemsConfiguration _configuration = new();
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isScanning;
@@ -69,6 +70,7 @@ public partial class DuplicateItems : ComponentBase
         {
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
             this._isActive = !exists || isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(DuplicateItemsPlugIn), saved, isActive);
             this._configuration = saved ?? new DuplicateItemsConfiguration();
             this._data = DuplicateItemsStore.Open(this._configuration.FileName).Read(d => d);
             this._hasDatabase = ItemSerials.Database is not null;
@@ -138,28 +140,14 @@ public partial class DuplicateItems : ComponentBase
         this._isSaving = true;
         try
         {
-            var id = typeof(DuplicateItemsPlugIn).GUID;
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<DuplicateItemsConfiguration>(this.PersistenceContextProvider, typeof(DuplicateItemsPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved duplicate items settings.", "Đã lưu cài đặt đồ nhân bản."));
             await this.LoadAsync().ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {

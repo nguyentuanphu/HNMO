@@ -81,6 +81,7 @@ public class ChaosCastleDropGenerator : IDropGenerator
                 Definition = drop,
                 Durability = 1,
             };
+            item.OpenAllSockets();
 
             return (item.GetAsEnumerable(), null);
         }

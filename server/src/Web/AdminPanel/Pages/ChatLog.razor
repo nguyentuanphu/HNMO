@@ -30,6 +30,7 @@
     <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") py-1" role="status">@status</div>
 }
 
+<div class="table-responsive">
 <table class="table table-sm table-striped align-middle" data-testid="chat-log-table">
     <thead>
         <tr>
@@ -57,7 +58,8 @@
                 <td>@entry.Sender</td>
                 <td class="text-nowrap">@KindText(entry)</td>
                 <td class="text-break">@entry.Text</td>
-                <td class="text-nowrap">
+                <td>
+                    <div class="d-flex flex-wrap gap-1 align-items-center">
                     @if (this._canMute)
                     {
                         <div class="btn-group btn-group-sm" role="group" aria-label="@Resources.ChatLogMute">
@@ -69,12 +71,14 @@
 
                     @if (entry.AccountId != Guid.Empty)
                     {
-                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-sm btn-secondary ms-1" href="@($"edit-account/{entry.AccountId}/{typeof(Account).FullName}/{entry.AccountId}")">
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-sm btn-secondary" href="@($"edit-account/{entry.AccountId}/{typeof(Account).FullName}/{entry.AccountId}")">
                             <span class="oi oi-person" aria-hidden="true"></span> @Resources.ChatLogOpenAccount
                         </a>
                     }
+                    </div>
                 </td>
             </tr>
         }
     </tbody>
 </table>
+</div>

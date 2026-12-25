@@ -52,7 +52,7 @@ public class BotNameGeneratorTest
     }
 
     /// <summary>
-    /// All styles are drawn, roughly with their weights (40 / 30 / 30 %).
+    /// All styles are drawn, roughly with their weights (25 / 20 / 20 / 35 %).
     /// </summary>
     [Test]
     public void StylesAreMixed()
@@ -64,9 +64,10 @@ public class BotNameGeneratorTest
             .GroupBy(s => s)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        Assert.That(counts[BotNameGenerator.NameStyle.Fantasy], Is.InRange(3500, 4500));
-        Assert.That(counts[BotNameGenerator.NameStyle.Compound], Is.InRange(2500, 3500));
-        Assert.That(counts[BotNameGenerator.NameStyle.Handle], Is.InRange(2500, 3500));
+        Assert.That(counts[BotNameGenerator.NameStyle.Fantasy], Is.InRange(2100, 2900));
+        Assert.That(counts[BotNameGenerator.NameStyle.Compound], Is.InRange(1600, 2400));
+        Assert.That(counts[BotNameGenerator.NameStyle.Handle], Is.InRange(1600, 2400));
+        Assert.That(counts[BotNameGenerator.NameStyle.Vietnamese], Is.InRange(3000, 4000));
     }
 
     /// <summary>
