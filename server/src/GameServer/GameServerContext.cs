@@ -92,6 +92,9 @@ public class GameServerContext : GameContext, IGameServerContext
     public byte Id { get; }
 
     /// <inheritdoc/>
+    public string Description => this._gameServerDefinition.Description;
+
+    /// <inheritdoc/>
     public IGuildServer GuildServer { get; } // TODO: Use DI where this is required
 
     /// <inheritdoc/>

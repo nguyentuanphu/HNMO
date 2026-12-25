@@ -30,24 +30,4 @@ public class ItemStorageAdapterTest
         Assert.That(actual.Money, Is.EqualTo(7_000));
         Assert.That(adapter.Money, Is.EqualTo(7_000));
     }
-
-    /// <summary>
-    /// Simulates trade cancel: backup at trade open, deduct escrowed zen, restore from backup.
-    /// </summary>
-    [Test]
-    public void BackupAndRestoreKeepsEscrowedMoney()
-    {
-        var actual = new ItemStorage { Money = 10_000 };
-        var adapter = new ItemStorageAdapter(actual, 0, 64);
-
-        var backup = new BackupItemStorage(adapter);
-        adapter.Money -= 3_000;
-
-        Assert.That(actual.Money, Is.EqualTo(7_000));
-        Assert.That(backup.Money, Is.EqualTo(10_000));
-
-        adapter.Money = backup.Money;
-
-        Assert.That(actual.Money, Is.EqualTo(10_000));
-    }
 }

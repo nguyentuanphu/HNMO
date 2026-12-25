@@ -4,6 +4,8 @@
 
 namespace HNMO.GameServer.MessageHandler.Quests;
 
+using HNMO.GameLogic.PlayerActions.Quests;
+
 /// <summary>
 /// Static class which holds some constant values about quests.
 /// </summary>
@@ -15,5 +17,5 @@ public static class QuestConstants
     /// <value>
     /// The quest group for the legacy quest system.
     /// </value>
-    public static short LegacyQuestGroup => 0;
+    public static short LegacyQuestGroup => QuestExtensions.ClassQuestGroup;
 }

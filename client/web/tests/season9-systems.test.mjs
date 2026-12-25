@@ -10,7 +10,10 @@ test('Season 9 minimap.json covers 31 maps including Acheron, Debenter, and Uruk
   const data = JSON.parse(fs.readFileSync(path.join(root, 'minimap.json'), 'utf8'));
   const mapIds = Object.keys(data).map(Number);
   assert.ok(mapIds.length >= 30, `expected >= 30 maps, got ${mapIds.length}`);
-  assert.ok(data['91']?.length >= 10, 'Acheron minimap markers present');
+  assert.ok(data['91']?.length >= 9, 'Acheron minimap markers present');
+  for (const npc of [581, 669]) {
+    assert.ok(!Object.values(data).flat().some((mark) => mark.npcIndex === npc), `NPC ${npc} isn't on its map, so it has no mark`);
+  }
   assert.ok(data['100']?.length >= 5, 'Uruk Mountain minimap markers present');
 });
 

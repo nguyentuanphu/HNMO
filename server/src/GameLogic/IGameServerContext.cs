@@ -28,6 +28,11 @@ public interface IGameServerContext : IGameContext
     byte Id { get; }
 
     /// <summary>
+    /// Gets the name of the server, as the players see it.
+    /// </summary>
+    string Description => string.Empty;
+
+    /// <summary>
     /// Gets the guild server.
     /// </summary>
     IGuildServer GuildServer { get; }
