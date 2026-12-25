@@ -125,7 +125,14 @@ internal sealed class BotTestEvent
             return null;
         }
 
-        return new BotTestEvent(world, part, definition, context, inside, inside.Count >= GetNeededGuests(definition));
+        var needed = GetNeededGuests(definition);
+        if (inside.Count < needed)
+        {
+            // Without this line the report says only that the event failed.
+            world.PartLog.Fail(part, inside[0].Bot!, "Too few bots got into an event, so it can't begin", $"{GetName(definition)}, {inside.Count} of {needed}");
+        }
+
+        return new BotTestEvent(world, part, definition, context, inside, inside.Count >= needed);
     }
 
     /// <summary>

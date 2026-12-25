@@ -248,13 +248,22 @@ public sealed class BotTestRun : IAsyncDisposable
         var guests = new List<(MiniGameType Type, MiniGameDefinition? Definition, IReadOnlyList<BotTestParticipant> Bots)>();
         foreach (var type in BotTestSettings.AvailableEvents.Where(this._settings.Events.Contains))
         {
+            // The usual limits count when a class with them is there. A level which only fits the lower limits of the others
+            // is theirs alone.
+            var allowed = classes;
             var definition = BotTestEvents.FindDefinition(world.Configuration, type, this._settings.Level, classes.All(c => c.IsSpecialClass()));
+            if (definition is null && classes.Where(c => c.IsSpecialClass()).ToList() is { Count: > 0 } special)
+            {
+                allowed = special;
+                definition = BotTestEvents.FindDefinition(world.Configuration, type, this._settings.Level, true);
+            }
+
             var first = this._participants.Count;
-            var count = definition is null ? 0 : Math.Min(classes.Count * this._settings.BotsPerClass, definition.MaximumPlayerCount);
+            var count = definition is null ? 0 : Math.Min(allowed.Count * this._settings.BotsPerClass, definition.MaximumPlayerCount);
             for (var i = 0; i < count; i++)
             {
-                var characterClass = classes[i % classes.Count];
-                await this.AddBotAsync(world, characterClass, null, BotTestEvents.FitLevel(definition!, this._settings.Level, characterClass.IsSpecialClass()), names, i / classes.Count, cancellationToken).ConfigureAwait(false);
+                var characterClass = allowed[i % allowed.Count];
+                await this.AddBotAsync(world, characterClass, null, BotTestEvents.FitLevel(definition!, this._settings.Level, characterClass.IsSpecialClass()), names, i / allowed.Count, cancellationToken).ConfigureAwait(false);
             }
 
             guests.Add((type, definition, this._participants.Skip(first).ToList()));

@@ -6,8 +6,10 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Updates;
@@ -233,6 +235,43 @@ public class BotTestRunTest
             Assert.That(run.Events.Sum(line => line.Kills), Is.GreaterThan(0), "they fight in there");
             Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
         });
+    }
+
+    /// <summary>
+    /// With classes of both kinds, a level which only fits the lower limits of the Magic Gladiator and the others like it lets
+    /// these in.
+    /// </summary>
+    [Test]
+    public async Task OnlyTheClassesWithLowerLimitsEnterAsync()
+    {
+        const int level = 12;
+        var (_, original) = await CreateAsync("s6").ConfigureAwait(false);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        Assert.That(BotTestEvents.FindDefinition(copy, MiniGameType.BloodCastle, level), Is.Null, "too low for the others");
+        var classes = BotTestSettings.GetClasses(copy);
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 1);
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings([.. classes.Select(c => c.Number)], 1, level, null, TimeSpan.FromMinutes(5), BotTestParts.EventRun) { Events = [MiniGameType.BloodCastle] }).ConfigureAwait(false);
+        Assert.That(run.Bots.Select(bot => bot.ClassName), Is.EquivalentTo(classes.Where(c => c.IsSpecialClass()).Select(c => c.Name.ToString())));
+        Assert.That(() => run.Events.Single().Guests, Is.EqualTo(run.Bots.Count).After(30_000, 100));
+        Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
+    }
+
+    /// <summary>When fewer bots got in than an event needs, the report says so.</summary>
+    [Test]
+    public async Task TooFewGuestsAreReportedAsync()
+    {
+        var (_, original) = await CreateAsync("s6").ConfigureAwait(false);
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        var definition = BotTestEvents.FindDefinition(copy, MiniGameType.BloodCastle, 220)!;
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 1);
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings([BotTestSettings.GetClasses(copy)[0].Number], 1, 220, null, TimeSpan.FromMinutes(5), BotTestParts.None) { Events = [] }).ConfigureAwait(false);
+        definition.MinimumPlayerCount = 2;
+
+        var entered = await BotTestEvent.EnterAsync(world, definition, run.Bots, BotTestParts.EventRun, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(entered?.Guests, Has.Count.EqualTo(1));
+        var report = world.PartLog.GetReport(BotTestParts.EventRun).Single();
+        Assert.That(report.ToString(), Does.Contain("Too few bots got into an event"));
     }
 
     /// <summary>Every file of the save folder with its content.</summary>
