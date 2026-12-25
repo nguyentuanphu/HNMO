@@ -80,19 +80,23 @@ public class PetExperiencePlugIn : IPlayerGainedExperiencePlugIn
 
     private static async ValueTask AddExpToPetAsync(Player player, Item pet, double experience)
     {
-        pet.PetExperience += (int)experience;
+        var previousExperience = pet.PetExperience < 0 ? pet.GetMinimumPetExperience() : pet.PetExperience;
+        pet.PetExperience = (int)Math.Min((long)previousExperience + (long)experience, int.MaxValue);
 
         while (pet.PetExperience >= pet.Definition!.GetExperienceOfPetLevel((byte)(pet.Level + 1), pet.Definition!.MaximumItemLevel)
                && (!pet.IsDarkRaven() || pet.GetDarkRavenLeadershipRequirement(pet.Level + 1) <= player.Attributes![Stats.TotalLeadership]))
         {
             pet.Level++;
-            player.Attributes!.ItemPowerUps[pet] = player.Attributes.ItemPowerUps[pet]
-                .Append(new PowerUpWrapper(
-                    new SimpleElement(1, AggregateType.AddRaw),
-                    pet.IsDarkRaven() ? Stats.RavenLevel : Stats.HorseLevel,
-                    player.Attributes)).ToList();
+            player.Inventory?.AsInventoryStorage?.RefreshEquippedItemPowerUps(pet);
 
             await player.InvokeViewPlugInAsync<IPetInfoViewPlugIn>(p => p.ShowPetInfoAsync(pet, pet.ItemSlot, PetStorageLocation.InventoryPetSlot)).ConfigureAwait(false);
+        }
+
+        var nextLevelExperience = pet.Definition!.GetExperienceOfPetLevel((byte)(pet.Level + 1), pet.Definition!.MaximumItemLevel);
+        if (pet.PetExperience >= nextLevelExperience)
+        {
+            // The leadership of the owner is too low for the next level: the pet waits right before it and collects nothing more.
+            pet.PetExperience = Math.Max(previousExperience, (int)nextLevelExperience);
         }
     }
 }

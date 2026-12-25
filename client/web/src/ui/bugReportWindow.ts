@@ -6,6 +6,7 @@
 import { read, type PacketValues } from '../net/packets.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine } from './serverAnswer.js';
 
 /** A report of the player, as the server lists it. */
 export interface BugReportRow {
@@ -217,7 +218,7 @@ export class BugReportWindow {
       const wait = document.createElement('p');
       wait.className = 'hnmo-muted';
       wait.textContent = tx('Loading…', 'Đang tải…');
-      body.append(wait);
+      body.append(loadingLine(wait));
       return;
     }
     if (state.off || !state.state) {

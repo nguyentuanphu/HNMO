@@ -7,9 +7,11 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -19,6 +21,7 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -45,6 +48,13 @@ public partial class HostSettingsPage
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
     private bool _isHubLinked;
     private bool _arenaAutoDisabledNotice;
+    private IReadOnlyList<string> _pausedFeatures = [];
+    private string _pausedFeaturesText = string.Empty;
+    private string? _pausedFeaturesMessage;
+    private bool _pausedFeaturesIsWarning;
+
+    /// <summary>Gets or sets the state file path override for paused features (tests only).</summary>
+    internal static Func<string>? FeatureGateStatePathForTests { get; set; }
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -61,12 +71,15 @@ public partial class HostSettingsPage
     /// <summary>Gets a value indicating whether this page was opened on the host computer itself (audit 2.5).</summary>
     private bool IsHostComputer { get; set; }
 
+    private bool SeasonNineDataAvailable { get; set; } = true;
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
         // another proxy.
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._isHubLinked = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus().IsLinked
             ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus().IsLinked
             ?? this.SettingsService.IsHubAccountLinked();
@@ -89,6 +102,60 @@ public partial class HostSettingsPage
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
+        this.LoadPausedFeatures();
+    }
+
+    private string? ResolvePauseStatePath() =>
+        FeatureGateStatePathForTests?.Invoke()
+        ?? Licence.FeatureGateStatePathForTests?.Invoke()
+        ?? HubFeatureGate.ResolveDefaultPauseStatePath();
+
+    private void LoadPausedFeatures()
+    {
+        var snapshot = HubFeaturePolicyAdapter.Read(packagesJson: null, hostPauseStatePath: this.ResolvePauseStatePath());
+        this._pausedFeatures = snapshot.HostPausedFeatures;
+        this._pausedFeaturesText = string.Join(", ", this._pausedFeatures);
+    }
+
+    private void SavePausedFeatures()
+    {
+        if (!this.IsHostComputer)
+        {
+            return;
+        }
+
+        var keys = this._pausedFeaturesText
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        try
+        {
+            HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("The paused features couldn't be saved because the save file is in use. Please try again.", "Không lưu được danh sách tính năng tạm dừng vì tệp lưu đang được dùng. Vui lòng thử lại.");
+            return;
+        }
+
+        this.LoadPausedFeatures();
+        if (keys.Length > 0 && this._pausedFeatures.Count == 0)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("No matching feature names were paused.", "Không có tên tính năng phù hợp để tạm dừng.");
+            return;
+        }
+
+        this._pausedFeaturesIsWarning = false;
+        this._pausedFeaturesMessage = this._pausedFeatures.Count > 0
+            ? L("Paused features saved.", "Đã lưu danh sách tính năng tạm dừng.")
+            : L("All features enabled.", "Đã bật lại mọi tính năng.");
+        this.ServiceProvider.GetService<IToastService>()?.ShowSuccess(this._pausedFeaturesMessage);
+    }
+
+    private void ClearPausedFeatures()
+    {
+        this._pausedFeaturesText = string.Empty;
+        this.SavePausedFeatures();
     }
 
     private bool IsSeasonSwitchDisabledByHubLimit(string season)
@@ -114,11 +181,15 @@ public partial class HostSettingsPage
     }
 
     private string SeasonSwitchTitle(string season) =>
-        !this.IsSeasonSwitchDisabledByHubLimit(season)
-            ? Resources.SeasonsEnableLabel
-            : season == HnmoSeasonInstance.Arena
-                ? Resources.SeasonsHubLimitArenaHint
-                : Resources.SeasonsHubLimitToggleHint;
+        season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
+            ? L(
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
+            : !this.IsSeasonSwitchDisabledByHubLimit(season)
+                ? Resources.SeasonsEnableLabel
+                : season == HnmoSeasonInstance.Arena
+                    ? Resources.SeasonsHubLimitArenaHint
+                    : Resources.SeasonsHubLimitToggleHint;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -176,6 +247,17 @@ public partial class HostSettingsPage
         return errors;
     }
 
+    /// <summary>The welcome coins and the port forwarding have their own cards: what was set there while this page was open stays.</summary>
+    private void KeepWhatOtherCardsSaved()
+    {
+        var saved = this.SettingsService.Load();
+        this._settings!.WelcomeCoins = saved.WelcomeCoins;
+        this._settings.WelcomeCoinType = saved.WelcomeCoinType;
+        this._settings.UpnpEnabled = saved.UpnpEnabled;
+        this._settings.UpnpIncludeWebPort = saved.UpnpIncludeWebPort;
+        this._settings.UpnpIncludeGamePorts = saved.UpnpIncludeGamePorts;
+        this._settings.UpnpLeaseDurationSeconds = saved.UpnpLeaseDurationSeconds;
+    }
 
     private async Task SaveAsync()
     {
@@ -188,6 +270,13 @@ public partial class HostSettingsPage
         this._statusMessage = null;
         this._timeZoneNotice = null;
         this._gameAddressNotice = null;
+        if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
+        {
+            this._errors.Add(L(
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
+            return;
+        }
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -241,6 +330,7 @@ public partial class HostSettingsPage
             var savedTimeZoneId = this._settings.TimeZoneId;
             var savedGameAddress = this._settings.GameAddress;
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
+            this.KeepWhatOtherCardsSaved();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
             this._settings.ArenaAutoDisabledOnLoad = false;
@@ -325,6 +415,7 @@ public partial class HostSettingsPage
 
         try
         {
+            this.KeepWhatOtherCardsSaved();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
             {

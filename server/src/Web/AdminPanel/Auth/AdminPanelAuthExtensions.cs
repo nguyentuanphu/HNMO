@@ -60,6 +60,7 @@ public static class AdminPanelAuthExtensions
         {
             options.RequireTwoFactor = authOptions.RequireTwoFactor;
             options.SessionTimeout = authOptions.SessionTimeout;
+            options.GoogleSessionTimeout = authOptions.GoogleSessionTimeout;
             options.MaxFailedAccessAttempts = authOptions.MaxFailedAccessAttempts;
             options.LockoutDuration = authOptions.LockoutDuration;
             options.BootstrapUser = authOptions.BootstrapUser;
@@ -70,7 +71,9 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<ApiKeyRegistry>();
         services.AddScoped<ApiKeyManagementService>();
 
-        services.AddSingleton(ConfigureDataProtection(services, configuration));
+        var isDemo = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
+            && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
+        services.AddSingleton(ConfigureDataProtection(services, configuration, isDemo));
 
         // The hosting application registers the real storage; this is just a fallback which lets
         // the panel start in its initial setup mode instead of failing to resolve its services.
@@ -84,9 +87,11 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<SignInTicketService>();
         services.AddSingleton<TrustedBrowserService>();
         services.AddSingleton<AdminGoogleAuthStateStore>();
+        services.AddSingleton<HNMO.Web.AdminPanel.Services.FirstDraw>(_ => new HNMO.Web.AdminPanel.Services.FirstDraw());
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
         services.AddSingleton<FirstHostAccountService>();
+        services.AddSingleton<HostAgreementService>();
         services.AddSingleton<AdminPrincipalValidator>();
         services.AddSingleton<ReverseProxyAuthenticationService>();
         services.AddScoped<AdminUserStore>();
@@ -134,8 +139,16 @@ public static class AdminPanelAuthExtensions
                 // The cookie carries the roles of the login. Without this check, a demoted or disabled user
                 // would keep its rights until the cookie expires.
                 options.Events.OnValidatePrincipal = ValidateCookiePrincipalAsync;
+                // A disabled user, a changed password or another role still ends or changes the session at once:
+                // ValidateCookiePrincipalAsync looks at the stored user on every request.
+                options.Events.OnCheckSlidingExpiration = context =>
+                {
+                    context.ShouldRenew = IsSessionRenewalDue(context.ElapsedTime, context.RemainingTime);
+                    return Task.CompletedTask;
+                };
                 options.Events.OnSigningIn = context =>
                 {
+                    ApplySessionLifetime(context.Principal, context.Properties, authOptions, DateTimeOffset.UtcNow);
                     if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext))
                     {
                         context.CookieOptions.Secure = true;
@@ -203,6 +216,7 @@ public static class AdminPanelAuthExtensions
         }
 
         app.UseAuthentication();
+        app.Use(HostAgreementService.GuardAsync);
         app.UseAuthorization();
         return app;
     }
@@ -333,6 +347,24 @@ public static class AdminPanelAuthExtensions
         }
     }
 
+    /// <summary>Sets how long a new sign-in lasts: longer with Google, which also always outlives the browser window.</summary>
+    /// <param name="principal">Who signs in.</param>
+    /// <param name="properties">The properties of the cookie.</param>
+    /// <param name="authOptions">The options with both times.</param>
+    /// <param name="now">The time now.</param>
+    internal static void ApplySessionLifetime(ClaimsPrincipal? principal, AuthenticationProperties properties, AdminPanelAuthOptions authOptions, DateTimeOffset now)
+    {
+        var usedGoogle = principal?.HasClaim(AdminAuthenticationDefaults.AuthenticationMethodClaimType, AdminAuthenticationDefaults.GoogleAuthenticationMethod) == true;
+        properties.IsPersistent |= usedGoogle;
+        properties.ExpiresUtc = (properties.IssuedUtc ?? now) + (usedGoogle ? authOptions.GoogleSessionTimeout : authOptions.SessionTimeout);
+    }
+
+    /// <summary>Whether a visit starts the time anew: once an hour, not on every single request.</summary>
+    /// <param name="elapsed">The time since the last renewal.</param>
+    /// <param name="remaining">The time left.</param>
+    /// <returns>Whether to renew the cookie.</returns>
+    internal static bool IsSessionRenewalDue(TimeSpan elapsed, TimeSpan remaining) => elapsed >= TimeSpan.FromHours(1) || remaining < elapsed;
+
     private static Task RespondWithStatusCodeOnApiPathAsync(RedirectContext<CookieAuthenticationOptions> context, int statusCode)
     {
         if (context.Request.Path.StartsWithSegments(ApiKeyAuthenticationDefaults.ApiPathPrefix, StringComparison.OrdinalIgnoreCase))
@@ -359,9 +391,15 @@ public static class AdminPanelAuthExtensions
     /// non-root user, so a directory which wasn't prepared in the image would otherwise make every
     /// page of the panel fail with an error as soon as a key is needed.
     /// </remarks>
-    private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration)
+    private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration, bool isDemo)
     {
         var dataProtection = services.AddDataProtection().SetApplicationName("HNMO.AdminPanel");
+        if (isDemo)
+        {
+            dataProtection.UseEphemeralDataProtectionProvider();
+            return new DataProtectionKeyStorageStatus("(in-memory demo)", null);
+        }
+
         DataProtectionKeyFolder.MigrationResult migration = new(true, null, []);
         DirectoryInfo? directory = null;
         try

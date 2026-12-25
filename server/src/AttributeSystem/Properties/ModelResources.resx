@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AttributeDefinition_TypeCaption" xml:space="preserve">
+    <value>Attribute Definition</value>
+  </data>
+  <data name="AttributeDefinition_TypeCaptionPlural" xml:space="preserve">
+    <value>Attribute Definitions</value>
+  </data>
+  <data name="AttributeRelationship_TypeCaption" xml:space="preserve">
+    <value>Attribute Relationship</value>
+  </data>
+  <data name="AttributeRelationship_TypeCaptionPlural" xml:space="preserve">
+    <value>Attribute Relationships</value>
+  </data>
+  <data name="ConstValueAttribute_TypeCaption" xml:space="preserve">
+    <value>Constant Value Attribute</value>
+  </data>
+  <data name="ConstValueAttribute_TypeCaptionPlural" xml:space="preserve">
+    <value>Constant Value Attributes</value>
+  </data>
+</root>

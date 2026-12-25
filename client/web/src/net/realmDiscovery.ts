@@ -165,6 +165,35 @@ export function routeOf(observation: RealmObservation | undefined, seasonSix: { 
   return { host: seasonSix.host, port: observation.port };
 }
 
+/** The connect baseline used for secondary realm discovery: port 0 when Season 6.3 is disabled so Arena/S9/Classic stay valid. */
+export function effectiveSeasonSixConnect(
+  s6View: { state: RealmState; port?: number },
+  configured: RealmRoute,
+): RealmRoute {
+  if (s6View.state === 'disabled') return { host: configured.host, port: 0 };
+  if (s6View.state === 'active' && s6View.port) return { host: configured.host, port: s6View.port };
+  return configured;
+}
+
+/** Whether a realm other than Season 6.3 is open: a visitor gets in there when Season 6.3 doesn't answer. */
+export function hasOpenRealm(discovery: Pick<RealmDiscovery, 'view'>): boolean {
+  return REALM_KEYS.some((key) => discovery.view(key).state === 'active');
+}
+
+/** The explicit secondary realm to consult when returning home from the Arena (Classic is always its own realm; S9 when S6.3 is off). */
+export function homeReturnRealm(column: string, s6Disabled: boolean): RealmKey | undefined {
+  if (column === 'classic') return 'classic';
+  if (s6Disabled && column === 's9') return 's9';
+  return undefined;
+}
+
+/** The fallback realm key to query via fresh discovery when a travel destination is not found in Season 6.3's base server list. */
+export function travelFallbackRealm(column: string, explicitRealm?: RealmKey): RealmKey | null {
+  if (explicitRealm) return explicitRealm;
+  if (column === 's9' || column === 'classic') return column;
+  return null;
+}
+
 export class RealmDiscovery {
   private readonly fetchFn: (url: string, init: RequestInit) => Promise<Response>;
   private readonly clock: DiscoveryClock;
@@ -436,8 +465,8 @@ export function realmTexts(vi: boolean): { checking: string; closed: string; ret
       case 'network': return vi ? 'Không kết nối được tới máy chủ web.' : 'Could not reach the web server.';
       case 'http':
         return r?.status === 404
-          ? (vi ? 'Máy chủ web này không báo thông tin mùa khác (HTTP 404).' : 'This web server does not report the other seasons (HTTP 404).')
-          : (vi ? `Máy chủ web báo lỗi (HTTP ${r?.status ?? '?'}).` : `The web server answered with an error (HTTP ${r?.status ?? '?'}).`);
+          ? (vi ? 'Máy chủ web này không báo thông tin mùa khác.' : 'This web server does not report the other seasons.')
+          : (vi ? 'Máy chủ web không tải được thông tin mùa khác.' : 'The web server could not load the other seasons.');
       case 'bad-json': return vi ? 'Câu trả lời không đọc được.' : 'The answer could not be read.';
       case 'bad-schema': return vi ? 'Câu trả lời không đúng dạng mong đợi.' : 'The answer was not in the expected form.';
       case 'bad-port': return vi ? 'Máy chủ web báo cổng không hợp lệ.' : 'The web server reported an invalid port.';

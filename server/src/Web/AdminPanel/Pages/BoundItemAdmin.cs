@@ -5,17 +5,16 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Security.Claims;
-using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.Extensions.DependencyInjection;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.Toast;
 
 /// <summary>
 /// K3 (admin): finds the account a stuck bound held item goes back to, by the id of the account which put it in
-/// (<c>HeldByAccountId</c>), and writes durable admin panel audit records for the market and escrow pages.
+/// (<c>HeldByAccountId</c>), and executes admin mutations through <see cref="AdminOperationExecutor"/>.
 /// </summary>
 internal static class BoundItemAdmin
 {
@@ -37,52 +36,38 @@ internal static class BoundItemAdmin
         return string.IsNullOrWhiteSpace(account?.LoginName) ? null : account.LoginName;
     }
 
-    /// <summary>Records a durable audit entry when <see cref="IAdminAuditRepository"/> is registered.</summary>
-    /// <param name="services">The component service provider.</param>
-    /// <param name="authenticationState">The Blazor authentication state task, if present.</param>
+    /// <summary>Executes an administrator-scoped action through <see cref="AdminOperationExecutor"/> with fail-closed durable audit.</summary>
+    /// <typeparam name="T">The action result type.</typeparam>
+    /// <param name="executor">The operation executor enforcing authorization and pre-execution durable audit.</param>
+    /// <param name="toastService">The toast service surfacing refusal or audit availability errors.</param>
     /// <param name="operation">The normalized operation identifier.</param>
     /// <param name="arguments">Secret-free argument projection.</param>
-    /// <param name="result">Optional safe result projection.</param>
-    /// <returns>A task representing the audit write.</returns>
-    internal static async Task RecordAdminAuditAsync(
-        IServiceProvider? services,
-        Task<AuthenticationState>? authenticationState,
+    /// <param name="action">The mutation delegate.</param>
+    /// <param name="succeeded">Optional predicate classifying whether the return value succeeded.</param>
+    /// <returns>Whether execution completed without throwing, paired with the action result.</returns>
+    internal static async ValueTask<(bool Executed, T? Result)> ExecuteAdministratorAsync<T>(
+        AdminOperationExecutor executor,
+        IToastService toastService,
         string operation,
         object arguments,
-        object? result = null)
+        Func<AdminActor, ValueTask<T>> action,
+        Func<T, bool>? succeeded = null)
     {
-        if (services?.GetService<IAdminAuditRepository>() is not { } audit)
+        try
         {
-            return;
+            var result = await executor.ExecuteAsync(
+                AdminRoles.Administrator,
+                operation,
+                arguments,
+                action,
+                default,
+                succeeded).ConfigureAwait(true);
+            return (true, result);
         }
-
-        var user = authenticationState is not null ? (await authenticationState.ConfigureAwait(true)).User : null;
-        var principalName = user?.Identity?.Name ?? "admin";
-        var principalId = user?.FindFirstValue(ClaimTypes.NameIdentifier) ?? principalName;
-        var id = Guid.NewGuid();
-        var argsJson = JsonSerializer.Serialize(arguments);
-        if (argsJson.Length > 16384)
+        catch (AdminOperationException ex)
         {
-            argsJson = "{\"truncated\":true}";
+            toastService.ShowError(ex.Message);
+            return (false, default);
         }
-
-        var resultJson = result is null ? "{\"ok\":true}" : JsonSerializer.Serialize(result);
-        if (resultJson.Length > 16384)
-        {
-            resultJson = "{\"truncated\":true}";
-        }
-
-        await audit.AddAsync(new AdminAuditEntry
-        {
-            Id = id,
-            StartedAt = DateTime.UtcNow,
-            PrincipalId = principalId,
-            PrincipalName = principalName,
-            Frontend = "panel",
-            Operation = operation,
-            ArgumentsJson = argsJson,
-            Outcome = "Pending",
-        }).ConfigureAwait(true);
-        await audit.CompleteAsync(id, "Succeeded", resultJson).ConfigureAwait(true);
     }
 }

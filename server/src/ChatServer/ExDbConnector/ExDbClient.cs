@@ -5,6 +5,7 @@
 namespace HNMO.ChatServer.ExDbConnector;
 
 using System.Buffers;
+using System.Globalization;
 using System.Net.Sockets;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -237,12 +238,12 @@ public class ExDbClient
     /// <param name="type">The type. Usually 0 for the player who requested the chat and 1 for the other player.</param>
     private async ValueTask SendAuthenticationAsync(ChatServerAuthenticationInfo authenticationInfo, ChatServerAuthenticationInfo? friendAuthenticationInfo, ushort clientId, ushort serverId, byte type)
     {
-        this._logger.LogDebug($"Registered client {authenticationInfo.ClientName} with index {authenticationInfo.Index} and token {authenticationInfo.AuthenticationToken}");
-        var token = uint.Parse(authenticationInfo.AuthenticationToken);
+        this._logger.LogDebug("Registered client {ClientName} with index {ClientIndex}", authenticationInfo.ClientName, authenticationInfo.Index);
+        var token = uint.Parse(authenticationInfo.AuthenticationToken, CultureInfo.InvariantCulture);
         uint friendToken = 0;
         if (friendAuthenticationInfo != null)
         {
-            friendToken = uint.Parse(friendAuthenticationInfo.AuthenticationToken);
+            friendToken = uint.Parse(friendAuthenticationInfo.AuthenticationToken, CultureInfo.InvariantCulture);
         }
 
         var roomId = authenticationInfo.RoomId;

@@ -43,6 +43,23 @@ public class RageSkillAttackTest
     }
 
     /// <summary>
+    /// The target list has room for five targets. Further ones are left out.
+    /// </summary>
+    [Test]
+    public async ValueTask DarkSideTargetListHasFiveTargetsAtMostAsync()
+    {
+        var (player, output) = CastleSiegeRemoteViewTestHelper.CreatePlayer();
+        var targets = Enumerable.Range(1, 7).Select(id => Identifiable((ushort)id)).ToList();
+
+        await new ShowRageAttackRangePlugIn(player).ShowRageAttackRangeAsync(263, targets).ConfigureAwait(false);
+
+        var data = output.ToArray();
+        Assert.That(data, Has.Length.EqualTo(16));
+        var ids = Enumerable.Range(0, 5).Select(i => data[6 + (i * 2)] | (data[7 + (i * 2)] << 8)).ToArray();
+        Assert.That(ids, Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
+    }
+
+    /// <summary>
     /// The fighter attack is C3, 9, 4A with the skill, the attacker and the target (with the success bit) in big endian.
     /// </summary>
     [Test]

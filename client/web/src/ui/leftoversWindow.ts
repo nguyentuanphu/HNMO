@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface LeftoverIngredientState {
   group: number;
@@ -94,6 +95,7 @@ export class LeftoversWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx('Combining Leftovers & Exchange (F10)', 'Đổi Đồ Dư & Nâng Hộp (F10)'));
     this.panel.open();
     this.requestState();

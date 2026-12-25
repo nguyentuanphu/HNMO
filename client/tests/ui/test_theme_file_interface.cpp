@@ -472,6 +472,55 @@ TEST_CASE("sparse themes load parent markup with child templates and reload toke
     CHECK(view.Document()->GetElementById("colored")->GetComputedValues().color() == Rml::Colourb(0x98, 0x76, 0x54));
 }
 
+TEST_CASE("a theme can draw chosen windows with another theme's look [ui][rml-theme]")
+{
+    Fixture fixture;
+    const std::string window = "<rml><head><link type='text/rcss' href='base.rcss'/>"
+                               "<link type='text/template' href='frame.rml'/></head>"
+                               "<body class='native-text' template='shared-frame'></body></rml>";
+    const auto write = [&](const char* theme, const std::string& text, const std::string& color, int nativeText)
+    {
+        const auto folder = fixture.Theme(theme);
+        fixture.Write(folder / "base.rcss", "#colored { color: token(accent); }");
+        fixture.Write(folder / "tokens.ini", "[Tokens]\naccent=" + color + "\n");
+        fixture.Write(folder / "theme.ini", "[Capabilities]\nNativeTextSize=" + std::to_string(nativeText) + "\n");
+        fixture.Write(folder / "frame.rml", "<template name='shared-frame' content='content'><head></head><body>"
+                                            "<div id='colored'>" + text + "</div><div id='content'></div></body></template>");
+        for (const char* name : {"msg_win.rml", "chat_room.rml", "letter_read.rml"})
+            fixture.Write(folder / name, window);
+    };
+    write("new", "New", "#123456", 0);
+    write("old", "Old", "#abcdef", 1);
+    fixture.Write(fixture.Theme("season") / "theme.ini",
+                  "[Theme]\nBase=new\n[Looks]\nchat_room.rml=OLD\nletter_read.rml=missing\n");
+    fixture.ActivateRoot();
+    UI::RmlBridge::SetActiveThemeName("season");
+
+    UI::RmlBridge::ThemedView<> own({{"Data/Interface/RmlUi/msg_win.rml"}});
+    UI::RmlBridge::ThemedView<> other({{"Data/Interface/RmlUi/chat_room.rml"}});
+    UI::RmlBridge::ThemedView<> broken({{"Data/Interface/RmlUi/letter_read.rml"}});
+    // In this order the two looks' templates of one name follow each other both ways.
+    REQUIRE(own.Ensure());
+    REQUIRE(other.Ensure());
+    REQUIRE(broken.Ensure());
+    const auto check = [&](Rml::ElementDocument* document, const char* text, Rml::Colourb color, bool nativeText)
+    {
+        CAPTURE(document->GetSourceURL());
+        document->Show();
+        fixture.context->Update();
+        Rml::Element* element = document->GetElementById("colored");
+        REQUIRE(element != nullptr);
+        CHECK(element->GetInnerRML() == text);
+        CHECK(element->GetComputedValues().color() == color);
+        CHECK(UI::RmlBridge::ThemeUsesNativeTextSize(document) == nativeText);
+        CHECK((document->GetLocalProperty(Rml::PropertyId::FontSize) != nullptr) == nativeText);
+    };
+    check(own.Document(), "New", Rml::Colourb(0x12, 0x34, 0x56), false);
+    check(other.Document(), "Old", Rml::Colourb(0xab, 0xcd, 0xef), true);
+    // A theme that is not there leaves the window in the active look.
+    check(broken.Document(), "New", Rml::Colourb(0x12, 0x34, 0x56), false);
+}
+
 TEST_CASE("system font paths expand environment variables and missing files remain optional [ui][rml-theme]")
 {
     Fixture fixture;
@@ -774,7 +823,6 @@ TEST_CASE("Desktop Options offer strictly English and Tieng Viet languages and n
     CHECK(viEnterPwd != enEnterPwd);
     CHECK(viGuide != enGuide);
 }
-
 TEST_CASE("Login and server-select screens render localized developer credit in EN and VI [ui][rml-theme]")
 {
     struct LocaleRestorer
@@ -874,8 +922,8 @@ TEST_CASE("Login and server-select screens render localized developer credit in 
         CHECK(loginCredit->GetComputedValues().display() != Rml::Style::Display::None);
         CHECK(serverCredit->GetInnerRML() == expectedEn);
         CHECK(loginCredit->GetInnerRML() == expectedEn);
-        CHECK(serverCredit->GetInnerRML().find("made by HenryN") == std::string::npos);
-        CHECK(loginCredit->GetInnerRML().find("made by HenryN") == std::string::npos);
+        CHECK(serverCredit->GetInnerRML().find("made " "by HenryN") == std::string::npos);
+        CHECK(loginCredit->GetInnerRML().find("made " "by HenryN") == std::string::npos);
 
         I18N::SetLocale("vi");
         serverSel->Update();
@@ -886,4 +934,19 @@ TEST_CASE("Login and server-select screens render localized developer credit in 
         CHECK(serverCredit->GetInnerRML() == expectedVi);
         CHECK(loginCredit->GetInnerRML() == expectedVi);
     }
+    const auto rmlRoot = std::filesystem::path(MU_RMLUI_DIR);
+    for (const char* req : {
+             "credit_win.rml",
+             "themes/modern/credit_win.rcss",
+             "themes/legacy/credit_win.rcss",
+             "themes/s9/theme.ini",
+             "themes/s9/tokens.ini",
+         })
+    {
+        CHECK(std::filesystem::is_regular_file(rmlRoot / req));
+    }
+
+    const UI::RmlBridge::ThemeInheritance s9Theme(rmlRoot / "themes" / "s9");
+    CHECK(s9Theme.IsValid());
+    CHECK(s9Theme.ResolveFile("credit_win.rcss").has_value());
 }

@@ -1,0 +1,29 @@
+.week-calendar__bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.week-calendar__only { flex: 0 1 17rem; }
+.week-calendar__message { margin: .6rem 0; overflow-wrap: anywhere; }
+.week-calendar__clashes { margin-bottom: .75rem; padding: .5rem .75rem; border: 1px solid var(--omu-border, #c5cedf); border-left: 3px solid #c9820b; border-radius: 6px; }
+.week-calendar__clashes ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+.week-calendar__days { display: none; gap: .25rem; margin-bottom: .5rem; }
+.week-calendar__tab { flex: 1 1 0; min-width: 0; padding: .5rem 0; border: 1px solid var(--omu-border, #c5cedf); border-radius: 6px; background: var(--omu-surface, transparent); color: inherit; }
+.week-calendar__tab--on { border-color: var(--omu-link, #3b6fd4); box-shadow: inset 0 0 0 1px var(--omu-link, #3b6fd4); font-weight: 600; }
+.week-calendar__table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.week-calendar__table th, .week-calendar__table td { padding: .2rem; vertical-align: top; border: 1px solid var(--omu-border, #c5cedf); }
+.week-calendar__table th { font-weight: 600; font-size: .85rem; white-space: nowrap; }
+.week-calendar__table thead th:first-child { width: 3.6rem; }
+.week-calendar__table td { height: 2.1rem; }
+.week-calendar__today { background: color-mix(in srgb, var(--omu-link, #3b6fd4) 9%, transparent); }
+.week-chip { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; margin: 0 .15rem .15rem 0; padding: .1rem .35rem .1rem .1rem; border: 1px solid var(--omu-border, #c5cedf); border-radius: 6px; background: var(--omu-surface-2, #f5f7fa); color: inherit; font-size: .8rem; line-height: 1.2; }
+.week-chip[draggable="true"] { cursor: grab; }
+.week-chip--clash { border-color: #c9820b; }
+.week-chip--on { box-shadow: 0 0 0 2px var(--omu-link, #3b6fd4); }
+.week-calendar__edit > td { background: var(--omu-surface-2, #f5f7fa); }
+.week-editor { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem; }
+.week-editor__text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.week-editor__text small { display: block; }
+.week-editor__buttons { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.week-editor__buttons input { width: 8rem; }
+@media (max-width: 767.98px) {
+    .week-calendar__days { display: flex; }
+    .week-calendar__day { display: none; }
+    .week-chip { padding: .3rem .5rem .3rem .3rem; font-size: .95rem; }
+}

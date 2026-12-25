@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "off": false,
+  "now": 1794821700000,
+  "timeZone": "Australia/Sydney",
+  "entries": [
+    {
+      "id": "golden",
+      "category": "invasion",
+      "nameEn": "Golden Invasion",
+      "nameVi": "Quai Vang",
+      "mapsEn": "Lorencia",
+      "mapsVi": "Lorencia",
+      "dropsEn": "Boxes of Kundun",
+      "dropsVi": "Hop Kundun",
+      "schedule": "20:30, 22:00",
+      "durationMin": 20,
+      "active": true,
+      "nextStart": 1794826800000,
+      "endsAt": 1794822600000
+    },
+    {
+      "id": "bc",
+      "category": "event",
+      "nameEn": "Blood Castle",
+      "nameVi": "Huyet Lau",
+      "mapsEn": "Devias",
+      "mapsVi": "Devias",
+      "dropsEn": "Chaos",
+      "dropsVi": "Chaos",
+      "schedule": "21:00",
+      "durationMin": 20,
+      "active": false,
+      "nextStart": 1794823200000,
+      "endsAt": null
+    },
+    {
+      "id": "late-night",
+      "category": "custom",
+      "nameEn": "Late Boss",
+      "nameVi": "Boss Khuya",
+      "mapsEn": "Tarkan",
+      "mapsVi": "Tarkan",
+      "dropsEn": "Jewels",
+      "dropsVi": "Ngoc",
+      "schedule": "23:00",
+      "durationMin": 15,
+      "active": false,
+      "nextStart": 1794830400000,
+      "endsAt": null
+    }
+  ],
+  "findGmWinners": []
+}

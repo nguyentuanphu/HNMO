@@ -17,10 +17,10 @@ public enum GmPermission
     /// <summary>Movement, teleport, go-to, and summon commands (/teleport, /trace, /goto, /track, /summon, /move, /guildmove, /hide, /unhide).</summary>
     MoveSummonGoto = 1 << 1,
 
-    /// <summary>Spawning or removing monsters/bosses and world effects (/createmonster, /spawn, /boss, /npc, /removenpc, /killallmonsters, etc.).</summary>
+    /// <summary>Spawning or removing monsters/bosses and world effects (/createmonster, /spawn, /boss, /npc, /removenpc, /killall, etc.).</summary>
     SpawnMonsterBoss = 1 << 2,
 
-    /// <summary>Starting or skipping scheduled events (/startevent, /startbc, /startcc, /startds, /startit, /startkanturu, /skipminigamewait, /crywolf).</summary>
+    /// <summary>Starting or skipping scheduled events (/startevent, /startbc, /startcc, /startds, /startit, /startkanturu, /skipwait, /crywolf, /startroyale, /startguildwar).</summary>
     StartEvent = 1 << 3,
 
     /// <summary>Inspecting characters, stats, online status, and inventory (/inspectinv, /charinfo, /get*, /online).</summary>
@@ -29,7 +29,7 @@ public enum GmPermission
     /// <summary>Muting, kicking, and banning players (/mute, /chatban, /chatunban, /kick, /disconnect, /guilddisconnect, /banacc, /banchar, /unban*).</summary>
     MuteKick = 1 << 5,
 
-    /// <summary>Direct GM state changes (/setlevel, /setstat, /setmoney, /setresets, /item, /clearinventory, /openwarehouse, /pk, /pkclear, /skin).</summary>
+    /// <summary>Direct GM state changes (/setlevel, /set, /setmoney, /setresets, /item, /clearinventory, /openware, /pk, /pkclear, /skin).</summary>
     EditCharacter = 1 << 6,
 
     /// <summary>All GM permissions.</summary>

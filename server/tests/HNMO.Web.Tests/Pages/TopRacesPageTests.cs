@@ -21,6 +21,8 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.Shared.Components.Form;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 
@@ -98,14 +100,15 @@ public sealed class TopRacesPageTests
     {
         var cut = this._context.Render<TopRaces>();
         cut.WaitForState(() => cut.FindAll(".top-race").Count == 6, LoadTimeout);
+        OpenAll(cut);
         Assert.That(cut.Find(".top-race[data-race='monthly-levels'] .race-scope").GetAttribute("value"), Is.EqualTo(nameof(TopRaceScope.PerClass)));
         Assert.That(cut.Find(".top-race[data-race='weekly-events'] .race-event"), Is.Not.Null, "Event wins choose the event.");
         Assert.That(cut.Markup, Does.Contain(Resources.TopRacesKindBossHuntPoints));
         Assert.That(cut.FindAll(".top-race-standings[data-race='weekly-resets']"), Has.Count.EqualTo(1), "The live standings show the running races.");
 
         cut.Find("#top-races-history").Change("12");
-        cut.Find(".top-race[data-race='weekly-resets'] .race-minimum").Change("3");
-        cut.Find(".top-race[data-race='weekly-resets'] tr[data-rank='1'] .prize-coins").Change("444");
+        cut.Find(".top-race[data-race='weekly-resets'] .race-minimum input").Change("3");
+        cut.Find(".top-race[data-race='weekly-resets'] .race-prize[data-rank='1'] .reward-editor__money > .amount-field:nth-child(2) input").Change("444");
         cut.Find(".top-race[data-race='daily-monsters'] .race-remove").Click();
         cut.Find("#top-races-add").Click();
         var added = cut.FindAll(".top-race").Last();
@@ -117,7 +120,9 @@ public sealed class TopRacesPageTests
         cut.FindAll(".top-race").Last().QuerySelector(".race-start")!.Change("2026-12-20 20:00");
         cut.FindAll(".top-race").Last().QuerySelector(".race-end")!.Change("2026-12-27T20:00");
         cut.FindAll(".top-race").Last().QuerySelector(".prize-add")!.Click();
-        cut.FindAll(".top-race").Last().QuerySelectorAll(".prize-items").Last().Change("14 13 0 2");
+        var chooser = cut.FindComponents<LookupNumberField>().Last();
+        cut.InvokeAsync(() => chooser.Instance.Chosen.InvokeAsync(new GameObjectChoice(GamePictureKind.Item, 14, 13, "Jewel of Bless", string.Empty, true)));
+        cut.FindAll(".top-race").Last().QuerySelectorAll(".reward-editor__item input").First().Change("2");
         cut.Find("#top-races-save").Click();
 
         cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("xmas", StringComparison.Ordinal) is true, LoadTimeout);
@@ -143,8 +148,9 @@ public sealed class TopRacesPageTests
         var before = this._plugin.CustomConfiguration;
         var cut = this._context.Render<TopRaces>();
         cut.WaitForState(() => cut.FindAll(".top-race").Count > 0, LoadTimeout);
+        OpenAll(cut);
         cut.Find(".top-race[data-race='weekly-pk'] .race-id").Change("weekly-resets");
-        cut.Find(".top-race[data-race='weekly-boss-hunt'] tr[data-rank='4'] .prize-from").Change("3");
+        cut.Find(".top-race[data-race='weekly-boss-hunt'] .race-prize[data-rank='4'] .prize-from input").Change("3");
         cut.Find(".top-race[data-race='weekly-events'] .race-period").Change(nameof(TopRacePeriod.Custom));
         cut.Find("#top-races-save").Click();
         cut.WaitForState(() => cut.FindAll("#top-races-errors li").Count > 0, LoadTimeout);
@@ -153,6 +159,32 @@ public sealed class TopRacesPageTests
         Assert.That(errors, Does.Contain(string.Format(Resources.TopRacesErrorRanks, "weekly-boss-hunt", 3, 10)));
         Assert.That(errors, Does.Contain(string.Format(Resources.TopRacesErrorDates, "weekly-events")));
         Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+    }
+
+    /// <summary>
+    /// Changing one value changes nothing else, also with an item, a class and a kind this season doesn't have.
+    /// </summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = new TopRacesConfiguration { FileName = string.Empty, TimeZone = "Mars/Base" };
+        var prize = before.Races.First().Prizes.First();
+        (prize.Coins, prize.CoinType, prize.Zen) = (900_000, CashShopCoinType.WCoinP, 1_234_567);
+        prize.Items.Add(new HNMO.GameLogic.PlugIns.Missions.MissionItemReward { Group = 15, Number = 498, Level = 3, Count = 7 });
+        before.Races.Last().Class = (TopRaceClass)77;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<TopRaces>();
+        cut.WaitForState(() => cut.FindAll(".top-race").Count > 0, LoadTimeout);
+        Assert.That(cut.Find(".top-race[data-race='weekly-resets']").TextContent, Does.Contain("900,000 WCoinP").And.Contain("something unknown in this season"));
+        OpenAll(cut);
+        cut.Find("#top-races-history").Change("33");
+        Assert.That(cut.Find("#top-races-main").TextContent, Does.Contain("5 of 6 races are on"));
+        cut.Find("#top-races-save").Click();
+        cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("33", StringComparison.Ordinal) is true, LoadTimeout);
+
+        before.HistoryKept = 33;
+        var saved = JsonSerializer.Deserialize<TopRacesConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
     }
 
     /// <summary>
@@ -173,5 +205,13 @@ public sealed class TopRacesPageTests
         vietnamese.WaitForState(() => vietnamese.FindAll(".top-race").Count > 0, LoadTimeout);
         Assert.That(vietnamese.Find("h1").TextContent, Is.EqualTo("Đua top"));
         Assert.That(vietnamese.Markup, Does.Contain("Đua top reset tuần"));
+    }
+
+    private static void OpenAll(IRenderedComponent<TopRaces> cut)
+    {
+        for (var i = 0; i < cut.FindAll(".top-race").Count; i++)
+        {
+            cut.FindAll(".top-race")[i].TriggerEvent("ontoggle", EventArgs.Empty);
+        }
     }
 }

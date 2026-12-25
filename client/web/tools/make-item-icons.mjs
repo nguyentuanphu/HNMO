@@ -1,6 +1,7 @@
 // Draws the admin panel's missing item pictures (item_<group>_<number>_0.png) with the web game's own item renderer
 // (src/ui/itemIcons.ts), so a picture shows the item as the game draws it.
-// Usage: node client/web/tools/make-item-icons.mjs [web game URL, default http://127.0.0.1:8081]
+// Usage: node client/web/tools/make-item-icons.mjs [web game URL, default http://127.0.0.1:8081] [--season s9]
+// With --season s9 the items are drawn as Season 9 shows them.
 // Needs the web game running (the development bridge) and `npm run build`. Items without a 3D model are listed.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,10 @@ import { chromium } from 'playwright';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const iconDir = path.join(repo, 'server/src/Web/ItemEditor/wwwroot/img/items');
 const itemDir = path.join(repo, 'client/src/bin/Data/Items');
-const base = process.argv[2] ?? 'http://127.0.0.1:8081';
+const args = process.argv.slice(2);
+const seasonAt = args.indexOf('--season');
+const season = seasonAt < 0 ? 's6' : args.splice(seasonAt, 2)[1];
+const base = args[0] ?? 'http://127.0.0.1:8081';
 
 const have = new Set(fs.readdirSync(iconDir).map((f) => /^item_(\d+)_(\d+)_0\.png$/.exec(f)).filter(Boolean).map((m) => `${m[1]}:${m[2]}`));
 const missing = [];
@@ -22,15 +26,32 @@ for (const file of fs.readdirSync(itemDir).filter((f) => /^Group\d+_.*\.json$/.t
 }
 console.log(`${missing.length} items have no picture`);
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
 await page.goto(`${base}/index.html`);
-const results = await page.evaluate(async (list) => {
+const results = await page.evaluate(async ({ list, seasonKey }) => {
+  const { setSeason } = await import('/js/dataRoot.js');
+  setSeason(seasonKey);
   const items = await import('/js/game/items.js');
   const glow = await import('/js/game/itemGlow.js');
   const icons = await import('/js/ui/itemIcons.js');
   await Promise.all([items.loadItemCatalog(), glow.loadGlowColors()]);
   const modelled = new Map();
+  // Counts the drawn pixels, and tells whether the drawing runs into an edge of its box.
+  const measure = (canvas) => {
+    const { width, height } = canvas;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    let opaque = 0;
+    let atEdge = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (pixels[(y * width + x) * 4 + 3] <= 16) continue;
+        opaque++;
+        if (x === 0 || y === 0 || x === width - 1 || y === height - 1) atEdge++;
+      }
+    }
+    return { opaque, isCut: atEdge > 3 };
+  };
   const out = [];
   for (const it of list) {
     if (!modelled.has(it.g)) modelled.set(it.g, new Set(items.itemsWithModels(it.g).map((x) => x.number)));
@@ -38,10 +59,16 @@ const results = await page.evaluate(async (list) => {
     // The item at twice the inventory's size, in a picture with the same margins as the others.
     const inner = document.createElement('canvas');
     inner.width = it.w * 40; inner.height = it.h * 40;
-    const drawn = await icons.drawItem(inner, { group: it.g, number: it.n, level: 0, excellent: 0, ancientSet: 0, width: it.w, height: it.h }, { pixelsPerReference: 2 });
-    const pixels = inner.getContext('2d').getImageData(0, 0, inner.width, inner.height).data;
-    let opaque = 0;
-    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 16) opaque++;
+    const item = { group: it.g, number: it.n, level: 0, excellent: 0, ancientSet: 0, width: it.w, height: it.h };
+    let drawn = await icons.drawItem(inner, item, { pixelsPerReference: 2 });
+    let { opaque, isCut } = measure(inner);
+    if (drawn && (isCut || opaque < 20)) {
+      // Not made for the inventory's box (Season 9's pets for example): the whole model, fitted into the box.
+      inner.width = it.w * 40 + 56; inner.height = it.h * 40 + 56;
+      drawn = await icons.drawItem(inner, item);
+      ({ opaque, isCut } = measure(inner));
+    }
+
     if (!drawn || opaque < 20) { out.push({ ...it, skip: 'nothing drawn' }); continue; }
     const canvas = document.createElement('canvas');
     canvas.width = it.w * 40 + 80; canvas.height = it.h * 42 + 84;
@@ -49,7 +76,7 @@ const results = await page.evaluate(async (list) => {
     out.push({ ...it, png: canvas.toDataURL('image/png') });
   }
   return out;
-}, missing);
+}, { list: missing, seasonKey: season });
 await browser.close();
 
 let made = 0;

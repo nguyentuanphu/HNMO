@@ -15,6 +15,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -460,16 +461,26 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
             using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
-            var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
+            var (ok, _, error, _, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!File.Exists(logFile) && DateTime.UtcNow < deadline)
+            // The file is there before the program has finished writing it, so it is read until its last line is complete.
+            var observed = string.Empty;
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            while (!(observed.Contains("ENV=") && observed.EndsWith('\n')) && DateTime.UtcNow < deadline)
             {
+                try
+                {
+                    observed = File.Exists(logFile) ? File.ReadAllText(logFile) : string.Empty;
+                }
+                catch (IOException)
+                {
+                    // The program still writes it.
+                }
+
                 await Task.Delay(25);
             }
 
-            var observed = File.ReadAllText(logFile);
             Assert.That(observed, Does.Not.Contain("--token"));
             Assert.That(observed, Does.Not.Contain("ARGS=" + string.Join(" ", "tunnel", "--no-autoupdate", "run", "--token")));
             Assert.That(observed, Does.Contain("ENV=" + namedTunnelArg));
@@ -580,6 +591,166 @@ public sealed class BridgeAuditFixesTests
         Assert.That(got429, Is.True, "Repeated logins for one single account from an external IP must still be throttled");
     }
 
+    // A player behind a reverse proxy or tunnel on this computer (cloudflared, tailscale serve, Caddy, nginx): the request
+    // comes from loopback with X-Forwarded-For, which has no port, so the browser's port is 0. The relay's PROXY line
+    // must still be one the game server's bridge listener reads, with the forwarded address as the source.
+    [Test]
+    public async Task RelayThroughLoopbackReverseProxySendsAReadablePROXYLineAsync()
+    {
+        // The game port P, and a fake bridge listener at P's bridge port (the Realm catalog has no snapshot here).
+        TcpListener? fake = null;
+        var gamePort = 0;
+        for (var attempt = 0; attempt < 50 && fake is null; attempt++)
+        {
+            var candidate = Random.Shared.Next(20_000, 40_000);
+            var listener = new TcpListener(IPAddress.Loopback, ProxyHeader.BridgePortFor(candidate, ProxyHeader.DefaultBridgePortOffset)!.Value);
+            try
+            {
+                listener.Start();
+                fake = listener;
+                gamePort = candidate;
+            }
+            catch (SocketException)
+            {
+            }
+        }
+
+        Assert.That(fake, Is.Not.Null, "no free port for the fake bridge listener");
+        try
+        {
+            // Without the test's explicit KnownProxies: loopback is trusted by default, as on a host.
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var accepted = Task.Run(
+                async () =>
+                {
+                    // The readiness probes may dial other ports; this listener only gets the relay of this test.
+                    using var socket = await fake!.AcceptSocketAsync(timeout.Token);
+                    return await ProxyHeader.ReadRequiredAsync(socket, TimeSpan.FromSeconds(5), timeout.Token);
+                },
+                timeout.Token);
+
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            ws.Options.SetRequestHeader("X-Forwarded-For", "203.0.113.77");
+            var relay = new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}");
+            await ws.ConnectAsync(relay, timeout.Token);
+
+            var (source, failure) = await accepted;
+            Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.None), "the game server's bridge listener refused the relay's PROXY line");
+            Assert.That(source, Is.Not.Null);
+            Assert.That(source!.Address, Is.EqualTo(IPAddress.Parse("203.0.113.77")), "the forwarded address is the player's");
+            Assert.That(source.Port, Is.EqualTo(0), "X-Forwarded-For has no port");
+        }
+        finally
+        {
+            fake!.Stop();
+        }
+    }
+
+    // The character choice and the server list send nothing by themselves: a player who reads there for longer than the
+    // relay waits for the rest of a packet keeps the connection. The page also hears that the link is there, if it asks.
+    [Test]
+    public async Task RelayKeepsAQuietPlayerAndBeatsWhenAskedAsync()
+    {
+        var (fake, gamePort) = ListenAsGameServer();
+        try
+        {
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+
+            using var asking = new System.Net.WebSockets.ClientWebSocket();
+            await asking.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}&beat=1"), timeout.Token);
+            using var askingServer = await fake.AcceptSocketAsync(timeout.Token);
+            Assert.That((await ProxyHeader.ReadRequiredAsync(askingServer, TimeSpan.FromSeconds(5), timeout.Token)).Failure, Is.EqualTo(ProxyHeader.Failure.None));
+
+            using var silent = new System.Net.WebSockets.ClientWebSocket();
+            await silent.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}"), timeout.Token);
+            using var silentServer = await fake.AcceptSocketAsync(timeout.Token);
+            Assert.That((await ProxyHeader.ReadRequiredAsync(silentServer, TimeSpan.FromSeconds(5), timeout.Token)).Failure, Is.EqualTo(ProxyHeader.Failure.None));
+
+            // 33 seconds without a word: the one that asked hears beats, the other (an older page) nothing.
+            var buffer = new byte[64];
+            using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(33));
+            var older = silent.ReceiveAsync(new byte[64], timeout.Token);
+            var beats = 0;
+            while (!quiet.IsCancellationRequested)
+            {
+                var frame = await asking.ReceiveAsync(buffer, timeout.Token);
+                Assert.That(frame.MessageType, Is.EqualTo(System.Net.WebSockets.WebSocketMessageType.Text), "the relay closed a quiet player's connection");
+                Assert.That(System.Text.Encoding.UTF8.GetString(buffer, 0, frame.Count), Is.EqualTo("beat"));
+                beats++;
+            }
+
+            Assert.That(beats, Is.InRange(5, 9));
+            Assert.That(older.IsCompleted, Is.False, "nothing, and no close, for a page that didn't ask for beats");
+
+            // Both still reach the game server.
+            foreach (var (ws, server) in new[] { (asking, askingServer), (silent, silentServer) })
+            {
+                await ws.SendAsync(new byte[] { 0xC1, 0x03, 0x71 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, timeout.Token);
+                var got = new byte[3];
+                var length = await server.ReceiveAsync(got, SocketFlags.None, timeout.Token);
+                Assert.That(got[..length], Is.EqualTo(new byte[] { 0xC1, 0x03, 0x71 }));
+            }
+        }
+        finally
+        {
+            fake.Stop();
+        }
+    }
+
+    // A packet that starts and never ends doesn't hold its connection for ever.
+    [Test]
+    public async Task RelayEndsAPacketThatNeverCompletesAsync()
+    {
+        var (fake, gamePort) = ListenAsGameServer();
+        try
+        {
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            await ws.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}"), timeout.Token);
+            using var server = await fake.AcceptSocketAsync(timeout.Token);
+            await ws.SendAsync(new byte[] { 0xC1 }, System.Net.WebSockets.WebSocketMessageType.Binary, false, timeout.Token);
+            var ended = false;
+            try
+            {
+                ended = (await ws.ReceiveAsync(new byte[64], timeout.Token)).MessageType == System.Net.WebSockets.WebSocketMessageType.Close;
+            }
+            catch (System.Net.WebSockets.WebSocketException)
+            {
+                ended = true;
+            }
+
+            Assert.That(ended, Is.True);
+        }
+        finally
+        {
+            fake.Stop();
+        }
+    }
+
+    /// <summary>A listener at a game port's bridge port (a low port has another distance than the default one), and that game port.</summary>
+    private static (TcpListener Listener, int GamePort) ListenAsGameServer()
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var candidate = Random.Shared.Next(20_000, 40_000);
+            var listener = new TcpListener(IPAddress.Loopback, ProxyHeader.BridgePortFor(candidate, ProxyHeader.DefaultBridgePortOffset)!.Value);
+            try
+            {
+                listener.Start();
+                return (listener, candidate);
+            }
+            catch (SocketException)
+            {
+                // Taken: another one.
+            }
+        }
+
+        throw new InvalidOperationException("No free port for the fake game server.");
+    }
+
     [Test]
     public async Task ShouldFix4_SharedNatAddressesAreNotBlockedByRelayUpgradeLimitAsync()
     {
@@ -620,7 +791,7 @@ public sealed class BridgeAuditFixesTests
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/signing-key.pem"), Is.True, "Private signing key must be excluded from backups");
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/blobs/deadbeef"), Is.True, "Client update blobs must be excluded from backups");
 
-            var backup = ControlOperations.CreateBackupZip(saveDir, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero), encrypt: false);
             using (var zip = ZipFile.OpenRead(Path.Combine(saveDir, "backups", backup.FileName)))
             {
                 var entryNames = zip.Entries.Select(e => e.FullName).ToList();
@@ -746,6 +917,143 @@ public sealed class BridgeAuditFixesTests
         finally
         {
             env.Dispose();
+        }
+    }
+
+    /// <summary>The restore itself works, but it can't be recorded as completed and the rollback fails too: the snapshot is the only copy left.</summary>
+    [Test]
+    public async Task RestoreNotRecordedAndRollbackFails_KeepsTheRecoverySnapshotAsync([Values] bool fromBackupArchive)
+    {
+        // The first call (the restore of hnmo) works, all later ones (its rollback) fail.
+        var env = await CreateStubPostgresEnvAsync(failDb: "hnmo", failAfterCalls: int.MaxValue, failFromCall: 2, psqlDelayMsOnRestore: 1500);
+        try
+        {
+            var error = await RestoreWhileCompletionCannotBeRecordedAsync(env, fromBackupArchive);
+
+            Assert.That(error, Is.InstanceOf<AggregateException>());
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var run = Directory.GetDirectories(snapshotsRoot).Single();
+            var dump = Path.Combine(run, "db", "hnmo.sql.gz");
+            Assert.That(File.Exists(dump), Is.True, "The dump of the database as it was before the restore must stay on disk");
+            await using (var gz = new GZipStream(File.OpenRead(dump), CompressionMode.Decompress))
+            using (var reader = new StreamReader(gz))
+            {
+                Assert.That(await reader.ReadToEndAsync(), Does.Contain("LIVE_BACKUP_SQL_hnmo"));
+            }
+
+            Assert.That(
+                ControlOperations.PruneAndListPendingRestoreSnapshots(env.SaveDir, activeRunId: null, pruneTempStreams: false).Select(s => s.Id),
+                Does.Contain(Path.GetFileName(run)),
+                "The kept snapshot must still be offered for a rollback");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>The restore can't be recorded as completed, but the rollback works: everything is as before.</summary>
+    [Test]
+    public async Task RestoreNotRecordedAndRollbackWorks_PutsTheOldStateBackAsync([Values] bool fromBackupArchive)
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 1500);
+        try
+        {
+            var error = await RestoreWhileCompletionCannotBeRecordedAsync(env, fromBackupArchive);
+
+            Assert.That(error, Is.Not.Null.And.Not.InstanceOf<AggregateException>());
+            Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live\"}"));
+            var psqlLog = File.ReadAllText(env.PsqlLogPath);
+            var restored = psqlLog.IndexOf("RESTORED_HNMO", StringComparison.Ordinal);
+            Assert.That(restored, Is.GreaterThanOrEqualTo(0));
+            Assert.That(psqlLog.LastIndexOf("LIVE_BACKUP_SQL_hnmo", StringComparison.Ordinal), Is.GreaterThan(restored), "The old database must be loaded again after the restored one");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>A restore which is recorded as completed doesn't need its snapshot anymore.</summary>
+    [Test]
+    public async Task RestoreRecorded_RemovesTheRecoverySnapshotAsync([Values] bool fromBackupArchive)
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            await StartRestoreOfHnmoAsync(env, fromBackupArchive);
+
+            Assert.That(
+                File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")),
+                Is.EqualTo(fromBackupArchive ? "{\"state\":\"backup\"}" : "{\"state\":\"live\"}"));
+            Assert.That(File.ReadAllText(env.PsqlLogPath), Does.Contain("RESTORED_HNMO").And.Not.Contain("LIVE_BACKUP_SQL_hnmo"));
+            Assert.That(Directory.GetDirectories(Path.Combine(env.SaveDir, "restore-snapshots")), Is.Empty);
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>Restores hnmo from a backup archive (with save files) or from a plain dump; the live save file says "live", the one of the backup "backup".</summary>
+    private static async Task StartRestoreOfHnmoAsync(StubPostgresEnv env, bool fromBackupArchive)
+    {
+        var state = Path.Combine(env.SaveDir, "hnmo-state.json");
+        var dumpFile = Path.Combine(env.TempWorkDir, "restore-hnmo.sql");
+        File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- RESTORED_HNMO\n-- HNMO_DB_END hnmo\n");
+        if (!fromBackupArchive)
+        {
+            File.WriteAllText(state, "{\"state\":\"live\"}");
+            await env.Launcher.RestoreDatabaseSqlAsync(dumpFile, CancellationToken.None);
+            return;
+        }
+
+        // Backups are encrypted; the key of this computer must not be used or created by a test.
+        var previousKey = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes));
+        try
+        {
+            File.WriteAllText(state, "{\"state\":\"backup\"}");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
+            File.WriteAllText(state, "{\"state\":\"live\"}");
+            await env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previousKey;
+        }
+    }
+
+    /// <summary>Runs the restore and, while the database is loaded, blocks the file through which the manifest is replaced.</summary>
+    /// <returns>The error of the restore, or <c>null</c>.</returns>
+    private static async Task<Exception?> RestoreWhileCompletionCannotBeRecordedAsync(StubPostgresEnv env, bool fromBackupArchive)
+    {
+        var restore = StartRestoreOfHnmoAsync(env, fromBackupArchive);
+        var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+        var blocked = false;
+        while (!blocked && !restore.IsCompleted)
+        {
+            var manifest = Directory.Exists(snapshotsRoot)
+                ? Directory.GetFiles(snapshotsRoot, "snapshot-manifest.json", SearchOption.AllDirectories).SingleOrDefault()
+                : null;
+            if (manifest is not null)
+            {
+                Directory.CreateDirectory(manifest + ".restoring.tmp");
+                blocked = true;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.That(blocked, Is.True, "The restore ended before the manifest could be blocked");
+        try
+        {
+            await restore;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
         }
     }
 
@@ -1086,31 +1394,37 @@ public sealed class BridgeAuditFixesTests
                 var snap2Dir = Path.Combine(snapshotsRoot, snap2);
                 Directory.CreateDirectory(snap2Dir);
                 File.WriteAllText(Path.Combine(snap2Dir, "snapshot-manifest.json"), JsonSerializer.Serialize(new { runId = snap2, state = "in-progress", createdUtc = DateTimeOffset.UtcNow }));
-                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2 });
+                // i369: the host window shows the interrupted restore, and the only copy of the data is never deleted by one click.
+                var summary = await client.GetFromJsonAsync<JsonElement>("/api/control/host-window/summary");
+                Assert.That(summary.GetProperty("interruptedRestoreId").GetString(), Is.EqualTo(snap2));
+                Assert.That(summary.GetProperty("interruptedRestoreTime").GetString(), Is.Not.Empty);
+                using var unconfirmed = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2 });
+                Assert.That((int)unconfirmed.StatusCode, Is.EqualTo(409));
+                Assert.That((await unconfirmed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("messageKey").GetString(), Is.EqualTo("discardNeedsConfirm"));
+                Assert.That(Directory.Exists(snap2Dir), Is.True);
+
+                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2, confirm = true });
                 Assert.That((int)discardResp.StatusCode, Is.EqualTo(200));
                 Assert.That(Directory.Exists(snap2Dir), Is.False);
+                var summaryAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/host-window/summary");
+                Assert.That(summaryAfter.GetProperty("interruptedRestoreId").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
                 var statusAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
                 Assert.That(statusAfter.GetProperty("restoreSnapshots").GetArrayLength(), Is.EqualTo(0));
 
-                // Control & Admin UI both render EN/VI Roll back and Discard snapshot controls.
+                // Admin UI renders EN/VI Roll back and Discard snapshot controls (/control UI removed in A4).
                 var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
-                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control.html")))
+                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "home.html")))
                 {
                     repoDir = repoDir.Parent;
                 }
 
                 Assert.That(repoDir, Is.Not.Null, "Could not locate repository root");
-                var controlHtml = File.ReadAllText(Path.Combine(repoDir!.FullName, "client", "web", "public", "control.html"));
-                var controlTs = File.ReadAllText(Path.Combine(repoDir.FullName, "client", "web", "src", "controlPage.ts"));
-                var razor = File.ReadAllText(Path.Combine(repoDir.FullName, "server", "src", "Web", "AdminPanel", "Pages", "ServerControl.razor"));
+                var razor = File.ReadAllText(Path.Combine(repoDir!.FullName, "server", "src", "Web", "AdminPanel", "Pages", "ServerControl.razor"));
                 Assert.That(razor, Does.Contain("Roll back to snapshot"));
                 Assert.That(razor, Does.Contain("Discard snapshot"));
                 Assert.That(razor, Does.Contain("Khôi phục về bản chụp trước sự cố"));
                 Assert.That(razor, Does.Contain("Bỏ bản chụp này"));
-                Assert.That(controlHtml, Does.Contain("restoreSnapshotBanner"));
-                Assert.That(controlTs, Does.Contain("Roll back to snapshot"));
-                Assert.That(controlTs, Does.Contain("Discard snapshot"));
             }
             finally
             {
@@ -1157,7 +1471,7 @@ public sealed class BridgeAuditFixesTests
         try
         {
             Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", customKeyPath);
-            var backup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero), encrypt: false);
             using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
             var entries = zip.Entries.Select(e => e.FullName).ToList();
             Assert.That(entries, Does.Contain("save/hnmo-state.json"));
@@ -1359,7 +1673,7 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
-    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled)
+    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled, bool trustLoopbackExplicitly = true)
     {
         var bridgeDll = typeof(UpdateApplier).Assembly.Location;
         var root = Path.Combine(Path.GetTempPath(), "hnmo-bridge-test-" + Guid.NewGuid().ToString("N"));
@@ -1404,9 +1718,14 @@ public sealed class BridgeAuditFixesTests
         psi.ArgumentList.Add($"--Portal:ApiBaseUrl=http://127.0.0.1:{deadAdminPort}");
         psi.ArgumentList.Add($"--HNMO:WebRoot={webRoot}");
         psi.ArgumentList.Add($"--HNMO:DataPath={dataRoot}");
-        psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        if (trustLoopbackExplicitly)
+        {
+            psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        }
+
         psi.Environment["HNMO_SETTINGS_FILE"] = settingsPath;
         psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        psi.Environment.Remove(ProxyHeader.BridgePortOffsetVariable);
 
         var proc = Process.Start(psi)!;
         var baseUri = new Uri($"http://127.0.0.1:{webPort}/");
@@ -1557,6 +1876,7 @@ public sealed class BridgeAuditFixesTests
     private static async Task<StubPostgresEnv> CreateStubPostgresEnvAsync(
         string? failDb,
         int failAfterCalls = 0,
+        int failFromCall = 1,
         int psqlDelayMsOnRestore = 0,
         bool createDbVersion = true,
         string? failDumpFlagPath = null,
@@ -1740,7 +2060,7 @@ public sealed class BridgeAuditFixesTests
                         int count = File.Exists(counterPath) ? int.Parse(File.ReadAllText(counterPath)) : 0;
                         count++;
                         File.WriteAllText(counterPath, count.ToString());
-                        if (count <= {{Math.Max(1, failAfterCalls)}}) {
+                        if (count >= {{failFromCall}} && count <= {{Math.Max(1, failAfterCalls)}}) {
                             Console.Error.WriteLine("simulated restore failure on " + db);
                             return 1;
                         }
@@ -1799,40 +2119,9 @@ public sealed class BridgeAuditFixesTests
             using var client = new HttpClient { BaseAddress = new Uri(address) };
             client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
-            using var bad = await client.PostAsJsonAsync("/api/control/setup", new
-            {
-                gameName = "HNMO",
-                publicAddress = "localhost",
-                webPort = 8080,
-                adminPort = 8095,
-                connectServerPort = 44406,
-                databasePort = 5432,
-                language = "en",
-                gameAddress = "http://bad.example",
-                gameAddressRefreshSeconds = 300,
-            });
-            Assert.That((int)bad.StatusCode, Is.EqualTo(400));
-
-            using var ok = await client.PostAsJsonAsync("/api/control/setup", new
-            {
-                gameName = "HNMO",
-                publicAddress = "play.example.com",
-                webPort = 8080,
-                adminPort = 8095,
-                connectServerPort = 44406,
-                databasePort = 5432,
-                language = "en",
-                gameAddress = " play.example.com ",
-                gameAddressRefreshSeconds = 60,
-            });
-            Assert.That(ok.IsSuccessStatusCode, Is.True);
-            Assert.That(options.GameAddress, Is.EqualTo("play.example.com"));
-            Assert.That(options.GameAddressRefreshSeconds, Is.EqualTo(60));
-
-            var settingsPath = Path.Combine(root, "save", "hnmo-settings.json");
-            using var settingsDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
-            Assert.That(settingsDoc.RootElement.GetProperty("GameAddress").GetString(), Is.EqualTo("play.example.com"));
-            Assert.That(settingsDoc.RootElement.GetProperty("GameAddressRefreshSeconds").GetInt32(), Is.EqualTo(60));
+            // Dead /api/control/setup endpoint was removed in A4.
+            using var removedSetup = await client.PostAsJsonAsync("/api/control/setup", new { webPort = 8080, adminPort = 8095 });
+            Assert.That((int)removedSetup.StatusCode, Is.EqualTo(404).Or.EqualTo(405));
         }
         finally
         {
@@ -1930,7 +2219,7 @@ public sealed class BridgeAuditFixesTests
                 }
 
                 Assert.ThrowsAsync<InvalidOperationException>(
-                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true));
+                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true, allowLegacyUnverified: true));
 
                 Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-intact\"}"));
                 Assert.That(Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump must never leave final .sql.gz files behind");
@@ -1969,9 +2258,24 @@ public sealed class BridgeAuditFixesTests
             Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
             using (var zip = ZipFile.Open(Path.Combine(env.SaveDir, "backups", "slow-restore.zip"), ZipArchiveMode.Create))
             {
-                var sqlEntry = zip.CreateEntry("database.sql");
-                await using var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8);
-                await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                var sqlBytes = Encoding.UTF8.GetBytes("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                using (var s = zip.CreateEntry("database.sql").Open())
+                {
+                    await s.WriteAsync(sqlBytes);
+                }
+
+                using (var m = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+                {
+                    JsonSerializer.Serialize(
+                        m,
+                        new BackupContents(
+                            BackupContents.CurrentFormatVersion,
+                            ["hnmo"],
+                            new Dictionary<string, string>
+                            {
+                                ["database.sql"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(sqlBytes)),
+                            }));
+                }
             }
 
             restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
@@ -2101,6 +2405,175 @@ public sealed class BridgeAuditFixesTests
         finally
         {
             env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task Real107FormatArchive_LauncherRequiresConfirmationThenRestoresAndRejectsForgedDowngradeAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var backupsDir = Path.Combine(env.SaveDir, "backups");
+            Directory.CreateDirectory(backupsDir);
+            var stateFile = Path.Combine(env.SaveDir, "hnmo-state.json");
+            await File.WriteAllTextAsync(stateFile, "{\"live\":\"1.0.8\"}");
+
+            // Exact 1.0.7 archive layout (commit 6b6cecde2): plain zip with save/, database.sql, and
+            // {"Format":1,"Databases":["hnmo"]} (no EntrySha256 property).
+            const string legacy107Name = "hnmo-backup-20261218-120000.zip";
+            var legacy107Path = Path.Combine(backupsDir, legacy107Name);
+            using (var zip = ZipFile.Open(legacy107Path, ZipArchiveMode.Create))
+            {
+                using (var s = new StreamWriter(zip.CreateEntry("save/hnmo-state.json").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("{\"from\":\"1.0.7\"}");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("database.sql").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- LEGACY_107_SQL\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("backup-contents.json").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("""{"Format":1,"Databases":["hnmo"]}""");
+                }
+            }
+
+            // Unconfirmed restore through GameLauncher pauses with 409 before stopping PostgreSQL or mutating save/.
+            var unconfirmed = await env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                legacy107Name,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: false);
+            Assert.That(unconfirmed.Ok, Is.False);
+            Assert.That(unconfirmed.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(unconfirmed.ErrorKey, Is.EqualTo("legacyBackupUnverified"));
+            Assert.That(unconfirmed.Error, Does.Contain("older backup, not checksum-verified").And.Contain("bản sao lưu cũ"));
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"live\":\"1.0.8\"}"));
+            Assert.That(TryReadSharedText(env.PgCtlLogPath), Does.Not.Contain("stop"));
+
+            // Confirmed restore through GameLauncher succeeds and restores both save/ and database.sql.
+            var confirmed = await env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                legacy107Name,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: true);
+            Assert.That(confirmed.Ok, Is.True, confirmed.Error);
+            Assert.That(confirmed.DbRestored, Is.True);
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"from\":\"1.0.7\"}"));
+            Assert.That(TryReadSharedText(env.PsqlLogPath), Does.Contain("LEGACY_107_SQL"));
+
+            // Forged format-1 archive with partial EntrySha256 is rejected before stop even when allowLegacyUnverified is true.
+            await File.WriteAllTextAsync(stateFile, "{\"live\":\"after-107\"}");
+            const string forgedName = "hnmo-backup-forged-107.zip";
+            var forgedStateBytes = "{\"forged\":true}"u8.ToArray();
+            using (var zip = ZipFile.Open(Path.Combine(backupsDir, forgedName), ZipArchiveMode.Create))
+            {
+                using (var s = zip.CreateEntry("save/hnmo-state.json").Open())
+                {
+                    await s.WriteAsync(forgedStateBytes);
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("database.sql").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\nDROP TABLE evil;\n-- HNMO_DB_END hnmo\n");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("backup-contents.json").Open(), new UTF8Encoding(false)))
+                {
+                    var hash = Convert.ToHexStringLower(SHA256.HashData(forgedStateBytes));
+                    await s.WriteAsync("{\"Format\":1,\"Databases\":[\"hnmo\"],\"EntrySha256\":{\"save/hnmo-state.json\":\"" + hash + "\"}}");
+                }
+            }
+
+            var stopCountBefore = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(l => l.Contains("stop", StringComparison.OrdinalIgnoreCase));
+            Assert.ThrowsAsync<InvalidDataException>(() => env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                forgedName,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: true));
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"live\":\"after-107\"}"));
+            var stopCountAfter = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(l => l.Contains("stop", StringComparison.OrdinalIgnoreCase));
+            Assert.That(stopCountAfter, Is.EqualTo(stopCountBefore));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task M6_TopUpPendingAndStatus_EnforceTighterPerCallerRateLimitsAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(opts => BridgeRateLimiter.Configure(opts, () => false));
+        await using var app = builder.Build();
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Headers.TryGetValue("X-Test-Ip", out var ipHeader)
+                && IPAddress.TryParse(ipHeader.ToString(), out var parsedIp))
+            {
+                ctx.Connection.RemoteIpAddress = parsedIp;
+            }
+
+            await next().ConfigureAwait(false);
+        });
+        app.UseRateLimiter();
+        app.MapPost("/topup/pending", () => Results.Ok("ok")).RequireRateLimiting("topup-pending");
+        app.MapGet("/topup/status", () => Results.Ok("ok")).RequireRateLimiting("topup-status");
+        await app.StartAsync();
+
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            var pendingOk = 0;
+            var pending429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpPendingLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/topup/pending");
+                req.Headers.Add("X-Test-Ip", "203.0.113.10");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) pending429++; else pendingOk++;
+            }
+
+            Assert.That(pendingOk, Is.EqualTo(BridgeRateLimiter.TopUpPendingLimitPerMinute));
+            Assert.That(pending429, Is.GreaterThan(0));
+
+            var statusOk = 0;
+            var status429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpStatusLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, "/topup/status");
+                req.Headers.Add("X-Test-Ip", "203.0.113.11");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) status429++; else statusOk++;
+            }
+
+            Assert.That(statusOk, Is.EqualTo(BridgeRateLimiter.TopUpStatusLimitPerMinute));
+            Assert.That(status429, Is.GreaterThan(0));
+        }
+        finally
+        {
+            await app.StopAsync();
         }
     }
 

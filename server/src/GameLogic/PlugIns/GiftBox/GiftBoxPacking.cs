@@ -66,21 +66,28 @@ public static class GiftBoxPacking
         {
             var definition = configuration.Items.FirstOrDefault(item => item.Group == entry.Group && item.Number == entry.Number);
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, entry.Level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
-            if (definition is null || definition.Width < 1 || definition.Height < 1 || !GameMasterItemFactory.IsValid(definition, specification))
+            if (definition is null || !definition.IsActive || definition.Width < 1 || definition.Height < 1 || !GameMasterItemFactory.IsValid(definition, specification))
             {
                 return (GiftBoxPackingStatus.InvalidReward, []);
             }
 
-            for (var index = 0; index < entry.Count; index++)
+            foreach (var pieces in GameMasterItemFactory.CreateItem(definition, specification).SplitIntoStacks(entry.Count, entry.Durability))
             {
                 var item = GameMasterItemFactory.CreateItem(definition, specification);
-                var maximum = item.IsStackable() ? Math.Max(1, (int)definition.Durability) : item.GetMaximumDurabilityOfOnePiece();
+                var maximum = item.IsStackable() ? item.MaximumStackSize() : item.GetMaximumDurabilityOfOnePiece();
                 if (entry.Durability > maximum)
                 {
                     return (GiftBoxPackingStatus.InvalidReward, []);
                 }
 
-                item.Durability = entry.Durability == 0 ? maximum : entry.Durability;
+                if (item.IsStackable())
+                {
+                    item.Durability = pieces;
+                }
+                else
+                {
+                    item.Durability = entry.Durability == 0 ? maximum : entry.Durability;
+                }
 
                 if (inventory.CheckInvSpace(item) is not { } slot || !await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {

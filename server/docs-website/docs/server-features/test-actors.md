@@ -64,14 +64,14 @@ follow the stream live.
 ## The control endpoint
 
 The server opens a TCP port when the environment variable `HNMO_ACTOR_PORT`
-is set to a port number, and does not open it otherwise. It binds the loopback
-address (`127.0.0.1`), so the endpoint is reachable from the same machine
-only, unless `HNMO_ACTOR_ADDRESS` explicitly names another address
-(`0.0.0.0`, `::1`) — inside a container, for instance, whose port publishing
-then decides who can reach it. An invalid port or address is logged and
-ignored, and the endpoint stays off. The protocol is newline-delimited JSON:
-one request object per line, one response object per line, with a streaming
-mode for following events.
+is set to a port number and `HNMO_ACTOR_TOKEN` to a secret of at least 32
+characters, and does not open it otherwise. It binds the loopback address
+(`127.0.0.1`, or `::1` with `HNMO_ACTOR_ADDRESS`), so the endpoint is reachable
+from the same machine only; any other address is refused. An invalid value is
+logged and ignored, and the endpoint stays off. The first line of a connection
+is the token. After it the protocol is newline-delimited JSON: one request
+object per line, one response object per line, with a streaming mode for
+following events.
 
 ```json
 {"id":"1","cmd":"spawn","actor":"test1"}
@@ -81,9 +81,8 @@ mode for following events.
 The endpoint is registered by the all-in-one `HNMO.Startup` host
 only; the distributed (Dapr) game server host does not open it.
 
-The endpoint has **no authentication**. Keep it on a loopback address, never
-publish it, and leave the variable unset on any server which is not yours to
-test on. An account which is already animated — by another actor, by a
+Whoever knows the token can drive characters. Never publish the port, and leave
+the variables unset on any server which is not yours to test on. An account which is already animated — by another actor, by a
 population bot on any game server of the process, or by a connected client — is
 refused, so an actor can never drive a character someone else is driving.
 

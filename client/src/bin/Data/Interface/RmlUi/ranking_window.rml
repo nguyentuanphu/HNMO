@@ -1,0 +1,47 @@
+<rml>
+<head>
+	<title>HNMO Rankings</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="ranking_window" data-panel="440">
+	<div class="hnmo-close" data-event-click="rk_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+	<div data-if="loading == false && is_off == false">
+		<div class="hnmo-tabs">
+			<div class="hnmo-tab" data-class-selected="tab == 0" data-event-click="rk_tab(0)">{{characters_tab}}</div>
+			<div class="hnmo-tab" data-if="has_online" data-class-selected="tab == 1" data-event-click="rk_tab(1)">{{online_tab}}</div>
+			<div class="hnmo-tab" data-if="has_guilds" data-class-selected="tab == 2" data-event-click="rk_tab(2)">{{guilds_tab}}</div>
+			<div class="hnmo-tab" data-if="has_events" data-class-selected="tab == 3" data-event-click="rk_tab(3)">{{events_tab}}</div>
+		</div>
+		<div class="hnmo-line hnmo-center hnmo-hint" data-if="mine_text != ''">{{mine_text}}</div>
+		<div class="hnmo-scroll hnmo-scroll-mid scroll-pane">
+			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+			<div class="hnmo-rank-row hnmo-muted" data-if="is_empty == false">
+				<span class="hnmo-rank-number">#</span>
+				<span class="hnmo-rank-name">{{name_head}}</span>
+				<span class="hnmo-rank-class" data-if="has_class">{{class_head}}</span>
+				<span class="hnmo-rank-count" data-class-score="tab > 1">{{first_head}}</span>
+				<span class="hnmo-rank-level">{{second_head}}</span>
+				<span class="hnmo-rank-last" data-if="has_third">{{third_head}}</span>
+			</div>
+			<div data-for="r : rows">
+				<div class="hnmo-section-head hnmo-gap" data-if="r.is_head">{{r.name}}</div>
+				<div class="hnmo-rank-row" data-if="r.is_head == false" data-class-hnmo-hint="r.is_mine">
+					<span class="hnmo-rank-number">{{r.rank}}</span>
+					<span class="hnmo-rank-name">{{r.name}}</span>
+					<span class="hnmo-rank-class" data-if="has_class">{{r.class_name}}</span>
+					<span class="hnmo-rank-count" data-class-score="tab > 1">{{r.first}}</span>
+					<span class="hnmo-rank-level">{{r.second}}</span>
+					<span class="hnmo-rank-last" data-if="has_third">{{r.third}}</span>
+				</div>
+			</div>
+		</div>
+		<div class="hnmo-line hnmo-center hnmo-muted">{{updated_text}}</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="rk_refresh">{{refresh_label}}</div>
+		<div class="hnmo-btn" data-event-click="rk_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

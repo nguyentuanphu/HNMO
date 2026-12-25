@@ -9,15 +9,23 @@ name: HNMO package
 # uploads them with the release, a pull request only builds them.
 on:
   workflow_dispatch:
+  # PR fast lane (CI speed, 1.0.8): on a pull request these heavy packaging and install matrices run only when the PR
+  # carries the label "ready-to-merge" (when it is added, or on a new push while it is on). Without the label every
+  # job below is skipped; pushes to main and manual runs are unchanged. The fast gates (builds, unit tests, web-e2e,
+  # hygiene) still run on every PR push in their own workflows.
   pull_request:
-    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
+    types: [opened, synchronize, reopened, labeled]
+    # Same paths as a push to main (audit #569, owner OK 21 Dec): a ready-to-merge PR that changes any packaged code
+    # gets the package run before merge, not only after it.
+    paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
   push:
     branches: [main]
     paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
 
-# Only the newest push builds; an older build still running is cancelled.
+# Only the newest push builds; an older build still running is cancelled. Adding any other label to a PR gets a
+# group of its own, so it never cancels a running ready-to-merge build (its jobs are all skipped anyway).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
@@ -31,6 +39,8 @@ env:
 
 jobs:
   changes:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -61,6 +71,8 @@ jobs:
   # AL-2a: check early whether VERSION is already published on R2 or Hub /api/latest, so pushes to main without a
   # VERSION bump skip signing and release cleanly with a notice instead of failing release on version_conflict.
   version-check:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -172,6 +184,8 @@ jobs:
           fi
 
   postgres:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -205,8 +219,93 @@ jobs:
           path: postgres-${{ matrix.rid }}.tar.gz
           retention-days: 1
 
+  win-crt:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Locate VC++ redistributable directory
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          echo VCToolsRedistDir=%VCToolsRedistDir%>>"%GITHUB_ENV%"
+      - name: Collect VC++ x64 runtime DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:VCToolsRedistDir) { throw 'VCToolsRedistDir is not set by VsDevCmd.bat.' }
+          $x64Dir = Join-Path $env:VCToolsRedistDir 'x64'
+          $crtDirs = Get-ChildItem -Path $x64Dir -Directory -Filter 'Microsoft.VC*.CRT'
+          if (-not $crtDirs) { throw "No Microsoft.VC*.CRT directory found under $x64Dir" }
+          New-Item -ItemType Directory -Force -Path 'win-crt' | Out-Null
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $found = $crtDirs | ForEach-Object {
+              Get-ChildItem -Path $_.FullName -File | Where-Object { $_.Name -ieq $dll }
+            } | Select-Object -First 1
+            if (-not $found) { throw "Missing $dll in $x64Dir" }
+            Copy-Item -LiteralPath $found.FullName -Destination (Join-Path 'win-crt' $dll) -Force
+          }
+          Get-ChildItem 'win-crt' | Select-Object Name, Length | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-crt-x64
+          path: win-crt/*.dll
+          retention-days: 1
+
+  # The native part of the server's file and licence check (owner, 2026-12-23: on in 1.0.8). Native code can only be built
+  # on its own system, so each one builds here and package-per-os takes the finished file.
+  native-security:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, rid: win-x64, lib: HNMO.Security.Native.dll }
+          - { runner: ubuntu-22.04, rid: linux-x64, lib: libHNMO.Security.Native.so }
+          - { runner: ubuntu-22.04-arm, rid: linux-arm64, lib: libHNMO.Security.Native.so }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang zlib1g-dev
+      - name: Build the native library
+        run: |
+          dotnet publish server/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj -c Release -r "${{ matrix.rid }}" \
+            -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+            -p:AllowedReferenceRelatedFileExtensions=.no-related-files
+      - name: Load it and call it once
+        env:
+          LIB: server/bin/Release/Native/${{ matrix.rid }}/publish/${{ matrix.lib }}
+        run: |
+          python - <<'PY'
+          import ctypes, os
+          path = os.path.abspath(os.environ['LIB'])
+          lib = ctypes.CDLL(path)
+          version = lib.hnmo_security_abi_version()
+          for name in ('hnmo_verify_ed25519_pem', 'hnmo_verify_manifest_v1', 'hnmo_validate_build_stamp', 'hnmo_validate_license_json'):
+              getattr(lib, name)
+          assert version > 0, version
+          print('ABI version', version, 'size', os.path.getsize(path))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-security-${{ matrix.rid }}
+          path: server/bin/Release/Native/${{ matrix.rid }}/publish/${{ matrix.lib }}
+          if-no-files-found: error
+          retention-days: 1
+
   package:
-    needs: postgres
+    needs: [postgres, win-crt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -233,6 +332,10 @@ jobs:
           pattern: postgres-linux-*
           path: pg-artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-crt-x64
+          path: win-crt
       - name: Build the HNMO folder (Windows and Linux)
         run: |
           for rid in linux-x64 linux-arm64; do
@@ -240,6 +343,7 @@ jobs:
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
           POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql" POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg" \
+            POSTGRES_WIN_CRT_DIR="$GITHUB_WORKSPACE/win-crt" \
             client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" portable "$GITHUB_WORKSPACE/HNMO"
       - name: Pack it
         run: |
@@ -262,7 +366,7 @@ jobs:
   # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
   # Built from the same commit on every run; only the release job, on a push to main, uploads them.
   package-per-os:
-    needs: [postgres, package]
+    needs: [postgres, package, win-crt, native-security]
     strategy:
       fail-fast: false
       matrix:
@@ -293,15 +397,27 @@ jobs:
           path: pg-artifacts
           merge-multiple: true
       - uses: actions/download-artifact@v4
+        if: matrix.target == 'win-x64'
+        with:
+          name: win-crt-x64
+          path: win-crt
+      - uses: actions/download-artifact@v4
         with:
           name: HNMO-unsigned
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-security-${{ matrix.target }}
+          path: server/bin/Release/Native/${{ matrix.target }}/publish
       - name: Build the ${{ matrix.target }} package (the game data of the portable package)
         env:
           TARGET: ${{ matrix.target }}
+          # The package fails without the native library of its system.
+          HNMO_BUILD_NATIVE_SECURITY: '1'
         run: |
           unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
           if [ "$TARGET" = win-x64 ]; then
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
+            export POSTGRES_WIN_CRT_DIR="$GITHUB_WORKSPACE/win-crt"
           else
             for rid in linux-x64 linux-arm64; do
               mkdir -p "pg/$rid"
@@ -354,6 +470,8 @@ jobs:
   # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
   # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
   client:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: windows-2022
     timeout-minutes: 150
     steps:
@@ -370,14 +488,20 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
           cd client
-          cmake --preset windows-x64
+          set "OFFICIAL_CMAKE_ARG="
+          if "%GITHUB_EVENT_NAME%"=="push" if "%GITHUB_REF%"=="refs/heads/main" set "OFFICIAL_CMAKE_ARG=-DMU_OFFICIAL_RELEASE=ON"
+          cmake --preset windows-x64 %OFFICIAL_CMAKE_ARG%
           cmake --build --preset windows-x64-release
       - name: Build the launcher (one self-contained .exe)
-        run: >
-          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-          -o launcher-out
+        shell: pwsh
+        run: |
+          # pwsh 7 splits a splatted "-p:Name=value" element at the colon (MSB1001 "Unknown switch: -"),
+          # so pass the flag as one plain token whose value is true only for main pushes.
+          $officialRelease = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { 'true' } else { 'false' }
+          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true "-p:HnmoOfficialRelease=$officialRelease" `
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -o launcher-out
       - name: Assemble HNMO-client
         shell: pwsh
         run: |
@@ -488,10 +612,12 @@ jobs:
           if [ -f pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json ]; then
             python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
             python3 client/web/tools/package-signing.py verify-pak --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
-            rm -f HNMO-client.zip
-            (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
-            sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           fi
+          python3 client/web/tools/package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --client-dir pak-sign-stage/HNMO-client --version "$version" --commit "$GITHUB_SHA"
+          python3 client/web/tools/package-signing.py verify-client-integrity --client-dir pak-sign-stage/HNMO-client --version "$version"
+          rm -f HNMO-client.zip
+          (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
+          sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           rm -rf pak-sign-stage
           python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip HNMO-client.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig
           python3 client/web/tools/package-signing.py verify-client --zip HNMO-client.zip --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig --version "$version"
@@ -710,6 +836,12 @@ jobs:
       - name: Start HNMO.bat and verify Windows readiness
         shell: pwsh
         run: |
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $dllPath = Join-Path "C:\hnmo test (1)\HNMO\postgres\bin" $dll
+            if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
+              throw "Missing required VC++ runtime DLL in HNMO package: $dllPath"
+            }
+          }
           ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo test (1)\HNMO" -Log "C:\hnmo test (1)\start.log"
           Write-Output "[smoke] per-os-windows-x64-ok"
 
@@ -730,6 +862,9 @@ jobs:
           - target: linux-arm64
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
+    env:
+      # The server refuses to start here when its native library isn't loaded.
+      HNMO_REQUIRE_NATIVE: '1'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -1280,6 +1415,23 @@ jobs:
             done
             test -f "per-os/$target/HNMO/manifest.json.sig"
           done
+      - name: Verify production public key in release binaries
+        env:
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_CLIENT_PUBLIC_KEY: ${{ vars.HNMO_CLIENT_PUBLIC_KEY || '' }}
+        run: |
+          rm -rf client-key-check
+          unzip -q HNMO-client.zip -d client-key-check
+          args=(--expected-pub client/web/tools/hnmo/integrity-pub.pem --server-folder tested/HNMO --client-dir client-key-check/HNMO-client)
+          if [ "${{ steps.per-os.outputs.use }}" = "1" ]; then
+            for target in win-x64 macos linux-x64 linux-arm64; do
+              if [ -d "per-os/$target/HNMO" ]; then
+                args+=(--server-folder "per-os/$target/HNMO")
+              fi
+            done
+          fi
+          python3 client/web/tools/hnmo/verify-release-keys.py "${args[@]}"
+          rm -rf client-key-check
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
       # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
       # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.

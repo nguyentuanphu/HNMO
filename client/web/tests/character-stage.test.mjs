@@ -58,3 +58,44 @@ test('the picked character is lit, the rings glow between 0.2 and 0.8', { skip }
     assert.ok(b >= 0.2 - 1e-9 && b <= 0.8 + 1e-9);
   }
 });
+
+test('Season 9 stage uses fixed yaws [115, 90, 75, 60, 35], World94 pedestals, and 169.5 / 194.5 Dark Horse height', { skip }, () => {
+  const {
+    cameraBasis,
+    stageVerticalFov,
+    S9_STAGE_MAP,
+    S9_STAGE_SLOTS,
+    S9_STAGE_CAMERA,
+    S9_STAGE_HEIGHT,
+    S9_STAGE_DARK_HORSE_HEIGHT,
+    stageHeightFor,
+    isDarkHorseEquipment,
+  } = mod;
+  assert.equal(S9_STAGE_MAP, 93);
+  assert.equal(S9_STAGE_SLOTS.length, 5);
+  assert.deepEqual(S9_STAGE_SLOTS.map((s) => s.angle), [115, 90, 75, 60, 35]);
+  assert.equal(S9_STAGE_HEIGHT, 169.5);
+  assert.equal(S9_STAGE_DARK_HORSE_HEIGHT, 194.5);
+
+  const darkHorseEquip = { pet: { group: 13, number: 4 } };
+  const fenrirEquip = { pet: { group: 13, number: 37 } };
+  assert.equal(isDarkHorseEquipment(darkHorseEquip), true);
+  assert.equal(isDarkHorseEquipment(fenrirEquip), false);
+  assert.equal(stageHeightFor('s9'), 169.5);
+  assert.equal(stageHeightFor('s9', fenrirEquip), 169.5);
+  assert.equal(stageHeightFor('s9', darkHorseEquip), 194.5);
+  assert.equal(stageHeightFor('s6'), 163);
+  assert.equal(stageHeightFor('s6', darkHorseEquip), 163);
+  assert.equal(stageHeightFor('classic', darkHorseEquip), 163);
+
+  const { forward } = cameraBasis(S9_STAGE_CAMERA.angle);
+  const [cx, cy, cz] = S9_STAGE_CAMERA.position;
+  const half = (stageVerticalFov(4 / 3, S9_STAGE_CAMERA.hFov) / 2) * (4 / 3) * Math.PI / 180;
+  for (const slot of S9_STAGE_SLOTS) {
+    const v = [slot.x - cx, slot.y - cy, S9_STAGE_HEIGHT + 100 - cz];
+    const length = Math.hypot(...v);
+    const cos = (v[0] * forward[0] + v[1] * forward[1] + v[2] * forward[2]) / length;
+    assert.ok(cos > Math.cos(half * 1.2), `S9 slot at ${slot.x},${slot.y} is in view`);
+    assert.ok(length < S9_STAGE_CAMERA.far, 'S9 slot nearer than the far plane');
+  }
+});

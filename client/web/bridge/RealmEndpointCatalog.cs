@@ -23,7 +23,8 @@ internal sealed record RealmEndpointInfo(
     string? BridgeState,
     string? BridgeError,
     int BridgeAttempts,
-    DateTime? BridgeBoundUtc);
+    DateTime? BridgeBoundUtc,
+    string? PrimaryError = null);
 
 /// <summary>The snapshot of one Realm's server program.</summary>
 internal sealed record RealmEndpointSnapshot(
@@ -63,11 +64,17 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
 
     public IReadOnlyList<RealmSource> Sources => this._sources();
 
+    /// <summary>Gets what is told about each snapshot which was read.</summary>
+    public Action<RealmEndpointSnapshot>? SnapshotRead { get; init; }
+
     /// <inheritdoc/>
     public bool HasSnapshot => this.Current().Any();
 
     /// <summary>The snapshot of a Realm, if one was read.</summary>
     public RealmEndpointSnapshot? Get(string realm) => this._snapshots.TryGetValue(realm, out var snapshot) ? snapshot : null;
+
+    /// <summary>All fresh snapshots currently held in the catalog.</summary>
+    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots() => [.. this.Current()];
 
     /// <summary>Why the last read of a Realm's snapshot failed, if it did.</summary>
     public string? ErrorOf(string realm) => this._errors.TryGetValue(realm, out var error) ? error : null;
@@ -77,6 +84,7 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     {
         this._snapshots[snapshot.Realm] = snapshot;
         this._errors.TryRemove(snapshot.Realm, out _);
+        this.SnapshotRead?.Invoke(snapshot);
     }
 
     /// <summary>Forgets a Realm (it was disabled).</summary>

@@ -33,6 +33,15 @@ const Rml::String kTextFitClass = "text-fit";
 constexpr float kOverflowTolerancePx = 1.f;
 // The smallest raster size `text-fit` searches down to (`native-fit` keeps the role's minimum).
 constexpr float kSmallestTextFitPx = 1.f;
+// A `fit-line` label is not drawn smaller than this share of its size, so it stays readable beside its
+// neighbours: it breaks into lines instead (class `fit-wrap`, base.rcss).
+const Rml::String kFitLineClass = "fit-line";
+const Rml::String kFitWrapClass = "fit-wrap";
+constexpr float kSmallestFitLineShare = 0.7f;
+// The size of a broken label in a box which is hardly as high as two lines (class `fit-tight`): Vietnamese
+// letters carry marks above and below, which would lie on the frame.
+const Rml::String kFitTightClass = "fit-tight";
+constexpr float kTightFitWrapShare = 0.6f;
 
 // What an element was last fitted for; unchanged inputs skip the measurement.
 struct FitState
@@ -138,7 +147,7 @@ Rml::String TextForMeasurement(Rml::Element* element, Rml::Style::TextTransform 
 }
 
 // The width of the element's text drawn at `fontPx` with `letterSpacingPx`.
-float TextWidthAt(Rml::Element* element, float fontPx, float letterSpacingPx)
+float TextWidthAt(Rml::Element* element, const Rml::String& text, float fontPx, float letterSpacingPx)
 {
     const auto& values = element->GetComputedValues();
     Rml::FontEngineInterface* fonts = Rml::GetFontEngineInterface();
@@ -149,8 +158,23 @@ float TextWidthAt(Rml::Element* element, float fontPx, float letterSpacingPx)
 
     const Rml::TextShapingContext shaping{values.language(), values.direction(), values.font_kerning(),
                                           letterSpacingPx};
-    return static_cast<float>(
-        fonts->GetStringWidth(face, TextForMeasurement(element, values.text_transform()), shaping));
+    return static_cast<float>(fonts->GetStringWidth(face, text, shaping));
+}
+
+float TextWidthAt(Rml::Element* element, float fontPx, float letterSpacingPx)
+{
+    return TextWidthAt(element, TextForMeasurement(element, element->GetComputedValues().text_transform()), fontPx,
+                       letterSpacingPx);
+}
+
+// The width of the text's widest word: what a label broken into lines needs.
+float WidestWordAt(Rml::Element* element, float fontPx, float letterSpacingPx)
+{
+    std::istringstream words(TextForMeasurement(element, element->GetComputedValues().text_transform()));
+    float widest = 0.f;
+    for (std::string word; words >> word;)
+        widest = std::max(widest, TextWidthAt(element, word, fontPx, letterSpacingPx));
+    return widest;
 }
 
 // The width of the element's text at `fontPx` with its current letter spacing.
@@ -259,12 +283,28 @@ bool FitTextElement(Rml::Element* element)
     const float nativePx = inputs->nativePx;
     const float boxWidth = inputs->boxWidth;
     const LetterSpacingModel spacing = ReadLetterSpacing(element);
+    bool wrapped = false;
+    float smallestPx = kSmallestTextFitPx;
+    if (element->IsClassSet(kFitLineClass))
+    {
+        smallestPx = std::max(kSmallestTextFitPx, std::ceil(nativePx * kSmallestFitLineShare));
+        wrapped = TextWidthAt(element, smallestPx, spacing.At(smallestPx)) > boxWidth + kOverflowTolerancePx;
+        element->SetClass(kFitWrapClass, wrapped);
+        if (wrapped) // A single word can't break: it is drawn as small as it takes.
+        {
+            if (element->IsClassSet(kFitTightClass))
+                smallestPx = std::max(kSmallestTextFitPx, std::ceil(nativePx * kTightFitWrapShare));
+            while (smallestPx > kSmallestTextFitPx &&
+                   WidestWordAt(element, smallestPx, spacing.At(smallestPx)) > boxWidth + kOverflowTolerancePx)
+                smallestPx -= 1.f;
+        }
+    }
     const auto widthAt = [&](float fontPx) { return TextWidthAt(element, fontPx, spacing.At(fontPx)); };
     const float measuredWidth = widthAt(nativePx);
-    float fittedPx = UI::Scaling::FitTextPixelSizeToWidth(nativePx, measuredWidth, boxWidth, kSmallestTextFitPx);
+    float fittedPx = UI::Scaling::FitTextPixelSizeToWidth(nativePx, measuredWidth, boxWidth, smallestPx);
     if (measuredWidth > boxWidth + kOverflowTolerancePx)
     {
-        float lowerPx = kSmallestTextFitPx;
+        float lowerPx = smallestPx;
         float upperPx = std::ceil(nativePx);
         while (lowerPx + 1.f < upperPx)
         {
@@ -286,10 +326,10 @@ bool FitTextElement(Rml::Element* element)
     };
     applySize(fittedPx);
     // The model's spacing can round differently from RmlUi's own; check the size RmlUi laid out.
-    while (fittedPx > kSmallestTextFitPx &&
+    while (!wrapped && fittedPx > smallestPx &&
            MeasureTextWidth(element, element->GetComputedValues().font_size()) > boxWidth + kOverflowTolerancePx)
     {
-        fittedPx = std::max(kSmallestTextFitPx, std::floor(fittedPx) - 1.f);
+        fittedPx = std::max(smallestPx, std::floor(fittedPx) - 1.f);
         applySize(fittedPx);
     }
     const float scale = nativePx > 0.f ? fittedPx / nativePx : 1.f;
@@ -419,14 +459,11 @@ void FitNativeTextToBoxes(Rml::Context* context)
             changed.insert(document);
     }
 
-    if (ThemeUsesNativeTextSize())
+    for (int i = 0; i < context->GetNumDocuments(); ++i)
     {
-        for (int i = 0; i < context->GetNumDocuments(); ++i)
-        {
-            Rml::ElementDocument* document = context->GetDocument(i);
-            if (document->IsVisible() && FitNativeSubtree(document))
-                changed.insert(document);
-        }
+        Rml::ElementDocument* document = context->GetDocument(i);
+        if (document->IsVisible() && ThemeUsesNativeTextSize(document) && FitNativeSubtree(document))
+            changed.insert(document);
     }
     for (Rml::ElementDocument* document : changed)
         document->UpdateDocument();

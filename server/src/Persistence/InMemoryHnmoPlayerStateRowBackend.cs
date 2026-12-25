@@ -132,6 +132,35 @@ public sealed class InMemoryHnmoPlayerStateRowBackend : IHnmoVersionedRowBackend
     }
 
     /// <inheritdoc />
+    public bool TryInsertAllIfAbsent(IReadOnlyList<HnmoFeatureRow> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return true;
+        }
+
+        lock (this._gate)
+        {
+            var seen = new HashSet<(string Feature, string ScopeId)>(rows.Count);
+            foreach (var row in rows)
+            {
+                var key = (row.Feature, row.ScopeId);
+                if (!seen.Add(key) || this._rows.ContainsKey(key))
+                {
+                    return false;
+                }
+            }
+
+            foreach (var row in rows)
+            {
+                this.Put(row);
+            }
+
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
     public int ArchiveExpired(DateTime cutoffUtc, string? feature = null)
     {
         lock (this._gate)

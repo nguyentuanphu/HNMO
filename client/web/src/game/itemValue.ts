@@ -599,6 +599,18 @@ export function addAdditionalOptionPrice(gold: number, optionLevel: number): num
   return gold + Math.trunc(gold * 0.7 * 2 ** (optionLevel - 1));
 }
 
+/** Items without a price of their own on the server: it asks the least, 100. */
+const PRICED_100: ReadonlySet<number> = new Set([ITEM_GM_GIFT, ITEM_TALISMAN_OF_LUCK]);
+
+/** Items with a fixed price on the server (ClientItemPricesUpdatePlugIn), whatever their level. */
+const FIXED_PRICES: ReadonlyMap<number, number> = new Map([
+  ...[ITEM_DEMON, ITEM_SPIRIT_OF_GUARDIAN, ITEM_PANDA_TRANSFORMATION_RING, ITEM_PET_PANDA, ITEM_SAPPHIRE_RING,
+    ITEM_RUBY_RING, ITEM_TOPAZ_RING, ITEM_AMETHYST_RING, ITEM_RUBY_NECKLACE, ITEM_EMERALD_NECKLACE,
+    ITEM_SAPPHIRE_NECKLACE, ITEM_SILVER_KEY, ITEM_GOLD_KEY, ITEM_SEALED_GOLDEN_BOX, ITEM_SEALED_SILVER_BOX,
+    ITEM_GOLDEN_BOX, ITEM_SILVER_BOX].map((type): [number, number] => [type, 3000]),
+  [ITEM_SKELETON_TRANSFORMATION_RING, 6000], [ITEM_PET_SKELETON, 6000], [ITEM_LETHAL_WIZARDS_RING, 15700],
+]);
+
 /**
  * ItemValue: the item's price. goldType 0 = what an NPC shop asks for it, 1 = what it pays for it (a third, less the
  * wear), 2 = the base of the repair cost (a third, rounded first). A Dark Lord pet (Dark Horse, Dark Raven) is priced
@@ -624,11 +636,14 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   const slots = optionSlots(item, p);
   const excellent = slots.some((slot) => EXCELLENT_SLOTS.has(slot.option));
   let level2 = pLevel + level * 3;
-  if (excellent) level2 += 25;
+  // The Lethal Wizard's Ring has fixed bonuses, no excellent options: the server prices it as a plain ring.
+  if (excellent && type !== t(13, 107)) level2 += 25;
 
   let gold = 0;
-  if (type === ITEM_BOLT || type === ITEM_ARROWS) {
-    const sellMoney = (type === ITEM_BOLT ? [100, 1400, 2200, 3000] : [70, 1200, 2000, 2800])[level] ?? 0;
+  const fixedPrice = FIXED_PRICES.get(type);
+  if (fixedPrice !== undefined) gold = fixedPrice;
+  else if (type === ITEM_BOLT || type === ITEM_ARROWS) {
+    const sellMoney = (type === ITEM_BOLT ? [100, 1400, 2200, 3000] : [70, 1200, 2000, 2800])[level] ?? (type === ITEM_BOLT ? 100 : 70);
     if (pDurability > 0) gold = div(sellMoney * item.durability, pDurability);
   } else if (BUNDLE_JEWEL_PRICES.has(type)) {
     // COMGEM::CalcItemValue (an int)
@@ -651,7 +666,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     }
   } else if (type === ITEM_FRUITS) gold = 33000000;
   else if (hasTag(p, 'bloodCastleTicketPart')) {
-    gold = [0, 10000, 50000, 100000, 300000, 500000, 800000, 1000000, 1200000][level] ?? 0;
+    gold = [10000, 10000, 50000, 100000, 300000, 500000, 800000, 1000000, 1200000][level] ?? 10000;
   } else if (type === ITEM_INVISIBILITY_CLOAK) {
     gold = level === 1 ? 50000 : 200000 + 20000 * (level - 1);
     gold *= 3;
@@ -667,19 +682,19 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   else if (type === ITEM_RENA) {
     gold = level === 0 || level === 1 ? 9000 : level === 2 ? 3000 * 3 : level === 3 ? item.durability * 3900 : 0;
   } else if (type === ITEM_DEVILS_EYE) {
-    gold = [30000, 10000, 50000, 100000, 300000, 500000, 800000, 1000000][Math.min(Math.max(0, level), 7)];
+    gold = [10000, 10000, 50000, 100000, 300000, 500000, 800000, 1000000][Math.min(Math.max(0, level), 7)];
   } else if (type === ITEM_DEVILS_KEY) {
-    gold = [30000, 15000, 75000, 150000, 450000, 750000, 1200000, 1500000][Math.min(Math.max(0, level), 7)];
+    gold = [15000, 15000, 75000, 150000, 450000, 750000, 1200000, 1500000][Math.min(Math.max(0, level), 7)];
   } else if (type === ITEM_DEVILS_INVITATION) {
-    gold = [120000, 60000, 84000, 120000, 180000, 240000, 300000, 180000][Math.min(Math.max(0, level), 7)];
+    gold = [120000, 60000, 84000, 120000, 180000, 240000, 300000, 360000][Math.min(Math.max(0, level), 7)];
   } else if (type === ITEM_OLD_SCROLL || type === ITEM_ILLUSION_SORCERER_COVENANT || type === ITEM_SCROLL_OF_BLOOD) {
-    gold = [3000 * 3, 500000, 600000, 800000, 1000000, 1200000, 1400000][level] ?? 3000 * 3;
+    gold = level === 1 ? 500000 : (level + 1) * 200000;
   } else if (hasTag(p, 'secondClassQuestItem') || hasTag(p, 'thirdClassQuestItem')) gold = 9000;
+  else if (PRICED_100.has(type)) gold = 100;
   else if (type === ITEM_ALE && level === 1) gold = 1000;
   else if (type === ITEM_REMEDY_OF_LOVE) gold = 900;
   else if (type === ITEM_CHRISTMAS_STAR) gold = 200000;
   else if (type === ITEM_FIRECRACKER) gold = 200000;
-  else if (type === ITEM_GM_GIFT) gold = 33 * 3;
   else if (type === ITEM_TOWN_PORTAL_SCROLL) gold = 750;
   else if (type === ITEM_JEWEL_OF_GUARDIAN) gold = 15000000;
   else if (type === ITEM_SIEGE_POTION) {
@@ -687,7 +702,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   } else if (type === ITEM_CONTRACT_SUMMON) {
     gold = level === 0 ? 1500000 : level === 1 ? 1200000 : 0;
   } else if (type === ITEM_LIFE_STONE_ITEM) {
-    gold = level === 0 ? 100000 : level === 1 ? 2400000 : 0;
+    gold = level === 1 ? 2400000 : 1000000;
   } else if (type >= ITEM_SMALL_SHIELD_POTION && type <= ITEM_LARGE_SHIELD_POTION) {
     gold = (type === ITEM_SMALL_SHIELD_POTION ? 2000 : type === ITEM_MEDIUM_SHIELD_POTION ? 4000 : 6000) * item.durability;
   } else if (hasTag(p, 'complexPotion')) {
@@ -715,20 +730,17 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
       return gold;
     }
   } else if (type === ITEM_WIZARDS_RING) {
-    if (level === 0) gold = 3000;
-    else if (level === 1) gold = 0;
+    if (level === 0) gold = 30000;
   } else if (type === ITEM_FLAME_OF_CONDOR || type === ITEM_FEATHER_OF_CONDOR) gold = 3000000;
   else if (type === ITEM_SPIRIT) {
     gold = level === 0 ? 10000000 * 3 : level === 1 ? 5000000 * 3 : 0;
   } else if ((group === 12 && type > ITEM_WINGS_OF_DARKNESS && !(type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION)
     && type !== ITEM_CAPE_OF_OVERRULE) || group === 13 || group === 15) {
-    // The other wing-group items, the helpers and the scrolls: 100 + level^3 (an int).
-    gold = 100 + imul(level2, level2, level2);
+    // The other wing-group items, the helpers and the scrolls: 100 + level^3.
+    gold = 100 + level2 * level2 * level2;
     for (const slot of slots) {
       if (slot.option === AT_LIFE_REGENERATION) gold += gold * slot.value;
     }
-  } else if (type === ITEM_TALISMAN_OF_LUCK) {
-    gold = 0;
   } else {
     // Weapons, shields, armour and the wings: by the level, its + level adding more from +5.
     const LEVEL_BONUS: Record<number, number> = { 5: 4, 6: 10, 7: 25, 8: 45, 9: 65, 10: 95, 11: 135, 12: 185, 13: 245, 14: 305, 15: 365 };
@@ -736,9 +748,10 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     const wing = (group === 12 && type <= ITEM_WINGS_OF_DARKNESS) || type === ITEM_CAPE_OF_LORD
       || (type >= ITEM_WING_OF_STORM && type <= ITEM_WING_OF_DIMENSION) || type === ITEM_CAPE_OF_OVERRULE;
     if (wing) {
-      gold = (40000000 + imul(40 + level2, level2, level2, 11)) | 0;
+      // Not in 32 bits, as on the server: the price of wings with a high level passes them.
+      gold = 40000000 + (40 + level2) * level2 * level2 * 11;
     } else {
-      gold = 100 + div(imul(40 + level2, level2, level2), 8);
+      gold = 100 + div((40 + level2) * level2 * level2, 8);
     }
     // One-handed weapons and shields: 80%.
     if (group >= 0 && group <= 6 && !(p?.twoHanded ?? false)) gold = div(gold * 80, 100);
@@ -772,39 +785,29 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     }
     gold += socketBonus(item, gold);
   }
-  gold = Math.min(gold, 3000000000);
+  gold = Math.min(gold, 2000000000);
 
   if (goldType === 2) gold = roundGold(gold);
   if (goldType) gold = div(gold, 3);
 
-  // Prices that don't change when selling.
-  if (type === ITEM_SPLINTER_OF_ARMOR) gold = item.durability * 50;
-  else if (type === ITEM_BLESS_OF_GUARDIAN) gold = item.durability * 100;
-  else if (type === ITEM_CLAW_OF_BEAST) gold = item.durability * 1000;
-  else if (type === ITEM_FRAGMENT_OF_HORN) gold = item.durability * 10000;
-  else if (type === ITEM_BROKEN_HORN) gold = 30000;
-  else if (type === ITEM_HORN_OF_FENRIR) gold = 50000;
+  // Fixed prices: a third when selling, as for every other item.
+  const share = goldType ? 1 : 3;
+  if (type === ITEM_SPLINTER_OF_ARMOR) gold = item.durability * 50 * share;
+  else if (type === ITEM_BLESS_OF_GUARDIAN) gold = item.durability * 100 * share;
+  else if (type === ITEM_CLAW_OF_BEAST) gold = item.durability * 1000 * share;
+  else if (type === ITEM_FRAGMENT_OF_HORN) gold = 10000 * share;
+  else if (type === ITEM_BROKEN_HORN) gold = 30000 * share;
+  else if (type === ITEM_HORN_OF_FENRIR) gold = 50000 * share;
 
-  if (type >= ITEM_PUMPKIN_OF_LUCK && type <= ITEM_JACK_OLANTERN_DRINK) gold = item.durability * 50;
+  if (type >= ITEM_PUMPKIN_OF_LUCK && type <= ITEM_JACK_OLANTERN_DRINK) gold = item.durability * 50 * share;
 
-  if (hasTag(p, 'gambleItem')) gold = 2000000;
+  if (hasTag(p, 'gambleItem')) gold = div(2000000 * share, 3);
 
   // A Dark Lord pet: giPetManager::GetPetItemValue, 2,000,000 (Dark Horse) or 1,000,000 (Dark Raven) a pet level.
   if (hasTag(p, 'darkLordPet')) {
     if (petLevel === undefined) return -1;
     gold = toDword(petLevel * (group === 13 && item.number === 4 ? 2000000 : 1000000));
   }
-
-  const FIXED_1000 = [ITEM_SILVER_KEY, ITEM_GOLD_KEY, ITEM_SEALED_GOLDEN_BOX, ITEM_SEALED_SILVER_BOX, ITEM_GOLDEN_BOX,
-    ITEM_SILVER_BOX, ITEM_PET_PANDA, ITEM_PANDA_TRANSFORMATION_RING, ITEM_DEMON, ITEM_SPIRIT_OF_GUARDIAN,
-    ITEM_SAPPHIRE_RING, ITEM_RUBY_RING, ITEM_TOPAZ_RING, ITEM_AMETHYST_RING, ITEM_RUBY_NECKLACE, ITEM_EMERALD_NECKLACE,
-    ITEM_SAPPHIRE_NECKLACE];
-  const FIXED_2000 = [ITEM_SKELETON_TRANSFORMATION_RING, ITEM_PET_SKELETON];
-  const SMALL_WINGS = [ITEM_SMALL_CAPE_OF_LORD, ITEM_SMALL_WING_OF_CURSE, ITEM_SMALL_WINGS_OF_ELF,
-    ITEM_SMALL_WINGS_OF_HEAVEN, ITEM_SMALL_WINGS_OF_SATAN, ITEM_LITTLE_WARRIORS_CLOAK];
-  if (FIXED_1000.includes(type)) gold = 1000;
-  else if (FIXED_2000.includes(type)) gold = 2000;
-  else if (SMALL_WINGS.includes(type)) gold = 80;
 
   // The items whose sell price doesn't drop with wear (the jumps to EXIT_CALCULATE).
   const keepsPrice = type === ITEM_TRANSFORMATION_RING || type === ITEM_WIZARDS_RING || type === ITEM_ARMOR_OF_GUARDSMAN
@@ -813,13 +816,14 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     || (type >= ITEM_LOCHS_FEATHER && type <= ITEM_WEAPON_OF_ARCHANGEL) || type === ITEM_RENA
     || type === ITEM_SIEGE_POTION || type === ITEM_CONTRACT_SUMMON || type === ITEM_LIFE_STONE_ITEM
     || (type >= ITEM_OLD_SCROLL && type <= ITEM_SCROLL_OF_BLOOD)
-    || FIXED_1000.includes(type) || FIXED_2000.includes(type) || SMALL_WINGS.includes(type)
+    || (p?.slot ?? '') === '' || hasTag(p, 'gambleItem')
     || (type >= t(13, 128) && type <= t(13, 134));
 
   if (!keepsPrice && goldType === 1 && !(type >= ITEM_SPLINTER_OF_ARMOR && type <= ITEM_HORN_OF_FENRIR)) {
     // Selling: 60% of the price times the share of durability lost comes off (float arithmetic, a DWORD).
     const max = maxDurability(item);
-    const percent = Math.fround(1 - Math.fround(Math.fround(item.durability) / Math.fround(max)));
+    // An item with more durability than its maximum lost none; below 0 the price would wrap to a negative one.
+    const percent = max > 0 ? Math.max(0, Math.fround(1 - Math.fround(Math.fround(item.durability) / Math.fround(max)))) : 0;
     let repairGold = toDword(Math.fround(Math.fround(Math.fround(gold) * Math.fround(0.6)) * percent));
     if (type === ITEM_SPIRIT) repairGold = 0;
     gold -= repairGold;
@@ -827,7 +831,8 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
 
   // EXIT_CALCULATE
   gold = roundGold(gold);
-  if (hasTag(p, 'luckyItem')) gold = 0;
+  // A lucky item can be sold, but not repaired.
+  if (goldType === 2 && hasTag(p, 'luckyItem')) gold = 0;
   return gold;
 }
 
@@ -864,21 +869,24 @@ export function maxDurability(item: Item): number {
 
 /**
  * CalcRepairCost: the cost of repairing an item worth `value` (ItemValue(item, 2)) from `durability` to `max`:
- * 3.5 * value^0.75 * the share lost, + 1; 40% more at 0 durability (double for a Dark Lord pet); 2.5 times as much
+ * 3 * value^0.75 * the share lost, + 1, as on the server (ItemPriceCalculator.CalculateRepairPrice); 40% more at 0 durability (double for a Dark Lord pet); 2.5 times as much
  * with the inventory's own repair button (selfRepair) as at a repair NPC; to tens or hundreds.
  */
 export function calcRepairCost(value: number, durability: number, max: number, darkLordPet: boolean, selfRepair: boolean): number {
   let repairGold = Math.min(value, 400000000);
   const percent = Math.fround(1 - Math.fround(Math.fround(durability) / Math.fround(max)));
   if (percent > 0) {
-    const root = Math.sqrt(repairGold);
-    const rootRoot = Math.sqrt(root);
-    repairGold = Math.trunc(3.5 * root * rootRoot * percent) + 1;
-    if (durability <= 0) repairGold = darkLordPet ? repairGold * 2 : Math.trunc(repairGold * 1.4);
+    // The server's single precision, step by step: it cuts the decimals once, after the last factor.
+    const f = Math.fround;
+    const root = f(Math.sqrt(repairGold));
+    const rootRoot = f(Math.sqrt(root));
+    let cost = f(f(f(f(3 * root) * rootRoot) * percent) + 1);
+    if (durability <= 0) cost = f(cost * (darkLordPet ? 2 : f(1.4)));
+    if (selfRepair) cost = f(cost * 2.5);
+    repairGold = Math.trunc(cost);
   } else {
     repairGold = 0;
   }
-  if (selfRepair) repairGold = Math.trunc(repairGold * 2.5);
   return roundGold(repairGold);
 }
 

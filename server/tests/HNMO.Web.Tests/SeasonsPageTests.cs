@@ -53,24 +53,28 @@ public class SeasonsPageTests
             Assert.That(cut.Find("#season-s6-status").TextContent, Does.Contain("Primary"));
             Assert.That(cut.Find("#season-s9-status").TextContent, Does.Contain("Disabled"));
             Assert.That(cut.Find("#season-arena-status").TextContent, Does.Contain("Disabled"));
+            Assert.That(cut.Find("#season-classic-status").TextContent, Does.Contain("Disabled"));
         });
 
-        cut.Find("#season-nine-enabled").Change(true);
-        cut.Find("#arena-enabled").Change(true);
-        cut.Find("#save-seasons-btn").Click();
+        cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
+        cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
+        cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+        cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
 
         Assert.Multiple(() =>
         {
             Assert.That(fakeService.SavedSettings?.SeasonNineEnabled, Is.True);
             Assert.That(fakeService.SavedSettings?.ArenaEnabled, Is.True);
+            Assert.That(fakeService.SavedSettings?.ClassicEnabled, Is.True);
             Assert.That(cut.FindAll("#seasons-status"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#seasons-restart-banner"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-s9-open"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#season-arena-open"), Has.Count.EqualTo(1));
+            Assert.That(cut.FindAll("#season-classic-open"), Has.Count.EqualTo(1));
         });
 
-        cut.Find("#restart-seasons-btn").Click();
-        cut.Find("#confirm-restart-seasons-btn").Click();
+        cut.ClickWhenSteadyAsync("#restart-seasons-btn").GetAwaiter().GetResult();
+        cut.ClickWhenSteadyAsync("#confirm-restart-seasons-btn").GetAwaiter().GetResult();
         Assert.That(fakeRestart.Requested, Is.True);
 
         // Forwarded website requests cannot save or trigger restart.
@@ -89,6 +93,7 @@ public class SeasonsPageTests
             Assert.That(roCut.FindAll("#restart-seasons-btn"), Is.Empty);
             Assert.That(roCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
             Assert.That(roCut.Find("#arena-enabled").HasAttribute("disabled"), Is.True);
+            Assert.That(roCut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
         });
     }
 
@@ -165,30 +170,31 @@ public class SeasonsPageTests
 
             var cut = ctx.Render<SeasonsPage>();
 
-            // 1. Turning Arena ON without S9 fails immediately and refuses save.
-            cut.Find("#arena-enabled").Change(true);
-            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
-            Assert.That(fakeService.SavedSettings, Is.Null);
-
-            // 2. Enabling S9 while Arena + S6 are on clears error; turning S6 off fails.
-            cut.Find("#season-nine-enabled").Change(true);
+            // 1. Turning Arena ON with S6 is allowed when Hub-linked; turning S6 off leaves Arena alone and refuses save.
+            cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#season-six-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.That(fakeService.SavedSettings, Is.Null);
 
-            // 3. Turning S9 off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
-            cut.Find("#arena-enabled").Change(false);
-            cut.Find("#season-nine-enabled").Change(false);
-            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
-            Assert.That(fakeService.SavedSettings, Is.Null);
-
-            cut.Find("#season-nine-enabled").Change(true);
+            // 2. Enabling S9 while Arena is on (S6 off) clears error; turning S9 off leaves Arena alone and refuses save.
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", false).GetAwaiter().GetResult();
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            // 3. Turning Arena off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
+            cut.ChangeWhenSteadyAsync("#arena-enabled", false).GetAwaiter().GetResult();
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -314,6 +320,62 @@ public class SeasonsPageTests
         }
     }
 
+    /// <summary>Allows saving Classic-only (S6 and S9 off) and refuses turning every realm off or enabling Arena alone in EN and VI.</summary>
+    /// <param name="cultureName">Target UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void AllowsSavingClassicOnlyAndRefusesAllRealmsDisabledInEnAndVi(string cultureName)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService { IsHubLinked = true };
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
+
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
+            Assert.Multiple(() =>
+            {
+                Assert.That(fakeService.SavedSettings, Is.Not.Null);
+                Assert.That(fakeService.SavedSettings!.SeasonSixEnabled, Is.False);
+                Assert.That(fakeService.SavedSettings!.SeasonNineEnabled, Is.False);
+                Assert.That(fakeService.SavedSettings!.ClassicEnabled, Is.True);
+            });
+
+            // Now disabling Classic as well must fail validation and show error banner.
+            cut.ChangeWhenSteadyAsync("#classic-enabled", false).GetAwaiter().GetResult();
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+
+            // i306 (#712): Enabling Arena with Classic-only (S6/S9 off) is allowed when Hub-linked.
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#arena-enabled", true).GetAwaiter().GetResult();
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+
+            // Disabling Classic so no other season remains must still refuse Arena alone.
+            cut.ChangeWhenSteadyAsync("#classic-enabled", false).GetAwaiter().GetResult();
+            var arenaErrors = cut.FindAll("#seasons-errors");
+            Assert.That(arenaErrors, Has.Count.EqualTo(1));
+            var expectedArenaMsg = cultureName == "vi"
+                ? "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."
+                : "Arena needs one other season on: Season 6.3, Season 9 or Classic.";
+            Assert.That(arenaErrors[0].TextContent, Does.Contain(expectedArenaMsg));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>
     /// Verifies that unlinked hosts see the Hub-link banner + CTA, can run any 1 playable season at a time
     /// (S6.3, S9, or Classic), and cannot enable a 2nd season or Arena until Hub-linked.
@@ -346,7 +408,7 @@ public class SeasonsPageTests
             });
 
             // Turning S6 off unlocks S9 and Classic while Arena remains disabled unlinked.
-            cut.Find("#season-six-enabled").Change(false);
+            cut.ChangeWhenSteadyAsync("#season-six-enabled", false).GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(cut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.False);
@@ -354,7 +416,7 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#arena-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#classic-enabled").Change(true);
+            cut.ChangeWhenSteadyAsync("#classic-enabled", true).GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
@@ -362,7 +424,7 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -375,6 +437,246 @@ public class SeasonsPageTests
         finally
         {
             CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// The launcher refuses the new seasons after the host saved another setting on another page: only the seasons go back.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RefusedSeasonsKeepWhatWasSavedMeanwhileAsync()
+    {
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        var portListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portListener.Start();
+        var port = ((System.Net.IPEndPoint)portListener.LocalEndpoint).Port;
+        portListener.Stop();
+        using var listener = new System.Net.HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var service = new FakeHostSettingsService { IsHubLinked = true };
+        var serveTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                try
+                {
+                    var context = await listener.GetContextAsync().ConfigureAwait(false);
+                    var json = "{}";
+                    if (context.Request.Url!.AbsolutePath.EndsWith("/seasons/sync", StringComparison.Ordinal))
+                    {
+                        var other = service.Load();
+                        other.WebPort = 8124;
+                        await service.SaveAsync(other, null).ConfigureAwait(false);
+                        context.Response.StatusCode = 409;
+                        json = """{"error":"Refused"}""";
+                    }
+
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    context.Response.ContentType = "application/json";
+                    await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+                    context.Response.Close();
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, port.ToString(CultureInfo.InvariantCulture));
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(service);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            await cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#arena-enabled", true).ConfigureAwait(false);
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
+            cut.WaitForState(() => cut.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
+            cut.WaitForAssertion(
+                () =>
+                {
+                    var saved = service.Load();
+                    Assert.That((saved.SeasonSixEnabled, saved.SeasonNineEnabled, saved.ArenaEnabled, saved.ClassicEnabled), Is.EqualTo((true, false, false, false)));
+                    Assert.That(saved.WebPort, Is.EqualTo(8124));
+                },
+                TimeSpan.FromSeconds(5));
+
+            // The page's switches went back too. A second save of the page which is still open keeps the other change.
+            listener.Stop();
+            cut.WaitForState(() => !cut.Find("#season-nine-enabled").HasAttribute("checked"), TimeSpan.FromSeconds(10));
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
+            cut.WaitForAssertion(
+                () =>
+                {
+                    var saved = service.Load();
+                    Assert.That((saved.SeasonNineEnabled, saved.ClassicEnabled, saved.WebPort), Is.EqualTo((false, true, 8124)));
+                },
+                TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            listener.Stop();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            try { await serveTask.ConfigureAwait(false); } catch { }
+        }
+    }
+
+    /// <summary>Starting banner names Classic 0.97d rather than hardcoding Season 9 when restarting Classic.</summary>
+    /// <param name="cultureName">Target UI culture.</param>
+    /// <param name="expectedRealmLabel">Expected localized realm label.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("en", "Classic 0.97d")]
+    [TestCase("vi", "Cổ điển 0.97d")]
+    public async Task SeasonStartingBannerShowsRestartedRealmNameInEnAndViAsync(string cultureName, string expectedRealmLabel)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        using var listener = new System.Net.HttpListener();
+        var portListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portListener.Start();
+        var port = ((System.Net.IPEndPoint)portListener.LocalEndpoint).Port;
+        portListener.Stop();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var serveTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                try
+                {
+                    var context = await listener.GetContextAsync().ConfigureAwait(false);
+                    var json = """{"realmStatuses":[{"season":"s6","state":"ready","firstStartNote":false},{"season":"classic","state":"starting","elapsedSeconds":4,"firstStartNote":true,"closedPortsEn":"Port 44706 is closed","closedPortsVi":"Cổng 44706 đang đóng"}]}""";
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    context.Response.ContentType = "application/json";
+                    context.Response.ContentLength64 = bytes.Length;
+                    await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+                    context.Response.Close();
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, port.ToString(CultureInfo.InvariantCulture));
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.WaitForState(() => cut.FindAll("#seasons-starting-banner").Count > 0, TimeSpan.FromSeconds(5));
+            var banner = cut.Find("#seasons-starting-banner");
+            Assert.That(banner.TextContent, Does.Contain(expectedRealmLabel));
+            Assert.That(banner.TextContent, Does.Not.Contain("Season 9"));
+            Assert.That(cut.Find("#season-classic-closed-ports").TextContent, Is.EqualTo(cultureName == "vi" ? "Cổng 44706 đang đóng" : "Port 44706 is closed"));
+            Assert.That(cut.FindAll("#season-s6-closed-ports"), Is.Empty);
+        }
+        finally
+        {
+            listener.Stop();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            CultureInfo.CurrentUICulture = previous;
+            try { await serveTask.ConfigureAwait(false); } catch { }
+        }
+    }
+
+    /// <summary>The page says before saving which running seasons restart, only for a change which does that.</summary>
+    /// <param name="cultureName">Target UI culture.</param>
+    /// <param name="limit">The database's limit as the launcher sends it.</param>
+    /// <param name="arenaPlayers">The players online in the Arena; -1 when it doesn't answer.</param>
+    /// <param name="expected">The warning, or <c>null</c> for none.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("en", "null", -1, "Saving this also restarts: Season 6.3, Season 9, Arena. Players there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", "null", -1, "Lưu thay đổi này cũng khởi động lại: Season 6.3, Season 9, Đấu trường (Arena). Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", "300", 2, "Saving this also restarts: Season 9, Arena. 7 player(s) online there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", "300", 2, "Lưu thay đổi này cũng khởi động lại: Season 9, Đấu trường (Arena). 7 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", "350", 2, null)]
+    public async Task SaysWhichSeasonsRestartBeforeSavingAsync(string cultureName, string limit, int arenaPlayers, string? expected)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        var prevData = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        using var listener = new System.Net.HttpListener();
+        var portListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portListener.Start();
+        var port = ((System.Net.IPEndPoint)portListener.LocalEndpoint).Port;
+        portListener.Stop();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var serveTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                try
+                {
+                    var context = await listener.GetContextAsync().ConfigureAwait(false);
+
+                    // Like the launcher: it asks the seasons for their players only on request.
+                    var asked = context.Request.Url!.Query.Contains("players=1", StringComparison.Ordinal);
+                    var nine = asked ? "\"onlineCount\":5,\"onlineKnown\":true" : "\"onlineCount\":0,\"onlineKnown\":false";
+                    var arena = asked && arenaPlayers >= 0 ? $"\"onlineCount\":{arenaPlayers},\"onlineKnown\":true" : "\"onlineCount\":0,\"onlineKnown\":false";
+                    var json = $$"""{"hubLinked":true,"databaseMaxConnections":{{limit}},"realmStatuses":[{"season":"s6","state":"ready","startedForPrograms":3},{"season":"s9","state":"ready","startedForPrograms":3,{{nine}}},{"season":"arena","state":"ready","startedForPrograms":3,"closedPortsEn":"Port 44606 is closed",{{arena}}},{"season":"classic","state":"off","startedForPrograms":0}]}""";
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    context.Response.ContentType = "application/json";
+                    context.Response.ContentLength64 = bytes.Length;
+                    await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+                    context.Response.Close();
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, port.ToString(CultureInfo.InvariantCulture));
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "1");
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService(new HostSettings { DatabasePassword = "pw", SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true }) { IsHubLinked = true });
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+
+            // The launcher's answer has arrived once the closed port is shown.
+            cut.WaitForState(() => cut.FindAll("#season-arena-closed-ports").Count > 0, TimeSpan.FromSeconds(5));
+            Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "nothing changed");
+            // The page may still be drawing the launcher's answer; a change is queued behind it, so it has to be awaited.
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            Assert.That(cut.FindAll("#seasons-restarts-others").Select(e => e.TextContent.Trim()), Is.EqualTo(expected is null ? [] : new[] { expected }));
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", false).ConfigureAwait(false);
+            Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "taken back");
+            await cut.ChangeWhenSteadyAsync("#arena-enabled", false).ConfigureAwait(false);
+            Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "three to two restarts none");
+        }
+        finally
+        {
+            listener.Stop();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevData);
+            CultureInfo.CurrentUICulture = previous;
+            try { await serveTask.ConfigureAwait(false); } catch { }
         }
     }
 
@@ -415,16 +717,16 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#save-seasons-btn").Click();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Null);
                 Assert.That(cut.Find("#seasons-errors").TextContent, Does.Contain("HNMO Hub"));
             });
 
-            cut.Find("#arena-enabled").Change(false);
-            cut.Find("#season-nine-enabled").Change(false);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ChangeWhenSteadyAsync("#arena-enabled", false).GetAwaiter().GetResult();
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", false).GetAwaiter().GetResult();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
             Assert.Multiple(() =>
             {
                 Assert.That(fakeService.SavedSettings, Is.Not.Null);
@@ -467,7 +769,8 @@ public class SeasonsPageTests
                 {
                     new { season = "s6", state = "ready", downReason = (string?)null },
                     new { season = "s9", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
-                    new { season = "classic", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
+                    new { season = "arena", state = "stopped", downReason = "arena-requires-running-realms" },
+                    new { season = "classic", state = "stopped", downReason = "missing-data" },
                 },
             }));
             app.MapPost("/api/control/seasons/sync", () => Results.Json(
@@ -496,12 +799,13 @@ public class SeasonsPageTests
             cut.WaitForAssertion(() =>
             {
                 Assert.That(cut.Find("#season-s9-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
-                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
+                Assert.That(cut.Find("#season-arena-down-reason").TextContent, Does.Contain("one other season").And.Not.Contain("arena-requires-running-realms"));
+                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("Data/packs/s9").And.Not.Contain("missing-data"));
             });
 
             // Simulate link cleared server-side just before sync runs.
-            cut.Find("#classic-enabled").Change(true);
-            await cut.InvokeAsync(() => cut.Find("#save-seasons-btn").Click());
+            await cut.ChangeWhenSteadyAsync("#classic-enabled", true).ConfigureAwait(false);
+            await cut.ClickWhenSteadyAsync("#save-seasons-btn").ConfigureAwait(false);
 
             cut.WaitForAssertion(() =>
             {
@@ -534,9 +838,16 @@ public class SeasonsPageTests
     {
         var previous = CultureInfo.CurrentUICulture;
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-web-gf-" + System.Guid.NewGuid().ToString("N"));
+        var sealDir = System.IO.Path.Combine(tempDir, "seal");
         System.IO.Directory.CreateDirectory(tempDir);
+        var prevSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevMachine = GrandfatherSealStore.MachineEntropyOverrideForTests;
+        var prevProbe = GrandfatherSealStore.Pre108RealmsProbeOverrideForTests;
         try
         {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-WEB-SEASONS-MACHINE";
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => ["s6", "s9"];
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             var settingsPath = System.IO.Path.Combine(tempDir, HostSettingsStore.FileName);
             System.IO.File.WriteAllText(settingsPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
@@ -562,8 +873,8 @@ public class SeasonsPageTests
                 Assert.That(cut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
             });
 
-            cut.Find("#season-nine-enabled").Change(true);
-            cut.Find("#save-seasons-btn").Click();
+            cut.ChangeWhenSteadyAsync("#season-nine-enabled", true).GetAwaiter().GetResult();
+            cut.ClickWhenSteadyAsync("#save-seasons-btn").GetAwaiter().GetResult();
 
             Assert.Multiple(() =>
             {
@@ -574,6 +885,9 @@ public class SeasonsPageTests
         }
         finally
         {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevSealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = prevMachine;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = prevProbe;
             CultureInfo.CurrentUICulture = previous;
             try { System.IO.Directory.Delete(tempDir, true); } catch (System.IO.IOException) { }
         }

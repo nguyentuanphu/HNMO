@@ -54,4 +54,23 @@ public static class PetLevelHelper
 
         return results[petLevel - 1];
     }
+
+    /// <summary>
+    /// Gets the lowest experience which a pet of this level can have.
+    /// </summary>
+    /// <param name="pet">The pet.</param>
+    /// <returns>The experience of the current level; 0, when the level has none, like level 0.</returns>
+    public static int GetMinimumPetExperience(this Item pet)
+    {
+        var experience = pet.Definition?.GetExperienceOfPetLevel(pet.Level, pet.Definition.MaximumItemLevel) ?? uint.MaxValue;
+        return experience == uint.MaxValue ? 0 : (int)Math.Min(experience, int.MaxValue);
+    }
+
+    /// <summary>
+    /// Gets the experience of a pet after it lost a tenth of it, because its durability is used up. The pet keeps its level.
+    /// </summary>
+    /// <param name="pet">The pet.</param>
+    /// <returns>The remaining experience; never negative.</returns>
+    public static int GetPetExperienceAfterLoss(this Item pet)
+        => Math.Max((int)(pet.PetExperience * 0.9), pet.GetMinimumPetExperience());
 }

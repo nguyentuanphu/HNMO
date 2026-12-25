@@ -19,6 +19,7 @@ import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
 import { currentLanguage } from '../i18n.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
+import { realmFeatures } from './seasonNineClient.js';
 import { loadSkillData, skillInfo } from './skills.js';
 
 /** A row of the tooltip. */
@@ -595,9 +596,11 @@ function computeStats(item: Item, definition: TooltipDefinition | null, attribut
     : ancient ? stats.ancientDropLevelBonus : 0);
   const statOf = (stat: RequirementStat) => requirementByLevel(definition, stat, levelIndex)
     ?? statRequirement(terms[stat], attribute.requirements[stat], dropLevel, levelBasis, item.level);
+  // As on the server, an item without a strength requirement gets none from its option.
+  const strength = statOf('strength');
   const require = {
     level: requireLevel,
-    strength: limit(statOf('strength') + terms.strengthPerOptionLevel * additionalOptionLevel(item, definition)),
+    strength: strength > 0 ? limit(strength + terms.strengthPerOptionLevel * additionalOptionLevel(item, definition)) : strength,
     dexterity: statOf('dexterity'),
     energy: statOf('energy'),
     vitality: statOf('vitality'),
@@ -951,7 +954,7 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   states.hasOptions = slots.length > 0;
   states.excellent = excellent;
   states.ancient = item.ancientSet > 0;
-  states.socketItem = isSocketItem(item);
+  states.socketItem = realmFeatures().sockets && isSocketItem(item);
   states.upperTierWings = definition?.wingTier === 'second' || definition?.wingTier === 'third';
   states.skillLuckOrOption = item.skill || item.luck
     || additionalOptionLevel(item, definition) > 0 || (type === 13 * ITEMS_PER_GROUP + 3 && item.optionLevel > 0);
@@ -1003,9 +1006,11 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   const harmony = harmonyBonus(item, 0);
   let strengthReduction = harmony.strength ?? 0;
   let dexterityReduction = harmony.dexterity ?? 0;
-  for (const socket of socketsOf(item)) {
-    if (socket?.seed === 38) strengthReduction += socketReduction(socket, character);
-    else if (socket?.seed === 39) dexterityReduction += socketReduction(socket, character);
+  if (realmFeatures().sockets) {
+    for (const socket of socketsOf(item)) {
+      if (socket?.seed === 38) strengthReduction += socketReduction(socket, character);
+      else if (socket?.seed === 39) dexterityReduction += socketReduction(socket, character);
+    }
   }
   const requirements: Record<string, Requirement> = {
     Level: requirement(stats.require.level, character?.level, 0),
@@ -1391,7 +1396,17 @@ function setLines(item: Item, lines: TooltipLine[]): void {
   lines.push(spacer(), line(T.setItemOptionInfo, 'yellow'), spacer(), spacer(), spacer(), spacer());
 }
 
+/** A socket's option as the lists show it (CreateSocketOptionText), "No item application" for an empty one. */
+export function socketOptionText(byte: number, character: TooltipCharacter | null): string {
+  if (byte === SOCKET_EMPTY) return T.noItemApplication;
+  const info = loaded().sockets?.[0]?.[byte % MAX_SOCKET_OPTION];
+  if (!info) return T.noItemApplication;
+  const value = socketValueText(info.type, info.values[Math.floor(byte / MAX_SOCKET_OPTION)] ?? 0, character);
+  return `${T.socketCategories[info.category] ?? ''}(${info.name} ${value})`;
+}
+
 function socketLines(item: Item, character: TooltipCharacter | null, lines: TooltipLine[]): void {
+  if (!realmFeatures().sockets) return;
   const options = loaded().sockets;
   const list = socketsOf(item);
   if (list.length === 0 || !options) return;

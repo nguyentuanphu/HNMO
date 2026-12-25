@@ -123,7 +123,16 @@ public class S6EventsExtendedTests
             FileName = this._statePath,
         };
 
-        var mined = await plugIn.HandleMineCommandAsync(player, "/mine small 1").ConfigureAwait(false);
+        foreach (var command in new[] { "/mine", "/mine small 1", "/mine large 5" })
+        {
+            Assert.That(await plugIn.HandleMineCommandAsync(player, command).ConfigureAwait(false), Is.False);
+            Assert.That(pick.Durability, Is.EqualTo(10), "The command itself must not dig.");
+        }
+
+        var mine = new NonPlayerCharacter(new MonsterSpawnArea(), new MonsterDefinition { Number = 605 }, player.CurrentMap!);
+        var talk = new NpcTalkEventArgs();
+        await plugIn.PlayerTalksToNpcAsync(player, mine, talk).ConfigureAwait(false);
+        var mined = talk.HasBeenHandled;
         Assert.Multiple(() =>
         {
             Assert.That(mined, Is.True);

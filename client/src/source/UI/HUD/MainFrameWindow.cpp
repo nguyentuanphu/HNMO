@@ -309,6 +309,7 @@ void mu::ui::window::CMainFrameWindow::BindRmlModel(Rml::DataModelConstructor& c
 
 void mu::ui::window::CMainFrameWindow::OnRmlReloaded()
 {
+    m_iLastCashShopTopVisible = -1;
     UI::Placement::Invalidate();
 }
 
@@ -376,6 +377,9 @@ bool mu::ui::window::CMainFrameWindow::UpdateKeyEvent()
 
 bool mu::ui::window::CMainFrameWindow::Update()
 {
+    // Season 9 already asked as the character entered; the other realms need the shop and payment settings too.
+    GameLogic::SeasonNine::ClientState().RequestFeaturesOnce();
+
     if (m_bExpEffect == true)
     {
         if (timeGetTime() - m_dwExpEffectTime > 2000)
@@ -456,22 +460,22 @@ bool mu::ui::window::CMainFrameWindow::Update()
     if (m_bRmlCShopClicked)
     {
         m_bRmlCShopClicked = false;
-        if (g_pInGameShop->IsInGameShopOpen() == false)
+        if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
+        {
+            // Disabled by active realm rules (for example Classic 0.97d).
+        }
+        else if (g_pInGameShop->IsInGameShopOpen() == false)
         {
             // Nothing to do until the server confirms the shop is open (matches legacy BtnProcess()).
         }
+#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
+        else if (!g_InGameShopSystem->LoadChangedFiles())
+        {
+            // The shop's files don't load; the player was told.
+        }
+#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
         else
         {
-#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-            if (g_InGameShopSystem->IsScriptDownload() == true)
-            {
-                g_InGameShopSystem->ScriptDownload();
-            }
-            if (g_InGameShopSystem->IsBannerDownload() == true)
-            {
-                g_InGameShopSystem->BannerDownload();
-            }
-#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
             if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)
             {
                 if (GameLogic::SeasonNine::ClientState().CashShopEnabled()
@@ -718,6 +722,42 @@ void mu::ui::window::CMainFrameWindow::SyncRmlModel()
                 || g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_CHARACTER));
     }
     syncBool(&MainFrameRmlModel::chaInfoAlert, "chainfo_alert", chaInfoAlert);
+
+    const auto& clientState = GameLogic::SeasonNine::ClientState();
+    if (Rml::ElementDocument* hudDoc = m_RmlView.Document())
+    {
+        if (Rml::Element* sdBar = hudDoc->GetElementById("bar_sd"))
+        {
+            if (clientState.SdShieldEnabled())
+                sdBar->RemoveProperty("display");
+            else
+                sdBar->SetProperty("display", "none");
+        }
+        if (Rml::Element* cshopBtn = hudDoc->GetElementById("btn_cshop"))
+        {
+            if (clientState.CashShopEnabled())
+                cshopBtn->RemoveProperty("display");
+            else
+                cshopBtn->SetProperty("display", "none");
+        }
+    }
+    if (Rml::ElementDocument* topDoc = m_RmlView.Document(1))
+    {
+        const bool cashShopEnabled = clientState.CashShopEnabled();
+        if (Rml::Element* cshopTopBtn = topDoc->GetElementById("btn_cshop_top"))
+        {
+            if (cashShopEnabled)
+                cshopTopBtn->RemoveProperty("display");
+            else
+                cshopTopBtn->SetProperty("display", "none");
+        }
+        const int visibleState = cashShopEnabled ? 1 : 0;
+        if (m_iLastCashShopTopVisible != visibleState)
+        {
+            m_iLastCashShopTopVisible = visibleState;
+            UI::Placement::Invalidate();
+        }
+    }
 
     // Friend mail/chat blink -- legacy RenderFriendButton()/RenderFriendButtonState().
     const int iBlinkTemp = g_pFriendMenu->GetBlinkTemp();

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Threading;
 using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.Talismans;
@@ -21,6 +22,12 @@ public class InventoryStorage : Storage, IInventoryStorage
     private readonly Player _player;
 
     /// <summary>
+    /// Serializes the updates of the power-ups. Several monsters which hit the player at the same time wear out the
+    /// equipment on their own threads, and an update removes the old power-ups before it adds the new ones.
+    /// </summary>
+    private readonly Lock _powerUpLock = new();
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="InventoryStorage" /> class.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -30,12 +37,14 @@ public class InventoryStorage : Storage, IInventoryStorage
             GetInventorySize(0),
             EquippableSlotsCount,
             0,
-            new ItemStorageAdapter(player.SelectedCharacter?.Inventory ?? throw Error.NotInitializedProperty(player, "SelectedCharacter.Inventory"), FirstEquippableItemSlotIndex, player.InventorySize))
+            new ItemStorageAdapter(player.SelectedCharacter?.Inventory ?? throw Error.NotInitializedProperty(player, "SelectedCharacter.Inventory"), FirstEquippableItemSlotIndex, player.InventorySize),
+            throwOnOverflow: false)
     {
         this._player = player;
         this.EquippedItemsChanged += async eventArgs => await this.UpdateItemsOnChangeAsync(eventArgs.Item, eventArgs.IsEquipped).ConfigureAwait(false);
         this._gameContext = context;
 
+        var combinedOverflow = new List<Item>(base.OverflowItems);
         if (player.SelectedCharacter.InventoryExtensions > 0)
         {
             var extensions = new List<Storage>(player.SelectedCharacter.InventoryExtensions);
@@ -44,15 +53,38 @@ public class InventoryStorage : Storage, IInventoryStorage
             for (int i = 0; i < player.SelectedCharacter.InventoryExtensions; i++)
             {
                 var offset = FirstExtensionItemSlotIndex + (i * sizePerExtension);
-                var extension = new Storage(sizePerExtension, 0, offset, this.ItemStorage);
+                var extension = new Storage(sizePerExtension, 0, offset, this.ItemStorage, throwOnOverflow: false);
                 extensions.Add(extension);
+                if (extension.OverflowItems.Count > 0)
+                {
+                    combinedOverflow.AddRange(extension.OverflowItems);
+                }
             }
 
             this.Extensions = extensions;
         }
 
+        if (combinedOverflow.Count > 0)
+        {
+            var unresolved = new List<Item>();
+            foreach (var item in combinedOverflow)
+            {
+                if (!this.TryPlaceExistingItemInAnyFreeSlot(item))
+                {
+                    unresolved.Add(item);
+                }
+            }
+
+            this.OverflowItems = unresolved.AsReadOnly();
+        }
+
         this.InitializePowerUps();
     }
+
+    /// <summary>
+    /// Gets the items that could not fit into the inventory or any of its extensions during initialization.
+    /// </summary>
+    public new IReadOnlyList<Item> OverflowItems { get; } = [];
 
     /// <inheritdoc/>
     public event AsyncEventHandler<ItemEventArgs>? EquippedItemsChanged;
@@ -169,31 +201,25 @@ public class InventoryStorage : Storage, IInventoryStorage
             p => p.AppearanceChangedAsync(this._player, item, isEquipped),
             false).ConfigureAwait(false); // in my tests it was not needed to send the appearance to the own players client.
 
-        if (this._player.Attributes is null)
+        lock (this._powerUpLock)
         {
-            return;
-        }
-
-        if (this._player.Attributes.ItemPowerUps.Remove(item, out var itemPowerUps))
-        {
-            foreach (var powerUp in itemPowerUps)
+            if (this._player.Attributes is not { } attributes)
             {
-                powerUp.Dispose();
+                return;
             }
-        }
 
-        this.UpdateSetPowerUps();
+            RemoveItemPowerUps(attributes, item);
+            this.UpdateSetPowerUps();
 
-        var itemAdded = this.EquippedItems.Contains(item);
-        if (itemAdded)
-        {
-            var factory = this._gameContext.ItemPowerUpFactory;
-            this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
-
-            // reset player equipped ammunition amount
-            if (this.EquippedAmmunitionItem is { } ammoItem)
+            if (this.EquippedItems.Contains(item))
             {
-                this._player.Attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
+                attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
+
+                // reset player equipped ammunition amount
+                if (this.EquippedAmmunitionItem is { } ammoItem)
+                {
+                    attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
+                }
             }
         }
     }
@@ -204,21 +230,29 @@ public class InventoryStorage : Storage, IInventoryStorage
     /// <param name="item">The equipped item.</param>
     internal void RefreshEquippedItemPowerUps(Item item)
     {
-        if (this._player.Attributes is null || !this.EquippedItems.Contains(item))
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || !this.EquippedItems.Contains(item))
+            {
+                return;
+            }
+
+            RemoveItemPowerUps(attributes, item);
+            attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
+        }
+    }
+
+    private static void RemoveItemPowerUps(ItemAwareAttributeSystem attributes, Item item)
+    {
+        if (!attributes.ItemPowerUps.Remove(item, out var powerUps))
         {
             return;
         }
 
-        if (this._player.Attributes.ItemPowerUps.Remove(item, out var existing))
+        foreach (var powerUp in powerUps)
         {
-            foreach (var powerUp in existing)
-            {
-                powerUp.Dispose();
-            }
+            powerUp.Dispose();
         }
-
-        var factory = this._gameContext.ItemPowerUpFactory;
-        this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
     }
 
     private void InitializePowerUps()

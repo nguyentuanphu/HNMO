@@ -980,12 +980,22 @@
     {
       "number": 77,
       "file": "Data/s9/Item/PandaPetRing_brown.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0563],
+        "scale": 0.0026
+      }
     },
     {
       "number": 78,
       "file": "Data/s9/Item/PandaPetRing_pink.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0563],
+        "scale": 0.0026
+      }
     },
     {
       "number": 80,
@@ -1758,17 +1768,32 @@
     {
       "number": 145,
       "file": "Data/s9/Item/SpiritMapPiece.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0076, -0.0578],
+        "scale": 0.0015
+      }
     },
     {
       "number": 146,
       "file": "Data/s9/Item/SpiritMap.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0071, -0.0563],
+        "scale": 0.0014
+      }
     },
     {
       "number": 147,
       "file": "Data/s9/Item/trophy.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.009],
+        "scale": 0.0015
+      }
     },
     {
       "number": 148,
@@ -1791,58 +1816,123 @@
     },
     {
       "number": 152,
-      "model": "s9Msiitemgreen"
+      "model": "s9Msiitemgreen",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 153,
-      "model": "s9Msiitemblue"
+      "model": "s9Msiitemblue",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 154,
-      "model": "s9Msiitemred"
+      "model": "s9Msiitemred",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 155,
-      "model": "s9Msiitemblack"
+      "model": "s9Msiitemblack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 156,
-      "model": "s9Msiitemgreen"
+      "model": "s9Msiitemgreen",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 157,
-      "model": "s9Msiitemblue"
+      "model": "s9Msiitemblue",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 158,
-      "model": "s9Msiitemred"
+      "model": "s9Msiitemred",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 159,
-      "model": "s9Msiitemblack"
+      "model": "s9Msiitemblack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.1067],
+        "scale": 0.0019
+      }
     },
     {
       "number": 160,
-      "model": "s9Suhocham01"
+      "model": "s9Suhocham01",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0011, 0.0081],
+        "scale": 0.00083
+      }
     },
     {
       "number": 161,
-      "model": "s9Suhocham01"
+      "model": "s9Suhocham01",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0011, 0.0081],
+        "scale": 0.00083
+      }
     },
     {
       "number": 163,
       "file": "Data/s9/Item/RobotRing.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0582],
+        "scale": 0.0032
+      }
     },
     {
       "number": 164,
       "file": "Data/s9/Item/RobotRing_gold.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0582],
+        "scale": 0.0032
+      }
     },
     {
       "number": 165,
       "file": "Data/s9/Item/monkyRing.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.056],
+        "scale": 0.0022
+      }
     },
     {
       "number": 169,
@@ -1855,7 +1945,12 @@
     {
       "number": 171,
       "file": "Data/s9/Item/necklace.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0013],
+        "scale": 0.0024
+      }
     },
     {
       "number": 172,
@@ -1865,302 +1960,607 @@
     {
       "number": 173,
       "file": "Data/s9/Item/finalgori.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.002, -0.0468],
+        "scale": 0.0011
+      }
     },
     {
       "number": 174,
       "file": "Data/s9/Item/blockgori.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0096, -0.0565],
+        "scale": 0.001
+      }
     },
     {
       "number": 175,
       "file": "Data/s9/Item/ProGuardRing.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0035, -0.0341],
+        "scale": 0.0015
+      }
     },
     {
       "number": 176,
       "file": "Data/s9/Item/GuardRing.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0353, -0.0576],
+        "scale": 0.0024
+      }
     },
     {
       "number": 177,
-      "model": "s9Ivmonmarka"
+      "model": "s9Ivmonmarka",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0458],
+        "scale": 0.0015
+      }
     },
     {
       "number": 178,
-      "model": "s9Ivmonmarka"
+      "model": "s9Ivmonmarka",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0458],
+        "scale": 0.0015
+      }
     },
     {
       "number": 179,
-      "model": "s9Ivmonmarka"
+      "model": "s9Ivmonmarka",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0458],
+        "scale": 0.0015
+      }
     },
     {
       "number": 180,
-      "model": "s9Ivmonmarkb"
+      "model": "s9Ivmonmarkb",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0384],
+        "scale": 0.0016
+      }
     },
     {
       "number": 181,
-      "model": "s9Ivmonmarkb"
+      "model": "s9Ivmonmarkb",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0384],
+        "scale": 0.0016
+      }
     },
     {
       "number": 210,
-      "model": "s9Petegg"
+      "model": "s9Petegg",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0542],
+        "scale": 0.0009
+      }
     },
     {
       "number": 211,
       "file": "Data/s9/Item/evolutionstone.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0574],
+        "scale": 0.00084
+      }
     },
     {
       "number": 212,
       "file": "Data/s9/Item/dragonpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0106, -0.0745],
+        "scale": 0.00056
+      }
     },
     {
       "number": 213,
       "file": "Data/s9/Item/dragonpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0106, -0.0745],
+        "scale": 0.00056
+      }
     },
     {
       "number": 214,
       "file": "Data/s9/Item/stonepet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0009, -0.0571],
+        "scale": 0.00059
+      }
     },
     {
       "number": 215,
       "file": "Data/s9/Item/stonepet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0009, -0.0576],
+        "scale": 0.0004
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
     {
       "number": 216,
       "file": "Data/s9/Item/mermaidpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0093, -0.0417],
+        "scale": 0.00068
+      }
     },
     {
       "number": 217,
       "file": "Data/s9/Item/mermaidpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0469],
+        "scale": 0.00062
+      }
     },
     {
       "number": 218,
       "file": "Data/s9/Item/satanpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0033, -0.0396],
+        "scale": 0.00078
+      }
     },
     {
       "number": 219,
       "file": "Data/s9/Item/satanpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0057, -0.0473],
+        "scale": 0.00075
+      }
     },
     {
       "number": 220,
-      "model": "s9Petegg"
+      "model": "s9Petegg",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0542],
+        "scale": 0.0009
+      }
     },
     {
       "number": 221,
-      "model": "s9Petegg"
+      "model": "s9Petegg",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0542],
+        "scale": 0.0009
+      }
     },
     {
       "number": 222,
-      "model": "s9Petegg"
+      "model": "s9Petegg",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0542],
+        "scale": 0.0009
+      }
     },
     {
       "number": 223,
       "file": "Data/s9/Item/williumpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0021, -0.0801],
+        "scale": 0.00036
+      }
     },
     {
       "number": 224,
       "file": "Data/s9/Item/williumpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0002, -0.0747],
+        "scale": 0.00032
+      }
     },
     {
       "number": 225,
       "file": "Data/s9/Item/polpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0028, -0.0597],
+        "scale": 0.00096
+      }
     },
     {
       "number": 226,
       "file": "Data/s9/Item/polpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0028, -0.0597],
+        "scale": 0.00096
+      }
     },
     {
       "number": 227,
       "file": "Data/s9/Item/Kironpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0006, -0.0585],
+        "scale": 0.00021
+      }
     },
     {
       "number": 228,
       "file": "Data/s9/Item/Kironpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0012, -0.0561],
+        "scale": 0.00017
+      }
     },
     {
       "number": 229,
       "file": "Data/s9/Item/wooparoopet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.001, -0.0604],
+        "scale": 0.0011
+      }
     },
     {
       "number": 230,
       "file": "Data/s9/Item/wooparoopet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0009, -0.0497],
+        "scale": 0.00087
+      }
     },
     {
       "number": 231,
       "file": "Data/s9/Item/wolfpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0005, -0.0565],
+        "scale": 0.00098
+      }
     },
     {
       "number": 232,
       "file": "Data/s9/Item/wolfpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0037, -0.0541],
+        "scale": 0.00096
+      }
     },
     {
       "number": 233,
       "file": "Data/s9/Item/Witchpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0012, -0.0688],
+        "scale": 0.0011
+      }
     },
     {
       "number": 234,
       "file": "Data/s9/Item/Witchpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0005, -0.0598],
+        "scale": 0.00094
+      }
     },
     {
       "number": 235,
       "file": "Data/s9/Item/Skullpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0014, -0.0572],
+        "scale": 0.0011
+      }
     },
     {
       "number": 236,
       "file": "Data/s9/Item/Skullpet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0055, -0.0488],
+        "scale": 0.00086
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [0], "solidMeshes": [1, 2]}
     },
     {
       "number": 237,
       "file": "Data/s9/Item/pumpipet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0131, -0.0578],
+        "scale": 0.00053
+      }
     },
     {
       "number": 238,
       "file": "Data/s9/Item/pumpipet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0097, -0.0585],
+        "scale": 0.00043
+      }
     },
     {
       "number": 239,
       "file": "Data/s9/Item/spellst01.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0471],
+        "scale": 0.0012
+      }
     },
     {
       "number": 240,
       "file": "Data/s9/Item/spellst02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0471],
+        "scale": 0.0012
+      }
     },
     {
       "number": 241,
       "file": "Data/s9/Item/sabatpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0039, -0.0588],
+        "scale": 0.00094
+      }
     },
     {
       "number": 242,
       "file": "Data/s9/Item/sabatpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.004, -0.0587],
+        "scale": 0.00091
+      }
     },
     {
       "number": 243,
       "file": "Data/s9/Item/Lycanpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0024, -0.0549],
+        "scale": 0.001
+      }
     },
     {
       "number": 244,
       "file": "Data/s9/Item/Lycanpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0042, -0.057],
+        "scale": 0.0011
+      }
     },
     {
       "number": 245,
       "file": "Data/s9/Item/tobypet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0068, -0.06],
+        "scale": 0.0012
+      }
     },
     {
       "number": 246,
       "file": "Data/s9/Item/tobypet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0022, -0.0604],
+        "scale": 0.0012
+      }
     },
     {
       "number": 252,
       "file": "Data/s9/Item/seirenpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0023, -0.0581],
+        "scale": 0.00075
+      }
     },
     {
       "number": 253,
       "file": "Data/s9/Item/seirenpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0026, -0.057],
+        "scale": 0.00074
+      }
     },
     {
       "number": 254,
       "file": "Data/s9/Item/Behemothpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0011, -0.0586],
+        "scale": 0.00051
+      }
     },
     {
       "number": 255,
       "file": "Data/s9/Item/Behemothpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0013, -0.0592],
+        "scale": 0.00036
+      }
     },
     {
       "number": 256,
       "file": "Data/s9/Item/loglepet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0151, -0.0584],
+        "scale": 0.00034
+      }
     },
     {
       "number": 257,
       "file": "Data/s9/Item/loglepet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0199, -0.0578],
+        "scale": 0.00033
+      }
     },
     {
       "number": 258,
       "file": "Data/s9/Item/minopet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0186, -0.0564],
+        "scale": 0.0011
+      }
     },
     {
       "number": 259,
       "file": "Data/s9/Item/minopet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0114, -0.0581],
+        "scale": 0.00085
+      }
     },
     {
       "number": 260,
       "file": "Data/s9/Item/houndpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0079, -0.0573],
+        "scale": 0.0009
+      }
     },
     {
       "number": 261,
       "file": "Data/s9/Item/houndpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0054, -0.0575],
+        "scale": 0.00092
+      }
     },
     {
       "number": 262,
       "file": "Data/s9/Item/tribepet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0076, -0.0556],
+        "scale": 0.00084
+      }
     },
     {
       "number": 263,
       "file": "Data/s9/Item/tribepet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0039, -0.0549],
+        "scale": 0.00074
+      }
     },
     {
       "number": 264,
       "file": "Data/s9/Item/bogeonpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.005, -0.0596],
+        "scale": 0.0012
+      }
     },
     {
       "number": 265,
       "file": "Data/s9/Item/bogeonpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0002, -0.0576],
+        "scale": 0.0009
+      }
     },
     {
       "number": 266,
       "file": "Data/s9/Item/cyclopspet.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.008, -0.0445],
+        "scale": 0.0009
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
@@ -2168,38 +2568,73 @@
       "number": 267,
       "file": "Data/s9/Item/cyclopspet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0073, -0.0498],
+        "scale": 0.00089
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [0], "solidMeshes": [1, 2]}
     },
     {
       "number": 268,
       "file": "Data/s9/Item/DarknessRing.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0009, -0.0584],
+        "scale": 0.0017
+      }
     },
     {
       "number": 270,
       "file": "Data/s9/Item/Bonpeupet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0021, -0.0522],
+        "scale": 0.00077
+      }
     },
     {
       "number": 271,
       "file": "Data/s9/Item/Bonpeupet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0019, -0.0539],
+        "scale": 0.00065
+      }
     },
     {
       "number": 272,
       "file": "Data/s9/Item/hawkpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0026, -0.0177],
+        "scale": 0.00028
+      }
     },
     {
       "number": 273,
       "file": "Data/s9/Item/hawkpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0063, -0.0214],
+        "scale": 0.0003
+      }
     },
     {
       "number": 274,
       "file": "Data/s9/Item/MuTpet.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0058, -0.0579],
+        "scale": 0.00073
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
@@ -2207,6 +2642,11 @@
       "number": 275,
       "file": "Data/s9/Item/MuTpet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0045, -0.0586],
+        "scale": 0.00062
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [1], "solidMeshes": [0]}
     },
@@ -2223,77 +2663,152 @@
     {
       "number": 278,
       "file": "Data/s9/Item/mantispet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0002, -0.0582],
+        "scale": 0.00029
+      }
     },
     {
       "number": 279,
       "file": "Data/s9/Item/mantispet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0041, -0.0579],
+        "scale": 0.00027
+      }
     },
     {
       "number": 280,
       "file": "Data/s9/Item/scolpipet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0005, -0.0573],
+        "scale": 0.00062
+      }
     },
     {
       "number": 281,
       "file": "Data/s9/Item/scolpipet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0052, -0.0572],
+        "scale": 0.00055
+      }
     },
     {
       "number": 282,
       "file": "Data/s9/Item/chaferpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0024, -0.06],
+        "scale": 0.0012
+      }
     },
     {
       "number": 283,
       "file": "Data/s9/Item/chaferpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.002, -0.0579],
+        "scale": 0.00098
+      }
     },
     {
       "number": 290,
       "file": "Data/s9/Item/cosgirlpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0104, -0.0604],
+        "scale": 0.0011
+      }
     },
     {
       "number": 291,
       "file": "Data/s9/Item/cosgirlpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0024, -0.0604],
+        "scale": 0.0011
+      }
     },
     {
       "number": 292,
       "file": "Data/s9/Item/taegeukgirlpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0017, -0.0576],
+        "scale": 0.0012
+      }
     },
     {
       "number": 293,
       "file": "Data/s9/Item/taegeukgirlpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.002, -0.0576],
+        "scale": 0.0012
+      }
     },
     {
       "number": 294,
       "file": "Data/s9/Item/SportyGirlpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0011, -0.0562],
+        "scale": 0.001
+      }
     },
     {
       "number": 295,
       "file": "Data/s9/Item/SportyGirlpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0002, -0.0562],
+        "scale": 0.001
+      }
     },
     {
       "number": 296,
       "file": "Data/s9/Item/baelpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0005, -0.0482],
+        "scale": 0.00099
+      }
     },
     {
       "number": 297,
       "file": "Data/s9/Item/baelpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0109, -0.0343],
+        "scale": 0.00079
+      }
     },
     {
       "number": 298,
       "file": "Data/s9/Item/gapppet.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0008, -0.0419],
+        "scale": 0.00036
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
@@ -2301,6 +2816,11 @@
       "number": 299,
       "file": "Data/s9/Item/gapppet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0002, -0.0349],
+        "scale": 0.00031
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [3], "solidMeshes": [0, 1, 2]}
     },
@@ -2308,6 +2828,11 @@
       "number": 300,
       "file": "Data/s9/Item/tapppet.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0008, -0.0419],
+        "scale": 0.00036
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [2], "solidMeshes": [0, 1]}
     },
@@ -2315,42 +2840,82 @@
       "number": 301,
       "file": "Data/s9/Item/tapppet_evol.bmd",
       "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0002, -0.0349],
+        "scale": 0.00031
+      },
       "renderStyle": "seasonNineGlowPlanes",
       "renderStyleValues": {"glowMeshes": [3], "solidMeshes": [0, 1, 2]}
     },
     {
       "number": 302,
       "file": "Data/s9/Item/Frozenpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0065, -0.0572],
+        "scale": 0.00069
+      }
     },
     {
       "number": 303,
       "file": "Data/s9/Item/Frozenpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0065, -0.0572],
+        "scale": 0.00069
+      }
     },
     {
       "number": 304,
       "file": "Data/s9/Item/lurepet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0014, -0.0558],
+        "scale": 0.00065
+      }
     },
     {
       "number": 305,
       "file": "Data/s9/Item/lurepet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0024, -0.0562],
+        "scale": 0.00056
+      }
     },
     {
       "number": 306,
       "file": "Data/s9/Item/persilpet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0475],
+        "scale": 0.00033
+      }
     },
     {
       "number": 307,
       "file": "Data/s9/Item/persilpet_evol.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0002, -0.0534],
+        "scale": 0.00031
+      }
     },
     {
       "number": 350,
-      "model": "s9Petegg"
+      "model": "s9Petegg",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0542],
+        "scale": 0.0009
+      }
     }
   ]
 }

@@ -251,6 +251,8 @@ public class EarthPrisonAndPoisonArrowTest
         var map = (await context.GetMapAsync(0).ConfigureAwait(false))!;
         var definition = new MonsterDefinition
         {
+            // The stats are cached by the id of the definition: without one, it would share them with other tests.
+            Id = Guid.NewGuid(),
             Number = 0,
             Designation = "Test monster",
             ViewRange = 4,

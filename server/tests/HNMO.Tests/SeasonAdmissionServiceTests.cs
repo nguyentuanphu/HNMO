@@ -84,6 +84,7 @@ public sealed class SeasonAdmissionServiceTests
             var s9AndClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ClassicEnabled = true };
             var arenaOnly = new HostSettings { SeasonSixEnabled = false, ArenaEnabled = true };
             var arenaWithS9Only = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
+            var arenaWithS6Only = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
 
             Assert.Multiple(() =>
             {
@@ -104,8 +105,21 @@ public sealed class SeasonAdmissionServiceTests
                 var rArena1 = service.EvaluateSave(arenaOnly, null);
                 Assert.That(rArena1.Allowed, Is.False);
                 Assert.That(rArena1.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                Assert.That(rArena1.ReasonEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+                Assert.That(rArena1.ReasonVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
 
-                Assert.That(service.EvaluateSave(arenaWithS9Only, null).ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                var rArenaS9Unlinked = service.EvaluateSave(arenaWithS9Only, null);
+                Assert.That(rArenaS9Unlinked.Allowed, Is.False);
+                Assert.That(rArenaS9Unlinked.ReasonKey, Is.EqualTo("hubLinkRequiredForMultiSeason"));
+
+                var rArenaS6Unlinked = service.EvaluateSave(arenaWithS6Only, null);
+                Assert.That(rArenaS6Unlinked.Allowed, Is.False);
+                Assert.That(rArenaS6Unlinked.ReasonKey, Is.EqualTo("hubLinkRequiredForMultiSeason"));
+
+                var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
+                var rArenaClassicUnlinked = service.EvaluateSave(arenaWithClassic, null);
+                Assert.That(rArenaClassicUnlinked.Allowed, Is.False);
+                Assert.That(rArenaClassicUnlinked.ReasonKey, Is.EqualTo("hubLinkRequiredForMultiSeason"));
             });
         }
         finally
@@ -147,9 +161,30 @@ public sealed class SeasonAdmissionServiceTests
                 Assert.That(decision.MaxAllowed, Is.EqualTo(4));
                 Assert.That(linked.EvaluateStart(allFour, HnmoSeasonInstance.Classic).Allowed, Is.True);
 
-                var brokenArena = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
-                Assert.That(linked.EvaluateSave(brokenArena, null).Allowed, Is.False);
-                Assert.That(linked.EvaluateSave(brokenArena, null).ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                var arenaAlone = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
+                var arenaAloneDecision = linked.EvaluateSave(arenaAlone, null);
+                Assert.That(arenaAloneDecision.Allowed, Is.False);
+                Assert.That(arenaAloneDecision.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                Assert.That(arenaAloneDecision.ReasonEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+                Assert.That(arenaAloneDecision.ReasonVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
+
+                var arenaWithS9Only = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false };
+                var arenaS9Decision = linked.EvaluateSave(arenaWithS9Only, null);
+                Assert.That(arenaS9Decision.Allowed, Is.True);
+                Assert.That(arenaS9Decision.EnabledCount, Is.EqualTo(2));
+                Assert.That(linked.EvaluateStart(arenaWithS9Only, HnmoSeasonInstance.Arena).Allowed, Is.True);
+
+                var arenaWithS6Only = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
+                var arenaS6Decision = linked.EvaluateSave(arenaWithS6Only, null);
+                Assert.That(arenaS6Decision.Allowed, Is.True);
+                Assert.That(arenaS6Decision.EnabledCount, Is.EqualTo(2));
+                Assert.That(linked.EvaluateStart(arenaWithS6Only, HnmoSeasonInstance.Arena).Allowed, Is.True);
+
+                var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
+                var arenaClassicDecision = linked.EvaluateSave(arenaWithClassic, null);
+                Assert.That(arenaClassicDecision.Allowed, Is.True);
+                Assert.That(arenaClassicDecision.EnabledCount, Is.EqualTo(2));
+                Assert.That(linked.EvaluateStart(arenaWithClassic, HnmoSeasonInstance.Arena).Allowed, Is.True);
             });
         }
         finally
@@ -162,6 +197,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatheredMultiSeasonHostKeepsRunningAndCanReSaveWithoutBeingBlocked()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
         try
         {
             var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
@@ -189,6 +227,9 @@ public sealed class SeasonAdmissionServiceTests
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }
@@ -197,6 +238,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatherFlagTamperingOrDeletedSeasonSixAfterSealIsRejected()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [];
         try
         {
             var service = CreateUnlinkedService(dir);
@@ -219,8 +263,11 @@ public sealed class SeasonAdmissionServiceTests
             Assert.That(tamperedPostSeal.GrandfatheredMultiSeason, Is.False);
             Assert.That(service.EvaluateStart(tamperedPostSeal, HnmoSeasonInstance.SeasonNine, new HashSet<string> { "s6" }).Allowed, Is.False);
 
-            // 3. Even tampering a genuine sealed grandfather file by expanding seasons or altering signature clears grandfathering.
+            // 3. Even tampering a genuine sealed grandfather file by expanding seasons clears grandfathering.
             var sealedDir = CreateTempSaveDir();
+            var sealedStoreDir = CreateTempSaveDir();
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealedStoreDir;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
             try
             {
                 var sealedPath = Path.Combine(sealedDir, HostSettingsStore.FileName);
@@ -235,16 +282,20 @@ public sealed class SeasonAdmissionServiceTests
                 File.WriteAllText(sealedPath, jsonNode.ToJsonString());
 
                 var expandedTamper = HostSettingsStore.TryLoad(sealedPath)!;
-                Assert.That(expandedTamper.GrandfatheredMultiSeason, Is.False);
+                Assert.That(expandedTamper.VerifiedGrandfatheredSeasons, Is.EquivalentTo(new[] { "s6", "s9" }));
                 Assert.That(service.EvaluateStart(expandedTamper, HnmoSeasonInstance.Arena, new HashSet<string> { "s6", "s9" }).Allowed, Is.False);
             }
             finally
             {
+                Cleanup(sealedStoreDir);
                 Cleanup(sealedDir);
             }
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }
@@ -253,6 +304,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatheredHostCanReEnableTemporarilyDisabledGrandfatheredSeason()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
         try
         {
             var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
@@ -286,6 +340,9 @@ public sealed class SeasonAdmissionServiceTests
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }
@@ -312,8 +369,23 @@ public sealed class SeasonAdmissionServiceTests
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(unlinkedMulti, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(unlinkedMulti, HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
 
-            var arenaMissingS9 = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
-            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaMissingS9, HnmoSeasonInstance.Arena, isHubLinked: true), Is.False);
+            var arenaAlone = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaAlone, HnmoSeasonInstance.Arena, isHubLinked: true), Is.False);
+
+            var arenaWithS6 = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.SeasonSix, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
+
+            var arenaWithS9 = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.SeasonNine, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
+
+            var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithClassic, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithClassic, HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithClassic, HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
 
             var classicOnly = new HostSettings { SeasonSixEnabled = false, ClassicEnabled = true };
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(classicOnly, HnmoSeasonInstance.Classic, isHubLinked: false), Is.True);
@@ -414,6 +486,68 @@ public sealed class SeasonAdmissionServiceTests
         }
         finally
         {
+            Cleanup(dir);
+        }
+    }
+
+    [Test]
+    public void EvaluateStart_EnforcesUnlinkedCapAndGrandfatherSetAgainstUnionWithRunningRealms()
+    {
+        var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
+        try
+        {
+            var service = CreateUnlinkedService(dir);
+
+            // Unlinked host with S6 still running while SeasonSixEnabled=false and SeasonNineEnabled=true.
+            var s9Only = new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+            };
+            var runningS6 = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonSix };
+            var unlinkedStart = service.EvaluateStart(s9Only, HnmoSeasonInstance.SeasonNine, runningS6);
+            var unlinkedSameSeason = service.EvaluateStart(s9Only, HnmoSeasonInstance.SeasonNine, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonNine });
+
+            // Grandfathered {s6, s9} host: S6 running + S9 start allowed; Classic running + S6 start denied.
+            var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
+            File.WriteAllText(settingsPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
+            var gf = HostSettingsStore.TryLoad(settingsPath)!;
+            var gfStartS9 = gf.CloneAdmissionSnapshot();
+            gfStartS9.SeasonSixEnabled = false;
+            gfStartS9.SeasonNineEnabled = true;
+
+            var gfStartS6 = gf.CloneAdmissionSnapshot();
+            gfStartS6.SeasonSixEnabled = true;
+            gfStartS6.SeasonNineEnabled = false;
+
+            var gfAllowed = service.EvaluateStart(gfStartS9, HnmoSeasonInstance.SeasonNine, runningS6);
+            var gfDenied = service.EvaluateStart(
+                gfStartS6,
+                HnmoSeasonInstance.SeasonSix,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.Classic });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(unlinkedStart.Allowed, Is.False);
+                Assert.That(unlinkedStart.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+                Assert.That(unlinkedSameSeason.Allowed, Is.True);
+
+                Assert.That(gfAllowed.Allowed, Is.True);
+                Assert.That(gfAllowed.IsGrandfathered, Is.True);
+                Assert.That(gfDenied.Allowed, Is.False);
+                Assert.That(gfDenied.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            });
+        }
+        finally
+        {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }

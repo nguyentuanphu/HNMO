@@ -11,9 +11,9 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextPartyOptions">
     <ul class="mb-0 mt-1">
-        <li>@L("Feature is OFF by default. Enable to activate /partypass PASS and the hunting spot panel in P.", "Mặc định TẮT. Khi bật, người chơi có thể dùng /partypass và tìm bãi săn trong bảng Tổ đội (P).")</li>
-        <li>@L("Password parties let friends join directly without an invite when party size < 5.", "Mật khẩu nhóm giúp bạn bè tự động vào thẳng nhóm khi chưa đủ 5 người.")</li>
-        <li>@L("Open spot listings (without raw passwords) are also shown publicly on home.html#party-spots.", "Danh sách nhóm mở bãi săn (không lộ mật khẩu) hiển thị công khai tại trang chủ.")</li>
+        <li>@L("A leader types /partypass and a word. Friends who type the same word join at once, without an invitation.", "Trưởng nhóm gõ /partypass kèm một từ. Bạn bè gõ đúng từ đó sẽ vào nhóm ngay, không cần mời.")</li>
+        <li>@L("Leaders can also offer free places at a hunting spot. Players see the offers in the party window (P) and on the website; the password is never shown.", "Trưởng nhóm cũng có thể đăng tìm người cho bãi săn. Người chơi thấy tin trong bảng Tổ đội (P) và trên website; mật khẩu không bao giờ hiện ra.")</li>
+        <li>@L("The feature is off until you switch it on and save.", "Tính năng tắt cho đến khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
 
@@ -27,37 +27,47 @@ else if (this._configuration is not { } c)
 }
 else
 {
-    <section class="card mb-3" id="po-settings">
-        <div class="card-body">
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="po-active" @bind="this._isActive" />
-                <label class="form-check-label" for="po-active">@L("Enable Party Options (/partypass & Auto-Party spots)", "Bật Tổ đội nhanh (/partypass & Tự vào bãi săn)")</label>
-            </div>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="po-pass" @bind="c.AllowPasswordJoin" />
-                <label class="form-check-label" for="po-pass">@L("Allow /partypass password join", "Cho phép vào nhóm qua /partypass")</label>
-            </div>
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" id="po-spot" @bind="c.AllowAutoSpotParty" />
-                <label class="form-check-label" for="po-spot">@L("Allow Auto-Party hunting spot listings", "Cho phép đăng tin tìm nhóm bãi săn")</label>
-            </div>
-            <div class="row g-2 mb-3">
-                <div class="col-sm-3">
-                    <label class="form-label" for="po-len" title="@L("Maximum characters allowed for a party password", "Độ dài tối đa của mật khẩu nhóm")">@L("Max password length", "Độ dài mật khẩu")</label>
-                    <input class="form-control" id="po-len" type="number" min="2" max="24" @bind="c.MaxPasswordLength" />
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <EventCard Id="po" Title="@L("Party options", "Tổ đội & Bãi săn")" About="@L("Players find a party without waiting for an invitation.", "Người chơi vào nhóm mà không cần chờ mời.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
+        <ChildContent>
+            <div class="event-fields">
+                <div class="event-fields__all d-flex flex-wrap gap-4">
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="po-pass" @bind="c.AllowPasswordJoin" /><span class="form-check-label">@L("Join with a password", "Vào nhóm bằng mật khẩu")</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="po-spot" @bind="c.AllowAutoSpotParty" /><span class="form-check-label">@L("Offer free places at a hunting spot", "Đăng tìm người cho bãi săn")</span></label>
                 </div>
-                <div class="col-sm-5">
-                    <label class="form-label" for="po-spots" title="@L("Comma-separated preset hunting spot labels", "Danh sách bãi săn gợi ý, ngăn cách bởi dấu phẩy")">@L("Preset hunting spots", "Bãi săn gợi ý")</label>
-                    <input class="form-control" id="po-spots" @bind="this._spotsText" />
+                <AmountField Id="po-len" TValue="int" Label="@L("Longest password", "Mật khẩu dài nhất")" Unit="@L("characters", "ký tự")" Min="2" Max="24" @bind-Value="c.MaxPasswordLength" />
+                <div>
+                    <label class="form-label" for="po-file" title="@L("The server keeps the offers under this name. Leave it as it is.", "Máy chủ lưu các tin theo tên này. Hãy giữ nguyên.")">@L("File of the offers", "Tệp dữ liệu tin đăng")</label>
+                    <input class="form-control form-control-sm" id="po-file" @bind="c.FileName" />
                 </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="po-file">@L("State key", "Khóa lưu trữ")</label>
-                    <input class="form-control" id="po-file" @bind="c.FileName" />
+                <div class="event-fields__all" id="po-spots">
+                    <span class="form-label d-block">@L("Hunting spots to choose from", "Bãi săn gợi ý")</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        @foreach (var spot in c.HuntingSpots.ToList())
+                        {
+                            var hint = string.Format(L("Remove {0}", "Bỏ {0}"), spot);
+                            <span class="badge text-bg-secondary fs-6 fw-normal po-spot-name">@spot <button type="button" class="btn btn-sm btn-link p-0 ms-1 text-reset text-decoration-none" title="@hint" aria-label="@hint" @onclick="() => c.HuntingSpots.Remove(spot)">&times;</button></span>
+                        }
+                    </div>
+                    <div class="d-flex flex-wrap align-items-end gap-2 mt-2">
+                        <div>
+                            <label class="form-label" for="po-newspot">@L("New spot", "Bãi săn mới")</label>
+                            <input class="form-control form-control-sm" id="po-newspot" list="po-maps" @bind="this._newSpot" />
+                            <datalist id="po-maps">
+                                @foreach (var map in this._maps)
+                                {
+                                    <option value="@map"></option>
+                                }
+                            </datalist>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="po-addspot" title="@L("Add this spot to the list.", "Thêm bãi săn này vào danh sách.")" @onclick="this.AddSpot">+ @L("Add", "Thêm")</button>
+                    </div>
                 </div>
             </div>
-            <button type="button" class="btn btn-primary" id="po-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-        </div>
-    </section>
+        </ChildContent>
+    </EventCard>
+    <div class="my-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.PartyOptions.PartyOptionsPlugIn)]" Id="po-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
     <section class="card" id="po-ads">
         <div class="card-body">

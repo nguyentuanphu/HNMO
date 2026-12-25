@@ -157,6 +157,83 @@ public class MagicEffectTimerTests
         }
     }
 
+    /// <summary>
+    /// Shortening effects skips disposed, disposing, and already expired entries without throwing.
+    /// </summary>
+    [Test]
+    public async Task ShortenEffectsProducingSpecificStatSkipsDisposedAndExpiredEffectsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        var effects = player.MagicEffectList;
+
+        try
+        {
+            var expired = new MagicEffect(
+                TimeSpan.FromMilliseconds(10),
+                new MagicEffectDefinition { Number = 1 },
+                new MagicEffect.ElementWithTarget(new SimpleElement(1, AggregateType.AddRaw), Stats.IsFrozen));
+            await Task.Delay(40).ConfigureAwait(false);
+            Assert.That(expired.TryDecreaseTimer(1), Is.False);
+            await expired.DisposeAsync().ConfigureAwait(false);
+            Assert.That(expired.TryDecreaseTimer(1), Is.False);
+            Assert.That(expired.TryResetTimer(), Is.False);
+            Assert.Throws<ObjectDisposedException>(() => expired.DecreaseTimer(1));
+            Assert.Throws<ObjectDisposedException>(() => expired.ResetTimer());
+
+            // Hammer concurrent add / shorten / dispose to catch any timer disposal TOCTOU race.
+            var writer = Task.Run(async () =>
+            {
+                for (int i = 0; i < 200; i++)
+                {
+                    var fx = CreateEffect((short)(1 + (i % 4)), Stats.IsFrozen);
+                    await effects.AddEffectAsync(fx).ConfigureAwait(false);
+                    await fx.DisposeAsync().ConfigureAwait(false);
+                }
+            });
+
+            var shortener = Task.Run(async () =>
+            {
+                for (int i = 0; i < 400; i++)
+                {
+                    await effects.ShortenEffectsProducingSpecificStatAsync(Stats.IsFrozen, 1).ConfigureAwait(false);
+                }
+            });
+
+            await Task.WhenAll(writer, shortener).ConfigureAwait(false);
+        }
+        finally
+        {
+            await effects.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The number of an effect is a setting of the host and may be any number of its type. Only the numbers which fit
+    /// into the packets of the client are shown to other players.
+    /// </summary>
+    /// <param name="number">The number of the effect.</param>
+    /// <param name="isVisible">Whether the client can show it.</param>
+    [TestCase(55, true)]
+    [TestCase(255, true)]
+    [TestCase(256, false)]
+    [TestCase(short.MaxValue, false)]
+    [TestCase(-1, false)]
+    public async Task AnEffectWithAnyNumberIsAddedAndRemovedAsync(short number, bool isVisible)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var definition = new MagicEffectDefinition { Number = number, InformObservers = true };
+        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(1), definition)).ConfigureAwait(false);
+        await player.MagicEffectList.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(2), definition)).ConfigureAwait(false);
+
+        Assert.That(player.MagicEffectList.ContainsEffect(number), Is.True);
+        Assert.That(player.MagicEffectList.GetActiveEffectsSnapshot(), Has.Count.EqualTo(1));
+        Assert.That(player.MagicEffectList.VisibleEffects, Has.Count.EqualTo(isVisible ? 1 : 0));
+
+        await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        Assert.That(player.MagicEffectList.ContainsEffect(number), Is.False);
+    }
+
     private static MagicEffect CreateEffect(short id, AttributeDefinition target)
     {
         return new MagicEffect(

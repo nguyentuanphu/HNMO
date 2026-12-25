@@ -5,7 +5,8 @@ import { loadGameName, showCommunityLinks } from './gameName.js';
 
 interface CalcClassMeta {
   number: number;
-  name: string;
+  nameEn: string;
+  nameVi: string;
   canCreate: boolean;
   isMaster: boolean;
   defaults: Record<string, number>;
@@ -31,6 +32,7 @@ interface CalcMetadata {
 
 interface CalcResult {
   className: string;
+  classNameVi: string;
   totalStrength: number;
   totalAgility: number;
   totalVitality: number;
@@ -95,6 +97,25 @@ let meta: CalcMetadata | null = null;
 const slotStates = new Map<number, SelectedSlotState>();
 let lastResult: CalcResult | null = null;
 
+/** The class list in the page's language; the choice stays. */
+function renderClasses(): void {
+  const select = el<HTMLSelectElement>('calc-class');
+  const chosen = select.value;
+  select.replaceChildren(...(meta?.classes ?? []).map((c) => new Option(t(c.nameEn, c.nameVi), String(c.number))));
+  if (meta?.classes.some((c) => String(c.number) === chosen)) select.value = chosen;
+}
+
+/** The status line, kept as a function so that a language switch shows the same line in the other language. */
+let status: () => string = () => '';
+function setStatus(text: () => string): void {
+  status = text;
+  el('calc-status').textContent = text();
+}
+
+function showCalculatedFor(result: CalcResult): void {
+  setStatus(() => t(`Calculated for ${result.className}.`, `Đã tính cho ${result.classNameVi}.`));
+}
+
 const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -108,6 +129,7 @@ function applyStaticLabels(): void {
   el('calc-h-char').textContent = t('Character & Base Stats', 'Nhân vật & Điểm cơ bản');
   el('calc-h-items').textContent = t('Equipped Items', 'Trang bị mặc trên người');
   el('calc-h-out').textContent = t('Computed Server Stats', 'Chỉ số tính bởi máy chủ');
+  el('lbl-season').textContent = t('Realm', 'Cụm máy chủ');
   el('lbl-class').textContent = t('Class', 'Lớp nhân vật');
   el('lbl-level').textContent = t('Level', 'Cấp độ');
   el('lbl-mlevel').textContent = t('Master Level', 'Cấp Master');
@@ -122,8 +144,10 @@ function applyStaticLabels(): void {
     'Pick a class, stats, and items below. Every calculation calls the live server attribute engine so min/max damage, wizardry, defense, speed, HP/MP/SD/AG, and PvM/PvP rates match in-game values.',
     'Chọn hệ nhân vật, điểm tiềm năng và trang bị. Kết quả được máy chủ tính trực tiếp bằng công thức chuẩn của game (sát thương, phòng thủ, tốc độ đánh, HP/MP/SD/AG, tỷ lệ PvM/PvP).',
   );
+  if (meta) renderClasses();
   renderSlots();
   if (lastResult) renderResult(lastResult);
+  setStatus(status);
 }
 
 function renderSlots(): void {
@@ -278,24 +302,35 @@ function buildInputPayload() {
   };
 }
 
+function activeSeasonParam(): string {
+  const raw = document.getElementById('calc-season') instanceof HTMLSelectElement
+    ? (document.getElementById('calc-season') as HTMLSelectElement).value.trim().toLowerCase()
+    : 's6';
+  return raw === 's9' || raw === 'classic' ? raw : 's6';
+}
+
+function calculatorEndpoint(): string {
+  const season = activeSeasonParam();
+  return season === 's6' ? '/website/build-calculator' : `/website/build-calculator?season=${encodeURIComponent(season)}`;
+}
+
 async function runCalculation(): Promise<void> {
-  const status = el('calc-status');
-  status.textContent = t('Computing...', 'Đang tính...');
+  setStatus(() => t('Computing...', 'Đang tính...'));
   try {
-    const res = await fetch('/website/build-calculator', {
+    const res = await fetch(calculatorEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildInputPayload()),
     });
     if (!res.ok) {
-      status.textContent = t(`Error (${res.status})`, `Lỗi (${res.status})`);
+      setStatus(() => t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.'));
       return;
     }
     const result = (await res.json()) as CalcResult;
     renderResult(result);
-    status.textContent = t(`Calculated for ${result.className}.`, `Đã tính cho ${result.className}.`);
+    showCalculatedFor(result);
   } catch {
-    status.textContent = t('Server unavailable.', 'Máy chủ không phản hồi.');
+    setStatus(() => t('Server unavailable.', 'Máy chủ không phản hồi.'));
   }
 }
 
@@ -304,6 +339,30 @@ async function init(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const urlLang = params.get('lang');
   if (urlLang === 'en' || urlLang === 'vi') lang = urlLang;
+
+  async function loadMetadata(requestedClass?: string): Promise<void> {
+    try {
+      const res = await fetch(calculatorEndpoint());
+      if (res.ok) {
+        meta = (await res.json()) as CalcMetadata;
+        const clsSel = el<HTMLSelectElement>('calc-class');
+        renderClasses();
+        if (requestedClass && meta.classes.some((c) => String(c.number) === requestedClass)) {
+          clsSel.value = requestedClass;
+        }
+        renderSlots();
+        await runCalculation();
+      }
+    } catch {
+      setStatus(() => t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.'));
+    }
+  }
+
+  const seasonSel = el<HTMLSelectElement>('calc-season');
+  const urlSeason = params.get('season')?.trim().toLowerCase() ?? params.get('s')?.trim().toLowerCase();
+  if (urlSeason === 's6' || urlSeason === 's9' || urlSeason === 'classic') {
+    seasonSel.value = urlSeason;
+  }
 
   el('calc-lang-en').addEventListener('click', () => { lang = 'en'; localStorage.setItem('hnmo.language', 'en'); localStorage.setItem('hnmo.lang', 'en'); applyStaticLabels(); });
   el('calc-lang-vi').addEventListener('click', () => { lang = 'vi'; localStorage.setItem('hnmo.language', 'vi'); localStorage.setItem('hnmo.lang', 'vi'); applyStaticLabels(); });
@@ -315,6 +374,7 @@ async function init(): Promise<void> {
   el('calc-share').addEventListener('click', () => {
     const p = new URLSearchParams({
       lang,
+      season: activeSeasonParam(),
       c: el<HTMLSelectElement>('calc-class').value,
       lvl: el<HTMLInputElement>('calc-level').value,
       ml: el<HTMLInputElement>('calc-mlevel').value,
@@ -326,7 +386,7 @@ async function init(): Promise<void> {
     });
     const url = `${window.location.origin}${window.location.pathname}?${p.toString()}`;
     void navigator.clipboard?.writeText(url);
-    el('calc-status').textContent = t('Copied build link!', 'Đã sao chép liên kết!');
+    setStatus(() => t('Copied build link!', 'Đã sao chép liên kết!'));
   });
 
   if (params.has('lvl')) el<HTMLInputElement>('calc-level').value = params.get('lvl') ?? '400';
@@ -339,29 +399,38 @@ async function init(): Promise<void> {
 
   applyStaticLabels();
 
+  el<HTMLSelectElement>('calc-class').addEventListener('change', () => {
+    renderSlots();
+    void runCalculation();
+  });
+  seasonSel.addEventListener('change', () => {
+    slotStates.clear();
+    void loadMetadata();
+  });
+
   try {
-    const res = await fetch('/website/build-calculator');
-    if (res.ok) {
-      meta = (await res.json()) as CalcMetadata;
-      const clsSel = el<HTMLSelectElement>('calc-class');
-      clsSel.replaceChildren();
-      for (const c of meta.classes) {
-        const opt = document.createElement('option');
-        opt.value = String(c.number);
-        opt.textContent = c.name;
-        clsSel.append(opt);
+    const infoRes = await fetch('/api/website/launcher-info', { cache: 'no-store' });
+    if (infoRes.ok) {
+      const info = (await infoRes.json()) as { seasons?: Array<{ id?: string; name?: string }> };
+      const available = Array.isArray(info?.seasons)
+        ? info.seasons.filter((s) => s?.id === 's6' || s?.id === 's9' || s?.id === 'classic')
+        : [];
+      if (available.length > 0) {
+        const previous = seasonSel.value;
+        seasonSel.replaceChildren();
+        for (const entry of available) {
+          const opt = document.createElement('option');
+          opt.value = entry.id ?? 's6';
+          opt.textContent = entry.name || (entry.id === 'classic' ? 'Classic 0.97d' : entry.id === 's9' ? 'Season 9' : 'Season 6.3');
+          seasonSel.append(opt);
+        }
+        seasonSel.value = available.some((s) => s.id === previous) ? previous : (available[0].id ?? 's6');
       }
-      if (params.has('c')) clsSel.value = params.get('c') ?? clsSel.value;
-      clsSel.addEventListener('change', () => {
-        renderSlots();
-        void runCalculation();
-      });
-      renderSlots();
-      await runCalculation();
     }
   } catch {
-    el('calc-status').textContent = t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.');
   }
+
+  await loadMetadata(params.get('c') ?? undefined);
 }
 
 void init();

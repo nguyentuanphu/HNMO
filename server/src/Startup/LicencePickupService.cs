@@ -29,6 +29,7 @@ internal sealed class LicencePickupService : BackgroundService
     private readonly Func<string?> _resolveConfiguredPath;
     private readonly Func<bool> _isPrimaryHub;
     private LicenceFileState? _seenState;
+    private bool _isMissing;
 
     /// <summary>Initializes a new instance of the <see cref="LicencePickupService"/> class.</summary>
     /// <param name="licences">The licence provider.</param>
@@ -89,6 +90,15 @@ internal sealed class LicencePickupService : BackgroundService
         {
             // Startup (or HubLicenceInstaller just above) already applied the initial/installed file.
             this._seenState = current;
+            this._isMissing = current.Kind == LicenceFileKind.Missing;
+            return;
+        }
+
+        var isStillMissing = current.Kind != LicenceFileKind.Missing || this._isMissing;
+        this._isMissing = current.Kind == LicenceFileKind.Missing;
+        if (!isStillMissing)
+        {
+            // A file that is being replaced is gone for a moment: only one missing twice in a row was taken away.
             return;
         }
 

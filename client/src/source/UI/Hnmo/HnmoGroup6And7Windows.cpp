@@ -3,6 +3,8 @@
 
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
+#include "Render/Textures/ZzzOpenglUtil.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -12,6 +14,7 @@
 #include <cstdio>
 #include <random>
 #include <string_view>
+#include <utility>
 
 namespace mu::ui::hnmo
 {
@@ -83,17 +86,6 @@ std::string FormatUtcSummary(const std::string& iso)
         return out + " UTC";
     }
     return iso;
-}
-
-std::string FormatCoinName(const std::string& raw, bool vi)
-{
-    if (raw == "WCoinC" || raw == "WCOIN_C")
-        return "WCoinC";
-    if (raw == "WCoinP" || raw == "WCOIN_P")
-        return "WCoinP";
-    if (raw == "GoblinPoint" || raw == "GOBLIN_POINT")
-        return vi ? "Điểm Goblin" : "Goblin Points";
-    return raw.empty() ? "WCoinC" : raw;
 }
 
 Rml::String LocalizeVipStatus(const std::string& status, const std::string& rule, bool vi)
@@ -178,7 +170,10 @@ void CHnmoSeasonPlanWindow::BindModel(Rml::DataModelConstructor& c, SeasonPlanRm
 {
     auto rowStruct = c.RegisterStruct<SeasonPlanRowItem>();
     rowStruct.RegisterMember("title", &SeasonPlanRowItem::title);
+    rowStruct.RegisterMember("state", &SeasonPlanRowItem::state);
     rowStruct.RegisterMember("summary", &SeasonPlanRowItem::summary);
+    rowStruct.RegisterMember("needs", &SeasonPlanRowItem::needs);
+    rowStruct.RegisterMember("open", &SeasonPlanRowItem::open);
     c.RegisterArray<std::vector<SeasonPlanRowItem>>();
 
     c.Bind("loading", &model.loading);
@@ -215,13 +210,29 @@ bool CHnmoSeasonPlanWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
+    const bool on = JsonBool(j, "enabled");
     std::vector<SeasonPlanRowItem> rows;
-    if (j.contains("milestones") && j["milestones"].is_array())
+    for (const auto& stage : on ? JsonList(j, "stages") : nlohmann::json::array())
     {
-        for (const auto& m : j["milestones"])
-            rows.push_back({JsonStr(m, vi ? "titleVi" : "titleEn", JsonStr(m, "titleEn")), JsonStr(m, "summary")});
+        std::string needs;
+        const auto need = [&needs](const std::string& text) { needs += (needs.empty() ? "" : ", ") + text; };
+        if (const auto at = JsonLong(stage, "unlockAt"); at > 0)
+            need(Fill(Tx("from %s (your time)", "từ %s (giờ của bạn)"), {LocalTimeOf(at)}));
+        if (const std::string boss = JsonStr(stage, "requiredBossId"); !boss.empty())
+            need("Boss " + boss + ": " + std::to_string(JsonInt(stage, "currentBossKills")) + "/"
+                 + std::to_string((std::max)(1, JsonInt(stage, "requiredBossKills"))));
+        const int level = JsonInt(stage, "requiredPlayerLevel");
+        const int players = JsonInt(stage, "requiredPlayersCount");
+        if (level > 0 && players > 0)
+            need(Fill(Tx("players of level %s: %s/%s", "người chơi cấp %s: %s/%s"),
+                      {std::to_string(level), std::to_string(JsonInt(stage, "currentPlayers")), std::to_string(players)}));
+        const bool open = JsonBool(stage, "unlocked");
+        rows.push_back({JsonBoth(stage, "name"), open ? Tx("Open", "Đã mở") : Tx("Locked", "Khóa"),
+                        JsonBoth(stage, "description"), needs, open});
     }
+    SyncField(b, &SeasonPlanRmlModel::emptyLabel, "empty_label",
+              on ? Tx("No season milestones.", "Chưa có mốc mùa giải.")
+                 : Tx("The season plan is turned off.", "Lộ trình mùa giải hiện đang tắt."));
     SyncField(b, &SeasonPlanRmlModel::loading, "loading", false);
     SyncField(b, &SeasonPlanRmlModel::isEmpty, "is_empty", rows.empty());
     SyncField(b, &SeasonPlanRmlModel::rows, "rows", std::move(rows));
@@ -240,8 +251,7 @@ void CHnmoMountChainWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoMountChainCommand(0, u"");
+    Refresh();
 }
 
 void CHnmoMountChainWindow::Close()
@@ -250,35 +260,80 @@ void CHnmoMountChainWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoMountChainWindow::Send(const IdCommand& command)
+{
+    // One command at a time: what the rows say about the bag is old until its answer comes.
+    SyncField(m_View.Binder(), &MountChainRmlModel::ready, "ready", false);
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(command);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoMountChainCommand(command.action, Utf8ToU16(command.id).c_str());
+}
+
+void CHnmoMountChainWindow::Refresh()
+{
+    Send({Request});
+}
+
 void CHnmoMountChainWindow::BindModel(Rml::DataModelConstructor& c, MountChainRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<MountChainRowItem>();
+    rowStruct.RegisterMember("id", &MountChainRowItem::id);
     rowStruct.RegisterMember("name", &MountChainRowItem::name);
     rowStruct.RegisterMember("state", &MountChainRowItem::state);
+    rowStruct.RegisterMember("cost", &MountChainRowItem::cost);
+    rowStruct.RegisterMember("bonus", &MountChainRowItem::bonus);
+    rowStruct.RegisterMember("can_craft", &MountChainRowItem::canCraft);
+    rowStruct.RegisterMember("can_activate", &MountChainRowItem::canActivate);
+    rowStruct.RegisterMember("can_salvage", &MountChainRowItem::canSalvage);
     c.RegisterArray<std::vector<MountChainRowItem>>();
 
     c.Bind("loading", &model.loading);
+    c.Bind("ready", &model.ready);
+    c.Bind("is_off", &model.isOff);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("off_label", &model.offLabel);
     c.Bind("status_text", &model.statusText);
-    c.Bind("claim_label", &model.claimLabel);
+    c.Bind("shards_text", &model.shardsText);
+    c.Bind("help_text", &model.helpText);
+    c.Bind("craft_label", &model.craftLabel);
+    c.Bind("activate_label", &model.activateLabel);
+    c.Bind("salvage_label", &model.salvageLabel);
+    c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
 
-    c.BindEventCallback("mc_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMountChainCommand(1, u"");
+    c.BindEventCallback("mc_act", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.size() == 2)
+            Act(args[0].Get<int>(0), args[1].Get<Rml::String>());
     });
+    c.BindEventCallback("mc_refresh", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Refresh(); });
     c.BindEventCallback("mc_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
 void CHnmoMountChainWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount Chain", "Chuỗi thú cưỡi"));
+    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount chain", "Bộ sưu tập thú cưỡi"));
     SyncField(b, &MountChainRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &MountChainRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MountChainRmlModel::offLabel, "off_label", Tx("The mount chain is off on this server.", "Bộ sưu tập thú cưỡi đang tắt trên máy chủ này."));
+    SyncField(b, &MountChainRmlModel::helpText, "help_text", Tx("Golden Bosses and spare mounts give shards. Forging takes shards, Zen and the mount of the tier before from your bag.", "Boss Hoàng Kim và thú dư cho mảnh. Chế tạo cần mảnh, Zen và thú của bậc trước trong túi."));
+    SyncField(b, &MountChainRmlModel::craftLabel, "craft_label", Tx("Forge", "Chế tạo"));
+    SyncField(b, &MountChainRmlModel::activateLabel, "activate_label", Tx("Activate", "Kích hoạt"));
+    SyncField(b, &MountChainRmlModel::salvageLabel, "salvage_label", Tx("Salvage", "Tách mảnh"));
+    SyncField(b, &MountChainRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &MountChainRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+void CHnmoMountChainWindow::Act(int action, const std::string& id)
+{
+    const auto& model = m_View.GetModel();
+    const auto row = std::find_if(model.rows.begin(), model.rows.end(), [&id](const MountChainRowItem& item) { return item.id == id; });
+    if (!model.ready || row == model.rows.end())
+        return;
+    if ((action == Craft && row->canCraft) || (action == Activate && row->canActivate) || (action == Salvage && row->canSalvage))
+        Send({static_cast<std::uint8_t>(action), id});
 }
 
 bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -289,15 +344,56 @@ bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
+
+    MoneyAnswer read;
+    const bool enabled = read.Flag(j, "enabled");
     std::vector<MountChainRowItem> rows;
-    if (j.contains("mounts") && j["mounts"].is_array())
+    std::string shards;
+    if (enabled)
     {
-        for (const auto& m : j["mounts"])
-            rows.push_back({JsonStr(m, "name"), JsonBool(m, "owned", false) ? Tx("Owned", "Đã sở hữu") : Tx("Locked", "Chưa mở")});
+        shards = Fill(Tx("Mount shards: %s", "Mảnh thú cưỡi: %s"), {Grouped(read.Number(j, "shards"))});
+        const std::string active = JsonStr(j, "activeTierId"); // empty: none
+        const auto& tiers = read.List(j, "tiers");
+        for (const auto& tier : tiers)
+        {
+            MountChainRowItem row;
+            row.id = read.Text(tier, "id");
+            row.name = read.Both(tier, "name");
+            const bool unlocked = read.Flag(tier, "unlocked");
+            const bool isActive = row.id == active;
+            row.state = isActive ? Tx("in use", "đang dùng") : unlocked ? Tx("unlocked", "đã mở") : Tx("locked", "chưa mở");
+            row.cost = Fill(Tx("Cost: %s shards", "Cần: %s mảnh"), {Grouped(read.Number(tier, "shardsRequired"))});
+            const std::string previousId = JsonStr(tier, "previousTierId"); // empty for the first tier
+            if (const auto count = read.Number(tier, "previousMountsRequired"); count > 0 && !previousId.empty())
+            {
+                const auto previous = std::find_if(tiers.begin(), tiers.end(), [&](const auto& other) { return JsonStr(other, "id") == previousId; });
+                if (previous == tiers.end())
+                    read.Refuse();
+                else
+                    row.cost += ", " + std::to_string(count) + "x " + read.Both(*previous, "name");
+            }
+            const std::int64_t inBag = read.Number(tier, "bagDuplicates");
+            row.cost += ", " + Grouped(read.Number(tier, "zenCost")) + " Zen. " + Tx("In your bag: ", "Trong túi: ") + Grouped(inBag);
+            row.bonus = Fill(Tx("+%s PvE defence, +%s% EXP, +%s% Zen, salvage: %s shards",
+                                "+%s thủ PvE, +%s% EXP, +%s% Zen rơi, tách được %s mảnh"),
+                             {ShortNumber(read.Percent(tier, "pveDefenseBonus")), ShortNumber(read.Percent(tier, "bonusExpPercent")),
+                              ShortNumber(read.Percent(tier, "bonusZenPercent")), Grouped(read.Number(tier, "shardsOnSalvage"))});
+            row.canCraft = read.Flag(tier, "canCraft");
+            row.canActivate = unlocked && !isActive;
+            row.canSalvage = inBag > 0;
+            rows.push_back(std::move(row));
+        }
     }
+
+    const bool readable = read.Readable();
+    if (!readable)
+        rows.clear();
     SyncField(b, &MountChainRmlModel::loading, "loading", false);
-    SyncField(b, &MountChainRmlModel::statusText, "status_text", JsonStr(j, "statusText"));
+    SyncField(b, &MountChainRmlModel::ready, "ready", readable && enabled);
+    SyncField(b, &MountChainRmlModel::isOff, "is_off", readable && !enabled);
+    SyncField(b, &MountChainRmlModel::shardsText, "shards_text", Rml::String(readable ? shards : ""));
     SyncField(b, &MountChainRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &MountChainRmlModel::statusText, "status_text", readable ? NoticeText(j) : UnreadableAnswer());
     return true;
 }
 
@@ -334,9 +430,13 @@ void CHnmoVipWindow::Close()
 void CHnmoVipWindow::Toggle()
 {
     if (m_Open)
+    {
         Close();
+    }
     else
+    {
         Open();
+    }
 }
 
 void CHnmoVipWindow::ResetSession()
@@ -558,7 +658,7 @@ void CHnmoVipWindow::BindModel(Rml::DataModelConstructor& c, VipRmlModel& model)
 void CHnmoVipWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &VipRmlModel::title, "title", Tx("HNMO VIP", "HNMO VIP"));
+    SyncField(b, &VipRmlModel::title, "title", Rml::String("VIP"));
     SyncField(b, &VipRmlModel::loadingLabel, "loading_label", Tx("Loading VIP status...", "Đang tải thông tin VIP..."));
     SyncField(b, &VipRmlModel::disabledText, "disabled_text",
               Tx("VIP system is currently disabled.", "Hệ thống VIP hiện đang tắt."));
@@ -672,7 +772,7 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         const int expPct = JsonInt(a, "experiencePercent", 0);
         const int zenPct = JsonInt(a, "zenPercent", 0);
         const int dailyCoins = JsonInt(a, "dailyCoins", 0);
-        const std::string dailyCoin = FormatCoinName(JsonStr(a, "dailyCoinType"), vi);
+        const std::string dailyCoin = CoinName(JsonStr(a, "dailyCoinType"));
         activePerks = "EXP +" + std::to_string(expPct) + "% | Zen +" + std::to_string(zenPct)
                     + (vi ? "% | Hằng ngày: " : "% | Daily: ")
                     + std::to_string(dailyCoins) + " " + dailyCoin;
@@ -752,9 +852,9 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         row.perks = "EXP +" + std::to_string(dataItem.experiencePercent)
                   + "% | Zen +" + std::to_string(dataItem.zenPercent)
                   + "% | +" + std::to_string(dataItem.dailyCoins) + " "
-                  + FormatCoinName(dataItem.dailyCoinType, vi)
+                  + CoinName(dataItem.dailyCoinType)
                   + (vi ? "/ngày" : "/day");
-        row.priceText = std::to_string(dataItem.price) + " " + FormatCoinName(dataItem.coinType, vi);
+        row.priceText = std::to_string(dataItem.price) + " " + CoinName(dataItem.coinType);
 
         m_Offers.push_back(std::move(dataItem));
         tiers.push_back(std::move(row));
@@ -812,6 +912,42 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     return true;
 }
 
+namespace
+{
+constexpr std::size_t kShortestReport = 10;
+
+std::string BugCategoryName(const std::string& id)
+{
+    if (id == "display")
+        return Tx("Display", "Hiển thị");
+    if (id == "skill")
+        return Tx("Skill", "Kỹ năng");
+    if (id == "item")
+        return Tx("Item", "Vật phẩm");
+    if (id == "quest")
+        return Tx("Quest / event", "Nhiệm vụ / sự kiện");
+    if (id == "connection")
+        return Tx("Connection / lag", "Kết nối / giật lag");
+    if (id == "cheating")
+        return Tx("Suspected cheating", "Nghi gian lận");
+    return Tx("Other", "Khác");
+}
+
+std::string BugStatusName(const nlohmann::json& report)
+{
+    const std::string status = JsonStr(report, "status");
+    if (status == "Confirmed")
+        return Tx("confirmed", "đã xác nhận");
+    if (status == "Fixed")
+        return Tx("fixed", "đã sửa");
+    if (status == "NotABug")
+        return Tx("not a bug", "không phải lỗi");
+    if (status == "Duplicate")
+        return Fill(Tx("same as %s", "trùng với %s"), {JsonStr(report, "duplicateOf")});
+    return Tx("waiting", "đang chờ xem");
+}
+} // namespace
+
 CHnmoBugReportWindow& CHnmoBugReportWindow::Instance()
 {
     static CHnmoBugReportWindow s_instance;
@@ -823,7 +959,10 @@ void CHnmoBugReportWindow::Open()
     m_Open = true;
     m_View.Ensure();
     RefreshLabels();
+    SyncField(m_View.Binder(), &BugReportRmlModel::statusText, "status_text", Rml::String());
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
+    if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoBugReportCommand(0, u"");
 }
 
 void CHnmoBugReportWindow::Close()
@@ -834,30 +973,105 @@ void CHnmoBugReportWindow::Close()
 
 void CHnmoBugReportWindow::BindModel(Rml::DataModelConstructor& c, BugReportRmlModel& model)
 {
+    auto categoryStruct = c.RegisterStruct<BugCategoryItem>();
+    categoryStruct.RegisterMember("id", &BugCategoryItem::id);
+    categoryStruct.RegisterMember("name", &BugCategoryItem::name);
+    categoryStruct.RegisterMember("chosen", &BugCategoryItem::chosen);
+    c.RegisterArray<std::vector<BugCategoryItem>>();
+    auto rowStruct = c.RegisterStruct<BugReportRowItem>();
+    rowStruct.RegisterMember("title", &BugReportRowItem::title);
+    rowStruct.RegisterMember("text", &BugReportRowItem::text);
+    rowStruct.RegisterMember("reply", &BugReportRowItem::reply);
+    c.RegisterArray<std::vector<BugReportRowItem>>();
+
+    c.Bind("loading", &model.loading);
+    c.Bind("on", &model.on);
+    c.Bind("can_send", &model.canSend);
+    c.Bind("none_yet", &model.noneYet);
     c.Bind("title", &model.title);
+    c.Bind("loading_label", &model.loadingLabel);
     c.Bind("prompt_text", &model.promptText);
+    c.Bind("kind_label", &model.kindLabel);
     c.Bind("report_input", &model.reportInput);
+    c.Bind("report_placeholder", &model.reportPlaceholder);
+    c.Bind("left_text", &model.leftText);
     c.Bind("status_text", &model.statusText);
     c.Bind("submit_label", &model.submitLabel);
+    c.Bind("mine_head", &model.mineHead);
+    c.Bind("none_label", &model.noneLabel);
     c.Bind("close_label", &model.closeLabel);
+    c.Bind("categories", &model.categories);
+    c.Bind("mine", &model.mine);
 
-    c.BindEventCallback("br_submit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-        {
-            const std::u16string msg = Utf8ToU16(m_View.Binder().GetModel().reportInput);
-            SocketClient->ToGameServer()->SendHnmoBugReportCommand(1, msg.c_str());
-        }
+    c.BindEventCallback("br_kind", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            ChooseCategory(args[0].Get<Rml::String>());
     });
+    c.BindEventCallback("br_submit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Submit(); });
     c.BindEventCallback("br_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
 void CHnmoBugReportWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &BugReportRmlModel::title, "title", Tx("Bug Report", "Báo lỗi"));
-    SyncField(b, &BugReportRmlModel::promptText, "prompt_text", Tx("Describe the issue you encountered:", "Mô tả lỗi bạn gặp phải:"));
+    SyncField(b, &BugReportRmlModel::title, "title", Tx("Report a bug", "Báo lỗi"));
+    SyncField(b, &BugReportRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &BugReportRmlModel::promptText, "prompt_text",
+              Tx("Tell the server's owner what went wrong: what you did, what you expected and what happened. The game adds "
+                 "your map, window size and language; no password or login.",
+                 "Báo cho chủ server điều bị lỗi: bạn đã làm gì, mong đợi gì và chuyện gì xảy ra. Game tự thêm bản đồ, cỡ cửa "
+                 "sổ và ngôn ngữ; không có mật khẩu hay thông tin đăng nhập."));
+    SyncField(b, &BugReportRmlModel::kindLabel, "kind_label", Tx("Kind of bug", "Loại lỗi"));
+    SyncField(b, &BugReportRmlModel::reportPlaceholder, "report_placeholder",
+              Tx("What happened? (at least 10 characters)", "Chuyện gì đã xảy ra? (ít nhất 10 ký tự)"));
     SyncField(b, &BugReportRmlModel::submitLabel, "submit_label", Tx("Send", "Gửi"));
+    SyncField(b, &BugReportRmlModel::mineHead, "mine_head", Tx("Your reports", "Báo lỗi của bạn"));
+    SyncField(b, &BugReportRmlModel::noneLabel, "none_label", Tx("None yet.", "Chưa có."));
     SyncField(b, &BugReportRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+void CHnmoBugReportWindow::ChooseCategory(const std::string& id)
+{
+    m_Category = id;
+    std::vector<BugCategoryItem> categories = m_View.Binder().GetModel().categories;
+    for (auto& category : categories)
+        category.chosen = category.id == id;
+    SyncField(m_View.Binder(), &BugReportRmlModel::categories, "categories", std::move(categories));
+}
+
+// The command the server reads: {category, text, info}, written in ASCII. A report about cheating carries no details.
+std::string BugReportPayload(const std::string& category, const std::string& text, const std::string& info)
+{
+    const nlohmann::json payload{{"category", category}, {"text", text}, {"info", category == "cheating" ? "" : info}};
+    return payload.dump(-1, ' ', true, nlohmann::json::error_handler_t::replace);
+}
+
+void CHnmoBugReportWindow::Submit()
+{
+    auto& b = m_View.Binder();
+    const std::string text = b.GetModel().reportInput;
+    const std::size_t length = Utf8ToU16(text).size();
+    const std::size_t blanks = static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](unsigned char ch) { return ch <= ' '; }));
+    if (length < blanks + kShortestReport)
+    {
+        SyncField(b, &BugReportRmlModel::statusText, "status_text",
+                  Tx("Please describe the bug in at least 10 characters.", "Hãy mô tả lỗi ít nhất 10 ký tự."));
+        return;
+    }
+    if (m_MaxLength > 0 && length > m_MaxLength)
+    {
+        SyncField(b, &BugReportRmlModel::statusText, "status_text",
+                  Rml::String(Fill(Tx("The text is too long (%s of %s characters).", "Nội dung quá dài (%s / %s ký tự)."),
+                                   {std::to_string(length), std::to_string(m_MaxLength)})));
+        return;
+    }
+    if (SocketClient == nullptr || !b.GetModel().canSend)
+        return;
+    SyncField(b, &BugReportRmlModel::canSend, "can_send", false);
+    const std::string info = "desktop game\nwindow " + std::to_string(WindowWidth) + "x" + std::to_string(WindowHeight)
+                             + "\nlanguage " + (IsVietnamese() ? "vi" : "en");
+    const std::u16string payload = Utf8ToU16(BugReportPayload(m_Category, text, info));
+    SocketClient->ToGameServer()->SendHnmoBugReportCommand(1, payload.c_str());
 }
 
 bool CHnmoBugReportWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -868,7 +1082,47 @@ bool CHnmoBugReportWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    SyncField(b, &BugReportRmlModel::statusText, "status_text", JsonStr(j, "message"));
+    const bool on = j.contains("state") && j["state"].is_object();
+    const nlohmann::json state = on ? j["state"] : nlohmann::json::object();
+    SyncField(b, &BugReportRmlModel::loading, "loading", false);
+    SyncField(b, &BugReportRmlModel::on, "on", on);
+    if (const std::string message = JsonStr(j, "message"); !message.empty() || !on)
+        SyncField(b, &BugReportRmlModel::statusText, "status_text",
+                  message.empty() ? Tx("Bug reports are off on this server.", "Báo lỗi đang tắt trên server này.") : Rml::String(message));
+    if (JsonBool(j, "sent"))
+        SyncField(b, &BugReportRmlModel::reportInput, "report_input", Rml::String());
+
+    const int left = JsonInt(state, "left");
+    m_MaxLength = static_cast<std::size_t>((std::max)(0, JsonInt(state, "maxLength")));
+    std::string leftText = left > 0
+        ? Fill(Tx("You can send %s more today (Sydney time).", "Hôm nay bạn còn gửi được %s báo lỗi (giờ Sydney)."), {std::to_string(left)})
+        : std::string(Tx("You sent today's reports. More tomorrow (Sydney time).",
+                         "Bạn đã gửi hết lượt hôm nay. Ngày mai (giờ Sydney) gửi tiếp."));
+    if (const std::string reward = JsonStr(state, "reward"); !reward.empty())
+        leftText += Fill(Tx(" A confirmed bug earns %s.", " Lỗi được xác nhận được thưởng %s."), {reward});
+    SyncField(b, &BugReportRmlModel::canSend, "can_send", on && left > 0);
+    SyncField(b, &BugReportRmlModel::leftText, "left_text", Rml::String(leftText));
+
+    std::vector<BugCategoryItem> categories;
+    for (const auto& category : JsonList(state, "categories"))
+        if (category.is_string())
+            categories.push_back({category.get<std::string>(), BugCategoryName(category.get<std::string>()),
+                                  category.get<std::string>() == m_Category});
+    SyncField(b, &BugReportRmlModel::categories, "categories", std::move(categories));
+
+    std::vector<BugReportRowItem> mine;
+    for (const auto& report : JsonList(state, "mine"))
+    {
+        const std::string reply = JsonStr(report, "reply");
+        std::string title = JsonStr(report, "id") + " - " + JsonStr(report, "sent") + " - "
+                            + BugCategoryName(JsonStr(report, "category")) + " - " + BugStatusName(report);
+        if (const int reward = JsonInt(report, "reward"); reward > 0)
+            title += Fill(Tx(" (reward %s)", " (thưởng %s)"), {std::to_string(reward)});
+        mine.push_back({title, JsonStr(report, "text"),
+                        reply.empty() ? "" : Fill(Tx("Answer: %s", "Trả lời: %s"), {reply})});
+    }
+    SyncField(b, &BugReportRmlModel::noneYet, "none_yet", on && mine.empty());
+    SyncField(b, &BugReportRmlModel::mine, "mine", std::move(mine));
     return true;
 }
 
@@ -920,20 +1174,30 @@ bool CHnmoNewsWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     nlohmann::json j;
     if (!ParseF5JsonPacket(data, size, j))
         return false;
+    if (!j.contains("latest") || !j["latest"].is_object())
+        return true;
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
-    std::vector<NewsRowItem> rows;
-    if (j.contains("items") && j["items"].is_array())
+    const auto& post = j["latest"];
+    const std::string headline = JsonBoth(post, "title");
+    const std::string body = JsonBoth(post, "body");
+    if (const std::string id = JsonStr(post, "id"); JsonBool(j, "fresh") || id != m_SeenId)
     {
-        for (const auto& item : j["items"])
-            rows.push_back({JsonStr(item, vi ? "titleVi" : "titleEn", JsonStr(item, "titleEn")),
-                            JsonStr(item, vi ? "bodyVi" : "bodyEn", JsonStr(item, "bodyEn"))});
+        m_SeenId = id;
+        std::string line = body;
+        std::replace(line.begin(), line.end(), '\n', ' ');
+        m_Notice = Tx("[News] ", "[Tin tức] ") + headline + (line.empty() ? "" : " - " + TruncateUtf8(line, 120));
     }
-    SyncField(b, &NewsRmlModel::isEmpty, "is_empty", rows.empty());
+    std::vector<NewsRowItem> rows{{headline, body}};
+    SyncField(b, &NewsRmlModel::isEmpty, "is_empty", false);
     SyncField(b, &NewsRmlModel::rows, "rows", std::move(rows));
     return true;
+}
+
+std::string CHnmoNewsWindow::TakeNotice()
+{
+    return std::exchange(m_Notice, {});
 }
 
 CHnmoSettingsWindow& CHnmoSettingsWindow::Instance()

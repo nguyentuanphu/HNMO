@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HNMO · Stats &amp; Build Calculator</title>
+  <title>{game} · Stats &amp; Build Calculator</title>
   <style>
     [hidden] { display: none !important; }
     :root { --panel: rgba(10, 12, 20, .9); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --ok: #7cc98a; --err: #ef7a6c; }
@@ -39,7 +39,7 @@
 <body data-website-page="calculator">
   <main>
     <header>
-      <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name>HNMO</span> · <span id="calc-title">Stats &amp; Build Calculator</span></h1>
+      <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> · <span id="calc-title">Stats &amp; Build Calculator</span></h1>
       <div class="lang">
         <button type="button" id="calc-lang-en" data-lang="en">EN</button>
         <button type="button" id="calc-lang-vi" data-lang="vi">VN</button>
@@ -55,6 +55,7 @@
       <section class="panel" id="calc-inputs">
         <h2 id="calc-h-char">Character &amp; Base Stats</h2>
         <div class="fields">
+          <label><span id="lbl-season">Realm</span><select id="calc-season" title="Pick the realm to calculate for"><option value="s6">Season 6.3</option><option value="s9">Season 9</option><option value="classic">Classic 0.97d</option></select></label>
           <label><span id="lbl-class">Class</span><select id="calc-class" title="Pick your character class"></select></label>
           <label><span id="lbl-level">Level</span><input id="calc-level" type="number" min="1" max="1000" value="400"></label>
           <label><span id="lbl-mlevel">Master Level</span><input id="calc-mlevel" type="number" min="0" max="1000" value="0"></label>
@@ -80,6 +81,9 @@
       </section>
     </div>
   </main>
+  <footer style="margin:24px auto 0;padding:12px 16px;text-align:center;">
+    <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" style="display:block;visibility:visible;opacity:1;margin:10px auto 0;padding:4px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;box-sizing:border-box;max-width:100%;">Powered by HNMO, developed by HenryN</small>
+  </footer>
   <script type="module" src="/js/calculator.js"></script>
 </body>
 </html>

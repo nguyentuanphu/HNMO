@@ -5,9 +5,18 @@
 // One path for all the panels (owner, 2026-11-21): <admin path>/s9/… is Season 9's panel and <admin path>/arena/… the
 // Arena's, when those programs run; they share the admin users, so one sign-in opens all of them.
 using System.Net;
+using HNMO.Interfaces;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null)
+internal sealed class AdminGateway(
+    PortalOptions options,
+    IHttpForwarder forwarder,
+    IHttpClientFactory clients,
+    ILogger<AdminGateway> logger,
+    Func<string?>? seasonNineUrl = null,
+    Func<string?>? arenaUrl = null,
+    Func<string?>? classicUrl = null,
+    Func<string>? mainUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -51,7 +60,12 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 return;
             }
 
-            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
+            foreach (var (segment, url) in new[]
+            {
+                ("/s9", gateway.SeasonNineUrl),
+                ("/arena", gateway.ArenaUrl),
+                ("/classic", gateway.ClassicUrl),
+            })
             {
                 if (!rest.StartsWithSegments(segment, StringComparison.OrdinalIgnoreCase, out var inner))
                 {
@@ -118,25 +132,29 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
+            (string NameEn, string NameVi)? startingRealm = null;
+            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase))
             {
-                var isArena = path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase);
-                var isClassic = path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase);
-                var realmName = isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
-                var realmNameVi = isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
+                startingRealm = ("Season 9", "Season 9");
+            }
+            else if (path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Arena", "Đấu trường (Arena)");
+            }
+            else if (path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d");
+            }
+
+            if (startingRealm is var (realmName, realmNameVi))
+            {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers[RealmStartingPage.HeaderName] = "1";
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.WriteAsync(
-                    $$"""
-                    <!doctype html><html lang="en"><head><meta charset="utf-8" /><meta http-equiv="refresh" content="5" /><title>HNMO — {{realmName}} is starting…</title>
-                    <style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;display:grid;place-items:center;min-height:100vh;padding:24px}.card{max-width:520px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:24px}h1{margin:0 0 8px;font-size:1.3rem}p{margin:8px 0;line-height:1.5;color:#cbd5e1}.note{margin-top:14px;padding-top:12px;border-top:1px solid #334155;font-size:.9rem;color:#94a3b8}</style>
-                    </head><body><main class="card"><h1>{{realmName}} is starting… / {{realmNameVi}} đang khởi động…</h1>
-                    <p>The first start of {{realmName}} sets up its save database and takes a few minutes. This page refreshes automatically every 5 seconds.</p>
-                    <p>Lần khởi động đầu tiên của {{realmNameVi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này tự động tải lại mỗi 5 giây.</p>
-                    <p class="note">Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.</p></main></body></html>
-                    """,
+                    RealmStartingPage.Render(realmName, realmNameVi),
                     context.RequestAborted).ConfigureAwait(false);
                 return;
             }

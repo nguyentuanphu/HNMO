@@ -74,7 +74,7 @@ public class SignedUpdateTests
 
     [TestCase("1.0.2", Description = "same version, another build id and commit (V01, V02)")]
     [TestCase("1.0.1", Description = "an older signed release: downgrade or replay (V04, U15)")]
-    public async Task ASignedReleaseThatIsNotNewerIsRefusedAsync(string offered)
+    public async Task ASignedReleaseThatIsNotNewerIsNeverInstalledAndNoErrorAsync(string offered)
     {
         var key = TestKey.Create();
         this.Install("1.0.2", BaseFiles(), key);
@@ -82,7 +82,9 @@ public class SignedUpdateTests
         var updater = this.Updater(new Hub(release), key);
         var status = await updater.StatusAsync(true, CancellationToken.None);
         Assert.That(status.Available, Is.False);
-        Assert.That(status.OfferProblem, Does.Contain("not newer"));
+        Assert.That(status.OfferProblem, Is.Null, "the host sees \"latest version\", not an error");
+        Assert.That(status.Latest, Is.Null);
+        Assert.That(updater.LastCheck.Kind, Is.EqualTo("none"));
         Assert.That(updater.Start(() => Task.CompletedTask).Ok, Is.False);
     }
 
@@ -461,9 +463,55 @@ public class SignedUpdateTests
         held!.Dispose();
         Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.False, "its end (any end) lets go");
 
-        using var first = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero);
+        using var first = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero, out var firstFailure);
         Assert.That(first, Is.Not.Null);
-        Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(300)), Is.Null, "a second start waits for the first (S3)");
+        Assert.That(firstFailure, Is.Null);
+        Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(300), out var contentionFailure), Is.Null, "a second start waits for the first (S3)");
+        Assert.That(contentionFailure, Is.Not.Null);
+        Assert.That(UpdateApplier.IsLockContention(contentionFailure!), Is.True);
+        Assert.That(
+            UpdateApplier.FormatStartLockFailureMessage(this._root, contentionFailure),
+            Does.Contain("Another start of HNMO is checking an update right now"));
+        first!.Dispose();
+
+        // When the lock file itself cannot be written (e.g. permission/read-only error), HoldStartLock retries until
+        // timeout (in case it is transient, e.g. Windows AV or concurrent delete) and reports the last error.
+        var lockPath = Path.Combine(this._save, "updates", UpdateApplier.StartLockFileName);
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(lockPath, FileAttributes.ReadOnly);
+            try
+            {
+                Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(450), out var unwritableFailure), Is.Null);
+                Assert.That(unwritableFailure, Is.TypeOf<UnauthorizedAccessException>());
+                Assert.That(UpdateApplier.IsLockContention(unwritableFailure!), Is.False);
+                var unwritableMsg = UpdateApplier.FormatStartLockFailureMessage(this._root, unwritableFailure);
+                Assert.That(unwritableMsg, Does.Contain("Cannot write the HNMO start lock file"));
+                Assert.That(unwritableMsg, Does.Contain("Không thể ghi tệp khóa khởi động HNMO"));
+                Assert.That(unwritableMsg, Does.Not.Contain("Another start of HNMO is checking an update"));
+
+                // Transient UnauthorizedAccessException clears before timeout -> retry succeeds.
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(250).ConfigureAwait(false);
+                    File.SetAttributes(lockPath, FileAttributes.Normal);
+                });
+                using var recovered = UpdateApplier.HoldStartLock(this._root, TimeSpan.FromSeconds(5), out var recoveredFailure);
+                Assert.That(recovered, Is.Not.Null, "transient UnauthorizedAccessException should retry and succeed");
+                Assert.That(recoveredFailure, Is.Null.Or.TypeOf<UnauthorizedAccessException>());
+            }
+            finally
+            {
+                File.SetAttributes(lockPath, FileAttributes.Normal);
+            }
+        }
+        else
+        {
+            var ioMsg = UpdateApplier.FormatStartLockFailureMessage(this._root, new UnauthorizedAccessException("Access denied"));
+            Assert.That(ioMsg, Does.Contain("Cannot write the HNMO start lock file"));
+            Assert.That(ioMsg, Does.Not.Contain("Another start of HNMO is checking an update"));
+        }
+
         Assert.That(UpdateApplier.TrayInstanceKey(this._root), Is.EqualTo(HNMO.Tray.TrayState.SingleInstanceKey(this._root)), "the tray the installer waits for");
     }
 
@@ -636,6 +684,80 @@ public class SignedUpdateTests
         Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "app.dll")), Is.EqualTo("dll v2"));
         Assert.That(File.ReadAllText(Path.Combine(this._save, "logs", "update.log")), Does.Contain("confirmed the update itself"));
         Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("done"));
+    }
+
+    /// <summary>
+    /// The installer of 1.0.7 waits for Season 6.3's admin port, which stays closed when only another season has old
+    /// characters: it gets its answer there as long as it waits, and only once the season which runs answers.
+    /// </summary>
+    [Test]
+    public async Task AnInstallerWhichWaitsForAnotherAdminPortGetsItsAnswerAsync()
+    {
+        var (folder, plan) = this.UnconfirmedUpdate();
+        this.SetInstalledVersion("1.0.7");
+        var installerPort = FakeHnmo.FreePort();
+        File.WriteAllText(Path.Combine(folder, "plan.json"), JsonSerializer.Serialize(plan with { AdminPort = installerPort }));
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        Directory.CreateDirectory(Path.Combine(this._save, "updates", "runner"));
+        using var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"))!;
+        using var web = new FakeHnmo();
+        using var admin = new FakeHnmo();
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            var down = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, FakeHnmo.FreePort, soon.Token);
+            Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "the season which runs doesn't answer yet");
+            await down;
+        }
+
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+        {
+            var secondSeason = FakeHnmo.FreePort();
+            var half = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, () => admin.Port, soon.Token, () => [admin.Port, secondSeason]);
+            await Task.Delay(1000);
+            Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "another season which should run doesn't answer");
+            await half;
+        }
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var loop = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, () => admin.Port, stop.Token);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.True, "the installer's own check");
+        using var http = new HttpClient();
+        Assert.That((int)(await http.GetAsync($"http://127.0.0.1:{installerPort}/api/website/worlds")).StatusCode, Is.EqualTo(503), "nothing takes it for Season 6.3's admin panel");
+        installer.Dispose();
+        Assert.That(await loop, Is.EqualTo(folder));
+        Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "closed again");
+    }
+
+    /// <summary>The host starts Season 6.3 while the installer waits: it gets its port at once and keeps it.</summary>
+    [Test]
+    public async Task ASeasonWhichStartsGetsTheInstallersPortAsync()
+    {
+        var port = FakeHnmo.FreePort();
+        await using var installerPort = new InstallerAdminPort();
+        try
+        {
+            Assert.That(await installerPort.UpdateAsync(port, 1), Is.Null);
+            Assert.That(installerPort.IsOpen, Is.True);
+            await InstallerAdminPort.ReleaseAsync(port);
+            using var season = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+            season.Start();
+            Assert.That(await installerPort.UpdateAsync(port, 1), Is.Null, "never asked for again");
+            Assert.That(installerPort.IsOpen, Is.False);
+
+            InstallerAdminPort.ResetForTest();
+            Assert.That(await installerPort.UpdateAsync(port, 1), Does.Contain(port.ToString(System.Globalization.CultureInfo.InvariantCulture)), "held by another program: said, not thrown");
+            Assert.That(installerPort.IsOpen, Is.False);
+        }
+        finally
+        {
+            InstallerAdminPort.ResetForTest();
+        }
     }
 
     [Test]
@@ -2061,6 +2183,7 @@ public class SignedUpdateTests
         hub.AutoUpdatesPaused = true;
         var paused = await updater.StatusAsync(true, CancellationToken.None);
         Assert.That(paused.Available, Is.False);
+        Assert.That(paused.CheckFailed, Is.True, "nobody knows whether this is the latest version");
         Assert.That(paused.Latest, Is.Null);
         Assert.That(paused.Notes, Is.Null);
         Assert.That(paused.OfferProblem, Is.Null);
@@ -2231,6 +2354,88 @@ public class SignedUpdateTests
         while ((await updater.StatusAsync(false, CancellationToken.None)).State is "downloading" or "installing" && DateTime.UtcNow < waitDone)
         {
             await Task.Delay(50);
+        }
+    }
+
+    /// <summary>
+    /// An update starts HNMO again, so its stop keeps this folder's place on the computer: the launcher knows it before it stops.
+    /// </summary>
+    /// <param name="byItself">Whether HNMO updates by itself at the quiet time, or the host pressed "Update".</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    [NonParallelizable]
+    public async Task AnUpdateTellsTheLauncherThatHnmoStartsAgainBeforeItStopsAsync(bool byItself)
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.5", BaseFiles(), byItself ? key : null);
+        var release = Release.Make("1.0.6", Changed(BaseFiles(), "HNMO.dll", "v2"), key, channel: byItself ? "official" : null);
+        var hub = new Hub(release)
+        {
+            SendSigned = byItself,
+            SendSignature = byItself,
+            Control = path => path.EndsWith("/backup", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"backup":{"fileName":"hnmo-backup-20261213-010000.zip"},"databaseDump":true}""") }
+                : null,
+        };
+        var webDir = Directory.CreateDirectory(Path.Combine(this._root, "web")).FullName;
+        const string hostToken = "update-stop-token";
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            SavePath = this._save,
+            WebPort = FreePort(),
+            AdminUrl = $"http://127.0.0.1:{FreePort()}",
+            HostSetupToken = hostToken,
+        };
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        GameLauncher? launcher = null;
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IHttpClientFactory>(builder.Services, new BlockingDownloadFactory(hub, new TaskCompletionSource(), Task.CompletedTask));
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(builder.Services, _ => launcher!);
+        Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(builder.WebHost, "http://127.0.0.1:0");
+        await using var app = builder.Build();
+        launcher = new GameLauncher(options, webDir, app.Lifetime, NullLogger<GameLauncher>.Instance);
+        var updater = this.Updater(hub, key);
+        HostUpdateService? flow = null;
+        if (byItself)
+        {
+            flow = HostUpdateWiring.Map(app, updater, options, this._save, _ => true, NullLogger.Instance);
+        }
+        else
+        {
+            ControlEndpoints.Map(app, launcher, null, options, webDir, webDir, new HttpClient(), NullLogger.Instance);
+        }
+
+        var mark = typeof(GameLauncher).GetField("_startsAgainAfterStop", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var stopping = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = app.Lifetime.ApplicationStopping.Register(() => stopping.TrySetResult((bool)mark.GetValue(launcher)!));
+        var installers = 0;
+        HnmoUpdater.StartInstallerForTests = () => installers++;
+        try
+        {
+            await app.StartAsync();
+            Assert.That(mark.GetValue(launcher), Is.False, "no update yet");
+            if (flow is not null)
+            {
+                var actions = (IHostUpdateActions)typeof(HostUpdateService).GetField("_actions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(flow)!;
+                Assert.That(await actions.InstallAsync(CancellationToken.None), Is.EqualTo(HostUpdateOutcome.Ok));
+            }
+            else
+            {
+                using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostToken);
+                using var check = await client.GetAsync("/api/control/update?check");
+                using var start = await client.PostAsync("/api/control/update", null);
+                Assert.That((int)start.StatusCode, Is.EqualTo(200), await start.Content.ReadAsStringAsync());
+            }
+
+            Assert.That(await Task.WhenAny(stopping.Task, Task.Delay(TimeSpan.FromSeconds(30))), Is.SameAs(stopping.Task), "HNMO never stopped: " + (File.Exists(Path.Combine(this._save, "logs", "update.log")) ? File.ReadAllText(Path.Combine(this._save, "logs", "update.log")) : "no update log"));
+            Assert.That(installers, Is.EqualTo(1));
+            Assert.That(await stopping.Task, Is.True, "another folder could take this folder's place during the update");
+        }
+        finally
+        {
+            HnmoUpdater.StartInstallerForTests = null;
+            await app.StopAsync();
         }
     }
 

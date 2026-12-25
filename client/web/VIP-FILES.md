@@ -133,7 +133,6 @@ client/web/package-lock.json
 client/web/package.json
 client/web/public/account-dashboard.css
 client/web/public/account.html
-client/web/public/control.html
 client/web/public/data/lang/vi.json
 client/web/public/home.css
 client/web/public/home.html

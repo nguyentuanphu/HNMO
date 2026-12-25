@@ -42,8 +42,9 @@ public static class WebsiteServerGuideProjection
     /// <param name="rates">The active rate tuning configuration, if any.</param>
     /// <param name="canDeliverShopProduct">The running shop's delivery check when available.</param>
     /// <param name="inventory">The active inventory extension delivery configuration, if any.</param>
+    /// <param name="coinRewardsAllowed">Whether this realm currently permits daily VIP coin rewards (hidden when Cash Shop is off).</param>
     /// <returns>An allowlisted public view.</returns>
-    public static object Build(GameConfiguration configuration, MuHelperConfiguration? helper, VipConfiguration? vip, MultiVaultConfiguration? vault, RateTuningConfiguration? rates, Func<CashShopProduct, bool>? canDeliverShopProduct, InventoryExtensionDeliveryConfiguration? inventory)
+    public static object Build(GameConfiguration configuration, MuHelperConfiguration? helper, VipConfiguration? vip, MultiVaultConfiguration? vault, RateTuningConfiguration? rates, Func<CashShopProduct, bool>? canDeliverShopProduct, InventoryExtensionDeliveryConfiguration? inventory, bool coinRewardsAllowed = true)
         => new
         {
             configuration.MaximumInventoryMoney,
@@ -53,7 +54,7 @@ public static class WebsiteServerGuideProjection
             inventory = inventory is null ? null : new { maximumExtensions = Math.Min(inventory.MaximumExtensions, HNMO.DataModel.InventoryConstants.MaximumNumberOfExtensions) },
             vault = vault is { Enabled: true } ? new { vault.DefaultVaultCount, vault.MaxVaultsPerAccount, vault.VipExtraVaults, vault.PurchaseExtraVaultCost, purchaseCoinType = vault.PurchaseCoinType.ToString() } : null,
             partyExperience = PartyBonuses(configuration.MaximumPartySize, rates),
-            vip = VipOffers(vip),
+            vip = VipOffers(vip, coinRewardsAllowed),
             catalog = Catalog(configuration, canDeliverShopProduct),
         };
 
@@ -61,32 +62,38 @@ public static class WebsiteServerGuideProjection
     {
         foreach (var package in configuration.CashShopConfiguration?.Packages ?? [])
         {
-            if (!package.IsForSale || !Enum.IsDefined(package.CoinType))
+            if (!IsOffered(package))
             {
                 continue;
             }
 
-            var eligible = package.Products.Where(product => product.ItemDefinition is { IsActive: true }
-                && (canDeliver?.Invoke(product) ?? true));
-            if (package.IsBundle)
+            foreach (var product in OfferedProducts(package, canDeliver))
             {
-                var bundle = eligible.ToArray();
-                if (package.Price >= 0 && bundle.Length == package.Products.Count)
-                {
-                    foreach (var product in bundle)
-                    {
-                        yield return (package, product);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var product in eligible.Where(product => product.Price >= 0))
-                {
-                    yield return (package, product);
-                }
+                yield return (package, product);
             }
         }
+    }
+
+    /// <summary>Tells whether the website may list a package at all.</summary>
+    /// <param name="package">The package.</param>
+    /// <returns><c>true</c>, when it's for sale for a known coin.</returns>
+    internal static bool IsOffered(CashShopPackage package) => package.IsForSale && Enum.IsDefined(package.CoinType);
+
+    /// <summary>Gets the products of a package which the website lists; all or none of a bundle.</summary>
+    /// <param name="package">The package.</param>
+    /// <param name="canDeliver">The delivery check, if there is one.</param>
+    /// <returns>The products.</returns>
+    internal static IEnumerable<CashShopProduct> OfferedProducts(CashShopPackage package, Func<CashShopProduct, bool>? canDeliver)
+    {
+        var eligible = package.Products
+            .Where(product => product.ItemDefinition is { IsActive: true } && (canDeliver?.Invoke(product) ?? true))
+            .ToArray();
+        if (package.IsBundle)
+        {
+            return package.Price >= 0 && eligible.Length == package.Products.Count ? eligible : [];
+        }
+
+        return eligible.Where(product => product.Price >= 0);
     }
 
     private static object[] Classes(GameConfiguration configuration)
@@ -124,7 +131,7 @@ public static class WebsiteServerGuideProjection
         }).ToArray();
     }
 
-    private static object[] VipOffers(VipConfiguration? configuration)
+    private static object[] VipOffers(VipConfiguration? configuration, bool coinRewardsAllowed = true)
         => configuration is not { Enabled: true } || !VipRules.ValidConfiguration(configuration) ? [] : configuration.Levels.Where(level => level.Offers.Count > 0).Take(MaximumClasses).Select(level => (object)new
         {
             level.Id,
@@ -132,7 +139,7 @@ public static class WebsiteServerGuideProjection
             level.NameVi,
             level.ExperiencePercent,
             level.ZenPercent,
-            level.DailyCoins,
+            dailyCoins = coinRewardsAllowed ? level.DailyCoins : 0,
             dailyCoinType = level.DailyCoinType.ToString(),
             offers = level.Offers.Take(MaximumClasses).Select(offer => new { offer.Days, offer.Price, coinType = offer.CoinType.ToString() }).ToArray(),
         }).ToArray();

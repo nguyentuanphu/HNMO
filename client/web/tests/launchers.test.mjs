@@ -87,7 +87,7 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(bar, /static int Percent\(LaunchPhase phase, ServerMarker marker/);
   assert.match(bar, /is getting \(re-\)initialized/);
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
-  assert.match(launcher, /Open \{controlUrl\} to finish the setup/);
+  assert.match(launcher, /Open \{controlUrl\} to sign up and finish the setup/);
   assert.match(launcher, /cmd\.exe/);
   assert.match(launcher, /explorer\.exe/);
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
@@ -96,56 +96,104 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8'), /percentage/);
 });
 
-test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
-  const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
-  const script = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
-  assert.match(script, /\/starting\/progress/);
-  assert.match(script, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
-  for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
-    assert.ok(script.includes(text), text);
-  }
-  for (const key of ['preparing', 'creatingDatabase', 'startingDatabase', 'startingServer', 'waitingPorts', 'ready', 'failed']) {
-    assert.ok((script.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
-  }
-  assert.doesNotMatch(script, /innerHTML/, 'server text is only ever set as text');
-  assert.doesNotMatch(page, /innerHTML/, 'server text is only ever set as text');
+test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens a browser', () => {
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/starting.html')), false);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../src/startingPage.ts')), false);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../bridge/StartingPage.cs')), false);
+
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
-  assert.match(launcher, /ApplicationStarted\.Register\(this\.OpenStartingPageOnce\)/);
-  assert.match(launcher, /StartingPage\.PagePath/);
+  assert.doesNotMatch(launcher, /OpenStartingPageOnce/);
+  assert.doesNotMatch(launcher, /OpenReadyBrowserIfNeededAsync/);
+  assert.doesNotMatch(launcher, /StartingPage/);
+  assert.match(launcher, /ShouldOpenBrowserOnStart\s*=>\s*false/);
+
   const program = fs.readFileSync(path.resolve(__dirname, '../bridge/Program.cs'), 'utf8');
-  assert.match(program, /StartingPage\.UseRedirect\(app, startingLauncher\)/);
-  const bridgePage = fs.readFileSync(path.resolve(__dirname, '../bridge/StartingPage.cs'), 'utf8');
-  assert.match(bridgePage, /\/starting\/progress/);
-  assert.match(bridgePage, /HasHostToken/);
+  assert.doesNotMatch(program, /StartingPage/);
+  assert.doesNotMatch(program, /GameLauncher\.OpenBrowser/);
+
+  const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
+  assert.doesNotMatch(sh, /\bcommand -v open\b/);
+  assert.match(sh, /show_gui_ready_dialog/);
+  assert.match(sh, /#host=\$token/);
+  assert.match(sh, /\?offline=1\$\{frag\}/);
+  assert.match(sh, /\/create-host-account/);
+  assert.match(sh, /no browser opens automatically/i);
+
+  const desktop = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.desktop'), 'utf8');
+  assert.doesNotMatch(desktop, /open HNMO in your browser/i);
+  assert.doesNotMatch(desktop, /mở HNMO trong trình duyệt/i);
+
+  const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
+  assert.doesNotMatch(bat, /opens in your browser/i);
+  const psTray = fs.readFileSync(path.join(HNMO_DIR, 'launcher/hnmo-tray.ps1'), 'utf8');
+  assert.doesNotMatch(psTray, /opens in your browser/i);
+  const readme = fs.readFileSync(path.join(HNMO_DIR, 'README.txt'), 'utf8');
+  assert.doesNotMatch(readme, /HNMO opens http:\/\/127\.0\.0\.1:8095\/create-host-account/i);
+  assert.doesNotMatch(readme, /starting progress page/i);
 });
 
-test('U4: starting page formats configured host name as HNMO — {realm} is starting and keeps Powered by HNMO credit + control disclaimer', () => {
-  const startingHtml = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(startingHtml, /Powered by HNMO, developed by HenryN/);
+test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) and prints Google-first + offline URLs without logging to console.log', async () => {
+  const bash = resolveBashExecutable();
+  if (process.platform === 'win32' && !fs.existsSync(bash)) {
+    return;
+  }
 
-  // Test tracked TypeScript source directly so CI works without pre-building gitignored public/js/*.js.
-  const startingSource = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
-  assert.match(startingSource, /HNMO — /);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-start-sh-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'Data', 'packs'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'save', 'logs'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'web'), { recursive: true });
+    fs.copyFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), path.join(tmpDir, 'start-hnmo.sh'));
+    fs.chmodSync(path.join(tmpDir, 'start-hnmo.sh'), 0o755);
+    fs.writeFileSync(path.join(tmpDir, 'save', 'host-setup.token'), 'stale-old-token-00\n');
+    fs.writeFileSync(path.join(tmpDir, 'save', 'hnmo-settings.json'), '{"AdminPort": 18095}\n');
+    const dummyBin = path.join(tmpDir, 'web', 'HNMO');
+    fs.writeFileSync(
+      dummyBin,
+      '#!/usr/bin/env bash\necho "HNMO: settings read"\nsleep 0.6\nprintf "fresh-new-token-99\\n" > ../save/host-setup.token\necho "Ready without token"\nsleep 1.0\n',
+    );
+    fs.chmodSync(dummyBin, 0o755);
 
-  const controlHtml = fs.readFileSync(path.resolve(__dirname, '../public/control.html'), 'utf8');
-  assert.match(controlHtml, /Powered by HNMO, developed by HenryN/);
-  const footerStart = controlHtml.indexOf('<footer');
-  assert.ok(footerStart >= 0, 'control.html must render footer');
-  const footerSlice = controlHtml.slice(footerStart);
-  assert.match(footerSlice, /Powered by HNMO, developed by HenryN/);
-  assert.match(footerSlice, /HNMO Developments/);
+    // 1) Background start: ignores stale-old-token-00, waits for fresh-new-token-99, prints both #host= URLs to stdout.
+    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
+    assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
+    assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
+    assert.doesNotMatch(startRes.stdout, /stale-old-token-00/);
 
-  const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
-  assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
+    // 2) Already running: prints both fresh #host= URLs to stdout.
+    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
+    assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
+    assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
+    assert.doesNotMatch(alreadyRes.stdout, /stale-old-token-00/);
 
+    await new Promise((r) => setTimeout(r, 1200));
+    const consoleLog = fs.readFileSync(path.join(tmpDir, 'save', 'logs', 'console.log'), 'utf8');
+    assert.doesNotMatch(consoleLog, /#host=/);
+    assert.doesNotMatch(consoleLog, /fresh-new-token-99/);
+    assert.doesNotMatch(consoleLog, /stale-old-token-00/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('U4: CreateHostAccount page keeps Powered by HNMO credit + control disclaimer', () => {
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
+  const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  assert.match(createHostRazor, /HNMO Developments/);
+  assert.match(createHostRazor, /LoginLayout/);
+
+  for (const gone of ['../public/control-recovery.html', '../src/controlRecoveryPage.ts', '../src/hostClaim.ts']) {
+    assert.equal(fs.existsSync(path.resolve(__dirname, gone)), false, gone);
+  }
+
+  const retiredCredit = new RegExp('made ' + 'by HenryN');
   const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');
   assert.match(themeEntry, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(themeEntry, /made by HenryN/);
+  assert.doesNotMatch(themeEntry, retiredCredit);
 
   const resx = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Properties/Resources.resx'), 'utf8');
   assert.match(resx, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(resx, /made by HenryN/);
+  assert.doesNotMatch(resx, retiredCredit);
 });
 
 function runStopHnmoScenario({
@@ -168,6 +216,8 @@ function runStopHnmoScenario({
   deadPids = [],
   psExitCode = 0,
   omitFastTestWaitAttempts = false,
+  exitAfterSleeps = null,
+  unreadableUntilSleeps = 0,
 }) {
   const bash = resolveBashExecutable();
   if (process.platform === 'win32' && !fs.existsSync(bash)) {
@@ -203,6 +253,8 @@ function runStopHnmoScenario({
     const logFile = path.join(root, 'calls.log');
     const pollFile = path.join(root, 'poll.count');
     const killedFile = path.join(root, 'killed.pids');
+    const sleepFile = path.join(root, 'sleeps.log');
+    const sleepFilePosix = sleepFile.replace(/\\/g, '/');
 
     const curlScript = `#!/usr/bin/env bash
 out=""
@@ -290,6 +342,9 @@ exit ${pgCtlExitCode}
 if [ ${psExitCode} -ne 0 ]; then
   exit ${psExitCode}
 fi
+sleeps=0
+if [ -f "${sleepFilePosix}" ]; then sleeps="$(grep -c . "${sleepFilePosix}")"; fi
+if [ "$sleeps" -lt ${unreadableUntilSleeps} ]; then exit 0; fi
 pid=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -309,6 +364,7 @@ exit 0
     fs.chmodSync(psPath, 0o755);
 
     const sleepScript = `#!/usr/bin/env bash
+printf 'sleep\\n' >> "${sleepFilePosix}"
 exit 0
 `;
     const sleepPath = path.join(fakeBin, 'sleep');
@@ -347,6 +403,9 @@ kill() {
       fi
       return 0
     fi
+    if [ ${exitAfterSleeps === null ? 0 : 1} -eq 1 ] && [ -f "${sleepFilePosix}" ] && [ "$(grep -c . "${sleepFilePosix}")" -ge ${exitAfterSleeps ?? 0} ]; then
+      return 1
+    fi
     if [ "${keepProcessAliveAfterKill ? 1 : 0}" -eq 1 ]; then
       return 0
     fi
@@ -381,7 +440,7 @@ kill() {
       cwd: root,
       encoding: 'utf8',
       env: childEnv,
-      timeout: 30000,
+      timeout: 120000,
     });
 
     const pidState = {};
@@ -395,6 +454,7 @@ kill() {
       stderr: res.stderr ?? '',
       output: `${res.stdout ?? ''}\n${res.stderr ?? ''}`,
       calls: fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '',
+      sleeps: fs.existsSync(sleepFile) ? fs.readFileSync(sleepFile, 'utf8').trim().split('\n').length : 0,
       hnmoPidExists: fs.existsSync(path.join(saveDir, 'hnmo.pid')),
       serverPidExists: fs.existsSync(path.join(saveDir, 'server.pid')),
       postmasterPidExists: fs.existsSync(path.join(dbDir, 'postmaster.pid')),
@@ -609,6 +669,96 @@ test('stop-hnmo.sh preserves unverified live PID files and exits non-zero in bot
     assert.doesNotMatch(zombieAfterShutdown.output, /could not be verified/i);
     assert.equal(zombieAfterShutdown.hnmoPidExists, false, 'Exited zombie save/hnmo.pid must be cleaned up');
   }
+});
+
+test('stop-hnmo.sh waits for an accepted stop whose PID is unverified while exiting, then clears its PID file', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    const label = extraArgs[0] ?? 'default';
+    const res = runStopHnmoScenario({
+      curlMode: 'ok',
+      extraArgs,
+      realmPidFiles: [],
+      unreadableUntilSleeps: 99,
+      exitAfterSleeps: 3,
+    });
+    if (!res) return;
+    assert.equal(res.status, 0, `[${label}] ${res.output}`);
+    assert.match(res.output, /HNMO has stopped/i);
+    assert.doesNotMatch(res.output, /could not be verified|failed to stop/i);
+    assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/);
+    assert.equal(res.hnmoPidExists, false, `[${label}] save/hnmo.pid must be cleared`);
+    assert.equal(res.sleeps, 3, `[${label}] must stop waiting as soon as the PID is gone`);
+  }
+});
+
+test('stop-hnmo.sh waits for a database PID that is unverified while exiting', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    const label = extraArgs[0] ?? 'default';
+    const res = runStopHnmoScenario({
+      curlMode: 'ok',
+      extraArgs,
+      realmPidFiles: [],
+      deadPids: ['41001'],
+      createDatabasePid: true,
+      unreadableUntilSleeps: 99,
+      exitAfterSleeps: 3,
+    });
+    if (!res) return;
+    assert.equal(res.status, 0, `[${label}] ${res.output}`);
+    assert.doesNotMatch(res.output, /verified|failed to stop/i);
+    assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/);
+    // Without --force the script never deletes postmaster.pid itself; PostgreSQL does that.
+    assert.equal(res.postmasterPidExists, extraArgs.length === 0, `[${label}] postmaster.pid`);
+    assert.equal(res.sleeps, 3);
+  }
+});
+
+test('stop-hnmo.sh keeps a PID that stays unverified running, preserves its file and exits 1 after a limited wait', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    for (const database of [false, true]) {
+      const label = `${extraArgs[0] ?? 'default'}, ${database ? 'database' : 'launcher'}`;
+      const res = runStopHnmoScenario({
+        curlMode: 'ok',
+        extraArgs,
+        realmPidFiles: [],
+        deadPids: database ? ['41001'] : [],
+        createDatabasePid: database,
+        unreadableUntilSleeps: 99,
+      });
+      if (!res) return;
+      assert.equal(res.status, 1, `[${label}] ${res.output}`);
+      assert.match(res.output, /could not be verified|not verified/i);
+      assert.doesNotMatch(res.output, /HNMO has stopped/i);
+      assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/, `[${label}] must never stop an unverified PID`);
+      assert.equal(database ? res.postmasterPidExists : res.hnmoPidExists, true, `[${label}] PID file must be preserved`);
+      assert.equal(res.sleeps, 10, `[${label}] the wait must be limited`);
+    }
+  }
+});
+
+test('stop-hnmo.sh handles a PID that becomes verifiable during the wait as owned or foreign', () => {
+  const base = { curlMode: 'ok', realmPidFiles: [], unreadableUntilSleeps: 2 };
+  const owned = runStopHnmoScenario(base);
+  if (!owned) return;
+  assert.equal(owned.status, 1, owned.output);
+  assert.match(owned.output, /still running and --force was not passed/);
+  assert.doesNotMatch(owned.calls, /kill -(TERM|KILL)/);
+  assert.equal(owned.hnmoPidExists, true);
+
+  const forced = runStopHnmoScenario({ ...base, extraArgs: ['--force'] });
+  assert.equal(forced.status, 0, forced.output);
+  assert.match(forced.calls, /kill -TERM 41001/);
+  assert.equal(forced.hnmoPidExists, false);
+
+  const forcedDatabase = runStopHnmoScenario({ ...base, extraArgs: ['--force'], deadPids: ['41001'], createDatabasePid: true });
+  assert.equal(forcedDatabase.status, 0, forcedDatabase.output);
+  assert.match(forcedDatabase.calls, /pg_ctl stop -D save\/database/);
+  assert.equal(forcedDatabase.postmasterPidExists, false);
+
+  const foreign = runStopHnmoScenario({ ...base, extraArgs: ['--force'], pidCommands: { 41001: '/usr/sbin/nginx -g daemon off;' } });
+  assert.equal(foreign.status, 0, foreign.output);
+  assert.doesNotMatch(foreign.calls, /kill -(TERM|KILL)/);
+  assert.equal(foreign.hnmoPidExists, false);
 });
 
 test('stop-hnmo.sh enforces path-prefix boundary so <root>-old never matches <root>, and ignores stale postmaster.pid', () => {

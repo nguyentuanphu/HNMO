@@ -16,10 +16,10 @@ COPY ["Dapr/GameServer.Host/HNMO.GameServer.Host.csproj", "Dapr/GameServer.Host/
 RUN dotnet restore "Dapr/GameServer.Host/HNMO.GameServer.Host.csproj"
 COPY . .
 WORKDIR "/src/Dapr/GameServer.Host"
-RUN dotnet build "HNMO.GameServer.Host.csproj" -c Release -o /app/build  -p:SkipTypeScript=true
+RUN dotnet build "HNMO.GameServer.Host.csproj" -c Release -o /app/build -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM build AS publish
-RUN dotnet publish "HNMO.GameServer.Host.csproj" -c Release -o /app/publish  -p:SkipTypeScript=true
+RUN dotnet publish "HNMO.GameServer.Host.csproj" -c Release -o /app/publish -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM base AS final
 

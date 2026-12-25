@@ -7,6 +7,8 @@ namespace HNMO.Tests;
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -89,6 +91,123 @@ public class MoneyAuditEscrowReproTests
         Assert.That(host.ProcessHostTimeouts(Now.AddHours(2)), Is.EqualTo(1));
         var late = host.ConfirmHostPaymentReceived(oldRef, 600_000, "sepay:5", Now.AddHours(3));
         Assert.That(late.Error, Is.Not.EqualTo("NoMatch"), "the money arrived with a valid but superseded reference; NoMatch falls through to the top-up lane and is only logged");
+    }
+
+    /// <summary>The transfer of an earlier buyer never touches the payout of the sale to the next one, whichever comes first.</summary>
+    /// <param name="lateFirst">Whether the late transfer comes before the sale.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ALatePaymentLeavesTheSaleOfTheNextBuyerAlone(bool lateFirst)
+    {
+        var (host, contract) = this.Reserved(600_000);
+        var store = EscrowStore.Open(this._file);
+        var oldRef = contract.HostVnd!.PaymentReference;
+        host.ProcessHostTimeouts(Now.AddHours(1));
+        var newRef = host.ReserveForHostPayment("buyer2", "B2", contract.ContractId, Now.AddHours(1)).Contract!.HostVnd!.PaymentReference;
+        void Late() => Assert.That(host.ConfirmHostPaymentReceived(oldRef, 1_000, "sepay:5", Now.AddHours(1)).Error, Is.EqualTo("LatePaymentRefundOwed"));
+        if (lateFirst)
+        {
+            Late();
+        }
+
+        Assert.That(host.ConfirmHostPaymentReceived(newRef, 600_000, "sepay:6", Now.AddHours(1)).Error, Is.EqualTo("Ok"));
+        if (!lateFirst)
+        {
+            Late();
+        }
+
+        var saved = store.Read(d => d.Contracts.Single());
+        Assert.That(saved.HostVnd!.PayoutStatus, Is.EqualTo("Queued"));
+        Assert.That(saved.HostVnd.PaymentTxId, Is.EqualTo("sepay:6"));
+        var late = saved.LatePayments.Single();
+        Assert.That((late.BuyerLogin, late.AmountVnd, late.TxId, late.PaymentReference), Is.EqualTo(("buyer1", 1_000L, "sepay:5", oldRef)));
+
+        Assert.That(host.ConfirmHostPaymentReceived(oldRef, 1_000, "sepay:5", Now.AddHours(2)).Error, Is.EqualTo("AlreadyProcessed"), "the provider sent its message again");
+        Assert.That(host.MarkLatePaymentRefunded(contract.ContractId, late.Id, " ", Now.AddHours(2)).Error, Is.EqualTo("BankReferenceRequired"));
+        Assert.That(host.MarkLatePaymentRefunded(contract.ContractId, late.Id, "BACK-1", Now.AddHours(2)).Error, Is.EqualTo("Ok"));
+        Assert.That(host.MarkLatePaymentRefunded(contract.ContractId, late.Id, "BACK-2", Now.AddHours(2)).Error, Is.EqualTo("RefundNotOwed"));
+        Assert.That(host.ConfirmHostPaymentReceived(oldRef, 1_000, "sepay:5", Now.AddHours(3)).Error, Is.EqualTo("AlreadyProcessed"));
+        Assert.That(host.MarkPayoutPaid(contract.ContractId, "PAY-1", Now.AddDays(4)).Error, Is.EqualTo("Ok"), "the seller gets the money of the sale");
+        Assert.That(store.Read(d => d.Contracts.Single().LatePayments), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Money with the code of a contract which isn't waiting for it any more is owed back, not lost.</summary>
+    /// <param name="end">How the contract stopped waiting.</param>
+    [TestCase("expired")]
+    [TestCase("disputed")]
+    [TestCase("frozen")]
+    [TestCase("too little")]
+    public void MoneyAContractDoesNotWaitForIsOwedBack(string end)
+    {
+        var (host, contract) = this.Reserved(600_000);
+        var store = EscrowStore.Open(this._file);
+        var amount = 600_000L;
+        switch (end)
+        {
+            case "expired":
+                Assert.That(host.ProcessHostTimeouts(Now.AddHours(25)), Is.EqualTo(1));
+                break;
+            case "disputed":
+                Assert.That(host.OpenHostDispute("buyer1", contract.ContractId, "x", Now).Error, Is.EqualTo("Ok"));
+                break;
+            case "frozen":
+                Assert.That(new EscrowEngine(new EscrowConfiguration(), store).SetFrozen(contract.ContractId, true, "check"), Is.True);
+                break;
+            default:
+                amount = 100_000;
+                break;
+        }
+
+        var before = store.Read(d => d.Contracts.Single().HostVnd!.PayoutStatus);
+        var result = host.ConfirmHostPaymentReceived(contract.HostVnd!.PaymentReference, amount, "casso:3", Now.AddHours(25));
+
+        Assert.That(result.Error, Is.EqualTo(end == "too little" ? "Underpaid" : "LatePaymentRefundOwed"));
+        var saved = store.Read(d => d.Contracts.Single());
+        Assert.That(saved.LatePayments.Single().AmountVnd, Is.EqualTo(amount));
+        Assert.That(saved.LatePayments.Single().BuyerLogin, Is.EqualTo("buyer1"));
+        Assert.That(saved.HostVnd!.PayoutStatus, Is.EqualTo(before));
+        Assert.That(saved.HostVnd.PaidAtUtc, Is.Null);
+    }
+
+    /// <summary>One transfer is counted once, also when the host confirmed it by hand first or two providers report it.</summary>
+    [Test]
+    public void TheSameMoneyIsNeverOwedBackTwice()
+    {
+        var (host, contract) = this.Reserved(600_000);
+        var store = EscrowStore.Open(this._file);
+        var code = contract.HostVnd!.PaymentReference;
+        int Late() => store.Read(d => d.Contracts.Single().LatePayments.Count);
+
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "ADM-1", Now, confirmedByHand: true).Error, Is.EqualTo("Ok"));
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "ADM-2", Now, confirmedByHand: true).Error, Is.EqualTo("AlreadyProcessed"), "a second click");
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "casso:7", Now).Error, Is.EqualTo("AlreadyProcessed"), "the provider's message about the same money");
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "sepay:70", Now).Error, Is.EqualTo("AlreadyProcessed"), "the other provider");
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "casso:", Now).Error, Is.EqualTo("AlreadyProcessed"), "no id");
+        Assert.That(Late(), Is.Zero);
+
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "casso:8", Now).Error, Is.EqualTo("LatePaymentRefundOwed"), "the buyer paid a second time");
+        Assert.That(host.ConfirmHostPaymentReceived(code, 600_000, "casso:8", Now).Error, Is.EqualTo("AlreadyProcessed"));
+        Assert.That(Late(), Is.EqualTo(1));
+        Assert.That(store.Read(d => d.Contracts.Single().HostVnd!.PayoutStatus), Is.EqualTo("Queued"));
+    }
+
+    /// <summary>The late payments and the accounts of earlier buyers are only for the host.</summary>
+    [Test]
+    public void PlayersNeverSeeTheLatePaymentsOfOthers()
+    {
+        var (host, contract) = this.Reserved(600_000);
+        var oldRef = contract.HostVnd!.PaymentReference;
+        host.ProcessHostTimeouts(Now.AddHours(1));
+        host.ConfirmHostPaymentReceived(oldRef, 600_000, "sepay:5", Now.AddHours(1));
+        var saved = EscrowStore.Open(this._file).Read(d => d.Contracts.Single());
+
+        foreach (var seen in new[] { EscrowHostVndEngine.ProjectForViewer(saved, "seller1"), saved.WithoutOtherLogins("seller1") })
+        {
+            Assert.That(seen.LatePayments, Is.Empty);
+            Assert.That(seen.LapsedBuyers, Is.Empty);
+        }
+
+        Assert.That(saved.LatePayments, Has.Count.EqualTo(1));
     }
 
     /// <summary>Resolving for a buyer refund must leave an explicit "refund owed" step, not claim "Refunded" before any bank refund.</summary>
@@ -306,7 +425,8 @@ public class MoneyAuditEscrowReproTests
             };
             var store = EscrowStore.Open(this._file);
             var core = new EscrowEngine(cfg, store);
-            var direct = new EscrowDirectVndEngine(cfg, store);
+            var secretProtector = new TestSecretProtector();
+            var direct = new EscrowDirectVndEngine(cfg, store, secretProtector);
             var serial = Guid.NewGuid();
             var c = direct.CreateDirectVndContract("s1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 0, Number = 22, Level = 13, NameEn = "Bone Blade", Serial = serial }], 0, null, 200_000, "970436", "VCB", "123", "S1", 0, "supersecretkey123", 24, true, Now).Contract!;
 
@@ -328,7 +448,7 @@ public class MoneyAuditEscrowReproTests
             // RedactForList masks WebhookSecret and omits ReceiptBase64
             var png = Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6 });
             Assert.That(direct.MarkBuyerPaid("b1", c.ContractId, "image/png", png, "paid", Now.AddMinutes(5)).Error, Is.EqualTo("Ok"));
-            var listView = EscrowDirectVndEngine.ProjectForViewer(store.Read(d => d.Contracts.Single(x => x.ContractId == c.ContractId)), "s1", redactForList: true);
+            var listView = EscrowDirectVndEngine.ProjectForViewer(store.Read(d => d.Contracts.Single(x => x.ContractId == c.ContractId)), "s1", redactForList: true, secretProtector: secretProtector);
             Assert.That(listView.DirectVnd!.WebhookSecret, Is.EqualTo("****k123").Or.EqualTo("****y123"));
             Assert.That(listView.DirectVnd.ReceiptBase64, Is.Empty);
 
@@ -428,5 +548,84 @@ public class MoneyAuditEscrowReproTests
         var host = new EscrowHostVndEngine(cfg, EscrowStore.Open(this._file));
         var created = host.CreateHostVndContract("seller1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 7, Number = 22, Level = 1, NameEn = "Helm" }], 0, null, price, "970407", "Tcb", "1909001122", "SELLER", 24, true, Now).Contract!;
         return (host, host.ReserveForHostPayment("buyer1", "B1", created.ContractId, Now).Contract!);
+    }
+
+    private sealed class TestSecretProtector : IWebhookSecretProtector
+    {
+        private const int NonceSize = 12;
+        private const int TagSize = 16;
+        private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+
+        public bool IsProtected(string? storedValue) => WebhookSecretProtection.IsProtected(storedValue);
+
+        public string Protect(string? plaintext, string context)
+        {
+            if (string.IsNullOrWhiteSpace(plaintext))
+            {
+                return string.Empty;
+            }
+
+            var plainBytes = Encoding.UTF8.GetBytes(plaintext.Trim());
+            var aad = Encoding.UTF8.GetBytes(context);
+            var payload = new byte[NonceSize + TagSize + plainBytes.Length];
+            var nonce = payload.AsSpan(0, NonceSize);
+            var tag = payload.AsSpan(NonceSize, TagSize);
+            var cipher = payload.AsSpan(NonceSize + TagSize);
+            RandomNumberGenerator.Fill(nonce);
+            using var aes = new AesGcm(this._key, TagSize);
+            aes.Encrypt(nonce, plainBytes, cipher, tag, aad);
+            return WebhookSecretProtection.ProtectedPrefix + Convert.ToBase64String(payload);
+        }
+
+        public string Unprotect(string? storedValue, string context)
+        {
+            if (string.IsNullOrEmpty(storedValue))
+            {
+                return string.Empty;
+            }
+
+            if (!this.IsProtected(storedValue))
+            {
+                return storedValue;
+            }
+
+            byte[] payload;
+            try
+            {
+                payload = Convert.FromBase64String(storedValue[WebhookSecretProtection.ProtectedPrefix.Length..]);
+            }
+            catch (FormatException ex)
+            {
+                throw new CryptographicException("Invalid protected payload.", ex);
+            }
+
+            if (payload.Length < NonceSize + TagSize)
+            {
+                throw new CryptographicException("Protected payload is truncated.");
+            }
+
+            var nonce = payload.AsSpan(0, NonceSize);
+            var tag = payload.AsSpan(NonceSize, TagSize);
+            var cipher = payload.AsSpan(NonceSize + TagSize);
+            var plainBytes = new byte[cipher.Length];
+            var aad = Encoding.UTF8.GetBytes(context);
+            using var aes = new AesGcm(this._key, TagSize);
+            aes.Decrypt(nonce, cipher, tag, plainBytes, aad);
+            return Encoding.UTF8.GetString(plainBytes);
+        }
+
+        public bool TryUnprotect(string? storedValue, string context, out string plaintext)
+        {
+            try
+            {
+                plaintext = this.Unprotect(storedValue, context);
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                plaintext = string.Empty;
+                return false;
+            }
+        }
     }
 }

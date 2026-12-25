@@ -23,7 +23,16 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class NavMenu : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
+    private const string FirstDrawName = "menu";
+
+    /// <summary>How long the page waits for the menu's entries before it shows the short menu meanwhile.</summary>
+    private static readonly TimeSpan MenuWait = TimeSpan.FromSeconds(1);
+
     private bool _isDisposed;
+
+    private IDisposable? _firstDraw;
 
     private bool _collapseNavMenu = true;
 
@@ -39,17 +48,29 @@ public partial class NavMenu : IDisposable
 
     private AdminNavigationPreferences? _prefs;
 
+    private AdminUserUiPreferencesService? _uiPrefs;
+
+    private string? _currentUserKey;
+
+    private string? _advancedToolsSaveError;
+
+    private bool _showAdvancedTools;
+
+    private HostBrandState? _brandState;
+
     private IHubFeatureGate? _featureGate;
 
-    private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
+    private string _gameName = HNMO.Interfaces.HostBrandSettings.DefaultName;
 
     private string _brandInitial = "H";
 
-    private const string PlayersGroupId = "players";
+    private string _logoUrl = string.Empty;
 
     private const string SystemGroupId = "system";
 
     private const string DashboardGroupId = "dashboard";
+
+    private const string AdvancedRawGroupId = "advanced-raw";
 
     /// <summary>
     /// The pages which work before the game configuration is loaded or set up (no database yet).
@@ -90,17 +111,72 @@ public partial class NavMenu : IDisposable
     {
         if (!this._isDisposed)
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
     }
 
     /// <summary>Gets a value indicating whether only the Setup link and the pages without a database are shown.</summary>
     private bool IsLimitedMenu => this._isLoadingConfig || this._onlyShowSetup;
 
-    /// <summary>Gets a value indicating whether the generic data editors are linked (Administrator, configuration loaded).</summary>
+    /// <summary>Gets a value indicating whether the current user may toggle advanced raw-data tools.</summary>
+    private bool CanToggleAdvancedTools =>
+        this._allowedPolicies.Contains(AdminPolicies.Administrator)
+        && this._currentUserKey is not null
+        && this._uiPrefs is not null;
+
+    /// <summary>Gets a value indicating whether the current admin enabled advanced raw-data tools.</summary>
+    private bool ShowAdvancedTools => this._showAdvancedTools;
+
+    /// <summary>Gets a value indicating whether the generic data editors are linked (Administrator, configuration loaded, and user switch ON).</summary>
     private bool ShowsRawEditors => !this.IsLimitedMenu
         && this.GameConfigurationId is not null
-        && this._allowedPolicies.Contains(AdminPolicies.Administrator);
+        && this._allowedPolicies.Contains(AdminPolicies.Administrator)
+        && this.ShowAdvancedTools;
+
+    private void RefreshShowAdvancedTools() =>
+        this._showAdvancedTools = this.CanToggleAdvancedTools
+            && this._uiPrefs!.GetShowAdvancedTools(this._currentUserKey);
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this.RefreshShowAdvancedTools();
+        try
+        {
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
+    }
+
+    private void OnShowAdvancedToolsChanged(ChangeEventArgs args)
+    {
+        if (!this.CanToggleAdvancedTools)
+        {
+            return;
+        }
+
+        var enabled = args.Value is bool flag
+            ? flag
+            : string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (this._uiPrefs!.SetShowAdvancedTools(this._currentUserKey, enabled))
+        {
+            this._advancedToolsSaveError = null;
+            this.RefreshShowAdvancedTools();
+        }
+        else
+        {
+            this._advancedToolsSaveError = L(
+                "Could not save this preference. Check save folder permissions.",
+                "Không thể lưu tùy chọn này. Hãy kiểm tra quyền ghi thư mục save.");
+        }
+    }
 
     private string CurrentPath
     {
@@ -128,9 +204,10 @@ public partial class NavMenu : IDisposable
                 return group.Id;
             }
 
-            // A raw data editor opens the group which lists it.
-            return this.GameConfigurationId is { } gameConfigurationId
-                ? ConfigNavMenu.GroupOf(path, AdminNavCatalog.Groups.Select(g => g.Id), gameConfigurationId)
+            // A raw data editor opens the gated "Advanced: raw data" group when visible.
+            return this.ShowsRawEditors && this.GameConfigurationId is { } gameConfigurationId
+                && ConfigNavMenu.GroupOf(path, ConfigNavMenu.RawEditorAreas.Select(a => a.AreaId), gameConfigurationId) is not null
+                ? AdvancedRawGroupId
                 : null;
         }
     }
@@ -155,11 +232,6 @@ public partial class NavMenu : IDisposable
 
     /// <summary>Whether a group shows its pages: the user's own choice, else open for the Dashboard and the
     /// current page's group (and every group while the short menu without a database is shown).</summary>
-    private IReadOnlyList<NavEntry> RawEditorsOf(string groupId) =>
-        this.ShowsRawEditors && this.GameConfigurationId is { } gameConfigurationId
-            ? ConfigNavMenu.EntriesFor(groupId, gameConfigurationId)
-            : [];
-
     private bool IsGroupOpen(string groupId) =>
         this.Preferences.IsGroupOpen(groupId, this.IsLimitedMenu || groupId == DashboardGroupId || groupId == this.CurrentGroupId);
 
@@ -217,9 +289,20 @@ public partial class NavMenu : IDisposable
     public void Dispose()
     {
         this._isDisposed = true;
+        this._firstDraw?.Dispose();
         if (this._prefs is not null)
         {
             this._prefs.Changed -= this.OnPreferencesChanged;
+        }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+
+        if (this._brandState is not null)
+        {
+            this._brandState.Changed -= this.OnBrandStateChanged;
         }
 
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
@@ -236,19 +319,86 @@ public partial class NavMenu : IDisposable
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+
+        this._brandState = this.ServiceProvider.GetService<HostBrandState>();
+        if (this._brandState is not null)
+        {
+            this._brandState.Changed += this.OnBrandStateChanged;
+        }
+
+        // Before the first await: the live page then draws the same menu as the first draw, not "Loading…" again.
+        this._firstDraw = FirstDraw.Keep(
+            this.ServiceProvider,
+            FirstDrawName,
+            () => this._isLoadingConfig || this._onlyShowSetup
+                ? null
+                : new MenuDraw(this.GameConfigurationId, this._availableConfigUpdates, this._allowedPolicies, this._currentUserKey, this._gameName, this._brandInitial, this._logoUrl));
+        var restored = FirstDraw.Take<MenuDraw>(this.ServiceProvider, FirstDrawName);
+        if (restored is not null)
+        {
+            this.GameConfigurationId = restored.GameConfigurationId;
+            this._availableConfigUpdates = restored.AvailableConfigUpdates;
+            this._allowedPolicies = restored.AllowedPolicies;
+            this._currentUserKey = restored.CurrentUserKey;
+            this._gameName = restored.GameName;
+            this._brandInitial = restored.BrandInitial;
+            this._logoUrl = restored.LogoUrl;
+            this._isLoadingConfig = false;
+            this.RefreshShowAdvancedTools();
+        }
+
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
-        this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.ServiceProvider).ConfigureAwait(false);
-        this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
+        this.RefreshShowAdvancedTools();
+        await this.RefreshHostBrandAsync().ConfigureAwait(true);
 
         await base.OnInitializedAsync().ConfigureAwait(false);
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        var entries = Task.Run(this.LoadGameConfigurationAsync);
         _ = Task.Run(async () =>
         {
-            await this.LoadGameConfigurationAsync().ConfigureAwait(false);
+            await entries.ConfigureAwait(false);
             await this.CheckForUpdatesAsync().ConfigureAwait(false);
+        });
+
+        // The first draw: the database normally answers in milliseconds, and the page then comes with the whole menu at
+        // once. When it doesn't answer, the page comes without it. A live page which got the menu waits for nothing.
+        if (this._firstDraw is not null && restored is null)
+        {
+            await Task.WhenAny(entries, Task.Delay(MenuWait)).ConfigureAwait(false);
+        }
+    }
+
+    private async Task RefreshHostBrandAsync()
+    {
+        var snapshot = await HostBrandResolver.LoadAsync(
+            this.ServiceProvider.GetService<IHostSettingsService>(),
+            this.ServiceProvider.GetService<IPersistenceContextProvider>(),
+            this._brandState,
+            this.FeatureGate).ConfigureAwait(false);
+        this._gameName = snapshot.EffectiveName;
+        this._brandInitial = snapshot.Monogram;
+        this._logoUrl = snapshot.AdminLogoUrl;
+    }
+
+    private void OnBrandStateChanged()
+    {
+        if (this._isDisposed)
+        {
+            return;
+        }
+
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
+        {
+            await this.RefreshHostBrandAsync().ConfigureAwait(true);
+            this.StateHasChanged();
         });
     }
 
@@ -266,6 +416,7 @@ public partial class NavMenu : IDisposable
         }
 
         var state = await this.AuthenticationStateTask.ConfigureAwait(true);
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
         this._allowedPolicies = await AdminNavAccess.AllowedPoliciesAsync(authorization, state.User).ConfigureAwait(true);
     }
 
@@ -372,7 +523,7 @@ public partial class NavMenu : IDisposable
 
         try
         {
-            await this.InvokeAsync(() =>
+            await this._language.InvokeAsync(this.InvokeAsync, () =>
             {
                 if (this._isDisposed)
                 {
@@ -394,7 +545,21 @@ public partial class NavMenu : IDisposable
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
-        _ = this.RenderIfAliveAsync(static () => { });
+        if (this._isDisposed)
+        {
+            return;
+        }
+
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
+        {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
+            await this.RefreshHostBrandAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        });
     }
 
     private void ToggleNavMenu()
@@ -412,4 +577,14 @@ public partial class NavMenu : IDisposable
             _ = this.InvokeAsync(this.StateHasChanged);
         }
     }
+
+    /// <summary>What the first draw of the menu loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record MenuDraw(
+        Guid? GameConfigurationId,
+        int AvailableConfigUpdates,
+        IReadOnlySet<string> AllowedPolicies,
+        string? CurrentUserKey,
+        string GameName,
+        string BrandInitial,
+        string LogoUrl);
 }

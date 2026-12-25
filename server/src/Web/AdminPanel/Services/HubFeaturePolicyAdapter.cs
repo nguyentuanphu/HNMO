@@ -92,34 +92,6 @@ internal static class HubFeaturePolicyAdapter
             {
                 if (JsonNode.Parse(packagesJson) is JsonObject root)
                 {
-                    if (!hasEvaluatedPolicy && root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
-                    {
-                        if (fpNode is JsonObject policyObj
-                            && !policyObj.ContainsKey("payload")
-                            && !policyObj.ContainsKey("signature"))
-                        {
-                            if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
-                            {
-                                enforceGates = enforced;
-                            }
-
-                            ReadStringArray(policyObj["globalDisable"], globalDisable);
-                            ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
-                            ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
-                        }
-                    }
-                    else if (!hasEvaluatedPolicy)
-                    {
-                        if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
-                        {
-                            enforceGates = rootEnforced;
-                        }
-
-                        ReadStringArray(root["globalDisable"], globalDisable);
-                        ReadStringArray(root["disabledFeatures"], hubDisabled);
-                        ReadStringArray(root["enabledFeatures"], hubEnabled);
-                    }
-
                     if (root["packages"] is JsonArray arr)
                     {
                         foreach (var item in arr.OfType<JsonObject>())
@@ -166,6 +138,7 @@ internal static class HubFeaturePolicyAdapter
         return new HubFeaturePolicySnapshot
         {
             EnforceFeatureGates = enforceGates,
+            IsVerifiedPolicy = evaluated.IsVerified,
             HubGlobalDisable = globalDisable,
             HubHostDisabledFeatures = hubDisabled,
             HubEnabledFeatures = hubEnabled,
@@ -184,19 +157,16 @@ internal static class HubFeaturePolicyAdapter
     {
         var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var path = ResolvePath(hostPauseStatePath);
-        var sharedStore = HnmoStateStore.OpenShared(path);
-        HostFeaturePauseSettings result = new() { PauseFeatures = normalized };
-        if (sharedStore is not null)
-        {
-            lock (sharedStore.SyncRoot)
+        var result = HnmoStateStore.OpenShared(path)?.UpdateSection<HostFeaturePauseSettings>(
+            HostPauseSection,
+            stored =>
             {
-                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
-                    ?? new HostFeaturePauseSettings();
+                var existing = stored ?? new HostFeaturePauseSettings();
                 existing.PauseFeatures = normalized;
-                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
-                result = existing;
-            }
-        }
+                return existing;
+            },
+            JsonSerializerOptions.Default)
+            ?? new HostFeaturePauseSettings { PauseFeatures = normalized };
 
         HubFeatureGate.Default.NotifyChanged();
         return result;
@@ -212,14 +182,11 @@ internal static class HubFeaturePolicyAdapter
         var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
         var path = ResolvePath(hostPauseStatePath);
-        var sharedStore = HnmoStateStore.OpenShared(path);
-        HostFeaturePauseSettings result = new();
-        if (sharedStore is not null)
-        {
-            lock (sharedStore.SyncRoot)
+        var result = HnmoStateStore.OpenShared(path)?.UpdateSection<HostFeaturePauseSettings>(
+            HostPauseSection,
+            stored =>
             {
-                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
-                    ?? new HostFeaturePauseSettings();
+                var existing = stored ?? new HostFeaturePauseSettings();
                 existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 if (normalized.Count == 0)
                 {
@@ -230,10 +197,10 @@ internal static class HubFeaturePolicyAdapter
                     existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
                 }
 
-                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
-                result = existing;
-            }
-        }
+                return existing;
+            },
+            JsonSerializerOptions.Default)
+            ?? new HostFeaturePauseSettings();
 
         HubFeatureGate.Default.NotifyChanged();
         return result;

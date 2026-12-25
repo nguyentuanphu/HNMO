@@ -65,6 +65,12 @@ public class BankTopUpPending
     /// <summary>Gets or sets the bank/provider reference of the transfer that credited this top-up, if any.</summary>
     public string? TransactionReference { get; set; }
 
+    /// <summary>Gets or sets additional dedupe references (e.g. from a second provider reporting the same transfer).</summary>
+    public List<string> AdditionalTransactionReferences { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether this pending entry was created for an unverified login (anti-enumeration).</summary>
+    public bool Unverified { get; set; }
+
     /// <summary>Gets or sets the SHA-256 (hex) of the tickets the player's browser holds to follow this top-up.</summary>
     public List<string> TicketHashes { get; set; } = [];
 

@@ -14,6 +14,11 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
 
 /// <summary>
 /// Unit tests for C4 launcher features (hnmo://join, DPAPI Remember me, LAN discovery, pak repair, problem report).
@@ -144,6 +149,127 @@ public class C4LauncherTests
         }
     }
 
+    /// <summary>
+    /// Failing-first test ensuring PakRepairAndUpdater enforces real Ed25519 signature verification
+    /// instead of accepting arbitrary non-empty signature strings.
+    /// </summary>
+    [Test]
+    public void PakRepairAndUpdater_RefusesInvalidPakSignature()
+    {
+        var tmpDir = Path.Combine(Path.GetTempPath(), $"hnmo_pak_ed25519_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(tmpDir, "game"));
+        Directory.CreateDirectory(Path.Combine(tmpDir, "Data"));
+        try
+        {
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
+            var payload = Encoding.UTF8.GetBytes("s6-payload");
+            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
+            const long indexOffset = 24 + 10;
+            var pakBytes = new byte[indexOffset + indexBytes.Length];
+            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
+            payload.CopyTo(pakBytes, 24);
+            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            File.WriteAllBytes(pakPath, pakBytes);
+
+            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
+            File.WriteAllText(
+                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
+                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
+
+            var fakeSig = Convert.ToBase64String(new byte[64]);
+            File.WriteAllText(
+                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"),
+                $"{{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"0000000000000000\",\"signature\":\"{fakeSig}\"}}");
+
+            var invalidSigResult = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            Assert.That(invalidSigResult.IsValid, Is.False, "Fake non-empty Ed25519 signature must be refused.");
+
+            // Generate real Ed25519 keypair, sign pak manifest + detached Data/hnmo.client.integrity.json.
+            var gen = new Ed25519KeyPairGenerator();
+            gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var kp = gen.GenerateKeyPair();
+            var priv = (Ed25519PrivateKeyParameters)kp.Private;
+            string pubPem;
+            using (var sw = new StringWriter())
+            {
+                new PemWriter(sw).WriteObject(kp.Public);
+                pubPem = sw.ToString();
+            }
+
+            var pubBytes = Encoding.UTF8.GetBytes(pubPem);
+            var keyId = Convert.ToHexString(SHA256.HashData(Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(kp.Public).GetEncoded())).ToLowerInvariant()[..16];
+
+            string SignJson(string domain, byte[] content)
+            {
+                var domainBytes = Encoding.UTF8.GetBytes(domain);
+                var payload = new byte[domainBytes.Length + content.Length];
+                domainBytes.CopyTo(payload, 0);
+                content.CopyTo(payload, domainBytes.Length);
+                var signer = new Ed25519Signer();
+                signer.Init(true, priv);
+                signer.BlockUpdate(payload, 0, payload.Length);
+                var sigB64 = Convert.ToBase64String(signer.GenerateSignature());
+                return $"{{\"schemaVersion\":1,\"algorithm\":\"Ed25519\",\"keyId\":\"{keyId}\",\"signature\":\"{sigB64}\"}}";
+            }
+
+            File.WriteAllText(Path.Combine(tmpDir, "HNMO.exe"), "launcher-exe-bytes");
+            File.WriteAllText(Path.Combine(tmpDir, "README.txt"), "readme-bytes");
+            var pakManifestBytes = File.ReadAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"));
+            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"), SignJson("HNMO-PAK-MANIFEST-V1\n", pakManifestBytes));
+
+            string ShaHex(string relPath)
+                => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(tmpDir, relPath)))).ToLowerInvariant();
+
+            var clientIntegrityJson =
+                $"{{\"schemaVersion\":1,\"artifactType\":\"hnmo-desktop-client-integrity\",\"version\":\"1.0.8\",\"commit\":\"abc1234\",\"algorithm\":\"SHA-256\",\"files\":[" +
+                $"{{\"path\":\"HNMO.exe\",\"sha256\":\"{ShaHex("HNMO.exe")}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"game/HNMO-game.exe\",\"sha256\":\"{ShaHex(Path.Combine("game", "HNMO-game.exe"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak.manifest.json\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"Data/hnmo.pak.manifest.json.sig\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json.sig"))}\",\"role\":\"credit\"}}," +
+                $"{{\"path\":\"README.txt\",\"sha256\":\"{ShaHex("README.txt")}\"}}]}}";
+            var clientIntegrityBytes = Encoding.UTF8.GetBytes(clientIntegrityJson);
+            File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json"), clientIntegrityBytes);
+            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json.sig"), SignJson("HNMO-CLIENT-INTEGRITY-V1\n", clientIntegrityBytes));
+
+            var signedOk = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(signedOk.IsValid, Is.True, signedOk.Message);
+
+            // Tamper HNMO-game.exe -> must fail detached client integrity
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "tampered-game");
+            var tamperedGame = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(tamperedGame.IsValid, Is.False);
+            Assert.That(tamperedGame.MissingOrCorruptFiles, Does.Contain("game/HNMO-game.exe"));
+
+            // Restore HNMO-game.exe, delete detached client integrity -> refused when requireSignatures is true
+            File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            File.Delete(Path.Combine(tmpDir, "Data", "hnmo.client.integrity.json"));
+            var missingIntegrity = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, pubBytes, requireSignatures: true);
+            Assert.That(missingIntegrity.IsValid, Is.False);
+
+            // Embedded key matches shipped production integrity-pub.pem
+            var embedded = PakRepairAndUpdater.LoadEmbeddedPublicKeyPem();
+            Assert.That(embedded, Is.Not.Null);
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION")))
+            {
+                dir = dir.Parent;
+            }
+
+            Assert.That(dir, Is.Not.Null);
+            var shippedPub = File.ReadAllBytes(Path.Combine(dir!.FullName, "client", "web", "tools", "hnmo", "integrity-pub.pem"));
+            Assert.That(embedded, Is.EqualTo(shippedPub));
+        }
+        finally
+        {
+            Directory.Delete(tmpDir, recursive: true);
+        }
+    }
+
     [Test]
     public void ProblemReporter_CreatesZipWithLogsAndPcInfo()
     {
@@ -155,7 +281,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "version.txt"), "1.0.7");
             var zipPath = Path.Combine(tmpDir, "out.zip");
 
-            var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+            var result = CreateReport(tmpDir, zipPath);
             Assert.That(File.Exists(zipPath), Is.True);
             Assert.That(result.ZipPath, Is.EqualTo(zipPath));
             Assert.That(result.IncludedEntries, Does.Contain("HNMO-error.log"));
@@ -209,7 +335,7 @@ public class C4LauncherTests
                 $"safe frame rendered\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            CreateReport(tmpDir, zipPath);
 
             using var archive = ZipFile.OpenRead(zipPath);
             // Negative control: old code copied config.ini and hnmo-server.json raw.
@@ -274,7 +400,7 @@ public class C4LauncherTests
 
             var existingPath = Path.Combine(tmpDir, "existing.zip");
             File.WriteAllText(existingPath, "ORIGINAL-REPORT");
-            Assert.Throws<IOException>(() => ProblemReporter.CreateReport(tmpDir, existingPath));
+            Assert.Throws<IOException>(() => CreateReport(tmpDir, existingPath));
             Assert.That(File.ReadAllText(existingPath), Is.EqualTo("ORIGINAL-REPORT"));
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
@@ -282,7 +408,7 @@ public class C4LauncherTests
             // Locked config.ini must not fail report creation or leave partial temp files.
             using (new FileStream(Path.Combine(tmpDir, "config.ini"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+                var result = CreateReport(tmpDir, zipPath);
                 Assert.That(result.TotalBytes, Is.LessThanOrEqualTo(ProblemReporter.MaxReportBytes));
             }
 
@@ -300,8 +426,8 @@ public class C4LauncherTests
             }
 
             // Default path generation does not overwrite an existing report silently.
-            var defaultFirst = ProblemReporter.CreateReport(tmpDir);
-            var defaultSecond = ProblemReporter.CreateReport(tmpDir);
+            var defaultFirst = CreateReport(tmpDir);
+            var defaultSecond = CreateReport(tmpDir);
             try
             {
                 Assert.That(defaultFirst.ZipPath, Is.Not.EqualTo(defaultSecond.ZipPath));
@@ -347,7 +473,7 @@ public class C4LauncherTests
                 new string('L', ProblemReporter.MaxLineLength + 500) + "\npassword=secret\n");
 
             var noLogZip = Path.Combine(tmpDir, "no-log.zip");
-            var noLogResult = ProblemReporter.CreateReport(tmpDir, noLogZip);
+            var noLogResult = CreateReport(tmpDir, noLogZip);
             using (var archive = ZipFile.OpenRead(noLogZip))
             {
                 Assert.That(archive.GetEntry("HNMO-error.log"), Is.Null);
@@ -364,7 +490,7 @@ public class C4LauncherTests
                 Path.Combine(tmpDir, "HNMO-error.log"),
                 new string('L', ProblemReporter.MaxLineLength + 500) + "\nkept line after overlong\n");
             var withLogZip = Path.Combine(tmpDir, "with-log.zip");
-            var withLogResult = ProblemReporter.CreateReport(tmpDir, withLogZip);
+            var withLogResult = CreateReport(tmpDir, withLogZip);
             using (var archive = ZipFile.OpenRead(withLogZip))
             {
                 var logEntry = archive.GetEntry("HNMO-error.log");
@@ -415,7 +541,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbExact.ToString());
 
             var exactZip = Path.Combine(tmpDir, "exact-newline.zip");
-            ProblemReporter.CreateReport(tmpDir, exactZip);
+            CreateReport(tmpDir, exactZip);
             using (var archive = ZipFile.OpenRead(exactZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -463,7 +589,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbCross.ToString());
 
             var crossZip = Path.Combine(tmpDir, "cross-boundary.zip");
-            ProblemReporter.CreateReport(tmpDir, crossZip);
+            CreateReport(tmpDir, crossZip);
             using (var archive = ZipFile.OpenRead(crossZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -476,7 +602,7 @@ public class C4LauncherTests
             // 3. Log: last line without newline at real EOF is kept.
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), "first-line\nlast-line-no-newline");
             var eofZip = Path.Combine(tmpDir, "real-eof.zip");
-            ProblemReporter.CreateReport(tmpDir, eofZip);
+            CreateReport(tmpDir, eofZip);
             using (var archive = ZipFile.OpenRead(eofZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -497,7 +623,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), sbIniTrunc.ToString());
 
             var iniTruncZip = Path.Combine(tmpDir, "ini-trunc.zip");
-            ProblemReporter.CreateReport(tmpDir, iniTruncZip);
+            CreateReport(tmpDir, iniTruncZip);
             using (var archive = ZipFile.OpenRead(iniTruncZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -507,7 +633,7 @@ public class C4LauncherTests
 
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), "[Ui]\nLocale=vi");
             var iniEofZip = Path.Combine(tmpDir, "ini-eof.zip");
-            ProblemReporter.CreateReport(tmpDir, iniEofZip);
+            CreateReport(tmpDir, iniEofZip);
             using (var archive = ZipFile.OpenRead(iniEofZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -547,7 +673,7 @@ public class C4LauncherTests
                     $"[Ui]{sep}; password={name}_INI_SECRET{sep}Locale=vi{sep}");
 
                 var zipPath = Path.Combine(tmpDir, $"report-{name}.zip");
-                ProblemReporter.CreateReport(tmpDir, zipPath);
+                CreateReport(tmpDir, zipPath);
                 using var archive = ZipFile.OpenRead(zipPath);
 
                 using (var logSr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
@@ -619,7 +745,7 @@ public class C4LauncherTests
                 "startup ok\nticket=FAKE-SENTINEL-TICKET-999\nentered lorencia\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            CreateReport(tmpDir, zipPath);
             using var archive = ZipFile.OpenRead(zipPath);
             using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
             var text = sr.ReadToEnd();
@@ -745,7 +871,7 @@ public class C4LauncherTests
 
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 0, 0, TimeSpan.Zero));
             var zipPath = Path.Combine(tmpDir, "r2f02.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath, clock, ProblemReporter.MaxReportsPerWindow);
+            CreateReport(tmpDir, zipPath, clock);
 
             using (var archive = ZipFile.OpenRead(zipPath))
             {
@@ -791,16 +917,16 @@ public class C4LauncherTests
             // Fill remaining slots (4 more = 5 total within window).
             for (var i = 2; i <= ProblemReporter.MaxReportsPerWindow; i++)
             {
-                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, $"r_{i}.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+                CreateReport(tmpDir, Path.Combine(tmpDir, $"r_{i}.zip"), clock);
             }
 
             // 6th report inside window must be refused by rate limit.
             Assert.Throws<InvalidOperationException>(() =>
-                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_blocked.zip"), clock, ProblemReporter.MaxReportsPerWindow));
+                CreateReport(tmpDir, Path.Combine(tmpDir, "r_blocked.zip"), clock));
 
             // Advancing clock past window resets quota cleanly.
             clock.Advance(ProblemReporter.RateLimitWindow + TimeSpan.FromSeconds(1));
-            var afterWindow = ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_after.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+            var afterWindow = CreateReport(tmpDir, Path.Combine(tmpDir, "r_after.zip"), clock);
             Assert.That(File.Exists(afterWindow.ZipPath), Is.True);
         }
         finally
@@ -851,7 +977,11 @@ public class C4LauncherTests
         var prevSync = SynchronizationContext.Current;
         try
         {
-            using var form = new MainForm();
+            using var form = new MainForm
+            {
+                SuppressMessageBoxesForTests = true,
+                SkipCatalogSaveForTests = true,
+            };
             form.SetTestServers(new[] { serverEntry });
 
             // Offline server shows cached-news badge, keeps cached news visible, enables Retry CTA, and displays Resume chip.
@@ -980,7 +1110,11 @@ public class C4LauncherTests
             foreach (var (waW, waH, scale) in viewports)
             {
                 var workingArea = new Rectangle(0, 0, waW, waH);
-                using var form = new MainForm();
+                using var form = new MainForm
+                {
+                    SuppressMessageBoxesForTests = true,
+                    SkipCatalogSaveForTests = true,
+                };
                 form.SetTestServers(new[]
                 {
                     new SavedServerEntry
@@ -1108,6 +1242,73 @@ public class C4LauncherTests
         Assert.That(entry.Seasons.Count, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// Ensures <see cref="MainForm"/> displays the EN/VI developer credit in its footer without clipping or sibling overlap.
+    /// </summary>
+    [Test]
+    public void MainForm_DisplaysDeveloperCreditFooter_InEnglishAndVietnamese_WithoutClipping()
+    {
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+
+        Assert.That(LauncherLocalization.Get("DeveloperCredit", "en"), Is.EqualTo(expectedEn));
+        Assert.That(LauncherLocalization.Get("DeveloperCredit", "vi"), Is.EqualTo(expectedVi));
+        Assert.That(expectedEn, Does.Not.Contain("made " + "by HenryN"));
+        Assert.That(expectedVi, Does.Not.Contain("made " + "by HenryN"));
+
+        using var form = new MainForm();
+        form.ShowInTaskbar = false;
+        form.StartPosition = FormStartPosition.Manual;
+        form.Location = new Point(-2000, -2000);
+        form.SetServersForTest(Array.Empty<SavedServerEntry>());
+        form.Show();
+        try
+        {
+            form.PerformLayout();
+
+            var creditLabel = FindLabels(form).FirstOrDefault(l => l.Text == expectedEn);
+            Assert.That(creditLabel, Is.Not.Null, "Launcher footer must display EN developer credit by default");
+            Assert.That(creditLabel!.UseMnemonic, Is.False);
+            Assert.That(creditLabel.Visible, Is.True);
+            Assert.That(form.DeveloperCreditText, Is.EqualTo(expectedEn));
+
+            var enMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+            Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(enMeasured.Width));
+            Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(enMeasured.Height));
+            Assert.That(creditLabel.Bottom, Is.LessThanOrEqualTo(creditLabel.Parent!.ClientSize.Height));
+
+            form.SetLanguage("vi");
+            form.PerformLayout();
+            Assert.That(creditLabel.Text, Is.EqualTo(expectedVi));
+            Assert.That(form.DeveloperCreditText, Is.EqualTo(expectedVi));
+
+            var viMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+            Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(viMeasured.Width));
+            Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(viMeasured.Height));
+            Assert.That(creditLabel.Bottom, Is.LessThanOrEqualTo(creditLabel.Parent!.ClientSize.Height));
+
+            foreach (Control sibling in creditLabel.Parent.Controls)
+            {
+                if (ReferenceEquals(sibling, creditLabel) || !sibling.Visible)
+                {
+                    continue;
+                }
+
+                Assert.That(
+                    creditLabel.Bounds.IntersectsWith(sibling.Bounds),
+                    Is.False,
+                    $"Developer credit footer collides with '{sibling.Text}' ({sibling.Bounds} vs {creditLabel.Bounds})");
+            }
+
+            form.SetLanguage("en");
+            Assert.That(creditLabel.Text, Is.EqualTo(expectedEn));
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
     [Test]
     public void ServerCatalog_ApplyLauncherInfoAndSeasonSwitch_KeepsEntryPortSynchronized()
     {
@@ -1196,6 +1397,22 @@ public class C4LauncherTests
         Assert.That(port, Is.EqualTo(44506));
     }
 
+    private static IEnumerable<Label> FindLabels(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is Label lbl)
+            {
+                yield return lbl;
+            }
+
+            foreach (var nested in FindLabels(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
     private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;
@@ -1215,4 +1432,10 @@ public class C4LauncherTests
     {
         public void Report(T value) => onReport(value);
     }
+
+    /// <summary>
+    /// Creates a report which doesn't read the game settings of the person who runs the tests.
+    /// </summary>
+    private static ProblemReportResult CreateReport(string clientDir, string? zipPath = null, TimeProvider? clock = null)
+        => ProblemReporter.CreateReport(clientDir, zipPath, fallbackLogDir: null, clock ?? TimeProvider.System, ProblemReporter.MaxReportsPerWindow, userConfigRoot: Path.Combine(clientDir, "no-user-config"));
 }

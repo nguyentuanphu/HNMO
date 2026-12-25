@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Login;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.MessageHandler;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network;
 using HNMO.Network.Packets;
@@ -25,6 +26,8 @@ using Microsoft.Extensions.Logging;
 [BelongsToGroup(LogInOutGroup.GroupKey)]
 public class LogInHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 2.0);
+
     private readonly ISpanDecryptor _decryptor = new Xor3Decryptor(0);
 
     private readonly LoginAction _loginAction = new();
@@ -38,24 +41,31 @@ public class LogInHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (packet.Length < 42)
+        if (!RateLimiter.TryTake(player))
         {
-            if (packet.Length > 28 + 3)
-            {
-                LoginShortPassword message = packet;
-                await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
-            }
-            else
-            {
-                // we have some version like 0.75 which just uses three bytes as version identifier
-                Login075 message = packet;
-                await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
-            }
+            return;
         }
-        else
+
+        if (packet.Length >= LoginLongPassword.Length)
         {
             LoginLongPassword message = packet;
             await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else if (packet.Length >= LoginShortPassword.Length)
+        {
+            LoginShortPassword message = packet;
+            await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else if (packet.Length >= Login075.Length)
+        {
+            // we have some version like 0.75 which just uses three bytes as version identifier
+            Login075 message = packet;
+            await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else
+        {
+            // Ignore truncated login frames instead of decoding past packet bounds.
+            return;
         }
     }
 

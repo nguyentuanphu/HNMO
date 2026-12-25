@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -38,7 +39,7 @@ public class AccountController : ControllerBase
     /// <param name="registration">The login name, password and e-mail address of the new account.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>
-    /// <c>201</c> when the account was created, <c>400</c> with the invalid fields when the
+    /// <c>201</c> with its welcome coins when the account was created, <c>400</c> with the invalid fields when the
     /// registration is invalid, and <c>409</c> when the login name is already taken.
     /// </returns>
     [HttpPost]
@@ -48,7 +49,9 @@ public class AccountController : ControllerBase
         try
         {
             var result = await this._operations.CreateAsync(registration.LoginName, registration.Password, registration.EMail, cancellationToken).ConfigureAwait(false);
-            return result["status"]?.GetValue<string>() == "created" ? this.StatusCode(StatusCodes.Status201Created) : this.Conflict();
+            return result["status"]?.GetValue<string>() == "created"
+                ? this.StatusCode(StatusCodes.Status201Created, new WelcomeCoinResult(result["coins"]?.GetValue<string>() ?? string.Empty, result["coinsFailed"]?.GetValue<bool>() ?? false))
+                : this.Conflict();
         }
         catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.InvalidInput)
         {

@@ -552,6 +552,9 @@
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item desconhecido</value>
   </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Não há espaço livre suficiente para o resultado e o resto das pilhas. Libere espaço no inventário primeiro.</value>
+  </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>O inventário está cheio</value>
   </data>
@@ -1018,6 +1021,9 @@ Extensões de inventário: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>A batalha da Crywolf Fortress acontece em outro servidor.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>A batalha do Castle Siege acontece no servidor de jogo {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>O evento Crywolf acontece no servidor de jogo {0}.</value>
   </data>
@@ -1110,6 +1116,9 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Seu código para vincular o Discord é {0}. No Discord, escolha o comando /link do bot na lista e informe o código em até {1} minutos.</value>
+  </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Aguarde {0} segundos antes de solicitar outro código para vincular o Discord.</value>
   </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Sua conta está vinculada ao usuário do Discord {0}, que aparece como {1}. Use /discord unlink para remover o vínculo.</value>
@@ -1220,5 +1229,68 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>O servidor está reiniciando para uma atualização agora. Seu progresso está salvo; entre novamente em alguns minutos.</value>
+  </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>Este item não pode receber uma opção desta joia. A joia não foi consumida.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>{0} item(ns) protegido(s) foram mantidos (bloqueados, retidos como possível duplicata, vinculados ou protegidos pela segunda senha).</value>
+  </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Total de itens registrados até hoje: {0}.</value>
+  </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>Você não tem o item necessário no inventário.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>O registro com este NPC ainda não está disponível.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>{0}/{1} itens registrados.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>{0}/{0} itens registrados! Recompensa recebida.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>Você atingiu o limite máximo de Zen no inventário.</value>
+  </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>O Castle Siege começa em {0} minuto(s).</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>O registro de guilds para o Castle Siege está aberto.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>O registro de marcas para o Castle Siege está aberto.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Os preparativos para o Castle Siege estão em andamento.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>O Castle Siege está em andamento.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>Não tenho missões para você.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>Não tenho nada para você. Volte quando estiver mais forte.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>Não tenho nada para você. Você já concluiu todas as minhas missões.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Seu nível deve ser pelo menos {0}</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>Você já pertence a uma guild</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Uso: {0} [sua mensagem]</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>Você tem um novo presente: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-lo.</value>
+  </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Presentes esperando por você: {0}. Abra a Caixa de Presentes (Alt+G) para recebê-los.</value>
   </data>
 </root>

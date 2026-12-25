@@ -4,6 +4,8 @@
 @using HNMO.Web.AdminPanel.Services
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
+@using System.Threading
+@implements IDisposable
 
 <section class="season-chooser" aria-label="@Resources.SeasonChooserTitle">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
@@ -13,9 +15,21 @@
     <div class="season-chooser-grid">
         @foreach (var panel in this._panels)
         {
-            var title = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton, HnmoSeasonInstance.Arena => Resources.ArenaButton, HnmoSeasonInstance.Classic => Resources.ClassicButton, _ => Resources.SeasonSixButton };
-            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => Resources.ClassicButtonHint, _ => Resources.SeasonSixButtonHint };
-            var offHint = panel.Season switch { HnmoSeasonInstance.Arena => Resources.ArenaOff, HnmoSeasonInstance.Classic => Resources.ClassicOff, _ => Resources.SeasonNineOff };
+            var title = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+                HnmoSeasonInstance.Arena => Resources.ArenaButton,
+                HnmoSeasonInstance.Classic => Resources.ClassicButton,
+                _ => Resources.SeasonSixButton,
+            };
+            var hint = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint,
+                HnmoSeasonInstance.Arena => Resources.ArenaButtonHint,
+                HnmoSeasonInstance.Classic => Resources.ClassicButtonHint,
+                _ => Resources.SeasonSixButtonHint,
+            };
+            var offHint = OffHint(panel.Season);
             if (panel.Url is null)
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">
@@ -23,10 +37,20 @@
                     <span class="season-button-hint">@offHint</span>
                 </div>
             }
+            else if (!panel.IsCurrent && !this.CanOpen(panel.Season))
+            {
+                <a class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" href="seasons">
+                    <span class="season-button-name">@title</span>
+                    <span class="season-button-hint">@this.WaitTitle(panel.Season, title)</span>
+                </a>
+            }
             else
             {
-                <a class="season-button season-@panel.Season @(panel.IsCurrent ? "is-current" : null)" id="season-button-@panel.Season" href="@(panel.IsCurrent ? "#season-pages" : panel.Url)">
-                    <span class="season-button-name">@title</span>
+                <a class="season-button season-@panel.Season @(panel.IsCurrent ? "is-current" : null)" id="season-button-@panel.Season" href="@(panel.IsCurrent ? "#season-pages" : panel.Url)" @onclick="() => panel.IsCurrent ? Task.CompletedTask : this.ShowOpeningAsync(panel.Season)">
+                    <span class="season-button-name">@title@if (this._opening == panel.Season)
+                    {
+                        <span class="spinner-border spinner-border-sm ms-2" role="status" aria-label="@L("Opening", "Đang mở")"></span>
+                    }</span>
                     <span class="season-button-hint">@hint</span>
                     @if (panel.IsCurrent)
                     {
@@ -43,11 +67,21 @@
 </section>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IReadOnlyList<SeasonPanel> _panels = [];
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyDictionary<string, RealmPanelState>? _states;
+    private Task _watch = Task.CompletedTask;
+    private string? _opening;
+
+    private static string L(string en, string vi) =>
+        System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static string OffHint(string season) => season switch
     {
         HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.Classic => Resources.ClassicOff,
         HnmoSeasonInstance.SeasonSix => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
             ? "Đang tắt. Bật trong Các Season & Thế giới."
             : "Off. Switch it on in Seasons settings.",
@@ -55,7 +89,9 @@
     };
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override void OnInitialized() => this.LoadPanels();
+
+    private void LoadPanels()
     {
         var uri = new Uri(this.Navigation.Uri);
         // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
@@ -71,5 +107,87 @@
 
         // Through the website's admin path or a reverse-proxied domain, the panels stay under the domain; on the host computer, on their ports.
         this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            RealmPanelStates.Changed += this.OnSeasonsChanged;
+            this._watch = this.WatchAsync(this._disposed.Token);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        RealmPanelStates.Changed -= this.OnSeasonsChanged;
+        this._disposed.Cancel();
+        this._disposed.Dispose();
+    }
+
+    /// <summary>Shows at once that the click arrived: the other season's panel needs a moment for its first page.</summary>
+    private async Task ShowOpeningAsync(string season)
+    {
+        this._opening = season;
+        this.StateHasChanged();
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), this._disposed.Token).ConfigureAwait(true);
+            this._opening = null;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The other panel is open.
+        }
+    }
+
+    private bool CanOpen(string season) =>
+        this._states is null || !this._states.TryGetValue(season, out var state) || state.CanOpen;
+
+    private string WaitTitle(string season, string name) =>
+        this._states?.GetValueOrDefault(season)?.IsComingUp is true
+            ? L($"{name} is starting. Click to see how far it is.", $"{name} đang khởi động. Bấm để xem tiến trình.")
+            : L($"{name} is not running yet. Click to see its state.", $"{name} chưa chạy. Bấm để xem trạng thái.");
+
+    private void OnSeasonsChanged() => _ = this._language.InvokeAsync(this.InvokeAsync, () =>
+    {
+        if (this._disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        this.LoadPanels();
+        this.StateHasChanged();
+        if (this._watch.IsCompleted)
+        {
+            this._watch = this.WatchAsync(this._disposed.Token);
+        }
+    });
+
+    private async Task WatchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Until every season that is switched on is up; a season that can't start is looked at for ten minutes.
+            for (var round = 0; round < 200; round++)
+            {
+                var states = await RealmPanelStates.GetAsync().ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                this._states = states;
+                this.StateHasChanged();
+                if (states is null || this._panels.All(p => p.Url is null || p.IsCurrent || this.CanOpen(p.Season)))
+                {
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was left.
+        }
     }
 }

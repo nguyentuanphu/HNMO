@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -23,6 +24,7 @@ public partial class Market : ComponentBase
 {
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
     private MarketConfiguration? _configuration;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -35,9 +37,6 @@ public partial class Market : ComponentBase
     private string _confirmReturnId = string.Empty;
     private string _confirmReturnLogin = string.Empty;
 
-    [CascadingParameter]
-    private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? AuthenticationState { get; set; }
-
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
@@ -48,13 +47,13 @@ public partial class Market : ComponentBase
     private PluginWriteOperations PluginOperations { get; set; } = null!;
 
     [Inject]
+    private AdminOperationExecutor Executor { get; set; } = null!;
+
+    [Inject]
     private IToastService ToastService { get; set; } = null!;
 
     [Inject]
     private ILogger<Market> Logger { get; set; } = null!;
-
-    [Inject]
-    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
@@ -109,6 +108,74 @@ public partial class Market : ComponentBase
 
     private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
+    private static string CurrencyName(string currency) => currency == nameof(MarketCurrency.GoblinPoints) ? L("Goblin Points", "Điểm Goblin") : currency;
+
+    private static string ItemName(MarketItemSnapshot item) =>
+        (string.IsNullOrWhiteSpace(item.NameVi) ? item.NameEn : L(item.NameEn, item.NameVi)) + (item.Level > 0 ? $" +{item.Level}" : string.Empty);
+
+    private static string ActionCaption(string action) => action switch
+    {
+        "List" => L("Put on sale", "Đăng bán"),
+        "Buy" => L("Sold", "Đã bán"),
+        "Cancel" => L("Taken off", "Gỡ xuống"),
+        "Expire" => L("Time is over", "Hết hạn"),
+        "BoundFrozen" => L("Held back, it is bound", "Bị giữ vì đã khóa"),
+        _ => action,
+    };
+
+    private static string SourceCaption(string source) => source switch
+    {
+        "game" => L("Game", "Trong game"),
+        "web" or "website" => "Website",
+        "admin" => L("Admin", "Quản trị"),
+        "system" => L("Server", "Máy chủ"),
+        _ => source,
+    };
+
+    private static string Summary(MarketConfiguration c)
+    {
+        var currencies = new[] { (c.AllowZen, "Zen"), (c.AllowWCoinC, "WCoinC"), (c.AllowWCoinP, "WCoinP"), (c.AllowGoblinPoints, L("Goblin Points", "Điểm Goblin")) }
+            .Where(currency => currency.Item1).Select(currency => currency.Item2).ToList();
+        if (currencies.Count == 0)
+        {
+            return L("Nobody can sell anything: allow at least one kind of money.", "Không ai bán được gì: hãy cho phép ít nhất một loại tiền.");
+        }
+
+        var access = (c.AccessFee, c.BuyerAccessFee) switch
+        {
+            ( <= 0, <= 0) => L("Everybody may sell and buy.", "Ai cũng được bán và mua."),
+            ( <= 0, _) => string.Format(L("Everybody may sell; buying costs {0} once.", "Ai cũng được bán; mở quyền mua tốn {0} một lần."), EventText.Coins(c.BuyerAccessFee, c.AccessFeeCoinType)),
+            (_, <= 0) => string.Format(L("An account pays {0} once before it can sell; buying is free.", "Tài khoản trả {0} một lần để được bán; mua thì miễn phí."), EventText.Coins(c.AccessFee, c.AccessFeeCoinType)),
+            _ => string.Format(L("An account pays {0} once before it can sell, or {1} only to buy.", "Tài khoản trả {0} một lần để được bán, hoặc {1} nếu chỉ mua."), EventText.Coins(c.AccessFee, c.AccessFeeCoinType), EventText.Coins(c.BuyerAccessFee, c.AccessFeeCoinType)),
+        };
+        return string.Format(
+            L("Prices are in {0}. {1} Of 1,000 the seller gets {2}. What isn't sold after {3} hour(s) goes back.", "Giá tính bằng {0}. {1} Bán 1.000 thì người bán nhận {2}. Sau {3} giờ không bán được thì trả lại."),
+            EventText.Or(currencies),
+            access,
+            (1000 - (c.FeePercent * 10)).ToString("N0", CultureInfo.CurrentUICulture),
+            c.ExpiryHours);
+    }
+
+    private static (int Group, int Number)? ParseItem(string text) =>
+        text.Split(':') is [var first, var second]
+        && int.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out var group)
+        && int.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? (group, number) : null;
+
+    private IReadOnlyList<(int Group, int Number)> BannedItems =>
+        this._bannedText.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(ParseItem).OfType<(int Group, int Number)>().Distinct().ToList();
+
+    // Lines which aren't an item are kept as they are.
+    private void ChangeBanned((int Group, int Number) item, bool isAdded)
+    {
+        var lines = this._bannedText.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(line => ParseItem(line) != item).ToList();
+        if (isAdded)
+        {
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"{item.Group}:{item.Number}"));
+        }
+
+        this._bannedText = string.Join(Environment.NewLine, lines);
+    }
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -118,6 +185,7 @@ public partial class Market : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(MarketPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(MarketPlugIn), saved, isActive);
 
             this._isActive = isActive;
             var configuration = saved ?? new MarketConfiguration();
@@ -160,28 +228,38 @@ public partial class Market : ComponentBase
             return;
         }
 
-        var admin = await this.AdminNameAsync().ConfigureAwait(true);
         var store = MarketStore.Open(c.FileName);
         var listing = store.Read(d => d.Listings.FirstOrDefault(l => string.Equals(l.Id, listingId, StringComparison.OrdinalIgnoreCase)));
+        var itemName = listing?.Item.NameEn ?? listingId;
         var engine = new MarketEngine(c, store, enabled: true);
-        if (engine.CancelListing(admin, listingId, isAdmin: true, "admin", DateTime.UtcNow))
-        {
-            var itemName = listing?.Item.NameEn ?? listingId;
-            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        var (executed, ok) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            "market.cancel_listing",
+            new { listingId, sellerLogin = listing?.SellerLogin, itemName, price = listing?.Price, currency = listing?.Currency.ToString() },
+            actor =>
             {
-                Id = $"mkt-adm-can-{Guid.NewGuid():N}",
-                TimestampUtc = DateTime.UtcNow,
-                Kind = ActivityKind.Administration,
-                Account = admin,
-                PartnerAccount = listing?.SellerLogin ?? string.Empty,
-                ItemSummary = itemName,
-                Details = $"Admin {admin} cancelled Item Market listing {listingId} ({itemName}).",
-            });
-            await BoundItemAdmin.RecordAdminAuditAsync(
-                this.ServiceProvider,
-                this.AuthenticationState,
-                "market.cancel_listing",
-                new { listingId, sellerLogin = listing?.SellerLogin, itemName, price = listing?.Price, currency = listing?.Currency.ToString() }).ConfigureAwait(true);
+                if (!engine.CancelListing(actor.Name, listingId, isAdmin: true, "admin", DateTime.UtcNow))
+                {
+                    return ValueTask.FromResult(false);
+                }
+
+                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                {
+                    Id = $"mkt-adm-can-{Guid.NewGuid():N}",
+                    TimestampUtc = DateTime.UtcNow,
+                    Kind = ActivityKind.Administration,
+                    Account = actor.Name,
+                    PartnerAccount = listing?.SellerLogin ?? string.Empty,
+                    ItemSummary = itemName,
+                    Details = $"Admin {actor.Name} cancelled Item Market listing {listingId} ({itemName}).",
+                });
+                return ValueTask.FromResult(true);
+            },
+            res => res).ConfigureAwait(true);
+
+        if (executed && ok)
+        {
             this.ToastService.ShowSuccess(L("Listing canceled and item queued for seller claim.", "Đã hủy tin đăng và chuyển đồ về Kho chợ của người bán."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -202,16 +280,26 @@ public partial class Market : ComponentBase
         }
 
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.ReturnStuckDelivery(delivery.Id, login))
+        var (executed, ok) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            "market.bound_return_stuck",
+            new { deliveryId = delivery.Id, recipient = login, itemName = delivery.Item.NameEn },
+            actor =>
+            {
+                if (!engine.ReturnStuckDelivery(delivery.Id, login))
+                {
+                    return ValueTask.FromResult(false);
+                }
+
+                this.Logger.LogWarning("Item Market: admin {Admin} returned the bound held item of {DeliveryId} to {Login}.", actor.Name, delivery.Id, login);
+                RecordBoundAction(actor.Name, login, $"Returned the set-aside bound item {delivery.Item.NameEn} ({delivery.Id}) to {login}.");
+                return ValueTask.FromResult(true);
+            },
+            res => res).ConfigureAwait(true);
+
+        if (executed && ok)
         {
-            var admin = await this.AdminNameAsync().ConfigureAwait(true);
-            this.Logger.LogWarning("Item Market: admin {Admin} returned the bound held item of {DeliveryId} to {Login}.", admin, delivery.Id, login);
-            RecordBoundAction(admin, login, $"Returned the set-aside bound item {delivery.Item.NameEn} ({delivery.Id}) to {login}.");
-            await BoundItemAdmin.RecordAdminAuditAsync(
-                this.ServiceProvider,
-                this.AuthenticationState,
-                "market.bound_return_stuck",
-                new { deliveryId = delivery.Id, recipient = login, itemName = delivery.Item.NameEn }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -249,22 +337,38 @@ public partial class Market : ComponentBase
 
         this.CancelReturnConfirmation();
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.ReturnBoundAlertItem(alert.Id, login) is var returned and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        var (executed, result) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            "market.bound_return_frozen",
+            new { alertId = alert.Id, listingId = alert.ListingId, recipient = login, alsoHasPayout, itemName = delivery.Item.NameEn },
+            actor =>
+            {
+                var returned = engine.ReturnBoundAlertItem(alert.Id, login);
+                if (returned != HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+                {
+                    return ValueTask.FromResult(returned);
+                }
+
+                this.Logger.LogWarning("Item Market: admin {Admin} returned the frozen item of {AlertId} (listing {ListingId}) to {Login}{AlsoPayout}.", actor.Name, alert.Id, alert.ListingId, login, alsoHasPayout ? ", who also has the payout (confirmed)" : string.Empty);
+                RecordBoundAction(actor.Name, login, alsoHasPayout
+                    ? $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
+                    : $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
+                return ValueTask.FromResult(returned);
+            },
+            res => res == HNMO.GameLogic.PlugIns.BoundAdminResult.Done).ConfigureAwait(true);
+
+        if (!executed)
         {
-            this.ToastService.ShowError(RefusalText(returned));
             return;
         }
 
-        var admin = await this.AdminNameAsync().ConfigureAwait(true);
-        this.Logger.LogWarning("Item Market: admin {Admin} returned the frozen item of {AlertId} (listing {ListingId}) to {Login}{AlsoPayout}.", admin, alert.Id, alert.ListingId, login, alsoHasPayout ? ", who also has the payout (confirmed)" : string.Empty);
-        RecordBoundAction(admin, login, alsoHasPayout
-            ? $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
-            : $"Returned the frozen item {delivery.Item.NameEn} of listing {alert.ListingId} to {login}.");
-        await BoundItemAdmin.RecordAdminAuditAsync(
-            this.ServiceProvider,
-            this.AuthenticationState,
-            "market.bound_return_frozen",
-            new { alertId = alert.Id, listingId = alert.ListingId, recipient = login, alsoHasPayout, itemName = delivery.Item.NameEn }).ConfigureAwait(true);
+        if (result != HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(result));
+            return;
+        }
+
         this.ToastService.ShowSuccess(L($"Returned to {login}: it can claim the item in the Market (F6).", $"Đã trả về {login}: tài khoản này nhận vật phẩm ở Chợ (F6)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -277,22 +381,38 @@ public partial class Market : ComponentBase
         }
 
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.ReleaseBoundAlertPayout(alert.Id) is var released and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        var (executed, result) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            "market.bound_release_payout",
+            new { alertId = alert.Id, listingId = alert.ListingId, seller = alert.SellerLogin, netZen = alert.FrozenPayout?.NetZen ?? 0 },
+            actor =>
+            {
+                var released = engine.ReleaseBoundAlertPayout(alert.Id);
+                if (released != HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+                {
+                    return ValueTask.FromResult(released);
+                }
+
+                this.Logger.LogWarning("Item Market: admin {Admin} released the frozen payout of listing {ListingId} to {Seller}.", actor.Name, alert.ListingId, alert.SellerLogin);
+                RecordBoundAction(actor.Name, alert.SellerLogin, $"Released the frozen payout of listing {alert.ListingId} ({alert.FrozenPayout?.NetZen ?? 0:N0} Zen) to {alert.SellerLogin}.");
+                return ValueTask.FromResult(released);
+            },
+            res => res == HNMO.GameLogic.PlugIns.BoundAdminResult.Done).ConfigureAwait(true);
+
+        if (!executed)
         {
-            this.ToastService.ShowError(released == HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone && alert.PayoutClaimedBy.Length > 0
-                ? L("Nothing to release: the seller's claim already paid this payout.", "Không có gì để giải phóng: lượt nhận của người bán đã trả khoản này.")
-                : RefusalText(released));
             return;
         }
 
-        var admin = await this.AdminNameAsync().ConfigureAwait(true);
-        this.Logger.LogWarning("Item Market: admin {Admin} released the frozen payout of listing {ListingId} to {Seller}.", admin, alert.ListingId, alert.SellerLogin);
-        RecordBoundAction(admin, alert.SellerLogin, $"Released the frozen payout of listing {alert.ListingId} ({alert.FrozenPayout?.NetZen ?? 0:N0} Zen) to {alert.SellerLogin}.");
-        await BoundItemAdmin.RecordAdminAuditAsync(
-            this.ServiceProvider,
-            this.AuthenticationState,
-            "market.bound_release_payout",
-            new { alertId = alert.Id, listingId = alert.ListingId, seller = alert.SellerLogin, netZen = alert.FrozenPayout?.NetZen ?? 0 }).ConfigureAwait(true);
+        if (result != HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(result == HNMO.GameLogic.PlugIns.BoundAdminResult.AlreadyDone && alert.PayoutClaimedBy.Length > 0
+                ? L("Nothing to release: the seller's claim already paid this payout.", "Không có gì để giải phóng: lượt nhận của người bán đã trả khoản này.")
+                : RefusalText(result));
+            return;
+        }
+
         this.ToastService.ShowSuccess(L($"Released to {alert.SellerLogin}.", $"Đã giải phóng cho {alert.SellerLogin}."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -304,28 +424,40 @@ public partial class Market : ComponentBase
             return;
         }
 
-        var admin = await this.AdminNameAsync().ConfigureAwait(true);
         var engine = new MarketEngine(c, MarketStore.Open(c.FileName), enabled: true);
-        if (engine.SettleBoundAlert(alert.Id, admin, DateTime.UtcNow) is var settled and not HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        var (executed, result) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            "market.bound_settle_alert",
+            new { alertId = alert.Id, listingId = alert.ListingId, reasonCode = alert.ReasonCode, buyer = alert.BuyerLogin, seller = alert.SellerLogin },
+            actor =>
+            {
+                var settled = engine.SettleBoundAlert(alert.Id, actor.Name, DateTime.UtcNow);
+                if (settled == HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+                {
+                    this.Logger.LogWarning("Item Market: admin {Admin} marked the bound alert of {AlertId} settled ({Code}).", actor.Name, alert.Id, alert.ReasonCode);
+                    RecordBoundAction(actor.Name, alert.BuyerLogin, $"Marked the bound alert of listing {alert.ListingId} settled ({alert.ReasonCode}; buyer {alert.BuyerLogin}, seller {alert.SellerLogin}, {alert.Amount:N0} {alert.Currency}).");
+                }
+
+                return ValueTask.FromResult(settled);
+            },
+            res => res == HNMO.GameLogic.PlugIns.BoundAdminResult.Done).ConfigureAwait(true);
+
+        if (!executed)
         {
-            this.ToastService.ShowError(RefusalText(settled));
+            return;
+        }
+
+        if (result != HNMO.GameLogic.PlugIns.BoundAdminResult.Done)
+        {
+            this.ToastService.ShowError(RefusalText(result));
         }
         else
         {
-            this.Logger.LogWarning("Item Market: admin {Admin} marked the bound alert of {AlertId} settled ({Code}).", admin, alert.Id, alert.ReasonCode);
-            RecordBoundAction(admin, alert.BuyerLogin, $"Marked the bound alert of listing {alert.ListingId} settled ({alert.ReasonCode}; buyer {alert.BuyerLogin}, seller {alert.SellerLogin}, {alert.Amount:N0} {alert.Currency}).");
-            await BoundItemAdmin.RecordAdminAuditAsync(
-                this.ServiceProvider,
-                this.AuthenticationState,
-                "market.bound_settle_alert",
-                new { alertId = alert.Id, listingId = alert.ListingId, reasonCode = alert.ReasonCode, buyer = alert.BuyerLogin, seller = alert.SellerLogin }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Marked settled.", "Đã đánh dấu đã xử lý."));
             await this.LoadAsync().ConfigureAwait(true);
         }
     }
-
-    private async Task<string> AdminNameAsync()
-        => this.AuthenticationState is { } state ? (await state.ConfigureAwait(true)).User.Identity?.Name ?? "admin" : "admin";
 
     private async Task SaveAsync()
     {
@@ -343,25 +475,7 @@ public partial class Market : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(MarketPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<MarketConfiguration>(this.PersistenceContextProvider, typeof(MarketPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Item Market settings.", "Đã lưu cài đặt Chợ vật phẩm."));
             await this.LoadAsync().ConfigureAwait(true);

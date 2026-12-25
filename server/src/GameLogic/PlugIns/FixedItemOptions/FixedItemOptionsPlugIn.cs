@@ -57,5 +57,5 @@ public sealed class FixedItemOptionsPlugIn :
     }
 
     /// <inheritdoc />
-    public object CreateDefaultConfig() => new FixedItemOptionsConfiguration();
+    public object CreateDefaultConfig() => new FixedItemOptionsConfiguration { AreExcellentBitsConverted = true };
 }

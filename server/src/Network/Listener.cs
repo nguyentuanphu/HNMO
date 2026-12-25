@@ -23,6 +23,16 @@ using Pipelines.Sockets.Unofficial;
 /// </remarks>
 public class Listener
 {
+    /// <summary>
+    /// The default finite pending-connections listen backlog.
+    /// </summary>
+    public const int DefaultBacklog = 512;
+
+    /// <summary>
+    /// The default cap on concurrent accepted sockets executing pre-handshake setup and admission.
+    /// </summary>
+    public const int DefaultMaxPendingHandshakes = 256;
+
     private const long AcceptErrorLogIntervalMs = 10_000;
     private readonly ILogger _logger;
     private readonly int _port;
@@ -32,11 +42,14 @@ public class Listener
     private readonly IPAddress _bindAddress;
     private readonly bool _bridge;
     private readonly TimeSpan? _idleTimeout;
+    private readonly SemaphoreSlim _pendingHandshakes;
     private readonly object _lifecycleLock = new();
     private AcceptRun? _run;
     private AcceptRun? _lastRun;
     private long _lastAcceptErrorLogTicks;
     private long _suppressedAcceptErrors;
+    private long _lastHandshakeThrottleLogTicks;
+    private long _suppressedHandshakeDrops;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Listener" /> class.
@@ -94,7 +107,14 @@ public class Listener
     /// </param>
     /// <param name="idleTimeout">Optional idle timeout after which silent connections are disconnected.</param>
     public Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, bool bridge, TimeSpan? idleTimeout)
+        : this(port, decryptorCreator, encryptorCreator, loggerFactory, bridge, idleTimeout, DefaultMaxPendingHandshakes)
     {
+    }
+
+    internal Listener(int port, Func<PipeReader, IPipelinedDecryptor?>? decryptorCreator, Func<PipeWriter, IPipelinedEncryptor?>? encryptorCreator, ILoggerFactory loggerFactory, bool bridge, TimeSpan? idleTimeout, int maxPendingHandshakes)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxPendingHandshakes, 1);
+
         this._port = port;
         this._bridge = bridge;
         this._idleTimeout = idleTimeout;
@@ -102,6 +122,7 @@ public class Listener
         this._decryptorCreator = decryptorCreator;
         this._encryptorCreator = encryptorCreator;
         this._loggerFactory = loggerFactory;
+        this._pendingHandshakes = new SemaphoreSlim(maxPendingHandshakes, maxPendingHandshakes);
 
         this._logger = this._loggerFactory.CreateLogger<Listener>();
     }
@@ -141,7 +162,7 @@ public class Listener
     /// Starts the tcp listener and begins to accept connections. Starting a listener which is running already does nothing.
     /// </summary>
     /// <param name="backlog">The maximum length of the pending connections queue.</param>
-    public void Start(int backlog = (int)SocketOptionName.MaxConnections)
+    public void Start(int backlog = DefaultBacklog)
     {
         lock (this._lifecycleLock)
         {
@@ -452,16 +473,51 @@ public class Listener
 
     private void Dispatch(AcceptRun run, Socket socket)
     {
+        if (!this._pendingHandshakes.Wait(0))
+        {
+            this.RecordThrottledHandshake();
+            DisposeQuietly(socket);
+            return;
+        }
+
         try
         {
             // On the thread pool, so that the subscribers can never block the next accept.
-            _ = Task.Run(() => this.HandleAcceptedAsync(run, socket));
+            _ = Task.Run(() => this.HandleAcceptedWithPermitAsync(run, socket));
         }
         catch (Exception ex)
         {
+            this._pendingHandshakes.Release();
             this._logger.LogError(ex, "Could not dispatch an accepted client.");
             DisposeQuietly(socket);
         }
+    }
+
+    private async Task HandleAcceptedWithPermitAsync(AcceptRun run, Socket socket)
+    {
+        try
+        {
+            await this.HandleAcceptedAsync(run, socket).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._pendingHandshakes.Release();
+        }
+    }
+
+    private void RecordThrottledHandshake()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref this._lastHandshakeThrottleLogTicks);
+        if (last != 0 && now - last < AcceptErrorLogIntervalMs)
+        {
+            Interlocked.Increment(ref this._suppressedHandshakeDrops);
+            return;
+        }
+
+        Interlocked.Exchange(ref this._lastHandshakeThrottleLogTicks, now == 0 ? 1 : now);
+        var suppressed = Interlocked.Exchange(ref this._suppressedHandshakeDrops, 0);
+        this._logger.LogWarning("Dropped an incoming client on port {Port} because pending handshakes reached capacity ({Suppressed} similar drops not logged).", this._port, suppressed);
     }
 
     /// <summary>

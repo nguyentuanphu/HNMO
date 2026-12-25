@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -473,4 +473,69 @@ test('refreshInitialDiscovery bounds hung discovery at <=800ms, returns immediat
 
   // 3. Rejection inside discovery.refresh() is caught silently so startup still renders the start screen.
   await assert.doesNotReject(() => refreshInitialDiscovery({ refresh: () => Promise.reject(new Error('network boom')) }, 50, delay));
+});
+
+test('Classic-only mode: s6 & s9 disabled resolves Classic route 44706 and auto-picks single Classic server', async () => {
+  const classicOnly = { s6: false, s9: false, classic: true, connect: { s6: null, s9: null, arena: null, classic: 44706 } };
+  assert.deepEqual(parseSeasonSix(classicOnly), { kind: 'disabled' });
+  const parsed = parseSeasons(classicOnly);
+  assert.deepEqual(parsed.classic, { kind: 'active', port: 44706 });
+
+  const env = setup([json(classicOnly)]);
+  await env.discovery.refresh();
+  assert.deepEqual(env.discovery.seasonSixView(), { state: 'disabled', stale: false });
+
+  const source = new RealmServers({
+    discovery: env.discovery,
+    seasonSix: { host: 'h', port: 0 },
+    base: [],
+    loadRealm: (key, r) => Promise.resolve(key === 'classic' ? [server(10, { connect: r, season: 'classic' })] : []),
+  });
+  await env.clock.advance(0);
+  await env.clock.advance(0);
+  assert.equal(source.decided, true);
+  assert.equal((await source.choice).season, 'classic');
+  assert.equal((await source.choice).connect.port, 44706);
+  source.dispose();
+});
+
+test('i324: S9 + Arena and Classic + Arena keep non-null port-0 baseline so Arena confirm passes; S6.3 + Classic + Arena returns home to Classic', () => {
+  const configured = { host: 'game.example', port: 44406 };
+  const arenaObs = { kind: 'active', port: 44606 };
+
+  // S9 + Arena (S6.3 disabled): non-null { host, port: 0 } baseline lets routeOf validate Arena and return home to S9.
+  const disabledBaseline = effectiveSeasonSixConnect({ state: 'disabled' }, configured);
+  assert.deepEqual(disabledBaseline, { host: 'game.example', port: 0 });
+  assert.deepEqual(routeOf(arenaObs, disabledBaseline), { host: 'game.example', port: 44606 });
+  assert.equal(homeReturnRealm('s9', true), 's9');
+
+  // Classic + Arena (S6.3 disabled): non-null { host, port: 0 } baseline validates Arena and returns home to Classic.
+  assert.deepEqual(routeOf(arenaObs, disabledBaseline), { host: 'game.example', port: 44606 });
+  assert.equal(homeReturnRealm('classic', true), 'classic');
+
+  // S6.3 + Classic + Arena (S6.3 active): return-home from Classic explicitly targets realm 'classic', and fallback also handles Classic.
+  const activeBaseline = effectiveSeasonSixConnect({ state: 'active', port: 44406 }, configured);
+  assert.deepEqual(activeBaseline, { host: 'game.example', port: 44406 });
+  assert.equal(homeReturnRealm('classic', false), 'classic');
+  assert.equal(travelFallbackRealm('classic', undefined), 'classic');
+  assert.deepEqual(routeOf({ kind: 'active', port: 44706 }, activeBaseline), { host: 'game.example', port: 44706 });
+  assert.equal(homeReturnRealm('s6', false), undefined);
+  assert.equal(travelFallbackRealm('s6', undefined), null);
+  assert.equal(travelFallbackRealm('s9', undefined), 's9');
+
+  // Guard main.ts wiring so seasonSixConnect is never nulled when S6.3 is disabled and return-home uses the helpers.
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /const effectiveConnect = effectiveSeasonSixConnect\(s6View, connectServer\);/);
+  assert.match(mainSrc, /seasonSixConnect = effectiveConnect;/);
+  assert.doesNotMatch(mainSrc, /seasonSixConnect = s6Disabled \? null/);
+  assert.match(mainSrc, /realm: homeReturnRealm\(home!\.column, s6Disabled\)/);
+  assert.match(mainSrc, /const realm = travelFallbackRealm\(want\.column, want\.realm\);/);
+});
+
+test('Season 6.3 does not answer: the list goes on with another open season, and only then', () => {
+  const discovery = (open) => ({ view: (key) => ({ state: key === open ? 'active' : 'disabled', stale: false }) });
+  for (const key of ['s9', 'arena', 'classic']) assert.equal(hasOpenRealm(discovery(key)), true, key);
+  assert.equal(hasOpenRealm(discovery('none')), false);
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /const mayGoOn = !resume && !go && preferredSeason !== 's6';[\s\S]*if \(!mayGoOn \|\| !hasOpenRealm\(discovery\)\) throw error;/, 'a reconnect and a journey keep their error');
 });

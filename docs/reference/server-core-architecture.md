@@ -23,7 +23,7 @@
 1. **JSON & Build Integrity (`VerifyBuildIntegrity` -> `StartupIntegrityGate.Evaluate`):**
    - Registers `LocalizedStringJsonConverter` and `BinaryAsHexJsonConverter`.
    - Routes cryptographic checks through `IntegrityVerifier` -> `HNMO.Security.Core.NativeSecurityBridge` (loading optional `HNMO.Security.Native` NativeAOT C-ABI shared library, or falling back cleanly to pure managed `Ed25519Verifier`).
-   - Validates `HnmoBuildStamp` and package manifest: tampered manifests/signatures or invalid build stamps fail closed at startup; `IntegrityStatus.FileMismatch` stays online capped at `10` players with an admin warning; `Integrity:RequireSigned` / `HNMO_REQUIRE_SIGNED` refuses unsigned builds.
+   - Validates `HnmoBuildStamp` and package manifest: a build with changed files, a wrong signature or a wrong stamp runs as the free server (`10` players) with an admin warning; only changed credit files refuse the start; `Integrity:RequireSigned` / `HNMO_REQUIRE_SIGNED` refuses builds without a genuine signature.
 2. **State Migration & License Enforcement (`MoveOldStateFiles`, `ApplyPlayerLicense`):**
    - Migrates legacy state files from `server/` into `save/` via `HnmoSaveFolder`.
    - Evaluates `PlayerLicense` (`license.hnmo`), `DeveloperHub.IsWithdrawn`, `LicensedPlayerLimit.ApplyLicence` (`10`-player default cap without valid host license), and `StartFolderSeat()` (`FolderIdentity`).
@@ -79,7 +79,7 @@ Outbound Frame ◄── PipelinedEncryptor (MaxPacketSize = 64 KB) ◄── Ou
   - Local PreBuild XSLT transforms (`GenerateStructs.xslt`, `GenerateRefStructs.xslt`, `GenerateExtensions.xslt`) emit heap-free `ref struct *Ref` (`Span<byte>`) senders and `struct` (`Memory<byte>`) readers.
 - **Dual Listener & Web Bridge Relay (`Listener`, `BridgeListenerHost`, `ProxyHeader`):**
   - `Listener` isolates bind lifecycles with generation-scoped `AcceptRun` tasks.
-  - `BridgeListenerHost` binds `127.0.0.1:(PrimaryPort + BridgePortOffset)` (default offset `10_000` via `HNMO_BRIDGE_PORT_OFFSET`; `0` disables) with `250 ms`..`5 s` exponential backoff, keeping connected desktop players isolated if the web bridge port retries.
+  - `BridgeListenerHost` binds `127.0.0.1:(PrimaryPort + BridgePortOffset)` (default offset `-14_000`, `10_000` for game ports up to 24000, via `HNMO_BRIDGE_PORT_OFFSET`; `0` disables) with `250 ms`..`5 s` exponential backoff, keeping connected desktop players isolated if the web bridge port retries.
   - `ProxyHeader.ReadRequiredAsync` requires a version-1 HAProxy `PROXY ` line (`MaximumLength = 107` bytes, `RequiredDeadline = 5s`) before creating decryptors, attributing real client IPs while preserving trailing payload bytes across split reads.
 - **Framing Bounds, Lifecycle & Slow-Consumer Protection:**
   - `PacketPipeReaderBase` caps inbound frames at `DefaultMaxPacketSize = 16 * 1024`, rejects invalid `< 3` (`0xC1`/`0xC3`) or `< 4` (`0xC2`/`0xC4`) headers with `InvalidPacketHeaderException`, calls `Source.AdvanceTo(buffer.Start, buffer.End)` on partial packets to prevent CPU spin, and ensures single-shot `NotifyCompleteOnceAsync` (`Interlocked.Exchange`). Outbound encryptors override `MaxPacketSize` to `ushort.MaxValue`.

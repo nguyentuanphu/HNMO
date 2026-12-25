@@ -26,6 +26,10 @@ public interface IHostSettingsService
     /// <returns>The loaded settings.</returns>
     HostSettings Load();
 
+    /// <summary>Loads the settings to change something in them and save them at once.</summary>
+    /// <returns>The settings.</returns>
+    HostSettings LoadToSave() => this.Load();
+
     /// <summary>
     /// Validates the given <see cref="HostSettings"/>.
     /// </summary>
@@ -85,6 +89,7 @@ public sealed class HostSettingsService : IHostSettingsService
     private readonly string _baseDirectory;
     private readonly IHostLicenseProvider? _licenseProvider;
     private readonly IDatabasePasswordUpdater? _passwordUpdater;
+    private readonly HostBrandState? _brandState;
     private readonly Func<bool>? _isHubLinkedProvider;
 
     /// <summary>
@@ -92,12 +97,15 @@ public sealed class HostSettingsService : IHostSettingsService
     /// </summary>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
     /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public HostSettingsService(
         IHostLicenseProvider? licenseProvider = null,
         IDatabasePasswordUpdater? passwordUpdater = null,
+        HostBrandState? brandState = null,
         Func<bool>? isHubLinkedProvider = null)
-        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, isHubLinkedProvider)
+        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, brandState, isHubLinkedProvider)
     {
     }
 
@@ -107,16 +115,19 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <param name="baseDirectory">The server application base directory.</param>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
     /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
     public HostSettingsService(
         string baseDirectory,
         IHostLicenseProvider? licenseProvider = null,
         IDatabasePasswordUpdater? passwordUpdater = null,
+        HostBrandState? brandState = null,
         Func<bool>? isHubLinkedProvider = null)
     {
         this._baseDirectory = baseDirectory;
         this._licenseProvider = licenseProvider;
         this._passwordUpdater = passwordUpdater;
+        this._brandState = brandState;
         this._isHubLinkedProvider = isHubLinkedProvider;
         this.SettingsFilePath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
     }
@@ -129,8 +140,20 @@ public sealed class HostSettingsService : IHostSettingsService
     {
         var webAppSettings = Path.GetFullPath(Path.Combine(this._baseDirectory, "..", "web", "appsettings.json"));
         var connectionXml = Path.Combine(this._baseDirectory, "ConnectionSettings.xml");
-        return HostSettingsStore.LoadOrMigrate(this.SettingsFilePath, webAppSettings, connectionXml);
+        try
+        {
+            return HostSettingsStore.LoadOrMigrate(this.SettingsFilePath, webAppSettings, connectionXml);
+        }
+        catch (HostSettingsUnreadableException) when (HostSettingsStore.TryLoad(this.SettingsFilePath) is not null)
+        {
+            // The pages go on with the settings this server last read; the layout says that the file can't be read, and
+            // saving is refused until it can.
+            return HostSettingsStore.TryLoad(this.SettingsFilePath)!;
+        }
     }
+
+    /// <inheritdoc />
+    public HostSettings LoadToSave() => HostSettingsStore.LoadToSave(this.SettingsFilePath);
 
     /// <inheritdoc />
     public bool IsHubAccountLinked()
@@ -155,6 +178,8 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <inheritdoc />
     public async Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)
     {
+        // Before the database password changes: with the new one not saved, nobody could start HNMO any more.
+        HostSettingsStore.ThrowIfNotSavable(this.SettingsFilePath, settings);
         if (!string.IsNullOrWhiteSpace(newDatabasePassword))
         {
             if (this._passwordUpdater is null)
@@ -168,6 +193,7 @@ public sealed class HostSettingsService : IHostSettingsService
 
         SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+        this._brandState?.Invalidate();
     }
 
     private static void SyncWebUrlsPort(HostSettings settings)
@@ -224,8 +250,9 @@ public sealed class HostSettingsService : IHostSettingsService
         // Writing a file is only allowed inside the HNMO folder (the panel can be reached from the website).
         var folder = Path.GetFullPath(Path.Combine(this._baseDirectory, ".."));
         var resolved = Path.GetFullPath(this.ResolveLicensePath(configuredPath));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if ((!string.IsNullOrWhiteSpace(configuredPath) && !HostSettingsValidator.IsInsideInstallFolder(configuredPath))
-            || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
         {
             throw new InvalidOperationException("The plan file must be saved inside the HNMO folder.");
         }
@@ -249,19 +276,19 @@ public sealed class HostSettingsService : IHostSettingsService
         {
             if (Path.IsPathRooted(configuredPath))
             {
-                return configuredPath;
+                return Path.GetFullPath(configuredPath);
             }
 
-            var inFolder = Path.Combine(folder, configuredPath);
+            var inFolder = Path.GetFullPath(Path.Combine(folder, configuredPath));
             if (File.Exists(inFolder))
             {
                 return inFolder;
             }
 
-            return Path.Combine(this._baseDirectory, configuredPath);
+            return Path.GetFullPath(Path.Combine(this._baseDirectory, configuredPath));
         }
 
-        var defaultInFolder = Path.Combine(folder, "license.hnmo");
-        return File.Exists(defaultInFolder) ? defaultInFolder : Path.Combine(this._baseDirectory, "license.hnmo");
+        var defaultInFolder = Path.GetFullPath(Path.Combine(folder, "license.hnmo"));
+        return File.Exists(defaultInFolder) ? defaultInFolder : Path.GetFullPath(Path.Combine(this._baseDirectory, "license.hnmo"));
     }
 }

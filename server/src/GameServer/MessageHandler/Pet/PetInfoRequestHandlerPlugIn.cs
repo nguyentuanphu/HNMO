@@ -33,11 +33,21 @@ internal class PetInfoRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PetInfoRequest.Length)
+        {
+            return;
+        }
+
         PetInfoRequest message = packet;
-        await this._requestAction.RequestPetInfoAsync(player, message.ItemSlot, ConvertStorageLocation(message.Storage)).ConfigureAwait(false);
+        if (ConvertStorageLocation(message.Storage) is not { } storageLocation)
+        {
+            return;
+        }
+
+        await this._requestAction.RequestPetInfoAsync(player, message.ItemSlot, storageLocation).ConfigureAwait(false);
     }
 
-    private static PetStorageLocation ConvertStorageLocation(StorageType location)
+    private static PetStorageLocation? ConvertStorageLocation(StorageType location)
     {
         return location switch
         {
@@ -49,7 +59,7 @@ internal class PetInfoRequestHandlerPlugIn : IPacketHandlerPlugIn
             StorageType.TradeOther => PetStorageLocation.TradeOther,
             StorageType.TradeOwn => PetStorageLocation.TradeOwn,
             StorageType.Vault => PetStorageLocation.Vault,
-            _ => throw new ArgumentOutOfRangeException(nameof(location)),
+            _ => null,
         };
     }
 }

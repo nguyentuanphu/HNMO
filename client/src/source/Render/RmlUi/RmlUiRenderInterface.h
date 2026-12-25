@@ -27,7 +27,15 @@ public:
     using TextureFileResolver = std::function<Rml::String(const Rml::String&)>;
     void SetTextureFileResolver(TextureFileResolver resolver) { m_ResolveTextureFile = std::move(resolver); }
 
+    // Pictures held in memory (RmlUiRuntimeHooks::resolveTextureBytes).
+    using TextureBytesResolver = std::function<const std::string*(const Rml::String& source)>;
+    void SetTextureBytesResolver(TextureBytesResolver resolver) { m_ResolveTextureBytes = std::move(resolver); }
+
 private:
+    Rml::TextureHandle LoadEncodedTexture(Rml::Vector2i& texture_dimensions, const std::string& bytes,
+                                          const Rml::String& source);
+
+    TextureBytesResolver m_ResolveTextureBytes;
     TextureFileResolver m_ResolveTextureFile;
     TextureSourceResolver m_ResolveTextureSource;
     // RmlUi's own TextureHandle IS the raw SDL_GPUTexture* (see RenderInterface_SDL_GPU.cpp) --

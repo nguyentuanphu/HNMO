@@ -15,6 +15,7 @@ import { coinRewardsShown } from './coinRewards.js';
 import { typographyScale } from './nativeText.js';
 import { tr } from './missionsWindow.js';
 import { communityLinks } from '../gameName.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number; name?: string }
@@ -79,6 +80,7 @@ function openLink(url: string | undefined): void {
 
 export class CommunityWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private current: CommunityState | null = null;
@@ -136,14 +138,17 @@ export class CommunityWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoCommunityRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.place(); this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_community', this.model, { parent: document.body }).then((doc) => {
@@ -179,6 +184,7 @@ export class CommunityWindow {
       return true;
     }
     this.current = state;
+    this.answer.stop();
     this.model.loading = false;
     if (state.event) this.notice(state, state.event);
     // Linked with the bot while the window was open: the coins come without another click.
@@ -272,7 +278,7 @@ export class CommunityWindow {
     const m = this.model;
     const links = communityLinks();
     m.title = tr('Community');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.off_label = tr('There are no community rewards on this server right now.');
     m.discord_head = 'Discord';
     m.zalo_head = 'Zalo';

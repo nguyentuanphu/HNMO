@@ -617,7 +617,9 @@ void CMixInventory::SyncMixContentModel()
             g_MixRecipeMgr.GetPlusChaosRate() > 0 && g_MixRecipeMgr.GetCurRecipe()->m_bMixOption == 'F')
         {
             mu_swprintf(szText, I18N::Game::SSuccessRateD, I18N::Game::Combining, g_MixRecipeMgr.GetSuccessRate());
-            Core::Text::AppendFormatted(szText, L" + %d%%", g_MixRecipeMgr.GetPlusChaosRate());
+            // The server's rate already has every bonus.
+            if (!g_MixRecipeMgr.GetServerPreview())
+                Core::Text::AppendFormatted(szText, L" + %d%%", g_MixRecipeMgr.GetPlusChaosRate());
             syncBool(&MixInventoryRmlModel::successBoosted, "success_boosted", true);
         }
         else
@@ -1064,6 +1066,15 @@ bool CMixInventory::ProcessMixItemAutoMoveToInventory()
     return AutoMoveItem(m_pNewInventoryCtrl, g_MixRecipeMgr.GetMixInventoryEquipmentIndex(),
         dstCtrl, STORAGE_TYPE::INVENTORY,
         /*requireMixSource*/ false);
+}
+
+void CMixInventory::SetServerPreview(int mixId, int successRate, DWORD price)
+{
+    if (!IsVisible())
+        return;
+    // The items moved just before; the values belong to what is in the window now.
+    CheckMixInventory();
+    g_MixRecipeMgr.SetServerPreview(mixId, successRate, price);
 }
 
 bool CMixInventory::CheckMixInventory()

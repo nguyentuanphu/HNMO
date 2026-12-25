@@ -19,3 +19,13 @@
         display: none;
     }
 }
+
+.hn-nav-advanced-toggle {
+    border-top: 1px solid var(--hn-sidebar-border);
+    color: var(--hn-sidebar-text);
+}
+
+.hn-nav-advanced-toggle .form-check-label {
+    color: var(--hn-sidebar-text);
+    cursor: pointer;
+}

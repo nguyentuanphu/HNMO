@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using HNMO.GameLogic.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -33,6 +34,7 @@ public class SlideNoticeChatCommandPlugIn : IChatCommandPlugIn
 
         if (string.IsNullOrWhiteSpace(message))
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MessageCommandUsage), CommandKey).ConfigureAwait(false);
             return;
         }
 

@@ -1,0 +1,103 @@
+@* Opens the panel's own season of an account from the list of the shared accounts (Season 9, Arena and Classic): the
+   season has its own database with its own ids, so the account is found by its login name. An account which never
+   entered the season is told so, and only its shared values are shown. *@
+@page "/accounts/{LoginName}/season"
+@attribute [Authorize(Policy = AdminPolicies.Operator)]
+@using HNMO.DataModel.Entities
+@using HNMO.Interfaces
+@using HNMO.Persistence
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.Logging
+
+@{
+    var title = string.Format(Resources.SeasonAccountPageTitle, this.LoginName, this.SeasonName);
+}
+<AdminPageTitle>@title</AdminPageTitle>
+<Breadcrumb Caption="@title" />
+<h1>@title</h1>
+<PageHelp Text="@Resources.PageHelpTextSeasonAccount" />
+
+@if (this._loading)
+{
+    <p>@Resources.Loading</p>
+}
+else if (this._failed)
+{
+    <div class="alert alert-warning" role="alert" id="shared-account-unavailable">@Resources.SharedAccountUnavailable</div>
+}
+else if (this._shared is { } shared)
+{
+    <div class="alert alert-info" role="status" id="account-not-in-season">@string.Format(Resources.SeasonAccountNotEntered, shared.LoginName, this.SeasonName)</div>
+    <SharedAccountCard Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
+}
+else
+{
+    <div class="alert alert-warning" role="status" id="account-not-found">@string.Format(Resources.SeasonAccountNotFound, this.LoginName)</div>
+}
+
+<a class="btn btn-secondary" href="accounts" title="@Resources.PageHelpHintNavigate">@Resources.SeasonAccountBackToList</a>
+
+@code {
+    private bool _loading = true;
+    private bool _failed;
+    private bool _canWrite;
+    private SharedAccount? _shared;
+
+    /// <summary>Gets or sets the login name of the account.</summary>
+    [Parameter]
+    public string LoginName { get; set; } = string.Empty;
+
+    [Inject]
+    private IDataSource<Account> AccountData { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
+    private AdminPolicyGuard PolicyGuard { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private ILogger<SeasonAccount> Logger { get; set; } = null!;
+
+    private string SeasonName => HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.Services)).DisplayName;
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        this._canWrite = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
+        await this.LoadAsync().ConfigureAwait(true);
+    }
+
+    private async Task LoadAsync()
+    {
+        this._failed = false;
+        try
+        {
+            if (this.AccountData is not AccountDataSource source)
+            {
+                return;
+            }
+
+            if (await source.FindSeasonAccountIdAsync(this.LoginName).ConfigureAwait(true) is { } accountId)
+            {
+                this.Navigation.NavigateTo(AdminRoutes.EditAccount(accountId), replace: true);
+                return;
+            }
+
+            this._shared = await source.FindSharedAccountAsync(this.LoginName).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or NavigationException))
+        {
+            this._failed = true;
+            this.Logger.LogWarning(ex, "Could not look up an account by its login name.");
+        }
+        finally
+        {
+            this._loading = false;
+        }
+    }
+}

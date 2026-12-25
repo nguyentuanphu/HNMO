@@ -53,25 +53,42 @@ class ArchiveError(Exception):
     """A target or archive that cannot be read; the guard treats it as a failure."""
 
 
-# The Season 9 data folder (client/src/bin/Data_S9 in the repository, Data_S9 in a package) is where Season 9 files
-# belong: the owner decided on 4 Dec 2026 that it ships with the repository and the packages. The guard keeps every
-# other place, above all the Season 6.3 Data folder and its .hpk packs, free of them.
-SEASON9_DATA_SEGMENT = "data_s9/"
+# The Season 9 overlay lives inside the single host Data folder (Data/packs/s9/ for HPK packs, Data/s9/ for
+# migrated custom loose files). The guard keeps every other place, above all the Season 6.3 Data folder and its
+# base Data/packs/*.hpk packs, free of Season 9 files.
+SEASON9_OVERLAY_SEGMENTS = ("data/packs/s9/", "data/s9/")
 
 
-def is_forbidden_relpath(rel_path: str) -> bool:
+def is_s9_overlay_relpath(rel_path: str) -> bool:
     norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
-    if "/" + SEASON9_DATA_SEGMENT in norm:
-        return False
+    return any("/" + seg in norm for seg in SEASON9_OVERLAY_SEGMENTS)
+
+
+def is_forbidden_segment_relpath(rel_path: str) -> bool:
+    norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
     _, ext = os.path.splitext(norm)
-    if ext in FORBIDDEN_EXTS:
-        return True
     for seg in FORBIDDEN_SEGMENTS:
         if "/" + seg in norm:
             if seg == THEME_SEGMENT and "/s9_cache/" not in norm and ext in THEME_SOURCE_EXTS:
                 continue
             return True
     return False
+
+
+def is_forbidden_relpath(rel_path: str) -> bool:
+    norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
+    if is_forbidden_segment_relpath(norm):
+        return True
+    if is_s9_overlay_relpath(norm):
+        return False
+    _, ext = os.path.splitext(norm)
+    return ext in FORBIDDEN_EXTS
+
+
+def _entry_is_forbidden(names: list[str], allow_s9_assets: bool) -> bool:
+    if allow_s9_assets:
+        return any(is_forbidden_segment_relpath(name) for name in names)
+    return any(is_forbidden_relpath(name) for name in names)
 
 
 def is_editor_junk_relpath(rel_path: str) -> bool:
@@ -110,6 +127,7 @@ def scan_hpk_stream(
     label: str,
     leaks: list[str],
     reject_editor_files: bool = False,
+    allow_s9_assets: bool = False,
 ) -> None:
     """Read an HPK1/HPK2 index (DataPack.cs) and check every entry name; payloads are never read."""
     header = _read_exact(stream, HPK_HEADER_SIZE, label)
@@ -134,7 +152,7 @@ def scan_hpk_stream(
         for i, (names, offset, length) in enumerate(entries):
             if offset < pos or length < 0 or offset + length > total_size:
                 raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) points outside the pack")
-            if any(is_forbidden_relpath(name) for name in names) or (
+            if _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -185,7 +203,7 @@ def scan_hpk_stream(
                 raise ArchiveError(f"{label}: blob {b} points outside the pack")
 
         for names in entries_meta:
-            if any(is_forbidden_relpath(name) for name in names) or (
+            if _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -194,11 +212,23 @@ def scan_hpk_stream(
     raise ArchiveError(f"{label}: not an HPK1/HPK2 pack (bad magic)")
 
 
-def scan_hpk_file(path: Path, leaks: list[str], reject_editor_files: bool = False) -> None:
+def scan_hpk_file(
+    path: Path,
+    leaks: list[str],
+    reject_editor_files: bool = False,
+    allow_s9_assets: bool = False,
+) -> None:
     try:
         size = path.stat().st_size
         with path.open("rb") as stream:
-            scan_hpk_stream(stream, size, str(path), leaks, reject_editor_files=reject_editor_files)
+            scan_hpk_stream(
+                stream,
+                size,
+                str(path),
+                leaks,
+                reject_editor_files=reject_editor_files,
+                allow_s9_assets=allow_s9_assets,
+            )
     except OSError as exc:
         raise ArchiveError(f"{path}: cannot read ({exc})") from exc
 
@@ -235,7 +265,12 @@ def scan_zip_file(
                 elif lower.endswith(".hpk"):
                     with zf.open(info) as inner:
                         scan_hpk_stream(
-                            inner, info.file_size, entry_label, leaks, reject_editor_files=reject_editor_files
+                            inner,
+                            info.file_size,
+                            entry_label,
+                            leaks,
+                            reject_editor_files=reject_editor_files,
+                            allow_s9_assets=is_s9_overlay_relpath(name),
                         )
     except ArchiveError:
         raise
@@ -260,12 +295,27 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
             if lower.endswith(".zip"):
                 scan_zip_file(str(full), str(full), leaks, reject_editor_files=reject_editor_files)
             elif lower.endswith(".hpk"):
-                scan_hpk_file(full, leaks, reject_editor_files=reject_editor_files)
+                scan_hpk_file(
+                    full,
+                    leaks,
+                    reject_editor_files=reject_editor_files,
+                    allow_s9_assets=is_s9_overlay_relpath(rel),
+                )
         except ArchiveError as exc:
             errors.append(str(exc))
 
     if target.is_dir():
         seen: set[str] = set()
+        resolved_target = target.resolve()
+        lower_parts = tuple(p.lower() for p in resolved_target.parts)
+        if len(lower_parts) >= 3 and lower_parts[-3:] == ("data", "packs", "s9"):
+            prefix = "Data/packs/s9"
+        elif len(lower_parts) >= 2 and lower_parts[-2:] == ("data", "packs"):
+            prefix = "Data/packs"
+        elif len(lower_parts) >= 2 and lower_parts[-2:] == ("data", "s9"):
+            prefix = "Data/s9"
+        else:
+            prefix = resolved_target.name
 
         def on_error(exc: OSError) -> None:
             errors.append(f"{exc.filename}: cannot read folder ({exc.strerror})")
@@ -278,8 +328,7 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
             seen.add(real)
             for name in files:
                 full = Path(root) / name
-                # The target folder's own name counts, so a Data_S9 folder given directly is the Season 9 folder.
-                rel = f"{target.resolve().name}/{full.relative_to(target).as_posix()}"
+                rel = f"{prefix}/{full.relative_to(target).as_posix()}"
                 if not full.exists():
                     errors.append(f"{full}: broken link")
                     continue
@@ -287,7 +336,14 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
     elif target.is_file():
         lower = target.name.lower()
         if lower.endswith(".zip") or lower.endswith(".hpk"):
-            check_file(target, target.name)
+            rel = target.name
+            if lower.endswith(".hpk"):
+                parent_parts = tuple(p.lower() for p in target.resolve().parent.parts)
+                if len(parent_parts) >= 3 and parent_parts[-3:] == ("data", "packs", "s9"):
+                    rel = f"Data/packs/s9/{target.name}"
+                elif len(parent_parts) >= 2 and parent_parts[-2:] == ("data", "packs"):
+                    rel = f"Data/packs/{target.name}"
+            check_file(target, rel)
         else:
             errors.append(f"{target}: unsupported target (give a folder, .zip or .hpk)")
     else:

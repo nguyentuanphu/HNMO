@@ -40,10 +40,9 @@ else if (this._configuration is { } c)
                     <input class="form-control" id="sr-file" @bind="c.FileName" />
                 </div>
             </div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-primary" id="sr-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
+            <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.HnmoStateRetentionPlugIn)]" Id="sr-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button" class="btn btn-outline-warning" id="sr-archive" disabled="@this._isSaving" @onclick="this.ArchiveNowAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Archive expired rows now", "Chuyển lưu trữ ngay")</button>
-            </div>
+            </SaveBar>
         </div>
     </section>
 

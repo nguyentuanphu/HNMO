@@ -4,6 +4,7 @@
 
 namespace HNMO.Security.Core;
 
+using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -38,6 +39,29 @@ public static class SecurityManifestVerifier
         Func<string, byte[]?> readFile,
         IntegritySignatureMode mode = IntegritySignatureMode.RawManifest,
         bool requireValidBuildStamp = false)
+        => VerifyHashes(manifestBytes, signature, publicKeyPem, path => readFile(path) is { } bytes ? SHA256.HashData(bytes) : null, mode, requireValidBuildStamp);
+
+    /// <summary>
+    /// Verifies a signed integrity manifest with the hashes of the files, so none has to be held in memory whole.
+    /// </summary>
+    /// <param name="manifestBytes">Raw manifest bytes.</param>
+    /// <param name="signature">Raw 64-byte Ed25519 signature.</param>
+    /// <param name="publicKeyPem">Ed25519 public key in SPKI PEM format.</param>
+    /// <param name="hashFile">Returns the SHA-256 of a file by its manifest path, or <see langword="null"/> if missing.</param>
+    /// <param name="mode">Whether the signature covers raw manifest bytes or the <c>HNMO-INTEGRITY-V1\n</c> domain prefix.</param>
+    /// <param name="requireValidBuildStamp">When <see langword="true"/>, rejects manifests with an invalid or mismatched build stamp.</param>
+    /// <param name="unreadableFiles">
+    /// Takes the files another program holds, which count as neither changed nor checked; without it the error is thrown.
+    /// </param>
+    /// <returns>The integrity verification result.</returns>
+    public static SecurityIntegrityResult VerifyHashes(
+        byte[]? manifestBytes,
+        byte[]? signature,
+        byte[] publicKeyPem,
+        Func<string, byte[]?> hashFile,
+        IntegritySignatureMode mode = IntegritySignatureMode.RawManifest,
+        bool requireValidBuildStamp = false,
+        ICollection<string>? unreadableFiles = null)
     {
         if (manifestBytes is null || manifestBytes.Length == 0 || signature is null || signature.Length == 0)
         {
@@ -86,21 +110,41 @@ public static class SecurityManifestVerifier
         }
 
         var mismatches = new List<string>();
-        Span<byte> sha = stackalloc byte[32];
+        var creditMismatches = new List<string>();
         foreach (var entry in entries)
         {
-            var bytes = readFile(entry.Path);
-            if (bytes is null)
+            byte[]? sha;
+            try
             {
-                mismatches.Add(entry.Path + " (missing)");
+                sha = hashFile(entry.Path);
+            }
+            catch (Exception ex) when (unreadableFiles is not null && ex is (IOException or UnauthorizedAccessException))
+            {
+                unreadableFiles.Add(entry.Path);
                 continue;
             }
 
-            SHA256.HashData(bytes, sha);
+            if (sha is null)
+            {
+                var detail = entry.Path + " (missing)";
+                mismatches.Add(detail);
+                if (entry.IsCredit && !IsLauncherScriptPath(entry.Path))
+                {
+                    creditMismatches.Add(detail);
+                }
+
+                continue;
+            }
+
             var actual = Convert.ToHexString(sha).ToLowerInvariant();
             if (!string.Equals(actual, entry.Sha256, StringComparison.OrdinalIgnoreCase))
             {
-                mismatches.Add(entry.Path + " (changed)");
+                var detail = entry.Path + " (changed)";
+                mismatches.Add(detail);
+                if (entry.IsCredit)
+                {
+                    creditMismatches.Add(detail);
+                }
             }
         }
 
@@ -111,16 +155,22 @@ public static class SecurityManifestVerifier
                 $"HNMO integrity: {mismatches.Count} file(s) do not match the signed manifest ({buildStamp}).",
                 mismatches,
                 buildStamp,
-                entries.Count);
+                entries.Count,
+                creditMismatches);
         }
 
         return new SecurityIntegrityResult(
             SecurityIntegrityStatus.Ok,
-            $"HNMO integrity: verified {entries.Count} file(s) against the signed manifest ({buildStamp}).",
+            $"HNMO integrity: verified {entries.Count - (unreadableFiles?.Count ?? 0)} file(s) against the signed manifest ({buildStamp}).",
             Array.Empty<string>(),
             buildStamp,
             entries.Count);
     }
+
+    private static bool IsLauncherScriptPath(string path) =>
+        path.StartsWith("launcher/", StringComparison.OrdinalIgnoreCase)
+        && (path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Parses a manifest JSON payload using zero-reflection <see cref="Utf8JsonReader"/>.
@@ -234,6 +284,7 @@ public static class SecurityManifestVerifier
 
             string? path = null;
             string? sha256 = null;
+            string? role = null;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
                 if (reader.TokenType != JsonTokenType.PropertyName)
@@ -259,6 +310,15 @@ public static class SecurityManifestVerifier
 
                     sha256 = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
                 }
+                else if (reader.ValueTextEquals("role"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    role = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                }
                 else
                 {
                     if (!reader.Read())
@@ -275,7 +335,7 @@ public static class SecurityManifestVerifier
                 return false;
             }
 
-            output.Add(new SecurityManifestEntry(path, sha256));
+            output.Add(new SecurityManifestEntry(path, sha256, role));
         }
 
         return false;

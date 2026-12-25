@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readWebsiteBrand } from '../public/js/websiteBrand.js';
+import { loadGameName } from '../public/js/gameName.js';
 
 test('host colors and logo are a narrow validated public projection', () => {
   assert.deepEqual(readWebsiteBrand({ accentColor: '#A1b2C3', backgroundColor: '#101010', panelColor: '#202020', textColor: '#fafafa', logoUrl: '/images/own-logo.png', adminPath: 'private', email: 'private@example.test' }), {
@@ -25,4 +26,31 @@ test('the short description and the links are plain text and https only', () => 
     assert.deepEqual(readWebsiteBrand({ websiteLink: link, discordLink: link }), {});
   }
   assert.deepEqual(readWebsiteBrand({ logoUrl: 'nonsense', shortDescription: 'kept' }), { shortDescription: 'kept' });
+});
+
+test('Must-Fix #3: website footer brand and description strip bidi, zero-width, backslash, and angle-bracket chars', async () => {
+  const hiddenSample = 'Hero\u200B\u200F\u202A\u202E\u2066\u2069\uFEFF<b>Name</b>';
+  const brand = readWebsiteBrand({ shortDescription: hiddenSample });
+  assert.equal(brand.shortDescription, 'HerobName/b');
+  assert.equal(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>]/.test(brand.shortDescription ?? ''), false);
+
+  const footerBrandSpan = { dataset: { gameName: '' }, textContent: '', setAttribute(k, v) { this[k] = v; } };
+  const prevDoc = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  globalThis.document = {
+    title: '{game}',
+    querySelectorAll: (sel) => (sel === '[data-game-name]' ? [footerBrandSpan] : []),
+  };
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ name: '<script>evil</script>\u202E\u200B\\Valkyrie\u2066MU\uFEFF', links: {} }),
+  });
+  try {
+    await loadGameName();
+    assert.equal(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff<>\\]/.test(footerBrandSpan.textContent), false);
+    assert.ok(footerBrandSpan.textContent.includes('ValkyrieMU'));
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.fetch = prevFetch;
+  }
 });

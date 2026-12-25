@@ -91,6 +91,7 @@
 .mhc-btn-row > .hnmo-btn { flex: 1 1 0; min-width: 0; }
 .mhc-btn-row > .hnmo-btn + .hnmo-btn { margin-left: 3px; }
 
+#btn_save_label, #btn_init_label { --fit-w: 46px; }
 #btn_save, #btn_save_label { left: 120px; top: 388px; }
 #btn_init, #btn_init_label { left: 65px; top: 388px; }
 #btn_save_label { width: calc(52px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }

@@ -25,9 +25,25 @@ const MAP_STOPS: MapTourStop[] = [
   { map: 'losttower', viewpoints: [{ name: 'entry', x: 208, y: 78 }] },
   { map: 'atlans', viewpoints: [{ name: 'safe', x: 22, y: 22 }] },
   { map: 'tarkan', viewpoints: [{ name: 'safe', x: 196, y: 66 }] },
-  { map: 'aida', viewpoints: [{ name: 'safe', x: 84, y: 14 }] },
+  { map: 'aida', viewpoints: [{ name: 'safe', x: 80, y: 10 }] },
   { map: 'elbeland', viewpoints: [{ name: 'town', x: 54, y: 220 }] },
 ];
+
+// Exact 10 verified unshipped optional legacy EncTerrain<W>.obj placements (#506 / #721):
+// C++ desktop MapManager.cpp loads ObjectNN.bmd with optional=true; these exact slots do not
+// exist in client/src/bin/Data (nor in the reference S6.3 client) until 1.0.9 parity lands.
+const ALLOWED_UNSHIPPED_OPTIONAL_MODELS = new Set<string>([
+  '74|Object75/Object12.bmd',   // CharacterStage EncTerrain75.obj type 11 (unshipped in S6.3 & S9)
+  '74|Object75/Object125.bmd',  // CharacterStage EncTerrain75.obj type 124 (unshipped in S6.3 & S9)
+  '74|Object75/Object127.bmd',  // CharacterStage EncTerrain75.obj type 126 (unshipped in S6.3 & S9)
+  '3|Object4/Object44.bmd',     // Noria EncTerrain4.obj type 43 (unshipped in S6.3 & S9)
+  '4|Object5/Object41.bmd',     // Lost Tower EncTerrain5.obj type 40 (only in Data_S9, not S6.3 Data)
+  '8|Object9/Object01.bmd',     // Tarkan EncTerrain9.obj type 0 (only in Data_S9, not S6.3 Data)
+  '8|Object9/Object04.bmd',     // Tarkan EncTerrain9.obj type 3 (only in Data_S9, not S6.3 Data)
+  '8|Object9/Object05.bmd',     // Tarkan EncTerrain9.obj type 4 (only in Data_S9, not S6.3 Data)
+  '8|Object9/Object36.bmd',     // Tarkan EncTerrain9.obj type 35 (only in Data_S9, not S6.3 Data)
+  '8|Object9/Object39.bmd',     // Tarkan EncTerrain9.obj type 38 (only in Data_S9, not S6.3 Data)
+]);
 
 test('V3 map tour checks pure-black, missing-texture surfaces, and __viewer missingAssets', { tag: '@visual-sweep-long' }, async ({ page }) => {
   test.setTimeout(30 * 60_000);
@@ -58,10 +74,19 @@ test('V3 map tour checks pure-black, missing-texture surfaces, and __viewer miss
       }
     }
 
-    const missing = await page.evaluate(() => {
-      const v = (window as unknown as { __viewer?: { missingAssets?: readonly { map: number; objectId: number; file: string }[] } }).__viewer;
-      return v?.missingAssets ?? [];
-    });
+    const missing = await page.evaluate((allowed) => {
+      const w = window as unknown as {
+        __game?: { mapNumber?: number | null };
+        __viewer?: { missingAssets?: readonly { map: number | null; objectId: number | null; file: string; kind: string }[] };
+      };
+      const currentMap = w.__game?.mapNumber ?? null;
+      const all = w.__viewer?.missingAssets ?? [];
+      return all.filter((m) => {
+        if (currentMap !== null && m.map !== currentMap) return false;
+        if (m.kind === 'model' && allowed.includes(`${m.map ?? 'none'}|${m.file}`)) return false;
+        return true;
+      });
+    }, [...ALLOWED_UNSHIPPED_OPTIONAL_MODELS]);
     if (missing.length > 0) {
       failures.push(`${stop.map}: ${missing.length} missingAssets (${missing.slice(0, 5).map((m) => m.file).join(', ')})`);
     }

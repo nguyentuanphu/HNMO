@@ -11,7 +11,7 @@ using System.Threading;
 using Microsoft.AspNetCore.DataProtection;
 
 /// <summary>
-/// Distinguishes between login and explicit existing-account linking OAuth transactions.
+/// Distinguishes between login, explicit existing-account linking, and first-run host account creation OAuth transactions.
 /// </summary>
 public enum AdminGoogleFlowKind
 {
@@ -20,6 +20,9 @@ public enum AdminGoogleFlowKind
 
     /// <summary>Link a Google account to the currently authenticated admin user after re-authentication.</summary>
     Link,
+
+    /// <summary>Create the first passwordless host Administrator account via HNMO Hub Google relay.</summary>
+    FirstHostSetup,
 }
 
 /// <summary>
@@ -191,15 +194,17 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="mode">Resolved OAuth flow mode (<see cref="AdminGoogleSignInMode.HubRelay"/> or <see cref="AdminGoogleSignInMode.Direct"/>).</param>
     /// <param name="callbackUrl">Exact expected callback URL (<c>aud</c> / <c>redirect_uri</c>).</param>
     /// <param name="returnUrl">Sanitized relative return URL.</param>
-    /// <param name="flowKind">Sign-in vs explicit link flow.</param>
+    /// <param name="flowKind">Sign-in, link, or first-host setup flow.</param>
     /// <param name="linkUserId">Target admin user ID when <paramref name="flowKind"/> is <see cref="AdminGoogleFlowKind.Link"/>.</param>
+    /// <param name="pendingFirstHostSetup">Optional validated non-secret setup metadata held server-side for <see cref="AdminGoogleFlowKind.FirstHostSetup"/>.</param>
     /// <returns>The transaction record and its DataProtection-encrypted correlation cookie value.</returns>
     public (OAuthTransaction Transaction, string ProtectedCookieValue) CreateOAuthTransaction(
         AdminGoogleSignInMode mode,
         string callbackUrl,
         string returnUrl,
         AdminGoogleFlowKind flowKind,
-        Guid? linkUserId = null)
+        Guid? linkUserId = null,
+        PendingFirstHostSetup? pendingFirstHostSetup = null)
     {
         this.PruneExpired();
 
@@ -221,7 +226,8 @@ public sealed class AdminGoogleAuthStateStore
             flowKind,
             linkUserId,
             browserNonce,
-            expiresAt);
+            expiresAt,
+            pendingFirstHostSetup);
 
         this._transactions[state] = tx;
 
@@ -266,19 +272,32 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="transaction">The removed transaction if present and unexpired.</param>
     /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
     public bool TryConsumeOAuthTransaction(string? state, out OAuthTransaction? transaction)
+        => this.TryConsumeOAuthTransactionWithReason(state, out transaction, out _);
+
+    /// <summary>
+    /// Atomically removes and returns an OAuth transaction by <paramref name="state"/>, reporting a non-secret failure detail when absent or expired.
+    /// </summary>
+    /// <param name="state">The OAuth state key.</param>
+    /// <param name="transaction">The removed transaction if present and unexpired.</param>
+    /// <param name="failureDetail">Non-secret snake_case diagnostic reason when returning <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
+    internal bool TryConsumeOAuthTransactionWithReason(string? state, out OAuthTransaction? transaction, out string failureDetail)
     {
         transaction = null;
         if (string.IsNullOrEmpty(state) || !this._transactions.TryRemove(state, out var found))
         {
+            failureDetail = "tx_missing_or_replayed";
             return false;
         }
 
         if (found.ExpiresAtUtc < DateTimeOffset.UtcNow)
         {
+            failureDetail = "tx_expired";
             return false;
         }
 
         transaction = found;
+        failureDetail = string.Empty;
         return true;
     }
 
@@ -702,10 +721,11 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="NonceHash">SHA-256 base64url hash of <paramref name="Nonce"/> (Model A).</param>
     /// <param name="CallbackUrl">Expected callback URL (<c>aud</c> / <c>redirect_uri</c>).</param>
     /// <param name="ReturnUrl">Validated relative return URL.</param>
-    /// <param name="FlowKind">Sign-in vs link.</param>
+    /// <param name="FlowKind">Sign-in, link, or first-host setup.</param>
     /// <param name="LinkUserId">Target admin user ID for <see cref="AdminGoogleFlowKind.Link"/>.</param>
     /// <param name="BrowserNonce">Random nonce bound inside <c>hnmo_admin_oauth</c>.</param>
     /// <param name="ExpiresAtUtc">Transaction expiration timestamp.</param>
+    /// <param name="FirstHostSetup">Optional validated setup fields held server-side for <see cref="AdminGoogleFlowKind.FirstHostSetup"/>.</param>
     public sealed record OAuthTransaction(
         string State,
         AdminGoogleSignInMode Mode,
@@ -717,7 +737,33 @@ public sealed class AdminGoogleAuthStateStore
         AdminGoogleFlowKind FlowKind,
         Guid? LinkUserId,
         string BrowserNonce,
-        DateTimeOffset ExpiresAtUtc);
+        DateTimeOffset ExpiresAtUtc,
+        PendingFirstHostSetup? FirstHostSetup = null);
+
+    /// <summary>Validated non-secret setup metadata held server-side during a first-run Google sign-up redirect.</summary>
+    /// <param name="AgreementAcceptedAtUtc">When the current host agreement was accepted.</param>
+    /// <param name="HostName">Optional host name saved for developer hub reports.</param>
+    /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
+    /// <param name="HeardFrom">Optional allow-listed referral source tag.</param>
+    /// <param name="GameAddress">Optional validated game address.</param>
+    /// <param name="GameAddressRefreshSeconds">Optional validated refresh interval in seconds.</param>
+    /// <param name="BrandName">Optional validated initial server brand name.</param>
+    /// <param name="BrandDescription">Optional validated initial server brand description.</param>
+    /// <param name="BrandAccent">Optional validated initial server brand accent color.</param>
+    /// <param name="IsVietnamese">Whether the page, and so the agreement, was shown in Vietnamese.</param>
+    /// <param name="IsAgreementOpened">Whether the text of the agreement was opened before the tick.</param>
+    public sealed record PendingFirstHostSetup(
+        DateTimeOffset AgreementAcceptedAtUtc,
+        string HostName,
+        string HostContact,
+        string? HeardFrom,
+        string GameAddress,
+        int? GameAddressRefreshSeconds,
+        string BrandName,
+        string BrandDescription,
+        string BrandAccent,
+        bool IsVietnamese,
+        bool IsAgreementOpened);
 
     /// <summary>Server-side pending external 2FA verification entry.</summary>
     public sealed class PendingExternalTwoFactor

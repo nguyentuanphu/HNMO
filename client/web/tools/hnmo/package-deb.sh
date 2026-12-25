@@ -25,6 +25,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: HNMO
 Depends: bash, unzip, xdg-utils, tzdata, libicu78 | libicu76 | libicu74 | libicu72 | libicu70 | libicu-dev, libssl3t64 | libssl3, zlib1g
+Recommends: libx11-6, libice6, libsm6, libfontconfig1, libnotify-bin
 Description: HNMO desktop server launcher
  Start the server and play in your browser.
 CONTROL

@@ -1,6 +1,7 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { getHostTimeZone } from './hostTimeZone.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 void loadGameName();
 
@@ -69,7 +70,7 @@ function render(): void {
       actors.textContent = copy(`${entry.winner ?? unknown} defeated ${entry.defeated ?? unknown}`, `${entry.winner ?? unknown} hạ ${entry.defeated ?? unknown}`);
       row.append(actors);
     }
-    const location = [entry.serverId === null ? '' : copy(`Server ${entry.serverId}`, `Máy chủ ${entry.serverId}`),
+    const location = [entry.serverId === null ? '' : copy(`Server ${(entry.serverId % 20) + 1}`, `Máy chủ ${(entry.serverId % 20) + 1}`),
       entry.mapNumber === null ? '' : copy(`Map ${entry.mapNumber}`, `Bản đồ ${entry.mapNumber}`)].filter(Boolean);
     if (location.length) {
       const place = document.createElement('p');
@@ -82,7 +83,7 @@ function render(): void {
 
 onLanguageChange(render);
 render();
-void fetch('/website/tracker/pvp', { cache: 'no-store' }).then(async response => {
+void fetch(appendRequestedSeason('/website/tracker/pvp'), { cache: 'no-store' }).then(async response => {
   if (!response.ok) throw new Error('PvP tracker unavailable');
   data = await response.json() as PvpData;
 }).catch(() => { failed = true; }).finally(render);

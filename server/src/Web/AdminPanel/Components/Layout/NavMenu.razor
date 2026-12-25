@@ -12,8 +12,15 @@
 <nav class="hn-sidebar" aria-label="@L("Admin menu", "Menu quản trị")">
     <div class="top-row navbar navbar-dark">
         <NavLink class="navbar-brand hn-brand" href="" Match="NavLinkMatch.All" @onclick="() => NavigationHistory.Clear()">
-            <span class="hn-brand__mark" aria-hidden="true">@this._brandInitial</span>
-            <span class="hn-brand__text">@this._gameName <small>@Resources.NavAdmin</small></span>
+            @if (!string.IsNullOrEmpty(this._logoUrl))
+            {
+                <img class="hn-brand__logo" src="@this._logoUrl" alt="@this._gameName" width="28" height="28" style="object-fit:contain;border-radius:6px;" referrerpolicy="no-referrer" />
+            }
+            else
+            {
+                <span class="hn-brand__mark" aria-hidden="true">@this._brandInitial</span>
+            }
+            <span class="hn-brand__text">@this._gameName</span>
         </NavLink>
         <button class="navbar-toggler" aria-label="@Resources.NavToggleMenu" aria-expanded="@(this._collapseNavMenu ? "false" : "true")" @onclick="ToggleNavMenu">
             <span class="navbar-toggler-icon"></span>
@@ -59,14 +66,13 @@
             @foreach (var group in AdminNavCatalog.Groups)
             {
                 var items = group.Entries.Where(this.IsVisible).ToList();
-                var rawEditors = this.RawEditorsOf(group.Id);
-                if (items.Count == 0 && rawEditors.Count == 0)
+                if (items.Count == 0)
                 {
                     continue;
                 }
 
                 var open = this.IsGroupOpen(group.Id);
-                var count = items.Count + rawEditors.Count;
+                var count = items.Count;
                 var groupId = group.Id;
                 <li class="nav-section hn-nav-group@(open ? " is-open" : string.Empty)" role="presentation" data-nav-group="@group.Id">
                     <button type="button"
@@ -133,27 +139,78 @@
                                     </a>
                                 </li>
                             }
+                        </ul>
+                    </li>
+                }
+            }
 
-                            @* The generic data editors (Administrators only) are in the group of what they edit.
-                               A group with pages of its own lists them under a heading. *@
-                            @if (rawEditors.Count > 0 && items.Count > 0)
+            @if (this.ShowsRawEditors && this.GameConfigurationId is { } rawConfigId)
+            {
+                var rawOpen = this.IsGroupOpen(AdvancedRawGroupId);
+                var rawTotal = ConfigNavMenu.RawEditorAreas.Sum(a => ConfigNavMenu.EntriesFor(a.AreaId, rawConfigId).Count);
+                <li class="nav-section hn-nav-group@(rawOpen ? " is-open" : string.Empty)" role="presentation" data-nav-group="@AdvancedRawGroupId">
+                    <button type="button"
+                            class="hn-nav-group__toggle"
+                            id="nav-group-@AdvancedRawGroupId"
+                            title="@Resources.NavAdvancedRawData"
+                            aria-expanded="@(rawOpen ? "true" : "false")"
+                            aria-controls="nav-group-items-@AdvancedRawGroupId"
+                            @onclick="() => this.ToggleGroup(AdvancedRawGroupId)">
+                        <span class="oi oi-wrench" aria-hidden="true"></span>
+                        <span class="hn-nav-group__name">@Resources.NavAdvancedRawData</span>
+                        <span class="hn-nav-group__count">@rawTotal</span>
+                        <span class="oi @(rawOpen ? "oi-chevron-bottom" : "oi-chevron-right") hn-nav-group__chevron" aria-hidden="true"></span>
+                    </button>
+                </li>
+                @if (rawOpen)
+                {
+                    <li class="hn-nav-group__items" role="presentation" id="nav-group-items-@AdvancedRawGroupId">
+                        <ul class="nav flex-column">
+                            @foreach (var area in ConfigNavMenu.RawEditorAreas)
                             {
-                                <li class="nav-subsection" role="presentation" id="nav-raw-editors-@group.Id">@(group.Id == PlayersGroupId ? Resources.NavPlayerData : L("Raw data editors", "Trình sửa dữ liệu thô"))</li>
-                            }
+                                var areaEditors = ConfigNavMenu.EntriesFor(area.AreaId, rawConfigId);
+                                if (areaEditors.Count == 0)
+                                {
+                                    continue;
+                                }
 
-                            @foreach (var editor in rawEditors)
-                            {
-                                <li class="nav-item px-3 hn-nav-raw">
-                                    <NavLink class="nav-link" href="@editor.Href" Match="@editor.Match" @onclick="() => NavigationHistory.Clear()">
-                                        <span class="oi @editor.Icon" aria-hidden="true"></span> @editor.Caption
-                                    </NavLink>
-                                </li>
+                                <li class="nav-subsection" role="presentation" id="nav-raw-editors-@area.AreaId">@L(area.HeadingEn, area.HeadingVi)</li>
+                                @foreach (var editor in areaEditors)
+                                {
+                                    <li class="nav-item px-3 hn-nav-raw">
+                                        <NavLink class="nav-link" href="@editor.Href" Match="@editor.Match" @onclick="() => NavigationHistory.Clear()">
+                                            <span class="oi @editor.Icon" aria-hidden="true"></span> @editor.Caption
+                                        </NavLink>
+                                    </li>
+                                }
                             }
                         </ul>
                     </li>
                 }
             }
         </ul>
+        @if (!this.IsLimitedMenu && this.CanToggleAdvancedTools)
+        {
+            <div class="hn-nav-advanced-toggle px-3 py-2">
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           role="switch"
+                           id="nav-show-advanced-tools"
+                           checked="@this.ShowAdvancedTools"
+                           @onchange="this.OnShowAdvancedToolsChanged" />
+                    <label class="form-check-label small"
+                           for="nav-show-advanced-tools"
+                           title="@L("Show direct database editors and raw links.", "Hiện trình sửa dữ liệu trực tiếp và các liên kết thô.")">
+                        @Resources.NavShowAdvancedTools
+                    </label>
+                </div>
+                @if (!string.IsNullOrEmpty(this._advancedToolsSaveError))
+                {
+                    <div id="nav-advanced-tools-error" class="small text-danger mt-1" role="alert">@this._advancedToolsSaveError</div>
+                }
+            </div>
+        }
         @if (!this.IsLimitedMenu)
         {
             <ul class="hn-scope-legend" id="nav-scope-legend" aria-label="@L("What the coloured dots mean", "Ý nghĩa các chấm màu")">

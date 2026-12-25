@@ -1,10 +1,12 @@
 // HNMO In-Game Escrow Contracts window (Shift+F6, /contract, or the phone menu).
 // Uses F5 4C (HnmoEscrowCommand) and F5 4D (HnmoEscrowState).
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from '../vietqr.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface EscrowHostVndDto {
   sellerBankBin?: string;
@@ -161,12 +163,34 @@ export interface EscrowStatePayload {
     verifiedBankAccountNumber: string;
     verifiedBankAccountName: string;
   };
+  tradeCreditLedger?: Array<{
+    entryId: string;
+    timestampUtc: string;
+    timestampSydney?: string;
+    kind: string;
+    units: number;
+    vndAmount?: number;
+    reference?: string;
+    note?: string;
+  }>;
+  tradeCreditCashOuts?: Array<{
+    requestId: string;
+    createdAtUtc: string;
+    createdAtSydney?: string;
+    grossUnits: number;
+    feeUnits?: number;
+    netUnits: number;
+    netVnd: number;
+    status: string;
+    payoutReference?: string;
+  }>;
   reputation: EscrowReputationDto;
   bagItems: EscrowBagItemDto[];
   jewelBalances: Record<string, number>;
   openContracts: EscrowContractDto[];
   historyContracts: EscrowContractDto[];
   owedDeliveries: EscrowOwedDto[];
+  openWindow?: boolean;
   noticeEn?: string | null;
   noticeVi?: string | null;
   isError?: boolean;
@@ -202,8 +226,8 @@ const BANK_PRESETS: ReadonlyArray<{ bin: string; name: string }> = [
 ];
 
 export function currencyLabel(raw: number | string): string {
-  if (typeof raw === 'number') return CURRENCY_BY_INDEX[raw] ?? String(raw);
-  return raw;
+  if (typeof raw === 'number') return coinName(CURRENCY_BY_INDEX[raw] ?? String(raw));
+  return coinName(raw);
 }
 
 export function statusLabel(raw: number | string): string {
@@ -301,6 +325,7 @@ export class EscrowWindow {
   }
 
   open(tab: EscrowTab = 'open'): void {
+    if (refusedInArena()) return;
     this.activeTab = tab;
     this.panel.open();
     this.requestState();
@@ -337,6 +362,9 @@ export class EscrowWindow {
         this.pendingRequestIds.clear();
       }
       this.state = next;
+      if (typeof document !== 'undefined' && document.body?.classList) {
+        document.body.classList.toggle('hnmo-no-escrow', !next.enabled);
+      }
       if (next.prefillTarget && next.prefillTarget.trim().length > 0) {
         this.targetPrefill = next.prefillTarget.trim();
         this.activeTab = 'create';
@@ -348,7 +376,7 @@ export class EscrowWindow {
       if (msg) {
         this.options.message(msg);
       }
-      if (!this.panel.isOpen() && msg) {
+      if (!this.panel.isOpen() && (next.openWindow || msg)) {
         this.panel.open();
       }
       if (this.panel.isOpen()) {
@@ -420,6 +448,7 @@ export class EscrowWindow {
     const mkTab = (id: EscrowTab, en: string, vi: string) => {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = 'hnmo-btn';
       b.textContent = this.t(en, vi);
       b.style.cssText = `padding:4px 10px;border-radius:5px;border:1px solid #8a6a30;cursor:pointer;font:inherit;background:${this.activeTab === id ? '#8a6a30' : '#1b2030'};color:${this.activeTab === id ? '#111' : '#e6e8ef'};font-weight:${this.activeTab === id ? '700' : '400'};`;
       b.addEventListener('click', () => {
@@ -445,6 +474,7 @@ export class EscrowWindow {
     }
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
+    refreshBtn.className = 'hnmo-btn';
     refreshBtn.textContent = this.t('Refresh', 'Làm mới');
     refreshBtn.title = this.t('Reload live contract state', 'Tải lại danh sách hợp đồng');
     refreshBtn.style.cssText = 'padding:4px 9px;border-radius:5px;border:1px solid #555;background:#1e2433;color:#e6e8ef;cursor:pointer;font:inherit;';
@@ -452,6 +482,7 @@ export class EscrowWindow {
 
     const helpBtn = document.createElement('button');
     helpBtn.type = 'button';
+    helpBtn.className = 'hnmo-btn';
     helpBtn.id = 'escrow-in-game-help-btn';
     helpBtn.textContent = '?';
     helpBtn.title = this.t('How Escrow Contracts work', 'Hướng dẫn Hợp đồng Ký gửi');
@@ -486,7 +517,7 @@ export class EscrowWindow {
     if (!s) {
       const loading = document.createElement('p');
       loading.textContent = this.t('Loading contracts...', 'Đang tải hợp đồng...');
-      root.append(loading);
+      root.append(loadingLine(loading));
       return;
     }
 
@@ -674,11 +705,12 @@ export class EscrowWindow {
 
       const btns = document.createElement('div');
       btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
-      const isMine = c.sellerLogin.toLowerCase() === s.accountLogin.toLowerCase();
+      const isMine = !!c.sellerLogin && !!s.accountLogin && c.sellerLogin.toLowerCase() === s.accountLogin.toLowerCase();
       if (isHost) {
         if (isMine && st === 'Open') {
           const cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
+          cancelBtn.className = 'hnmo-btn';
           cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
           cancelBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #b44;background:#441818;color:#ffd0d0;cursor:pointer;font:inherit;';
           cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
@@ -686,22 +718,19 @@ export class EscrowWindow {
         } else if (!isMine && st === 'Open') {
           const resBtn = document.createElement('button');
           resBtn.type = 'button';
+          resBtn.className = 'hnmo-btn';
           resBtn.textContent = this.t('Buy via Host VietQR', 'Mua qua VietQR Chủ');
           resBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;font-weight:600;';
           resBtn.addEventListener('click', () => this.sendAction(12, { contractId: c.contractId, pin: this.pinInput }));
           btns.append(resBtn);
         } else if (st === 'ReservedForPayment') {
-          const dispBtn = document.createElement('button');
-          dispBtn.type = 'button';
-          dispBtn.textContent = this.t('Dispute', 'Khiếu nại');
-          dispBtn.style.cssText = 'padding:4px 8px;border-radius:4px;border:1px solid #c97a2b;background:#3a2410;color:#ffe1b3;cursor:pointer;font:inherit;';
-          dispBtn.addEventListener('click', () => this.sendAction(10, { contractId: c.contractId, reason: this.disputeReasonInput || 'Host VND dispute' }));
-          btns.append(dispBtn);
+          btns.append(this.createDisputeControl(c.contractId, 'Host VND dispute', 'Dispute', 'Khiếu nại'));
         }
       } else if (isDirect) {
         if (isMine && st === 'Open') {
           const cancelBtn = document.createElement('button');
           cancelBtn.type = 'button';
+          cancelBtn.className = 'hnmo-btn';
           cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
           cancelBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #b44;background:#441818;color:#ffd0d0;cursor:pointer;font:inherit;';
           cancelBtn.addEventListener('click', () => this.sendAction(3, { contractId: c.contractId }));
@@ -709,6 +738,7 @@ export class EscrowWindow {
         } else if (!isMine && st === 'Open') {
           const resBtn = document.createElement('button');
           resBtn.type = 'button';
+          resBtn.className = 'hnmo-btn';
           resBtn.textContent = this.t('Accept & Show Seller VietQR', 'Nhận & Xem VietQR người bán');
           resBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;font-weight:600;';
           resBtn.addEventListener('click', () => this.sendAction(6, { contractId: c.contractId, pin: this.pinInput }));
@@ -716,6 +746,7 @@ export class EscrowWindow {
         } else if (!isMine && st === 'ReservedForPayment') {
           const extBtn = document.createElement('button');
           extBtn.type = 'button';
+          extBtn.className = 'hnmo-btn';
           extBtn.disabled = !!c.directVnd?.extendedOnce;
           extBtn.textContent = this.t('Extend Once', 'Gia hạn 1 lần');
           extBtn.style.cssText = 'padding:4px 8px;border-radius:4px;border:1px solid #888;background:#1b2030;color:#fff;cursor:pointer;font:inherit;';
@@ -746,6 +777,7 @@ export class EscrowWindow {
 
           const paidBtn = document.createElement('button');
           paidBtn.type = 'button';
+          paidBtn.className = 'hnmo-btn';
           paidBtn.textContent = this.t("I've Paid", 'Tôi đã chuyển khoản');
           paidBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;font-weight:600;';
           paidBtn.addEventListener('click', () => {
@@ -759,6 +791,7 @@ export class EscrowWindow {
         } else if (isMine && (st === 'ReservedForPayment' || st === 'BuyerMarkedPaid')) {
           const confirmBtn = document.createElement('button');
           confirmBtn.type = 'button';
+          confirmBtn.className = 'hnmo-btn';
           confirmBtn.textContent = this.t('Money Received — Release', 'Đã nhận tiền — Giao đồ');
           confirmBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;font-weight:600;';
           confirmBtn.addEventListener('click', () => this.sendAction(9, { contractId: c.contractId }));
@@ -766,16 +799,12 @@ export class EscrowWindow {
         }
 
         if (st === 'ReservedForPayment' || st === 'BuyerMarkedPaid') {
-          const dispBtn = document.createElement('button');
-          dispBtn.type = 'button';
-          dispBtn.textContent = this.t('Dispute', 'Tranh chấp');
-          dispBtn.style.cssText = 'padding:4px 8px;border-radius:4px;border:1px solid #c97a2b;background:#3a2410;color:#ffe1b3;cursor:pointer;font:inherit;';
-          dispBtn.addEventListener('click', () => this.sendAction(10, { contractId: c.contractId, reason: this.disputeReasonInput || 'Participant dispute' }));
-          btns.append(dispBtn);
+          btns.append(this.createDisputeControl(c.contractId, 'Participant dispute', 'Dispute', 'Tranh chấp'));
         }
       } else if (isMine) {
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
+        cancelBtn.className = 'hnmo-btn';
         cancelBtn.textContent = this.t('Cancel Contract', 'Hủy hợp đồng');
         cancelBtn.title = this.t('Cancel this open contract and reclaim escrowed goods', 'Hủy hợp đồng để nhận lại đồ');
         cancelBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
@@ -785,6 +814,7 @@ export class EscrowWindow {
       } else {
         const buyBtn = document.createElement('button');
         buyBtn.type = 'button';
+        buyBtn.className = 'hnmo-btn';
         buyBtn.textContent = this.t('Accept & Pay', 'Chấp nhận & Trả');
         buyBtn.title = this.t('Pay asking price + fee share and receive contract goods atomically', 'Thanh toán giá hợp đồng và nhận đồ ngay');
         buyBtn.disabled = this.actionInFlight || c.frozenByAdmin || st === 'Frozen';
@@ -815,6 +845,7 @@ export class EscrowWindow {
       const mBtn = (mode: 'InGame' | 'DirectVnd' | 'HostVnd', en: string, vi: string) => {
         const b = document.createElement('button');
         b.type = 'button';
+        b.className = 'hnmo-btn';
         b.textContent = this.t(en, vi);
         b.style.cssText = `padding:3px 10px;border-radius:4px;border:1px solid #6b5528;cursor:pointer;font:inherit;background:${this.createMode === mode ? '#8a6a30' : '#181c2b'};color:${this.createMode === mode ? '#111' : '#fff'};font-weight:${this.createMode === mode ? '700' : '400'};`;
         b.addEventListener('click', () => { this.createMode = mode; this.render(); });
@@ -916,7 +947,7 @@ export class EscrowWindow {
       row3.append(vndWrap);
       if (this.createMode === 'DirectVnd') {
         const bondWrap = this.labeledInput(
-          this.t(`Seller Bond (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`, `Cọc người bán (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`),
+          this.t(`Seller Bond (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`, `Cọc người bán (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`),
           this.sellerBondInput,
           'number',
           (v) => { this.sellerBondInput = v; },
@@ -934,7 +965,7 @@ export class EscrowWindow {
       for (const c of s.allowedCurrencies ?? ['WCoinC', 'Zen']) {
         const opt = document.createElement('option');
         opt.value = c;
-        opt.textContent = c;
+        opt.textContent = currencyLabel(c);
         opt.selected = this.priceCurrency === c;
         cSel.append(opt);
       }
@@ -1031,8 +1062,8 @@ export class EscrowWindow {
     const feeBox = document.createElement('div');
     feeBox.style.cssText = 'font-size:12px;color:#f1cf7a;padding:6px 8px;border:1px dashed #6b5528;border-radius:5px;background:#151412;';
     feeBox.textContent = this.t(
-      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
-      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
     );
     form.append(feeBox);
 
@@ -1048,6 +1079,7 @@ export class EscrowWindow {
 
     const submit = document.createElement('button');
     submit.type = 'button';
+    submit.className = 'hnmo-btn';
     submit.textContent = this.t('Lock Goods & Create Contract', 'Khóa đồ & Tạo hợp đồng');
     submit.title = this.t('Move selected goods atomically into escrow', 'Chuyển đồ vào trạng thái ký gửi nguyên tử');
     submit.disabled = this.actionInFlight;
@@ -1100,6 +1132,7 @@ export class EscrowWindow {
     owedTitle.textContent = `${this.t('Owed Deliveries', 'Quà chờ nhận')} (${s.owedDeliveries?.length ?? 0})`;
     const claimBtn = document.createElement('button');
     claimBtn.type = 'button';
+    claimBtn.className = 'hnmo-btn';
     claimBtn.textContent = this.t('Claim All Owed', 'Nhận tất cả');
     claimBtn.title = this.t('Deliver owed items, Zen, and jewels into your bag / Jewel Bank', 'Nhận lại đồ, Zen và Ngọc vào túi/ngân hàng');
     claimBtn.disabled = this.actionInFlight || !s.owedDeliveries || s.owedDeliveries.length === 0;
@@ -1136,6 +1169,7 @@ export class EscrowWindow {
         const bName = this.labeledInput(this.t('Account Holder', 'Tên chủ TK'), this.bankAccountName, 'text', (v) => { this.bankAccountName = v; }, '');
         const saveBankBtn = document.createElement('button');
         saveBankBtn.type = 'button';
+        saveBankBtn.className = 'hnmo-btn';
         saveBankBtn.textContent = this.t('Verify & Lock Bank', 'Lưu & Khóa Ngân hàng');
         saveBankBtn.style.cssText = 'padding:5px 10px;border-radius:4px;border:1px solid #8a6a30;background:#2e2412;color:#f1cf7a;cursor:pointer;font:inherit;';
         saveBankBtn.addEventListener('click', () => {
@@ -1166,18 +1200,48 @@ export class EscrowWindow {
 
       const convBtn = document.createElement('button');
       convBtn.type = 'button';
-      convBtn.textContent = this.t(`Convert to WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`);
+      convBtn.className = 'hnmo-btn';
+      convBtn.textContent = this.t(`Convert to ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`);
       convBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #4895ef;background:#172236;color:#cde4ff;cursor:pointer;font:inherit;';
       convBtn.addEventListener('click', () => this.sendAction(14, { units: Math.max(1, Number.parseInt(this.tcUnitsInput || '0', 10) || 0), pin: this.pinInput }));
 
       const cashBtn = document.createElement('button');
       cashBtn.type = 'button';
+      cashBtn.className = 'hnmo-btn';
       cashBtn.textContent = this.t('Cash Out Proceeds (VND)', 'Rút tiền bán đồ (VNĐ)');
       cashBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #358856;background:#194d2f;color:#e6fff0;cursor:pointer;font:inherit;';
       cashBtn.addEventListener('click', () => this.sendAction(15, { units: Math.max(1, Number.parseInt(this.tcUnitsInput || '0', 10) || 0), pin: this.pinInput }));
 
       actRow.append(amtIn, convBtn, cashBtn);
       tcBox.append(actRow);
+
+      if (s.tradeCreditCashOuts && s.tradeCreditCashOuts.length > 0) {
+        const coHdr = document.createElement('div');
+        coHdr.style.cssText = 'font-size:11px;color:#cde4ff;font-weight:700;margin-top:4px;';
+        coHdr.textContent = this.t('Cash-Out Requests', 'Yêu cầu rút tiền');
+        tcBox.append(coHdr);
+        for (const req of s.tradeCreditCashOuts.slice(0, 5)) {
+          const rLine = document.createElement('div');
+          rLine.style.cssText = 'font-size:11px;color:#d6dce8;';
+          rLine.textContent = `${req.requestId} [${req.status}] — ${req.netUnits} u (${req.netVnd.toLocaleString()} VND) · ${req.createdAtSydney || req.createdAtUtc}${req.payoutReference ? ` (${req.payoutReference})` : ''}`;
+          tcBox.append(rLine);
+        }
+      }
+
+      if (s.tradeCreditLedger && s.tradeCreditLedger.length > 0) {
+        const lgHdr = document.createElement('div');
+        lgHdr.style.cssText = 'font-size:11px;color:#f1cf7a;font-weight:700;margin-top:4px;';
+        lgHdr.textContent = this.t('Recent Trade Credit Activity', 'Lịch sử Ví Tín Dụng gần đây');
+        tcBox.append(lgHdr);
+        for (const entry of s.tradeCreditLedger.slice(0, 8)) {
+          const lLine = document.createElement('div');
+          lLine.style.cssText = 'font-size:11px;color:#c2c9d6;';
+          const sign = entry.units > 0 ? `+${entry.units}` : String(entry.units);
+          lLine.textContent = `${entry.kind} (${sign} u) — ${entry.note || entry.reference || entry.entryId} · ${entry.timestampSydney || entry.timestampUtc}`;
+          tcBox.append(lLine);
+        }
+      }
+
       root.append(tcBox);
     }
 
@@ -1200,6 +1264,30 @@ export class EscrowWindow {
       row.textContent = `${c.contractId} [${statusLabel(c.status)}] — ${c.sellerCharacter} -> ${c.acceptedByCharacter || c.targetBuyer || 'Open'} — ${c.priceAmount.toLocaleString()} ${currencyLabel(c.priceCurrency)}`;
       root.append(row);
     }
+  }
+
+  private createDisputeControl(contractId: string, fallbackReason: string, labelEn: string, labelVi: string): HTMLElement {
+    const wrap = document.createElement('span');
+    wrap.style.cssText = 'display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;';
+    const reasonIn = document.createElement('input');
+    reasonIn.type = 'text';
+    reasonIn.maxLength = 140;
+    reasonIn.value = this.disputeReasonInput;
+    reasonIn.placeholder = this.t('Dispute reason (optional)', 'Lý do khiếu nại (tùy chọn)');
+    reasonIn.title = this.t('Describe the issue before submitting a dispute', 'Nhập lý do trước khi gửi khiếu nại');
+    reasonIn.style.cssText = 'min-width:140px;max-width:210px;padding:4px 7px;border-radius:4px;border:1px solid #8a6a30;background:#10131e;color:#fff;font-size:12px;';
+    reasonIn.addEventListener('input', () => { this.disputeReasonInput = reasonIn.value; });
+
+    const dispBtn = document.createElement('button');
+    dispBtn.type = 'button';
+    dispBtn.className = 'hnmo-btn';
+    dispBtn.textContent = this.t(labelEn, labelVi);
+    dispBtn.style.cssText = 'padding:4px 8px;border-radius:4px;border:1px solid #c97a2b;background:#3a2410;color:#ffe1b3;cursor:pointer;font:inherit;';
+    dispBtn.addEventListener('click', () => {
+      this.sendAction(10, { contractId, reason: this.disputeReasonInput.trim() || fallbackReason });
+    });
+    wrap.append(reasonIn, dispBtn);
+    return wrap;
   }
 
   private labeledInput(

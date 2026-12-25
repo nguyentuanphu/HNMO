@@ -200,7 +200,6 @@ const REQUIRED_LOCAL_PATH_ALLOWLIST = [
   { relPath: 'client/web/tests/reconnect-real/stack.sh', substring: ['/home/', 'hnmo/rc'].join('') },
   { relPath: 'client/web/tests/reconnect-real/support.ts', substring: ['/home/', 'hnmo/rc'].join('') },
   { relPath: 'client/web/tests/auto-errors.test.mjs', substring: ['/home/', 'private-name.js'].join('') },
-  { relPath: 'client/web/tests/e2e/crash-watch.spec.ts', substring: ["'C:", "\\\\'"].join('') },
   { relPath: 'client/web/tests/launchers.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
   { relPath: 'client/web/tests/r2-upload.test.mjs', substring: ['C:', '\\\\Program Files\\\\Git\\\\bin\\\\bash.exe'].join('') },
   { relPath: 'client/web/tools/hnmo/smoke-security-obfuscated.py', substring: ['C:', '\\Program Files\\nodejs\\node.exe'].join('') },

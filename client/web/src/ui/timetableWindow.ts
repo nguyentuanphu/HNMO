@@ -6,6 +6,7 @@ import { currentLanguage } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface TimetableEntryState {
   id: string;
@@ -122,6 +123,7 @@ export class TimetableWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.request();
     this.render();
@@ -167,7 +169,7 @@ export class TimetableWindow {
 
     const s = this.state;
     if (!s) {
-      body.append(el('p', L('Loading timetable from server...', 'Đang tải bảng lịch từ máy chủ...'), 'hnmo-muted'));
+      body.append(loadingLine(el('p', L('Loading timetable from server...', 'Đang tải bảng lịch từ máy chủ...'), 'hnmo-muted')));
       return;
     }
 

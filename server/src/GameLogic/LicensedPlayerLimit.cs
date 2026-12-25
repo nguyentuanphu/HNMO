@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic;
 
+using System.IO;
 using System.Text;
 using System.Threading;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Security.Core;
 
 /// <summary>
 /// How many players may be in the game at once in the whole HNMO folder, as the folder's license allows (set at startup;
@@ -26,10 +28,24 @@ public static class LicensedPlayerLimit
     private static readonly Dictionary<string, Player?> Admitted = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lock Sync = new();
     private static readonly Lock ElsewhereSync = new();
+
+    // The limit in force and the one it was derived from belong together: read and written as a pair.
+    private static readonly Lock LimitSync = new();
+    private const int NoneDerived = -1;
+    private static readonly TimeSpan LicenceReloadInterval = TimeSpan.FromSeconds(30);
     private static int _maximum = DefaultMaximum;
+    private static int _derivedMaximum = NoneDerived;
     private static byte[]? _licenceBytes;
+    private static Func<byte[]?>? _licenceFileReader;
+    private static long _nextLicenceReload;
+    private static volatile bool _wasLicenceUnreadable;
+
+    // What the last try found while the file couldn't be read at the start: a file that is no valid licence, or none at all.
+    private static volatile byte[]? _otherLicenceContent;
+    private static volatile bool _isLicenceFileGone;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
     private static Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
+    private static Func<byte[]?, DateOnly, string, PlayerLicense>? _boundLicenseEvaluator;
     private static bool _hasVerificationContext;
     private static IReadOnlyCollection<string> _elsewhere = [];
     private static DateTime _elsewhereReadUtc = DateTime.MinValue;
@@ -52,7 +68,12 @@ public static class LicensedPlayerLimit
         get => ResolveEffectiveMaximum(DateTime.UtcNow);
         set
         {
-            Volatile.Write(ref _maximum, Math.Max(1, value));
+            lock (LimitSync)
+            {
+                _derivedMaximum = NoneDerived;
+                _maximum = Math.Max(1, value);
+            }
+
             NotifyMaximumChanged(ResolveEffectiveMaximum(DateTime.UtcNow));
         }
     }
@@ -98,6 +119,16 @@ public static class LicensedPlayerLimit
     /// (raised player limit or active commercial add-on) within grace.
     /// </summary>
     public static bool HasVerifiedEntitlement { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether a paid licence is kept at the community limit only because the HNMO developer's hub
+    /// couldn't confirm it for <see cref="DeveloperHub.HubOfflineGraceDays"/> days (the admin panel tells the host). It ends by
+    /// itself with the next confirmed contact.
+    /// </summary>
+    public static bool IsWaitingForConfirmation { get; private set; }
+
+    /// <summary>Gets why the limits are what they are (the admin panel and the launcher tell the host).</summary>
+    public static EntitlementReason Reason { get; private set; } = EntitlementReason.NoLicence;
 
     /// <summary>
     /// Starts sharing the places with the other programs of the folder: publishes this program's accounts now and every
@@ -151,7 +182,7 @@ public static class LicensedPlayerLimit
             return false;
         }
 
-        var effectiveMaximum = ReevaluateAndEnforceCore(DateTime.UtcNow, out var integrityTampered);
+        var effectiveMaximum = ReevaluateAndEnforceCore(DateTime.UtcNow, out var query);
         var elsewhere = Elsewhere();
         lock (Sync)
         {
@@ -159,9 +190,14 @@ public static class LicensedPlayerLimit
             var inGame = Admitted.Keys.Union(elsewhere, StringComparer.OrdinalIgnoreCase).Count();
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
 
-            // Over the limit, a week of grace lets more play while the admin panel asks for a licence (owner, 2026-11-20).
-            // Tampered builds (modified/invalid manifest, signature, or build stamp) never receive over-limit grace.
-            if (!alreadyIn && inGame >= effectiveMaximum && (integrityTampered || !DeveloperHub.AllowOverLimit(DateTime.UtcNow)))
+            // Enforce player capacity immediately with no over-limit grace period.
+            if (!alreadyIn && inGame >= effectiveMaximum)
+            {
+                return false;
+            }
+
+            // The security library decides for itself; both have to agree.
+            if (!alreadyIn && query is not null && !EntitlementAuthority.Admits(query, inGame))
             {
                 return false;
             }
@@ -267,6 +303,22 @@ public static class LicensedPlayerLimit
     }
 
     /// <summary>
+    /// Sets how the folder's licence file is read again. The programs of a folder (Season 6.3, Season 9, Arena, Classic) share the
+    /// file, but only one of them receives its replacement from the hub: the others take it from here once their own copy no
+    /// longer holds.
+    /// </summary>
+    /// <param name="reader">Reads the licence file; <c>null</c> when there is none.</param>
+    /// <param name="wasUnreadable">Whether the file is there but couldn't be read at the start: it is tried again until it can.</param>
+    public static void ConfigureLicenceReader(Func<byte[]?>? reader, bool wasUnreadable = false)
+    {
+        _wasLicenceUnreadable = wasUnreadable;
+        _otherLicenceContent = null;
+        _isLicenceFileGone = false;
+        _licenceFileReader = reader;
+        Volatile.Write(ref _nextLicenceReload, 0);
+    }
+
+    /// <summary>
     /// Stores raw signed licence bytes and applies the verified cap (or silently falls back to <see cref="DefaultMaximum"/>
     /// when binaries, signature, withdrawal state, or hub reachability fail validation).
     /// </summary>
@@ -276,36 +328,74 @@ public static class LicensedPlayerLimit
     public static int ApplyLicence(byte[]? licenceBytes, DateTime? nowUtc = null)
     {
         _licenceBytes = licenceBytes is { Length: > 0 } ? [.. licenceBytes] : null;
+        if (_licenceBytes is not null)
+        {
+            _wasLicenceUnreadable = false;
+            DeveloperHub.EndLicenceHold();
+        }
+
         _hasVerificationContext = true;
+        LicenceHighWaterStore.ClearReadCache();
 
         var now = nowUtc ?? DateTime.UtcNow;
-        var (derived, licensee, _, _, hasEntitlement) = EvaluateSource(now);
-        Volatile.Write(ref _maximum, derived);
+        var limits = EvaluateSource(now);
+        var (derived, licensee, hasEntitlement, isWaiting) = (limits.Maximum, limits.Licensee, limits.HasEntitlement, limits.IsWaiting);
+        lock (LimitSync)
+        {
+            _derivedMaximum = derived;
+            _maximum = derived;
+        }
+
         HasVerifiedEntitlement = hasEntitlement;
+        IsWaitingForConfirmation = isWaiting;
+        Reason = limits.Reason;
         Licensee = hasEntitlement ? licensee : null;
+        if (hasEntitlement && _licenceBytes is { } inUse)
+        {
+            DeveloperHub.RememberLicence(Encoding.UTF8.GetString(inUse));
+        }
+
         NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : derived);
         return derived;
     }
 
     /// <summary>
     /// Independently re-derives the allowed player cap from build integrity, signed licence, withdrawal list,
-    /// and hub unreachability past <see cref="DeveloperHub.GraceDays"/>, clamping any tampered in-memory value.
+    /// and hub unreachability past <see cref="DeveloperHub.HubOfflineGraceDays"/>, clamping any tampered in-memory value.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns>The effective player cap.</returns>
     public static int ReevaluateAndEnforce(DateTime nowUtc)
         => ReevaluateAndEnforceCore(nowUtc, out _);
 
-    private static int ReevaluateAndEnforceCore(DateTime nowUtc, out bool integrityTampered)
+    private static int ReevaluateAndEnforceCore(DateTime nowUtc, out EntitlementQuery? query)
     {
-        var (derived, licensee, _, tampered, hasEntitlement) = EvaluateSource(nowUtc);
-        integrityTampered = tampered;
-        var current = Volatile.Read(ref _maximum);
-        var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
-        if (_hasVerificationContext || current > DefaultMaximum)
+        var limits = EvaluateSource(nowUtc);
+        var (derived, licensee, hasEntitlement, isWaiting) = (limits.Maximum, limits.Licensee, limits.HasEntitlement, limits.IsWaiting);
+        query = limits.Query;
+        int effective;
+        bool isKept;
+        lock (LimitSync)
         {
-            Volatile.Write(ref _maximum, effective);
+            var current = _maximum;
+            effective = Bound(current, derived);
+            isKept = _hasVerificationContext || current > DefaultMaximum;
+            if (isKept)
+            {
+                if (effective == derived)
+                {
+                    _derivedMaximum = derived;
+                }
+
+                _maximum = effective;
+            }
+        }
+
+        if (isKept)
+        {
             HasVerifiedEntitlement = hasEntitlement;
+            IsWaitingForConfirmation = isWaiting;
+            Reason = limits.Reason;
             if (!hasEntitlement)
             {
                 Licensee = null;
@@ -339,74 +429,280 @@ public static class LicensedPlayerLimit
         _licenceBytes = null;
         _integrityStatusProvider = null;
         _licenseEvaluator = null;
+        _boundLicenseEvaluator = null;
         _hasVerificationContext = false;
-        Volatile.Write(ref _maximum, DefaultMaximum);
+        ConfigureLicenceReader(null);
+        LicenceHighWaterStore.ClearReadCache();
+        lock (LimitSync)
+        {
+            _derivedMaximum = NoneDerived;
+            _maximum = DefaultMaximum;
+        }
+
         HasVerifiedEntitlement = false;
+        IsWaitingForConfirmation = false;
+        Reason = EntitlementReason.NoLicence;
         Licensee = null;
         NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : DefaultMaximum);
     }
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
-        var (derived, _, _, _, _) = EvaluateSource(nowUtc);
-        var current = Volatile.Read(ref _maximum);
-        var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
-        return FolderSeat.IsBlocked ? 0 : effective;
+        var derived = EvaluateSource(nowUtc).Maximum;
+        lock (LimitSync)
+        {
+            return FolderSeat.IsBlocked ? 0 : Bound(_maximum, derived);
+        }
     }
 
-    private static (int Maximum, string? Licensee, int Folders, bool IntegrityTampered, bool HasEntitlement) EvaluateSource(DateTime nowUtc)
+    /// <summary>
+    /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the
+    /// reason it fell for is over; any other value is only ever lowered to what the licence allows. Called under <see cref="LimitSync"/>.
+    /// </summary>
+    private static int Bound(int current, int derived)
     {
-        const int free = PlayerLicense.DefaultFolders;
+        if (!_hasVerificationContext && current <= DefaultMaximum)
+        {
+            return current;
+        }
+
+        return current == _derivedMaximum ? derived : Math.Min(current, derived);
+    }
+
+    /// <summary>
+    /// The limits this program works out, compared with the answer of the security library. The stricter one counts; both come
+    /// from the same rules, so they only differ when one of them was changed or the library is gone.
+    /// </summary>
+    private static SourceLimits EvaluateSource(DateTime nowUtc)
+    {
+        var known = EvaluateHere(nowUtc);
+        if (known.Query is not { } query)
+        {
+            return known;
+        }
+
+        var answer = EntitlementAuthority.Evaluate(query);
+        if (answer.IsLicensed || (!known.IsLicensed && answer.Reason != EntitlementReason.LibraryMissing))
+        {
+            return known with { Maximum = Math.Min(known.Maximum, answer.MaximumPlayers), Folders = Math.Min(known.Folders, answer.Folders) };
+        }
+
+        var isWaiting = answer.Reason == EntitlementReason.NotConfirmed && (known.HasEntitlement || known.IsWaiting);
+        return known with
+        {
+            Reason = answer.Reason,
+            Maximum = Math.Min(known.Maximum, answer.MaximumPlayers),
+            Folders = Math.Min(known.Folders, answer.Folders),
+            Licensee = null,
+            HasEntitlement = false,
+            IsWaiting = isWaiting,
+        };
+    }
+
+    private static SourceLimits EvaluateHere(DateTime nowUtc)
+    {
         if (!HnmoBuildStamp.IsValid())
         {
-            return (DefaultMaximum, null, free, true, false);
+            return SourceLimits.Free(EntitlementReason.PackageChanged);
         }
 
         var integrity = _integrityStatusProvider?.Invoke() ?? IntegrityStatus.Ok;
         if (integrity is IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid or IntegrityStatus.FileMismatch)
         {
-            return (DefaultMaximum, null, free, true, false);
-        }
-
-        if (DeveloperHub.IsHubUnreachablePastGrace(nowUtc))
-        {
-            return (DefaultMaximum, null, free, false, false);
+            // The library is one of the listed files: when it alone is gone, the host needs the hint about the virus scanner.
+            return SourceLimits.Free(EntitlementAuthority.IsLibraryMissing ? EntitlementReason.LibraryMissing : EntitlementReason.PackageChanged);
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
-        if (bytes is null or { Length: 0 })
+        if (_wasLicenceUnreadable)
         {
-            return (DefaultMaximum, null, free, false, false);
+            bytes = TryReloadLicence([], DateOnly.FromDateTime(nowUtc)) is { } readNow ? readNow.Bytes : UnreadableLicence(nowUtc);
         }
 
-        var today = DateOnly.FromDateTime(nowUtc);
-        var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
-        if (!license.IsValid)
+        var query = new EntitlementQuery
         {
-            return (DefaultMaximum, null, free, false, false);
+            Licence = bytes,
+            MachineId = DeveloperHub.MachineId.Length > 0 ? DeveloperHub.MachineId : PlayerLicense.MachineId,
+            LegacyMachineId = DeveloperHub.LegacyMachineId.Length > 0 ? DeveloperHub.LegacyMachineId : PlayerLicense.LegacyMachineId,
+            Season = HnmoSeasonInstance.Current,
+            Today = DateOnly.FromDateTime(nowUtc),
+            Package = integrity == IntegrityStatus.Unsigned ? SecurityIntegrityStatus.Unsigned : SecurityIntegrityStatus.Ok,
+        };
+
+        // Tests check licences with keys of their own, which the library doesn't have.
+        var isOwnCheck = (_licenseEvaluator is not null || _boundLicenseEvaluator is not null) && !EntitlementAuthority.IsAnsweredByTests;
+        if (bytes is null or { Length: 0 })
+        {
+            // Hard rule: no licence = free 10 players + all features offline forever. Never touch grace or high-water stores.
+            return SourceLimits.Free(_wasLicenceUnreadable && !_isLicenceFileGone ? EntitlementReason.LicenceUnreadable : EntitlementReason.NoLicence) with { Query = isOwnCheck ? null : query };
+        }
+
+        var today = DeveloperHub.LicenceDay(Encoding.UTF8.GetString(bytes), nowUtc);
+        var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
+        if (!license.IsValid && TryReloadLicence(bytes, today) is { } renewed)
+        {
+            (bytes, license) = renewed;
         }
 
         var licenceText = Encoding.UTF8.GetString(bytes);
-        if (DeveloperHub.IsWithdrawn(licenceText))
+        var isNewComputerOverdue = false;
+        var isKept = false;
+        if (!license.IsValid && KeepOnNewComputer(license, licenceText, today, nowUtc) is { } kept)
         {
-            return (DefaultMaximum, null, free, false, false);
+            (license, isNewComputerOverdue) = kept;
+            isKept = true;
         }
 
-        var hasEntitlement = license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement;
-        return (
+        var isWithdrawn = license.IsValid && DeveloperHub.IsWithdrawn(licenceText);
+        var isOverdue = license.IsValid && !isWithdrawn && (isNewComputerOverdue || DeveloperHub.IsPlanConfirmationOverdue(licenceText, nowUtc));
+        query = query with
+        {
+            Licence = bytes,
+            IsLegacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(licenceText)),
+            Today = today,
+            KeepsPlanOnNewComputer = isKept,
+            IsWithdrawn = isWithdrawn,
+            WithdrawalList = DeveloperHub.WithdrawalListAgainst(DeveloperHub.LicenceIdOf(licenceText)),
+            IsConfirmationOverdue = isOverdue,
+        };
+        var reasonHere = license.IsValid
+            ? isWithdrawn ? EntitlementReason.Withdrawn : isOverdue ? EntitlementReason.NotConfirmed : EntitlementReason.Licensed
+            : isOwnCheck ? EntitlementReason.LicenceNotGenuine : EntitlementRules.Evaluate(query).Reason;
+        var hasEntitlement = license.IsValid && !isWithdrawn && (license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement);
+        if (reasonHere != EntitlementReason.Licensed)
+        {
+            var isWaiting = reasonHere == EntitlementReason.NotConfirmed && hasEntitlement;
+            return SourceLimits.Free(reasonHere) with { IsWaiting = isWaiting, Query = isOwnCheck ? null : query };
+        }
+
+        return new SourceLimits(
+            EntitlementReason.Licensed,
             Math.Max(1, license.MaximumPlayers),
             license.Licensee,
             Math.Clamp(license.Folders, PlayerLicense.DefaultFolders, PlayerLicense.MaximumFolders),
+            hasEntitlement,
             false,
-            hasEntitlement);
+            isOwnCheck ? null : query);
+    }
+
+    /// <summary>
+    /// A genuine licence bound to another computer id, in a folder whose plan the hub confirmed before: the system was reinstalled.
+    /// The plan stays on for <see cref="DeveloperHub.HubOfflineGraceDays"/> days, in which the host confirms this computer on the hub,
+    /// and after that for good, also while the replacement licence hasn't arrived.
+    /// </summary>
+    /// <param name="license">The result of the check for this computer.</param>
+    /// <param name="licenceText">The licence file's text.</param>
+    /// <param name="today">The day its end is compared with.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The licence as on the computer it is bound to and whether the days are over; <c>null</c> when it isn't such a case.</returns>
+    public static (PlayerLicense License, bool IsOverdue)? KeepOnNewComputer(PlayerLicense license, string licenceText, DateOnly today, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(license);
+        if (license.OtherMachine is not { Length: > 0 } boundTo || DeveloperHub.NewComputerSince(licenceText, nowUtc) is not { } since)
+        {
+            return null;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(licenceText);
+        var there = _boundLicenseEvaluator?.Invoke(bytes, today, boundTo) ?? PlayerLicense.CheckWithEmbeddedKeys(bytes, boundTo, today);
+        return there.IsValid
+            ? (there, DeveloperHub.SteadyNow(nowUtc) - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays) && !DeveloperHub.IsComputerConfirmed(licenceText))
+            : null;
+    }
+
+    /// <summary>For tests: how a licence is checked for the computer id it is bound to.</summary>
+    /// <param name="evaluator">The check, or <c>null</c> for the embedded keys.</param>
+    internal static void SetBoundLicenseEvaluatorForTests(Func<byte[]?, DateOnly, string, PlayerLicense>? evaluator) => _boundLicenseEvaluator = evaluator;
+
+    /// <summary>Gets a value indicating whether the licence file is there, but another program has held it since the start.</summary>
+    public static bool IsLicenceFileHeld => _wasLicenceUnreadable && !_isLicenceFileGone && _otherLicenceContent is null;
+
+    /// <summary>Gets until when the plan stays on although the licence file can't be read (UTC); <c>null</c> when that isn't so.</summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The end of the hours.</returns>
+    public static DateTime? LicenceHeldUntil(DateTime nowUtc)
+        => HasVerifiedEntitlement && IsLicenceFileHeld
+            ? DeveloperHub.HeldLicence(nowUtc)?.UntilUtc
+            : null;
+
+    /// <summary>What counts while the licence file couldn't be read since the start: what a later try found, otherwise the last copy.</summary>
+    private static byte[]? UnreadableLicence(DateTime nowUtc)
+    {
+        if (_isLicenceFileGone)
+        {
+            return null;
+        }
+
+        return _otherLicenceContent ?? (DeveloperHub.HeldLicence(nowUtc) is { } held ? Encoding.UTF8.GetBytes(held.Licence) : null);
+    }
+
+    /// <summary>
+    /// Reads the folder's licence file again (at most every 30 seconds) when the copy in memory no longer holds, and takes a newer
+    /// revision of the same licence from it.
+    /// </summary>
+    private static (byte[] Bytes, PlayerLicense License)? TryReloadLicence(byte[] current, DateOnly today)
+    {
+        var tick = Environment.TickCount64;
+        if (_licenceFileReader is not { } reader || tick < Volatile.Read(ref _nextLicenceReload))
+        {
+            return null;
+        }
+
+        Volatile.Write(ref _nextLicenceReload, tick + (long)LicenceReloadInterval.TotalMilliseconds);
+        try
+        {
+            var content = reader();
+            _isLicenceFileGone = content is null;
+            if (content is not { Length: > 0 } bytes)
+            {
+                return null;
+            }
+
+            var (currentText, text) = (Encoding.UTF8.GetString(current), Encoding.UTF8.GetString(bytes));
+            if (current.Length > 0
+                && (DeveloperHub.LicenceIdOf(text) is not { } id || id != DeveloperHub.LicenceIdOf(currentText) || !DeveloperHub.MayReplace(currentText, text)))
+            {
+                return null;
+            }
+
+            var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
+            if (!license.IsValid)
+            {
+                // It counts as it is, but is read again: it may be half written.
+                _otherLicenceContent = bytes;
+                return null;
+            }
+
+            _licenceBytes = bytes;
+            _wasLicenceUnreadable = false;
+            _otherLicenceContent = null;
+            DeveloperHub.LicenceFile = text;
+            if (license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement)
+            {
+                DeveloperHub.RememberLicence(text);
+            }
+
+            DeveloperHub.EndLicenceHold();
+            return (bytes, license);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Being replaced right now, or not readable: tried again later.
+            return null;
+        }
     }
 
     private static PlayerLicense DefaultLicenseEvaluator(byte[]? bytes, DateOnly today)
-        => PlayerLicense.CheckWithEmbeddedKeys(
+    {
+        var licenceId = bytes is { Length: > 0 } ? DeveloperHub.LicenceIdOf(Encoding.UTF8.GetString(bytes)) : null;
+        return PlayerLicense.CheckWithEmbeddedKeys(
             bytes,
             DeveloperHub.MachineId.Length > 0 ? DeveloperHub.MachineId : PlayerLicense.MachineId,
             today,
-            DeveloperHub.LegacyMachineId.Length > 0 ? DeveloperHub.LegacyMachineId : PlayerLicense.LegacyMachineId);
+            DeveloperHub.LegacyMachineId.Length > 0 ? DeveloperHub.LegacyMachineId : PlayerLicense.LegacyMachineId,
+            season: null,
+            legacyRetired: DeveloperHub.IsLegacyRetired(licenceId));
+    }
 
     /// <summary>
     /// Frees all places; for tests.
@@ -541,5 +837,13 @@ public static class LicensedPlayerLimit
         {
             MaximumChanged?.Invoke(effectiveCap);
         }
+    }
+
+    /// <summary>The limits and why.</summary>
+    private sealed record SourceLimits(EntitlementReason Reason, int Maximum, string? Licensee, int Folders, bool HasEntitlement, bool IsWaiting, EntitlementQuery? Query)
+    {
+        public bool IsLicensed => this.Reason == EntitlementReason.Licensed;
+
+        public static SourceLimits Free(EntitlementReason reason) => new(reason, DefaultMaximum, null, PlayerLicense.DefaultFolders, false, false, null);
     }
 }

@@ -196,3 +196,27 @@ test('EscrowWindow locks double-clicks, preserves clientRequestId on error retry
     undoDom();
   }
 });
+
+test('EscrowWindow opens on openWindow=true (/contract) without notice, and stays closed when openWindow=false', () => {
+  const undoDom = installFakeDom();
+  try {
+    const sent = [];
+    const win = new EscrowWindow({
+      send: (name, fields) => sent.push({ name, action: fields.Action, payload: JSON.parse(fields.Payload) }),
+      message: () => {},
+    });
+
+    assert.equal(win.panel.isOpen(), false);
+
+    // Passive / delayed state snapshot after closing must NOT re-open the panel.
+    win.handlePacket(statePacket(baseState({ openWindow: false })));
+    assert.equal(win.panel.isOpen(), false);
+    assert.equal(sent.length, 0);
+
+    // /contract sends HnmoEscrowState with openWindow=true and no notice -> opens panel cleanly.
+    win.handlePacket(statePacket(baseState({ openWindow: true, prefillTarget: 'BuyerHero' })));
+    assert.equal(win.panel.isOpen(), true);
+  } finally {
+    undoDom();
+  }
+});

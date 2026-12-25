@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Discord.Properties;
+using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -172,7 +173,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "Error when passing the game event {gameEvent} to {listener}.", gameEvent.GetType().Name, listener.GetType().Name);
+                this._logger.LogError("Error when passing the game event {gameEvent} to {listener}: {error}", gameEvent.GetType().Name, listener.GetType().Name, this.Redact(ex));
             }
         }
     }
@@ -206,7 +207,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
             return new DiscordTestResult(DiscordTestOutcome.NoChannel);
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var webhookUrl))
+        if (!BugReportForwarder.TryValidateDiscordWebhook(url, out var webhookUrl) || webhookUrl is null)
         {
             return new DiscordTestResult(DiscordTestOutcome.WebhookInvalid);
         }
@@ -242,6 +243,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         try
         {
             var settings = this._section.Get<DiscordSettings>() ?? new DiscordSettings();
+            this.UnprotectSecrets(settings);
 
             // The configuration notifies about every change of its files, also when the section stayed the same.
             var serialized = JsonSerializer.Serialize(settings);
@@ -264,8 +266,8 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "The Discord integration couldn't be created with its settings.");
-                this.SettingsError = ex.Message;
+                this._logger.LogError("The Discord integration couldn't be created with its settings: {error}", this.Redact(ex, settings));
+                this.SettingsError = this.Redact(ex.Message, settings);
                 this.OnPropertyChanged(nameof(this.SettingsError));
                 return;
             }
@@ -281,6 +283,37 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         }
     }
 
+    private void UnprotectSecrets(DiscordSettings settings)
+    {
+        var protector = this._hostServices.GetService<IWebhookSecretProtector>() ?? WebhookSecretProtection.Current;
+        foreach (var category in settings.Webhooks.Keys.ToList())
+        {
+            var raw = settings.Webhooks[category];
+            if (WebhookSecretProtection.TryUnprotect(raw, WebhookSecretProtection.DiscordWebhookContext, out var plain, protector))
+            {
+                settings.Webhooks[category] = plain;
+            }
+            else
+            {
+                this._logger.LogWarning("Discord webhook for category {Category} could not be decrypted and was skipped.", category);
+                settings.Webhooks.Remove(category);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(settings.Bot.Token))
+        {
+            if (WebhookSecretProtection.TryUnprotect(settings.Bot.Token, WebhookSecretProtection.DiscordBotTokenContext, out var token, protector))
+            {
+                settings.Bot.Token = token;
+            }
+            else
+            {
+                this._logger.LogWarning("Discord bot token could not be decrypted and was skipped.");
+                settings.Bot.Token = null;
+            }
+        }
+    }
+
     private void OnSettingsChanged()
     {
         _ = Task.Run(async () =>
@@ -291,7 +324,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "The changed settings of the Discord integration couldn't be applied.");
+                this._logger.LogError("The changed settings of the Discord integration couldn't be applied: {error}", this.Redact(ex));
             }
         });
     }
@@ -379,9 +412,21 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._logger.LogWarning(ex, "The test message of the category {category} couldn't be posted by its webhook.", category);
-            return new DiscordTestResult(DiscordTestOutcome.Failed, ex.Message);
+            this._logger.LogWarning("The test message of the category {category} couldn't be posted by its webhook: {error}", category, this.Redact(ex));
+            return new DiscordTestResult(DiscordTestOutcome.Failed, this.Redact(ex.Message));
         }
+    }
+
+    private string Redact(string? text, DiscordSettings? settings = null)
+    {
+        var active = settings ?? this.Settings;
+        return DiscordSecretRedactor.Redact(text, active.Bot.Token, DiscordSecretRedactor.ExpandWebhookSecrets(active.Webhooks.Values));
+    }
+
+    private string Redact(Exception exception, DiscordSettings? settings = null)
+    {
+        var active = settings ?? this.Settings;
+        return DiscordSecretRedactor.FormatException(exception, active.Bot.Token, DiscordSecretRedactor.ExpandWebhookSecrets(active.Webhooks.Values));
     }
 
     /// <summary>

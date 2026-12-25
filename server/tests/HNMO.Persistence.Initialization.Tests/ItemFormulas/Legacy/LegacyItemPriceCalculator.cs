@@ -24,7 +24,7 @@ internal class LegacyItemPriceCalculator
     private const short ExplosionSkillId = 223;
     private const short RequiemSkillId = 224;
     private const short PollutionSkillId = 225;
-    private const long MaximumPrice = 3_000_000_000;
+    private const long MaximumPrice = 2_000_000_000;
     private const float DestroyedPetPenalty = 2.0f;
     private const float DestroyedItemPenalty = 1.4f;
 

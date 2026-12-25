@@ -9,6 +9,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <NativeLib>Shared</NativeLib>
+    <!-- libHNMO.Security.Native.so / .dylib: the name the package script and the programs look for. -->
+    <_UseNativeLibPrefix>true</_UseNativeLibPrefix>
     <SelfContained>true</SelfContained>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>
@@ -33,5 +35,13 @@
   <ItemGroup>
     <ProjectReference Include="..\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
+
+  <!-- .NET names the file HNMO.Security.Native.so / .dylib. The server, the packages and the signing look for lib<name>. -->
+  <Target Name="HnmoAddLibPrefix" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' And !$(RuntimeIdentifier.StartsWith('win'))">
+    <ItemGroup>
+      <HnmoNativeFile Include="$(PublishDir)$(AssemblyName)*.so;$(PublishDir)$(AssemblyName)*.dylib" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HnmoNativeFile)" DestinationFiles="@(HnmoNativeFile->'$(PublishDir)lib%(Filename)%(Extension)')" />
+  </Target>
 
 </Project>

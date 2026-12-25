@@ -52,30 +52,34 @@ internal static class HostUpdateWiring
             var live = HostSettingsStore.TryLoad(settingsPath);
             var port = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
             string At(int offset) => new UriBuilder(options.AdminUrl) { Port = port + offset }.Uri.ToString().TrimEnd('/');
+            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9 = (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
+            var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
             var urls = new List<string>();
-            if (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
+            if (s6)
             {
                 urls.Add(At(0));
             }
 
-            if (live?.SeasonNineEnabled ?? options.SeasonNineEnabled)
+            if (s9)
             {
                 urls.Add(At(1));
             }
 
             if ((live?.ArenaEnabled ?? options.ArenaEnabled)
-                && (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
-                && (live?.SeasonNineEnabled ?? options.SeasonNineEnabled))
+                && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
             {
                 urls.Add(At(2));
             }
 
-            if (live?.ClassicEnabled ?? options.ClassicEnabled)
+            if (classic)
             {
-                urls.Add(At(3));
+                urls.Add(At(HNMO.Interfaces.HnmoSeasonInstance.AdminPortOffsetFor(HNMO.Interfaces.HnmoSeasonInstance.Classic)));
             }
 
-            return urls;
+            // The primary season's panel first: the update's lines go into its activity log.
+            var primary = At(HnmoSeasonInstance.AdminPortOffsetFor(app.Services.GetService<GameLauncher>()?.PrimarySeason ?? options.PrimarySeason(live)));
+            return [.. urls.OrderByDescending(url => url == primary)];
         }
 
         var trust = UpdateTrust.Embedded;
@@ -111,6 +115,7 @@ internal static class HostUpdateWiring
             () => updater.Start(() =>
             {
                 logger.LogInformation("Stopping HNMO for the update (host update flow).");
+                app.Services.GetService<GameLauncher>()?.MarkStopForUpdate();
                 lifetime.StopApplication();
                 return Task.CompletedTask;
             }),

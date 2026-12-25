@@ -48,6 +48,10 @@ test('all 16 item and model group files have unique numbers and cover Season 9-o
   assert.ok(sonicBlade, '0:29 Sonic Blade present');
   assert.equal(sonicBlade.name.en, 'Sonic Blade');
   assert.ok(sonicBlade.name.vi && sonicBlade.name.de && sonicBlade.name['zh-CN'], 'Sonic Blade has 4 languages');
+  // The Chaos Machine makes this one from a Soul Combination Note.
+  const spiritStick = byKey.get('5:32');
+  assert.equal(spiritStick?.name?.en, 'Summon Spirit Stick');
+  assert.equal(spiritStick.magicDurability, 130);
   assert.ok(byKey.get('8:54'), '8:54 Lazy Wind Armor present');
   assert.ok(byKey.get('12:267'), '12:267 Wings of Angel and Devil present');
   assert.ok(byKey.get('13:239'), '13:239 Muun Energy Converter present');

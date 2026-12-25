@@ -4,7 +4,6 @@
 
 namespace HNMO.GameServer.MessageHandler.Vault;
 
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Properties;
@@ -30,6 +29,11 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < VaultMoveMoneyRequest.Length)
+        {
+            return;
+        }
+
         VaultMoveMoneyRequest request = packet;
         switch (request.Direction)
         {
@@ -46,7 +50,7 @@ internal class VaultMoneyHandlerPlugIn : IPacketHandlerPlugIn
                 player.TryTakeVaultMoney(request.Amount);
                 break;
             default:
-                throw new InvalidEnumArgumentException($"The direction {request.Direction} is not a valid value.");
+                return;
         }
 
         await player.InvokeViewPlugInAsync<IUpdateVaultMoneyPlugIn>(p => p.UpdateVaultMoneyAsync(true)).ConfigureAwait(false);

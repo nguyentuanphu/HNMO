@@ -15,10 +15,10 @@ COPY ["Dapr/Discord.Host/HNMO.Discord.Host.csproj", "Dapr/Discord.Host/"]
 RUN dotnet restore "Dapr/Discord.Host/HNMO.Discord.Host.csproj"
 COPY . .
 WORKDIR "/src/Dapr/Discord.Host"
-RUN dotnet build "HNMO.Discord.Host.csproj" -c Release -o /app/build -p:SkipTypeScript=true
+RUN dotnet build "HNMO.Discord.Host.csproj" -c Release -o /app/build -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM build AS publish
-RUN dotnet publish "HNMO.Discord.Host.csproj" -c Release -o /app/publish -p:SkipTypeScript=true
+RUN dotnet publish "HNMO.Discord.Host.csproj" -c Release -o /app/publish -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM base AS final
 WORKDIR /app

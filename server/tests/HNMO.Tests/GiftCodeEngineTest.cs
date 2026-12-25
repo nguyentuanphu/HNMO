@@ -233,6 +233,8 @@ public class GiftCodeEngineTest
         using var document = JsonDocument.Parse(state);
         Assert.That(document.RootElement.GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Ok"));
         Assert.That(document.RootElement.GetProperty("recent")[0].GetProperty("code").GetString(), Is.EqualTo("PUBLIC"));
+        DesktopAnswerFiles.Check("gift-codes", state);
+        DesktopAnswerFiles.Check("gift-codes-wrong", GiftCodeStateWriter.WriteState(engine, "ann", "c-ann-1", engine.Redeem("nothing", AnnKnight, Now, "game"), "redeem", null));
     }
 
     private static DateTime Utc(int year, int month, int day, int hour, int minute) => new(year, month, day, hour, minute, 0, DateTimeKind.Utc);

@@ -21,7 +21,8 @@ public class MerchantNpc : NonPlayerCharacter
     {
         ArgumentNullException.ThrowIfNull(stats.MerchantStore, nameof(stats.MerchantStore));
 
-        this.MerchantStorage = new Storage(InventoryConstants.RowSize * InventoryConstants.WarehouseRows, stats.MerchantStore);
+        this.MerchantStorage = new Storage(InventoryConstants.RowSize * InventoryConstants.WarehouseRows, stats.MerchantStore, throwOnOverflow: false);
+        StorageOverflowHandler.HandleMerchantOverflow(stats, map, this.MerchantStorage);
     }
 
     /// <summary>

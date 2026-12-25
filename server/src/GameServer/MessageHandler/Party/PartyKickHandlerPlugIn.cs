@@ -29,6 +29,11 @@ internal class PartyKickHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PartyPlayerKickRequest.Length)
+        {
+            return;
+        }
+
         PartyPlayerKickRequest message = packet;
         await this._action.KickPlayerAsync(player, message.PlayerIndex).ConfigureAwait(false);
     }

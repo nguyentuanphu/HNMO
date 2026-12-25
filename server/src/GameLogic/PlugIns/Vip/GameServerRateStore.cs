@@ -144,7 +144,7 @@ public sealed class GameServerRateStore
             ?? new Dictionary<string, ServerRatesEntry>(StringComparer.Ordinal);
         if (this._sync.LoadOrMigrate(this._rowBackend, FeatureServerRates, dict, JsonOptions))
         {
-            this._stateStore?.WriteSection(SectionKey, dict, JsonOptions);
+            this._stateStore?.WriteSectionAfterMove(SectionKey, dict, JsonOptions);
         }
 
         return dict;

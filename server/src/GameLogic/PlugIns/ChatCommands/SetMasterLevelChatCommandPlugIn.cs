@@ -58,7 +58,13 @@ public class SetMasterLevelChatCommandPlugIn : ChatCommandPlugInBase<SetMasterLe
             return;
         }
 
-        await GameMasterActions.SetLevelAsync(targetPlayer, arguments.MasterLevel, true).ConfigureAwait(false);
+        if (!(await GameMasterActions.SetLevelAsync(targetPlayer, arguments.MasterLevel, true).ConfigureAwait(false)).Succeeded)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi ? $"{targetPlayer.SelectedCharacter.Name} thuộc lớp không có cấp Master." : $"The class of {targetPlayer.SelectedCharacter.Name} has no master level.").ConfigureAwait(false);
+            return;
+        }
+
         await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SetMasterLevelResult), arguments.MasterLevel).ConfigureAwait(false);
     }
 

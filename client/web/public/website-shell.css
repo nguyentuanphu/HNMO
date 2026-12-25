@@ -34,6 +34,7 @@ body[data-website-page=account] :is(#accountLoginPanel,#accountToolbar) [data-ac
 html.hnmo-store-mode [data-hnmo-topup-entry],
 html.hnmo-store-mode a[href*="topup.html"],
 html.hnmo-store-mode #topup,
+html.hnmo-store-mode #paymentsBetaNotice,
 html.hnmo-store-mode #testPackages,
 html.hnmo-store-mode #milestones,
 html.hnmo-store-mode #topup-milestones-section,
@@ -42,3 +43,46 @@ html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { disp
 html.hnmo-store-mode #storeModeTopupNotice { display: grid !important; }
 
 [data-information-footer] { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+body[data-website-page="home"] > footer { flex-wrap: wrap; align-items: center; }
+
+#hnmo-dev-credit,
+.hnmo-dev-credit {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 1px !important;
+  min-height: 18px !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  margin: 10px auto 0 !important;
+  padding: 4px 10px !important;
+  overflow: visible !important;
+  clip: auto !important;
+  clip-path: none !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+  font: 500 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  letter-spacing: normal !important;
+  white-space: normal !important;
+  text-align: center !important;
+  text-indent: 0 !important;
+  color: #eef1f7 !important;
+  background: rgba(12, 16, 24, 0.88) !important;
+  border: 1px solid rgba(212, 166, 74, 0.35) !important;
+  border-radius: 6px !important;
+  pointer-events: auto !important;
+  z-index: 2 !important;
+}
+body[data-website-page="game"] #hnmo-dev-credit,
+body[data-website-page="game"] .hnmo-dev-credit {
+  margin: 4px auto 0 !important;
+}
+body[data-website-page="game"].stage-world:not(.stage-dialog) #loginForm > #hnmo-dev-credit {
+  display: none !important;
+}
+body[data-website-page="game"].stage-pending:not(.stage-world) #hnmo-dev-credit {
+  visibility: hidden !important;
+}

@@ -122,6 +122,21 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   align-items: center;
   margin-bottom: 12px;
 }
+.account-history-tabs button {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--theme-radius, 8px);
+  background: var(--panel);
+  color: var(--gold);
+  font-weight: 600;
+  cursor: pointer;
+}
+.account-history-tabs button[aria-selected="true"],
+.account-history-tabs button[aria-pressed="true"] {
+  background: var(--gold);
+  color: var(--bg);
+  border-color: var(--gold);
+}
 .account-subpanel, .hnmo-escrow-account-section {
   border: 1px solid var(--line);
   border-radius: var(--theme-radius, 8px);

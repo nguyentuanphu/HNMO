@@ -276,12 +276,35 @@ public sealed class AdminHostBrandingTests
         var preview = await writes.ReplaceFromPanelAsync(id, updated, json, false, null, default).ConfigureAwait(false);
         var token = preview["confirmationToken"]!.GetValue<string>();
         await writes.ReplaceFromPanelAsync(id, updated, json, true, token, default).ConfigureAwait(false);
+        var readsAfterSave = counting.PlugInReadCount;
 
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
         var readsAfterInvalidate = counting.PlugInReadCount;
-        Assert.That(readsAfterInvalidate, Is.EqualTo(readsAfterFirst * 2), "Cache should refresh once after GameNamePlugIn save.");
+        Assert.That(readsAfterInvalidate, Is.EqualTo(readsAfterSave + readsAfterFirst), "Cache should refresh once after GameNamePlugIn save.");
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
         Assert.That(counting.PlugInReadCount, Is.EqualTo(readsAfterInvalidate), "Subsequent reads should hit refreshed cache.");
+    }
+
+    /// <summary>Verifies <c>#hnmo-dev-credit</c> uses theme tokens rather than hardcoded dark colors so light mode stays high contrast.</summary>
+    [Test]
+    public void DeveloperCreditFooterAndLoginCssAdaptToThemeTokensWithoutHardcodedDarkSurface()
+    {
+        var repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(NUnit.Framework.TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        foreach (var rel in new[]
+        {
+            "server/src/Web/AdminPanel/Components/Layout/MainLayout.razor",
+            "server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor",
+            "server/src/Web/AdminPanel/Components/Layout/MainLayout.razor.css",
+            "server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor.css",
+        })
+        {
+            var text = System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, rel.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+            Assert.That(text, Does.Contain("hnmo-dev-credit"), rel);
+            Assert.That(text, Does.Contain("--hn-text"), rel);
+            Assert.That(text, Does.Contain("--hn-surface-2"), rel);
+            Assert.That(text, Does.Not.Contain("#141924"), rel);
+            Assert.That(text, Does.Not.Contain("#eef1f7"), rel);
+        }
     }
 
     private static void AssertSanitizedBoundedHostSegment(string value)

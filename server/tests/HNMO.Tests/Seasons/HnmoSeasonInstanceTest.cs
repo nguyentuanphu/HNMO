@@ -34,8 +34,8 @@ public class HnmoSeasonInstanceTest
         Assert.That(HnmoSeasonInstance.Parse(value), Is.EqualTo(expected));
     }
 
-    /// <summary>Unknown non-empty season keys fail closed instead of silently mapping to Season 6.3.</summary>
-    /// <param name="value">The invalid season key.</param>
+    /// <summary>Unknown non-empty season keys such as <c>season9</c> or <c>unknown</c> fail closed instead of mapping to Season 6.3.</summary>
+    /// <param name="value">An unsupported non-empty season value.</param>
     [TestCase("season9")]
     [TestCase("unknown")]
     public void UnknownNonEmptySeasonFailsClosed(string value)
@@ -108,6 +108,60 @@ public class HnmoSeasonInstanceTest
             Assert.That(moved, Is.EqualTo(Path.Combine("x", "save", "arena", "hnmo-state.json")));
             Assert.That(HnmoSeasonInstance.SaveFileFor("arena", moved), Is.EqualTo(moved), "never twice");
             Assert.That(new Npgsql.NpgsqlConnectionStringBuilder(ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString("arena", "Server=localhost;Port=55432;User Id=postgres;Password=admin;Database=hnmo;")).Database, Is.EqualTo("hnmo_arena"));
+        });
+    }
+
+    /// <summary>
+    /// Classic 0.97d has its own isolated database (_classic), ports +300 (admin +3), and save folder,
+    /// while sharing Season 6.3's central accounts and coins, and HostSettings.ClassicEnabled defaults to false.
+    /// </summary>
+    [Test]
+    public void ClassicHasItsOwnDatabasePortsAndFilesAndDefaultsDisabled()
+    {
+        var file = Path.Combine("x", "save", "hnmo-state.json");
+        var moved = HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Classic, file);
+        var defaultSettings = new HostSettings();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultSettings.ClassicEnabled, Is.False, "existing single-server setups keep identical defaults");
+            Assert.That(HnmoSeasonInstance.IsEnabled(defaultSettings, HnmoSeasonInstance.Classic), Is.False);
+            Assert.That(HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, "hnmo"), Is.EqualTo("hnmo_classic"));
+            Assert.That(HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, "hnmo_classic"), Is.EqualTo("hnmo_classic"), "never twice");
+            Assert.That(HnmoSeasonInstance.SharedDatabaseName("hnmo_classic"), Is.EqualTo("hnmo"));
+            Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(300));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(3));
+            Assert.That(moved, Is.EqualTo(Path.Combine("x", "save", "classic", "hnmo-state.json")));
+            Assert.That(HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Classic, moved), Is.EqualTo(moved), "never twice");
+            Assert.That(
+                new Npgsql.NpgsqlConnectionStringBuilder(
+                    ConfigFileDatabaseConnectionStringProvider.SeasonConnectionString(
+                        HnmoSeasonInstance.Classic,
+                        "Server=localhost;Port=55432;User Id=postgres;Password=admin;Database=hnmo;")).Database,
+                Is.EqualTo("hnmo_classic"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="HnmoSeasonInstance.IsEnabled"/> reads <see cref="HostSettings.SeasonSixEnabled"/>,
+    /// exposes <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> == <see langword="true"/>, and resolves Classic-only primary season cleanly.
+    /// </summary>
+    [Test]
+    public void SeasonSixIsEnabledReadsHostSettingsAndPrimarySeasonResolvesClassicOnly()
+    {
+        var classicOnly = new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
+            Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
+            var primaryMethod = typeof(HnmoSeasonInstance).GetMethod("GetPrimarySeason", [typeof(HostSettings)]);
+            Assert.That(primaryMethod?.Invoke(null, [classicOnly]), Is.EqualTo(HnmoSeasonInstance.Classic));
         });
     }
 }

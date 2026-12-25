@@ -9,14 +9,18 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -27,20 +31,26 @@ using Microsoft.Extensions.Logging;
 public partial class S9Events : ComponentBase
 {
     private SeasonNineEventsConfiguration? _configuration;
-    private List<InvasionRowEditor> _invasionRows = [];
-    private string _acheronTimesText = "23:00";
-    private string _arcaTimesText = "22:00";
-    private string _ccsTimesText = string.Empty;
-    private string _tsTimesText = "17:30, 19:00, 20:30, 22:00, 23:30";
+    private List<(S9InvasionScheduleEntry Entry, EventSwitch Switch)> _invasions = [];
+    private GameConfiguration? _game;
+    private EventSwitches _switches = new();
+    private EventSwitch _acheron = null!;
+    private EventSwitch _arca = null!;
+    private EventSwitch _ccs = null!;
+    private EventSwitch _square = null!;
+    private EventSwitch _uruk = null!;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private string _lang = "en";
     private string? _statusMessage;
     private bool _statusIsError;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -55,28 +65,118 @@ public partial class S9Events : ComponentBase
     private ILogger<S9Events> Logger { get; set; } = null!;
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
+
+    private string ZoneHint => string.Format(L("In {0}.", "Theo {0}."), EventText.Zone(this._configuration?.TimeZone));
+
+    private string AcheronSummary
     {
-        var iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        this._lang = iso switch
+        get
         {
-            "vi" => "vi",
-            "de" => "de",
-            "zh" => "zh-CN",
-            _ => "en",
-        };
-        await this.LoadAsync().ConfigureAwait(true);
+            var cfg = this._configuration!;
+            return this.When(cfg.AcheronGuardianDailyTimes, cfg.AcheronGuardianActiveDays) + string.Format(
+                L(" Players defend the obelisks for up to {0} minutes. {1}", " Người chơi bảo vệ tháp tối đa {0} phút. {1}"),
+                cfg.AcheronGuardianDurationMinutes,
+                this.Gets(L("After a victory every defender gets {0}.", "Khi thắng, mỗi người bảo vệ nhận {0}."), cfg.AcheronGuardianRewardCoins, cfg.AcheronGuardianRewardCoinType, cfg.AcheronGuardianRewardZen, cfg.AcheronGuardianRewardItemGroup, cfg.AcheronGuardianRewardItemNumber));
+        }
     }
 
-    private void SetLanguage(string lang) => this._lang = lang;
-
-    private string T(string en, string vi, string de, string zh) => this._lang switch
+    private string ArcaSummary
     {
-        "vi" => vi,
-        "de" => de,
-        "zh-CN" => zh,
-        _ => en,
-    };
+        get
+        {
+            var cfg = this._configuration!;
+            return this.When(cfg.ArcaBattleDailyTimes, cfg.ArcaBattleActiveDays) + string.Format(
+                L(" Guilds fight for up to {0} minutes. {1}", " Các bang hội đấu tối đa {0} phút. {1}"),
+                cfg.ArcaBattleDurationMinutes,
+                this.Gets(L("Every winner gets {0}.", "Mỗi người thắng nhận {0}."), cfg.ArcaBattleWinnerCoins, cfg.ArcaBattleWinnerCoinType, cfg.ArcaBattleWinnerZen));
+        }
+    }
+
+    private string CcsSummary
+    {
+        get
+        {
+            var cfg = this._configuration!;
+            var text = this.When(cfg.ChaosCastleSurvivalDailyTimes) + string.Format(
+                L(" Players from level {0} fight for up to {1} minutes. {2}", " Người chơi từ cấp {0} đấu tối đa {1} phút. {2}"),
+                cfg.ChaosCastleSurvivalMinLevel,
+                cfg.ChaosCastleSurvivalDurationMinutes,
+                this.Gets(L("The winner gets {0}.", "Người thắng nhận {0}."), cfg.ChaosCastleSurvivalWinnerCoins, cfg.ChaosCastleSurvivalWinnerCoinType, cfg.ChaosCastleSurvivalWinnerZen));
+            return text + (cfg.ChaosCastleSurvivalFinalAwardItemGroup >= 0
+                ? string.Format(L(" The final is on day {0} of the month; its champion also gets {1}.", " Chung kết vào ngày {0} trong tháng; nhà vô địch nhận thêm {1}."), cfg.ChaosCastleSurvivalFinalDay, this.Name(GamePictureKind.Item, cfg.ChaosCastleSurvivalFinalAwardItemGroup, cfg.ChaosCastleSurvivalFinalAwardItemNumber))
+                : string.Format(L(" The final is on day {0} of the month.", " Chung kết vào ngày {0} trong tháng."), cfg.ChaosCastleSurvivalFinalDay));
+        }
+    }
+
+    private string SquareSummary
+    {
+        get
+        {
+            var cfg = this._configuration!;
+            var waves = Math.Clamp(cfg.TormentedSquareRoundsCount, 1, 15);
+            return this.When(cfg.TormentedSquareDailyTimes) + string.Format(
+                L(" Players from level {0} fight {1} waves of monsters, {2} minutes in all. {3}", " Người chơi từ cấp {0} đấu {1} đợt quái, tổng cộng {2} phút. {3}"),
+                cfg.TormentedSquareMinLevel,
+                waves,
+                Math.Max(5, cfg.TormentedSquareRoundMinutes * waves),
+                this.Gets(L("The best score gets {0}.", "Điểm cao nhất nhận {0}."), cfg.TormentedSquareWinnerCoins, cfg.TormentedSquareWinnerCoinType, cfg.TormentedSquareWinnerZen));
+        }
+    }
+
+    private string UrukSummary
+    {
+        get
+        {
+            var cfg = this._configuration!;
+
+            // The same rule as SeasonNineEventsPlugIn: so many of each of the three guards.
+            var guards = SeasonNineEventsEngine.UrukMountainGuardMonsterIds.Count * Math.Clamp((cfg.UrukMountainGuardSpawnCount / 3) + 1, 1, 5);
+            return string.Format(
+                L("When Lord Silvester is hit, {0} guards come to help him, at most once every {1} seconds. {2}", "Khi Chúa Tể Silvester bị đánh, {0} hộ vệ đến giúp, tối đa mỗi {1} giây một lần. {2}"),
+                guards,
+                cfg.UrukMountainGuardCooldownSeconds,
+                this.Gets(L("Whoever defeats him gets {0}, also while the guards are off.", "Người hạ hắn nhận {0}, kể cả khi hộ vệ đang tắt."), cfg.UrukMountainBossRewardCoins, cfg.UrukMountainBossRewardCoinType, cfg.UrukMountainBossRewardZen));
+        }
+    }
+
+    private static string L(string en, string vi) => EventText.L(en, vi);
+
+    private string InvasionSummary(S9InvasionScheduleEntry entry) =>
+        this.When(entry.DailyTimes, entry.DayOfWeek is >= 0 and <= 6 ? ((DayOfWeek)entry.DayOfWeek).ToString() : null)
+        + (entry.MapNumbers.Count == 0
+            ? L(" There is no map, so no monster comes.", " Chưa có bản đồ nào nên không có quái xuất hiện.")
+            : string.Format(
+                L(" {0} × {1} on each of these maps: {2}. They stay {3} minutes.", " {0} × {1} trên mỗi bản đồ: {2}. Chúng ở lại {3} phút."),
+                entry.MobCount,
+                this.Name(GamePictureKind.Monster, 0, entry.MonsterNumber),
+                EventText.And(entry.MapNumbers.Select(map => this.Name(GamePictureKind.Map, 0, map)).ToList()),
+                entry.DurationMinutes));
+
+    private string When(List<string> times, string? days = null) => EventText.Times(times) is { Length: > 0 } text
+        ? string.Format(L("{0} {1} ({2}).", "{0} {1} ({2})."), EventText.Days(day => SeasonNineEventsEngine.IsDayAllowed(days, day)), text, EventText.Zone(this._configuration!.TimeZone))
+        : L("There is no time, so it only starts with \"Start now\".", "Chưa có giờ nào, nên chỉ bắt đầu khi bấm \"Bắt đầu ngay\".");
+
+    private string Gets(string text, int coins, CashShopCoinType coinType, uint zen, int itemGroup = -1, short itemNumber = 0) =>
+        EventText.Reward(coins, coinType, zen, itemGroup >= 0 ? this.Name(GamePictureKind.Item, itemGroup, itemNumber) : null) is { Length: > 0 } reward
+            ? string.Format(text, reward)
+            : L("There is no reward.", "Không có phần thưởng.");
+
+    private string Name(GamePictureKind kind, int group, int number) =>
+        (this._game is null ? null : GameObjectChoice.Find(this._game, kind, group, number)?.DisplayName) ?? L("something unknown in this season", "thứ không có trong mùa này");
+
+    private void CreateSwitches(SeasonNineEventsConfiguration cfg)
+    {
+        this._switches = new EventSwitches((() => this._isActive, isOn => this._isActive = isOn), (() => cfg.Enabled, isOn => cfg.Enabled = isOn));
+        this._acheron = this._switches.Add(() => cfg.AcheronGuardianEnabled, isOn => cfg.AcheronGuardianEnabled = isOn);
+        this._arca = this._switches.Add(() => cfg.ArcaBattleEnabled, isOn => cfg.ArcaBattleEnabled = isOn);
+        this._ccs = this._switches.Add(() => cfg.ChaosCastleSurvivalEnabled, isOn => cfg.ChaosCastleSurvivalEnabled = isOn);
+        this._square = this._switches.Add(() => cfg.TormentedSquareEnabled, isOn => cfg.TormentedSquareEnabled = isOn);
+        this._uruk = this._switches.Add(() => cfg.UrukMountainBossGuardsEnabled, isOn => cfg.UrukMountainBossGuardsEnabled = isOn);
+        this._invasions = cfg.Invasions
+            .Select(entry => (entry, this._switches.Add(() => entry.Enabled, isOn => entry.Enabled = isOn, (() => cfg.InvasionManagerEnabled, isOn => cfg.InvasionManagerEnabled = isOn))))
+            .ToList();
+    }
 
     private async Task LoadAsync()
     {
@@ -87,17 +187,13 @@ public partial class S9Events : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(SeasonNineEventsPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(SeasonNineEventsPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new SeasonNineEventsConfiguration();
             this._configuration = JsonSerializer.Deserialize<SeasonNineEventsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new SeasonNineEventsConfiguration();
-            this._acheronTimesText = string.Join(", ", this._configuration.AcheronGuardianDailyTimes);
-            this._arcaTimesText = string.Join(", ", this._configuration.ArcaBattleDailyTimes);
-            this._ccsTimesText = string.Join(", ", this._configuration.ChaosCastleSurvivalDailyTimes);
-            this._tsTimesText = string.Join(", ", this._configuration.TormentedSquareDailyTimes);
-            this._invasionRows = this._configuration.Invasions
-                .Select(entry => new InvasionRowEditor(entry))
-                .ToList();
+            this._game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            this.CreateSwitches(this._configuration);
         }
         catch (Exception ex)
         {
@@ -125,24 +221,20 @@ public partial class S9Events : ComponentBase
             {
                 case "Ok":
                     this._statusIsError = false;
-                    this._statusMessage = this.T(
-                        $"Triggered Season 9 event ({eventKey}).",
-                        $"Đã kích hoạt sự kiện Season 9 ({eventKey}).",
-                        $"Season-9-Event ({eventKey}) gestartet.",
-                        $"已触发第 9 赛季活动 ({eventKey})。");
+                    this._statusMessage = L("The event has started.", "Sự kiện đã bắt đầu.");
                     this.ToastService.ShowSuccess(this._statusMessage);
                     break;
                 case "AlreadyRunning":
                     this._statusIsError = true;
-                    this._statusMessage = this.T("That event is already running.", "Sự kiện này đang diễn ra.", "Dieses Event läuft bereits.", "该活动正在进行中。");
+                    this._statusMessage = L("That event is already running.", "Sự kiện này đang diễn ra.");
                     break;
                 case "SeasonMismatch":
                     this._statusIsError = true;
-                    this._statusMessage = this.T("Server is running Season 6 while Season 9 Only is checked.", "Máy chủ đang chạy Season 6 và đang bật Chỉ Season 9.", "Server läuft auf Season 6 und 'Nur Season 9' ist aktiv.", "服务器处于第 6 赛季且勾选了“仅第 9 赛季”。");
+                    this._statusMessage = L("This panel belongs to another season, and \"Only in Season 9\" is on.", "Bảng này thuộc mùa khác và \"Chỉ trong Season 9\" đang bật.");
                     break;
                 default:
                     this._statusIsError = true;
-                    this._statusMessage = this.T("Activate Plug-in Active + Events Enabled and Save first.", "Hãy bật Plug-in Active + Bật sự kiện và Lưu trước.", "Bitte zuerst Plugin aktiv + Events aktivieren und speichern.", "请先勾选启用插件和启用活动并保存。");
+                    this._statusMessage = L("Turn the event on and save first.", "Hãy bật sự kiện và lưu trước.");
                     break;
             }
         }
@@ -166,54 +258,20 @@ public partial class S9Events : ComponentBase
         this._statusIsError = false;
         try
         {
-            static List<string> SplitList(string text) => text
-                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
+            this._switches.Apply();
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
-            cfg.AcheronGuardianDailyTimes = SplitList(this._acheronTimesText);
-            cfg.ArcaBattleDailyTimes = SplitList(this._arcaTimesText);
-            cfg.ChaosCastleSurvivalDailyTimes = SplitList(this._ccsTimesText);
-            cfg.TormentedSquareDailyTimes = SplitList(this._tsTimesText);
-            foreach (var row in this._invasionRows)
-            {
-                row.Entry.DailyTimes = SplitList(row.TimesText);
-                row.Entry.MapNumbers = row.MapsText
-                    .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .Select(s => short.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var m) ? (short?)m : null)
-                    .Where(m => m.HasValue)
-                    .Select(m => m!.Value)
-                    .ToList();
-            }
-
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(SeasonNineEventsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<SeasonNineEventsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(SeasonNineEventsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
-            this._statusMessage = this.T("Season 9 event settings saved.", "Đã lưu cấu hình sự kiện Season 9.", "Season-9-Event-Einstellungen gespeichert.", "第 9 赛季活动配置已保存。");
+            this._switches.Saved();
+            this._statusMessage = L("Season 9 event settings saved.", "Đã lưu cấu hình sự kiện Season 9.");
             this.ToastService.ShowSuccess(this._statusMessage);
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
+            this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving Season 9 event settings.");
             this._statusIsError = true;
             this._statusMessage = ex.Message;
@@ -223,21 +281,5 @@ public partial class S9Events : ComponentBase
         {
             this._isSaving = false;
         }
-    }
-
-    private sealed class InvasionRowEditor
-    {
-        public InvasionRowEditor(S9InvasionScheduleEntry entry)
-        {
-            this.Entry = entry;
-            this.MapsText = string.Join(", ", entry.MapNumbers);
-            this.TimesText = string.Join(", ", entry.DailyTimes);
-        }
-
-        public S9InvasionScheduleEntry Entry { get; }
-
-        public string MapsText { get; set; }
-
-        public string TimesText { get; set; }
     }
 }

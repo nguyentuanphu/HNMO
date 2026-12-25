@@ -11,7 +11,7 @@
   <data name="Poisoned" xml:space="preserve"><value>Bị đầu độc</value></data>
   <data name="Cold" xml:space="preserve"><value>tot</value></data>
   <data name="InfinityArrowSkillEffect" xml:space="preserve"><value>Hiệu ứng kỹ năng mũi tên vô cực</value></data>
-  <data name="ElfSoldierBuff" xml:space="preserve"><value>Người lính yêu tinh được hỗ trợ</value></data>
+  <data name="ElfSoldierBuff" xml:space="preserve"><value>Hỗ trợ của Nữ Binh Tiên</value></data>
   <data name="CastleSiegeAttack3" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài3</value></data>
   <data name="CastleSiegeAttack2" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài2</value></data>
   <data name="CastleSiegeAttack1" xml:space="preserve"><value>Cuộc tấn công bao vây lâu đài1</value></data>
@@ -47,8 +47,8 @@
   <data name="LifeSwellSkillEffect" xml:space="preserve"><value>Hiệu ứng kỹ năng tăng sức sống</value></data>
   <data name="SoulBarrier" xml:space="preserve"><value>Rào cản linh hồn</value></data>
   <data name="Freeze" xml:space="preserve"><value>đóng băng</value></data>
-  <data name="IllusionTempleOrderOfProtection" xml:space="preserve"><value>Đền ảo ảnh - Lệnh bảo vệ</value></data>
-  <data name="IllusionTempleRestraint" xml:space="preserve"><value>Đền ảo ảnh - Kiềm chế</value></data>
+  <data name="IllusionTempleOrderOfProtection" xml:space="preserve"><value>Đền Ảo Ảnh - Lệnh bảo vệ</value></data>
+  <data name="IllusionTempleRestraint" xml:space="preserve"><value>Đền Ảo Ảnh - Kiềm chế</value></data>
   <data name="IronGuardEffect" xml:space="preserve"><value>Bảo vệ sắt</value></data>
   <data name="ManaShieldEffect" xml:space="preserve"><value>Khiên mana</value></data>
   <data name="ForestBlessingEffect" xml:space="preserve"><value>Phước lành rừng</value></data>

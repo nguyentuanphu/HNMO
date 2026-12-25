@@ -15,8 +15,11 @@ using Nito.AsyncEx;
 /// </summary>
 public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
 {
-    // All contexts of one in-memory database share this lock.
+    private const int AccountCoinLockStripeCount = 64;
+
+    // All contexts of one in-memory database share this lock / fixed-size lock stripe table.
     private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock> LinkLocks = new();
+    private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock[]> AccountCoinLocks = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerInMemoryContext"/> class.
@@ -65,6 +68,14 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .Where(a => string.Equals(a.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
             .ToList();
         return allAccounts.FirstOrDefault(account => account.LoginName == loginName) ?? allAccounts.FirstOrDefault();
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<bool> AccountExistsIgnoreCaseAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        var normalized = loginName.Trim();
+        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return allAccounts.Any(account => !account.IsTemplate && !account.IsBot && string.Equals(account.LoginName, normalized, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <inheritdoc/>
@@ -422,8 +433,9 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .GetAllAsync(cancellationToken)
             .ConfigureAwait(false))
             .Where(account => string.Equals(account.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
             .ToList();
-        return (accounts.FirstOrDefault(account => account.LoginName == loginName) ?? accounts.FirstOrDefault())?.Id;
+        return accounts.Count == 1 ? accounts[0].Id : null;
     }
 
     /// <inheritdoc />
@@ -653,6 +665,51 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty || this.SavesBlocked)
+        {
+            return null;
+        }
+
+        var stripes = AccountCoinLocks.GetValue(this.Provider, CreateCoinLockStripes);
+        var gate = stripes[(uint)accountId.GetHashCode() % AccountCoinLockStripeCount];
+        using var l = await gate.LockAsync(cancellationToken).ConfigureAwait(false);
+        if (this.SavesBlocked)
+        {
+            return null;
+        }
+
+        var account = await this.Provider.GetRepository<Account>().GetByIdAsync(accountId, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var nextC = (long)account.WCoinC + deltaC;
+        var nextP = (long)account.WCoinP + deltaP;
+        var nextG = (long)account.GoblinPoints + deltaG;
+        if (nextC is < 0 or > int.MaxValue || nextP is < 0 or > int.MaxValue || nextG is < 0 or > int.MaxValue)
+        {
+            return null;
+        }
+
+        if (deltaC != 0 || deltaP != 0 || deltaG != 0)
+        {
+            account.WCoinC = (int)nextC;
+            account.WCoinP = (int)nextP;
+            account.GoblinPoints = (int)nextG;
+        }
+
+        return new CoinBalances(account.WCoinC, account.WCoinP, account.GoblinPoints);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<DataModel.Entities.GensAbuse?> GetGensAbuseAsync(
         Guid killerId,
         Guid victimId,
@@ -662,6 +719,17 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .GetAllAsync(cancellationToken)
             .ConfigureAwait(false);
         return abuses.FirstOrDefault(abuse => abuse.KillerId == killerId && abuse.VictimId == victimId);
+    }
+
+    private static AsyncLock[] CreateCoinLockStripes(InMemoryRepositoryProvider _)
+    {
+        var stripes = new AsyncLock[AccountCoinLockStripeCount];
+        for (var i = 0; i < stripes.Length; i++)
+        {
+            stripes[i] = new AsyncLock();
+        }
+
+        return stripes;
     }
 
     private static float GetValue(DataModel.Entities.Character character, Guid attributeId)

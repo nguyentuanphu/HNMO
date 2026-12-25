@@ -22,6 +22,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 20, perSecond: 8.0);
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -31,12 +33,27 @@ internal sealed class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null)
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
+        if (player.SelectedCharacter is null || !RateLimiter.TryTake(player))
         {
             return;
         }
 
         var command = new HnmoMarketCommand(packet);
+        if (packet.Length < 11
+            && command.Action is HnmoMarketCommand.HnmoMarketActionType.List
+                or HnmoMarketCommand.HnmoMarketActionType.Buy
+                or HnmoMarketCommand.HnmoMarketActionType.Cancel)
+        {
+            // These need the slot, the currency and the price, or the listing id which follows them.
+            return;
+        }
+
         var plugIn = MarketPlugIn.Get(player.GameContext);
         if (plugIn is null)
         {

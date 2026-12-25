@@ -1,8 +1,10 @@
-// In-game Top-up milestones window ("thưởng mốc nạp"): opened with U key or touch "More" menu.
+// In-game Top-up milestones window ("thưởng mốc nạp"): opened with Alt+T or touch "More" menu.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface TopUpMilestoneStepView {
   id: string;
@@ -61,6 +63,7 @@ export class TopUpMilestonesWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.requestState();
     this.render();
@@ -112,7 +115,7 @@ export class TopUpMilestonesWindow {
     const L = (en: string, v: string): string => (vi ? v : en);
     const fmt = (n: number): string => n.toLocaleString(vi ? 'vi-VN' : 'en-AU');
 
-    this.panel.setTitle(L('Top-up milestones (U)', 'Thưởng mốc nạp (U)'));
+    this.panel.setTitle(L('Top-up milestones (Alt+T)', 'Thưởng mốc nạp (Alt+T)'));
     const body = this.panel.body;
     body.replaceChildren();
 
@@ -188,7 +191,7 @@ export class TopUpMilestonesWindow {
       const title = document.createElement('strong');
       title.textContent = `${fmt(step.thresholdVnd)} đ — ${vi && step.titleVi ? step.titleVi : step.titleEn}`;
       const rewardParts: string[] = [];
-      if (step.coins > 0) rewardParts.push(`${fmt(step.coins)} ${step.coinType}`);
+      if (step.coins > 0) rewardParts.push(`${fmt(step.coins)} ${coinName(step.coinType)}`);
       if (step.zen > 0) rewardParts.push(`${fmt(step.zen)} Zen`);
       for (const item of step.items) {
         rewardParts.push(`${item.name ?? `Item ${item.group}:${item.number}`}${item.level > 0 ? ` +${item.level}` : ''} ×${item.quantity}`);

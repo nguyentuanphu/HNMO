@@ -98,7 +98,11 @@ public class CreateCharacterAction
         }
 
         // The character starts on the home map, so it must be available in the game.
-        if (!characterClass.CanGetCreated || !characterClass.IsActive || characterClass.HomeMap is not { IsActive: true })
+        if (!characterClass.CanGetCreated
+            || !characterClass.IsActive
+            || !PlugIns.ClassicRules.IsClassAllowed(characterClass.Number)
+            || characterClass.HomeMap is not { IsActive: true }
+            || !PlugIns.ClassicRules.IsMapAllowed(characterClass.HomeMap.Number, characterClass.HomeMap.Discriminator))
         {
             return null;
         }
@@ -120,6 +124,7 @@ public class CreateCharacterAction
         player.PersistenceContext.InitializeNewCharacter(character, characterClass);
         account.Characters.Add(character);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
+        PlugIns.Arena.ArenaPlugIn.Get(player.GameContext)?.PrepareNewCharacter(character, player.GameContext.Configuration.MaximumLevel, player.GameContext.ExperienceTable);
         player.PersistenceContext.FillVitalAttributes(account, character, player.GameContext.Configuration);
         try
         {

@@ -34,6 +34,12 @@ internal class CashShopStorageItemConsumeRequestHandlerPlugIn : ISubPacketHandle
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 12)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         CashShopStorageItemConsumeRequest message = packet;
         await this._cashShopActions.UseStorageItemAsync(player, (int)message.BaseItemCode, (int)message.MainItemCode).ConfigureAwait(false);
     }

@@ -56,6 +56,12 @@ public sealed class ObserverToWorldViewAdapter : AsyncDisposable, IBucketMapObse
 
         using (await this._observingLock.WriterLockAsync().ConfigureAwait(false))
         {
+            if (item is IHasBucketInformation { MapEntry.IsActive: false })
+            {
+                // The object left the map before we were told that it came. We're told about its removal separately.
+                return;
+            }
+
             if (item is Player { IsInvisible: false } player)
             {
                 await this._adaptee.InvokeViewPlugInAsync<INewPlayersInScopePlugIn>(p => p.NewPlayersInScopeAsync(player.GetAsEnumerable())).ConfigureAwait(false);
