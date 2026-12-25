@@ -7,11 +7,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Runtime.CompilerServices;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
@@ -32,6 +35,7 @@ public partial class CastleSiegeManagement : ComponentBase
     private byte _storeTax;
     private int _huntTax;
     private bool _isWorking;
+    private GameWords _words = new(null);
 
     /// <summary>
     /// Gets or sets the Castle Siege management service.
@@ -65,13 +69,24 @@ public partial class CastleSiegeManagement : ComponentBase
     [Inject]
     private AdminOperationExecutor Executor { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
+        if (this.ServiceProvider.GetService(typeof(IDataSource<GameConfiguration>)) is IDataSource<GameConfiguration> source)
+        {
+            this._words = new GameWords(await source.GetOwnerAsync().ConfigureAwait(true));
+        }
+
         this._servers = this.ManagementService.AvailableGameServers;
         this._selectedGameServerId = this._servers.FirstOrDefault()?.Id;
         await this.RefreshAsync().ConfigureAwait(true);
     }
+
+    private string GetNpcName(short monsterNumber) =>
+        this._words.Name(GamePictureKind.Monster, 0, monsterNumber);
 
     private static string? GetErrorMessage(CastleSiegeAdministrationError error)
     {

@@ -49,29 +49,31 @@
                 {
                     <details>
                         <summary>@string.Format(Resources.ParametersOf, item.Info.Command)</summary>
-                        <table class="table table-sm mb-0">
-                            <thead>
-                                <tr>
-                                    <th>@Resources.ParameterName</th>
-                                    <th>@Resources.ParameterShortName</th>
-                                    <th>@Resources.ParameterType</th>
-                                    <th>@Resources.Required</th>
-                                    <th>@Resources.ParameterValidValues</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var parameter in item.Info.Parameters)
-                                {
-                                    <tr>
-                                        <td>@parameter.Name</td>
-                                        <td>@parameter.ShortName</td>
-                                        <td>@parameter.TypeName</td>
-                                        <td>@(parameter.IsRequired ? Resources.Yes : Resources.No)</td>
-                                        <td>@string.Join(" | ", parameter.ValidValues)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
+                        <div class="d-flex flex-column gap-2 mt-2">
+                            @foreach (var parameter in item.Info.Parameters)
+                            {
+                                var validValues = string.Join(" | ", parameter.ValidValues);
+                                <div class="border rounded p-2 small">
+                                    <div class="d-flex flex-wrap align-items-baseline gap-2">
+                                        <strong>@parameter.Name</strong>
+                                        @if (!string.IsNullOrWhiteSpace(parameter.ShortName))
+                                        {
+                                            <code class="text-muted">@parameter.ShortName</code>
+                                        }
+                                        <span class="text-muted">@parameter.TypeName</span>
+                                        <span class="badge @(parameter.IsRequired ? "bg-primary" : "bg-secondary")">
+                                            @(parameter.IsRequired ? Resources.Required : Resources.No)
+                                        </span>
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(validValues))
+                                    {
+                                        <div class="text-muted mt-1 text-break">
+                                            @Resources.ParameterValidValues: @validValues
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
                     </details>
                 }
                 else
