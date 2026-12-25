@@ -21,7 +21,7 @@ import {
 } from '../game/masterLevel.js';
 import type { Hud } from './hud.js';
 import type { CharacterWindow } from './characterWindow.js';
-import { nativeTextPx, uiScale } from './nativeText.js';
+import { fittedPanelScale, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 import { textWidth } from '../game/questData.js';
 
 // The desktop's texts (Localization/Game.en.resx).
@@ -182,7 +182,7 @@ export class MasterLevelWindow {
 
   // The 640 x 480 reference screen at the HUD's scale; the theme stands the tree on its bottom, centred.
   place(): void {
-    const scale = uiScale();
+    const scale = fittedPanelScale(640, 480, uiScale(), 0, 0);
     for (const doc of [this.doc, this.band]) {
       if (!doc) continue;
       doc.setScale(scale);
@@ -193,7 +193,7 @@ export class MasterLevelWindow {
       doc.root.style.setProperty('--hud-scale', '1');
       doc.root.style.setProperty('--board-scale', String(scale));
     }
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc?.root);
     this.doc?.update();
   }
 

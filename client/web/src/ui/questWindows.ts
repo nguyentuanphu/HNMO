@@ -23,9 +23,9 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx } from './nativeText.js';
 
-const PANEL_WIDTH = 190;
+const PANEL_WIDTH = 190, PANEL_HEIGHT = 429;
 
 // The desktop's texts (Localization/Game.en.resx).
 const T = {
@@ -54,7 +54,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   async open(): Promise<void> {
     if (this.doc) { this.update(); return; }
     this.opening ??= (async () => {
-      const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: uiScale() });
+      const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
       if (this.doc) { doc.close(); return; }
       this.doc = doc;
       doc.host.style.zIndex = '30';
@@ -76,19 +76,23 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     this.doc = null;
   }
 
-  update(): void { this.doc?.update(); }
+  update(): void {
+    this.doc?.update();
+    // A tab's whole name, smaller where it needs to be.
+    for (const tab of this.doc?.root.querySelectorAll<HTMLElement>('.tab-btn') ?? []) fitElementLine(tab, tab.clientWidth, 5);
+  }
 
   place(): void {
     if (!this.doc) return;
     const root = this.doc.$(this.rootSelector);
     if (!root) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
-      left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - (this.column + 1) * PANEL_WIDTH * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
-    this.model.text_px = nativeTextPx();
-    this.doc.update();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
+    this.update();
   }
 
   /** The screen box of an element of the document (for item tooltips). */

@@ -92,7 +92,7 @@ import { Resets } from './game/resets.js';
 import { AccountSafety, text as safetyText } from './game/accountSafety.js';
 import { Screenshots } from './ui/screenshot.js';
 import { OnboardingWindow } from './ui/onboardingWindow.js';
-import { BuffTracker, loadBuffData } from './game/buffs.js';
+import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buffs.js';
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
@@ -1102,10 +1102,10 @@ function step(dt: number, rec: PerfRecorder | null): void {
       const inSafe = !!(world && ((world.flags[hero.cell.y * TERRAIN_SIZE + hero.cell.x] & TerrainFlag.SAFEZONE) !== 0));
       const nextExp = Math.max(1, s?.nextExperience ?? 1);
       const expRatio = s ? Math.max(0, Math.min(1, s.experience / nextExp)) : 0;
-      const activeBuffs = state.buffs?.of(pid).slice(0, 6).map((b) => ({
-        label: skillInfo(b)?.name.slice(0, 8) || `B${b}`,
+      const activeBuffs = buffStripOrder([...(state.buffs?.of(pid) ?? [])]).slice(0, 6).map((b) => ({
+        label: buffName(b, currentLanguage()) ?? `B${b}`,
         secondsLeft: state.buffs?.secondsLeft(b) ?? 0,
-      })) ?? [];
+      }));
       const partyDots = (state.party?.members ?? []).flatMap((member) => {
         const ch = [...(state.online?.characters.values() ?? [])].find((c) => c.kind === 'player' && c.name === member.name);
         return ch ? [{ name: member.name, cell: { ...ch.cell } }] : [];

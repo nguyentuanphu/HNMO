@@ -773,6 +773,8 @@ const BASE_CSS = `
 :where(.rml-body) :where(img) { display: block; }
 :where(.rml-body) :where(img:not([src])) { visibility: hidden; }
 :where(.rml-body) :where(.counter-scaled) { transform: scale(calc(1 / var(--root-scale, 1))); }
+/* A stack's count gets no wider than its cell (fitOverflowingLines), so it doesn't touch the next cell's. */
+.rml-body .item-count-text { right: 1px; width: calc(18px * var(--root-scale, 1)); text-align: right; }
 :where(.rml-body) :where(button, input) { font: inherit; }
 .rml-body .hidden { display: none !important; }
 @media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 820px) {
@@ -892,6 +894,13 @@ export interface OpenDocumentOptions {
   sceneWidth?: () => number;
   /** True for non-blocking overlays that must not suppress touch combat controls. */
   passive?: boolean;
+}
+
+/** Adds rules for the web only to a window whose theme file the desktop reads too. */
+export function addWebStyle(doc: RmlDocument, css: string): void {
+  const style = document.createElement('style');
+  style.textContent = css;
+  doc.host.shadowRoot?.append(style);
 }
 
 export async function openDocument(
