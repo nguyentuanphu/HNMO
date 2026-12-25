@@ -24,6 +24,7 @@ public partial class MerchantShops : IDisposable
     private List<MerchantShopRow> _rows = new();
     private List<ItemDefinition> _definitions = new();
     private List<CharacterClass> _classes = new();
+    private int _maximumInventoryMoney = int.MaxValue;
     private IContext? _context;
     private MerchantShopRow? _selected;
     private MerchantShopRow? _copySource;
@@ -97,7 +98,8 @@ public partial class MerchantShops : IDisposable
         this._loading = true;
         try
         {
-            await this.DataSource.GetOwnerAsync(cancellationToken: this._stop.Token).ConfigureAwait(true);
+            var owner = await this.DataSource.GetOwnerAsync(cancellationToken: this._stop.Token).ConfigureAwait(true);
+            this._maximumInventoryMoney = owner.MaximumInventoryMoney;
             this._context = await this.DataSource.GetContextAsync(this._stop.Token).ConfigureAwait(true);
             var spawns = this.DataSource.GetAll<MonsterSpawnArea>().Where(s => s.MonsterDefinition is not null).ToLookup(s => s.MonsterDefinition!.GetId());
             this._rows = this.DataSource.GetAll<MonsterDefinition>().Where(m => m is { ObjectKind: NpcObjectKind.PassiveNpc, MerchantStore: not null })
