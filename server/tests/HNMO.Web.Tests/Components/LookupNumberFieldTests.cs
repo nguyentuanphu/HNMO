@@ -101,6 +101,43 @@ public sealed class LookupNumberFieldTests
         Assert.That(monsters.Find(".lookup-number__choice").TextContent, Does.Contain("Spider"));
     }
 
+    /// <summary>The Shared Host has no game data: the numbers are shown and can be typed, and nothing is called unknown.</summary>
+    [Test]
+    [NonParallelizable]
+    public void WithoutGameDataTheNumbersAreTyped()
+    {
+        var previous = Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName);
+        Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, "shared");
+        try
+        {
+            using var ctx = CreateContext();
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OwnerNotFoundException(typeof(GameConfiguration), Guid.Empty));
+            ctx.Services.AddSingleton(source.Object);
+            var stored = new List<string>();
+            var cut = ctx.Render<LookupNumberField>(p => p
+                .Add(f => f.Kind, GamePictureKind.Item)
+                .Add(f => f.Group, 14)
+                .Add(f => f.Number, 13)
+                .Add(f => f.Chosen, choice => stored.Add($"{choice.Group}/{choice.Number}")));
+            Assert.That(cut.Find(".lookup-number__name").TextContent, Does.Contain("14").And.Contain("13").And.Not.Contain("Unknown"));
+
+            cut.Find(".lookup-number__value").Click();
+            cut.FindAll(".lookup-number__typed input")[1].Change("9999");
+            cut.Find(".lookup-number__typed button").Click();
+            Assert.That(stored, Is.Empty, "a number which no item can have is taken");
+
+            cut.FindAll(".lookup-number__typed input")[0].Change("12");
+            cut.FindAll(".lookup-number__typed input")[1].Change("15");
+            cut.Find(".lookup-number__typed button").Click();
+            Assert.That(stored, Is.EqualTo(new[] { "12/15" }));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, previous);
+        }
+    }
+
     /// <summary>Items are first shown by group, and a choice stores the group and the number.</summary>
     [Test]
     public void ItemsAreGroupedAndStoreGroupAndNumber()

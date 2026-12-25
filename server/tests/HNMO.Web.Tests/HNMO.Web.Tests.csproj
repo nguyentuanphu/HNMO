@@ -28,6 +28,7 @@
     <Compile Include="..\..\..\client\web\bridge\TailscaleHelper.cs" Link="Bridge\TailscaleHelper.cs" />
     <Compile Include="..\..\..\client\web\bridge\OwnerOnlyPermissions.cs" Link="Bridge\OwnerOnlyPermissions.cs" />
     <Compile Include="..\..\..\client\web\bridge\DatabaseRestoreCoordinator.cs" Link="Bridge\DatabaseRestoreCoordinator.cs" />
+    <Compile Include="..\..\..\client\web\bridge\OpenCoinChanges.cs" Link="Bridge\OpenCoinChanges.cs" />
     <!-- The real Bridge IPC endpoints, so admin tests run end to end: Bridge response -> ControlBridgeClient -> page text. -->
     <Compile Include="..\..\..\client\web\bridge\ControlIpcEndpoints.cs" Link="Bridge\ControlIpcEndpoints.cs" />
     <Compile Include="..\..\..\client\web\bridge\CloudflaredTunnelService.cs" Link="Bridge\CloudflaredTunnelService.cs" />

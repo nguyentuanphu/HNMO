@@ -59,4 +59,13 @@ public sealed class WorldDataMoveGuardTests
             Assert.That(reads, Is.EqualTo(Program.DatabaseCheckMaxAttempts));
         }
     }
+
+    /// <summary>Only the old mode stops on moved data: with a database per season, the moved data is the right one.</summary>
+    /// <param name="splitSeasonSix">Whether Season 6.3 has its own database.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OnlyTheOldModeStopsOnMovedData(bool splitSeasonSix)
+    {
+        Assert.That(Program.MustNotStartOnMovedWorldData(splitSeasonSix), Is.EqualTo(!splitSeasonSix));
+    }
 }

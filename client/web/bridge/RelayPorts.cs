@@ -10,9 +10,12 @@ internal static class RelayPorts
     public const int PostgresDefaultPort = 5432;
 
     private static readonly int[] AdminPortOffsets =
-        HnmoSeasonInstance.AllSeasons.Select(season => season.AdminPortOffset).Distinct().ToArray();
+        HnmoSeasonInstance.AllSeasons.Select(season => season.AdminPortOffset)
+            .Append(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset)
+            .Distinct()
+            .ToArray();
 
-    /// <summary>Returns the admin panel ports for every realm in <see cref="HnmoSeasonInstance.AllSeasons"/>.</summary>
+    /// <summary>Returns the admin panel ports for every realm in <see cref="HnmoSeasonInstance.AllSeasons"/>, and Season 6.3's own port next to a Shared Host.</summary>
     /// <param name="adminPort">The base (Season 6.3) admin panel port.</param>
     /// <returns>The refused admin panel ports across all realms.</returns>
     public static IReadOnlyList<int> AdminPortsFor(int adminPort) =>
