@@ -34,7 +34,7 @@
 else if (this._tab == "members")
 {
     <div class="mb-3 d-flex gap-2 align-items-center">
-        <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
+        <button type="button" class="btn btn-primary btn-sm" title="@L("Create a new admin member", "Tạo thành viên quản trị mới")" disabled="@this._teamUnavailable" @onclick="this.CreateUserAsync">@L("Add member", "Thêm thành viên")</button>
         <input type="password" class="form-control form-control-sm w-auto" placeholder="@HelpResources.GoogleActorsReauthPlaceholder" @bind="this._reauthSecret" />
     </div>
     <table class="table table-sm table-striped align-middle">

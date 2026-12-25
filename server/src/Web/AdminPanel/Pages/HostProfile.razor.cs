@@ -158,6 +158,7 @@ public partial class HostProfile : ComponentBase, IDisposable
     }
 
     private bool _loadStarted;
+    private string? _loadError;
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync()
@@ -206,8 +207,11 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
                 ?? DeveloperHub.IsHostLinkedToHub();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
+            this._loadError = L(
+                "Host profile settings could not be read. Check the file permissions and reload.",
+                "Không thể đọc tệp cài đặt hồ sơ máy chủ. Hãy kiểm tra quyền truy cập tệp rồi tải lại.");
             this.Logger.LogError(ex, "The host profile could not be loaded.");
             this.ToastService.ShowError(ex.Message);
         }
