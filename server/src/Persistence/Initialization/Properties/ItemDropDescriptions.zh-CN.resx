@@ -36,6 +36,7 @@
   <data name="BoxOfKundunPlus5Money" xml:space="preserve">
     <value>昆顿宝箱+5：金币</value>
   </data>
+  <data name="GMGiftMoney" xml:space="preserve"><value>GM礼物宝箱：金币</value></data>
   <data name="BoxOfKundunPlus5" xml:space="preserve">
     <value>昆顿宝箱+5</value>
   </data>

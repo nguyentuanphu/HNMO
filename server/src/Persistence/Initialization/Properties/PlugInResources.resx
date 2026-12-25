@@ -532,4 +532,10 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 14 ancient sets of Season 9 and stops the drop of two unused items (Gem of Secret and Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese skill names</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Items of the Boxes of Kundun +3 and +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>The box +3 gives the Staff of Resurrection instead of the Thunder Staff, and the box +4 no longer gives the four divine weapons of the archangel. A box whose items you changed stays as it is.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Adds the Lucky Coin to the items, which the exchange at Delgado and /luckycoin ask for.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Drops of bosses, GM Gift and golden monsters</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gives nine bosses (from Kundun to Medusa) items of their own, puts items into the empty GM Gift and adds the golden monsters 493 to 502. Bosses and boxes which have drops already stay as they are.</value></data>
 </root>

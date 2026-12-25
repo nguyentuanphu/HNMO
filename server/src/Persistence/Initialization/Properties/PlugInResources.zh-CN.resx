@@ -545,4 +545,10 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语技能名称</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>昆顿宝箱+3和+4的物品</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>+3宝箱给出复活之杖而不是闪电杖，+4宝箱不再给出四件大天使神器。您修改过物品的宝箱保持不变。</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>幸运币</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>将幸运币加入物品列表；德尔加多处的兑换和 /luckycoin 需要它。</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>首领掉落、GM礼物宝箱和黄金怪物</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>为九个首领（从昆顿到美杜莎）添加专属掉落，为空的GM礼物宝箱添加物品，并添加黄金怪物493至502。已有掉落的首领和宝箱保持不变。</value></data>
 </root>

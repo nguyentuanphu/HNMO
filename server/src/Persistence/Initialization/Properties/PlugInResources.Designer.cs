@@ -1308,5 +1308,23 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SkillNamesUpdatePlugIn_Description text.</summary>
         public static string SkillNamesUpdatePlugIn_Description => ResourceManager.GetString("SkillNamesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BoxOfKundunItemsUpdatePlugIn_Name text.</summary>
+        public static string BoxOfKundunItemsUpdatePlugIn_Name => ResourceManager.GetString("BoxOfKundunItemsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BoxOfKundunItemsUpdatePlugIn_Description text.</summary>
+        public static string BoxOfKundunItemsUpdatePlugIn_Description => ResourceManager.GetString("BoxOfKundunItemsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized LuckyCoinItemUpdatePlugIn_Name text.</summary>
+        public static string LuckyCoinItemUpdatePlugIn_Name => ResourceManager.GetString("LuckyCoinItemUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized LuckyCoinItemUpdatePlugIn_Description text.</summary>
+        public static string LuckyCoinItemUpdatePlugIn_Description => ResourceManager.GetString("LuckyCoinItemUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BossDropsUpdatePlugIn_Name text.</summary>
+        public static string BossDropsUpdatePlugIn_Name => ResourceManager.GetString("BossDropsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BossDropsUpdatePlugIn_Description text.</summary>
+        public static string BossDropsUpdatePlugIn_Description => ResourceManager.GetString("BossDropsUpdatePlugIn_Description", resourceCulture)!;
     }
 }

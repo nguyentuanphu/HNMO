@@ -36,6 +36,7 @@
   <data name="BoxOfKundunPlus5Money" xml:space="preserve">
     <value>Box des Kundun +5 – Geld</value>
   </data>
+  <data name="GMGiftMoney" xml:space="preserve"><value>GM-Geschenk – Geld</value></data>
   <data name="BoxOfKundunPlus5" xml:space="preserve">
     <value>Box des Kundun +5</value>
   </data>

@@ -53,6 +53,59 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// A boss whose own drops add up to 100 % gives exactly one of them in each kill, whatever its map drops;
+    /// the common drops get the other rolls. With less than 100 %, all groups share each roll as before.
+    /// </summary>
+    /// <param name="ownChance">The chance of each of the two groups of the monster.</param>
+    /// <param name="rolls">The rolls of a kill.</param>
+    /// <param name="minimum">The minimum number of own items in 1000 kills.</param>
+    /// <param name="maximum">The maximum number of own items in 1000 kills.</param>
+    [TestCase(0.5, 1, 1000, 1000)]
+    [TestCase(0.5, 3, 1000, 1000)]
+    [TestCase(0.25, 1, 280, 440)]
+    public async ValueTask OwnDropsOfABossDontCompeteWithTheMapAsync(double ownChance, int rolls, int minimum, int maximum)
+    {
+        var first = this.CreateItemDefinition(0, 16, 100);
+        var second = this.CreateItemDefinition(0, 17, 100);
+        var common = this.CreateItemDefinition(14, 13, 1);
+        var monster = this.GetMonster(rolls, 50);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        foreach (var (groups, item, chance) in new[] { (monster.DropItemGroups, first, ownChance), (monster.DropItemGroups, second, ownChance), (player.CurrentMap!.Definition.DropItemGroups, common, 0.9) })
+        {
+            var group = this.CreateDropItemGroup(item);
+            group.Chance = chance;
+            groups.Add(group);
+        }
+
+        var random = new Random(5);
+        var randomizer = new Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextInt(It.IsAny<int>(), It.IsAny<int>())).Returns((int from, int to) => random.Next(from, to));
+        randomizer.Setup(r => r.NextDouble()).Returns(() => random.NextDouble());
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), randomizer.Object);
+        var own = new List<int>();
+        var commonItems = 0;
+        for (var kill = 0; kill < 1000; kill++)
+        {
+            var (items, _) = await generator.GenerateItemDropsAsync(monster, 1, player).ConfigureAwait(false);
+            var dropped = items.ToList();
+            own.Add(dropped.Count(item => item.Definition != common));
+            commonItems += dropped.Count(item => item.Definition == common);
+        }
+
+        var described = generator.DescribeConfiguredFieldDrops(monster, player.CurrentMap!.Definition).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(own.Sum(), Is.InRange(minimum, maximum));
+            Assert.That(own.Max(), Is.EqualTo(1));
+            Assert.That(described.Where(d => monster.DropItemGroups.Contains(d.Group)).Sum(d => d.ChancePerRoll), Is.EqualTo(own.Average()).Within(0.05));
+            if (minimum == maximum)
+            {
+                Assert.That(commonItems, Is.EqualTo((rolls - 1) * 900).Within(80));
+            }
+        });
+    }
+
+    /// <summary>
     /// Tests that items with a maximum drop level are filtered from generic monster drops.
     /// </summary>
     [Test]

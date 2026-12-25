@@ -946,4 +946,10 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên kỹ năng tiếng Việt</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Vật phẩm trong Hộp Kundun +3 và +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Hộp +3 cho Trượng Phục Sinh thay vì Trượng Sấm Sét, và hộp +4 không còn cho bốn vũ khí thần của Đại Thiên Sứ. Hộp nào bạn đã đổi vật phẩm thì giữ nguyên.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Thêm Lucky Coin (xu may mắn) vào danh sách vật phẩm; việc đổi xu ở Delgado và lệnh /luckycoin cần vật phẩm này.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Đồ rơi của trùm, Quà tặng GM và quái vàng</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Cho chín trùm (từ Kundun đến Medusa) đồ rơi riêng, thêm vật phẩm vào hộp Quà tặng GM đang trống và thêm các quái vàng 493 đến 502. Trùm và hộp đã có đồ rơi thì giữ nguyên.</value></data>
 </root>

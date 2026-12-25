@@ -27,6 +27,15 @@
   <data name="ItemsFromRedDragon" xml:space="preserve">
     <value>Gegenstände vom Roten Drachen</value>
   </data>
+  <data name="ItemsFromKundun" xml:space="preserve"><value>Gegenstände von Kundun</value></data>
+  <data name="ItemsFromErohim" xml:space="preserve"><value>Gegenstände von Erohim</value></data>
+  <data name="ItemsFromDarkElf" xml:space="preserve"><value>Gegenstände von der Dunkelelfe</value></data>
+  <data name="ItemsFromBalgass" xml:space="preserve"><value>Gegenstände von Balgass</value></data>
+  <data name="ItemsFromNightmare" xml:space="preserve"><value>Gegenstände von Nightmare</value></data>
+  <data name="ItemsFromMayaLeftHand" xml:space="preserve"><value>Gegenstände von Mayas linker Hand</value></data>
+  <data name="ItemsFromMayaRightHand" xml:space="preserve"><value>Gegenstände von Mayas rechter Hand</value></data>
+  <data name="ItemsFromSelupan" xml:space="preserve"><value>Gegenstände von Selupan</value></data>
+  <data name="ItemsFromMedusa" xml:space="preserve"><value>Gegenstände von Medusa</value></data>
   <data name="BoxOfKundunPlus1" xml:space="preserve">
     <value>Box des Kundun +1</value>
   </data>

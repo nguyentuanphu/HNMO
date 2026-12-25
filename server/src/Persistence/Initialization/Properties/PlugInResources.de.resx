@@ -1018,4 +1018,10 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Box +3 gibt den Stab der Auferstehung statt des Donnerstabs, und die Box +4 gibt die vier göttlichen Waffen des Erzengels nicht mehr. Eine Box, deren Gegenstände du geändert hast, bleibt, wie sie ist.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Glücksmünze</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Gegenständen die Glücksmünze hinzu, die der Tausch bei Delgado und /luckycoin verlangen.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Beute der Bosse, GM-Geschenk und goldene Monster</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gibt neun Bossen (von Kundun bis Medusa) eigene Beute, füllt das leere GM-Geschenk und fügt die goldenen Monster 493 bis 502 hinzu. Bosse und Boxen, die schon Beute haben, bleiben, wie sie sind.</value></data>
 </root>

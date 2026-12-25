@@ -19,6 +19,9 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// </summary>
     private const int BaseMoneyDrop = 7;
 
+    /// <summary>100 %, with room for the rounding of a sum of chances.</summary>
+    private const double FullChance = 0.9999;
+
     /// <summary>
     /// The maximum difference between the level of a monster and the drop level of a randomly
     /// selected item, so that a monster doesn't drop items which are far below its level.
@@ -412,18 +415,28 @@ public partial class DefaultDropGenerator : IDropGenerator
             remainingDrops--;
         }
 
+        // Own groups of the monster which cover 100 %: one roll is theirs, the common groups get the others.
+        ICollection<DropItemGroup> chanceGroups = this._chanceDropGroups;
+        var ownGroups = GetGuaranteedOwnGroups(monster);
+        if (ownGroups.Count > 0)
+        {
+            chanceGroups = this._chanceDropGroups.Except(ownGroups).ToList();
+        }
+
         // Chance based groups.
         if (remainingDrops > 0 && this._chanceDropGroups.Count > 0)
         {
             double totalChance = 0;
-            foreach (var group in this._chanceDropGroups)
+            foreach (var group in chanceGroups)
             {
                 totalChance += GetChance(group, this._excellentChanceBonus);
             }
 
             for (int i = 0; i < remainingDrops; i++)
             {
-                var group = this.SelectRandomGroup(this._chanceDropGroups, totalChance, this._excellentChanceBonus);
+                var group = i == 0 && ownGroups.Count > 0
+                    ? this.SelectRandomGroup(ownGroups, ownGroups.Sum(g => g.Chance)) ?? ownGroups[^1]
+                    : this.SelectRandomGroup(chanceGroups, totalChance, this._excellentChanceBonus);
                 if (group is null)
                 {
                     continue;
@@ -444,6 +457,26 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         return (droppedItems, money);
+    }
+
+    /// <summary>
+    /// Gets the monster's own groups with a chance, if they add up to 100 %: the monster surely drops one of them, e.g. a boss.
+    /// </summary>
+    /// <remarks>
+    /// Without this rule, they would share their roll with the common groups of the map and lose almost half of it.
+    /// A destructible object has no common groups, so nothing changes for it.
+    /// </remarks>
+    /// <param name="monster">The monster.</param>
+    /// <returns>The groups, or none.</returns>
+    private static IList<DropItemGroup> GetGuaranteedOwnGroups(MonsterDefinition monster)
+    {
+        if (monster.ObjectKind == NpcObjectKind.Destructible || monster.DropItemGroups is not { Count: > 0 } groups)
+        {
+            return [];
+        }
+
+        var own = groups.Where(group => group.Chance is > 0 and < 1).ToList();
+        return own.Sum(group => group.Chance) >= FullChance ? own : [];
     }
 
     private void PartitionDropGroups(IEnumerable<DropItemGroup> groups, MonsterDefinition? monster = null)

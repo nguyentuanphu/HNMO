@@ -710,6 +710,16 @@
   <data name="GoldenDragon" xml:space="preserve">
     <value>黄金火龙王</value>
   </data>
+  <data name="GoldenDarkKnight" xml:space="preserve"><value>黄金暗黑骑士</value></data>
+  <data name="GoldenDevil" xml:space="preserve"><value>黄金恶魔</value></data>
+  <data name="GoldenStoneGolem" xml:space="preserve"><value>黄金石巨人</value></data>
+  <data name="GoldenCrust" xml:space="preserve"><value>黄金恶灵</value></data>
+  <data name="GoldenSatyros" xml:space="preserve"><value>黄金半兽人</value></data>
+  <data name="GoldenTwinTail" xml:space="preserve"><value>黄金双尾兽</value></data>
+  <data name="GoldenIronKnight" xml:space="preserve"><value>黄金冰铁剑魂</value></data>
+  <data name="GoldenNapin" xml:space="preserve"><value>黄金闪电巨人</value></data>
+  <data name="GreatGoldenDragon" xml:space="preserve"><value>巨型黄金火龙王</value></data>
+  <data name="GoldenRabbit" xml:space="preserve"><value>黄金兔子</value></data>
   <data name="GoldenGoblin" xml:space="preserve">
     <value>黄金哥布林</value>
   </data>
