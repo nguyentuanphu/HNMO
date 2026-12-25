@@ -104,12 +104,14 @@ public sealed class EventRewardsOperations(
     /// <param name="miniGameDefinitionId">Target mini-game definition ID.</param>
     /// <param name="updatedRows">Replacement reward rows for that mini-game level.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="knownRewardIds">Optional reward IDs loaded by the caller; when set, rewards added concurrently outside this set are preserved.</param>
     /// <returns>Number of saved rewards.</returns>
     [NotExposedToAgents("Admin panel event rewards editor UI only.")]
     public ValueTask<int> SaveRewardsForDefinitionAsync(
         Guid miniGameDefinitionId,
         IReadOnlyList<MiniGameRewardEntryDto> updatedRows,
-        CancellationToken cancellationToken) =>
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? knownRewardIds = null) =>
         executor.ExecuteAsync(
             AdminRoles.Administrator,
             "event_rewards_save",
@@ -150,9 +152,17 @@ public sealed class EventRewardsOperations(
 
                 foreach (var old in existing.Where(r => !kept.Contains(r)))
                 {
+                    if (knownRewardIds is not null
+                        && (rId(old) is not { } oldId || !knownRewardIds.Contains(oldId)))
+                    {
+                        continue;
+                    }
+
                     def.Rewards.Remove(old);
                     await context.DeleteAsync(old).ConfigureAwait(false);
                 }
+
+                static Guid? rId(MiniGameReward reward) => reward is PersistenceIdentifiable id ? id.Id : null;
 
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
