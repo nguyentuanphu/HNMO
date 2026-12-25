@@ -676,4 +676,7 @@
   <data name="This item cannot be used along with an item that's already in use." xml:space="preserve">
     <value>Không thể dùng vật phẩm này cùng với vật phẩm đang có hiệu lực.</value>
   </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Kỹ năng: %ls</value>
+  </data>
 </root>

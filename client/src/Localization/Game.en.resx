@@ -9525,6 +9525,9 @@
   <data name="QuestRewardItem" xml:space="preserve">
     <value>Item: %ls x %lu</value>
   </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Skill: %ls</value>
+  </data>
   <data name="OperationRefining" xml:space="preserve">
     <value>Refining</value>
   </data>
