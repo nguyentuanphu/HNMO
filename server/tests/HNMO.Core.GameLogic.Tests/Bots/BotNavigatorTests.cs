@@ -289,7 +289,8 @@ internal sealed class BotNavigatorTests
             await this.PassUntilAsync(() => !bot.IsWalking, 5).ConfigureAwait(false);
         }
 
-        var (player, _) = await this.EnterAsync(this.First, (byte)(bot.Position.X + (who == "far" ? 17 : 16)), bot.Position.Y).ConfigureAwait(false);
+        var seen = bot.Position;
+        var (player, _) = await this.EnterAsync(this.First, (byte)(seen.X + (who == "far" ? 17 : 16)), seen.Y).ConfigureAwait(false);
         if (who == "bot")
         {
             player.Account!.IsBot = true;
@@ -305,8 +306,9 @@ internal sealed class BotNavigatorTests
         }
 
         await this.PassAsync(2).ConfigureAwait(false);
-        Assert.That(bot.Navigator.Spot != before, Is.EqualTo(hasToYield));
-        Assert.That(bot.HuntingOrigin != place, Is.EqualTo(hasToYield));
+        var places = $"bot {seen} to {bot.Position}, player {player.Position}, spot {before?.Area.X1} to {bot.Navigator.Spot?.Area.X1}, origin {place} to {bot.HuntingOrigin}";
+        Assert.That(bot.Navigator.Spot != before, Is.EqualTo(hasToYield), places);
+        Assert.That(bot.HuntingOrigin != place, Is.EqualTo(hasToYield), places);
     }
 
     /// <summary>Where a player is already, a bot doesn't go.</summary>
