@@ -304,6 +304,8 @@ public static class LiveVipGateRules
 /// <param name="RareDrops">Rare items picked up in this session.</param>
 /// <param name="IsAutoPlayActive">Whether the auto play fights for the character.</param>
 /// <param name="HealingPotions">Healing potions left.</param>
+/// <param name="ExperiencePercent">How much of the current level (or master level) is done, 0 to 100; <see langword="null"/> at the highest level.</param>
+/// <param name="HuntingArea">Where the auto play of an offline character looks for monsters; <see langword="null"/>, if it doesn't.</param>
 public sealed record LiveCharacterState(
     string CharacterName,
     string Realm,
@@ -336,7 +338,17 @@ public sealed record LiveCharacterState(
     int ActiveSeconds = 0,
     int RareDrops = 0,
     bool IsAutoPlayActive = false,
-    int HealingPotions = 0);
+    int HealingPotions = 0,
+    double? ExperiencePercent = null,
+    LiveHuntingArea? HuntingArea = null);
+
+/// <summary>
+/// The square in which the auto play looks for monsters.
+/// </summary>
+/// <param name="X">X coordinate of the centre.</param>
+/// <param name="Y">Y coordinate of the centre.</param>
+/// <param name="Range">Cells from the centre to each side.</param>
+public sealed record LiveHuntingArea(byte X, byte Y, int Range);
 
 /// <summary>
 /// Full rendering metadata for one item inside the live bag grid or loot feed.

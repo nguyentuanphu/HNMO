@@ -219,8 +219,52 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-stat-head { display: flex; justify-content: space-between; font-size: 12px; }
 .hnmo-live-bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
 .hnmo-live-bar-fill { height: 100%; border-radius: 999px; transition: width .2s ease; }
-.hnmo-live-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
-.hnmo-live-controls { margin: 4px 0; }
+.hnmo-live-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hnmo-live-top { display: grid; gap: 10px; }
+.hnmo-live-top > :empty { display: none; }
+.hnmo-live-name { font-size: 18px; overflow-wrap: anywhere; }
+.hnmo-live-place { margin: 0; }
+.hnmo-live-controls { display: grid; gap: 14px; }
+.hnmo-live-controls p { margin: 0; }
+.hnmo-live-control { display: grid; grid-template-columns: minmax(190px, max-content) 1fr; align-items: center; gap: 6px 14px; }
+/* The row of tabs scrolls inside itself; its edges fade where more tabs follow. */
+@property --live-fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --live-fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes hnmo-live-fade-start { to { --live-fade-start: 2.5rem; } }
+@keyframes hnmo-live-fade-end { from { --live-fade-end: 2.5rem; } }
+.hnmo-live-tablist {
+  display: flex; overflow-x: auto; margin-bottom: 14px; border-bottom: 1px solid var(--line); scrollbar-width: none;
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to right, black, transparent) 0 0 / var(--live-fade-start) 100% no-repeat no-clip,
+    linear-gradient(to right, transparent, black) 100% 0 / var(--live-fade-end) 100% no-repeat no-clip;
+}
+@supports (animation-timeline: scroll()) {
+  .hnmo-live-tablist {
+    animation: hnmo-live-fade-start linear both, hnmo-live-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 2.5rem, calc(100% - 2.5rem) 100%;
+  }
+}
+.hnmo-live-tablist::-webkit-scrollbar { display: none; }
+.hnmo-live-tablist button[role="tab"] { position: relative; flex: none; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 0; background: none !important; box-shadow: none; color: var(--muted) !important; font-weight: 600; white-space: nowrap; }
+.hnmo-live-tablist button[role="tab"][aria-selected="true"] { color: var(--gold) !important; }
+.hnmo-live-tablist button[role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--gold); }
+.hnmo-live-tablist button[role="tab"]:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; }
+.hnmo-live-panel > :not([hidden]):not(:empty):not(:last-child) { margin-bottom: 16px; }
+.hnmo-live-days summary { min-height: 40px; padding: 8px 0; cursor: pointer; font-weight: 600; }
+.hnmo-live-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
+.hnmo-live-chart-day { display: grid; gap: 4px; text-align: center; font-size: 12px; color: var(--muted); }
+.hnmo-live-chart-space { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 120px; border-bottom: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+.hnmo-live-chart-bar { width: 60%; max-width: 32px; flex: 0 1 auto; border-radius: 4px 4px 0 0; background: #c9a24a; }
+.hnmo-live-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0c101a; border-radius: 8px; overflow: hidden; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .hnmo-live-stage { aspect-ratio: 4 / 5; }
+}
+@media (max-width: 760px) {
+  .hnmo-live-control { grid-template-columns: 1fr; }
+  .hnmo-live-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .hnmo-live-controls button, .hnmo-live-part-head button, .hnmo-live-push button, .gift-head button { min-height: 40px; padding: 8px 12px; }
 .hnmo-live-part-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .hnmo-live-map-frame { position: relative; width: 100%; max-width: 480px; aspect-ratio: 1 / 1; margin: 0 auto; background: #0c101a; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -250,9 +294,10 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-item-name { font-size: 10px; line-height: 1.1; color: var(--text); overflow-wrap: anywhere; }
 .hnmo-live-item-level { position: absolute; right: 2px; bottom: 1px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 10px; font-weight: 700; }
 .hnmo-live-inspect p { margin: 2px 0; }
+.hnmo-live-loot-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .hnmo-live-loot-list { display: grid; gap: 6px; max-height: 320px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; overflow-y: auto; }
 .hnmo-live-loot-list li { display: flex; align-items: center; gap: 8px; }
 .hnmo-live-loot-list .hnmo-live-item-tile { flex: 0 0 44px; width: 44px; height: 44px; }
-.hnmo-live-push { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.hnmo-live-push { display: grid; gap: 8px; }
 .hnmo-live-push-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 12px; }
 .hnmo-live-push-kinds label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }

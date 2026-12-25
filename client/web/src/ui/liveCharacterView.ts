@@ -3,6 +3,7 @@
 import { buildLiveItemTooltipLines, createLiveItemTile, formatLiveItemTitle, liveInventoryBackUrl, type LiveItemSnapshot, type LiveLanguage } from './liveItemArt.js';
 import { createLiveMap, type LiveMapEntity, type LiveMapState } from './liveMap.js';
 import { mountLivePushAlertsControl, type LiveAlertKind } from './livePushAlerts.js';
+import { createLiveTabs } from './liveTabs.js';
 
 export type LiveLootFilter = 'all' | 'rare' | 'excellent' | 'ancient' | 'jewels';
 
@@ -15,6 +16,7 @@ export type LivePortalEndpoint =
   | 'alerts/state'
   | 'alerts/subscribe'
   | 'alerts/unsubscribe'
+  | 'spectate'
   | 'stream';
 
 /** Builds the canonical Portal.cs `/portal/account/live/*` URL with optional `season` and `character` query params. */
@@ -25,7 +27,7 @@ export function buildLivePortalUrl(
   const params = new URLSearchParams();
   const season = options.season?.trim();
   if (season) params.set('season', season);
-  if (endpoint === 'stream') {
+  if (endpoint === 'stream' || endpoint === 'spectate') {
     const characterName = options.characterName?.trim();
     if (characterName) params.set('character', characterName);
   }
@@ -102,6 +104,10 @@ export interface LiveApiStateResponse {
     timeRemainingSource?: string;
     offlineTimeEnding?: boolean;
     updatedUtc?: string;
+    rareDrops?: number;
+    healingPotions?: number;
+    experiencePercent?: number | null;
+    huntingArea?: { x: number; y: number; range: number } | null;
   };
   bag?: {
     cols?: number;
@@ -195,6 +201,8 @@ export interface LiveCharacterStateSnapshot {
   level: number;
   masterLevel?: number;
   resets?: number;
+  className?: string;
+  classNameVi?: string;
   hp: number;
   maxHp: number;
   mp: number;
@@ -203,6 +211,10 @@ export interface LiveCharacterStateSnapshot {
   expGained?: number;
   kills?: number;
   deaths?: number;
+  zenGained?: number;
+  rareDrops?: number;
+  healingPotions?: number;
+  experiencePercent?: number | null;
   zen: number;
   zenRunwaySeconds: number | null;
   offlineTimeEnding?: boolean;
@@ -219,6 +231,8 @@ export interface LiveCharacterStateSnapshot {
   initialAlertEvents?: readonly string[];
   disabledReasonEn?: string;
   disabledReasonVi?: string;
+  /** The error code behind the reason. */
+  disabledCode?: string;
   map: LiveMapState;
   inventory: readonly LiveItemSnapshot[];
   lootRing: readonly LiveLootEntry[];
@@ -236,7 +250,7 @@ export interface LiveStreamEvents {
 const MAX_LOOT = 200;
 
 /** A character without live data, with the reason. The history and the alerts still work for one which isn't in the game. */
-export function emptyLiveSnapshot(season: string, characterName: string, reasonEn: string, reasonVi: string): LiveCharacterStateSnapshot {
+export function emptyLiveSnapshot(season: string, characterName: string, reasonEn: string, reasonVi: string, code?: string): LiveCharacterStateSnapshot {
   return {
     enabled: false,
     season,
@@ -258,6 +272,7 @@ export function emptyLiveSnapshot(season: string, characterName: string, reasonE
     history30d: [],
     disabledReasonEn: reasonEn,
     disabledReasonVi: reasonVi,
+    disabledCode: code,
   };
 }
 
@@ -285,7 +300,24 @@ export interface LiveCharacterTransport {
   unsubscribePush: (endpoint: string, characterName?: string, season?: string) => Promise<void>;
   subscribeStream?: (season: string, characterName: string, events: LiveStreamEvents) => () => void;
   confirmAction?: (text: string) => boolean;
+  /** The name which the host gave the season. */
+  getSeasonName?: (season: string) => string;
+  /** The open tab in the address of the page, so that it stays open after a reload. */
+  readTab?: () => string;
+  writeTab?: (tab: string) => void;
+  /** Asks whether the live picture may be opened; a browser doesn't say why a WebSocket was refused. */
+  checkWatch?: (season: string, characterName: string) => Promise<{ ok: boolean; messageEn?: string; messageVi?: string }>;
+  /** Loads the live picture; only called when its tab is opened. */
+  loadWatch?: () => Promise<{ mountLiveWatch: MountLiveWatch }>;
 }
+
+/** Shows the live picture of a character. It calls `onEnd` once when the view ends by itself, never after `dispose`. */
+export type MountLiveWatch = (host: HTMLElement, options: {
+  realm: string;
+  character: string;
+  getLanguage: () => LiveLanguage;
+  onEnd: (errorCode?: string) => void;
+}) => { dispose: () => void };
 
 /** Normalizes a backend `LiveItemSnapshot` (using `index`, `optionLevel`, `options`, etc.) into UI artwork metadata. */
 export function normalizeLiveApiItem(raw: LiveApiItemSnapshot): LiveItemSnapshot {
@@ -395,6 +427,8 @@ export function normalizeLivePortalState(params: {
   history?: LiveApiHistoryResponse | null;
   seasonFallback?: string;
   resets?: number;
+  className?: string;
+  classNameVi?: string;
   vapidPublicKey?: string | null;
   canControl?: boolean;
   canSeeMap?: boolean;
@@ -420,6 +454,8 @@ export function normalizeLivePortalState(params: {
     level: ch.level ?? 0,
     masterLevel: ch.masterLevel ?? 0,
     resets: params.resets,
+    className: params.className,
+    classNameVi: params.classNameVi,
     hp: ch.currentHealth ?? 0,
     maxHp: Math.max(1, ch.maxHealth ?? 1),
     mp: ch.currentMana ?? 0,
@@ -428,6 +464,10 @@ export function normalizeLivePortalState(params: {
     expGained: ch.expGained ?? 0,
     kills: ch.kills ?? 0,
     deaths: ch.deaths ?? 0,
+    zenGained: ch.zenGained ?? 0,
+    rareDrops: ch.rareDrops ?? 0,
+    healingPotions: ch.healingPotions ?? 0,
+    experiencePercent: ch.experiencePercent ?? null,
     zen: ch.currentZen ?? 0,
     zenRunwaySeconds: ch.timeRemainingSeconds ?? null,
     offlineTimeEnding: Boolean(ch.offlineTimeEnding),
@@ -442,7 +482,7 @@ export function normalizeLivePortalState(params: {
     bagFull: state.bag?.full,
     lootFilter: params.lootFilter ?? 'all',
     initialAlertEvents: params.initialAlertEvents,
-    map: normalizeLiveMinimap(params.minimap, ch),
+    map: { ...normalizeLiveMinimap(params.minimap, ch), hunting: ch.huntingArea ?? null },
     inventory: (state.bag?.items ?? []).map(normalizeLiveApiItem),
     lootRing: normalizeLiveLootEntries(params.loot?.items),
     history30d: normalizeLiveHistoryDays(params.history, season, ch.characterName),
@@ -492,8 +532,13 @@ export function formatLiveErrorMessage(
       );
     case 'spectator_limit_reached':
       return tx(
-        'Maximum simultaneous live streams reached for this character or realm.',
-        'Đã đạt giới hạn số luồng xem trực tiếp cùng lúc cho nhân vật hoặc máy chủ.',
+        'Too many people are watching this character or this server right now. Please try again later.',
+        'Đang có quá nhiều người xem nhân vật hoặc máy chủ này. Vui lòng thử lại sau.',
+      );
+    case 'spectator_stream_unavailable':
+      return tx(
+        'This character cannot be watched right now.',
+        'Hiện không xem trực tiếp được nhân vật này.',
       );
     case 'invalid_request':
       return tx(
@@ -542,6 +587,19 @@ export function formatLiveErrorMessage(
         'The live view has paused after a long time. Press Refresh to go on.',
         'Xem trực tiếp đã tạm dừng sau thời gian dài. Bấm Làm mới để xem tiếp.',
       );
+    case 'time_over':
+      return tx('The time for one view is over. You can open it again.', 'Đã hết thời gian của một lượt xem. Bạn có thể mở lại.');
+    case 'switched_off':
+      return tx('The host has switched off the live picture.', 'Chủ máy chủ đã tắt hình trực tiếp.');
+    case 'vip_ended':
+      return tx('Your VIP has ended, and with it the live picture.', 'VIP của bạn đã hết hạn nên hình trực tiếp dừng lại.');
+    case 'character_left':
+      return tx('The character has left the game.', 'Nhân vật đã rời game.');
+    case 'too_slow':
+      return tx('Your connection is too slow for the live picture.', 'Kết nối của bạn quá chậm để xem hình trực tiếp.');
+    case 'error':
+    case 'closed':
+      return tx('The live picture has stopped. Please try again.', 'Hình trực tiếp đã dừng. Vui lòng thử lại.');
     case 'season-not-connected':
     case 'invalid-season':
       return tx(
@@ -584,6 +642,16 @@ export function formatZenRunway(seconds: number | null | undefined, lang: LiveLa
   return lang === 'vi' ? `~${Math.max(1, mins)} phút` : `~${Math.max(1, mins)}m`;
 }
 
+/** The last days as the server counts them, the newest last. */
+export function lastSydneyDays(days: number, now = new Date()): string[] {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Australia/Sydney', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now);
+  const part = (type: string) => Number(parts.find(entry => entry.type === type)?.value);
+  return Array.from({ length: days }, (_, index) =>
+    new Date(Date.UTC(part('year'), part('month') - 1, part('day') - (days - 1 - index))).toISOString().slice(0, 10));
+}
+
+const shortDay = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
 export function mountLiveCharacterView(container: HTMLElement, transport: LiveCharacterTransport): {
   refresh: (season?: string, characterName?: string) => Promise<void>;
   setLanguage: (lang: LiveLanguage) => void;
@@ -598,6 +666,10 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
   let closeStream: (() => void) | null = null;
   let streamKey = '';
   let request = 0;
+  let watch: { dispose: () => void } | null = null;
+  let watchKey = '';
+  let watchRequest = 0;
+  let watchState: { kind: 'opening' } | { kind: 'running' } | { kind: 'message'; en: string; vi: string; canRetry: boolean } | null = null;
 
   const tx = (en: string, vi: string) => (transport.getLanguage() === 'vi' ? vi : en);
   const count = (value: number) => Math.round(value).toLocaleString(transport.getLanguage() === 'vi' ? 'vi-VN' : 'en-AU');
@@ -620,20 +692,55 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
   const drawn = new Map<HTMLElement, string>();
   const parts = {
     head: element('div', 'gift-head'),
+    place: element('p', 'hnmo-live-place'),
     reason: element('div'),
     vitals: element('div', 'hnmo-live-vitals'),
-    metrics: element('div', 'hnmo-live-metrics'),
     warning: element('div'),
-    controls: element('div', 'account-actions hnmo-live-controls'),
     status: element('div'),
-    map: element('div'),
-    bag: element('div'),
-    loot: element('div'),
+    metrics: element('div', 'hnmo-live-metrics'),
+    chart: element('div'),
     history: element('div'),
+    loot: element('div'),
+    bag: element('div'),
+    map: element('div'),
+    watchText: element('div'),
+    watchStage: element('div', 'hnmo-live-stage'),
+    controls: element('div', 'hnmo-live-controls'),
     push: element('div'),
   };
+  const historyBox = element('details', 'hnmo-live-days');
+  const historyTitle = element('summary');
+  historyBox.append(historyTitle, parts.history);
+  const panel = (...content: HTMLElement[]) => {
+    const created = element('div');
+    created.append(...content);
+    return created;
+  };
+  const top = element('div', 'reset-card hnmo-live-top');
+  top.append(parts.head, parts.place, parts.vitals, parts.reason, parts.warning, parts.status);
+  const mapPanel = panel(parts.map);
+  // Without anything to click in it, the panel itself has to be reachable with the keyboard.
+  mapPanel.tabIndex = 0;
+  const tabs = createLiveTabs({
+    getLanguage: transport.getLanguage,
+    initial: transport.readTab?.(),
+    tabs: [
+      { id: 'stats', en: 'Stats', vi: 'Chỉ số', panel: panel(parts.metrics, parts.chart, historyBox) },
+      { id: 'loot', en: 'Loot', vi: 'Đồ nhặt', panel: panel(parts.loot, parts.bag) },
+      { id: 'map', en: 'Map', vi: 'Bản đồ', panel: mapPanel },
+      { id: 'watch', en: 'Watch live', vi: 'Xem live', panel: panel(parts.watchText, parts.watchStage) },
+      { id: 'controls', en: 'Controls', vi: 'Điều khiển', panel: panel(parts.controls) },
+      { id: 'alerts', en: 'Alerts', vi: 'Thông báo', panel: panel(parts.push) },
+    ],
+    onChosen: id => {
+      transport.writeTab?.(id);
+      if (id === 'watch') void openWatch();
+      else stopWatch();
+      render();
+    },
+  });
   container.classList.add('hnmo-live');
-  container.replaceChildren(...Object.values(parts));
+  container.replaceChildren(top, tabs.root);
   const draw = (host: HTMLElement, content: unknown, build: () => HTMLElement[]) => {
     const key = JSON.stringify([transport.getLanguage(), content]);
     if (drawn.get(host) === key) return;
@@ -689,15 +796,14 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
   const buildHead = (): HTMLElement[] => {
     const heading = element('div', 'hnmo-live-heading');
     heading.append(element('span', 'hnmo-beta-badge', tx('Beta', 'Thử nghiệm')));
-    if (latest?.enabled) {
-      const facts = [
-        latest.characterName,
-        `${tx('Level', 'Cấp')} ${latest.level}${latest.masterLevel ? ` + ${latest.masterLevel}` : ''}`,
+    if (latest?.characterName) {
+      heading.append(element('strong', 'hnmo-live-name', latest.characterName));
+      const facts = latest.enabled ? [
+        (transport.getLanguage() === 'vi' ? latest.classNameVi || latest.className : latest.className) ?? '',
+        transport.getSeasonName?.(latest.season) ?? '',
         latest.resets === undefined ? '' : `Reset ${latest.resets}`,
-        modeText(latest.mode ?? ''),
-        latest.isAlive === false ? tx('Dead', 'Đã chết') : '',
-      ];
-      heading.append(element('strong', '', facts.filter(Boolean).join(' · ')));
+      ].filter(Boolean) : [];
+      if (facts.length) heading.append(element('span', '', facts.join(' · ')));
     }
 
     const actions = element('div', 'hnmo-live-heading');
@@ -721,14 +827,14 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     return [heading, actions];
   };
 
-  const buildBar = (label: string, current: number, maximum: number, color: string): HTMLElement => {
+  const buildBar = (label: string, value: string, percent: number, color: string): HTMLElement => {
     const card = element('div', 'hnmo-live-stat-card');
     const head = element('div', 'hnmo-live-stat-head');
-    head.append(element('span', '', label), element('strong', '', `${count(current)} / ${count(maximum)}`));
+    head.append(element('span', '', label), element('strong', '', value));
     const track = element('div', 'hnmo-live-bar-track');
     const fill = element('div', 'hnmo-live-bar-fill');
     fill.style.background = color;
-    fill.style.width = `${Math.max(0, Math.min(100, Math.round((current / Math.max(1, maximum)) * 100)))}%`;
+    fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
     track.append(fill);
     card.append(head, track);
     return card;
@@ -773,7 +879,7 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     const head = element('div', 'hnmo-live-part-head');
     head.append(element('h3', '', `${tx('Picked up', 'Đồ đã nhặt')} (${snapshot.lootRing.length})`));
     if (transport.fetchLoot) {
-      const filters = element('div', 'langs');
+      const filters = element('div', 'langs hnmo-live-loot-filters');
       const kinds: ReadonlyArray<[LiveLootFilter, string]> = [
         ['all', tx('All', 'Tất cả')],
         ['rare', tx('Rare', 'Hiếm')],
@@ -802,8 +908,7 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
   };
 
   const buildHistory = (snapshot: LiveCharacterStateSnapshot): HTMLElement[] => {
-    const title = element('h3', '', tx('The last 30 days', '30 ngày gần nhất'));
-    if (!snapshot.history30d.length) return [title, element('p', '', tx('No offline levelling yet.', 'Chưa có phiên treo máy nào.'))];
+    if (!snapshot.history30d.length) return [element('p', '', tx('No offline levelling yet.', 'Chưa có phiên treo máy nào.'))];
     const table = element('table');
     const headRow = element('tr');
     const names = [tx('Day', 'Ngày'), tx('Minutes', 'Số phút'), 'EXP', tx('Zen gained', 'Zen nhận'), tx('Zen spent', 'Zen đã dùng'), tx('Kills', 'Hạ quái'), tx('Deaths', 'Số lần chết'), tx('Rare items', 'Đồ hiếm')];
@@ -828,61 +933,209 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     table.append(head, body);
     const scroll = element('div', 'account-scroll hnmo-live-history');
     scroll.append(table);
-    return [title, scroll];
+    return [scroll];
+  };
+
+  const buildChart = (snapshot: LiveCharacterStateSnapshot): HTMLElement[] => {
+    const lang = transport.getLanguage();
+    const compact = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-AU', { notation: 'compact', maximumFractionDigits: 1 });
+    const days = lastSydneyDays(7).map(date => ({ date, exp: snapshot.history30d.find(day => day.dateSydney === date)?.expGained ?? 0 }));
+    const most = Math.max(...days.map(day => day.exp));
+    const title = element('h3', '', tx('EXP of the last 7 days', 'EXP 7 ngày gần nhất'));
+    if (most <= 0) return [title, element('p', '', tx('No EXP from offline levelling in these days.', 'Chưa có EXP từ treo máy trong các ngày này.'))];
+    const chart = element('div', 'hnmo-live-chart');
+    chart.setAttribute('role', 'img');
+    chart.setAttribute('aria-label', days.map(day => `${shortDay(day.date)}: ${count(day.exp)}`).join(', '));
+    const best = days.findIndex(day => day.exp === most);
+    days.forEach((day, index) => {
+      const column = element('div', 'hnmo-live-chart-day');
+      column.title = `${shortDay(day.date)}: ${count(day.exp)} EXP`;
+      const space = element('div', 'hnmo-live-chart-space');
+      // Only the best day has its number: the others are in the table below and in the hint.
+      if (index === best) space.append(element('span', '', compact.format(day.exp)));
+      const bar = element('div', 'hnmo-live-chart-bar');
+      bar.style.height = `${day.exp > 0 ? Math.max(2, Math.round((day.exp / most) * 100)) : 0}%`;
+      space.append(bar);
+      column.append(space, element('span', '', shortDay(day.date)));
+      chart.append(column);
+    });
+    return [title, chart];
+  };
+
+  const buildWatchText = (): HTMLElement[] => {
+    const state = watchState;
+    if (!state || state.kind === 'running') return [];
+    const text = element('p', '', state.kind === 'opening' ? tx('Opening the live picture…', 'Đang mở hình trực tiếp…') : tx(state.en, state.vi));
+    text.setAttribute('role', 'status');
+    if (state.kind === 'opening' || !state.canRetry) return [text];
+    return [text, button(tx('Try again', 'Thử lại'), tx('Opens the live picture again.', 'Mở lại hình trực tiếp.'), () => { stopWatch(); void openWatch(); })];
+  };
+
+  const stopWatch = () => {
+    watchRequest++;
+    watch?.dispose();
+    watch = null;
+    watchKey = '';
+    watchState = null;
+    parts.watchStage.replaceChildren();
+  };
+
+  const openWatch = async () => {
+    const shown = latest;
+    if (!shown || tabs.selected() !== 'watch') return;
+    const key = `${shown.season}:${shown.characterName}:${shown.enabled}`;
+    if (key === watchKey) return;
+    stopWatch();
+    watchKey = key;
+    const own = watchRequest;
+    const tell = (en: string, vi: string, canRetry = true) => {
+      watchState = { kind: 'message', en, vi, canRetry };
+      render();
+    };
+    if (!shown.enabled) {
+      tell('Nothing to watch: the character is not in the game now.', 'Chưa có gì để xem: nhân vật hiện không ở trong game.', false);
+      return;
+    }
+    if (!transport.loadWatch) {
+      tell('The live picture is not available here yet.', 'Hình trực tiếp chưa có ở đây.', false);
+      return;
+    }
+    watchState = { kind: 'opening' };
+    render();
+    const failed = { ok: false, messageEn: undefined, messageVi: undefined };
+    const allowed = transport.checkWatch ? await transport.checkWatch(shown.season, shown.characterName).catch(() => failed) : { ok: true };
+    if (own !== watchRequest) return;
+    if (!allowed.ok) {
+      tell(allowed.messageEn || formatLiveErrorMessage('server', 'en'), allowed.messageVi || formatLiveErrorMessage('server', 'vi'));
+      return;
+    }
+    const loaded = await transport.loadWatch().catch(() => null);
+    if (own !== watchRequest) return;
+    if (!loaded) {
+      tell(formatLiveErrorMessage('server', 'en'), formatLiveErrorMessage('server', 'vi'));
+      return;
+    }
+    watchState = { kind: 'running' };
+    render();
+    watch = loaded.mountLiveWatch(parts.watchStage, {
+      realm: shown.season,
+      character: shown.characterName,
+      getLanguage: transport.getLanguage,
+      onEnd: errorCode => {
+        if (own !== watchRequest) return;
+        stopWatch();
+        // Stays closed until the player asks for it again.
+        watchKey = key;
+        tell(errorCode ? formatLiveErrorMessage(errorCode, 'en') : 'The live picture has ended.', errorCode ? formatLiveErrorMessage(errorCode, 'vi') : 'Hình trực tiếp đã kết thúc.');
+      },
+    });
+  };
+
+  const buildControls = (snapshot: LiveCharacterStateSnapshot, isLocked: boolean): HTMLElement[] => {
+    const rows: ReadonlyArray<[string, string, () => void, string]> = [
+      [
+        snapshot.pickupEnabled ? tx('Stop picking up items', 'Ngừng nhặt đồ') : tx('Pick up items', 'Nhặt đồ'),
+        snapshot.pickupEnabled
+          ? tx('The character goes on fighting but leaves items on the ground.', 'Nhân vật vẫn đánh quái nhưng không nhặt đồ dưới đất nữa.')
+          : tx('The character picks up items again, as set in the auto play.', 'Nhân vật nhặt đồ trở lại, theo cài đặt tự động đánh.'),
+        () => { void runControl('toggle_pickup'); },
+        'secondary',
+      ],
+      [
+        tx('Return to town and stop', 'Về thành và dừng treo'),
+        tx('The character goes to the town and leaves the game there. Asks first.', 'Nhân vật về thành rồi rời game tại đó. Có hỏi lại trước khi làm.'),
+        () => { void runControl('return_to_town', tx('Move the character to town and stop it?', 'Đưa nhân vật về thành và dừng treo?')); },
+        'secondary',
+      ],
+      [
+        tx('Stop', 'Dừng treo'),
+        tx('The character leaves the game where it stands. Asks first.', 'Nhân vật rời game ngay tại chỗ đang đứng. Có hỏi lại trước khi làm.'),
+        () => { void runControl('stop_offlevel', tx('Stop this character now?', 'Dừng treo nhân vật này ngay?')); },
+        '',
+      ],
+    ];
+    const result = rows.map(([text, explanation, run, className]) => {
+      const row = element('div', 'hnmo-live-control');
+      const created = button(text, explanation, run, className);
+      created.disabled = isLocked;
+      row.append(created, element('p', '', explanation));
+      return row;
+    });
+    if (isLocked) result.unshift(element('p', '', tx('These work while the character is offline levelling or has an offline store.', 'Dùng được khi nhân vật đang treo máy hoặc treo cửa hàng.')));
+    return result;
   };
 
   const render = () => {
     const snapshot = latest;
     const isLive = Boolean(snapshot?.enabled);
-    draw(parts.head, [transport.getCharacters?.() ?? [], selectedCharacter, isLive && [snapshot!.characterName, snapshot!.level, snapshot!.masterLevel, snapshot!.resets, snapshot!.mode, snapshot!.isAlive]], buildHead);
+    draw(parts.head, [transport.getCharacters?.() ?? [], selectedCharacter, snapshot?.characterName, isLive && [snapshot!.className, transport.getSeasonName?.(snapshot!.season), snapshot!.resets]], buildHead);
     draw(parts.reason, isLive ? null : [snapshot?.disabledReasonEn], () => isLive ? [] : [element('p', '', tx(
       snapshot?.disabledReasonEn || 'The live view is not available right now.',
       snapshot?.disabledReasonVi || 'Hiện không xem trực tiếp được.',
     ))]);
-    for (const part of [parts.vitals, parts.metrics, parts.warning, parts.controls, parts.bag, parts.loot]) part.hidden = !isLive;
-    parts.map.hidden = !isLive || snapshot!.canSeeMap === false;
-    parts.history.hidden = !snapshot || (!isLive && !snapshot.history30d.length);
-    parts.push.hidden = !snapshot || snapshot.canPush === false;
+    for (const part of [parts.place, parts.vitals, parts.warning, parts.metrics]) part.hidden = !isLive;
     draw(parts.status, status, () => {
       if (!status) return [];
       const message = element('p', status.isError ? 'message error' : 'message ok', tx(status.en, status.vi));
       message.setAttribute('role', 'status');
       return [message];
     });
+    const hasHistory = Boolean(snapshot?.history30d.length);
+    tabs.setAvailable([
+      isLive || hasHistory ? 'stats' : '',
+      isLive ? 'loot' : '',
+      isLive && snapshot!.canSeeMap !== false ? 'map' : '',
+      isLive || snapshot?.disabledCode === 'character_not_found' ? 'watch' : '',
+      isLive ? 'controls' : '',
+      snapshot && snapshot.canPush !== false ? 'alerts' : '',
+    ].filter(Boolean));
+    draw(parts.watchText, watchState, buildWatchText);
+    parts.watchStage.hidden = watchState?.kind !== 'running';
     if (!snapshot) return;
+    historyTitle.textContent = tx('The last 30 days', '30 ngày gần nhất');
+    draw(parts.chart, [snapshot.history30d, lastSydneyDays(1)], () => buildChart(snapshot));
     draw(parts.history, snapshot.history30d, () => buildHistory(snapshot));
     if (!isLive) return;
 
-    draw(parts.vitals, [snapshot.hp, snapshot.maxHp, snapshot.mp, snapshot.maxMp], () => [
-      buildBar('HP', snapshot.hp, snapshot.maxHp, '#d9534f'),
-      buildBar('MP', snapshot.mp, snapshot.maxMp, '#428bca'),
+    const place = [
+      `${tx(snapshot.map.mapNameEn, snapshot.map.mapNameVi)} (${snapshot.map.heroX}, ${snapshot.map.heroY})`,
+      snapshot.isAlive === false ? tx('Dead', 'Đã chết') : modeText(snapshot.mode ?? ''),
+    ].join(' · ');
+    if (parts.place.textContent !== place) parts.place.textContent = place;
+    const percent = snapshot.experiencePercent;
+    const percentText = typeof percent === 'number'
+      ? `${percent.toLocaleString(transport.getLanguage() === 'vi' ? 'vi-VN' : 'en-AU', { maximumFractionDigits: 1 })}% EXP`
+      : tx('Highest level', 'Cấp cao nhất');
+    draw(parts.vitals, [snapshot.level, snapshot.masterLevel, percentText, snapshot.hp, snapshot.maxHp, snapshot.mp, snapshot.maxMp], () => [
+      buildBar(`${tx('Level', 'Cấp')} ${snapshot.level}${snapshot.masterLevel ? ` + ${snapshot.masterLevel}` : ''}`, percentText, percent ?? 100, '#c9a24a'),
+      buildBar('HP', `${count(snapshot.hp)} / ${count(snapshot.maxHp)}`, (snapshot.hp / snapshot.maxHp) * 100, '#d9534f'),
+      buildBar('MP', `${count(snapshot.mp)} / ${count(snapshot.maxMp)}`, (snapshot.mp / snapshot.maxMp) * 100, '#428bca'),
     ]);
     const metrics: ReadonlyArray<[string, string]> = [
       [tx('EXP per hour', 'EXP mỗi giờ'), count(snapshot.expPerHour)],
-      ['Zen', count(snapshot.zen)],
-      [tx('Time until the Zen runs out', 'Thời gian đến khi hết Zen'), formatZenRunway(snapshot.zenRunwaySeconds, transport.getLanguage())],
-      [tx('Kills / deaths', 'Hạ quái / chết'), `${count(snapshot.kills ?? 0)} / ${count(snapshot.deaths ?? 0)}`],
+      [tx('Zen picked up', 'Zen nhặt được'), count(snapshot.zenGained ?? 0)],
+      [tx('Kills', 'Hạ quái'), count(snapshot.kills ?? 0)],
+      [tx('Deaths', 'Số lần chết'), count(snapshot.deaths ?? 0)],
+      [tx('Rare items', 'Đồ hiếm'), count(snapshot.rareDrops ?? 0)],
+      [tx('Healing potions left', 'Bình máu còn lại'), count(snapshot.healingPotions ?? 0)],
+      [tx('Zen on the character', 'Zen đang có'), count(snapshot.zen)],
+      [
+        snapshot.mode === 'offtrade' ? tx('Time left for the store', 'Thời gian treo cửa hàng còn lại') : tx('Time until the Zen runs out', 'Thời gian đến khi hết Zen'),
+        formatZenRunway(snapshot.zenRunwaySeconds, transport.getLanguage()),
+      ],
     ];
     draw(parts.metrics, metrics, () => metrics.map(([name, value]) => {
       const box = element('div', 'coin');
       box.append(element('strong', '', value), element('span', '', name));
       return box;
     }));
-    draw(parts.warning, Boolean(snapshot.offlineTimeEnding), () => snapshot.offlineTimeEnding
-      ? [element('p', 'message error', tx('The Zen lasts for less than 30 minutes.', 'Zen chỉ còn đủ cho dưới 30 phút.'))]
+    draw(parts.warning, Boolean(snapshot.offlineTimeEnding) && snapshot.mode, () => snapshot.offlineTimeEnding
+      ? [element('p', 'message error', snapshot.mode === 'offtrade'
+        ? tx('The offline store closes in less than 30 minutes.', 'Cửa hàng treo sẽ đóng sau chưa đầy 30 phút.')
+        : tx('The Zen lasts for less than 30 minutes.', 'Zen chỉ còn đủ cho dưới 30 phút.'))]
       : []);
     const isLocked = snapshot.canControl === false || !snapshot.isOffLevel;
-    draw(parts.controls, [isLocked, snapshot.pickupEnabled], () => {
-      const buttons = [
-        button(snapshot.pickupEnabled ? tx('Stop picking up items', 'Ngừng nhặt đồ') : tx('Pick up items', 'Nhặt đồ'), tx('Switches picking up items on or off.', 'Bật hoặc tắt nhặt đồ.'), () => { void runControl('toggle_pickup'); }),
-        button(tx('Return to town and stop', 'Về thành và dừng treo'), tx('Moves the character to town and stops it.', 'Đưa nhân vật về thành và dừng treo.'), () => { void runControl('return_to_town', tx('Move the character to town and stop it?', 'Đưa nhân vật về thành và dừng treo?')); }),
-        button(tx('Stop', 'Dừng treo'), tx('Stops the offline character.', 'Dừng nhân vật đang treo.'), () => { void runControl('stop_offlevel', tx('Stop this character now?', 'Dừng treo nhân vật này ngay?')); }, ''),
-      ];
-      for (const created of buttons) created.disabled = isLocked;
-      return isLocked
-        ? [...buttons, element('p', '', tx('These work while the character is offline levelling or has an offline store.', 'Dùng được khi nhân vật đang treo máy hoặc treo cửa hàng.'))]
-        : buttons;
-    });
+    draw(parts.controls, [isLocked, snapshot.pickupEnabled], () => buildControls(snapshot, isLocked));
     if (snapshot.canSeeMap !== false) map.update(snapshot.map, snapshot.season, transport.getLanguage());
     draw(parts.bag, [snapshot.season, snapshot.inventory, snapshot.bagRows, snapshot.bagUsedSlots, inspectedItem], () => buildBag(snapshot));
     draw(parts.loot, [snapshot.season, snapshot.lootRing, lootFilter], () => buildLoot(snapshot));
@@ -933,7 +1186,7 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
           history30d: current.history30d,
         };
       }),
-      onMinimap: minimap => change(current => ({ ...current, map: normalizeLiveMinimap(minimap) })),
+      onMinimap: minimap => change(current => ({ ...current, map: { ...normalizeLiveMinimap(minimap), hunting: current.map.hunting } })),
       onLoot: entries => change(current => {
         const known = new Set(current.lootRing.map(entry => entry.sequence).filter(sequence => sequence !== undefined));
         const fresh = normalizeLiveLootEntries(entries)
@@ -974,18 +1227,24 @@ export function mountLiveCharacterView(container: HTMLElement, transport: LiveCh
     openStream(latest);
     render();
     push.render();
+    await openWatch();
   };
 
   return {
     refresh,
     setLanguage() {
+      tabs.relabel();
       render();
       push.render();
     },
-    stopStream,
+    stopStream() {
+      stopStream();
+      stopWatch();
+    },
     dispose() {
       request++;
       stopStream();
+      stopWatch();
     },
   };
 }

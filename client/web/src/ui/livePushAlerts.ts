@@ -11,6 +11,8 @@ export type LiveAlertKind =
   | 'Disconnected'
   | 'OfflineTimeEnding'
   | 'LevelUp'
+  | 'PotionsLow'
+  | 'VipEnding'
   | 'Stopped';
 
 export const LIVE_ALERT_LABELS: Readonly<Record<LiveAlertKind, { en: string; vi: string }>> = {
@@ -19,7 +21,9 @@ export const LIVE_ALERT_LABELS: Readonly<Record<LiveAlertKind, { en: string; vi:
   BagFull: { en: 'Inventory bag full', vi: 'Túi đồ đã đầy' },
   RareDrop: { en: 'Rare / Excellent / Ancient / Jewel drop', vi: 'Nhặt đồ Hiếm / Hoàn Hảo / Thần / Ngọc' },
   Disconnected: { en: 'Offline levelling disconnected', vi: 'Mất kết nối phiên treo máy' },
-  OfflineTimeEnding: { en: 'Low Zen runway (< 30 min)', vi: 'Sắp hết Zen (dưới 30 phút)' },
+  PotionsLow: { en: 'Few healing potions left', vi: 'Sắp hết bình máu' },
+  OfflineTimeEnding: { en: 'Offline time ends soon (under 30 minutes)', vi: 'Sắp hết giờ treo máy (dưới 30 phút)' },
+  VipEnding: { en: 'VIP ends soon (within a day)', vi: 'VIP sắp hết hạn (trong một ngày)' },
   LevelUp: { en: 'Character leveled up', vi: 'Nhân vật lên cấp' },
   Stopped: { en: 'Offline levelling stopped (out of Zen / error)', vi: 'Phiên treo máy đã dừng (hết Zen / lỗi)' },
 };
@@ -30,7 +34,9 @@ const DEFAULT_ALERT_EVENTS: readonly LiveAlertKind[] = [
   'BagFull',
   'RareDrop',
   'Disconnected',
+  'PotionsLow',
   'OfflineTimeEnding',
+  'VipEnding',
   'Stopped',
 ];
 

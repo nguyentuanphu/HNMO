@@ -56,6 +56,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     private readonly RemotePlayer _eyes;
     private readonly ObserverToWorldViewAdapter _adapter;
     private volatile GameMap? _map;
+    private Player? _watched;
     private ushort _followedId;
     private bool _isFollowedOffline;
     private string? _endReason;
@@ -280,6 +281,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
             this.Position = position;
             this._map = map;
             await map.AddAsync(this).ConfigureAwait(false);
+            this.WatchHitsOf(player);
             return;
         }
 
@@ -287,6 +289,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
         {
             this._followedId = id;
             this._isFollowedOffline = isOffline;
+            this.WatchHitsOf(player);
             this.SendMessage(new { type = "character", objectId = id, x = position.X, y = position.Y, isOffline });
         }
 
@@ -296,8 +299,19 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
         }
     }
 
+    private void WatchHitsOf(Player? player)
+    {
+        if (this._watched != player)
+        {
+            this._watched?.HitWatchers.TryRemove(this, out _);
+            player?.HitWatchers.TryAdd(this, 0);
+            this._watched = player;
+        }
+    }
+
     private async ValueTask LeaveMapAsync()
     {
+        this.WatchHitsOf(null);
         if (this._map is { } map)
         {
             this._map = null;

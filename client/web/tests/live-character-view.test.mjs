@@ -64,6 +64,7 @@ class FakeElement {
     if (this.disabled) return;
     this.dispatchEvent('click');
   }
+  focus() { globalThis.document.activeElement = this; }
   getContext(kind) {
     if (kind === '2d') {
       const points = this.points = [];
@@ -77,6 +78,7 @@ class FakeElement {
         beginPath() {},
         moveTo() {},
         lineTo() {},
+        strokeRect(...square) { points.square = square; },
         arc(x, y, radius) { points.push({ x, y, radius }); },
         stroke() {},
         fill() {},
@@ -272,7 +274,8 @@ function apiState(changes = {}, bag = undefined) {
     character: {
       characterName: 'Hero', mode: 'offlevel', level: 400, masterLevel: 20, mapId: 0, mapName: 'Lorencia', mapNameVi: 'Lorencia VI', x: 125, y: 130,
       currentHealth: 4500, maxHealth: 5000, currentMana: 100, maxMana: 200, currentZen: 54000000, pickupEnabled: true,
-      expGained: 1, expPerHour: 1250000.4, kills: 3, deaths: 1, timeRemainingSeconds: 7200, ...changes,
+      expGained: 1, expPerHour: 1250000.4, kills: 3, deaths: 1, timeRemainingSeconds: 7200,
+      zenGained: 77000, rareDrops: 6, healingPotions: 255, experiencePercent: 37.46, huntingArea: { x: 124, y: 131, range: 6 }, ...changes,
     },
     ...(bag ? { bag } : {}),
     isAlive: true,
@@ -290,11 +293,11 @@ const BAG = {
 
 const loot = sequence => ({ timestampUtc: '2026-12-20T02:00:00Z', sequence, filterTags: ['jewels'], item: { group: 14, index: 13, nameEn: `Jewel ${sequence}`, nameVi: `Ngọc ${sequence}` } });
 
-async function mounted(run, { season = 's6', fetchState, controlResult = { ok: true } } = {}) {
+async function mounted(run, { season = 's6', fetchState, controlResult = { ok: true }, tab = '', transport = {} } = {}) {
   const restore = installFakeDom();
   try {
     const { view } = await loadModules();
-    const setup = { language: 'en', confirm: true, sent: [], streams: [], closed: 0, questions: [] };
+    const setup = { language: 'en', confirm: true, sent: [], streams: [], closed: 0, questions: [], tabs: [] };
     const host = globalThis.document.createElement('div');
     const page = view.mountLiveCharacterView(host, {
       getLanguage: () => setup.language,
@@ -305,11 +308,17 @@ async function mounted(run, { season = 's6', fetchState, controlResult = { ok: t
         loot: { items: [loot(2), loot(1)] },
         history: { days: [{ dateSydney: '2026-12-20', expGained: 9, zenGained: 1, zenSpent: 2, kills: 4, deaths: 0, rareDrops: 5, activeSeconds: 3600 }] },
         resets: 12,
+        className: 'Blade Master',
+        classNameVi: 'Kiếm Sư',
       })),
       sendSafeControl: async payload => { setup.sent.push(payload); return controlResult; },
       subscribePush: async () => {},
       unsubscribePush: async () => {},
       subscribeStream: (streamSeason, name, events) => { setup.streams.push({ season: streamSeason, name, events }); return () => { setup.closed++; }; },
+      getSeasonName: key => `Realm ${key}`,
+      readTab: () => tab,
+      writeTab: id => { setup.tabs.push(id); },
+      ...transport,
       confirmAction: text => { setup.questions.push(text); return setup.confirm; },
     });
     await page.refresh(season, 'Hero');
@@ -330,13 +339,20 @@ for (const season of SEASONS) {
       assert.equal(bag.children[0].style.gridColumn, '3 / span 2');
       assert.equal(bag.children[0].style.gridRow, '1 / span 3');
       assert.equal(setup.streams[0].season, season);
-      assert.equal(find('STRONG', /Hero · Level 400 \+ 20 · Reset 12 · Offline levelling/).length, 1);
+      assert.equal(find('STRONG', /^Hero$/).length, 1);
+      assert.equal(find('SPAN', new RegExp(`^Blade Master · Realm ${season} · Reset 12$`)).length, 1);
+      assert.equal(find('P', /^Lorencia \(125, 130\) · Offline levelling$/).length, 1);
+      assert.equal(find('SPAN', /^Level 400 \+ 20$/).length, 1);
+      assert.equal(find('STRONG', /^37\.5% EXP$/).length, 1);
+      for (const value of [/^77,000$/, /^6$/, /^255$/]) assert.equal(find('STRONG', value).length, 1);
       assert.equal(find('TD', /^60$/).length, 1);
 
       setup.language = 'vi';
       page.setLanguage('vi');
       assert.equal(host.querySelectorAll('.hnmo-beta-badge')[0].textContent, 'Thử nghiệm');
-      assert.equal(find('STRONG', /Cấp 400/).length, 1);
+      assert.equal(find('SPAN', /^Cấp 400 \+ 20$/).length, 1);
+      assert.equal(find('SPAN', /^Kiếm Sư · /).length, 1);
+      assert.deepEqual(host.findAll(el => el.getAttribute?.('role') === 'tab').map(el => el.textContent), ['Chỉ số', 'Đồ nhặt', 'Bản đồ', 'Xem live', 'Điều khiển', 'Thông báo']);
       assert.equal(find('SPAN', /Ngọc 2/).length > 0, true);
       assert.equal(find('BUTTON', /^(Refresh|Stop|All)$/).length, 0);
     }, { season });
@@ -388,7 +404,8 @@ test('what belongs to another character is not mixed in', async () => {
     old.onLoot([loot(7)]);
     old.onState(apiState({ level: 1 }));
     assert.equal(find('SPAN', /Jewel 7/).length, 0);
-    assert.equal(find('STRONG', /Other · Level 400/).length, 1);
+    assert.equal(find('STRONG', /^Other$/).length, 1);
+    assert.equal(find('SPAN', /^Level 400/).length, 1);
   });
 });
 
@@ -435,6 +452,115 @@ test('a character which is not in the game still has its history, and no stream'
   });
 });
 
+const tabOf = (host, id) => host.findAll(el => el.id === `hnmoLiveTab-${id}`)[0];
+const openPanel = host => host.findAll(el => el.getAttribute?.('role') === 'tabpanel' && !el.hidden).map(el => el.getAttribute('aria-labelledby'));
+
+test('one tab is open; the one of the address after a reload', async () => {
+  await mounted(async ({ host, setup }) => {
+    assert.deepEqual(openPanel(host), ['hnmoLiveTab-map']);
+    assert.equal(tabOf(host, 'map').getAttribute('aria-selected'), 'true');
+    tabOf(host, 'loot').click();
+    assert.deepEqual(openPanel(host), ['hnmoLiveTab-loot']);
+    assert.deepEqual(setup.tabs, ['loot']);
+  }, { tab: 'map' });
+  await mounted(async ({ host }) => { assert.deepEqual(openPanel(host), ['hnmoLiveTab-stats']); }, { tab: 'unknown' });
+});
+
+test('the arrow keys move between the tabs without opening them', async () => {
+  await mounted(async ({ host, setup }) => {
+    const list = host.findAll(el => el.getAttribute?.('role') === 'tablist')[0];
+    const press = key => list.dispatchEvent('keydown', { key, preventDefault() {} });
+    tabOf(host, 'stats').focus();
+    press('ArrowLeft');
+    assert.equal(document.activeElement.id, 'hnmoLiveTab-alerts');
+    press('Home');
+    press('ArrowRight');
+    assert.equal(document.activeElement.id, 'hnmoLiveTab-loot');
+    assert.deepEqual([openPanel(host), setup.tabs], [['hnmoLiveTab-stats'], []]);
+    list.dispatchEvent('focusout', { relatedTarget: null });
+    assert.deepEqual([tabOf(host, 'stats').tabIndex, tabOf(host, 'loot').tabIndex], [0, -1]);
+  });
+});
+
+test('the live picture is only loaded when its tab is open, and closed with it', async () => {
+  const calls = [];
+  let end;
+  let answer = { ok: false, messageEn: 'Too many people', messageVi: 'Quá nhiều người' };
+  const transport = {
+    checkWatch: async (season, name) => { calls.push(`ask ${season} ${name}`); return answer; },
+    loadWatch: async () => ({ mountLiveWatch: (stage, options) => { calls.push(`open ${options.realm} ${options.character}`); end = options.onEnd; return { dispose: () => calls.push('close') }; } }),
+  };
+  await mounted(async ({ host, page, setup, find, wait }) => {
+    assert.deepEqual(calls, []);
+    tabOf(host, 'watch').click();
+    await wait();
+    assert.deepEqual(calls.splice(0), ['ask s6 Hero']);
+    assert.equal(find('P', /^Too many people$/).length, 1);
+    answer = { ok: true };
+    find('BUTTON', /^Try again$/)[0].click();
+    await wait();
+    assert.deepEqual(calls.splice(0), ['ask s6 Hero', 'open s6 Hero']);
+    assert.equal(host.querySelectorAll('.hnmo-live-stage')[0].hidden, false);
+    setup.streams[0].events.onState(apiState({ level: 401 }));
+    await page.refresh('s6', 'Hero');
+    assert.deepEqual(calls, [], 'goes on while the page is refreshed');
+    tabOf(host, 'stats').click();
+    assert.deepEqual(calls.splice(0), ['close']);
+    tabOf(host, 'watch').click();
+    await wait();
+    calls.length = 0;
+    const old = end;
+    await page.refresh('s6', 'Other');
+    await wait();
+    assert.deepEqual(calls.splice(0), ['close', 'ask s6 Other', 'open s6 Other']);
+    old('error');
+    assert.equal(calls.length, 0, 'the end of the old picture does not touch the new one');
+    end('time_over');
+    assert.deepEqual(calls.splice(0), ['close']);
+    assert.equal(find('P', /time for one view is over/).length, 1);
+    page.stopStream();
+    assert.equal(calls.length, 0);
+  }, { transport });
+});
+
+test('without the live picture, and for a character outside of the game, the tab says so', async () => {
+  const { view } = await loadModules();
+  await mounted(async ({ host, find }) => {
+    tabOf(host, 'watch').click();
+    assert.equal(find('P', /not available here yet/).length, 1);
+  });
+  await mounted(async ({ host, find }) => {
+    assert.deepEqual(host.findAll(el => el.getAttribute?.('role') === 'tab' && !el.hidden).map(el => el.textContent), ['Watch live', 'Alerts']);
+    assert.equal(find('P', /Nothing to watch/).length, 1);
+  }, { tab: 'watch', fetchState: async () => ({ ...view.emptyLiveSnapshot('s6', 'Hero', 'Out', 'Ra', 'character_not_found'), canPush: true }) });
+});
+
+test('the chart has the last seven days, also those without a session', async () => {
+  const { view } = await loadModules();
+  assert.deepEqual(view.lastSydneyDays(3, new Date('2026-12-31T14:00:00Z')), ['2026-12-30', '2026-12-31', '2027-01-01']);
+  const today = view.lastSydneyDays(1)[0];
+  await mounted(async ({ host }) => {
+    const chart = host.querySelectorAll('.hnmo-live-chart')[0];
+    assert.equal(chart.children.length, 7);
+    assert.deepEqual(host.querySelectorAll('.hnmo-live-chart-bar').map(bar => bar.style.height), ['0%', '0%', '0%', '0%', '0%', '0%', '100%']);
+    assert.match(chart.getAttribute('aria-label'), /: 5,000$/);
+  }, { fetchState: async () => view.normalizeLivePortalState({ state: apiState(), history: { days: [{ dateSydney: today, expGained: 5000, zenSpent: 0, activeSeconds: 60 }] } }) });
+});
+
+test('the map has the square in which the character hunts, also after an update', async () => {
+  await mounted(async ({ host, setup, find }) => {
+    const canvas = host.querySelectorAll('canvas')[0];
+    const cell = 640 / 256;
+    assert.deepEqual(canvas.points.square, [125 * cell, 118 * cell, 13 * cell, 13 * cell]);
+    assert.equal(find('SPAN', /Where it looks for monsters/).length, 1);
+    canvas.points.square = null;
+    setup.streams[0].events.onMinimap({ mapId: 0, mapName: 'Lorencia', centerX: 1, centerY: 2, markers: [] });
+    assert.notEqual(canvas.points.square, null);
+    setup.streams[0].events.onState(apiState({ huntingArea: null }));
+    assert.equal(find('SPAN', /Where it looks for monsters/).length, 0);
+  });
+});
+
 test('the character itself is not counted as another player', async () => {
   const { view } = await loadModules();
   const { entities } = view.normalizeLiveMinimap({ mapId: 0, mapName: 'Lorencia', centerX: 160, centerY: 95, markers: [
@@ -450,7 +576,9 @@ test('a server without the live view shows one sentence and nothing else of it',
     for (const language of ['en', 'vi']) {
       setup.language = language;
       page.setLanguage(language);
-      const shown = host.children.filter(part => !part.hidden && part.children.length);
+      const [top, tabs] = host.children;
+      assert.equal(tabs.hidden, true, 'no tabs');
+      const shown = top.children.filter(part => !part.hidden && part.children.length);
       assert.equal(shown.length, 2, 'the head and the sentence');
       assert.equal(shown[1].children[0].textContent, texts[language]);
     }
@@ -627,7 +755,9 @@ test('buildLivePortalUrl, normalizeLivePortalState, and formatLiveErrorMessage a
     'BagFull',
     'RareDrop',
     'Disconnected',
+    'PotionsLow',
     'OfflineTimeEnding',
+    'VipEnding',
     'LevelUp',
     'Stopped',
   ]);

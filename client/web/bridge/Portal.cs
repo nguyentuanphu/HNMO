@@ -179,6 +179,7 @@ internal sealed class Portal(
         app.MapPost("/portal/account/live/alerts/unsubscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/unsubscribe", "Live alerts unsubscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -1170,11 +1171,13 @@ internal sealed class Portal(
     }
 
     // Read-only watch-live WebSocket. Binary messages are the game's own packets (one per message), text messages are JSON
-    // (hello, map, character, end). All refusals are answered before the upgrade, so that the page can tell the reason.
+    // (hello, map, character, end). All refusals are answered before the upgrade. A browser doesn't tell a page why a WebSocket was
+    // refused, therefore the page asks with a POST first: it goes through the same checks and gets the reason.
     internal async Task LiveSpectateAsync(HttpContext context)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!context.WebSockets.IsWebSocketRequest)
+        var isQuestion = HttpMethods.IsPost(context.Request.Method);
+        if (!isQuestion && !context.WebSockets.IsWebSocketRequest)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
@@ -1211,6 +1214,12 @@ internal sealed class Portal(
                 if (!upstream.IsSuccessStatusCode)
                 {
                     await AnswerLiveRefusalAsync(context, upstream).ConfigureAwait(false);
+                    return;
+                }
+
+                if (isQuestion)
+                {
+                    await context.Response.WriteAsJsonAsync(new { ok = true }, context.RequestAborted).ConfigureAwait(false);
                     return;
                 }
 
