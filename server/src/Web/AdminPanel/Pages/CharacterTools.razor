@@ -272,6 +272,12 @@ else
                        title="@this.L("Required reason recorded in admin audit and activity logs", "Lý do bắt buộc được ghi vào nhật ký kiểm toán và hoạt động")"
                        @bind="this._edit.Reason" />
             </div>
+            @if (this.WillRemoveMasterProgress())
+            {
+                <div class="alert alert-warning py-2" role="alert">
+                    @this.L($"Master level {s.MasterLevel} and {s.MasterSkillCount} skills will be removed.", $"Cấp Master {s.MasterLevel} và {s.MasterSkillCount} kỹ năng sẽ bị xóa.")
+                </div>
+            }
             <button type="button"
                     class="btn btn-success"
                     disabled="@(this._busy || s.IsOnline)"
