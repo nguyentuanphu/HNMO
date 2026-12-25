@@ -42,7 +42,7 @@ public sealed class WebsiteItemsController : ControllerBase
             level = x.DropLevel,
             maximumItemLevel = x.MaximumItemLevel,
             durability = x.Durability,
-            buyPrice = x.BuyPrice,
+            ownPrice = x.HasOwnPrice ? (int?)x.BuyPrice : null,
             dropsFromMonsters = x.DropsFromMonsters,
             requirements = new
             {

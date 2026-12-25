@@ -29,7 +29,7 @@ public class BufferNpcConfiguration
     /// Gets or sets the maximum character level eligible to receive Buffer NPC buffs (inclusive).
     /// </summary>
     [Display(Name = "Max level", Description = "Characters with level <= MaxLevel receive the configured buffs.")]
-    [Range(1, 1000)]
+    [Range(1, short.MaxValue)]
     public int MaxLevel { get; set; } = 220;
 
     /// <summary>

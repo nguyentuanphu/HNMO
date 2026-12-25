@@ -25,6 +25,7 @@ public partial class AutoPlay : ComponentBase
 {
     private UltimateAutoPlayConfiguration? _configuration;
     private bool _isActive = true;
+    private PlugInSettingsEdit? _edit;
     private bool _offlevelExists;
     private bool _offlevelActive;
     private bool _offlevelSavedActive;
@@ -205,6 +206,7 @@ public partial class AutoPlay : ComponentBase
                 typeof(UltimateAutoPlayPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = active;
+            this._edit = PlugInSettingsEdit.Of(typeof(UltimateAutoPlayPlugIn), cfg, active);
             this._configuration = cfg ?? new UltimateAutoPlayConfiguration();
 
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
@@ -238,28 +240,7 @@ public partial class AutoPlay : ComponentBase
         using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(UltimateAutoPlayPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<UltimateAutoPlayConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(UltimateAutoPlayPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             await this.LoadAsync().ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Saved Ultimate Autoplay settings.", "Đã lưu cài đặt Autoplay Toàn Diện."));

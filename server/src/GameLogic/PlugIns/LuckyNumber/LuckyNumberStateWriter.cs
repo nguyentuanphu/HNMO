@@ -132,7 +132,7 @@ public static class LuckyNumberStateWriter
             {
                 exact = new
                 {
-                    coins = cfg.ExactMatchCoins,
+                    coins = engine.GivesCoins ? cfg.ExactMatchCoins : 0,
                     coinType = cfg.ExactMatchCoinType.ToString(),
                     jewelCount = cfg.ExactMatchJewelCount,
                     jewelName = exactJewelName,
@@ -140,7 +140,7 @@ public static class LuckyNumberStateWriter
                 lastDigit = new
                 {
                     enabled = cfg.EnableLastDigitPrize,
-                    coins = cfg.LastDigitCoins,
+                    coins = engine.GivesCoins ? cfg.LastDigitCoins : 0,
                     coinType = cfg.LastDigitCoinType.ToString(),
                     jewelCount = cfg.LastDigitJewelCount,
                     jewelName = lastJewelName,
