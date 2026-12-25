@@ -529,7 +529,8 @@ builder.Services.AddSingleton(services =>
         () => realmCatalog.CurrentSnapshots(),
         transport,
         upnpLogger,
-        ownsTransport: true);
+        ownsTransport: true,
+        isAllowed: () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.OpenPorts, Path.GetDirectoryName(settingsPath)!));
 });
 builder.Services.AddHostedService(services => new UpnpPortForwardingHostedService(
     services.GetRequiredService<UpnpPortForwardingEngine>(),
@@ -717,7 +718,8 @@ AdminGateway.Use(app, new AdminGateway(
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Classic),
     ResolvePrimaryAdminUrl,
     () => AdminGateway.ResolveSeasonSixAdminUrl(LoadLiveSettings(), launcherOptions.AdminUrl, launcherOptions.SeasonSixEnabled, launcherOptions.StandaloneSharedHostMode),
-    () => app.Services.GetService<GameLauncher>()?.DescribeWorldDataMove()));
+    () => app.Services.GetService<GameLauncher>()?.DescribeWorldDataMove(),
+    () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteAdminPanel, Path.GetDirectoryName(settingsPath)!)));
 
 app.MapGet("/health", () => "ok");
 

@@ -20,21 +20,23 @@ public static class HostRulesNotice
     /// <summary>The name of the start in <see cref="HubFolderLimits.StateFileName"/>.</summary>
     public const string StatePropertyName = "HostRulesNoticeStartedUtc";
 
-    /// <summary>
-    /// Returns whether the notice time is over. Without a start which can be read it isn't: a server which hasn't run
-    /// with these rules yet, or whose file is damaged, must not lose a season without notice.
-    /// </summary>
+    /// <summary>Whether the time of the notice is over.</summary>
     /// <param name="saveDirectory">The save folder.</param>
-    /// <param name="nowUtc">The time.</param>
-    /// <returns><c>true</c>, if it is over.</returns>
-    public static bool IsOver(string saveDirectory, DateTime nowUtc)
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns><c>true</c>, when it is over; <c>false</c> while it runs or when no start is noted.</returns>
+    public static bool IsOver(string saveDirectory, DateTime nowUtc) => EndsUtc(saveDirectory) is { } end && nowUtc >= end;
+
+    /// <summary>Gets the end of the notice.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>The end in UTC; <c>null</c> when no start is noted, or the file can't be read now.</returns>
+    public static DateTime? EndsUtc(string saveDirectory)
     {
         try
         {
             var file = Path.Combine(saveDirectory, HubFolderLimits.StateFileName);
             if (!File.Exists(file))
             {
-                return false;
+                return null;
             }
 
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -43,11 +45,12 @@ public static class HostRulesNotice
                 && state.RootElement.TryGetProperty(StatePropertyName, out var value)
                 && value.ValueKind == JsonValueKind.String
                 && value.TryGetDateTimeOffset(out var started)
-                && nowUtc >= started.UtcDateTime.AddDays(Days);
+                ? started.UtcDateTime.AddDays(Days)
+                : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return false;
+            return null;
         }
     }
 }

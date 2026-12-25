@@ -14,22 +14,7 @@ using HNMO.Integrity;
 public static class HostFeatureMap
 {
     /// <summary>Gets the function of each feature of <see cref="FeatureGateCatalog"/> which stops with it.</summary>
-    public static IReadOnlyDictionary<string, string> Features { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["payments-vip:bank-topups"] = HostFeatureKeys.Bank,
-        ["payments-vip:topup-milestones"] = HostFeatureKeys.CoinTopUp,
-        ["payments-vip:stripe"] = HostFeatureKeys.CoinTopUp,
-        ["payments-vip:test-topup"] = HostFeatureKeys.CoinTopUp,
-        ["payments-vip:vip"] = HostFeatureKeys.Vip,
-        ["payments-vip:cashshop"] = HostFeatureKeys.CashShop,
-        ["payments-vip:market"] = HostFeatureKeys.WebMarket,
-        ["payments-vip:escrow"] = HostFeatureKeys.Escrow,
-        ["ultimate-autoplay:offlevel"] = HostFeatureKeys.OfflineTraining,
-        ["scale-bots:ai-bots"] = HostFeatureKeys.Bots,
-        ["scale-bots:test-bots"] = HostFeatureKeys.TestBots,
-        ["whitelabel-classic:whitelabel-client"] = HostFeatureKeys.OwnBrand,
-        ["whitelabel-classic:auto-tunnel"] = HostFeatureKeys.PublicWebAddress,
-    };
+    public static IReadOnlyDictionary<string, string> Features => HostFeatureIds.Keys;
 
     /// <summary>Gets the function of each admin page which closes with it, besides the pages of <see cref="Features"/>.</summary>
     public static IReadOnlyDictionary<string, string> Routes { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

@@ -19,10 +19,15 @@ internal sealed class AdminGateway(
     Func<string?>? classicUrl = null,
     Func<string>? mainUrl = null,
     Func<string?>? seasonSixUrl = null,
-    Func<WorldDataMoveView?>? worldDataMove = null)
+    Func<WorldDataMoveView?>? worldDataMove = null,
+    Func<bool>? isAllowedFromOutside = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
+
+    internal const string NeedsGoogleText =
+        "To open the admin panel from another computer, sign in with Google on the host computer first (Host profile page).\n"
+        + "Muốn mở trang quản trị từ máy khác, hãy đăng nhập Google trên máy chủ trước (trang Hồ sơ máy chủ).";
 
     private readonly HttpMessageInvoker _invoker = new(new SocketsHttpHandler
     {
@@ -53,6 +58,16 @@ internal sealed class AdminGateway(
             if (path.Length == 0 || !context.Request.Path.StartsWithSegments(path, StringComparison.OrdinalIgnoreCase, out var rest))
             {
                 await next(context).ConfigureAwait(false);
+                return;
+            }
+
+            // The host at this computer always gets in; from another one it needs a linked Google account.
+            if (!HostOnly.IsHostRequest(context) && !gateway.IsAllowedFromOutside)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.ContentType = "text/plain; charset=utf-8";
+                await context.Response.WriteAsync(NeedsGoogleText, context.RequestAborted).ConfigureAwait(false);
                 return;
             }
 
@@ -141,6 +156,8 @@ internal sealed class AdminGateway(
 
     // Primary panel (pinned Shared Host in standalone mode, otherwise Season 6.3 / Season 9 / Classic).
     private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
+
+    private bool IsAllowedFromOutside => isAllowedFromOutside?.Invoke() ?? true;
 
     // Standalone split Season 6.3's panel, when configured.
     private string? SeasonSixUrl => seasonSixUrl?.Invoke();
