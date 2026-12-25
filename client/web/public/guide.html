@@ -94,7 +94,7 @@
     <tr><td><code>/guild</code> in the chat</td><td>Ask the guild master next to you, who faces you, to let you join</td><td><a href="/home.html#realm-rules">See the server guide for the guild creation requirement.</a></td></tr>
     <tr><td><code>@text</code>, <code>~text</code> in the chat</td><td>Talk to your guild (<code>@@text</code>: your alliance) or your party</td><td></td></tr>
     <tr><td>The box left of the chat line</td><td>A name there whispers your lines to that player (or type <code>/w name text</code>); a right click on a player or on a chat line puts the name there</td><td>Empty it (or <kbd>F3</kbd>) to talk to everyone again</td></tr>
-    <tr><td>The chat bar's buttons</td><td>Normal, party, guild or Gens chat; block whispers; system messages and the chat on or off; the chat window's frame, size and transparency</td><td><kbd>F2</kbd> only whispers, <kbd>F4</kbd> size, <kbd>F5</kbd> frame, <kbd>Page Up</kbd>/<kbd>Page Down</kbd> scroll, <kbd>↑</kbd>/<kbd>↓</kbd> earlier lines</td></tr>
+    <tr><td>The chat bar's buttons</td><td>Normal, party, guild<span data-no-classic="1"> or Gens</span> chat; block whispers; system messages and the chat on or off; the chat window's frame, size and transparency</td><td><kbd>F2</kbd> only whispers, <kbd>F4</kbd> size, <kbd>F5</kbd> frame, <kbd>Page Up</kbd>/<kbd>Page Down</kbd> scroll, <kbd>↑</kbd>/<kbd>↓</kbd> earlier lines</td></tr>
     <tr><td><kbd>S</kbd> with the inventory open, or <code>/personalshop</code></td><td>Your personal store next to the inventory</td><td>From level 6 (outside trades and NPC dialogs); buyers must be in view range</td></tr>
     <tr><td><code>/purchase name</code> in the chat, or click a store's title</td><td>See another player's store and buy from it</td><td>Without a name: the player next to you who faces you</td></tr>
     <tr><td><kbd>X</kbd> or the SHOP button</td><td>Cash shop</td><td>Only in town (safe zone); <kbd>Esc</kbd> closes it. A season whose host turned the cash shop off (classic play) has no shop: the SHOP button and <kbd>X</kbd> open nothing, and coins buy VIP</td></tr>
@@ -264,24 +264,6 @@
   <script type="module" src="/js/siteLanguage.js"></script>
   <script type="module" src="/js/websiteClassGuide.js"></script>
   <script type="module" src="/js/websiteCombatGuide.js"></script>
-  <script type="module">
-    (async () => {
-      try {
-        const q = new URLSearchParams(location.search).get('realm')?.trim().toLowerCase();
-        let isClassic = q === 'classic';
-        if (!q) {
-          const r = await fetch('/api/website/launcher-info', { cache: 'no-store' });
-          if (r.ok) {
-            const info = await r.json();
-            const seasons = Array.isArray(info?.seasons) ? info.seasons.map(s => String(s?.id || '').toLowerCase()) : [];
-            isClassic = seasons.length === 1 && seasons[0] === 'classic';
-          }
-        }
-        if (isClassic) {
-          for (const el of document.querySelectorAll('[data-no-classic="1"]')) el.hidden = true;
-        }
-      } catch {}
-    })();
-  </script>
+  <script type="module" src="/js/websiteGuide.js"></script>
 </body>
 </html>
