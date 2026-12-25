@@ -115,18 +115,21 @@ internal static class AdminHostBranding
             return cached.HostName;
         }
 
-        try
+        if (SharedPlugInSettingsRegistry.Current is null)
         {
-            // Unit tests often pass Mock.Of<IPersistenceContextProvider>(), where CreateNewTypedContext returns null.
-            using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-            if (context is null)
+            try
+            {
+                // Unit tests often pass Mock.Of<IPersistenceContextProvider>(), where CreateNewTypedContext returns null.
+                using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+                if (context is null)
+                {
+                    return GameNameConfiguration.DefaultName;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
             {
                 return GameNameConfiguration.DefaultName;
             }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            return GameNameConfiguration.DefaultName;
         }
 
         var settings = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(persistence, typeof(GameNamePlugIn), cancellationToken).ConfigureAwait(false);

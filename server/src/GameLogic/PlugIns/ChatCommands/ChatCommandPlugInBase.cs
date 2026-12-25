@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GmManager;
+using HNMO.GameLogic.Seasons;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
 
@@ -247,6 +248,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
         }
 
         player.Account.ChatBanUntil = chatBanUntil;
+        await SeasonSharedAccounts.ChangeSharedAccountAsync(player.Account.LoginName, player.GameContext.Configuration, account => account.ChatBanUntil = chatBanUntil).ConfigureAwait(false);
         return true;
     }
 
@@ -335,7 +337,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
                 return false;
             }
         }
-        else if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        else if (HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
             return false;

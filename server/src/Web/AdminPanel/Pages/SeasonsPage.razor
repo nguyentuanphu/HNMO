@@ -64,10 +64,46 @@
     <div id="seasons-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
 }
 
+@if (this._worldDataMove is { } move)
+{
+    <div id="seasons-data-move" class="alert @(move.IsRunning ? "alert-info" : "alert-warning")" role="status">
+        <p class="mb-0">@L(move.TextEn, move.TextVi)</p>
+        @if (move.IsRunning)
+        {
+            <div class="progress mt-2" role="progressbar" aria-valuenow="@move.Percent" aria-valuemin="0" aria-valuemax="100" aria-label="@L("Moving the data", "Đang chuyển dữ liệu")">
+                <div class="progress-bar" style="width: @(move.Percent)%">@(move.Percent)%</div>
+            </div>
+        }
+        else if (move.CanTryAgain && this.IsHostComputer)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                @if (!this._confirmMoveAgain)
+                {
+                    <button type="button" class="btn btn-sm btn-primary" id="seasons-data-move-again" title="@L("Move the Season 6.3 data into its own database now", "Chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng ngay bây giờ")" @onclick="() => this._confirmMoveAgain = true">@L("Try again", "Thử lại")</button>
+                }
+                else
+                {
+                    <span>@L("HNMO restarts and all players are disconnected until the data is moved.", "HNMO sẽ khởi động lại và mọi người chơi bị ngắt kết nối cho đến khi chuyển xong.")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="seasons-data-move-confirm" title="@L("Restart HNMO and move the data", "Khởi động lại HNMO và chuyển dữ liệu")" @onclick="this.MoveWorldDataAgainAsync">@L("Restart and move", "Khởi động lại và chuyển")</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="seasons-data-move-cancel" title="@L("Go on as before", "Tiếp tục như trước")" @onclick="() => this._confirmMoveAgain = false">@L("Cancel", "Huỷ")</button>
+                }
+            </div>
+        }
+    </div>
+}
+
 @if (this._realmStatuses.Values.Any(r => r.IsComingUp))
 {
     <div id="seasons-starting-banner" class="alert alert-info" role="status">
         @this.StartingRealmBannerText()
+    </div>
+}
+
+@if (SeasonPanels.SharedHostOfSeason(this._panels) is { } sharedHostPanel)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 py-2 small" id="seasons-shared-host-hint" role="note">
+        <span>@L("This is one season's panel. Host and shared settings are on the Shared Host's panel.", "Đây là trang quản trị của một season. Cài đặt máy chủ và cài đặt dùng chung nằm ở trang của Máy chủ dùng chung.")</span>
+        <a class="btn btn-sm btn-outline-primary" id="seasons-shared-host-link" href="@(sharedHostPanel.Url)seasons" target="_top" title="@L("Open this page on the Shared Host's panel", "Mở trang này trên trang của Máy chủ dùng chung")">@L("Open Shared Host", "Mở Máy chủ dùng chung")</a>
     </div>
 }
 
@@ -83,6 +119,29 @@
     var arenaPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Arena);
     var classicPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Classic);
 
+    @if (this._panels.FirstOrDefault(p => p.Season == SeasonPanels.SharedHost) is { } sharedPanel)
+    {
+        <section class="card mb-3" id="season-card-shared">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong>@L("Shared Host", "Máy chủ dùng chung")</strong>
+                @if (sharedPanel.IsCurrent)
+                {
+                    <span class="badge text-bg-primary" id="season-shared-status">@Resources.SeasonYouAreHere</span>
+                }
+            </div>
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <p class="mb-1">@L("Has no season of its own: it keeps the accounts, coins, website and host settings of all seasons.", "Không có season riêng: giữ tài khoản, coin, website và cài đặt máy chủ của mọi season.")</p>
+                    <p class="small font-monospace mb-0">@this.FormatPorts(settings.ConnectServerPort, settings.GetPrimaryAdminPort())</p>
+                </div>
+                @if (sharedPanel is { IsCurrent: false, Url: { } sharedUrl })
+                {
+                    <a class="btn btn-sm btn-outline-primary" id="season-shared-open" href="@sharedUrl" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Máy chủ dùng chung")">@Resources.SeasonsOpenPanel</a>
+                }
+            </div>
+        </section>
+    }
+
     <div class="row g-3 mb-4">
         <div class="col-12 col-md-6 col-xl-3">
             <section class="card h-100 @(settings.SeasonSixEnabled ? "border-primary" : string.Empty)" id="season-card-s6">
@@ -93,7 +152,7 @@
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonSixButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.SeasonSixRealmRule</p>
-                    <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort, settings.AdminPort)</p>
+                    <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort, settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, settings.StandaloneSharedHostMode))</p>
                     <div class="form-check form-switch mb-2">
                         <input id="season-six-enabled"
                                type="checkbox"

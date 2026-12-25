@@ -17,7 +17,11 @@ using Npgsql;
 /// <summary>The shared accounts and coins in the shared (Season 6.3) PostgreSQL database.</summary>
 /// <param name="connectionString">The connection string of the shared database.</param>
 /// <param name="loggerFactory">Optional logger factory for EF contexts.</param>
-public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null)
+/// <param name="isSeparateDatabase">
+/// <see langword="true"/> when this store targets a database separate from the process's primary realm database;
+/// <see langword="false"/> when it points at the same database (e.g. standalone Shared Host on <c>hnmo</c>).
+/// </param>
+public sealed class PostgresSharedAccountStore(string connectionString, ILoggerFactory? loggerFactory = null, bool isSeparateDatabase = true)
     : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
 {
     // The prepared changes of this process whose connection is still held; the identifiers are unique.
@@ -26,6 +30,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     private readonly ILoggerFactory _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
     private readonly CacheAwareRepositoryProvider _sharedRepositoryProvider = new(loggerFactory ?? NullLoggerFactory.Instance, null);
     private readonly PostgresHnmoPlayerStateRowBackend _sharedRowBackend = new(connectionString);
+
+    /// <inheritdoc />
+    public bool IsSeparateDatabase => isSeparateDatabase;
 
     /// <inheritdoc />
     public IHnmoPlayerStateRowBackend RowBackend => this._sharedRowBackend;

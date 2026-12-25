@@ -288,10 +288,12 @@ internal sealed class RealmReadiness
     {
         var checks = new List<EndpointCheck>();
         var snapshot = this._catalog.Get(source.Realm);
-        var endpoints = snapshot?.Endpoints ?? [];
-        int? BridgeOf(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised)?.BridgePort
+        var endpoints = this._catalog.EndpointsOf(source.Realm);
+        RealmEndpointInfo? EndpointOn(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised)
+                                                         ?? this._catalog.FindOnSharedHost(advertised);
+        int? BridgeOf(int advertised) => EndpointOn(advertised)?.BridgePort
                                         ?? HNMO.Network.ProxyHeader.BridgePortFor(advertised, this._relayOffset);
-        string? BindErrorOf(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised) is { BridgeState: not "Bound" and not "Off" } e
+        string? BindErrorOf(int advertised) => EndpointOn(advertised) is { BridgeState: not "Bound" and not "Off" } e
             ? $"bridge {e.BridgeState}: {e.BridgeError}"
             : null;
 
@@ -369,9 +371,8 @@ internal sealed class RealmReadiness
         var webReady = checks.Count > 0 && checks.All(c => c.Ok) && serverIds.Count > 0;
         bool? desktopReady = snapshot is null
             ? null
-            : snapshot.Endpoints.Count > 0
-              && snapshot.Endpoints.Any(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
-              && snapshot.Endpoints.All(e => e.PrimaryState == "Bound");
+            : endpoints.Any(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
+              && endpoints.All(e => e.PrimaryState == "Bound");
         var previous = this._states.TryGetValue(source.Realm, out var before) ? before : null;
         var sameStart = previous?.ProcessStartedUtc == snapshot?.ProcessStartedUtc;
         var wasReady = sameStart && previous?.ReadySinceUtc is not null;

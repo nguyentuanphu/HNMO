@@ -1147,7 +1147,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
 
         // Defensive cleanup of realm PID files (Season 6.3, Season 9, Arena, and Classic 0.97d managed by GameLauncher).
-        foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
+        foreach (var pidRel in new[] { "server.pid", "server-s6.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
             if (!File.Exists(pidPath))

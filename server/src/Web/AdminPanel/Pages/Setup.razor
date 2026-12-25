@@ -14,7 +14,11 @@
     <div class="alert alert-danger" role="alert">@updateErrorMessage</div>
 }
 
-@if (this.ShowInstall)
+@if (this._isSharedHost)
+{
+    <p id="setup-shared-host" class="alert alert-info">@SharedHostNote</p>
+}
+else if (this.ShowInstall)
 {
     <Install InstallationFinished="this.OnInstallationFinishedAsync" />
 }
@@ -87,6 +91,8 @@ else
         </div>
       </div>
     }
+    @if (!this._isSharedHost)
+    {
     <div class="accordion-item">
       <h2 class="accordion-header" id="headingTwo">
         <button title="@HelpResources.PageHelpHintNavigate" class="accordion-button collapsed"
@@ -128,5 +134,6 @@ else
         </div>
       </div>
     </div>
+    }
   </div>
 }
