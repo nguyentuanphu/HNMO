@@ -9,7 +9,8 @@ using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
 
 /// <summary>
-/// Real PostgreSQL concurrency, crash-recovery, and exposure tests for <see cref="PostgresItemAuctionStore"/>.
+/// Real PostgreSQL concurrency, crash-recovery, and exposure tests for <see cref="PostgresItemAuctionStore"/>
+/// (needs <c>HNMO_TEST_POSTGRES</c>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
