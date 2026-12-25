@@ -58,7 +58,12 @@ public class BotTestRunTest
             await Task.Delay(500).ConfigureAwait(false);
         }
 
+        var bot = run.Bots[0].Bot;
         await run.StopAsync().ConfigureAwait(false);
+
+        // What a bot begins while it leaves can't work any more; that isn't a fault.
+        BotTestWorld.Failed(bot!, BotTestParts.Shop, "Only because the run is over");
+        Assert.That(run.Problems.Select(problem => problem.Text), Has.None.Contains("Only because the run is over"));
         TestContext.Out.WriteLine($"{watch.Elapsed.TotalSeconds:0} s: {run.Latest}");
         foreach (var problem in run.Problems)
         {

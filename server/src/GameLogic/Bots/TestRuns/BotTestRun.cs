@@ -470,6 +470,7 @@ public sealed class BotTestRun : IAsyncDisposable
         this._fights = null;
         this._eventReport = this.Events;
         this._events = null;
+        world.PartLog.Close();
         using var visit = world.Scope.Enter();
         try
         {

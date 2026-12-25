@@ -14,6 +14,18 @@ internal sealed class BotTestPartLog(BotTestProblemLog problems)
 {
     private readonly Lock _sync = new();
     private readonly Dictionary<BotTestParts, Entry> _entries = [];
+    private bool _isClosed;
+
+    /// <summary>
+    /// Nothing counts any more: the run is over, and its bots leave in the middle of what they do.
+    /// </summary>
+    public void Close()
+    {
+        lock (this._sync)
+        {
+            this._isClosed = true;
+        }
+    }
 
     /// <summary>
     /// Gets how the parts went.
@@ -41,6 +53,11 @@ internal sealed class BotTestPartLog(BotTestProblemLog problems)
     {
         lock (this._sync)
         {
+            if (this._isClosed)
+            {
+                return;
+            }
+
             var entry = this.GetEntry(part);
             entry.Worked++;
             entry.Bots.Add(bot);
@@ -59,6 +76,11 @@ internal sealed class BotTestPartLog(BotTestProblemLog problems)
         var text = details is null ? fault : $"{fault} ({details})";
         lock (this._sync)
         {
+            if (this._isClosed)
+            {
+                return;
+            }
+
             var entry = this.GetEntry(part);
             entry.Faults++;
             entry.LastFault = text;

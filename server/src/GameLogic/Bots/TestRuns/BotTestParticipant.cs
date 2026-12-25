@@ -169,10 +169,6 @@ public sealed class BotTestParticipant
     }
 
     /// <summary>
-    /// Copies the list of items while the bot plays on; it can change in the middle of the copy.
-    /// </summary>
-    /// <returns>The items; <c>null</c> when it changed each time, then the next look will do.</returns>
-    /// <summary>
     /// Gets when the bot reached a level, from the start of the run on.
     /// </summary>
     /// <param name="level">The level.</param>
@@ -185,7 +181,11 @@ public sealed class BotTestParticipant
         }
     }
 
-    private static List<Item>? CopyItems(ItemStorage storage)
+    /// <summary>
+    /// Copies the list of items while the bot plays on; it can change in the middle of the copy.
+    /// </summary>
+    /// <returns>The items; <c>null</c> when it changed each time, then the next look will do.</returns>
+    internal static List<Item>? CopyItems(ItemStorage storage)
     {
         for (var i = 0; i < 5; i++)
         {
@@ -193,9 +193,9 @@ public sealed class BotTestParticipant
             {
                 return storage.Items.ToList();
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or IndexOutOfRangeException or ArgumentException)
             {
-                // Something was picked up or sold just now.
+                // Something was picked up or sold just now. When it got longer in between, the copy has no room for all.
             }
         }
 
