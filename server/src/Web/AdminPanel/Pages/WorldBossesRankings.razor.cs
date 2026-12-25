@@ -239,7 +239,11 @@ public partial class WorldBossesRankings : ComponentBase
         {
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
-            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default).ConfigureAwait(true);
+            var storedTask = PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default);
+            var gameConfigTask = this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).AsTask();
+            await Task.WhenAll(storedTask, gameConfigTask).ConfigureAwait(true);
+
+            var (exists, isActive, saved) = await storedTask.ConfigureAwait(true);
             this._edit = PlugInSettingsEdit.Of(typeof(WorldBossesPlugIn), saved, isActive);
             if (!exists)
             {
@@ -253,7 +257,7 @@ public partial class WorldBossesRankings : ComponentBase
             // A copy, so that an unsaved edit doesn't change the cached configuration.
             configuration = JsonSerializer.Deserialize<WorldBossesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new WorldBossesConfiguration();
             this._configuration = configuration;
-            this._gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            this._gameConfiguration = await gameConfigTask.ConfigureAwait(true);
             this._words = new GameWords(this._gameConfiguration);
             this._servers = (this.ServiceProvider.GetService<IList<IManageableServer>>() ?? [])
                 .Where(server => server.Type == ServerType.GameServer)

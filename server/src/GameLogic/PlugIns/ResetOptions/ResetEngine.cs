@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ResetOptions;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.Resets;
 
 /// <summary>
 /// The result of a reset or relife check.
@@ -268,7 +269,7 @@ public sealed class ResetEngine
             return plan;
         }
 
-        plan.RequiredLevel = Math.Max(1, tier.RequiredLevel - (vip ? configuration.Vip.LevelReduction : 0));
+        plan.RequiredLevel = Math.Max(1, ResetLevel.Limit(tier.RequiredLevel, subject.MaximumLevel) - (vip ? configuration.Vip.LevelReduction : 0));
         plan.LevelAfter = Math.Max(1, tier.LevelAfterReset);
         plan.ClearStats = tier.ClearStats;
         plan.PointsMode = tier.PointsMode;
@@ -321,7 +322,7 @@ public sealed class ResetEngine
             DailyLimit = Math.Max(0, options.DailyLimit),
             Maximum = Math.Max(0, options.MaximumRelifes),
             ResetsNeeded = Math.Max(1, options.ResetsNeeded),
-            RequiredLevel = Math.Max(1, options.RequiredLevel - (vip ? this.Configuration.Vip.LevelReduction : 0)),
+            RequiredLevel = Math.Max(1, ResetLevel.Limit(options.RequiredLevel, subject.MaximumLevel) - (vip ? this.Configuration.Vip.LevelReduction : 0)),
             LevelAfter = Math.Max(1, options.LevelAfterRelife),
             ClearStats = true,
             PointsMode = ResetPointsMode.Total,

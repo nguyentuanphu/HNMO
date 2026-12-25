@@ -193,6 +193,7 @@ public class BotSkillProgressionPlugIn : ICharacterLevelUpPlugIn
         {
             if (itemGrantedSkillNumbers.Contains(skill.Number)
                 || !BotProgression.MayBotOwnSkill(skill)
+                || !BotProgression.IsLearnableByPlayers(skill, player.GameContext)
                 || !skill.QualifiedCharacters.Contains(characterClass)
                 || skillList.ContainsSkill(skill.Number.ToUnsigned())
                 || !BotProgression.MeetsRequirements(skill, GetValue))

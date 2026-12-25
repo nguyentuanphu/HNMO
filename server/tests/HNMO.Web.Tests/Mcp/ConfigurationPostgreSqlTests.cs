@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Npgsql;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
@@ -17,9 +18,11 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>Checks MCP read-after-write using independent EF contexts rather than shared in-memory entities.</summary>
-/// <remarks>Run alone with HNMO_TEST_MCP_POSTGRES pointing to an empty disposable PostgreSQL database.</remarks>
+/// <remarks>
+/// Run alone, because the connection configuration can be set once per process: with HNMO_TEST_POSTGRES (a server; the test
+/// makes a database of its own there and drops it), or with HNMO_TEST_MCP_POSTGRES (an empty disposable database).
+/// </remarks>
 [TestFixture]
-[Explicit("Requires an empty disposable PostgreSQL database and a separate test process.")]
 [NonParallelizable]
 public sealed class ConfigurationPostgreSqlTests
 {
@@ -27,9 +30,42 @@ public sealed class ConfigurationPostgreSqlTests
     [Test]
     public async Task AppliedConfigurationIsImmediatelyReadableAsync()
     {
-        var connection = Environment.GetEnvironmentVariable("HNMO_TEST_MCP_POSTGRES");
-        Assert.That(connection, Is.Not.Null.And.Not.Empty, "Set HNMO_TEST_MCP_POSTGRES to an empty disposable database.");
-        ConnectionConfigurator.Initialize(new DatabaseSettings(connection!));
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_MCP_POSTGRES") is { Length: > 0 } emptyDatabase)
+        {
+            await CheckAsync(emptyDatabase).ConfigureAwait(false);
+            return;
+        }
+
+        var server = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
+        if (string.IsNullOrEmpty(server) || server == "1")
+        {
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to the connection string of a disposable PostgreSQL server.");
+        }
+
+        var database = $"hnmo_mcp_{Guid.NewGuid():N}";
+        await ExecuteAsync(server!, $"CREATE DATABASE \"{database}\"").ConfigureAwait(false);
+        try
+        {
+            await CheckAsync(new NpgsqlConnectionStringBuilder(server) { Database = database }.ConnectionString).ConfigureAwait(false);
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(server!, $"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ExecuteAsync(string server, string sql)
+    {
+        await using var connection = new NpgsqlConnection(server);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private static async Task CheckAsync(string connection)
+    {
+        ConnectionConfigurator.Initialize(new DatabaseSettings(connection));
         await using (var schema = new EntityDataContext())
         {
             await schema.GetService<IRelationalDatabaseCreator>().CreateTablesAsync().ConfigureAwait(false);

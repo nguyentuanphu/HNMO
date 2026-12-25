@@ -143,8 +143,8 @@ public class PvmOnlyDamageBonusTests
             player.Attributes.AddElement(new ConstantElement(1), Stats.ExcellentDamageChance);
             player.Attributes.AddElement(new ConstantElement(1000), Stats.MinimumPhysBaseDmg);
             player.Attributes.AddElement(new ConstantElement(1000), Stats.MaximumPhysBaseDmg);
-            player.Attributes[Stats.AttackRatePvm] = 100_000;
-            player.Attributes[Stats.AttackRatePvp] = 100_000;
+            player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvm);
+            player.Attributes.AddElement(new ConstantElement(100_000), Stats.AttackRatePvp);
             player.Attributes[Stats.DefenseRatePvp] = 0;
             return player;
         }
