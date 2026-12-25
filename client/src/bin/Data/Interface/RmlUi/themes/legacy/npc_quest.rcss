@@ -143,30 +143,28 @@
    messages as if the answers followed them: the padding keeps that room. */
 #nq_dialogue {
 	position: absolute;
-	left: 0;
-	top: 66px;
-	--flow-w: 190px;
-	--flow-h: 126px;
+	left: 9px;
+	top: 60px;
+	--flow-w: 172px;
+	--flow-h: 164px;
 	box-sizing: border-box;
 	text-align: center;
 }
-#nq_dialogue.answers-anchored { padding-bottom: calc(var(--answer-lines, 0) * 18px * var(--root-scale)); }
 #nq_dialogue.answers-anchored .nq-answers {
 	position: absolute;
 	left: 0;
-	top: calc(184px * var(--root-scale));
+	top: calc(190px * var(--root-scale));
 	width: 100%;
 }
-/* Native advances every message and answer line 18 reference px and never wraps them; the client breaks a longer answer into two rows. */
+/* 18 reference px a row. The text wraps at the width of the window, whatever the font: the longest page has nine rows,
+   as many as fit over the divider. */
 .nq-message-line {
 	display: block;
-	white-space: nowrap;
 	color: token(text-narrative);
 	font-size: 1em;
 }
 .nq-answer-row {
 	display: block;
-	white-space: pre;
 	color: #dfbf67;
 	font-weight: bold;
 	font-size: 1em;

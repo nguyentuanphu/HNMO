@@ -96,7 +96,6 @@ void CNPCQuest::BindRmlModel(Rml::DataModelConstructor& c, NPCQuestRmlModel& mod
     answer.RegisterMember("index", &NPCQuestAnswerEntry::index);
     c.RegisterArray<std::vector<NPCQuestAnswerEntry>>();
     c.Bind("answers", &model.answers);
-    c.Bind("answer_lines", &model.answerLines);
 
     c.Bind("complete_label", &model.completeLabel);
     c.Bind("cost_label", &model.costLabel);
@@ -416,27 +415,24 @@ void CNPCQuest::SyncRmlModel()
         m_RmlView.MarkDirty("cost_tier");
     }
 
-    model.messageLines.clear();
+    // The window wraps the texts at its own width: rows of a fixed number of letters are too wide for a wide font.
+    std::wstring message;
     for (int i = 0; i < g_iNumLineMessageBoxCustom; ++i)
-        model.messageLines.push_back({ StringUtils::WideToNarrow(g_lpszMessageBoxCustom[i]) });
+        message += (i > 0 ? L" " : L"") + std::wstring(g_lpszMessageBoxCustom[i]);
+    model.messageLines.assign(1, { StringUtils::WideToNarrow(message.c_str()) });
     m_RmlView.MarkDirty("message_lines");
 
-    // An answer which is too long for one row of the window goes on in a second one.
     model.answers.clear();
-    model.answerLines = 0;
     for (int j = 0; j < g_iNumAnswer; ++j)
     {
         if (0 == g_lpszDialogAnswer[j][0][0])
             break;
         std::wstring text = g_lpszDialogAnswer[j][0];
-        ++model.answerLines;
         for (int row = 1; row < NUM_LINE_DA && g_lpszDialogAnswer[j][row][0] != 0; ++row)
         {
-            text += std::wstring(L"\n") + g_lpszDialogAnswer[j][row];
-            ++model.answerLines;
+            text += std::wstring(L" ") + g_lpszDialogAnswer[j][row];
         }
         model.answers.push_back({ StringUtils::WideToNarrow(text.c_str()), j });
     }
-    m_RmlView.MarkDirty("answer_lines");
     m_RmlView.MarkDirty("answers");
 }
