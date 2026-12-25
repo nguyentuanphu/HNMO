@@ -944,7 +944,7 @@ void RepairAllGold(void)
 
     for (int i = 0; i < MAX_EQUIPMENT; ++i)
     {
-        if (CharacterMachine->Equipment[i].Type != -1)
+        if (GameLogic::Items::IsRepairedWithAll(i) && CharacterMachine->Equipment[i].Type != -1)
         {
             ITEM* ip = &CharacterMachine->Equipment[i];
             ITEM_ATTRIBUTE* p = &ItemAttribute[ip->Type];
@@ -963,34 +963,6 @@ void RepairAllGold(void)
                 int gold = ConvertRepairGold(ItemValue(ip, 2), ip->Durability, maxDurability, ip->Type, text);
 
                 if (GameLogic::Items::IsLuckyItemType(ip->Type))
-                    gold = 0;
-                AllRepairGold += gold;
-            }
-        }
-    }
-
-    ITEM* pItem = NULL;
-    for (int i = 0; i < (int)(g_pMyInventory->GetInventoryCtrl()->GetNumberOfItems()); ++i)
-    {
-        pItem = g_pMyInventory->GetInventoryCtrl()->GetItem(i);
-
-        if (pItem)
-        {
-            ITEM_ATTRIBUTE* p = &ItemAttribute[pItem->Type];
-
-            int Level = pItem->Level;
-            int maxDurability = CalcMaxDurability(pItem, p, Level);
-
-            if (GameLogic::Items::IsRepairBan(pItem))
-            {
-                continue;
-            }
-
-            //. check durability
-            if (pItem->Durability < maxDurability)
-            {
-                int gold = ConvertRepairGold(ItemValue(pItem, 2), pItem->Durability, maxDurability, pItem->Type, text);
-                if (GameLogic::Items::IsLuckyItemType(pItem->Type))
                     gold = 0;
                 AllRepairGold += gold;
             }

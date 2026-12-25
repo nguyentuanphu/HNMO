@@ -37,7 +37,40 @@ public static class PentagramDrops
         .SelectMany(row => row.Monsters.Select(monster => (monster, row.Drops)))
         .ToDictionary(entry => entry.monster, entry => entry.Drops);
 
-    /// <summary>Rolls the drop of one killed monster with a random number source.</summary>
+    /// <summary>
+    /// Rolls all drops of one killed monster: a pentagram or an errtel, and the materials of the mixes, each with a roll of
+    /// its own.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="monster">The number of the killed monster.</param>
+    /// <param name="nextRandom">The random number source: a value in [0, max).</param>
+    /// <returns>The dropped items.</returns>
+    public static IReadOnlyList<TemporaryItem> RollAll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration, short monster, Func<int, int> nextRandom)
+    {
+        var items = new List<TemporaryItem>();
+        if (Roll(gameContext, configuration, monster, nextRandom) is { } item)
+        {
+            items.Add(item);
+        }
+
+        if (configuration.PentagramMaterialsEnabled)
+        {
+            foreach (var drop in PentagramMixes.MaterialDrops(configuration))
+            {
+                if (drop.MonsterNumber == monster
+                    && nextRandom(FullChance) < drop.Chance
+                    && gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == drop.ItemNumber) is { } definition)
+                {
+                    items.Add(new TemporaryItem { Definition = definition, Durability = 1 });
+                }
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>Rolls the pentagram or errtel of one killed monster with a random number source.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="configuration">The configuration.</param>
     /// <param name="monster">The number of the killed monster.</param>
@@ -63,18 +96,30 @@ public static class PentagramDrops
         {
             var number = ErrtelNumbers[nextRandom(ErrtelNumbers.Length)];
             var errtel = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
-            var firstRank = PentagramData.Options(configuration).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
-            if (errtel is not null && firstRank.Count > 0)
+            if (errtel is not null && FirstOptions(configuration, number).Count > 0)
             {
                 var item = new TemporaryItem { Definition = errtel, Durability = 1 };
-                var element = (PentagramElement)(1 + nextRandom(5));
-                Pentagram.WriteErrtel(item, new ErrtelInfo(number, element, [(firstRank[nextRandom(firstRank.Count)].Index, 0)]));
+                WriteNewErrtel(item, configuration, nextRandom);
                 return item;
             }
         }
 
         return null;
     }
+
+    /// <summary>Writes what a new errtel has: a random element and one option of the first rank at level 0.</summary>
+    /// <param name="errtel">The errtel.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="nextRandom">The random number source: a value in [0, max).</param>
+    internal static void WriteNewErrtel(Item errtel, SeasonNineSystemsConfiguration configuration, Func<int, int> nextRandom)
+    {
+        var element = (PentagramElement)(1 + nextRandom(5));
+        var options = FirstOptions(configuration, errtel.Definition!.Number);
+        Pentagram.WriteErrtel(errtel, new ErrtelInfo(errtel.Definition.Number, element, options.Count == 0 ? [] : [(options[nextRandom(options.Count)].Index, 0)]));
+    }
+
+    private static List<ErrtelOptionSetting> FirstOptions(SeasonNineSystemsConfiguration configuration, short number)
+        => PentagramData.Options(configuration).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
 
     private static TemporaryItem CreatePentagram(ItemDefinition definition, Func<int, int> nextRandom)
         => new() { Definition = definition, Durability = 1, PentagramElement = (byte)(1 + nextRandom(5)) };

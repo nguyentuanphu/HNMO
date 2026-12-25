@@ -56,7 +56,7 @@ function render(): void {
     modes.append(button);
   }
 
-  const snapshots = data.groups.find(group => group.mode === selected)?.events ?? [];
+  const snapshots = (Array.isArray(data.groups) ? data.groups : []).find(group => group.mode === selected)?.events ?? [];
   status.textContent = snapshots.length ? '' : copy('No public records for this mode.', 'Chưa có bản ghi công khai cho chế độ này.');
   for (const entry of snapshots) {
     const row = document.createElement('li');

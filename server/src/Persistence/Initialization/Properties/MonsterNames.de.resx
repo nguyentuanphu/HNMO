@@ -155,4 +155,14 @@
   <data name="Medusa" xml:space="preserve">
     <value>Medusa</value>
   </data>
+  <data name="GoldenDarkKnight" xml:space="preserve"><value>Goldener Dunkler Ritter</value></data>
+  <data name="GoldenDevil" xml:space="preserve"><value>Goldener Teufel</value></data>
+  <data name="GoldenStoneGolem" xml:space="preserve"><value>Goldener Steingolem</value></data>
+  <data name="GoldenCrust" xml:space="preserve"><value>Goldener Crust</value></data>
+  <data name="GoldenSatyros" xml:space="preserve"><value>Goldener Satyros</value></data>
+  <data name="GoldenTwinTail" xml:space="preserve"><value>Goldener Twin Tail</value></data>
+  <data name="GoldenIronKnight" xml:space="preserve"><value>Goldener Eisenritter</value></data>
+  <data name="GoldenNapin" xml:space="preserve"><value>Goldener Napin</value></data>
+  <data name="GreatGoldenDragon" xml:space="preserve"><value>Großer Goldener Drache</value></data>
+  <data name="GoldenRabbit" xml:space="preserve"><value>Goldenes Kaninchen</value></data>
 </root>

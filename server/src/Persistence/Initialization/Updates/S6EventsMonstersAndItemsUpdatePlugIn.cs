@@ -48,12 +48,13 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         ApplyMonsters(context, gameConfiguration);
     }
 
-    /// <summary>Adds missing Mining and Rummy items idempotently.</summary>
+    /// <summary>Adds the missing Lucky Coin, Mining and Rummy items idempotently.</summary>
     /// <param name="context">The persistence context.</param>
     /// <param name="gameConfiguration">The game configuration.</param>
     internal static void ApplyItems(IContext context, GameConfiguration gameConfiguration)
     {
         EnsureItem(context, gameConfiguration, 0, 41, LocalizedString.FromResource(() => ItemNames.PandoraPick), 2, 2, 255);
+        EnsureItem(context, gameConfiguration, 14, 100, LocalizedString.FromResource(() => ItemNames.LuckyCoin), 1, 1, 255);
         EnsureItem(context, gameConfiguration, 14, 215, LocalizedString.FromResource(() => ItemNames.CardPiece), 1, 1, 24);
         EnsureItem(context, gameConfiguration, 14, 216, LocalizedString.FromResource(() => ItemNames.CardDeck), 1, 1, 1);
     }
@@ -241,7 +242,23 @@ public class S6EventsMonstersAndItemsUpdatePlugIn : UpdatePlugInBase
         gameConfiguration.Items.Add(item);
     }
 
-    private static MonsterDefinition? EnsureMonster(
+    /// <summary>Adds a monster, unless its number exists.</summary>
+    /// <param name="context">The persistence context.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="designation">The name.</param>
+    /// <param name="objectKind">The kind.</param>
+    /// <param name="moveRange">The move range.</param>
+    /// <param name="attackRange">The attack range.</param>
+    /// <param name="viewRange">The view range.</param>
+    /// <param name="moveDelayMs">The move delay.</param>
+    /// <param name="attackDelayMs">The attack delay.</param>
+    /// <param name="respawnSeconds">The respawn time.</param>
+    /// <param name="attribute">The attribute.</param>
+    /// <param name="attackSkill">The attack skill.</param>
+    /// <param name="stats">The stats.</param>
+    /// <returns>The new monster, or <c>null</c>.</returns>
+    internal static MonsterDefinition? EnsureMonster(
         IContext context,
         GameConfiguration gameConfiguration,
         short number,

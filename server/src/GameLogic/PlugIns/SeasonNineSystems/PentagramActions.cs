@@ -15,11 +15,8 @@ using HNMO.GameLogic.Views.Inventory;
 /// errtel mixes. Each action is saved at once and undone in memory when the save fails, so the running game and the
 /// database agree; a full bag changes nothing.
 /// </summary>
-public static class PentagramActions
+public static partial class PentagramActions
 {
-    /// <summary>How far the player may stand from the mix NPC.</summary>
-    private const int MixNpcRange = 6;
-
     /// <summary>Gets or sets the random number source: a value in [0, max) (tests replace it).</summary>
     internal static Func<int, int> NextRandom { get; set; } = static max => Rand.NextInt(0, max);
 
@@ -28,7 +25,7 @@ public static class PentagramActions
     /// <param name="bagSlot">The bag slot of the pentagram.</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> EquipAsync(Player player, byte bagSlot)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Configuration(player) is null)
             {
@@ -63,7 +60,7 @@ public static class PentagramActions
     /// <param name="player">The player.</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> UnequipAsync(Player player)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Pentagram.Worn(player) is not { } pentagram)
             {
@@ -101,7 +98,7 @@ public static class PentagramActions
     /// <param name="slotIndex">The pentagram's errtel slot (0..4).</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> AttachErrtelAsync(Player player, byte errtelBagSlot, int slotIndex)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Configuration(player) is not { } configuration)
             {
@@ -178,7 +175,7 @@ public static class PentagramActions
     /// <param name="expectedTerms">The terms token the window showed (see <see cref="PentagramTerms.Token"/>), or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> RemoveErrtelAsync(Player player, int slotIndex, uint? expectedTerms = null)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Configuration(player) is not { } configuration)
             {
@@ -278,14 +275,14 @@ public static class PentagramActions
     /// <summary>
     /// Raises the levels of the errtel of a bag slot by one (to at most 10), for
     /// <see cref="SeasonNineSystemsConfiguration.ErrtelLevelUpZenPerLevel"/> times the new level. It succeeds with the
-    /// level-up rate; a failure keeps the errtel as it was and takes the Zen.
+    /// level-up rate; a failure keeps the errtel as it was and takes the Zen and the materials.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="bagSlot">The errtel's bag slot.</param>
     /// <param name="expectedTerms">The terms token the window showed, or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> LevelUpErrtelAsync(Player player, byte bagSlot, uint? expectedTerms = null)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Configuration(player) is not { } configuration)
             {
@@ -319,6 +316,11 @@ public static class PentagramActions
                 return PentagramActionResult.NotEnoughZen;
             }
 
+            if (await TakeMaterialsAsync(player, PentagramMixes.LevelUpMaterials(configuration)).ConfigureAwait(false) is not { } taken)
+            {
+                return PentagramActionResult.MissingMaterials;
+            }
+
             var success = NextRandom(10000) < terms.SuccessRate;
             var before = errtel.PentagramErrtels;
             if (success)
@@ -326,42 +328,54 @@ public static class PentagramActions
                 Pentagram.WriteErrtel(errtel, info with { Options = info.Options.Select(o => (o.Index, (byte)Math.Min(10, o.Level + 1))).ToList() });
             }
 
+            // K3: a bound material goes into the errtel, so it becomes bound.
+            BoundItemInheritance.BindResults(taken.Bound, [errtel], "ErrtelLevelUp");
             player.TryRemoveMoney(zen);
             if (!await SaveAsync(player).ConfigureAwait(false))
             {
                 errtel.PentagramErrtels = before;
                 player.TryAddMoney(zen);
+                await taken.GiveBackAsync().ConfigureAwait(false);
                 return PentagramActionResult.SaveFailed;
             }
 
+            await taken.ShowAsync().ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
             return success ? PentagramActionResult.Ok : PentagramActionResult.Failed;
         });
 
     /// <summary>
-    /// Raises the rank of the errtel of a bag slot by one, with a second errtel of the same kind, element and rank, for
-    /// <see cref="SeasonNineSystemsConfiguration.ErrtelRankUpZen"/>. On success the first errtel gets one option of the
-    /// next rank (chosen by the options' weights) at level 0; the second errtel is used up either way.
+    /// Raises the rank of the errtel of a bag slot by one, for the Zen and the materials of its next rank (see
+    /// <see cref="PentagramMixes.RankUpTo"/>). While the materials are off, a second errtel of the same kind, element and
+    /// rank is used up instead. On success the errtel gets one option of the next place (chosen by the chances of the places
+    /// and the options' weights) at level 0; what it needs is used up either way.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="bagSlot">The bag slot of the errtel to raise.</param>
-    /// <param name="secondBagSlot">The bag slot of the second errtel.</param>
+    /// <param name="secondBagSlot">The bag slot of the second errtel; it counts only while the materials are off.</param>
     /// <param name="expectedTerms">The terms token the window showed, or <c>null</c> for no check.</param>
     /// <returns>The outcome.</returns>
     public static ValueTask<PentagramActionResult> RankUpErrtelAsync(Player player, byte bagSlot, byte secondBagSlot, uint? expectedTerms = null)
-        => player.RunPersistenceExclusiveAsync(async () =>
+        => RunAsync(player, async () =>
         {
             if (Configuration(player) is not { } configuration)
             {
                 return PentagramActionResult.Disabled;
             }
 
-            if (bagSlot == secondBagSlot
-                || player.Inventory?.GetItem(bagSlot) is not { } errtel || !Pentagram.IsErrtel(errtel.Definition)
-                || player.Inventory.GetItem(secondBagSlot) is not { } second || second.Definition != errtel.Definition
-                || bagSlot < InventoryConstants.EquippableSlotsCount || secondBagSlot < InventoryConstants.EquippableSlotsCount)
+            if (player.Inventory?.GetItem(bagSlot) is not { } errtel || bagSlot < InventoryConstants.EquippableSlotsCount || !Pentagram.IsErrtel(errtel.Definition))
             {
                 return PentagramActionResult.InvalidItem;
+            }
+
+            Item? second = null;
+            if (!configuration.PentagramMaterialsEnabled)
+            {
+                second = player.Inventory.GetItem(secondBagSlot);
+                if (bagSlot == secondBagSlot || secondBagSlot < InventoryConstants.EquippableSlotsCount || second is null || second.Definition != errtel.Definition)
+                {
+                    return PentagramActionResult.InvalidItem;
+                }
             }
 
             if (!AtMixPlace(player, configuration))
@@ -370,66 +384,64 @@ public static class PentagramActions
             }
 
             var info = Pentagram.ReadErrtel(errtel);
-            var secondInfo = Pentagram.ReadErrtel(second);
-            if (secondInfo.Element != info.Element || secondInfo.Options.Count != info.Options.Count)
+            var secondInfo = second is null ? null : Pentagram.ReadErrtel(second);
+            if (secondInfo is not null && (secondInfo.Element != info.Element || secondInfo.Options.Count != info.Options.Count))
             {
                 return PentagramActionResult.ElementMismatch;
             }
 
-            var candidates = PentagramData.RankUpCandidates(configuration, info);
-            if (PentagramData.RankUpTerms(configuration, bagSlot, info, secondBagSlot, secondInfo) is not { } terms)
+            var terms = secondInfo is null
+                ? PentagramData.RankUpTerms(configuration, bagSlot, info)
+                : PentagramData.RankUpTerms(configuration, bagSlot, info, secondBagSlot, secondInfo);
+            if (terms is not { } offered)
             {
                 return PentagramActionResult.MaximumReached;
             }
 
-            if (expectedTerms is { } shown && shown != terms.Token)
+            if (expectedTerms is { } shown && shown != offered.Token)
             {
                 return PentagramActionResult.TermsChanged;
             }
 
-            var zen = terms.Zen;
+            var zen = offered.Zen;
             if (player.Money < zen)
             {
                 return PentagramActionResult.NotEnoughZen;
             }
 
-            var success = NextRandom(10000) < terms.SuccessRate;
-            var before = errtel.PentagramErrtels;
-            if (success)
+            var taken = new TakenItems(player);
+            if (second is not null)
             {
-                var pick = NextRandom(candidates.Sum(c => c.Rate));
-                var chosen = candidates[^1];
-                foreach (var candidate in candidates)
-                {
-                    if (pick < candidate.Rate)
-                    {
-                        chosen = candidate;
-                        break;
-                    }
+                await taken.TakeAsync([new ItemCostPieces(second, ItemCosts.PiecesOf(second))]).ConfigureAwait(false);
+            }
+            else if (await TakeMaterialsAsync(player, PentagramMixes.RankUpTo(configuration, info.Options.Count + 1)!.Materials).ConfigureAwait(false) is { } materials)
+            {
+                taken = materials;
+            }
+            else
+            {
+                return PentagramActionResult.MissingMaterials;
+            }
 
-                    pick -= candidate.Rate;
-                }
-
+            var success = NextRandom(10000) < offered.SuccessRate;
+            var before = errtel.PentagramErrtels;
+            if (success && PentagramData.PickRankUpOption(configuration, info, NextRandom) is { } chosen)
+            {
                 Pentagram.WriteErrtel(errtel, info with { Options = [.. info.Options, (chosen.Index, (byte)0)] });
             }
 
-            // K3: a bound second errtel goes into the first one (a mix), so the first one becomes bound.
-            BoundItemInheritance.BindResults(BoundItemInheritance.FindBound([second]), [errtel], "ErrtelRankUp");
-            var secondSlot = second.ItemSlot;
-            await player.Inventory.RemoveItemAsync(second).ConfigureAwait(false);
-            await player.PersistenceContext.DeleteAsync(second).ConfigureAwait(false);
+            // K3: what is used up goes into the errtel (a mix), so a bound one makes the errtel bound.
+            BoundItemInheritance.BindResults(taken.Bound, [errtel], "ErrtelRankUp");
             player.TryRemoveMoney(zen);
             if (!await SaveAsync(player).ConfigureAwait(false))
             {
                 errtel.PentagramErrtels = before;
                 player.TryAddMoney(zen);
-                var copy = player.PersistenceContext.CreateNew<Item>();
-                copy.AssignValues(second);
-                await player.Inventory.AddItemAsync(secondSlot, copy).ConfigureAwait(false);
+                await taken.GiveBackAsync().ConfigureAwait(false);
                 return PentagramActionResult.SaveFailed;
             }
 
-            await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(secondSlot)).ConfigureAwait(false);
+            await taken.ShowAsync().ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
             return success ? PentagramActionResult.Ok : PentagramActionResult.Failed;
         });
@@ -442,16 +454,20 @@ public static class PentagramActions
             ? configuration
             : null;
 
-    // The mixes are done at the mix NPC when one is set, else in a safe zone.
     // K3: the saved marker of an errtel slot of a pentagram: set while a bound errtel sits in it.
     internal static Guid SocketKey(Item pentagram, int slotIndex)
         => BoundItemInheritance.PendingKey($"PentagramSocket:{slotIndex}", pentagram.EnsureSerial());
 
+    // An open trade or mix window puts the bag back as it was when it's canceled, so nothing may change meanwhile.
+    private static ValueTask<PentagramActionResult> RunAsync(Player player, Func<ValueTask<PentagramActionResult>> action)
+        => player.RunPersistenceExclusiveAsync(() => player.BackupInventory is null ? action() : ValueTask.FromResult(PentagramActionResult.Busy));
+
+    // Errtels are mixed at the mix NPC when one is set, else in a safe zone.
     private static bool AtMixPlace(Player player, SeasonNineSystemsConfiguration configuration)
     {
         if (configuration.PentagramMixNpcNumber > 0)
         {
-            return player.CurrentMap?.GetNpcsInRange(player.Position, MixNpcRange).Any(npc => npc.Definition.Number == configuration.PentagramMixNpcNumber) is true;
+            return IsNearNpc(player, configuration.PentagramMixNpcNumber);
         }
 
         return player.CurrentMap is not { } map || map.Terrain.SafezoneMap[player.Position.X, player.Position.Y];

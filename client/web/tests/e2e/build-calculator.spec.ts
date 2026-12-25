@@ -10,7 +10,8 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
           body: JSON.stringify({
             v: 1,
             classes: [{ number: 16, nameEn: 'Dark Knight', nameVi: 'Hiệp Sĩ Bóng Đêm', canCreate: true, isMaster: false, defaults: {} }],
-            items: [{ group: 0, number: 1, nameEn: 'Short Sword', nameVi: 'Kiếm ngắn', maxLevel: 15, hasSkill: true, slots: [0, 1], slotGroupName: 'Weapons', classes: [] }],
+            items: [{ group: 0, number: 1, nameEn: 'Short Sword', nameVi: 'Kiếm ngắn', maxLevel: 15, hasSkill: true, slots: [0, 1], slotGroupName: 'Weapons', classes: [] },
+              { group: 7, number: 1, nameEn: 'A helm with a very long name for a small phone', nameVi: 'Mũ có cái tên rất dài trên màn hình điện thoại nhỏ', maxLevel: 15, hasSkill: false, slots: [2], slotGroupName: 'Helms', classes: [] }],
           }),
         });
       } else {
@@ -49,5 +50,14 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
     await expect(page.locator('#calc-status')).toHaveText('Đã tính cho Hiệp Sĩ Bóng Đêm.');
     await page.locator('#calc-run').click();
     await expect(page.locator('#calc-stats-grid')).toContainText('195');
+    await expect(page.locator('.item-row').first()).toContainText('May mắn');
+    for (const width of [900, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      const cutOff = await page.evaluate(() => [...document.querySelectorAll('main *')]
+        .filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => `${e.tagName} ${e.id || e.className}`));
+      expect(cutOff, `beyond the edge at ${width} px`).toEqual([]);
+      const wide = await page.evaluate(() => [...document.querySelectorAll('.item-row')].filter((e) => e.scrollWidth > e.clientWidth).length);
+      expect(wide, `rows wider than their card at ${width} px`).toBe(0);
+    }
   });
 });

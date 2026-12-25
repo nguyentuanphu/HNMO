@@ -73,6 +73,37 @@ internal class VietnameseNamesTest
         });
     }
 
+    /// <summary>
+    /// The drop groups of tickets with several levels have the name of the ticket. In older databases the level stood behind
+    /// the stamp of the texts and kept corrected names away; the update corrects that and leaves the texts of the host alone.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <returns>The task.</returns>
+    [TestCaseSource(nameof(Seasons))]
+    public async Task DropGroupsOfTicketsFollowTheirNamesAsync(string season)
+    {
+        var (context, game) = await CreateAsync(season).ConfigureAwait(false);
+        using var _ = context;
+        Assert.That(game.DropItemGroups.Select(g => g.Description.Value ?? string.Empty), Has.None.Match(@"@stamp=[0-9a-f]{8}.+$"));
+        var eyes = game.DropItemGroups.Where(g => g.PossibleItems.Any(i => i is { Group: 14, Number: 17 }) && g.ItemLevel is not null).OrderBy(g => g.ItemLevel).ToList();
+        Assert.That(eyes, Has.Count.GreaterThan(3));
+        var name = eyes[0].PossibleItems.Single().Name;
+        Assert.That(eyes.Select(g => g.Description), Is.All.EqualTo(name));
+
+        // As older versions wrote it, with the older Vietnamese name.
+        var older = name.WithTranslation(Vietnamese, "Mắt cũ").WithSourceStamp();
+        eyes.ForEach(g => g.Description = older + "+" + g.ItemLevel);
+        var own = new LocalizedString(older.WithTranslation(Vietnamese, "Tên của tôi").Value + "+2");
+        eyes[1].Description = own;
+        UpdateVietnameseNamesUpdatePlugInBase update = season == "classic" ? new UpdateVietnameseNamesUpdatePlugIn097d() : new UpdateVietnameseNamesUpdatePlugInSeason6();
+
+        await update.ApplyUpdateAsync(context, game).ConfigureAwait(false);
+
+        Assert.That(eyes[1].Description, Is.EqualTo(own), "the host's own text stays");
+        eyes.RemoveAt(1);
+        Assert.That(eyes.Select(g => g.Description), Is.All.EqualTo(name));
+    }
+
     /// <summary>The games show the items under the names of the server.</summary>
     /// <param name="season">The season.</param>
     /// <returns>The task.</returns>
