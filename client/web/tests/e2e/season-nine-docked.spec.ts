@@ -94,6 +94,144 @@ test('the window beside the bag stands clear of its wider frame', async ({ page 
   expect(Math.abs(gap)).toBeLessThan(1);
 });
 
+// Each window beside the bag: its grids by their id and first slot, as the window's own hit test names them.
+const BESIDE = {
+  vault: { storage: 2, grids: { item_grid: [120, 0] } },
+  shop: { storage: 5, grids: { item_grid: [120, 0] } },
+  trade: { storage: 1, grids: { item_grid: [32, 0] } },
+  extension: { storage: 0, grids: { item_grid_1: [32, 76], item_grid_2: [32, 108] } },
+} as const;
+
+/** Opens a window beside the bag with long names, high amounts and items, and gives what is wrong with it. */
+const beside = (page: Page, name: keyof typeof BESIDE) => page.evaluate(async ({ name, grids }) => {
+  const { __windows: windows } = window as unknown as Shown, shown = windows[name];
+  windows.shop.repairShop = true;
+  windows.extension.extensions = () => 2;
+  const item = { group: 14, number: 13, level: 0, durability: 1, width: 1, height: 1, sockets: [] };
+  Object.assign(windows.trade.view, { partnerName: 'WWWWWWWWWW', partnerLevel: 400, partnerGold: 1999999999, myName: 'WWWWWWWWWW', myGold: 1999999999,
+    partner: new Map([[0, item], [31, item]]) });
+  if (!windows.bag.isOpen) await windows.bag.open(document.body);
+  await shown.open(document.body);
+  windows.placeAll();
+  await new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve); }); });
+  const faults: string[] = [], panel = shown.panel as HTMLElement, frame = panel.getBoundingClientRect(), scale = frame.width / panel.offsetWidth;
+  const middle = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return shown.pointOf({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+  };
+  if (frame.left < -0.5 || frame.top < -0.5 || frame.bottom > innerHeight + 0.5) faults.push('the window is larger than the screen');
+  const picture = panel.querySelector('.bg-panel')?.getBoundingClientRect().bottom ?? 0;
+  if (picture > innerHeight + 0.5 || (getComputedStyle(panel).overflowY !== 'visible' && picture > frame.bottom + 0.5)) faults.push('its picture is cut off below');
+  if (Math.abs(windows.bag.panel.getBoundingClientRect().left - frame.right) > 1) faults.push('the window is not beside the bag');
+  for (const [id, [count, first]] of Object.entries(grids) as [string, readonly [number, number]][]) {
+    const cells = [...panel.querySelectorAll(`#${id} .item-cell`)];
+    if (cells.length !== count) faults.push(`${id}: ${cells.length} cells`);
+    cells.forEach((cell, index) => {
+      const slot = shown.gridSlotAt(middle(cell));
+      if (slot !== first + index) faults.push(`${id} ${index}: ${slot}`);
+    });
+  }
+  if (name === 'trade') {
+    const cells = [...panel.querySelectorAll('#partner_grid .item-cell')];
+    cells.forEach((cell, index) => {
+      const slot = shown.partnerItemAt(middle(cell));
+      if (slot !== (index === 0 || index === 31 ? index : null)) faults.push(`partner ${index}: ${slot}`);
+    });
+    const drawn = shown.screenBoxOf(1031), cell = cells[31]!.getBoundingClientRect();
+    if (Math.abs(drawn.left - cell.left) > 1 || Math.abs(drawn.top - cell.top) > 1) faults.push('the partner item is not on its cell');
+    if (!(panel.querySelector('#your_level_text') as HTMLElement).offsetWidth) faults.push('no level of the partner');
+  }
+  for (const field of panel.querySelectorAll<HTMLElement>('[data-s9-fit], .modern-wallet-px.s9-anchored')) {
+    if (!field.textContent?.trim() || field.offsetParent === null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(field);
+    const words = range.getBoundingClientRect(), box = field.getBoundingClientRect();
+    if (words.left < box.left - scale || words.right > box.right + scale) faults.push(`outside its field: ${field.textContent.trim()}`);
+  }
+  return { faults, seasonNine: Boolean(shown.doc.seasonNine) };
+}, { name, grids: BESIDE[name].grids });
+
+test.describe('touch', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
+    test(`the ${name} is whole on a phone`, async ({ page }) => {
+      await open(page, 's9');
+      await expect.poll(() => beside(page, name)).toEqual({ faults: [], seasonNine: true });
+    });
+  }
+});
+
+for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
+  for (const [width, height] of [[1366, 768], [844, 390]] as const) {
+    test(`the ${name} stands in its Season 9 frame beside the bag (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page, 's9');
+      await expect.poll(() => beside(page, name)).toEqual({ faults: [], seasonNine: true });
+    });
+  }
+  for (const season of ['s6', 'classic']) {
+    test(`another season keeps its own ${name} (${season})`, async ({ page }) => {
+      await open(page, season);
+      const result = await beside(page, name);
+      expect(result.seasonNine).toBe(false);
+      expect(result.faults.filter((fault) => !fault.startsWith('outside its field'))).toEqual([]);
+    });
+  }
+}
+
+test('a click on a button of a window never reaches the cells behind it', async ({ page }) => {
+  await open(page, 's9');
+  for (const name of Object.keys(BESIDE) as (keyof typeof BESIDE)[]) {
+    await beside(page, name);
+    const reached = await page.evaluate((name) => {
+      const shown = (window as unknown as Shown).__windows[name], found: string[] = [];
+      const own = shown.pointOf.bind(shown);
+      for (const button of shown.panel.querySelectorAll('#btn_exit, #frame_corner_close, #my_confirm, .modern-icon-btn-px') as NodeListOf<HTMLElement>) {
+        shown.pointOf = (event: MouseEvent) => { found.push(button.id); return own(event); };
+        shown.click({ target: button, clientX: 0, clientY: 0 });
+      }
+      shown.pointOf = own;
+      shown.close();
+      return found;
+    }, name);
+    expect(reached, name).toEqual([]);
+  }
+});
+
+for (const season of ['s9', 's6', 'classic']) {
+  test(`the number of a stack stands above its item, at the item's right column (${season})`, async ({ page }) => {
+    await open(page, season);
+    const faults = await page.evaluate(async () => {
+      const { __windows: windows, __inventory: inventory } = window as unknown as Shown, found: string[] = [];
+      const stack = { ...inventory.storage(0).get(12), durability: 255 }, wide = { ...stack, width: 2 };
+      for (const [storage, slot] of [[0, 12], [0, 76], ...['vault', 'shop', 'trade'].map((name) => [windows[name].storageKind, 0])]) inventory.storage(storage).set(slot, slot === 12 ? wide : stack);
+      windows.extension.extensions = () => 1;
+      windows.trade.view.partner = new Map([[0, stack]]);
+      for (const name of ['bag', 'extension', 'vault', 'shop', 'trade']) {
+        const shown = windows[name];
+        await shown.open(document.body);
+        shown.refresh();
+        const counts = ([...shown.panel.querySelectorAll('.item-count-text')] as HTMLElement[]).filter((e) => e.textContent?.trim() === '255');
+        if (counts.length !== (name === 'trade' ? 2 : 1)) found.push(`${name}: ${counts.length} numbers`);
+        for (const count of counts) {
+          if (!(shown.layer.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING)) found.push(`${name}: the item covers its number`);
+        }
+        if (name === 'bag' && [...shown.panel.querySelectorAll('.item-count')].findIndex((e) => e.textContent?.trim() === '255') !== 1) found.push('not at the right column');
+        shown.close();
+      }
+      return found;
+    });
+    expect(faults).toEqual([]);
+  });
+}
+
+test('a cell which holds an item is as dark as in the other seasons', async ({ page }) => {
+  await open(page, 's9');
+  const tint = await page.evaluate(() => getComputedStyle((window as unknown as Shown).__windows.bag.panel.querySelector('.item-cell.tint-normal')).backgroundColor);
+  const [red = 255, green = 255, blue = 255, alpha = 1] = (tint.match(/[\d.]+/g) ?? []).map(Number);
+  expect(Math.max(red, green, blue) * alpha).toBeLessThan(40);
+});
+
 for (const season of ['s6', 'classic']) {
   test(`another season keeps its own bag (${season})`, async ({ page }) => {
     await open(page, season);

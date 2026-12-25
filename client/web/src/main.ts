@@ -2710,13 +2710,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       if (!characterWindow.isOpen) void characterWindow.open();
     },
   });
-  const dockedRightPx = () => {
-    const columns = itemWindows.dockedRight
-      + (itemWindows.bag.isOpen ? itemWindows.bag.dockedWidth / 190 : 0)
-      + (itemWindows.extension.isOpen ? 1 : 0)
-      + (itemWindows.vault.isOpen || itemWindows.shop.isOpen || itemWindows.trade.isOpen ? 1 : 0);
-    return columns * 190;
-  };
+  const dockedRightPx = () => itemWindows.columnsWidth;
   let buffStrip: BuffStrip | null = null;
   let partyList: PartyList | null = null;
   const syncHudDocking = () => {

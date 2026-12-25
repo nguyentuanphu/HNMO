@@ -6,7 +6,7 @@ import { anchorPath, type FrameArt, type FrameRect, type FrameText, type SeasonN
 import { seasonNineFrame, seasonNinePart } from './seasonNinePictures.js';
 
 /** The windows the web draws from their frames so far; any other keeps the look it has. */
-const DOCUMENTS = new Set(['my_inventory']);
+const DOCUMENTS = new Set(['my_inventory', 'inventory_extension', 'storage', 'npc_shop', 'trade']);
 
 /** One unit of the frames' canvas (768 high) in reference pixels (480 high). */
 export const SEASON_NINE_UNIT = 480 / 768;
@@ -253,7 +253,7 @@ const SMALLEST_FONT = 7;
 
 /** A tooltip's words as a button's caption: its first line, without the hotkey in brackets at its end or a leading "Open". */
 export function captionFromHint(hint: string): string {
-  let text = hint.split('\n')[0]!.trim().replace(/(?<=.)[([][^([]{0,6}[)\]]$/, '').trim();
+  let text = hint.split('\n')[0]!.trim().replace(/(?<=.)[([][^([]{0,8}[)\]]$/, '').trim();
   const verb = /^(Open|Mở) /.exec(text)?.[0];
   if (text.length > LONGEST_ONE_LINE && verb) text = text.slice(verb.length).replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
   return text;

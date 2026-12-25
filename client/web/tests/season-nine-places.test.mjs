@@ -81,6 +81,7 @@ test('captions take the first line of the hint, without its hotkey, and break ne
   assert.equal(layout.captionFromHint('Close (I, V)\nmore'), 'Close');
   assert.equal(layout.captionFromHint('Open Personal Store (S)'), 'Personal Store');
   assert.equal(layout.captionFromHint('Mở cửa hàng cá nhân (S)'), 'Cửa hàng cá nhân');
+  assert.equal(layout.captionFromHint('Repair all (Shift+L)'), 'Repair all');
   assert.equal(layout.captionFromHint('(X)'), '(X)');
   assert.deepEqual(layout.captionLines('Thùng đồ mở rộng'), ['Thùng đồ', 'mở rộng']);
   assert.equal(layout.captionLines('Repair'), null);

@@ -15,14 +15,27 @@ function color565(value: number): [number, number, number] {
   return [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)];
 }
 
-/** Decodes the first image of a DXT1, DXT3 or DXT5 texture; null for anything else or a file cut short. */
+const BYTE_MASKS = [0xff, 0xff00, 0xff0000, 0xff000000];
+
+/** The pixels of a texture that is not packed, 32 bits each with a whole byte per colour; null for any other kind. */
+function decodePlain(bytes: Uint8Array, view: DataView, width: number, height: number): DecodedPicture | null {
+  const places = [92, 96, 100, 104].map((at) => BYTE_MASKS.indexOf(view.getUint32(at, true)));
+  const plain = view.getUint32(84, true) === 0 && view.getUint32(88, true) === 32;
+  if (!plain || places.includes(-1) || bytes.length < DDS_HEADER + width * height * 4) return null;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < rgba.length; i++) rgba[i] = bytes[DDS_HEADER + (i & ~3) + places[i & 3]!]!;
+  return { width, height, rgba };
+}
+
+/** Decodes the first image of a DXT1, DXT3, DXT5 or plain 32-bit texture; null for anything else or a file cut short. */
 export function decodeDds(bytes: Uint8Array): DecodedPicture | null {
   if (bytes.length < DDS_HEADER) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== DDS_MAGIC) return null;
   const height = view.getUint32(12, true), width = view.getUint32(16, true);
   const format = ['DXT1', 'DXT3', 'DXT5'].indexOf(String.fromCharCode(...bytes.subarray(84, 88)));
-  if (format < 0 || width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) return null;
+  if (width < 1 || height < 1 || width > MAX_SIDE || height > MAX_SIDE) return null;
+  if (format < 0) return decodePlain(bytes, view, width, height);
   const blockSize = format === 0 ? 8 : 16;
   const columns = Math.ceil(width / 4), rows = Math.ceil(height / 4);
   if (bytes.length < DDS_HEADER + columns * rows * blockSize) return null;

@@ -162,6 +162,9 @@ export class PickedItem {
   }
 }
 
+/** What of a window takes a click for itself, in the page's own look and in the Season 9 frames. */
+const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .stor-btn, .shop-btn, .trade-btn, .modern-icon-btn-px';
+
 // One RML window with an item grid (and, for the inventory, equipment slots).
 export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   inventory: Inventory;
@@ -224,7 +227,8 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   /** The window in its own units: reference pixels, or those of its Season 9 frame, `unit` reference pixels each. */
   protected get size(): { width: number; height: number; cell: number; unit: number } {
     const frame = this.doc?.seasonNine;
-    return frame ? { ...frame, cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
+    // The expanded bag's four pages reach further down than its frame, which has one.
+    return frame ? { ...frame, height: Math.max(frame.height, this.doc!.$('.bg-panel')?.offsetHeight ?? 0), cell: S9_CELL, unit: SEASON_NINE_UNIT } : { ...PANEL, cell: CELL, unit: 1 };
   }
 
   /** How wide the window is in the docked row, in reference pixels. */
@@ -247,7 +251,10 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     this.panel.style.pointerEvents = 'auto';
     this.layer = document.createElement('div');
     Object.assign(this.layer.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' });
-    this.panel.append(this.layer);
+    // Where the desktop client draws them: above the cells, below the stack counts.
+    const view = this.doc.$('#item_view');
+    if (view) view.after(this.layer);
+    else this.panel.append(this.layer);
     this.panel.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.panel.addEventListener('click', (event) => this.click(event));
     this.panel.addEventListener('contextmenu', (event) => { event.preventDefault(); this.rightClick(event); });
@@ -276,6 +283,8 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
+    // A picture taller than its frame (the four pages of the bag extension): touch screens hide what is outside the panel.
+    if (frame && height > frame.height) this.panel.style.height = `${height}px`;
     this.doc.setScale(scale * unit);
     this.model.text_px = nativeTextPx();
     this.doc.update();
@@ -353,7 +362,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   }
 
   click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#btn_exit, #frame_corner_close, .inv-btn, .stor-btn, .modern-icon-btn-px')) return;
+    if (event.target instanceof Element && event.target.closest(BUTTONS)) return;
     const point = this.pointOf(event);
     if (this.picked.source) {
       const item = this.picked.source.item;
@@ -455,7 +464,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         if (slot < region.grid.firstSlot || slot >= end) continue;
         const hidden = this.picked.source?.storage === this.storageKind && this.picked.source.slot === slot;
         for (const cell of Inventory.cellsOf(region.grid, slot, item) ?? []) cells[cell - region.grid.firstSlot].tint = hidden ? '' : 'tint-normal';
-        if (stackCountRule(item) && item.durability > 1 && !hidden) cells[slot - region.grid.firstSlot].count = String(item.durability);
+        if (stackCountRule(item) && item.durability > 1 && !hidden) cells[slot - region.grid.firstSlot + item.width - 1].count = String(item.durability);
       }
       this.setRegionCells(region.grid, cells);
     }
@@ -748,7 +757,7 @@ export class ShopWindow extends ItemWindow<ShopModel> {
 
   // A click buys the item under the mouse; with a bag item on the cursor it sells that item (InventoryProcess).
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, .shop-btn')) return;
+    if (event.target instanceof Element && event.target.closest(BUTTONS)) return;
     const source = this.picked.source;
     if (source) {
       if (source.storage === Storage.INVENTORY && source.slot >= BAG.firstSlot) {
@@ -870,7 +879,8 @@ export class TradeWindow extends ItemWindow<TradeModel> {
 
   /** The partner's item under a panel point: its trade slot. */
   partnerItemAt(point: Point): number | null {
-    const col = Math.floor((point.x - this.partnerOrigin.x) / CELL), row = Math.floor((point.y - this.partnerOrigin.y) / CELL);
+    const { cell: pitch } = this.size;
+    const col = Math.floor((point.x - this.partnerOrigin.x) / pitch), row = Math.floor((point.y - this.partnerOrigin.y) / pitch);
     if (col < 0 || row < 0 || col >= TRADE.columns || row >= TRADE.rows) return null;
     const cell = row * TRADE.columns + col;
     for (const [slot, item] of this.view.partner) if (Inventory.cellsOf(TRADE, slot, item)?.includes(cell)) return slot;
@@ -878,9 +888,10 @@ export class TradeWindow extends ItemWindow<TradeModel> {
   }
 
   partnerBoxOf(slot: number, item: Item): Box {
+    const { cell } = this.size;
     return {
-      x: this.partnerOrigin.x + (slot % TRADE.columns) * CELL, y: this.partnerOrigin.y + Math.floor(slot / TRADE.columns) * CELL,
-      w: item.width * CELL, h: item.height * CELL,
+      x: this.partnerOrigin.x + (slot % TRADE.columns) * cell, y: this.partnerOrigin.y + Math.floor(slot / TRADE.columns) * cell,
+      w: item.width * cell, h: item.height * cell,
     };
   }
 
@@ -890,7 +901,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
     if (!item || !this.doc) return null;
     const box = this.partnerBoxOf(slot - PARTNER_SLOT, item);
     const rect = this.panel.getBoundingClientRect();
-    const scale = rect.width / PANEL.width;
+    const scale = rect.width / this.size.width;
     return { left: rect.left + box.x * scale, top: rect.top + box.y * scale, width: box.w * scale, height: box.h * scale };
   }
 
@@ -911,7 +922,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
   }
 
   override click(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest('#frame_corner_close, .trade-btn, #my_confirm')) return;
+    if (event.target instanceof Element && event.target.closest(BUTTONS)) return;
     const source = this.picked.source;
     // Only bag items go into the trade (CTrade::SendRequestItemToTrade), and not those that can't be traded.
     if (source && source.storage !== Storage.TRADE && (source.storage !== Storage.INVENTORY || source.slot < BAG.firstSlot || this.onOffer?.(source.item) === false)) return;
@@ -927,7 +938,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
     const cells = emptyCells(TRADE.columns * TRADE.rows);
     for (const [slot, item] of view.partner) {
       for (const cell of Inventory.cellsOf(TRADE, slot, item) ?? []) cells[cell].tint = 'tint-normal';
-      if (stackCountRule(item) && item.durability > 1) cells[slot].count = String(item.durability);
+      if (stackCountRule(item) && item.durability > 1) cells[slot + item.width - 1].count = String(item.durability);
     }
     this.model.partner_cells = cells;
     this.model.big_text_px = nativeTextPx('big');
@@ -960,7 +971,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
 
   override drawItems(): void {
     super.drawItems();
-    const scale = uiScale();
+    const { cell, unit } = this.size, scale = uiScale() * unit;
     const seen = new Set<number>();
     for (const [slot, item] of this.view.partner) {
       const box = this.partnerBoxOf(slot, item);
@@ -981,7 +992,7 @@ export class TradeWindow extends ItemWindow<TradeModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        void drawItem(canvas, item, { pixelsPerReference: scale });
+        void drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
       }
     }
     for (const [slot, entry] of this.partnerCanvases) {
@@ -1203,11 +1214,23 @@ export class ItemWindows {
   /** Panels docked at the right edge before these windows (the character window): the bag moves left of them. */
   dockedRight = 0;
 
+  /** The windows that stand left of the bag, one at a time. */
+  private get secondary(): ItemWindow<ItemWindowModel>[] {
+    return [this.vault, this.shop, this.trade, ...this.docked.map((d) => d.window)] as unknown as ItemWindow<ItemWindowModel>[];
+  }
+
+  /** How much of the right edge the open windows take, in reference pixels. */
+  get columnsWidth(): number {
+    const widths = [this.vault, this.shop, this.trade].map((window) => (window.isOpen ? window.dockedWidth : 0));
+    return this.dockedRight * PANEL.width + (this.bag.isOpen ? this.bag.dockedWidth : 0) + (this.extension.isOpen ? this.extension.dockedWidth : 0) + Math.max(...widths);
+  }
+
   placeAll(): void {
     const right = this.dockedRight * PANEL.width;
-    const extWidth = this.extension.isOpen ? PANEL.width : 0;
-    const bagWidth = this.bag.dockedWidth; // the bag may be drawn from its wider Season 9 frame
-    const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen)) ? PANEL.width : 0;
+    // Each window has its own width: a Season 9 frame is wider than the page's own panels.
+    const bagWidth = this.bag.dockedWidth;
+    const extWidth = this.extension.isOpen ? this.extension.dockedWidth : 0;
+    const secondaryWidth = Math.max(0, ...this.secondary.map((window) => (window.isOpen ? window.dockedWidth : 0)));
     const totalWidth = right + (this.bag.isOpen ? bagWidth : 0) + extWidth + secondaryWidth;
     this.bag.place(right, totalWidth);
     this.extension.place(right + bagWidth, totalWidth);
