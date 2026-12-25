@@ -36,6 +36,9 @@ internal static class BotWingHandler
     /// <summary>The item level of the second tier grant; also disambiguates the tier of a cape (see <see cref="TierOf"/>).</summary>
     private const byte SecondTierItemLevel = 9;
 
+    /// <summary>The option level of the second tier grant; disambiguates capes when the item level cap is 0.</summary>
+    private const int SecondTierOptionLevel = 4;
+
     /// <summary>First tier wing numbers (group 12): Wings of Elf, Heaven, Satan and Curse.</summary>
     private static readonly (byte Group, short Number)[] FirstTierIds = { (12, 0), (12, 1), (12, 2), (12, 41) };
 
@@ -144,7 +147,7 @@ internal static class BotWingHandler
                 continue;
             }
 
-            if (inventory.GetItem(InventoryConstants.WingsSlot) is { } equipped && TierOf(equipped) >= tier)
+            if (inventory.GetItem(InventoryConstants.WingsSlot) is { } equipped && TierOf(equipped, maxWearItemLevel) >= tier)
             {
                 // Already wearing this tier (or a better one, e.g. right after a reset while
                 // re-levelling through the lower milestones) - never downgrade.
@@ -156,7 +159,7 @@ internal static class BotWingHandler
             var (itemLevel, optionLevel) = tier switch
             {
                 3 => ((byte)15, 4),
-                2 => (SecondTierItemLevel, 4),
+                2 => (SecondTierItemLevel, SecondTierOptionLevel),
                 _ => ((byte)0, 3),
             };
             var cappedItemLevel = (byte)Math.Min(itemLevel, maxWearItemLevel);
@@ -179,9 +182,9 @@ internal static class BotWingHandler
 
     /// <summary>
     /// The tier a worn wing counts as; the capes are the first-tier grant of their classes but count
-    /// as the second one once re-granted at +9.
+    /// as the second one once re-granted at +9 (or at the host's lower <c>MaxWearItemLevel</c>).
     /// </summary>
-    private static int TierOf(Item wings)
+    private static int TierOf(Item wings, int maxWearItemLevel)
     {
         if (wings.Definition is not { } definition)
         {
@@ -196,7 +199,9 @@ internal static class BotWingHandler
 
         if (CapeIds.Contains(id))
         {
-            return wings.Level >= SecondTierItemLevel ? 2 : 1;
+            var expectedSecondTierLevel = Math.Min(SecondTierItemLevel, maxWearItemLevel);
+            var hasSecondTierOption = wings.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Option && o.Level >= SecondTierOptionLevel);
+            return wings.Level >= expectedSecondTierLevel && (expectedSecondTierLevel > 0 || hasSecondTierOption) ? 2 : 1;
         }
 
         if (SecondTierIds.Contains(id))

@@ -49,7 +49,7 @@ public class QuestStartAction
             return;
         }
 
-        if (Equals(questState.LastFinishedQuest, quest) && !quest.Repeatable)
+        if (questState.HasFinishedForGood(quest))
         {
             player.Logger.LogDebug("The quest is not repeatable.");
             return;
