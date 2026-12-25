@@ -72,7 +72,17 @@ public partial class TeamPermissions : ComponentBase
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
-        await this.ReloadAsync().ConfigureAwait(true);
+        try
+        {
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            this._statusError = true;
+            this._statusMessage = this.L(
+                "Admin account storage is unavailable in this mode; team management is disabled.",
+                "Kho lưu tài khoản quản trị chưa khả dụng ở chế độ này; không thể quản lý nhóm.");
+        }
     }
 
     private static bool IsVi =>
