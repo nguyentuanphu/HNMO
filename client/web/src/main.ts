@@ -3312,9 +3312,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { muun.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); muun.toggle(); }
+    if (event.key.toLowerCase() === 'n' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && currentSeason() === 's9') { event.preventDefault(); muun.toggle(); }
   });
-  window.addEventListener('hnmo-muun-open', () => { muun.open(); });
+  window.addEventListener('hnmo-muun-open', () => { if (currentSeason() === 's9') muun.open(); });
   // Season 9 pentagram and errtels (Ctrl+P); the server sends their state only in a Season 9 realm.
   bindPentagramInventory(inventory.items);
   const pentagram = new PentagramWindow({
@@ -3326,9 +3326,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { pentagram.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
+    if ((event.key === 'p' || event.key === 'P') && event.ctrlKey && !event.altKey && !event.metaKey && currentSeason() === 's9' && pentagramState()?.enabled) { event.preventDefault(); pentagram.toggle(); }
   });
-  window.addEventListener('hnmo-pentagram-open', () => { pentagram.open(); });
+  window.addEventListener('hnmo-pentagram-open', () => { if (currentSeason() === 's9') pentagram.open(); });
   // Season 9 extra system windows (Gremory Case [K], Event Inventory/MU Rummy, Party/Guild Matching, Store Search).
   const gremoryCase = new GremoryCaseWindow({
     message: (text) => chat.add(text, 'system'),
@@ -3357,7 +3357,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       gremoryCase.toggle();
     }
   });
-  window.addEventListener('hnmo-gremory-open', () => { gremoryCase.open(); });
+  window.addEventListener('hnmo-gremory-open', () => { if (currentSeason() === 's9') gremoryCase.open(); });
   window.addEventListener('hnmo-rummy-open', () => { rummyWindow.open(); });
   window.addEventListener('hnmo-matching-open', () => { matchingWindow.open(); });
   window.addEventListener('hnmo-store-search-open', () => { storeSearch.open(); });

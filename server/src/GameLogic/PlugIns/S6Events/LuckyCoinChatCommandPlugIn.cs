@@ -27,9 +27,17 @@ public sealed class LuckyCoinChatCommandPlugIn : IChatCommandPlugIn
     /// <inheritdoc />
     public CharacterStatus MinCharacterStatusRequirement => CharacterStatus.Normal;
 
+    /// <summary>Gets or sets the Classic realm check (overridable in tests).</summary>
+    internal static Func<bool> IsClassicRealm { get; set; } = static () => ClassicRules.Active;
+
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)
     {
+        if (IsClassicRealm())
+        {
+            return;
+        }
+
         if (S6EventsPlugIn.Get(player.GameContext) is not { } plugin)
         {
             var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
