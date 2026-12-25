@@ -38,6 +38,9 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
             ON hnmo.item_auctions (status, ends_at_utc);
         CREATE INDEX IF NOT EXISTS ix_hnmo_item_auctions_seller
             ON hnmo.item_auctions (lower(seller_login)) WHERE status = 0;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_hnmo_item_auctions_active_serial
+            ON hnmo.item_auctions ((item_json->>'serial'))
+            WHERE status = 0 AND COALESCE(item_json->>'serial', '') <> '' AND item_json->>'serial' <> '00000000-0000-0000-0000-000000000000';
 
         CREATE TABLE IF NOT EXISTS hnmo.item_auction_bids (
             id TEXT PRIMARY KEY,
@@ -95,7 +98,16 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
     }
 
     /// <inheritdoc />
-    public async Task<AuctionCreateStatus> CreateAuctionAsync(AuctionRecord auction, int maxPerAccount, CancellationToken cancellationToken = default)
+    public Task<AuctionCreateStatus> CreateAuctionAsync(AuctionRecord auction, int maxPerAccount, CancellationToken cancellationToken = default)
+        => this.CreateAuctionInTxAsync(null, null, auction, maxPerAccount, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<AuctionCreateStatus> CreateAuctionInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        AuctionRecord auction,
+        int maxPerAccount,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(auction);
         if (auction.StartPrice <= 0 || auction.EndsAtUtc <= auction.CreatedAtUtc)
@@ -103,55 +115,139 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
             return AuctionCreateStatus.InvalidInput;
         }
 
+        if (auction.Item.StorageId == Guid.Empty)
+        {
+            return AuctionCreateStatus.InvalidItem;
+        }
+
+        await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        var ownsConn = connection is not NpgsqlConnection;
+        var conn = ownsConn ? new NpgsqlConnection(connectionString) : (NpgsqlConnection)connection!;
+        if (ownsConn)
+        {
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        NpgsqlTransaction? ownedTx = null;
+        var tx = transaction as NpgsqlTransaction;
+        if (ownsConn)
+        {
+            ownedTx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            tx = ownedTx;
+        }
+
+        try
+        {
+            await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1));", conn, tx))
+            {
+                lockCmd.Parameters.AddWithValue(auction.SellerLogin.ToLowerInvariant());
+                await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (auction.Item.Serial != Guid.Empty)
+            {
+                await using var serialCmd = new NpgsqlCommand(
+                    "SELECT EXISTS (SELECT 1 FROM hnmo.item_auctions WHERE status = 0 AND item_json->>'serial' = $1 LIMIT 1);",
+                    conn,
+                    tx);
+                serialCmd.Parameters.AddWithValue(auction.Item.Serial.ToString());
+                if (Convert.ToBoolean(await serialCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)))
+                {
+                    if (ownedTx is not null)
+                    {
+                        await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    return AuctionCreateStatus.DuplicateSerial;
+                }
+            }
+
+            int activeCount;
+            await using (var countCmd = new NpgsqlCommand(
+                "SELECT COUNT(*) FROM hnmo.item_auctions WHERE status = 0 AND lower(seller_login) = lower($1);",
+                conn,
+                tx))
+            {
+                countCmd.Parameters.AddWithValue(auction.SellerLogin);
+                activeCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+            }
+
+            if (activeCount >= Math.Max(1, maxPerAccount))
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return AuctionCreateStatus.LimitReached;
+            }
+
+            await using (var insert = new NpgsqlCommand(
+                """
+                INSERT INTO hnmo.item_auctions
+                (id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count, highest_bidder_login, highest_bidder_character, created_at_utc, ends_at_utc, status, version)
+                VALUES ($1, $2, $3, $4, $5, $6, 0, 0, '', '', $7, $8, 0, 1);
+                """,
+                conn,
+                tx))
+            {
+                insert.Parameters.AddWithValue(auction.Id);
+                insert.Parameters.AddWithValue(auction.SellerLogin);
+                insert.Parameters.AddWithValue(auction.SellerCharacter);
+                insert.Parameters.Add(new NpgsqlParameter { Value = JsonSerializer.Serialize(auction.Item, JsonOptions), NpgsqlDbType = NpgsqlDbType.Jsonb });
+                insert.Parameters.AddWithValue((int)auction.Currency);
+                insert.Parameters.AddWithValue(auction.StartPrice);
+                insert.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, EnsureUtc(auction.CreatedAtUtc));
+                insert.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, EnsureUtc(auction.EndsAtUtc));
+                await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (ownedTx is not null)
+            {
+                await ownedTx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return AuctionCreateStatus.Success;
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            if (ownedTx is not null)
+            {
+                await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return AuctionCreateStatus.DuplicateSerial;
+        }
+        finally
+        {
+            if (ownedTx is not null)
+            {
+                await ownedTx.DisposeAsync().ConfigureAwait(false);
+            }
+
+            if (ownsConn)
+            {
+                await conn.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> HasActiveAuctionWithSerialAsync(Guid serial, CancellationToken cancellationToken = default)
+    {
+        if (serial == Guid.Empty)
+        {
+            return false;
+        }
+
         await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtext($1));", conn, tx))
-        {
-            lockCmd.Parameters.AddWithValue(auction.SellerLogin.ToLowerInvariant());
-            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        int activeCount;
-        await using (var countCmd = new NpgsqlCommand(
-            "SELECT COUNT(*) FROM hnmo.item_auctions WHERE status = 0 AND lower(seller_login) = lower($1);",
-            conn,
-            tx))
-        {
-            countCmd.Parameters.AddWithValue(auction.SellerLogin);
-            activeCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
-        }
-
-        if (activeCount >= Math.Max(1, maxPerAccount))
-        {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return AuctionCreateStatus.LimitReached;
-        }
-
-        await using (var insert = new NpgsqlCommand(
-            """
-            INSERT INTO hnmo.item_auctions
-            (id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count, highest_bidder_login, highest_bidder_character, created_at_utc, ends_at_utc, status, version)
-            VALUES ($1, $2, $3, $4, $5, $6, 0, 0, '', '', $7, $8, 0, 1);
-            """,
-            conn,
-            tx))
-        {
-            insert.Parameters.AddWithValue(auction.Id);
-            insert.Parameters.AddWithValue(auction.SellerLogin);
-            insert.Parameters.AddWithValue(auction.SellerCharacter);
-            insert.Parameters.Add(new NpgsqlParameter { Value = JsonSerializer.Serialize(auction.Item, JsonOptions), NpgsqlDbType = NpgsqlDbType.Jsonb });
-            insert.Parameters.AddWithValue((int)auction.Currency);
-            insert.Parameters.AddWithValue(auction.StartPrice);
-            insert.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, EnsureUtc(auction.CreatedAtUtc));
-            insert.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, EnsureUtc(auction.EndsAtUtc));
-            await insert.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return AuctionCreateStatus.Success;
+        await using var cmd = new NpgsqlCommand(
+            "SELECT EXISTS (SELECT 1 FROM hnmo.item_auctions WHERE status = 0 AND item_json->>'serial' = $1 LIMIT 1);",
+            conn);
+        cmd.Parameters.AddWithValue(serial.ToString());
+        return Convert.ToBoolean(await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
     }
 
     /// <inheritdoc />
@@ -221,7 +317,22 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
     }
 
     /// <inheritdoc />
-    public async Task<AuctionBidResult> PlaceBidAsync(
+    public Task<AuctionBidResult> PlaceBidAsync(
+        string auctionId,
+        string bidderLogin,
+        string bidderCharacter,
+        int amount,
+        int minStepAbsolute,
+        int minStepPercent,
+        int extensionSeconds,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+        => this.PlaceBidInTxAsync(null, null, auctionId, bidderLogin, bidderCharacter, amount, minStepAbsolute, minStepPercent, extensionSeconds, utcNow, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<AuctionBidResult> PlaceBidInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
         string auctionId,
         string bidderLogin,
         string bidderCharacter,
@@ -234,137 +345,186 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
     {
         await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         var nowUtc = EnsureUtc(utcNow);
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        AuctionRecord? auction = null;
-        await using (var select = new NpgsqlCommand(
-            """
-            SELECT id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count,
-                   highest_bidder_login, highest_bidder_character, created_at_utc, ends_at_utc, status, version
-            FROM hnmo.item_auctions WHERE id = $1 FOR UPDATE;
-            """,
-            conn,
-            tx))
+        var ownsConn = connection is not NpgsqlConnection;
+        var conn = ownsConn ? new NpgsqlConnection(connectionString) : (NpgsqlConnection)connection!;
+        if (ownsConn)
         {
-            select.Parameters.AddWithValue(auctionId);
-            await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                auction = ReadAuction(reader);
-            }
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (auction is null)
+        NpgsqlTransaction? ownedTx = null;
+        var tx = transaction as NpgsqlTransaction;
+        if (ownsConn)
         {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return new AuctionBidResult(AuctionBidStatus.NotFound, 0, null, string.Empty, 0);
+            ownedTx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            tx = ownedTx;
         }
 
-        if (auction.Status != AuctionStatus.Active || nowUtc >= auction.EndsAtUtc)
+        try
         {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return new AuctionBidResult(AuctionBidStatus.Ended, 0, auction, string.Empty, 0);
-        }
-
-        if (string.Equals(auction.SellerLogin, bidderLogin, StringComparison.OrdinalIgnoreCase))
-        {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return new AuctionBidResult(AuctionBidStatus.SelfBidForbidden, 0, auction, string.Empty, 0);
-        }
-
-        if (auction.BidCount > 0 && string.Equals(auction.HighestBidderLogin, bidderLogin, StringComparison.OrdinalIgnoreCase))
-        {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return new AuctionBidResult(AuctionBidStatus.AlreadyHighestBidder, 0, auction, string.Empty, 0);
-        }
-
-        var minRequired = AuctionMath.ComputeRequiredMinimumBid(auction, minStepAbsolute, minStepPercent);
-        if (amount < minRequired)
-        {
-            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-            return new AuctionBidResult(AuctionBidStatus.BidTooLow, minRequired, auction, string.Empty, 0);
-        }
-
-        var prevBidder = auction.HighestBidderLogin;
-        var prevAmount = auction.CurrentBid;
-        if (auction.BidCount > 0 && !string.IsNullOrWhiteSpace(prevBidder) && prevAmount > 0)
-        {
-            await using var refundCmd = new NpgsqlCommand(
+            AuctionRecord? auction = null;
+            await using (var select = new NpgsqlCommand(
                 """
-                INSERT INTO hnmo.item_auction_payouts (id, auction_id, recipient_login, currency, amount, reason, created_at_utc, claim_id)
-                VALUES ($1, $2, $3, $4, $5, 'OutbidRefund', $6, '');
+                SELECT id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count,
+                       highest_bidder_login, highest_bidder_character, created_at_utc, ends_at_utc, status, version
+                FROM hnmo.item_auctions WHERE id = $1 FOR UPDATE;
                 """,
                 conn,
-                tx);
-            refundCmd.Parameters.AddWithValue(Guid.NewGuid().ToString("N"));
-            refundCmd.Parameters.AddWithValue(auction.Id);
-            refundCmd.Parameters.AddWithValue(prevBidder);
-            refundCmd.Parameters.AddWithValue((int)auction.Currency);
-            refundCmd.Parameters.AddWithValue(prevAmount);
-            refundCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, nowUtc);
-            await refundCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var newEnds = auction.EndsAtUtc;
-        if (extensionSeconds > 0 && (auction.EndsAtUtc - nowUtc).TotalSeconds <= extensionSeconds)
-        {
-            var extended = nowUtc.AddSeconds(extensionSeconds);
-            if (extended > newEnds)
+                tx))
             {
-                newEnds = extended;
+                select.Parameters.AddWithValue(auctionId);
+                await using var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    auction = ReadAuction(reader);
+                }
+            }
+
+            if (auction is null)
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return new AuctionBidResult(AuctionBidStatus.NotFound, 0, null, string.Empty, 0);
+            }
+
+            if (auction.Status != AuctionStatus.Active || nowUtc >= auction.EndsAtUtc)
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return new AuctionBidResult(AuctionBidStatus.Ended, 0, auction, string.Empty, 0);
+            }
+
+            if (string.Equals(auction.SellerLogin, bidderLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return new AuctionBidResult(AuctionBidStatus.SelfBidForbidden, 0, auction, string.Empty, 0);
+            }
+
+            if (auction.BidCount > 0 && string.Equals(auction.HighestBidderLogin, bidderLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return new AuctionBidResult(AuctionBidStatus.AlreadyHighestBidder, 0, auction, string.Empty, 0);
+            }
+
+            var minRequired = AuctionMath.ComputeRequiredMinimumBid(auction, minStepAbsolute, minStepPercent);
+            if (amount < minRequired)
+            {
+                if (ownedTx is not null)
+                {
+                    await ownedTx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                return new AuctionBidResult(AuctionBidStatus.BidTooLow, minRequired, auction, string.Empty, 0);
+            }
+
+            var prevBidder = auction.HighestBidderLogin;
+            var prevAmount = auction.CurrentBid;
+            if (auction.BidCount > 0 && !string.IsNullOrWhiteSpace(prevBidder) && prevAmount > 0)
+            {
+                await using var refundCmd = new NpgsqlCommand(
+                    """
+                    INSERT INTO hnmo.item_auction_payouts (id, auction_id, recipient_login, currency, amount, reason, created_at_utc, claim_id)
+                    VALUES ($1, $2, $3, $4, $5, 'OutbidRefund', $6, '');
+                    """,
+                    conn,
+                    tx);
+                refundCmd.Parameters.AddWithValue(Guid.NewGuid().ToString("N"));
+                refundCmd.Parameters.AddWithValue(auction.Id);
+                refundCmd.Parameters.AddWithValue(prevBidder);
+                refundCmd.Parameters.AddWithValue((int)auction.Currency);
+                refundCmd.Parameters.AddWithValue(prevAmount);
+                refundCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, nowUtc);
+                await refundCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var newEnds = auction.EndsAtUtc;
+            if (extensionSeconds > 0 && (auction.EndsAtUtc - nowUtc).TotalSeconds <= extensionSeconds)
+            {
+                var extended = nowUtc.AddSeconds(extensionSeconds);
+                if (extended > newEnds)
+                {
+                    newEnds = extended;
+                }
+            }
+
+            await using (var updateCmd = new NpgsqlCommand(
+                """
+                UPDATE hnmo.item_auctions
+                SET current_bid = $2,
+                    bid_count = bid_count + 1,
+                    highest_bidder_login = $3,
+                    highest_bidder_character = $4,
+                    ends_at_utc = $5,
+                    version = version + 1
+                WHERE id = $1;
+                """,
+                conn,
+                tx))
+            {
+                updateCmd.Parameters.AddWithValue(auction.Id);
+                updateCmd.Parameters.AddWithValue(amount);
+                updateCmd.Parameters.AddWithValue(bidderLogin);
+                updateCmd.Parameters.AddWithValue(bidderCharacter);
+                updateCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, newEnds);
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using (var bidCmd = new NpgsqlCommand(
+                """
+                INSERT INTO hnmo.item_auction_bids (id, auction_id, bidder_login, bidder_character, amount, placed_at_utc)
+                VALUES ($1, $2, $3, $4, $5, $6);
+                """,
+                conn,
+                tx))
+            {
+                bidCmd.Parameters.AddWithValue(Guid.NewGuid().ToString("N"));
+                bidCmd.Parameters.AddWithValue(auction.Id);
+                bidCmd.Parameters.AddWithValue(bidderLogin);
+                bidCmd.Parameters.AddWithValue(bidderCharacter);
+                bidCmd.Parameters.AddWithValue(amount);
+                bidCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, nowUtc);
+                await bidCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (ownedTx is not null)
+            {
+                await ownedTx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            auction.CurrentBid = amount;
+            auction.BidCount++;
+            auction.HighestBidderLogin = bidderLogin;
+            auction.HighestBidderCharacter = bidderCharacter;
+            auction.EndsAtUtc = newEnds;
+            auction.Version++;
+            return new AuctionBidResult(AuctionBidStatus.Success, minRequired, auction, prevBidder, prevAmount);
+        }
+        finally
+        {
+            if (ownedTx is not null)
+            {
+                await ownedTx.DisposeAsync().ConfigureAwait(false);
+            }
+
+            if (ownsConn)
+            {
+                await conn.DisposeAsync().ConfigureAwait(false);
             }
         }
-
-        await using (var updateCmd = new NpgsqlCommand(
-            """
-            UPDATE hnmo.item_auctions
-            SET current_bid = $2,
-                bid_count = bid_count + 1,
-                highest_bidder_login = $3,
-                highest_bidder_character = $4,
-                ends_at_utc = $5,
-                version = version + 1
-            WHERE id = $1;
-            """,
-            conn,
-            tx))
-        {
-            updateCmd.Parameters.AddWithValue(auction.Id);
-            updateCmd.Parameters.AddWithValue(amount);
-            updateCmd.Parameters.AddWithValue(bidderLogin);
-            updateCmd.Parameters.AddWithValue(bidderCharacter);
-            updateCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, newEnds);
-            await updateCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await using (var bidCmd = new NpgsqlCommand(
-            """
-            INSERT INTO hnmo.item_auction_bids (id, auction_id, bidder_login, bidder_character, amount, placed_at_utc)
-            VALUES ($1, $2, $3, $4, $5, $6);
-            """,
-            conn,
-            tx))
-        {
-            bidCmd.Parameters.AddWithValue(Guid.NewGuid().ToString("N"));
-            bidCmd.Parameters.AddWithValue(auction.Id);
-            bidCmd.Parameters.AddWithValue(bidderLogin);
-            bidCmd.Parameters.AddWithValue(bidderCharacter);
-            bidCmd.Parameters.AddWithValue(amount);
-            bidCmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, nowUtc);
-            await bidCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-        auction.CurrentBid = amount;
-        auction.BidCount++;
-        auction.HighestBidderLogin = bidderLogin;
-        auction.HighestBidderCharacter = bidderCharacter;
-        auction.EndsAtUtc = newEnds;
-        auction.Version++;
-        return new AuctionBidResult(AuctionBidStatus.Success, minRequired, auction, prevBidder, prevAmount);
     }
 
     /// <inheritdoc />
@@ -553,6 +713,52 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
         await using var cmd = new NpgsqlCommand("DELETE FROM hnmo.item_auction_deliveries WHERE id = $1;", conn);
         cmd.Parameters.AddWithValue(deliveryId);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> CompleteDeliveryInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string deliveryId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default)
+    {
+        if (connection is not NpgsqlConnection npgsqlConn || transaction is not NpgsqlTransaction npgsqlTx)
+        {
+            await this.CompleteDeliveryAsync(deliveryId, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        await using var cmd = new NpgsqlCommand(
+            "DELETE FROM hnmo.item_auction_deliveries WHERE id = $1 AND lower(recipient_login) = lower($2);",
+            npgsqlConn,
+            npgsqlTx);
+        cmd.Parameters.AddWithValue(deliveryId);
+        cmd.Parameters.AddWithValue(recipientLogin);
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> CompletePayoutInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string payoutId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default)
+    {
+        if (connection is not NpgsqlConnection npgsqlConn || transaction is not NpgsqlTransaction npgsqlTx)
+        {
+            await this.EndPayoutClaimAsync(payoutId, string.Empty, true, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        await using var cmd = new NpgsqlCommand(
+            "DELETE FROM hnmo.item_auction_payouts WHERE id = $1 AND lower(recipient_login) = lower($2);",
+            npgsqlConn,
+            npgsqlTx);
+        cmd.Parameters.AddWithValue(payoutId);
+        cmd.Parameters.AddWithValue(recipientLogin);
+        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
     }
 
     /// <inheritdoc />

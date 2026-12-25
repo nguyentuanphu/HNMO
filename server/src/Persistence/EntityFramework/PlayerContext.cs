@@ -581,6 +581,17 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
                 await UpsertFeatureStateInTransactionAsync(context, featureState, token).ConfigureAwait(false);
             }
 
+            if (request.TransactionalAction is { } transactionalAction)
+            {
+                var dbConnection = context.Database.GetDbConnection();
+                var dbTransaction = context.Database.CurrentTransaction?.GetDbTransaction();
+                if (!await transactionalAction(dbConnection, dbTransaction, token).ConfigureAwait(false))
+                {
+                    status = AssetCommitStatus.Refused;
+                    return false;
+                }
+            }
+
             status = AssetCommitStatus.Committed;
             return true;
         }

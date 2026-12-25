@@ -49,6 +49,12 @@ public enum AuctionCreateStatus
 
     /// <summary>Invalid price or duration.</summary>
     InvalidInput = 2,
+
+    /// <summary>An active auction already exists for this item serial.</summary>
+    DuplicateSerial = 3,
+
+    /// <summary>Item has no valid held storage.</summary>
+    InvalidItem = 4,
 }
 
 /// <summary>Outcome of placing a bid.</summary>
@@ -252,6 +258,84 @@ public interface IAuctionStore
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task.</returns>
     Task EnsureSchemaAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Creates a new auction inside an existing database transaction when provided.</summary>
+    /// <param name="connection">Active database connection, or <see langword="null"/> for store default.</param>
+    /// <param name="transaction">Active database transaction, or <see langword="null"/>.</param>
+    /// <param name="auction">The auction to create.</param>
+    /// <param name="maxPerAccount">Maximum active auctions per seller.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The creation status.</returns>
+    Task<AuctionCreateStatus> CreateAuctionInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        AuctionRecord auction,
+        int maxPerAccount,
+        CancellationToken cancellationToken = default) => this.CreateAuctionAsync(auction, maxPerAccount, cancellationToken);
+
+    /// <summary>Checks whether an active auction already exists for <paramref name="serial"/>.</summary>
+    /// <param name="serial">Item serial.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if an active auction holds this serial.</returns>
+    Task<bool> HasActiveAuctionWithSerialAsync(Guid serial, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+    /// <summary>Atomically places a bid inside an existing database transaction when provided.</summary>
+    /// <param name="connection">Active database connection, or <see langword="null"/>.</param>
+    /// <param name="transaction">Active database transaction, or <see langword="null"/>.</param>
+    /// <param name="auctionId">Auction id.</param>
+    /// <param name="bidderLogin">Bidder account login.</param>
+    /// <param name="bidderCharacter">Bidder character name.</param>
+    /// <param name="amount">Bid amount.</param>
+    /// <param name="minStepAbsolute">Minimum absolute step.</param>
+    /// <param name="minStepPercent">Minimum percentage step.</param>
+    /// <param name="extensionSeconds">Last-minute extension seconds.</param>
+    /// <param name="utcNow">Current UTC time.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The bid result.</returns>
+    Task<AuctionBidResult> PlaceBidInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string auctionId,
+        string bidderLogin,
+        string bidderCharacter,
+        int amount,
+        int minStepAbsolute,
+        int minStepPercent,
+        int extensionSeconds,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default) => this.PlaceBidAsync(auctionId, bidderLogin, bidderCharacter, amount, minStepAbsolute, minStepPercent, extensionSeconds, utcNow, cancellationToken);
+
+    /// <summary>Completes and removes a pending item delivery inside an existing transaction, returning <see langword="true"/> if deleted.</summary>
+    /// <param name="connection">Active database connection, or <see langword="null"/>.</param>
+    /// <param name="transaction">Active database transaction, or <see langword="null"/>.</param>
+    /// <param name="deliveryId">Delivery id.</param>
+    /// <param name="recipientLogin">Expected recipient login.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if the delivery row was deleted.</returns>
+    async Task<bool> CompleteDeliveryInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string deliveryId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default)
+    {
+        await this.CompleteDeliveryAsync(deliveryId, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Completes and removes a pending currency payout inside an existing transaction, returning <see langword="true"/> if deleted.</summary>
+    /// <param name="connection">Active database connection, or <see langword="null"/>.</param>
+    /// <param name="transaction">Active database transaction, or <see langword="null"/>.</param>
+    /// <param name="payoutId">Payout id.</param>
+    /// <param name="recipientLogin">Expected recipient login.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if the payout row was deleted.</returns>
+    Task<bool> CompletePayoutInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string payoutId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default) => Task.FromResult(true);
 
     /// <summary>Creates a new auction if the seller is below <paramref name="maxPerAccount"/>.</summary>
     /// <param name="auction">The auction to create.</param>

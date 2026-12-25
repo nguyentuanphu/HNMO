@@ -34,7 +34,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
                 Id = auctionId,
                 SellerLogin = "pg_seller",
                 SellerCharacter = "PgSeller",
-                Item = new AuctionItemDto { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện" },
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện" },
                 Currency = AuctionCurrency.Zen,
                 StartPrice = 1000,
                 CreatedAtUtc = now,
@@ -85,7 +85,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
                 Id = auctionId,
                 SellerLogin = "crash_seller",
                 SellerCharacter = "CrashSeller",
-                Item = new AuctionItemDto { Group = 14, Number = 14, NameEn = "Jewel of Soul", NameVi = "Ngọc Tâm Linh" },
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 14, NameEn = "Jewel of Soul", NameVi = "Ngọc Tâm Linh" },
                 Currency = AuctionCurrency.Zen,
                 StartPrice = 2000,
                 CreatedAtUtc = now.AddHours(-2),
@@ -116,5 +116,83 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         await store.CompleteDeliveryAsync(deliveries[0].Id).ConfigureAwait(false);
         Assert.That(await store.PeekDeliveriesAsync("crash_buyer").ConfigureAwait(false), Is.Empty);
         Assert.That(await store.HasOpenExposureForAccountAsync("crash_seller").ConfigureAwait(false), Is.False);
+    }
+
+    [Test]
+    public async Task DuplicateSerial_IsRejectedByUniqueIndex_AndTxRollbackLeavesNoAuctionAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+
+        var serial = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var a1 = "pg_ser1_" + Guid.NewGuid().ToString("N")[..6];
+        var a2 = "pg_ser2_" + Guid.NewGuid().ToString("N")[..6];
+        var first = await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = a1,
+                SellerLogin = "pg_ser_seller",
+                SellerCharacter = "PgSer",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Serial = serial, Group = 14, Number = 13, NameEn = "Bless", NameVi = "Bless" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 1000,
+                CreatedAtUtc = now,
+                EndsAtUtc = now.AddMinutes(10),
+                Status = AuctionStatus.Active,
+            },
+            10).ConfigureAwait(false);
+        Assert.That(first, Is.EqualTo(AuctionCreateStatus.Success));
+        Assert.That(await store.HasActiveAuctionWithSerialAsync(serial).ConfigureAwait(false), Is.True);
+
+        var second = await store.CreateAuctionAsync(
+            new AuctionRecord
+            {
+                Id = a2,
+                SellerLogin = "pg_ser_seller",
+                SellerCharacter = "PgSer",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Serial = serial, Group = 14, Number = 13, NameEn = "Bless", NameVi = "Bless" },
+                Currency = AuctionCurrency.Zen,
+                StartPrice = 1000,
+                CreatedAtUtc = now,
+                EndsAtUtc = now.AddMinutes(10),
+                Status = AuctionStatus.Active,
+            },
+            10).ConfigureAwait(false);
+        Assert.That(second, Is.EqualTo(AuctionCreateStatus.DuplicateSerial));
+
+        // Rolled-back transaction must leave zero auction rows in PostgreSQL.
+        var rollbackId = "pg_rb_" + Guid.NewGuid().ToString("N")[..6];
+        await using (var conn = new Npgsql.NpgsqlConnection(this.DatabaseConnection))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var tx = await conn.BeginTransactionAsync().ConfigureAwait(false);
+            var st = await store.CreateAuctionInTxAsync(
+                conn,
+                tx,
+                new AuctionRecord
+                {
+                    Id = rollbackId,
+                    SellerLogin = "pg_rb_seller",
+                    SellerCharacter = "PgRb",
+                    Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Serial = Guid.NewGuid(), Group = 14, Number = 13, NameEn = "Bless", NameVi = "Bless" },
+                    Currency = AuctionCurrency.Zen,
+                    StartPrice = 1000,
+                    CreatedAtUtc = now,
+                    EndsAtUtc = now.AddMinutes(10),
+                    Status = AuctionStatus.Active,
+                },
+                10).ConfigureAwait(false);
+            Assert.That(st, Is.EqualTo(AuctionCreateStatus.Success));
+            await tx.RollbackAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await store.GetAuctionAsync(rollbackId).ConfigureAwait(false), Is.Null);
     }
 }

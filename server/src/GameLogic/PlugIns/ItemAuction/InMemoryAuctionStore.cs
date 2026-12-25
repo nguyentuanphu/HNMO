@@ -27,8 +27,19 @@ public sealed class InMemoryAuctionStore : IAuctionStore
             return Task.FromResult(AuctionCreateStatus.InvalidInput);
         }
 
+        if (auction.Item.StorageId == Guid.Empty)
+        {
+            return Task.FromResult(AuctionCreateStatus.InvalidItem);
+        }
+
         lock (this._gate)
         {
+            if (auction.Item.Serial != Guid.Empty && this._auctions.Values.Any(a =>
+                a.Status == AuctionStatus.Active && a.Item.Serial == auction.Item.Serial))
+            {
+                return Task.FromResult(AuctionCreateStatus.DuplicateSerial);
+            }
+
             var activeCount = this._auctions.Values.Count(a =>
                 a.Status == AuctionStatus.Active
                 && string.Equals(a.SellerLogin, auction.SellerLogin, StringComparison.OrdinalIgnoreCase));
@@ -39,6 +50,20 @@ public sealed class InMemoryAuctionStore : IAuctionStore
 
             this._auctions[auction.Id] = CloneAuction(auction);
             return Task.FromResult(AuctionCreateStatus.Success);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> HasActiveAuctionWithSerialAsync(Guid serial, CancellationToken cancellationToken = default)
+    {
+        if (serial == Guid.Empty)
+        {
+            return Task.FromResult(false);
+        }
+
+        lock (this._gate)
+        {
+            return Task.FromResult(this._auctions.Values.Any(a => a.Status == AuctionStatus.Active && a.Item.Serial == serial));
         }
     }
 
@@ -291,6 +316,46 @@ public sealed class InMemoryAuctionStore : IAuctionStore
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<bool> CompleteDeliveryInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string deliveryId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default)
+    {
+        lock (this._gate)
+        {
+            if (this._deliveries.TryGetValue(deliveryId, out var d)
+                && string.Equals(d.RecipientLogin, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(this._deliveries.Remove(deliveryId));
+            }
+
+            return Task.FromResult(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> CompletePayoutInTxAsync(
+        System.Data.Common.DbConnection? connection,
+        System.Data.Common.DbTransaction? transaction,
+        string payoutId,
+        string recipientLogin,
+        CancellationToken cancellationToken = default)
+    {
+        lock (this._gate)
+        {
+            if (this._payouts.TryGetValue(payoutId, out var p)
+                && string.Equals(p.RecipientLogin, recipientLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(this._payouts.Remove(payoutId));
+            }
+
+            return Task.FromResult(false);
+        }
     }
 
     /// <inheritdoc />

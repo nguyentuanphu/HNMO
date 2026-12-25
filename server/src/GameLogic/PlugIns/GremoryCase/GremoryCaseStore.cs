@@ -385,6 +385,71 @@ public static class GremoryCaseStore
         => AssetOperationCommitter.PayloadHash($"{Kind}|{id:N}|{(int)storage}|{characterId:N}|{(int)source}|{bound}|{JsonSerializer.Serialize(item, JsonOptions)}");
 
     /// <summary>
+    /// Stages a character Gremory Case reward <see cref="AssetOperation"/> inside <paramref name="player"/>'s persistence
+    /// context so it commits atomically alongside item removal and external store updates.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item to store.</param>
+    /// <param name="source">The source.</param>
+    /// <param name="expiresInDays">Days until expiry (0 = never).</param>
+    /// <param name="boundTag">Bound tag if the item is bound.</param>
+    /// <returns>The staged reward id, or <see langword="null"/> if invalid.</returns>
+    internal static Guid? StageCharacterRewardInContext(
+        Player player,
+        Item item,
+        GremoryCaseSource source,
+        int expiresInDays,
+        out GiftItemTag? boundTag)
+    {
+        boundTag = null;
+        if (player.Account is not { } account || player.SelectedCharacter is not { } character || item.Definition is null)
+        {
+            return null;
+        }
+
+        var accountId = account.GetId();
+        var characterId = character.GetId();
+        if (accountId == Guid.Empty || characterId == Guid.Empty)
+        {
+            return null;
+        }
+
+        boundTag = item.Serial is { } serial && GiftItemRegistry.IsBound(serial) ? GiftItemRegistry.GetTag(serial) : null;
+        var gremoryItem = GremoryCaseItem.From(item);
+        var now = UtcNow();
+        var nowMs = new DateTimeOffset(now, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var id = Guid.NewGuid();
+        var reward = new GremoryCaseReward
+        {
+            Realm = CurrentRealm(),
+            Storage = GremoryCaseStorage.Character,
+            CharacterId = characterId,
+            CharacterName = character.Name,
+            Source = source,
+            AuthCode = RandomNumberGenerator.GetInt32(1, int.MaxValue),
+            Item = gremoryItem,
+            ReceivedAtUnixMs = nowMs,
+            ExpiresAtUnixMs = expiresInDays > 0 ? nowMs + ((long)expiresInDays * 24 * 3600 * 1000) : null,
+            IsGift = boundTag is not null,
+            Bound = boundTag is not null,
+            GrantedBy = boundTag?.GrantedBy ?? SourceActor(source),
+            Reason = boundTag is null ? string.Empty : (string.IsNullOrWhiteSpace(boundTag.Reason) ? "Bound item" : boundTag.Reason),
+        };
+
+        var op = player.PersistenceContext.CreateNew<AssetOperation>();
+        op.Id = id;
+        op.AccountId = accountId;
+        op.Kind = Kind;
+        op.PayloadHash = PayloadHashOf(id, GremoryCaseStorage.Character, characterId, gremoryItem, reward.Bound, source);
+        op.Source = "game";
+        op.Detail = JsonSerializer.Serialize(reward, JsonOptions);
+        op.PendingKey = CharacterKey(characterId);
+        op.PendingCount = 1;
+        op.CreatedAt = now;
+        return id;
+    }
+
+    /// <summary>
     /// Removes a waiting reward (expired, over the cap, or by an admin), with a row of its own; a reward which was
     /// claimed or removed before stays as it is.
     /// </summary>

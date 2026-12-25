@@ -34,6 +34,7 @@ internal class ItemAuctionTests
                 Id = "a1",
                 SellerLogin = "seller",
                 SellerCharacter = "SellerChar",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid() },
                 Currency = AuctionCurrency.Zen,
                 StartPrice = 1000,
                 CreatedAtUtc = now,
@@ -81,6 +82,7 @@ internal class ItemAuctionTests
                 Id = "a2",
                 SellerLogin = "seller",
                 SellerCharacter = "SellerChar",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid() },
                 Currency = AuctionCurrency.Zen,
                 StartPrice = 500,
                 CreatedAtUtc = now,
@@ -102,6 +104,7 @@ internal class ItemAuctionTests
                 Id = "a3",
                 SellerLogin = "seller",
                 SellerCharacter = "SellerChar",
+                Item = new AuctionItemDto { StorageId = Guid.NewGuid() },
                 Currency = AuctionCurrency.Zen,
                 StartPrice = 500,
                 CreatedAtUtc = now,
@@ -166,12 +169,21 @@ internal class ItemAuctionTests
             }
         }
 
+        // Hold a real item in ItemStorage for the buyer to claim when bag is full.
+        var heldStorage = buyer.PersistenceContext.CreateNew<ItemStorage>();
+        var wonJewel = buyer.PersistenceContext.CreateNew<Item>();
+        wonJewel.Definition = jewel;
+        wonJewel.Durability = 1;
+        heldStorage.Items.Add(wonJewel);
+        await buyer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        var heldId = HNMO.Persistence.ObjectExtensions.GetId(heldStorage);
+
         seller.TryAddMoney(9_500);
         var buyerLogin = buyer.Account!.LoginName;
         var sellerLogin = seller.Account!.LoginName;
 
         var now = DateTime.UtcNow;
-        await store.CreateAuctionAsync(
+        var createStatus = await store.CreateAuctionAsync(
             new AuctionRecord
             {
                 Id = "fullbag1",
@@ -179,6 +191,9 @@ internal class ItemAuctionTests
                 SellerCharacter = seller.SelectedCharacter!.Name,
                 Item = new AuctionItemDto
                 {
+                    StorageId = heldId,
+                    HeldByAccountId = HNMO.Persistence.ObjectExtensions.GetId(sellerAcc),
+                    HeldByLogin = sellerLogin,
                     Group = 14,
                     Number = 13,
                     Level = 0,
@@ -193,6 +208,7 @@ internal class ItemAuctionTests
                 Status = AuctionStatus.Active,
             },
             5).ConfigureAwait(false);
+        Assert.That(createStatus, Is.EqualTo(AuctionCreateStatus.Success));
         await store.PlaceBidAsync("fullbag1", buyerLogin, buyer.SelectedCharacter!.Name, 1000, 100, 5, 0, now.AddHours(-1)).ConfigureAwait(false);
         await store.SettleDueAuctionsAsync(now.AddMinutes(5), 10).ConfigureAwait(false);
 
@@ -216,5 +232,115 @@ internal class ItemAuctionTests
         // #935 deletion guard must block deletion while payout is pending.
         Assert.That(await store.HasOpenExposureForAccountAsync(sellerLogin).ConfigureAwait(false), Is.True);
         Assert.That(await store.HasOpenExposureForAccountAsync(buyerLogin).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>Verifies commit failures at create, bid, claim (Zen, item, Gremory Case), lost outcome, and Classic Zen-only rule.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CommitFailures_RollBackCleanly_AndClassicAllowsZenOnlyAsync()
+    {
+        var store = new InMemoryAuctionStore();
+        var plugIn = new ItemAuctionPlugIn
+        {
+            StoreOverride = store,
+            Configuration = new AuctionConfiguration
+            {
+                SafeZoneOnly = false,
+                ListingZenFee = 500,
+                FeePercent = 10,
+                GremoryExpiryDays = 7,
+            },
+            CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused),
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        seller.IsAlive = true;
+        buyer.IsAlive = true;
+        seller.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "fail_seller" };
+        buyer.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "fail_buyer" };
+        seller.SelectedCharacter!.Name = "FailSeller";
+        buyer.SelectedCharacter!.Name = "FailBuyer";
+        seller.TryAddMoney(5_000);
+        buyer.TryAddMoney(5_000);
+
+        var jewel = gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 13);
+        if (jewel is null)
+        {
+            jewel = seller.PersistenceContext.CreateNew<ItemDefinition>();
+            jewel.Group = 14;
+            jewel.Number = 13;
+            jewel.Name = "Jewel of Bless";
+            jewel.Width = 1;
+            jewel.Height = 1;
+            gameContext.Configuration.Items.Add(jewel);
+        }
+
+        var item = seller.PersistenceContext.CreateNew<Item>();
+        item.Definition = jewel;
+        item.ItemSlot = BagStart;
+        await seller.Inventory!.AddItemAsync(BagStart, item).ConfigureAwait(false);
+
+        // No-CashShop / Classic realm must refuse WCoinC.
+        Assert.That(await plugIn.CreateAuctionAsync(seller, BagStart, AuctionCurrency.WCoinC, 1000).ConfigureAwait(false), Is.False);
+
+        // Save fails at create -> seller keeps item and 5,000 Zen, no auction created.
+        Assert.That(await plugIn.CreateAuctionAsync(seller, BagStart, AuctionCurrency.Zen, 1000).ConfigureAwait(false), Is.False);
+        Assert.That(seller.Money, Is.EqualTo(5_000));
+        Assert.That(seller.Inventory.GetItem(BagStart), Is.Not.Null);
+        Assert.That(await store.ListActiveAuctionsAsync().ConfigureAwait(false), Is.Empty);
+
+        // Reject StorageId == Guid.Empty in store.
+        Assert.That(
+            await store.CreateAuctionAsync(
+                new AuctionRecord
+                {
+                    Id = "no_storage",
+                    SellerLogin = "fail_seller",
+                    SellerCharacter = "Seller",
+                    Item = new AuctionItemDto { StorageId = Guid.Empty },
+                    StartPrice = 100,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    EndsAtUtc = DateTime.UtcNow.AddHours(1),
+                },
+                5).ConfigureAwait(false),
+            Is.EqualTo(AuctionCreateStatus.InvalidItem));
+
+        // Now allow commit for create, then fail commit on bid.
+        plugIn.CommitForTests = null;
+        Assert.That(await plugIn.CreateAuctionAsync(seller, BagStart, AuctionCurrency.Zen, 1000).ConfigureAwait(false), Is.True);
+        var active = (await store.ListActiveAuctionsAsync().ConfigureAwait(false)).Single();
+
+        plugIn.CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused);
+        Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.False);
+        Assert.That(buyer.Money, Is.EqualTo(5_000));
+        Assert.That((await store.GetAuctionAsync(active.Id).ConfigureAwait(false))!.BidCount, Is.Zero);
+
+        // Allow bid, settle offline, then fail Zen claim -> Zen reverted in memory, payout stays pending.
+        plugIn.CommitForTests = null;
+        Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.True);
+        await store.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
+
+        plugIn.CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused);
+        await plugIn.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(seller.Money, Is.EqualTo(4_500));
+        Assert.That(await store.PeekPayoutsAsync("fail_seller").ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        // Fail item claim -> delivery stays pending, item not in buyer bag.
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        Assert.That(await store.PeekDeliveriesAsync("fail_buyer").ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        // Lost outcome on claim -> AssetOperationCommitter disconnects without save (SavesDisabled).
+        plugIn.CommitForTests = (p, req) =>
+        {
+            AssetOperationCommitter.MarkOutcomeLost(p, req);
+            return ValueTask.FromResult<AssetCommitStatus?>(null);
+        };
+        await plugIn.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(seller.SavesDisabled, Is.True);
+        Assert.That(await store.PeekPayoutsAsync("fail_seller").ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 }

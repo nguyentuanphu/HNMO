@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -48,6 +49,9 @@ public sealed class ItemAuctionPlugIn :
 
     /// <summary>Gets or sets an optional store override for unit tests.</summary>
     internal IAuctionStore? StoreOverride { get; set; }
+
+    /// <summary>Gets or sets an optional commit override for unit tests (simulates failed or lost commits).</summary>
+    internal Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitForTests { get; set; }
 
     /// <summary>Gets or sets a time provider override for unit tests.</summary>
     internal TimeProvider TimeProvider { get; set; } = TimeProvider.System;
@@ -143,6 +147,12 @@ public sealed class ItemAuctionPlugIn :
             return false;
         }
 
+        if (currency != AuctionCurrency.Zen && !IsCashShopCurrencyAllowed(player))
+        {
+            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Máy chủ này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
+            return false;
+        }
+
         if (startPrice <= 0)
         {
             await NotifyPlayerAsync(player, "Starting price must be greater than 0.", "Giá khởi điểm phải lớn hơn 0.").ConfigureAwait(false);
@@ -202,37 +212,14 @@ public sealed class ItemAuctionPlugIn :
 
         var store = this.GetStore();
         var serial = item.EnsureSerial();
-        var existingActive = await store.ListActiveAuctionsAsync(200).ConfigureAwait(false);
-        if (existingActive.Any(a => a.Item.Serial == serial))
+        if (await store.HasActiveAuctionWithSerialAsync(serial).ConfigureAwait(false))
         {
             await NotifyPlayerAsync(player, "This item is already in an active auction.", "Vật phẩm này đang nằm trong một phiên đấu giá khác.").ConfigureAwait(false);
             return false;
         }
 
         var dto = ToDto(MarketPlugIn.SnapshotFromItem(item));
-        var held = await HeldItems.HoldAsync(player, item).ConfigureAwait(false);
-        if (held is null || held.Id == Guid.Empty)
-        {
-            await NotifyPlayerAsync(player, "Could not lock item for auction; it stays in your bag.", "Không thể khóa vật phẩm để đấu giá; vật phẩm vẫn ở trong túi.").ConfigureAwait(false);
-            return false;
-        }
-
-        dto.StorageId = held.Id;
-        dto.HeldByAccountId = HNMO.Persistence.ObjectExtensions.GetId(account);
-        dto.HeldByLogin = login;
-
-        var feePaid = false;
-        if (fee > 0)
-        {
-            feePaid = player.TryRemoveMoney(fee);
-            if (!feePaid)
-            {
-                await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-                await NotifyPlayerAsync(player, $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí mở đấu giá.").ConfigureAwait(false);
-                return false;
-            }
-        }
-
+        var accountId = HNMO.Persistence.ObjectExtensions.GetId(account);
         var now = this.TimeProvider.GetUtcNow().UtcDateTime;
         var auction = new AuctionRecord
         {
@@ -250,37 +237,75 @@ public sealed class ItemAuctionPlugIn :
             Version = 1,
         };
 
-        var createStatus = await store.CreateAuctionAsync(auction, cfg.MaxAuctionsPerAccount).ConfigureAwait(false);
-        if (createStatus != AuctionCreateStatus.Success)
+        var createStatus = AuctionCreateStatus.InvalidInput;
+        var committed = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            if (feePaid)
+            var held = await HeldItems.HoldAsync(player, item).ConfigureAwait(false);
+            if (held is null || held.Id == Guid.Empty)
             {
-                player.TryAddMoney(fee);
+                await NotifyPlayerAsync(player, "Could not lock item for auction; it stays in your bag.", "Không thể khóa vật phẩm để đấu giá; vật phẩm vẫn ở trong túi.").ConfigureAwait(false);
+                return false;
             }
 
-            await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-            await NotifyPlayerAsync(
-                player,
-                createStatus == AuctionCreateStatus.LimitReached
-                    ? $"You reached the maximum of {cfg.MaxAuctionsPerAccount} active auctions."
-                    : "Could not create auction.",
-                createStatus == AuctionCreateStatus.LimitReached
-                    ? $"Bạn đã đạt giới hạn {cfg.MaxAuctionsPerAccount} phiên đấu giá đang mở."
-                    : "Không thể tạo phiên đấu giá.").ConfigureAwait(false);
+            dto.StorageId = held.Id;
+            dto.HeldByAccountId = accountId;
+            dto.HeldByLogin = login;
+
+            var feePaid = false;
+            if (fee > 0)
+            {
+                feePaid = player.TryRemoveMoney(fee);
+                if (!feePaid)
+                {
+                    await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
+                    await NotifyPlayerAsync(player, $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí mở đấu giá.").ConfigureAwait(false);
+                    return false;
+                }
+            }
+
+            var opId = Guid.NewGuid();
+            var request = new AssetOperationRequest(
+                opId,
+                accountId,
+                "auction-create",
+                AssetOperationCommitter.PayloadHash($"auction-create|{auction.Id}|{login}|{fee}|{held.Id:N}"),
+                "game",
+                auction.Id,
+                [],
+                TransactionalAction: async (conn, tx, ct) =>
+                {
+                    createStatus = await store.CreateAuctionInTxAsync(conn, tx, auction, cfg.MaxAuctionsPerAccount, ct).ConfigureAwait(false);
+                    return createStatus == AuctionCreateStatus.Success;
+                });
+
+            var status = await this.CommitOperationAsync(player, request).ConfigureAwait(false);
+            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            {
+                return true;
+            }
+
+            if (status is not null)
+            {
+                if (feePaid)
+                {
+                    player.TryAddMoney(fee);
+                }
+
+                await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
+                var (en, vi) = createStatus switch
+                {
+                    AuctionCreateStatus.LimitReached => ($"You reached the maximum of {cfg.MaxAuctionsPerAccount} active auctions.", $"Bạn đã đạt giới hạn {cfg.MaxAuctionsPerAccount} phiên đấu giá đang mở."),
+                    AuctionCreateStatus.DuplicateSerial => ("This item is already in an active auction.", "Vật phẩm này đang nằm trong một phiên đấu giá khác."),
+                    _ => ("Could not save auction; item returned to your bag.", "Không thể lưu đấu giá; vật phẩm đã trả về túi."),
+                };
+                await NotifyPlayerAsync(player, en, vi).ConfigureAwait(false);
+            }
+
             return false;
-        }
+        }).ConfigureAwait(false);
 
-        var saved = await player.SaveProgressAsync().ConfigureAwait(false);
-        if (!saved)
+        if (!committed)
         {
-            await store.CancelAuctionAsync(auction.Id, login, now).ConfigureAwait(false);
-            if (feePaid)
-            {
-                player.TryAddMoney(fee);
-            }
-
-            await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-            await NotifyPlayerAsync(player, "Could not save auction; item returned to your bag.", "Không thể lưu đấu giá; vật phẩm đã trả về túi.").ConfigureAwait(false);
             return false;
         }
 
@@ -338,34 +363,103 @@ public sealed class ItemAuctionPlugIn :
             return false;
         }
 
-        if (!await this.TryDebitBidAsync(player, account, existing.Currency, amount).ConfigureAwait(false))
+        if (existing.Currency != AuctionCurrency.Zen && !IsCashShopCurrencyAllowed(player))
         {
+            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Máy chủ này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
             return false;
         }
 
         var now = this.TimeProvider.GetUtcNow().UtcDateTime;
-        var bidResult = await store.PlaceBidAsync(
-            auctionId,
-            login,
-            charName,
-            amount,
-            cfg.MinBidStepAbsolute,
-            cfg.MinBidStepPercent,
-            cfg.LastMinuteExtensionSeconds,
-            now).ConfigureAwait(false);
-
-        if (bidResult.Status != AuctionBidStatus.Success)
+        var accountId = HNMO.Persistence.ObjectExtensions.GetId(account);
+        AuctionBidResult? bidResult = null;
+        var committed = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await this.RefundBidAsync(player, account, existing.Currency, amount).ConfigureAwait(false);
-            var (en, vi) = bidResult.Status switch
+            CashShopCoinGrant? coinReceipt = null;
+            if (existing.Currency == AuctionCurrency.Zen)
             {
-                AuctionBidStatus.Ended => ("This auction has already ended.", "Phiên đấu giá đã kết thúc."),
-                AuctionBidStatus.SelfBidForbidden => ("You cannot bid on your own auction.", "Bạn không thể tự đặt giá cho phiên của mình."),
-                AuctionBidStatus.AlreadyHighestBidder => ("You are already the highest bidder.", "Bạn đang là người trả giá cao nhất."),
-                AuctionBidStatus.BidTooLow => ($"Bid too low. Minimum required: {bidResult.RequiredMinimumBid:N0}.", $"Giá đặt quá thấp. Tối thiểu: {bidResult.RequiredMinimumBid:N0}."),
-                _ => ("Bid rejected.", "Không thể đặt giá."),
-            };
-            await NotifyPlayerAsync(player, en, vi).ConfigureAwait(false);
+                if (player.SavesDisabled || !player.TryRemoveMoney(amount))
+                {
+                    await NotifyPlayerAsync(player, $"Not enough Zen ({amount:N0} required).", $"Không đủ Zen (cần {amount:N0}).").ConfigureAwait(false);
+                    return false;
+                }
+            }
+            else
+            {
+                await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+                var coinType = ToCoinType(existing.Currency);
+                if (!account.TrySubtractCashShopCoins(coinType, amount))
+                {
+                    await NotifyPlayerAsync(player, $"Not enough {existing.Currency} ({amount:N0} required).", $"Không đủ {existing.Currency} (cần {amount:N0}).").ConfigureAwait(false);
+                    return false;
+                }
+
+                coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, coinType, -amount, CashShopBalanceReason.MarketPurchase);
+            }
+
+            var opId = Guid.NewGuid();
+            var request = new AssetOperationRequest(
+                opId,
+                accountId,
+                "auction-bid",
+                AssetOperationCommitter.PayloadHash($"auction-bid|{auctionId}|{login}|{existing.Currency}|{amount}"),
+                "game",
+                auctionId,
+                [],
+                TransactionalAction: async (conn, tx, ct) =>
+                {
+                    bidResult = await store.PlaceBidInTxAsync(
+                        conn,
+                        tx,
+                        auctionId,
+                        login,
+                        charName,
+                        amount,
+                        cfg.MinBidStepAbsolute,
+                        cfg.MinBidStepPercent,
+                        cfg.LastMinuteExtensionSeconds,
+                        now,
+                        ct).ConfigureAwait(false);
+                    return bidResult.Status == AuctionBidStatus.Success;
+                });
+
+            var status = await this.CommitOperationAsync(player, request).ConfigureAwait(false);
+            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            {
+                return true;
+            }
+
+            if (status is not null)
+            {
+                if (existing.Currency == AuctionCurrency.Zen)
+                {
+                    player.TryAddMoney(amount);
+                }
+                else
+                {
+                    var coinType = ToCoinType(existing.Currency);
+                    account.TryAddCashShopCoins(coinType, amount);
+                    if (coinReceipt is not null)
+                    {
+                        await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                    }
+                }
+
+                var (en, vi) = bidResult?.Status switch
+                {
+                    AuctionBidStatus.Ended => ("This auction has already ended.", "Phiên đấu giá đã kết thúc."),
+                    AuctionBidStatus.SelfBidForbidden => ("You cannot bid on your own auction.", "Bạn không thể tự đặt giá cho phiên của mình."),
+                    AuctionBidStatus.AlreadyHighestBidder => ("You are already the highest bidder.", "Bạn đang là người trả giá cao nhất."),
+                    AuctionBidStatus.BidTooLow => ($"Bid too low. Minimum required: {bidResult.RequiredMinimumBid:N0}.", $"Giá đặt quá thấp. Tối thiểu: {bidResult.RequiredMinimumBid:N0}."),
+                    _ => ("Could not save bid.", "Không thể lưu đặt giá."),
+                };
+                await NotifyPlayerAsync(player, en, vi).ConfigureAwait(false);
+            }
+
+            return false;
+        }).ConfigureAwait(false);
+
+        if (!committed)
+        {
             return false;
         }
 
@@ -445,43 +539,39 @@ public sealed class ItemAuctionPlugIn :
 
         var itemsClaimed = 0;
         var gremoryClaimed = 0;
-        foreach (var d in deliveries)
-        {
-            await store.MarkDeliveryAttemptAsync(d.Id, this.TimeProvider.GetUtcNow().UtcDateTime).ConfigureAwait(false);
-            var giveResult = d.Item.StorageId == Guid.Empty
-                ? (await GiftCodeRewards.GiveGoodsAsync(player, ToOwedReward(d.Item)).ConfigureAwait(false) ? HeldItems.GiveResult.Given : HeldItems.GiveResult.NoRoom)
-                : await HeldItems.GiveAsync(player, d.Item.StorageId, d.Item.HeldByAccountId).ConfigureAwait(false);
+        var zenClaimed = 0L;
+        var accountId = HNMO.Persistence.ObjectExtensions.GetId(account);
 
-            if (giveResult == HeldItems.GiveResult.Given || giveResult == HeldItems.GiveResult.Gone)
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            foreach (var d in deliveries)
             {
-                await store.CompleteDeliveryAsync(d.Id).ConfigureAwait(false);
-                itemsClaimed++;
-            }
-            else if (giveResult == HeldItems.GiveResult.NoRoom)
-            {
-                if (await this.TryDeliverToGremoryCaseAsync(player, d, cfg.GremoryExpiryDays).ConfigureAwait(false))
+                if (d.Item.StorageId == Guid.Empty)
                 {
-                    await store.CompleteDeliveryAsync(d.Id).ConfigureAwait(false);
-                    gremoryClaimed++;
+                    player.Logger.LogWarning("ItemAuction: delivery {DeliveryId} has no held storage; skipping.", d.Id);
+                    continue;
+                }
+
+                await store.MarkDeliveryAttemptAsync(d.Id, this.TimeProvider.GetUtcNow().UtcDateTime).ConfigureAwait(false);
+                var giveResult = await this.TryDeliverToBagInTxAsync(player, store, d, login, accountId).ConfigureAwait(false);
+                if (giveResult == HeldItems.GiveResult.Given || giveResult == HeldItems.GiveResult.Gone)
+                {
+                    itemsClaimed++;
+                }
+                else if (giveResult == HeldItems.GiveResult.NoRoom)
+                {
+                    if (await this.TryDeliverToGremoryCaseInTxAsync(player, store, d, login, accountId, cfg.GremoryExpiryDays).ConfigureAwait(false))
+                    {
+                        gremoryClaimed++;
+                    }
                 }
             }
-        }
 
-        var zenClaimed = 0L;
-        var claimId = Guid.NewGuid().ToString("N");
-        var maxZen = player.GameContext.Configuration.MaximumInventoryMoney > 0
-            ? player.GameContext.Configuration.MaximumInventoryMoney
-            : 2_000_000_000;
+            var maxZen = player.GameContext.Configuration.MaximumInventoryMoney > 0
+                ? player.GameContext.Configuration.MaximumInventoryMoney
+                : 2_000_000_000;
 
-        foreach (var p in payouts)
-        {
-            if (!await store.BeginPayoutClaimAsync(p.Id, claimId).ConfigureAwait(false))
-            {
-                continue;
-            }
-
-            var ok = false;
-            try
+            foreach (var p in payouts)
             {
                 if (p.Currency == AuctionCurrency.Zen)
                 {
@@ -491,37 +581,83 @@ public sealed class ItemAuctionPlugIn :
                             player,
                             $"Cannot claim {p.Amount:N0} Zen: inventory Zen limit ({maxZen:N0}) reached.",
                             $"Không thể nhận {p.Amount:N0} Zen: đã đạt giới hạn Zen túi đồ ({maxZen:N0}).").ConfigureAwait(false);
-                        ok = false;
+                        continue;
                     }
-                    else if (player.TryAddMoney(p.Amount) && await player.SaveProgressAsync().ConfigureAwait(false))
+
+                    if (!player.TryAddMoney(p.Amount))
+                    {
+                        continue;
+                    }
+
+                    var payReq = new AssetOperationRequest(
+                        Guid.NewGuid(),
+                        accountId,
+                        "auction-claim-zen",
+                        AssetOperationCommitter.PayloadHash($"auction-claim-zen|{p.Id}|{login}|{p.Amount}"),
+                        "game",
+                        p.Id,
+                        [],
+                        TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompletePayoutInTxAsync(conn, tx, p.Id, login, ct)));
+                    var payStatus = await this.CommitOperationAsync(player, payReq).ConfigureAwait(false);
+                    if (payStatus is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
                     {
                         zenClaimed += p.Amount;
-                        ok = true;
+                    }
+                    else if (payStatus is not null)
+                    {
+                        player.TryRemoveMoney(p.Amount);
+                    }
+                    else
+                    {
+                        break;
                     }
                 }
                 else
                 {
-                    var coinType = ToCoinType(p.Currency);
-                    if (CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
-                            player.PersistenceContext,
-                            account,
-                            coinType,
-                            p.Amount,
-                            CashShopBalanceReason.MarketPurchase,
-                            "HNMO Item Auction",
-                            $"auction-payout:{p.Id}",
-                            logger: player.Logger)
-                        && await player.SaveProgressAsync().ConfigureAwait(false))
+                    if (!IsCashShopCurrencyAllowed(player))
                     {
-                        ok = true;
+                        continue;
+                    }
+
+                    var coinType = ToCoinType(p.Currency);
+                    if (!account.TryAddCashShopCoins(coinType, p.Amount))
+                    {
+                        continue;
+                    }
+
+                    var receipt = CashShopBalanceReceipt.Record(
+                        player.PersistenceContext,
+                        account,
+                        coinType,
+                        p.Amount,
+                        CashShopBalanceReason.MarketPurchase,
+                        $"auction-payout:{p.Id}");
+
+                    var payReq = new AssetOperationRequest(
+                        Guid.NewGuid(),
+                        accountId,
+                        "auction-claim-coins",
+                        AssetOperationCommitter.PayloadHash($"auction-claim-coins|{p.Id}|{login}|{p.Currency}|{p.Amount}"),
+                        "game",
+                        p.Id,
+                        [],
+                        TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompletePayoutInTxAsync(conn, tx, p.Id, login, ct)));
+                    var payStatus = await this.CommitOperationAsync(player, payReq).ConfigureAwait(false);
+                    if (payStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                    {
+                        if (payStatus is not null)
+                        {
+                            account.TrySubtractCashShopCoins(coinType, p.Amount);
+                            await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            break;
+                        }
                     }
                 }
             }
-            finally
-            {
-                await store.EndPayoutClaimAsync(p.Id, claimId, ok).ConfigureAwait(false);
-            }
-        }
+        }).ConfigureAwait(false);
 
         if (itemsClaimed > 0 || gremoryClaimed > 0 || zenClaimed > 0)
         {
@@ -532,48 +668,134 @@ public sealed class ItemAuctionPlugIn :
         }
     }
 
-    private async ValueTask<bool> TryDeliverToGremoryCaseAsync(Player player, AuctionDeliveryRecord delivery, int expiryDays)
+    private async ValueTask<HeldItems.GiveResult> TryDeliverToBagInTxAsync(
+        Player player,
+        IAuctionStore store,
+        AuctionDeliveryRecord delivery,
+        string login,
+        Guid accountId)
+    {
+        if (player.Inventory is not { } inventory || delivery.Item.StorageId == Guid.Empty)
+        {
+            return HeldItems.GiveResult.Failed;
+        }
+
+        var storage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(delivery.Item.StorageId).ConfigureAwait(false);
+        if (storage is null || storage.Items.FirstOrDefault() is not { } item)
+        {
+            var goneReq = new AssetOperationRequest(
+                Guid.NewGuid(),
+                accountId,
+                "auction-claim-item",
+                AssetOperationCommitter.PayloadHash($"auction-claim-item-gone|{delivery.Id}|{login}"),
+                "game",
+                delivery.Id,
+                [],
+                TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompleteDeliveryInTxAsync(conn, tx, delivery.Id, login, ct)));
+            var goneStatus = await this.CommitOperationAsync(player, goneReq).ConfigureAwait(false);
+            return goneStatus is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted
+                ? HeldItems.GiveResult.Gone
+                : HeldItems.GiveResult.Failed;
+        }
+
+        if (delivery.Item.HeldByAccountId != Guid.Empty
+            && accountId != delivery.Item.HeldByAccountId
+            && GiftItemRegistry.IsBound(item.Serial))
+        {
+            return HeldItems.GiveResult.Bound;
+        }
+
+        if (inventory.CheckInvSpace(item) is not { } slot)
+        {
+            return HeldItems.GiveResult.NoRoom;
+        }
+
+        storage.Items.Remove(item);
+        if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+        {
+            storage.Items.Add(item);
+            return HeldItems.GiveResult.NoRoom;
+        }
+
+        await player.PersistenceContext.DeleteAsync(storage).ConfigureAwait(false);
+
+        var req = new AssetOperationRequest(
+            Guid.NewGuid(),
+            accountId,
+            "auction-claim-item",
+            AssetOperationCommitter.PayloadHash($"auction-claim-item|{delivery.Id}|{login}"),
+            "game",
+            delivery.Id,
+            [],
+            TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompleteDeliveryInTxAsync(conn, tx, delivery.Id, login, ct)));
+        var status = await this.CommitOperationAsync(player, req).ConfigureAwait(false);
+        if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+        {
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+            return HeldItems.GiveResult.Given;
+        }
+
+        if (status is not null)
+        {
+            await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            item.ItemSlot = 0;
+            storage.Items.Add(item);
+        }
+
+        return HeldItems.GiveResult.Failed;
+    }
+
+    private async ValueTask<bool> TryDeliverToGremoryCaseInTxAsync(
+        Player player,
+        IAuctionStore store,
+        AuctionDeliveryRecord delivery,
+        string login,
+        Guid accountId,
+        int expiryDays)
     {
         try
         {
-            Item? itemToStore = null;
-            ItemStorage? heldStorage = null;
-            if (delivery.Item.StorageId != Guid.Empty)
+            if (delivery.Item.StorageId == Guid.Empty)
             {
-                heldStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(delivery.Item.StorageId).ConfigureAwait(false);
-                itemToStore = heldStorage?.Items.FirstOrDefault();
+                return false;
             }
-            else
+
+            var heldStorage = await player.PersistenceContext.GetByIdAsync<ItemStorage>(delivery.Item.StorageId).ConfigureAwait(false);
+            var itemToStore = heldStorage?.Items.FirstOrDefault();
+            if (heldStorage is null || itemToStore?.Definition is null)
             {
-                var def = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == delivery.Item.Group && i.Number == delivery.Item.Number);
-                if (def is not null)
+                return false;
+            }
+
+            var rewardId = GremoryCaseStore.StageCharacterRewardInContext(player, itemToStore, GremoryCaseSource.Other, expiryDays, out var boundTag);
+            if (rewardId is not { } stagedId)
+            {
+                return false;
+            }
+
+            await player.PersistenceContext.DeleteAsync(heldStorage).ConfigureAwait(false);
+
+            var request = new AssetOperationRequest(
+                Guid.NewGuid(),
+                accountId,
+                "auction-claim-gremory",
+                AssetOperationCommitter.PayloadHash($"auction-claim-gremory|{delivery.Id}|{stagedId:N}|{login}"),
+                "game",
+                delivery.Id,
+                [],
+                TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompleteDeliveryInTxAsync(conn, tx, delivery.Id, login, ct)));
+            var status = await this.CommitOperationAsync(player, request).ConfigureAwait(false);
+            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            {
+                if (boundTag is not null)
                 {
-                    itemToStore = player.PersistenceContext.CreateNew<Item>();
-                    itemToStore.Definition = def;
-                    itemToStore.Level = delivery.Item.Level;
-                    itemToStore.Durability = delivery.Item.Durability;
-                    itemToStore.HasSkill = delivery.Item.Skill;
+                    HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(GremoryCaseService.BoundOriginKey(stagedId), boundTag, "GremoryCase");
                 }
+
+                return true;
             }
 
-            if (itemToStore?.Definition is null)
-            {
-                return false;
-            }
-
-            var addResult = await GremoryCaseService.AddForCharacterAsync(player, itemToStore, GremoryCaseSource.Other, expiryDays).ConfigureAwait(false);
-            if (!addResult.Added)
-            {
-                return false;
-            }
-
-            if (heldStorage is not null)
-            {
-                await player.PersistenceContext.DeleteAsync(heldStorage).ConfigureAwait(false);
-                await player.SaveProgressAsync().ConfigureAwait(false);
-            }
-
-            return true;
+            return false;
         }
         catch (Exception ex)
         {
@@ -582,72 +804,14 @@ public sealed class ItemAuctionPlugIn :
         }
     }
 
-    private async ValueTask<bool> TryDebitBidAsync(Player player, Account account, AuctionCurrency currency, int amount)
-    {
-        if (currency == AuctionCurrency.Zen)
-        {
-            if (player.SavesDisabled || !player.TryRemoveMoney(amount))
-            {
-                await NotifyPlayerAsync(player, $"Not enough Zen ({amount:N0} required).", $"Không đủ Zen (cần {amount:N0}).").ConfigureAwait(false);
-                return false;
-            }
+    private ValueTask<AssetCommitStatus?> CommitOperationAsync(Player player, AssetOperationRequest request) =>
+        this.CommitForTests is not null
+            ? this.CommitForTests(player, request)
+            : AssetOperationCommitter.CommitAsync(player, request);
 
-            if (!await player.SaveProgressAsync().ConfigureAwait(false))
-            {
-                player.TryAddMoney(amount);
-                return false;
-            }
-
-            return true;
-        }
-
-        var coinType = ToCoinType(currency);
-        if (!account.TrySubtractCashShopCoins(coinType, amount))
-        {
-            await NotifyPlayerAsync(player, $"Not enough {currency} ({amount:N0} required).", $"Không đủ {currency} (cần {amount:N0}).").ConfigureAwait(false);
-            return false;
-        }
-
-        CashShopBalanceReceipt.Record(player.PersistenceContext, account, coinType, -amount, CashShopBalanceReason.MarketPurchase);
-
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
-        {
-            CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
-                player.PersistenceContext,
-                account,
-                coinType,
-                amount,
-                CashShopBalanceReason.MarketPurchase,
-                "HNMO Item Auction",
-                "auction-bid-rollback",
-                logger: player.Logger);
-            return false;
-        }
-
-        return true;
-    }
-
-    private async ValueTask RefundBidAsync(Player player, Account account, AuctionCurrency currency, int amount)
-    {
-        if (currency == AuctionCurrency.Zen)
-        {
-            player.TryAddMoney(amount);
-            await player.SaveProgressAsync().ConfigureAwait(false);
-            return;
-        }
-
-        var coinType = ToCoinType(currency);
-        CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
-            player.PersistenceContext,
-            account,
-            coinType,
-            amount,
-            CashShopBalanceReason.MarketPurchase,
-            "HNMO Item Auction",
-            "auction-bid-refund",
-            logger: player.Logger);
-        await player.SaveProgressAsync().ConfigureAwait(false);
-    }
+    private static bool IsCashShopCurrencyAllowed(Player player) =>
+        !ClassicRules.Active
+        && CashShop.CashShopFeaturePlugIn.GetSettings(player.GameContext) is not null;
 
     private async ValueTask<bool> EnsureSafeZoneAsync(Player player, AuctionConfiguration cfg)
     {
