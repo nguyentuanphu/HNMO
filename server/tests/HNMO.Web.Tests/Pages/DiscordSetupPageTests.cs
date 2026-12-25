@@ -41,6 +41,7 @@ public class DiscordSetupPageTests
     private string _filePath = string.Empty;
     private PlugInConfiguration _publisherConfiguration = null!;
     private GameConfiguration _gameConfiguration = null!;
+    private Mock<IContext> _dataContext = null!;
     private DiscordConfigurationService _configurationService = null!;
 
     /// <summary>
@@ -63,9 +64,10 @@ public class DiscordSetupPageTests
         gameConfiguration.SetupGet(c => c.PlugInConfigurations).Returns(new List<PlugInConfiguration> { this._publisherConfiguration });
         gameConfigurationSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfiguration.Object);
         this._gameConfiguration = gameConfiguration.Object;
-        var dataContext = new Mock<IContext>();
-        dataContext.Setup(context => context.CreateNew<PlugInConfiguration>(It.IsAny<object?[]>())).Returns(() => new PlugInConfiguration());
-        gameConfigurationSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dataContext.Object);
+        this._dataContext = new Mock<IContext>();
+        this._dataContext.Setup(context => context.CreateNew<PlugInConfiguration>(It.IsAny<object?[]>())).Returns(() => new PlugInConfiguration());
+        this._dataContext.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        gameConfigurationSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(this._dataContext.Object);
 
         this._configurationService = new DiscordConfigurationService(
             this._filePath,
@@ -605,6 +607,18 @@ public class DiscordSetupPageTests
 
             messages.Add(entry);
         }
+    }
+
+    /// <summary>
+    /// Shows an error toast when saving publisher settings to the database returns false.
+    /// </summary>
+    [Test]
+    public async Task ShowsErrorWhenDatabaseSaveReturnsFalseAsync()
+    {
+        this._dataContext.Setup(context => context.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var cut = this.RenderLoaded();
+        await cut.FindAll("button").First(button => button.TextContent.Contains(Resources.Save)).ClickAsync(new MouseEventArgs()).ConfigureAwait(false);
+        this._toastService.Verify(service => service.ShowError(It.Is<string>(msg => msg.Contains("Could not save changes to the database.", StringComparison.Ordinal)), null));
     }
 
     /// <summary>

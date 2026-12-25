@@ -454,7 +454,7 @@ internal sealed partial class GameLauncher
             return await forTests(reports, cancellationToken).ConfigureAwait(false);
         }
 
-        var start = this.CreateWorldDataMoveStart();
+        var start = this.CreateServerTaskStart(this._bringsWorldDataBack ? "--move-world-data-back" : "--move-world-data");
         WorldDataMoveReportResult? result = null;
         using var log = new RollingLogWriter(this.LogDirectory, "world-data-move.log", 10L * 1024 * 1024, 30, 50L * 1024 * 1024);
         try
@@ -518,11 +518,12 @@ internal sealed partial class GameLauncher
         }
     }
 
-    private ProcessStartInfo CreateWorldDataMoveStart()
+    // The server program with one task instead of a season. It ends when it's done.
+    private ProcessStartInfo CreateServerTaskStart(params string[] task)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (program, arguments, bundledRuntimeDirectory) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress: null);
-        var start = new ProcessStartInfo(program, [.. arguments, this._bringsWorldDataBack ? "--move-world-data-back" : "--move-world-data"])
+        var start = new ProcessStartInfo(program, [.. arguments, .. task])
         {
             WorkingDirectory = serverDirectory,
             UseShellExecute = false,

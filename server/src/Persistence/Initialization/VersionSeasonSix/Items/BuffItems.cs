@@ -66,6 +66,11 @@ internal class BuffItems : InitializerBase
     /// </remarks>
     private const float ScrollOfDefenseBaseDefense = 60f;
 
+    /// <summary>
+    /// The additional item drop rate of the Seals of Wealth and Divinity: 50 % more item drops, as the client's tooltip says.
+    /// </summary>
+    internal const float SealItemDropRateBonus = 0.5f;
+
     private static readonly TimeSpan SealDuration = TimeSpan.FromMinutes(30);
 
     private static readonly TimeSpan ScrollDuration = TimeSpan.FromMinutes(30);
@@ -103,12 +108,12 @@ internal class BuffItems : InitializerBase
             // Seals. Their experience rates only apply to the normal or to the master experience.
             // The seals which change the experience share a sub type, so they don't stack.
             this.CreateItem(13, 43, 1, 1, () => ItemNames.SealOfAscension, MagicEffectNumber.SealAscension, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.ExperienceRate, 1.5f)),
-            this.CreateItem(13, 44, 1, 1, () => ItemNames.SealOfWealth, MagicEffectNumber.SealWealth, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.ExperienceRate, 2f)),
+            this.CreateItem(13, 44, 1, 1, () => ItemNames.SealOfWealth, MagicEffectNumber.SealWealth, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.ExperienceRate, 2f), Boost.Add(Stats.BonusItemDropRate, SealItemDropRateBonus)),
             this.CreateItem(13, 45, 1, 1, () => ItemNames.SealOfSustenance, MagicEffectNumber.SealSustenance, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.ExperienceRate, 0f), Boost.Multiply(Stats.MasterExperienceRate, 0f), Boost.Multiply(Stats.BonusExperienceRate, 0f)),
             this.CreateItem(13, 62, 1, 1, () => ItemNames.SealOfHealing, MagicEffectNumber.SealOfHealing, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.ExperienceRate, 1.5f), Boost.Add(Stats.HealthRecoveryMultiplier, 0.05f)),
-            this.CreateItem(13, 63, 1, 1, () => ItemNames.SealOfDivinity, MagicEffectNumber.SealOfDivinity, RecoverySealSubType, SealDuration, false, Boost.Add(Stats.ManaRecoveryMultiplier, 0.05f)),
+            this.CreateItem(13, 63, 1, 1, () => ItemNames.SealOfDivinity, MagicEffectNumber.SealOfDivinity, RecoverySealSubType, SealDuration, false, Boost.Add(Stats.ManaRecoveryMultiplier, 0.05f), Boost.Add(Stats.BonusItemDropRate, SealItemDropRateBonus)),
             this.CreateItem(13, 93, 1, 1, () => ItemNames.MasterSealOfAscension, MagicEffectNumber.MasterSealOfAscension, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.MasterExperienceRate, 1.5f)),
-            this.CreateItem(13, 94, 1, 1, () => ItemNames.MasterSealOfWealth, MagicEffectNumber.MasterSealOfWealth, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.MasterExperienceRate, 2f)),
+            this.CreateItem(13, 94, 1, 1, () => ItemNames.MasterSealOfWealth, MagicEffectNumber.MasterSealOfWealth, ExperienceSealSubType, SealDuration, false, Boost.Multiply(Stats.MasterExperienceRate, 2f), Boost.Add(Stats.BonusItemDropRate, SealItemDropRateBonus)),
 
             // Talismans, which protect from the death penalty and from the durability loss of the equipped items.
             this.CreateItem(13, 81, 1, 1, () => ItemNames.TalismanOfGuardian, MagicEffectNumber.TalismanOfGuardian, DeathPenaltyTalismanSubType, TalismanDuration, false, Boost.Add(Stats.DeathPenaltyProtection, 1f)),

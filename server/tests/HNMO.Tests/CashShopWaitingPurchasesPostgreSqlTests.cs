@@ -13,6 +13,7 @@ using HNMO.Persistence;
 /// <summary>
 /// The step at the start of the game servers which saves the content of earlier purchases, against a real
 /// PostgreSQL database.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]

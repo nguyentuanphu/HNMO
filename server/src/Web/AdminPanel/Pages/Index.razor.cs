@@ -306,7 +306,11 @@ public partial class Index : IDisposable
                 if (row is not null)
                 {
                     row.CustomConfiguration = json;
-                    await ctx.SaveChangesAsync().ConfigureAwait(true);
+                    if (!await ctx.SaveChangesAsync().ConfigureAwait(true))
+                    {
+                        this.Logger.LogWarning("Could not persist Banned Words notice dismissal.");
+                        return;
+                    }
                 }
             }
         }
