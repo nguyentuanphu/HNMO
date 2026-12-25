@@ -167,10 +167,13 @@ else
                     <label class="form-label" for="gr-pvp-red" title="@L("Percentage reduction applied to player-vs-player hits (0..95)", "Phần trăm giảm sát thương PvP (0..95)")">@L("PvP damage reduction (%)", "Giảm sát thương PvP (%)")</label>
                     <input class="form-control form-control-sm" id="gr-pvp-red" type="number" min="0" max="95" @bind="this._combatConfig.PvpDamageReductionPercent" />
                 </div>
+                @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+                {
                 <div class="col-md-4">
                     <label class="form-label" for="gr-cs-red" title="@L("Percentage reduction applied in Castle Siege / Valley of Loren (0..95)", "Phần trăm giảm sát thương Công Thành (0..95)")">@L("Castle Siege reduction (%)", "Giảm sát thương Công Thành (%)")</label>
                     <input class="form-control form-control-sm" id="gr-cs-red" type="number" min="0" max="95" @bind="this._combatConfig.CastleSiegeDamageReductionPercent" />
                 </div>
+                }
             </div>
             <button type="button" class="btn btn-sm btn-primary" id="gr-combat-save" disabled="@this._isSaving" @onclick="this.SaveCombatLimitsAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save combat limits", "Lưu giới hạn chiến đấu")</button>
         </div>

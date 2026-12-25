@@ -107,7 +107,9 @@ else
                             {
                                 <label>@Resources.TopRacesClass
                                     <select class="form-select form-select-sm race-class" @bind="r.Class">
-                                        @foreach (var cls in Enum.GetValues<TopRaceClass>())
+                                        @foreach (var cls in Enum.GetValues<TopRaceClass>().Where(c =>
+                                            !HNMO.Interfaces.HnmoSeasonInstance.IsClassic
+                                            || c is TopRaceClass.DarkKnight or TopRaceClass.DarkWizard or TopRaceClass.FairyElf or TopRaceClass.MagicGladiator))
                                         {
                                             <option value="@cls">@ClassCaption(cls)</option>
                                         }

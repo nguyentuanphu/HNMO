@@ -2381,4 +2381,10 @@
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>Pays the Goblin Points of a package to the account. The quantity of the product is the amount.</value>
   </data>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Private Store Bulletin Board (NPC 651)</value>
+  </data>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.</value>
+  </data>
 </root>

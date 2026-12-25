@@ -1881,6 +1881,9 @@
   <data name="GoldenCherryBlossomBranch" xml:space="preserve">
     <value>Goldener Kirschblütenzweig</value>
   </data>
+  <data name="LuckyCoin" xml:space="preserve">
+    <value>Glücksmünze</value>
+  </data>
   <data name="ChristmasFirecracker" xml:space="preserve">
     <value>Weihnachtsknallkörper</value>
   </data>

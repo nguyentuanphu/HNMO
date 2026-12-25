@@ -1908,6 +1908,9 @@
   <data name="GoldenCherryBlossomBranch" xml:space="preserve">
     <value>黄色樱花树枝</value>
   </data>
+  <data name="LuckyCoin" xml:space="preserve">
+    <value>幸运币</value>
+  </data>
   <data name="ChristmasFirecracker" xml:space="preserve">
     <value>圣诞烟花</value>
   </data>

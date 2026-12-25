@@ -234,7 +234,7 @@ function mount(root: HTMLElement): void {
     characterClass.value = String(selection.classId ?? snapshot.details?.id ?? '');
     characterClass.disabled = snapshot.classes.length === 0 || (pending !== undefined && selection.classId === undefined);
     const details = snapshot.details;
-    const selected = snapshot.classes.find(row => row.id === details?.id);
+    const selected = Array.isArray(snapshot.classes) ? snapshot.classes.find(row => row.id === details?.id) : undefined;
     if (pending || !details || !selected) result.replaceChildren();
     else result.replaceChildren(renderClass(details, selected, id => { void load(snapshot?.enabled ? snapshot.serverId : undefined, id); }));
   }

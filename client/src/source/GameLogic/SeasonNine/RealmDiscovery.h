@@ -103,6 +103,9 @@ struct WebsiteServerInfo
     int maximumMasterLevel = 200;
     int maximumPartySize = 5;
     int maximumCharactersPerAccount = 5;
+    // Only accounts with VIP may join; an older server that does not say so has none.
+    bool vipOnly = false;
+    bool pvpEnabled = true;
 };
 
 struct WebsiteDataSnapshot

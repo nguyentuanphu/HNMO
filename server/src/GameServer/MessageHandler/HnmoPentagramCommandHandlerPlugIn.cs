@@ -40,7 +40,7 @@ internal class HnmoPentagramCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var action = packet.Span[4];
-        if (action is < 1 or > 7)
+        if (action is < 1 or > 8)
         {
             return;
         }
@@ -56,7 +56,7 @@ internal class HnmoPentagramCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         // A mix or an extraction without a token (an older client) is refused: the player could not have seen its terms.
         // An older web page shows nothing for that answer, so the player is also told to reload the page.
-        var needsTerms = action is 5 or 6 or 7;
+        var needsTerms = action is 5 or 6 or 7 or 8;
         if (needsTerms && terms is null)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PentagramReloadPage)).ConfigureAwait(false);
@@ -89,6 +89,7 @@ internal class HnmoPentagramCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             5 => await PentagramActions.RemoveErrtelAsync(player, index, terms).ConfigureAwait(false),
             6 => await PentagramActions.LevelUpErrtelAsync(player, slot, terms).ConfigureAwait(false),
             7 => await PentagramActions.RankUpErrtelAsync(player, slot, index, terms).ConfigureAwait(false),
+            8 => await PentagramActions.MixAsync(player, index, slot, terms).ConfigureAwait(false),
             _ => null,
         };
 }

@@ -4473,6 +4473,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets LuckyCoin from the configuration name resources.</summary>
+        public static string LuckyCoin {
+            get {
+                return ResourceManager.GetString("LuckyCoin", resourceCulture);
+            }
+        }
+
         /// <summary>Gets ChristmasFirecracker from the configuration name resources.</summary>
         public static string ChristmasFirecracker {
             get {

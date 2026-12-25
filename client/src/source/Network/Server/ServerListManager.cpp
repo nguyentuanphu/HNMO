@@ -27,6 +27,12 @@ std::string_view GetGameLocale()
     const char* locale = I18N::GetCurrentLocale();
     return locale != nullptr ? std::string_view(locale) : Data::LocalizedString::NeutralLocale;
 }
+
+bool HasPvPEverywhere(const std::array<Data::ServerList::ChannelSettings, MAX_SERVER_PER_GROUP>& channels)
+{
+    return std::all_of(channels.begin(), channels.end(),
+                       [](const Data::ServerList::ChannelSettings& channel) { return channel.pvp; });
+}
 } // namespace
 
 CServerListManager::CServerListManager()
@@ -155,6 +161,68 @@ void CServerListManager::ClearHostWorldNames()
     ApplyHostGroupNamesToGroups();
 }
 
+std::array<Data::ServerList::ChannelSettings, MAX_SERVER_PER_GROUP> CServerListManager::ResolveChannels(
+    int groupId, const Data::ServerList::ServerGroup& group) const
+{
+    std::array<Data::ServerList::ChannelSettings, MAX_SERVER_PER_GROUP> channels = group.channels;
+    for (int channel = 0; channel < MAX_SERVER_PER_GROUP; ++channel)
+    {
+        const auto host = m_hostChannels.find(Data::ServerList::ChannelServerId(groupId, channel));
+        if (host == m_hostChannels.end())
+        {
+            continue;
+        }
+        Data::ServerList::ChannelSettings& settings = channels[static_cast<size_t>(channel)];
+        settings.pvp = host->second.pvp;
+        if (!host->second.vipOnly)
+        {
+            settings.vip.clear();
+        }
+        else if (settings.vip.empty() && !m_serverList.vipTypes.empty())
+        {
+            settings.vip = m_serverList.vipTypes.front().id;
+        }
+    }
+    return channels;
+}
+
+void CServerListManager::ApplyHostChannelsToGroups()
+{
+    for (const auto& [sequence, pServerGroup] : m_mapServerGroup)
+    {
+        int unusedSeq = 0;
+        const Data::ServerList::ServerGroup* listGroup =
+            pServerGroup != nullptr ? FindListGroup(pServerGroup->m_iServerIndex, unusedSeq) : nullptr;
+        if (listGroup == nullptr)
+        {
+            continue;
+        }
+        pServerGroup->m_channels = ResolveChannels(pServerGroup->m_iServerIndex, *listGroup);
+        pServerGroup->m_bPvPServer = HasPvPEverywhere(pServerGroup->m_channels);
+        for (CServerInfo* pServerInfo : pServerGroup->m_listServerInfo)
+        {
+            pServerInfo->m_channel = pServerGroup->m_channels[static_cast<size_t>(pServerInfo->m_iIndex - 1)];
+        }
+    }
+    FollowSelectedChannel();
+    ++m_titleVersion;
+}
+
+void CServerListManager::SetHostChannels(std::map<int, HostChannel> channelsByServerId)
+{
+    if (m_hostChannels == channelsByServerId)
+    {
+        return;
+    }
+    m_hostChannels = std::move(channelsByServerId);
+    ApplyHostChannelsToGroups();
+}
+
+void CServerListManager::ClearHostChannels()
+{
+    SetHostChannels({});
+}
+
 void CServerListManager::FollowSelectedChannel()
 {
     int sequence = 0;
@@ -174,7 +242,7 @@ void CServerListManager::FollowSelectedChannel()
     const std::wstring resolvedName =
         Core::Text::FromUtf8(ResolveGroupNameUtf8(m_iSelectServerGroupId, group));
     wcsncpy_s(m_szSelectServerName, resolvedName.c_str(), _TRUNCATE);
-    m_selectChannel = group->channels[static_cast<size_t>(m_iSelectServerIndex - 1)];
+    m_selectChannel = ResolveChannels(m_iSelectServerGroupId, *group)[static_cast<size_t>(m_iSelectServerIndex - 1)];
 }
 
 #ifdef _EDITOR
@@ -385,10 +453,8 @@ bool CServerListManager::MakeServerGroup(IN int iServerGroupIndex, OUT CServerGr
     pServerGroup->m_iSequence = sequence;
     pServerGroup->m_iWidthPos = group.testServer ? CServerGroup::SBP_CENTER : CServerGroup::SBP_LEFT;
     pServerGroup->m_iServerIndex = iServerGroupIndex;
-    pServerGroup->m_channels = group.channels;
-    pServerGroup->m_bPvPServer =
-        std::all_of(group.channels.begin(), group.channels.end(),
-                    [](const Data::ServerList::ChannelSettings& channel) { return channel.pvp; });
+    pServerGroup->m_channels = ResolveChannels(iServerGroupIndex, group);
+    pServerGroup->m_bPvPServer = HasPvPEverywhere(pServerGroup->m_channels);
 
     return true;
 }

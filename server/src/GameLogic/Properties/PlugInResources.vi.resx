@@ -2610,4 +2610,10 @@
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>Cộng Goblin Points của gói vào tài khoản. Số lượng của sản phẩm là số điểm.</value>
   </data>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Bảng tin Cửa hàng cá nhân (NPC 651)</value>
+  </data>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa sổ tìm kiếm Cửa hàng cá nhân khi nói chuyện với Bảng tin ở Chợ Loren.</value>
+  </data>
 </root>

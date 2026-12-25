@@ -6466,5 +6466,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized GoblinPointsDeliveryPlugIn_Description text.</summary>
         public static string GoblinPointsDeliveryPlugIn_Description => ResourceManager.GetString("GoblinPointsDeliveryPlugIn_Description", resourceCulture);
+
+        /// <summary>Gets the localized Private Store Bulletin Board talk plug-in name.</summary>
+        public static string BulletinBoardTalkPlugIn_Name => ResourceManager.GetString("BulletinBoardTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Private Store Bulletin Board talk plug-in description.</summary>
+        public static string BulletinBoardTalkPlugIn_Description => ResourceManager.GetString("BulletinBoardTalkPlugIn_Description", resourceCulture)!;
     }
 }

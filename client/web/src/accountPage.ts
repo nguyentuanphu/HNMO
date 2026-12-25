@@ -620,8 +620,7 @@ async function loadDashboardRealms(): Promise<void> {
     if (!res.ok) return;
     const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
     const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
-    const hasClassic = Boolean(info?.classicEnabled) || seasons.some(s => String(s?.id || '').toLowerCase() === 'classic');
-    if (!hasClassic || seasons.length < 2) return;
+    if (seasons.length < 2) return;
     const toolbar = document.getElementById('accountToolbar');
     if (!toolbar || document.getElementById('accountRealmSwitcher')) return;
     const switcher = document.createElement('div');
