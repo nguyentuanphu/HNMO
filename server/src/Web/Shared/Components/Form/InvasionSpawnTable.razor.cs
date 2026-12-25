@@ -5,6 +5,7 @@
 namespace HNMO.Web.Shared.Components.Form;
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
@@ -88,6 +89,14 @@ public partial class InvasionSpawnTable : InputBase<IList<InvasionSpawnConfigura
     protected override string FormatValueAsString(IList<InvasionSpawnConfiguration>? value)
     {
         return JsonSerializer.Serialize(value ?? new List<InvasionSpawnConfiguration>(), JsonOptions);
+    }
+
+    private static string L(string en, string vi) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? vi : en;
+
+    private static void ClearPlace(SpawnViewModel spawn)
+    {
+        spawn.X = null;
+        spawn.Y = null;
     }
 
     private void OnAddClick()
@@ -233,6 +242,9 @@ public partial class InvasionSpawnTable : InputBase<IList<InvasionSpawnConfigura
             this._model.MapIds = this._cachedMaps
                 .Select(m => (ushort)m.Number)
                 .ToList();
+
+            // The field of the place shows the name of the first map.
+            this._parent.StateHasChanged();
         }
 
         /// <summary>

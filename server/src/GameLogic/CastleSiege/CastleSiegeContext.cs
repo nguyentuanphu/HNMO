@@ -8,7 +8,9 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -497,13 +499,14 @@ public class CastleSiegeContext : IEventStateProvider
     /// <summary>
     /// Sends a notification to the players of all game servers of the season.
     /// </summary>
-    /// <param name="message">The message.</param>
+    /// <param name="messageKey">The key of the text in <see cref="PlayerMessage"/>; each player gets it in the own language.</param>
+    /// <param name="arguments">The arguments of the text.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    internal async ValueTask SendNotificationToAllServersAsync(string message)
+    internal async ValueTask SendNotificationToAllServersAsync(string messageKey, params object?[] arguments)
     {
         foreach (var gameContext in this.GetAllGameContexts())
         {
-            await gameContext.SendGlobalNotificationAsync(message).ConfigureAwait(false);
+            await gameContext.ShowGlobalLocalizedMessageAsync(MessageType.GoldenCenter, messageKey, arguments).ConfigureAwait(false);
         }
     }
 

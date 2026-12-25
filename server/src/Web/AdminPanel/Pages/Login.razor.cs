@@ -316,6 +316,7 @@ public partial class Login : IAsyncDisposable
             this._authModule = await this.JsRuntime
                 .InvokeAsync<IJSObjectReference>("import", AdminAuthenticationDefaults.AuthScriptPath)
                 .ConfigureAwait(true);
+            await this._authModule.InvokeVoidAsync("restoreTyped").ConfigureAwait(true);
         }
     }
 

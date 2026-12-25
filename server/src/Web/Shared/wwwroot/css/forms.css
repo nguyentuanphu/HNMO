@@ -98,3 +98,58 @@ label > details.info-popup > div {
   color: var(--omu-text-muted);
   pointer-events: none;
 }
+
+/* Pages with one box per event (Components/EasyForm). */
+.event-grid { columns: 27rem; column-gap: 1rem; }
+.event-grid > * { break-inside: avoid; margin-bottom: 1rem; }
+.event-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .9rem; align-items: start; }
+.event-fields > * { min-width: 0; }
+.event-fields .form-label { margin-bottom: .25rem; }
+.event-fields__wide { grid-column: span 2; }
+.event-fields__all { grid-column: 1 / -1; }
+.event-save { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.exchange-tiers { display: grid; gap: .6rem; margin-top: 1rem; }
+.exchange-tiers__tier { display: grid; grid-template-columns: 5rem 1fr; gap: .5rem; align-items: center; padding-top: .6rem; border-top: 1px solid var(--omu-border); }
+.exchange-tiers__rewards { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.exchange-tiers__reward { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.exchange-tiers__reward small { display: block; color: var(--omu-text-muted); }
+
+/* A list whose entries are one line each and open to edit (EditRow). */
+.edit-rows { display: grid; gap: .5rem; }
+.edit-row { min-width: 0; border: 1px solid var(--omu-border); border-radius: 8px; background: var(--omu-surface); }
+.edit-row--off > summary > .edit-row__text, .edit-row--off > summary > .edit-row__picture { opacity: .65; }
+.edit-row__head { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; cursor: pointer; list-style: none; }
+.edit-row > .edit-row__head::before { content: none !important; }
+.edit-row__head:hover { background: var(--omu-surface-hover); }
+.edit-row__number { flex: 0 0 1.9rem; height: 1.9rem; display: grid; place-items: center; font-weight: 600; border-radius: 50%; background: var(--omu-surface-2); border: 1px solid var(--omu-border); }
+.edit-row__picture { flex: 0 0 56px; min-height: 56px; }
+.edit-row__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.edit-row__text small { display: block; color: var(--omu-text-muted); }
+.edit-row__buttons { display: flex; flex-wrap: wrap; gap: .25rem; }
+.edit-row__body { padding: .9rem; border-top: 1px solid var(--omu-border); }
+.edit-row__texts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .6rem; }
+.edit-row__caption { grid-column: 1 / -1; }
+.coin-steps__list { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.coin-steps__item { display: inline-flex; align-items: center; gap: .35rem; }
+.coin-steps__item .form-control { width: 5.5rem; }
+.coin-steps__remove { padding: 0 .3rem; text-decoration: none; }
+
+/* A table which becomes a list of boxes where its columns don't fit; each cell names itself with data-label. */
+@media (max-width: 767.98px) {
+  .event-fields__wide { grid-column: 1 / -1; }
+  .edit-row__head { flex-wrap: wrap; }
+  .edit-row__text { flex-basis: 55%; }
+  .edit-row__picture:empty { display: none; }
+  .edit-row__buttons { margin-left: auto; }
+  .stack-table > thead { display: none; }
+  .stack-table, .stack-table > tbody, .stack-table > tbody > tr, .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { display: block; width: 100% !important; max-width: none !important; min-width: 0 !important; }
+  .stack-table > tbody > tr { padding: .5rem 0; border-bottom: 1px solid var(--omu-border); }
+  .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { padding: .2rem .5rem; border: 0; text-align: start !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .stack-table > tbody > tr > td:empty { display: none; }
+  .stack-table > tbody > tr > [data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: .8rem; font-weight: 400; color: var(--omu-text-muted); }
+  .stack-table > tbody > tr > td > input:not([type=checkbox]):not([type=radio]), .stack-table > tbody > tr > td > select, .stack-table > tbody > tr > td > textarea { width: 100% !important; max-width: none !important; }
+  /* A header which sorts or filters stays, as one line of buttons. */
+  .stack-table--sorts > thead { display: block; }
+  .stack-table--sorts > thead > tr { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+  .stack-table--sorts > thead > tr > th { width: auto !important; padding: .25rem .5rem; border: 0; }
+}

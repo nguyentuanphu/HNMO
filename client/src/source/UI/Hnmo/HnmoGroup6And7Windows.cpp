@@ -251,8 +251,7 @@ void CHnmoMountChainWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoMountChainCommand(0, u"");
+    Refresh();
 }
 
 void CHnmoMountChainWindow::Close()
@@ -261,35 +260,80 @@ void CHnmoMountChainWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoMountChainWindow::Send(const IdCommand& command)
+{
+    // One command at a time: what the rows say about the bag is old until its answer comes.
+    SyncField(m_View.Binder(), &MountChainRmlModel::ready, "ready", false);
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(command);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoMountChainCommand(command.action, Utf8ToU16(command.id).c_str());
+}
+
+void CHnmoMountChainWindow::Refresh()
+{
+    Send({Request});
+}
+
 void CHnmoMountChainWindow::BindModel(Rml::DataModelConstructor& c, MountChainRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<MountChainRowItem>();
+    rowStruct.RegisterMember("id", &MountChainRowItem::id);
     rowStruct.RegisterMember("name", &MountChainRowItem::name);
     rowStruct.RegisterMember("state", &MountChainRowItem::state);
+    rowStruct.RegisterMember("cost", &MountChainRowItem::cost);
+    rowStruct.RegisterMember("bonus", &MountChainRowItem::bonus);
+    rowStruct.RegisterMember("can_craft", &MountChainRowItem::canCraft);
+    rowStruct.RegisterMember("can_activate", &MountChainRowItem::canActivate);
+    rowStruct.RegisterMember("can_salvage", &MountChainRowItem::canSalvage);
     c.RegisterArray<std::vector<MountChainRowItem>>();
 
     c.Bind("loading", &model.loading);
+    c.Bind("ready", &model.ready);
+    c.Bind("is_off", &model.isOff);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("off_label", &model.offLabel);
     c.Bind("status_text", &model.statusText);
-    c.Bind("claim_label", &model.claimLabel);
+    c.Bind("shards_text", &model.shardsText);
+    c.Bind("help_text", &model.helpText);
+    c.Bind("craft_label", &model.craftLabel);
+    c.Bind("activate_label", &model.activateLabel);
+    c.Bind("salvage_label", &model.salvageLabel);
+    c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
 
-    c.BindEventCallback("mc_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoMountChainCommand(1, u"");
+    c.BindEventCallback("mc_act", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (args.size() == 2)
+            Act(args[0].Get<int>(0), args[1].Get<Rml::String>());
     });
+    c.BindEventCallback("mc_refresh", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Refresh(); });
     c.BindEventCallback("mc_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
 void CHnmoMountChainWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount Chain", "Chuỗi thú cưỡi"));
+    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount chain", "Bộ sưu tập thú cưỡi"));
     SyncField(b, &MountChainRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &MountChainRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MountChainRmlModel::offLabel, "off_label", Tx("The mount chain is off on this server.", "Bộ sưu tập thú cưỡi đang tắt trên máy chủ này."));
+    SyncField(b, &MountChainRmlModel::helpText, "help_text", Tx("Golden Bosses and spare mounts give shards. Forging takes shards, Zen and the mount of the tier before from your bag.", "Boss Hoàng Kim và thú dư cho mảnh. Chế tạo cần mảnh, Zen và thú của bậc trước trong túi."));
+    SyncField(b, &MountChainRmlModel::craftLabel, "craft_label", Tx("Forge", "Chế tạo"));
+    SyncField(b, &MountChainRmlModel::activateLabel, "activate_label", Tx("Activate", "Kích hoạt"));
+    SyncField(b, &MountChainRmlModel::salvageLabel, "salvage_label", Tx("Salvage", "Tách mảnh"));
+    SyncField(b, &MountChainRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &MountChainRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+void CHnmoMountChainWindow::Act(int action, const std::string& id)
+{
+    const auto& model = m_View.GetModel();
+    const auto row = std::find_if(model.rows.begin(), model.rows.end(), [&id](const MountChainRowItem& item) { return item.id == id; });
+    if (!model.ready || row == model.rows.end())
+        return;
+    if ((action == Craft && row->canCraft) || (action == Activate && row->canActivate) || (action == Salvage && row->canSalvage))
+        Send({static_cast<std::uint8_t>(action), id});
 }
 
 bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -300,15 +344,56 @@ bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
+
+    MoneyAnswer read;
+    const bool enabled = read.Flag(j, "enabled");
     std::vector<MountChainRowItem> rows;
-    if (j.contains("mounts") && j["mounts"].is_array())
+    std::string shards;
+    if (enabled)
     {
-        for (const auto& m : j["mounts"])
-            rows.push_back({JsonStr(m, "name"), JsonBool(m, "owned", false) ? Tx("Owned", "Đã sở hữu") : Tx("Locked", "Chưa mở")});
+        shards = Fill(Tx("Mount shards: %s", "Mảnh thú cưỡi: %s"), {Grouped(read.Number(j, "shards"))});
+        const std::string active = JsonStr(j, "activeTierId"); // empty: none
+        const auto& tiers = read.List(j, "tiers");
+        for (const auto& tier : tiers)
+        {
+            MountChainRowItem row;
+            row.id = read.Text(tier, "id");
+            row.name = read.Both(tier, "name");
+            const bool unlocked = read.Flag(tier, "unlocked");
+            const bool isActive = row.id == active;
+            row.state = isActive ? Tx("in use", "đang dùng") : unlocked ? Tx("unlocked", "đã mở") : Tx("locked", "chưa mở");
+            row.cost = Fill(Tx("Cost: %s shards", "Cần: %s mảnh"), {Grouped(read.Number(tier, "shardsRequired"))});
+            const std::string previousId = JsonStr(tier, "previousTierId"); // empty for the first tier
+            if (const auto count = read.Number(tier, "previousMountsRequired"); count > 0 && !previousId.empty())
+            {
+                const auto previous = std::find_if(tiers.begin(), tiers.end(), [&](const auto& other) { return JsonStr(other, "id") == previousId; });
+                if (previous == tiers.end())
+                    read.Refuse();
+                else
+                    row.cost += ", " + std::to_string(count) + "x " + read.Both(*previous, "name");
+            }
+            const std::int64_t inBag = read.Number(tier, "bagDuplicates");
+            row.cost += ", " + Grouped(read.Number(tier, "zenCost")) + " Zen. " + Tx("In your bag: ", "Trong túi: ") + Grouped(inBag);
+            row.bonus = Fill(Tx("+%s PvE defence, +%s% EXP, +%s% Zen, salvage: %s shards",
+                                "+%s thủ PvE, +%s% EXP, +%s% Zen rơi, tách được %s mảnh"),
+                             {ShortNumber(read.Percent(tier, "pveDefenseBonus")), ShortNumber(read.Percent(tier, "bonusExpPercent")),
+                              ShortNumber(read.Percent(tier, "bonusZenPercent")), Grouped(read.Number(tier, "shardsOnSalvage"))});
+            row.canCraft = read.Flag(tier, "canCraft");
+            row.canActivate = unlocked && !isActive;
+            row.canSalvage = inBag > 0;
+            rows.push_back(std::move(row));
+        }
     }
+
+    const bool readable = read.Readable();
+    if (!readable)
+        rows.clear();
     SyncField(b, &MountChainRmlModel::loading, "loading", false);
-    SyncField(b, &MountChainRmlModel::statusText, "status_text", JsonStr(j, "statusText"));
+    SyncField(b, &MountChainRmlModel::ready, "ready", readable && enabled);
+    SyncField(b, &MountChainRmlModel::isOff, "is_off", readable && !enabled);
+    SyncField(b, &MountChainRmlModel::shardsText, "shards_text", Rml::String(readable ? shards : ""));
     SyncField(b, &MountChainRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &MountChainRmlModel::statusText, "status_text", readable ? NoticeText(j) : UnreadableAnswer());
     return true;
 }
 

@@ -4145,9 +4145,9 @@ TEST_CASE("Item Requirements shows what the game asks at each level, from the va
         CHECK(normal[level][Strength] == expected[level]);
     }
     CHECK(ComputeRequirementTable(kris, {true, false, 0})[0][Strength] == 57);
-    CHECK(ComputeRequirementTable(kris, {false, false, 4})[0][Strength] == 47);
+    CHECK(ComputeRequirementTable(kris, {false, false, 4})[0][Strength] == 43);
     // The option level counts as the game counts it: above the Kris's list (4 levels) its last level.
-    CHECK(ComputeRequirementTable(kris, {false, false, 7})[0][Strength] == 47);
+    CHECK(ComputeRequirementTable(kris, {false, false, 7})[0][Strength] == 43);
     // From the draft's own option links: without the additional option the level adds nothing.
     ItemDefinition withoutOption = kris;
     withoutOption.options = {"luck"};

@@ -665,6 +665,52 @@ int64_t AddAdditionalOptionPrice(int64_t gold, int optionLevel)
     return gold + (int64_t)((double)gold * 0.7 * std::pow(2.0, optionLevel - 1));
 }
 
+// Items without a price of their own on the server: it asks the least, 100.
+static bool HasLowestPrice(int type)
+{
+    switch (type)
+    {
+    case ITEM_GM_GIFT:
+    case ITEM_TALISMAN_OF_LUCK:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Items with a fixed price on the server (ClientItemPricesUpdatePlugIn), whatever their level; 0 for the others.
+static int64_t FixedPrice(int type)
+{
+    switch (type)
+    {
+    case ITEM_DEMON:
+    case ITEM_SPIRIT_OF_GUARDIAN:
+    case ITEM_PANDA_TRANSFORMATION_RING:
+    case ITEM_PET_PANDA:
+    case ITEM_SAPPHIRE_RING:
+    case ITEM_RUBY_RING:
+    case ITEM_TOPAZ_RING:
+    case ITEM_AMETHYST_RING:
+    case ITEM_RUBY_NECKLACE:
+    case ITEM_EMERALD_NECKLACE:
+    case ITEM_SAPPHIRE_NECKLACE:
+    case ITEM_SILVER_KEY:
+    case ITEM_GOLD_KEY:
+    case ITEM_SEALED_GOLDEN_BOX:
+    case ITEM_SEALED_SILVER_BOX:
+    case ITEM_GOLDEN_BOX:
+    case ITEM_SILVER_BOX:
+        return 3000;
+    case ITEM_SKELETON_TRANSFORMATION_RING:
+    case ITEM_PET_SKELETON:
+        return 6000;
+    case ITEM_LETHAL_WIZARDS_RING:
+        return 15700;
+    default:
+        return 0;
+    }
+}
+
 int64_t ItemValue(const ITEM* ip, int goldType)
 {
     if (ip->Type == -1) return 0;
@@ -715,11 +761,17 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             break;
         }
     }
-    int Level2 = p->Level + Level * 3;
-    if (Excellent)
+    // 64 bits, as on the server: the price of wings with a high level passes 32.
+    int64_t Level2 = p->Level + Level * 3;
+    // The Lethal Wizard's Ring has fixed bonuses, no excellent options: the server prices it as a plain ring.
+    if (Excellent && ip->Type != ITEM_LETHAL_WIZARDS_RING)
         Level2 += 25;
 
-    if (ip->Type == ITEM_BOLT)
+    if (const int64_t fixed = FixedPrice(ip->Type); fixed != 0)
+    {
+        Gold = fixed;
+    }
+    else if (ip->Type == ITEM_BOLT)
     {
         int sellMoney = 0;
 
@@ -736,6 +788,9 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             break;
         case    3:
             sellMoney = 3000;
+            break;
+        default:
+            sellMoney = 100;
             break;
         }
         if (p->Durability > 0)
@@ -758,6 +813,9 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             break;
         case    3:
             sellMoney = 2800;
+            break;
+        default:
+            sellMoney = 70;
             break;
         }
         if (p->Durability > 0)
@@ -787,6 +845,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     {
         Gold = 15000000;
     }
+
     else if (ip->Type == ITEM_POTION + 141)
     {
         Gold = 224000 * 3;
@@ -803,7 +862,6 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     {
         Gold = 121000 * 3;
     }
-
     else if (ip->Type == ITEM_LOCHS_FEATHER)
     {
         switch (Level)
@@ -844,7 +902,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         case 7: Gold = 1000000; break;
         case 8: Gold = 1200000; break;
         default:
-            Gold = 0;
+            Gold = 10000;
         }
     }
     else if (ip->Type == ITEM_INVISIBILITY_CLOAK)
@@ -903,38 +961,32 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     }
     else if (ip->Type == ITEM_DEVILS_EYE)
     {
-        int iValue[8] = { 30000, 10000, 50000, 100000, 300000, 500000, 800000, 1000000 };
+        int iValue[8] = { 10000, 10000, 50000, 100000, 300000, 500000, 800000, 1000000 };
         Gold = iValue[std::min<int>(std::max<int>(0, Level), 7)];
     }
     else if (ip->Type == ITEM_DEVILS_KEY)
     {
-        int iValue[8] = { 30000, 15000, 75000, 150000, 450000, 750000, 1200000, 1500000 };
+        int iValue[8] = { 15000, 15000, 75000, 150000, 450000, 750000, 1200000, 1500000 };
         Gold = iValue[std::min<int>(std::max<int>(0, Level), 7)];
     }
     else if (ip->Type == ITEM_DEVILS_INVITATION)
     {
-        int iValue[8] = { 120000, 60000, 84000, 120000, 180000, 240000, 300000, 180000 };
+        int iValue[8] = { 120000, 60000, 84000, 120000, 180000, 240000, 300000, 360000 };
         Gold = iValue[std::min<int>(std::max<int>(0, Level), 7)];
     }
     else if (ip->Type == ITEM_OLD_SCROLL || ip->Type == ITEM_ILLUSION_SORCERER_COVENANT || ip->Type == ITEM_SCROLL_OF_BLOOD)
     {
-        switch (Level)
-        {
-        case 1: Gold = 500000; break;
-        case 2: Gold = 600000; break;
-        case 3: Gold = 800000; break;
-        case 4: Gold = 1000000; break;
-        case 5: Gold = 1200000; break;
-        case 6: Gold = 1400000; break;
-        default:
-            Gold = 3000 * 3;
-        }
+        Gold = Level == 1 ? 500000 : (Level + 1) * 200000;
     }
     else if (GameLogic::Items::IsSecondClassQuestItem(ip)
         || GameLogic::Items::IsThirdClassQuestItem(ip)
         )
     {
         Gold = 9000;
+    }
+    else if (HasLowestPrice(ip->Type))
+    {
+        Gold = 100;
     }
     else if (ip->Type == ITEM_ALE && Level == 1)
     {
@@ -951,10 +1003,6 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     else if (ip->Type == ITEM_FIRECRACKER)
     {
         Gold = 200000;
-    }
-    else if (ip->Type == ITEM_GM_GIFT)
-    {
-        Gold = 33 * 3;
     }
     else if (ip->Type == ITEM_TOWN_PORTAL_SCROLL)
     {
@@ -984,8 +1032,8 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     {
         switch (Level)
         {
-        case 0: Gold = 100000; break;
         case 1: Gold = 2400000; break;
+        default: Gold = 1000000; break;
         }
     }
     else if (ip->Type >= ITEM_SMALL_SHIELD_POTION && ip->Type <= ITEM_LARGE_SHIELD_POTION)
@@ -1059,9 +1107,7 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     else if (ip->Type == ITEM_WIZARDS_RING)
     {
         if (Level == 0)
-            Gold = 3000;
-        else if (Level == 1)
-            Gold = 0;
+            Gold = 30000;
     }
     else if (ip->Type == ITEM_FLAME_OF_CONDOR || ip->Type == ITEM_FEATHER_OF_CONDOR)
     {
@@ -1091,10 +1137,6 @@ int64_t ItemValue(const ITEM* ip, int goldType)
                 break;
             }
         }
-    }
-    else if (ip->Type == ITEM_TALISMAN_OF_LUCK)
-    {
-        Gold = 0;
     }
     else
     {
@@ -1251,27 +1293,29 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         Gold = Gold / 3;
     }
 
+    // Fixed prices: a third when selling, as for every other item.
+    const int64_t share = goldType ? 1 : 3;
     if (ip->Type == ITEM_SPLINTER_OF_ARMOR)
-        Gold = (long long)ip->Durability * 50;
+        Gold = (long long)ip->Durability * 50 * share;
     else if (ip->Type == ITEM_BLESS_OF_GUARDIAN)
-        Gold = (long long)ip->Durability * 100;
+        Gold = (long long)ip->Durability * 100 * share;
     else if (ip->Type == ITEM_CLAW_OF_BEAST)
-        Gold = (long long)ip->Durability * 1000;
+        Gold = (long long)ip->Durability * 1000 * share;
     else if (ip->Type == ITEM_FRAGMENT_OF_HORN)
-        Gold = (long long)ip->Durability * 10000;
+        Gold = 10000 * share;
     else if (ip->Type == ITEM_BROKEN_HORN)
-        Gold = 30000;
+        Gold = 30000 * share;
     else if (ip->Type == ITEM_HORN_OF_FENRIR)
-        Gold = 50000;
+        Gold = 50000 * share;
 
     if (ip->Type >= ITEM_PUMPKIN_OF_LUCK && ip->Type <= ITEM_JACK_OLANTERN_DRINK)
     {
-        Gold = (long long)ip->Durability * 50;
+        Gold = (long long)ip->Durability * 50 * share;
     }
 
     if (GameLogic::Items::IsGambleItem(ip))
     {
-        Gold = 2000000;
+        Gold = 2000000 * share / 3;
     }
 
     if (GameLogic::Items::IsDarkLordPet(ip))
@@ -1282,41 +1326,6 @@ int64_t ItemValue(const ITEM* ip, int goldType)
             return -1;
 
         Gold = giPetManager::GetPetItemValue(pPetInfo);
-    }
-
-    switch (ip->Type)
-    {
-    case ITEM_SILVER_KEY:
-    case ITEM_GOLD_KEY:
-    case ITEM_SEALED_GOLDEN_BOX:
-    case ITEM_SEALED_SILVER_BOX:
-    case ITEM_GOLDEN_BOX:
-    case ITEM_SILVER_BOX:
-    case ITEM_PET_PANDA:
-    case ITEM_PANDA_TRANSFORMATION_RING:
-    case ITEM_DEMON:
-    case ITEM_SPIRIT_OF_GUARDIAN:
-    case ITEM_SAPPHIRE_RING:
-    case ITEM_RUBY_RING:
-    case ITEM_TOPAZ_RING:
-    case ITEM_AMETHYST_RING:
-    case ITEM_RUBY_NECKLACE:
-    case ITEM_EMERALD_NECKLACE:
-    case ITEM_SAPPHIRE_NECKLACE:
-        Gold = 1000;
-        break;
-    case ITEM_SKELETON_TRANSFORMATION_RING:
-    case ITEM_PET_SKELETON:
-        Gold = 2000;
-        break;
-    case ITEM_SMALL_CAPE_OF_LORD:
-    case ITEM_SMALL_WING_OF_CURSE:
-    case ITEM_SMALL_WINGS_OF_ELF:
-    case ITEM_SMALL_WINGS_OF_HEAVEN:
-    case ITEM_SMALL_WINGS_OF_SATAN:
-    case ITEM_LITTLE_WARRIORS_CLOAK:
-        Gold = 80;
-        break;
     }
 
     if (ip->Type == ITEM_TRANSFORMATION_RING || ip->Type == ITEM_WIZARDS_RING || ip->Type == ITEM_ARMOR_OF_GUARDSMAN)
@@ -1332,64 +1341,17 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     if ((ip->Type >= ITEM_OLD_SCROLL) && (ip->Type <= ITEM_SCROLL_OF_BLOOD))
         goto EXIT_CALCULATE;
 
-    switch (ip->Type)
-    {
-    case ITEM_SILVER_KEY:	goto EXIT_CALCULATE;
-        // MODEL_POTION+113
-    case ITEM_GOLD_KEY:	goto EXIT_CALCULATE;
-    case ITEM_SEALED_GOLDEN_BOX:	goto EXIT_CALCULATE;
-    case ITEM_SEALED_SILVER_BOX:	goto EXIT_CALCULATE;
-    case ITEM_GOLDEN_BOX:	goto EXIT_CALCULATE;
-    case ITEM_SILVER_BOX:	goto EXIT_CALCULATE;
-    case ITEM_SMALL_CAPE_OF_LORD:
-    case ITEM_SMALL_WING_OF_CURSE:
-    case ITEM_SMALL_WINGS_OF_ELF:
-    case ITEM_SMALL_WINGS_OF_HEAVEN:
-    case ITEM_SMALL_WINGS_OF_SATAN:
-    case ITEM_LITTLE_WARRIORS_CLOAK:
+    // Only what can be worn wears out: the count of the others is no durability.
+    if (p->m_byItemSlot >= MAX_EQUIPMENT || GameLogic::Items::IsGambleItem(ip))
         goto EXIT_CALCULATE;
-    case ITEM_SKELETON_TRANSFORMATION_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_PET_SKELETON:
-        goto EXIT_CALCULATE;
-    case ITEM_PET_PANDA:
-        goto EXIT_CALCULATE;
-    case ITEM_PANDA_TRANSFORMATION_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_DEMON:
-    case ITEM_SPIRIT_OF_GUARDIAN:
-        goto EXIT_CALCULATE;
-    case ITEM_SAPPHIRE_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_RUBY_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_TOPAZ_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_AMETHYST_RING:
-        goto EXIT_CALCULATE;
-    case ITEM_RUBY_NECKLACE:
-        goto EXIT_CALCULATE;
-    case ITEM_EMERALD_NECKLACE:
-        goto EXIT_CALCULATE;
-    case ITEM_SAPPHIRE_NECKLACE:
-        goto EXIT_CALCULATE;
-    case ITEM_HELPER + 128:
-    case ITEM_HELPER + 129:
-    case ITEM_HELPER + 134:
-        goto EXIT_CALCULATE;
-    case ITEM_HELPER + 130:
-    case ITEM_HELPER + 131:
-    case ITEM_HELPER + 132:
-    case ITEM_HELPER + 133:
-        goto EXIT_CALCULATE;
-    }
 
     if (goldType == 1 && !(ip->Type >= ITEM_SPLINTER_OF_ARMOR && ip->Type <= ITEM_HORN_OF_FENRIR))
     {
         //        wchar_t Text[100];
                 //int repairGold = ConvertRepairGold(Gold,ip->Durability, p->Durability, ip->Type, Text);
         DWORD maxDurability = CalcMaxDurability(ip, p, Level);
-        float persent = 1.f - ((float)ip->Durability / (float)maxDurability);
+        // An item with more durability than its maximum lost none; below 0 the price would wrap to a negative one.
+        float persent = maxDurability > 0 ? std::max(0.f, 1.f - ((float)ip->Durability / (float)maxDurability)) : 0.f;
         auto repairGold = (DWORD)(Gold * 0.6f * persent);
 
         if (ip->Type == ITEM_SPIRIT)
@@ -1407,7 +1369,8 @@ EXIT_CALCULATE:
     {
         Gold = (Gold / 10) * 10;
     }
-    if (GameLogic::Items::IsLuckyItemType(ip->Type))
+    // A lucky item can be sold, but not repaired.
+    if (goldType == 2 && GameLogic::Items::IsLuckyItemType(ip->Type))
         Gold = 0;
 
     return (int64_t)Gold;

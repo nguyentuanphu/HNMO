@@ -21,6 +21,8 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.Shared.Components.Form;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 
@@ -99,19 +101,20 @@ public sealed class GuildsLevelsLadderPageTests
         var cut = this._context.Render<GuildsLevelsLadder>();
         cut.WaitForState(() => cut.FindAll("#guilds-levels tbody tr").Count == 10, LoadTimeout);
         Assert.That(cut.FindAll("#guilds-sources tbody tr"), Has.Count.EqualTo(Enum.GetValues<GuildXpSource>().Length));
-        Assert.That(cut.FindAll("#guilds-rewards tbody tr"), Has.Count.EqualTo(4));
+        Assert.That(cut.FindAll(".guild-reward"), Has.Count.EqualTo(4));
         Assert.That(cut.Markup, Does.Contain(Resources.GuildsSourceWorldBossDamage));
 
         cut.Find("#guilds-cap").Change("777");
         cut.Find("tr[data-source='MonsterKill'] .source-xp").Change("3");
         cut.Find("tr[data-source='OnlineTime'] .source-on").Change(false);
         cut.Find("tr[data-level='5'] .level-defense").Change("12");
-        cut.Find("#guilds-buffs").Change(false);
+        cut.Find("#guilds-buffs-on").Change(false);
         cut.Find("#guilds-add-level").Click();
         cut.Find("#guilds-add-reward").Click();
-        var last = cut.FindAll("#guilds-rewards tbody tr").Last();
-        last.QuerySelector(".reward-coins")!.Change("9");
-        cut.FindAll("#guilds-rewards tbody tr").Last().QuerySelector(".reward-items")!.Change("14 13 0 1");
+        var last = cut.FindAll(".guild-reward").Last();
+        Assert.That(last.TextContent, Does.Contain("Place 6").And.Contain("Every member gets 10 Goblin Points."));
+        cut.FindAll(".guild-reward").Last().QuerySelectorAll(".reward-editor__money input")[1].Change("9");
+        cut.InvokeAsync(() => cut.FindComponents<LookupNumberField>().Last().Instance.Chosen.InvokeAsync(new GameObjectChoice(GamePictureKind.Item, 14, 13, "Jewel", string.Empty, true)));
         cut.Find("#guilds-save").Click();
 
         cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("777", StringComparison.Ordinal) is true, LoadTimeout);
@@ -129,6 +132,33 @@ public sealed class GuildsLevelsLadderPageTests
     }
 
     /// <summary>
+    /// Changing one value changes nothing else, also with an item this season doesn't have and the Vietnamese texts.
+    /// </summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = new GuildsConfiguration { FileName = "../save/kept.json", CastleSiegeLadderBonus = 77 };
+        var second = before.LadderRewards.ElementAt(1);
+        (second.ZenPerMember, second.CoinType) = (5_000_000, HNMO.DataModel.Configuration.CashShopCoinType.WCoinP);
+        second.Items.Add(new HNMO.GameLogic.PlugIns.Missions.MissionItemReward { Group = 15, Number = 498, Level = 9, Count = 7 });
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var cut = this._context.Render<GuildsLevelsLadder>();
+        cut.WaitForState(() => cut.FindAll(".guild-reward").Count == 4, LoadTimeout);
+        Assert.That(cut.FindAll(".guild-reward")[1].TextContent, Does.Contain("Hạng 2").And.Contain("5 triệu Zen").And.Contain("7 × thứ không có trong mùa này +9"));
+        for (var i = 0; i < 4; i++)
+        {
+            cut.FindAll(".guild-reward")[i].TriggerEvent("ontoggle", EventArgs.Empty);
+        }
+
+        cut.Find("#guilds-cap").Change("778");
+        cut.Find("#guilds-save").Click();
+        cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("778", StringComparison.Ordinal) is true, LoadTimeout);
+        before.DailyCapPerMember = 778;
+        Assert.That(JsonSerializer.Serialize(JsonSerializer.Deserialize<GuildsConfiguration>(this._plugin.CustomConfiguration!)), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
+    /// <summary>
     /// Invalid entries are listed and nothing is saved.
     /// </summary>
     [Test]
@@ -138,7 +168,8 @@ public sealed class GuildsLevelsLadderPageTests
         var cut = this._context.Render<GuildsLevelsLadder>();
         cut.WaitForState(() => cut.FindAll("#guilds-levels tbody tr").Count > 0, LoadTimeout);
         cut.Find("tr[data-level='3'] .level-xp").Change("1");
-        cut.Find("tr[data-rank='4'] .reward-from").Change("3");
+        cut.Find(".guild-reward[data-rank='4']").TriggerEvent("ontoggle", EventArgs.Empty);
+        cut.Find(".guild-reward[data-rank='4'] .reward-from input").Change("3");
         cut.Find("#guilds-save").Click();
         cut.WaitForState(() => cut.FindAll("#guilds-errors li").Count > 0, LoadTimeout);
         var errors = cut.Find("#guilds-errors").TextContent;

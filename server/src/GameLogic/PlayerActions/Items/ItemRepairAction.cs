@@ -33,6 +33,11 @@ public class ItemRepairAction
             return;
         }
 
+        if (await RefuseDuringTradeAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var item = player.Inventory?.GetItem(slot);
         if (item is null)
         {
@@ -88,6 +93,11 @@ public class ItemRepairAction
             return;
         }
 
+        if (await RefuseDuringTradeAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
         // TODO: Check if NPC is able to repair all items. Maybe specified by npc dialog type
         for (byte i = InventoryConstants.FirstEquippableItemSlotIndex; i <= InventoryConstants.LastEquippableItemSlotIndex; i++)
         {
@@ -125,6 +135,27 @@ public class ItemRepairAction
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Refuses a repair while a trade is open: the trade keeps a backup of the money, which comes back when it's cancelled.
+    /// The dialog of a merchant which also crafts (e.g. the pet trainer) has a backup too, but its repairs stay possible.
+    /// </summary>
+    private static async ValueTask<bool> RefuseDuringTradeAsync(Player player)
+    {
+        var state = player.PlayerState.CurrentState;
+        if (state != PlayerState.TradeOpened
+            && state != PlayerState.TradeButtonPressed
+            && (player.BackupInventory is null || player.OpenedNpc is not null))
+        {
+            return false;
+        }
+
+        var vietnamese = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        await player.ShowBlueMessageAsync(vietnamese
+            ? "Hãy đóng cửa sổ giao dịch trước khi sửa đồ."
+            : "Close the trade window before repairing items.").ConfigureAwait(false);
+        return true;
     }
 
     private static bool IsMoneySufficient(Player player, Item item)

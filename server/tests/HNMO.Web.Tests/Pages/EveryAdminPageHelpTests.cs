@@ -144,6 +144,10 @@ public class EveryAdminPageHelpTests
                 .ToList();
             Assert.That(leftovers, Is.Empty, $"{pageType.Name} ({language}) still says licence: {string.Join(" | ", leftovers.Take(3))}");
 
+            // A Razor block that was split by other markup shows its code as text ("} else {").
+            var code = VisibleTexts(cut.Nodes).Where(ShowsCode).Select(text => text.Trim()).ToList();
+            Assert.That(code, Is.Empty, $"{pageType.Name} ({language}) shows code: {string.Join(" | ", code.Take(3))}");
+
             // Third-party QuickGrid column-sort buttons carry class "col-title" and expose no Title parameter.
             var untitledButtons = cut.FindAll("button")
                 .Where(b => !b.ClassList.Contains("col-title") && string.IsNullOrWhiteSpace(b.GetAttribute("title")))
@@ -157,6 +161,51 @@ public class EveryAdminPageHelpTests
             SharedResources.Culture = prevShared;
             CultureInfo.CurrentUICulture = prevUi;
         }
+    }
+
+    /// <summary>
+    /// Every "else" of a page follows its block directly. With markup between them it is only text, also on a part of the page
+    /// which isn't shown at first.
+    /// </summary>
+    [Test]
+    public void NoPageHasAnElseWithoutItsBlock()
+    {
+        var web = Path.Combine(FindServerFolder(), "src", "Web");
+        var files = Directory.GetFiles(web, "*.razor", SearchOption.AllDirectories);
+        Assert.That(files, Has.Length.GreaterThan(200));
+        var broken = new List<string>();
+        foreach (var file in files)
+        {
+            var lines = File.ReadAllLines(file).TakeWhile(line => !line.StartsWith("@code", StringComparison.Ordinal)).ToList();
+            var previous = string.Empty;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i].Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^else\b") && !previous.EndsWith('}'))
+                {
+                    broken.Add($"{Path.GetFileName(file)}:{i + 1}");
+                }
+
+                previous = line.Length > 0 ? line : previous;
+            }
+        }
+
+        Assert.That(broken, Is.Empty);
+    }
+
+    private static bool ShowsCode(string text) =>
+        text.Trim() is "{" or "}" or "else"
+        || System.Text.RegularExpressions.Regex.IsMatch(text, @"\}\s*else\b|\belse\s*(\{|if\s*\()");
+
+    private static string FindServerFolder()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !Directory.Exists(Path.Combine(folder.FullName, "src", "Web", "AdminPanel")))
+        {
+            folder = folder.Parent;
+        }
+
+        return folder?.FullName ?? throw new DirectoryNotFoundException("The server's source folder was not found.");
     }
 
     /// <summary>The text a person can read on the page: text (not scripts or styles) and the hints, placeholders and labels.</summary>

@@ -1059,8 +1059,14 @@ public class CastleSiegeStateMachineTests
         gameContext.SetupGet(game => game.LoggerFactory).Returns(NullLoggerFactory.Instance);
         gameContext.SetupGet(game => game.ServerTimeZone).Returns(TimeZoneInfo.Utc);
         gameContext
-            .Setup(game => game.SendGlobalNotificationAsync(It.IsAny<string>()))
-            .Callback<string>(notifications.Add)
+            .Setup(game => game.ShowGlobalLocalizedMessageAsync(HNMO.Interfaces.MessageType.GoldenCenter, It.IsAny<string>(), It.IsAny<object?[]>()))
+            .Callback<HNMO.Interfaces.MessageType, string, object?[]>((_, key, arguments) =>
+            {
+                // Every text exists in both languages, so that no player gets an empty notice.
+                var vietnamese = HNMO.GameLogic.Properties.PlayerMessage.ResourceManager.GetResourceSet(System.Globalization.CultureInfo.GetCultureInfo("vi"), true, false)!;
+                Assert.That(vietnamese.GetString(key), Is.Not.Null.And.Not.Empty);
+                notifications.Add(string.Format(HNMO.GameLogic.Properties.PlayerMessage.ResourceManager.GetString(key, System.Globalization.CultureInfo.InvariantCulture)!, arguments));
+            })
             .Returns(ValueTask.CompletedTask);
 
         return new(

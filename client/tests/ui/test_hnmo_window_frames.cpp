@@ -21,7 +21,7 @@ constexpr std::array Windows = {
     "jewel_bank_window",  "leftovers_window",  "lucky_number_window",  "market_window",      "marriage_window",
     "mount_chain_window", "news_window",       "party_options_window", "season_plan_window", "settings_window",
     "timetable_window",   "vip_window",        "hnmo_missions",        "hnmo_gift_codes",    "hnmo_community",
-    "hnmo_guild_levels",  "hnmo_onboarding",   "hnmo_top_races",       "hnmo_world_bosses"};
+    "hnmo_guild_levels",  "hnmo_onboarding",   "hnmo_top_races",       "hnmo_world_bosses", "ranking_window"};
 constexpr const char* AutoplayBar = "ultimate_autoplay_window";
 
 const std::filesystem::path& RmlRoot()
@@ -65,6 +65,53 @@ void CheckPictures(Rml::ElementDocument& document, const char* selector, bool re
         CHECK_FALSE(elements.empty());
     for (Rml::Element* element : elements)
         CHECK(HasPicture(*element));
+}
+
+// A window and the values of its model which are false: a window which asks before a payment never shows all of its
+// parts at once.
+struct WindowState
+{
+    const char* name;
+    std::set<std::string> off;
+};
+
+std::vector<WindowState> WindowStates()
+{
+    std::vector<WindowState> states;
+    for (const char* name : Windows)
+        if (std::string(name) != "escrow_window" && std::string(name) != "market_window")
+            states.push_back({name, {}});
+    const auto add = [&states](const char* name, std::set<std::string> off) {
+        off.insert({"loading", "is_off"});
+        states.push_back({name, std::move(off)});
+    };
+    add("escrow_window", {"confirming", "is_create", "is_history"});
+    add("escrow_window", {"confirming", "is_open_tab", "is_history"});
+    add("escrow_window", {"confirming", "is_open_tab", "is_create"});
+    add("market_window", {"confirming", "is_sell", "is_mine"});
+    add("market_window", {"confirming", "is_browse", "is_mine"});
+    add("market_window", {"confirming", "is_browse", "is_sell"});
+    return states;
+}
+
+// The parts whose condition ("a && b == false") doesn't hold are taken out; the others keep their texts' names.
+Rml::ElementDocument* LoadState(UI::Tests::RmlLayoutFixture& fixture, const char* theme, const WindowState& state)
+{
+    if (state.off.empty())
+        return fixture.Load(theme, state.name);
+    Rml::ElementDocument* document = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, state.name, true));
+    Rml::ElementList parts;
+    document->QuerySelectorAll(parts, "div");
+    static const std::regex term(R"(([\w.]+)( == false)?)");
+    for (Rml::Element* part : parts)
+    {
+        const std::string condition = part->GetAttribute<Rml::String>("data-if", "");
+        for (auto it = std::sregex_iterator(condition.begin(), condition.end(), term); it != std::sregex_iterator(); ++it)
+            if ((state.off.count((*it)[1].str()) != 0) != (*it)[2].matched && condition.find("!=") == std::string::npos)
+                part->SetProperty("display", "none");
+    }
+    fixture.Refresh();
+    return document;
 }
 
 // Its list, made longer than its box: the scrollbar's parts are the game's.
@@ -169,13 +216,14 @@ TEST_CASE("an HNMO window with a long list stays on the screen, its parts inside
     UI::Tests::RmlLayoutFixture fixture;
     for (const Rml::Vector2i screen : {Rml::Vector2i(640, 360), Rml::Vector2i(1024, 768), Rml::Vector2i(1920, 1080)})
         for (const char* theme : Themes)
-            for (const char* name : Windows)
+            for (const WindowState& state : WindowStates())
             {
                 CAPTURE(screen.x);
                 CAPTURE(std::string(theme));
-                CAPTURE(std::string(name));
+                CAPTURE(std::string(state.name));
+                CAPTURE(state.off.count("is_create") + 2 * state.off.count("is_sell"));
                 fixture.Configure(screen, 100);
-                Rml::ElementDocument* document = fixture.Load(theme, name);
+                Rml::ElementDocument* document = LoadState(fixture, theme, state);
                 CheckScrollbar(*document, fixture);
                 Rml::Element* panel = document->GetElementById("panel");
                 REQUIRE(panel != nullptr);

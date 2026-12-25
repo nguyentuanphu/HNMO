@@ -14,9 +14,9 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS6Events">
     <ul class="mb-0 mt-1">
-        <li>@L("Disabled by default. Turn on both Plug-in Active and Enabled, then click Save.", "Mặc định tắt. Bật cả Kích Hoạt Plug-in và Bật Sự Kiện, sau đó nhấn Lưu.")</li>
-        <li>@L("Last Man Standing (/lms) opens on daily Sydney schedule or immediately via Start LMS Now, integrates into Timetable + Event Alerts, and grants coins via MissionCoinGranter + queued owed rewards.", "Chiến Trường Sinh Tử (/lms) mở theo lịch giờ Sydney hoặc chạy ngay với Bắt Đầu LMS Ngay, tự đồng bộ Bảng Giờ + Cảnh Báo Sự Kiện và trả coin qua MissionCoinGranter + hàng đợi phần thưởng.")</li>
-        <li>@L("Cherry Blossom Spirit (NPC #450 / /blossom) and Delgado Lucky Coin (NPC #478 / /luckycoin) consume stacked event tokens for weighted rewards.", "Tinh Linh Hoa Đào (NPC #450 / /blossom) và Delgado Xu May Mắn (NPC #478 / /luckycoin) trừ số lượng xếp chồng và trả quà ngẫu nhiên theo trọng số.")</li>
+        <li>@L("Each event has one switch. Turn it on, read the sentence in its box, then save.", "Mỗi sự kiện có một công tắc. Bật lên, đọc câu mô tả trong khung, rồi lưu.")</li>
+        <li>@L("Start now opens an event at once. It has to be on and saved first.", "Bắt đầu ngay mở sự kiện lập tức. Sự kiện phải được bật và lưu trước.")</li>
+        <li>@L("Last Man Standing also shows in the timetable and in the event alerts. A winner with a full bag gets the reward at the next login.", "Chiến Trường Sinh Tử cũng hiện trong lịch sự kiện và cảnh báo. Người thắng bị đầy hành trang sẽ nhận quà ở lần đăng nhập sau.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -32,282 +32,149 @@
 }
 else
 {
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <span>@L("Last Man Standing (/lms)", "Chiến Trường Sinh Tử (/lms)")</span>
-            <button type="button"
-                    class="btn btn-sm btn-outline-warning"
-                    title="@L("Immediately open LMS registration on running game servers.", "Mở đăng ký LMS ngay lập tức trên máy chủ đang chạy.")"
-                    @onclick="this.TriggerLmsNowAsync">
-                @L("Start LMS Now", "Mở LMS Ngay")
-            </button>
-        </div>
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-12 d-flex flex-wrap gap-3">
-                    <div class="form-check form-switch">
-                        <input id="s6Active" class="form-check-input" type="checkbox" @bind="this._isActive" />
-                        <label class="form-check-label" for="s6Active" title="@L("Activate plug-in instance in the running server.", "Kích hoạt plug-in trong máy chủ.")">@L("Plug-in Active", "Kích Hoạt Plug-in")</label>
-                    </div>
-                    <div class="form-check form-switch">
-                        <input id="s6Enabled" class="form-check-input" type="checkbox" @bind="this._configuration.Enabled" />
-                        <label class="form-check-label" for="s6Enabled" title="@L("Master toggle for LMS & S6 token exchanges.", "Công tắc chính bật LMS và đổi thưởng S6.")">@L("Feature Enabled", "Bật Tính Năng")</label>
-                    </div>
-                    <div class="form-check">
-                        <input id="s6LmsEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.LmsEnabled" />
-                        <label class="form-check-label" for="s6LmsEnabled" title="@L("Enable scheduled and manual Last Man Standing rounds.", "Bật vòng đấu Chiến Trường Sinh Tử.")">@L("LMS Enabled", "Bật LMS")</label>
-                    </div>
-                </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-                <div class="col-md-4">
-                    <label class="form-label" title="@L("Comma-separated daily HH:mm times (Sydney time).", "Danh sách giờ chạy hàng ngày HH:mm cách nhau bởi dấu phẩy (giờ Sydney).")">@L("Daily Times (HH:mm)", "Khung Giờ Hàng Ngày")</label>
-                    <input type="text" class="form-control form-control-sm" @bind="this._lmsTimesText" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" title="@L("Registration open duration in minutes.", "Thời gian mở đăng ký /lms (phút).")">@L("Reg (min)", "Đăng Ký (phút)")</label>
-                    <input type="number" class="form-control form-control-sm" min="1" max="15" @bind="this._configuration.LmsRegistrationMinutes" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" title="@L("Combat duration after countdown.", "Thời gian giao chiến tối đa (phút).")">@L("Combat (min)", "Đấu (phút)")</label>
-                    <input type="number" class="form-control form-control-sm" min="1" max="60" @bind="this._configuration.LmsDurationMinutes" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" title="@L("Minimum contestants to start LMS fight.", "Số người tối thiểu để bắt đầu đấu.")">@L("Min Players", "Tối Thiểu Người")</label>
-                    <input type="number" class="form-control form-control-sm" min="2" max="50" @bind="this._configuration.LmsMinPlayers" />
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" title="@L("Minimum character level to enter /lms.", "Cấp nhân vật tối thiểu để tham gia /lms.")">@L("Min Level", "Cấp Tối Thiểu")</label>
-                    <input type="number" class="form-control form-control-sm" min="1" max="1000" @bind="this._configuration.LmsMinLevel" />
-                </div>
-
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Arena map number (64 = Duel Arena).", "Mã bản đồ đấu trường (64 = Đấu Trường).")">@L("Arena Map #", "Map Đấu #")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._configuration.LmsArenaMapNumber" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Winner coin reward.", "Thưởng coin cho nhà vô địch LMS.")">@L("Winner Coins", "Coin Vô Địch")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="100000" @bind="this._configuration.LmsRewardCoins" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Winner coin type.", "Loại tiền coin thưởng.")">@L("Coin Type", "Loại Coin")</label>
-                    <select class="form-select form-select-sm" @bind="this._configuration.LmsRewardCoinType">
-                        @foreach (var ct in Enum.GetValues<CashShopCoinType>())
-                        {
-                            <option value="@ct">@ct</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@L("Winner Zen prize.", "Tiền Zen thưởng cho người thắng.")">@L("Winner Zen", "Zen Thưởng")</label>
-                    <input type="number" class="form-control form-control-sm" min="0" max="2000000000" @bind="this._configuration.LmsRewardZen" />
-                </div>
-            </div>
+    <div class="event-fields mb-3">
+        <div class="event-fields__wide">
+            <ZoneField Id="s6Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
         </div>
     </div>
 
-    <div class="row g-3 mb-3">
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header">@L("Cherry Blossom Exchange (/blossom, NPC #450)", "Đổi Hoa Đào (/blossom, NPC #450)")</div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="cbEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.CherryBlossomEnabled" />
-                        <label class="form-check-label" for="cbEnabled" title="@L("Allow exchanging stacked Golden Cherry Blossom Branches.", "Cho phép đổi Cành Hoa Đào Vàng xếp chồng.")">@L("Enable Cherry Blossom Exchange", "Bật Đổi Hoa Đào")</label>
+    <div class="event-grid">
+        <EventCard Id="s6-lms" Title="@L("Last Man Standing", "Chiến Trường Sinh Tử")" About="@L("Everyone fights everyone; the last one standing wins. Players join with /lms.", "Tất cả đấu với tất cả, người cuối cùng còn đứng là người thắng. Người chơi tham gia bằng /lms.")"
+                   @bind-IsOn="this._lms.IsOn" OnStart="this.TriggerLmsNowAsync" StartHint="@L("Open the registration now, without waiting for its time.", "Mở đăng ký ngay, không chờ đến giờ.")" Summary="@this.LmsSummary">
+            <Picture><GamePicture Kind="GamePictureKind.Map" Number="this._configuration.LmsArenaMapNumber" Size="56" /></Picture>
+            <ChildContent>
+                <div class="event-fields">
+                    <div class="event-fields__wide"><DailyTimesField Label="@L("Starts every day at", "Bắt đầu mỗi ngày lúc")" Hint="@this.ZoneHint" Times="this._configuration.LmsDailyTimes" Changed="this.StateHasChanged" /></div>
+                    <AmountField Label="@L("Time to join", "Thời gian đăng ký")" Unit="@L("minutes", "phút")" Min="1" Max="15" @bind-Value="this._configuration.LmsRegistrationMinutes" />
+                    <AmountField Label="@L("Fight lasts at most", "Đấu tối đa")" Unit="@L("minutes", "phút")" Min="1" Max="60" @bind-Value="this._configuration.LmsDurationMinutes" />
+                    <AmountField Label="@L("Players needed", "Số người cần có")" Hint="@L("With fewer players the fight doesn't start.", "Ít người hơn thì trận đấu không bắt đầu.")" Min="2" Max="50" @bind-Value="this._configuration.LmsMinPlayers" />
+                    <AmountField Label="@L("From character level", "Từ cấp nhân vật")" Min="1" Max="1000" @bind-Value="this._configuration.LmsMinLevel" />
+                    <AmountField Label="@L("Entry fee", "Phí tham gia")" Unit="Zen" Min="0" Max="2_000_000_000" @bind-Value="this._configuration.LmsEntryFeeZen" />
+                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Map" Label="@L("Where they fight", "Nơi thi đấu")" Number="this._configuration.LmsArenaMapNumber" NumberChanged="number => this._configuration.LmsArenaMapNumber = (short)number" /></div>
+                    <div class="event-fields__wide"><MapPlaceField Id="s6-lms-place" Label="@L("Where the fight starts", "Nơi bắt đầu trận đấu")" AllowSafeZone="false" MapNumber="this._configuration.LmsArenaMapNumber" X="this._configuration.LmsArenaX" Y="this._configuration.LmsArenaY" Chosen="place => (this._configuration.LmsArenaX, this._configuration.LmsArenaY) = (place.X, place.Y)" /></div>
+                    <div class="event-fields__all">
+                        <RewardFields Label="@L("The winner gets", "Người thắng nhận")" @bind-Coins="this._configuration.LmsRewardCoins" @bind-CoinType="this._configuration.LmsRewardCoinType" @bind-Zen="this._configuration.LmsRewardZen"
+                                      @bind-ItemGroup="this._configuration.LmsRewardItemGroup" @bind-ItemNumber="this._configuration.LmsRewardItemNumber" @bind-ItemCount="this._configuration.LmsRewardItemCount" @bind-ItemLevel="this._configuration.LmsRewardItemLevel" />
                     </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-4">
-                            <label class="form-label">@L("NPC #", "Mã NPC")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.CherryBlossomNpcNumber" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Item Group", "Nhóm Đồ")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.CherryBlossomItemGroup" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Item #", "Mã Đồ")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.CherryBlossomItemNumber" />
-                        </div>
-                    </div>
-                    <ul class="small mb-0">
-                        @foreach (var t in this._configuration.CherryBlossomTiers)
-                        {
-                            <li><strong>@t.RequiredCount</strong> — @(IsVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
-                        }
-                    </ul>
                 </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header">@L("Delgado Lucky Coin (/luckycoin, NPC #478)", "Delgado Xu May Mắn (/luckycoin, NPC #478)")</div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="lcEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.LuckyCoinEnabled" />
-                        <label class="form-check-label" for="lcEnabled" title="@L("Allow exchanging stacked Lucky Coins for weighted rewards.", "Cho phép đổi Xu May Mắn xếp chồng lấy quà.")">@L("Enable Lucky Coin Exchange", "Bật Đổi Xu May Mắn")</label>
+            </ChildContent>
+        </EventCard>
+
+        @if (this.Shows(this._loren, GamePictureKind.Map, 0, 30))
+        {
+            <EventCard Id="s6-loren" Title="@L("Loren Deep Assault", "Quái Xâm Lăng Loren Deep")" About="@L("Monsters attack in three waves and everybody defends. /loren shows players how it stands.", "Quái tấn công ba đợt và mọi người cùng phòng thủ. /loren cho người chơi xem tình hình.")"
+                       @bind-IsOn="this._loren.IsOn" OnStart="this.TriggerLorenDeepNowAsync" StartHint="@L("Start the first wave now, without waiting for its time.", "Mở đợt đầu tiên ngay, không chờ đến giờ.")" Summary="@this.LorenSummary">
+                <Picture><GamePicture Kind="GamePictureKind.Map" Number="this._configuration.LorenDeepMapNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__wide"><DailyTimesField Label="@L("Starts every day at", "Bắt đầu mỗi ngày lúc")" Hint="@this.ZoneHint" Times="this._configuration.LorenDeepDailyTimes" Changed="this.StateHasChanged" /></div>
+                        <AmountField Label="@L("Lasts at most", "Kéo dài tối đa")" Unit="@L("minutes", "phút")" Min="5" Max="120" @bind-Value="this._configuration.LorenDeepDurationMinutes" />
+                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Map" Label="@L("Where the monsters attack", "Nơi quái tấn công")" Number="this._configuration.LorenDeepMapNumber" NumberChanged="number => this._configuration.LorenDeepMapNumber = (short)number" /></div>
+                        <AmountField Label="@L("Share of normal attacks", "Phần tấn công thường")" Hint="@L("The game draws between the two kinds; the larger share comes more often. 50 and 50 means half each.", "Trò chơi bốc thăm giữa hai loại; phần lớn hơn xuất hiện nhiều hơn. 50 và 50 là mỗi loại một nửa.")" Min="0" Max="100" @bind-Value="this._configuration.LorenDeepCommonAssaultWeight" />
+                        <AmountField Label="@L("Share of special raids", "Phần tập kích đặc biệt")" Hint="@L("The game draws between the two kinds; the larger share comes more often. 50 and 50 means half each.", "Trò chơi bốc thăm giữa hai loại; phần lớn hơn xuất hiện nhiều hơn. 50 và 50 là mỗi loại một nửa.")" Min="0" Max="100" @bind-Value="this._configuration.LorenDeepSpecialRaidWeight" />
                     </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-4">
-                            <label class="form-label">@L("NPC #", "Mã NPC")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.LuckyCoinNpcNumber" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Item Group", "Nhóm Đồ")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.LuckyCoinItemGroup" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Item #", "Mã Đồ")</label>
-                            <input type="number" class="form-control form-control-sm" @bind="this._configuration.LuckyCoinItemNumber" />
-                        </div>
+                </ChildContent>
+            </EventCard>
+        }
+
+        @if (this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
+        {
+            <EventCard Id="s6-blossom" Title="@L("Cherry Blossom Exchange", "Đổi Hoa Đào")" About="@L("Players trade collected branches for rewards, at the NPC or with /blossom.", "Người chơi đổi cành đào lấy quà, tại NPC hoặc bằng /blossom.")"
+                       @bind-IsOn="this._blossom.IsOn" Summary="@this.ExchangeSummary(this._configuration.CherryBlossomNpcNumber, this._configuration.CherryBlossomItemGroup, this._configuration.CherryBlossomItemNumber, this._configuration.CherryBlossomTiers, "/blossom")">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.CherryBlossomItemGroup" Number="this._configuration.CherryBlossomItemNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.CherryBlossomNpcNumber" NumberChanged="number => this._configuration.CherryBlossomNpcNumber = (short)number" /></div>
+                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.CherryBlossomItemGroup" Number="this._configuration.CherryBlossomItemNumber" NumberChanged="number => this._configuration.CherryBlossomItemNumber = (short)number" /></div>
                     </div>
-                    <ul class="small mb-0">
-                        @foreach (var t in this._configuration.LuckyCoinTiers)
-                        {
-                            <li><strong>@t.RequiredCount</strong> — @(IsVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
-                        }
-                    </ul>
-                </div>
-            </div>
-        </div>
+                    @this.Tiers(this._configuration.CherryBlossomTiers)
+                </ChildContent>
+            </EventCard>
+        }
+
+        @if (this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
+        {
+            <EventCard Id="s6-luckycoin" Title="@L("Lucky Coin Exchange", "Đổi Xu May Mắn")" About="@L("Players trade Lucky Coins for rewards, at the NPC or with /luckycoin.", "Người chơi đổi Xu May Mắn lấy quà, tại NPC hoặc bằng /luckycoin.")"
+                       @bind-IsOn="this._luckyCoin.IsOn" Summary="@this.ExchangeSummary(this._configuration.LuckyCoinNpcNumber, this._configuration.LuckyCoinItemGroup, this._configuration.LuckyCoinItemNumber, this._configuration.LuckyCoinTiers, "/luckycoin")">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.LuckyCoinNpcNumber" NumberChanged="number => this._configuration.LuckyCoinNpcNumber = (short)number" /></div>
+                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" NumberChanged="number => this._configuration.LuckyCoinItemNumber = (short)number" /></div>
+                    </div>
+                    @this.Tiers(this._configuration.LuckyCoinTiers)
+                </ChildContent>
+            </EventCard>
+        }
+
+        @if (this.Shows(this._xmas, GamePictureKind.Npc, 0, SnowmanNumber))
+        {
+            <EventCard Id="s6-xmas" Title="@L("Christmas: Santa and Snowman", "Giáng Sinh: Ông Già Noel và Người Tuyết")" About="@L("Little Santas bless players, the Snowman gives gifts, also with /xmas.", "Ông Già Noel nhỏ chúc phúc, Người Tuyết tặng quà, cũng có thể dùng /xmas.")"
+                       @bind-IsOn="this._xmas.IsOn" Summary="@this.XMasSummary">
+                <Picture><GamePicture Kind="GamePictureKind.Npc" Number="SnowmanNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <AmountField Id="s6-xmas-blessing" TValue="double" Label="@L("The blessing lasts", "Chúc phúc kéo dài")" Unit="@L("minutes", "phút")" Step="any" Min="1d" Max="1440d" Value="@Math.Round(this._configuration.XMasBuffDurationSeconds / 60d, 2)" ValueChanged="minutes => this._configuration.XMasBuffDurationSeconds = (int)Math.Round(minutes * 60)" />
+                        <AmountField Label="@L("Next gift after", "Quà tiếp theo sau")" Unit="@L("minutes", "phút")" Min="0" Max="10080" @bind-Value="this._configuration.XMasGiftCooldownMinutes" />
+                        <AmountField Label="@L("Resets needed", "Số lần reset cần có")" Hint="@L("0 lets everybody take gifts.", "0 cho phép mọi người nhận quà.")" Min="0" Max="10000" @bind-Value="this._configuration.XMasMinReset" />
+                    </div>
+                </ChildContent>
+            </EventCard>
+        }
+
+        @if (this.Shows(this._mining, GamePictureKind.Item, 0, PandoraPickNumber))
+        {
+            <EventCard Id="s6-mining" Title="@L("Mining", "Đào Khoáng")" About="@L("Players dig for jewels with the Pandora Pick, with /mine.", "Người chơi dùng Cuốc Pandora đào ngọc bằng /mine.")"
+                       @bind-IsOn="this._mining.IsOn" Summary="@this.MiningSummary">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <AmountField Label="@L("How rare finds are", "Độ hiếm khi đào")" Hint="@L("1,000,000 is normal. Twice as much makes every find half as likely.", "1.000.000 là bình thường. Gấp đôi thì cơ hội trúng còn một nửa.")" Min="1000" Max="10_000_000" @bind-Value="this._configuration.MiningChanceDenominator" />
+                        <AmountField Label="@L("Pick can be repaired to", "Sửa cuốc tối đa đến")" Unit="@L("durability", "độ bền")" Min="1" Max="255" @bind-Value="this._configuration.MiningRepairMaxDurability" />
+                    </div>
+                </ChildContent>
+            </EventCard>
+        }
+
+        @if (this.Shows(this._rummy, GamePictureKind.Item, 14, CardPieceNumber))
+        {
+            <EventCard Id="s6-rummy" Title="@L("Card Game (Rummy)", "Trò Chơi Bài (Rummy)")" About="@L("Monsters drop card pieces; a full deck is one game, with /rummy.", "Quái rơi mảnh bài; đủ một bộ bài được chơi một ván bằng /rummy.")"
+                       @bind-IsOn="this._rummy.IsOn" Summary="@this.RummySummary">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="13" Number="37" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <AmountField Label="@L("Pieces dropped", "Số mảnh rơi ra")" Unit="@L("per 10,000 kills", "mỗi 10.000 quái")" Min="0" Max="10000" @bind-Value="this._configuration.MuRummyCardPieceDropRatePer10k" />
+                        <AmountField Label="@L("Pieces for one deck", "Số mảnh cho một bộ bài")" Min="1" Max="255" @bind-Value="this._configuration.MuRummyRequiredPieces" />
+                        <AmountField Label="@L("Small prize from", "Giải nhỏ từ")" Unit="@L("points", "điểm")" Min="10" Max="1000" @bind-Value="this._configuration.MuRummyRewardScoreFirst" />
+                        <AmountField Label="@L("Big prize from", "Giải lớn từ")" Unit="@L("points", "điểm")" Min="20" Max="2000" @bind-Value="this._configuration.MuRummyRewardScoreSecond" />
+                    </div>
+                </ChildContent>
+            </EventCard>
+        }
     </div>
 
-    <div class="d-flex gap-2 mb-3">
-        <button type="button" class="btn btn-primary" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">
-            @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save S6 Events", "Lưu Cài Đặt Sự Kiện S6"))
-        </button>
-        <button type="button" class="btn btn-outline-secondary" @onclick="this.ReloadState" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">@L("Refresh History", "Làm Mới Lịch Sử")</button>
-    </div>
-
-    <div class="row g-3 mb-3">
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span>@L("Loren Deep Assault (/loren, Map 30)", "Quái Xâm Lăng Loren Deep (/loren, Map 30)")</span>
-                    <button type="button"
-                            class="btn btn-sm btn-outline-warning"
-                            title="@L("Immediately start a 3-wave Loren Deep assault on Valley of Loren.", "Mở ngay 3 đợt tấn công Loren Deep tại Thung Lũng Loren.")"
-                            @onclick="this.TriggerLorenDeepNowAsync">
-                        @L("Start Loren Deep", "Mở Loren Deep Ngay")
-                    </button>
-                </div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="lorenEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.LorenDeepEnabled" />
-                        <label class="form-check-label" for="lorenEnabled" title="@L("Enable daily scheduled Valley of Loren assault waves.", "Bật sự kiện quái tấn công Thung Lũng Loren.")">@L("Enable Loren Deep", "Bật Loren Deep")</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label">@L("Daily Times (HH:mm)", "Khung Giờ (HH:mm)")</label>
-                            <input type="text" class="form-control form-control-sm" @bind="this._lorenTimesText" />
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label">@L("Duration (m)", "Thời lượng (phút)")</label>
-                            <input type="number" class="form-control form-control-sm" min="5" max="120" @bind="this._configuration.LorenDeepDurationMinutes" />
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label">@L("Map #", "Mã Map")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._configuration.LorenDeepMapNumber" />
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">@L("Common Weight", "Trọng số Thường")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.LorenDeepCommonAssaultWeight" />
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">@L("Special Raid Weight", "Trọng số Tập Kích")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.LorenDeepSpecialRaidWeight" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header">@L("XMas Attack & Santa Village (/xmas, NPC 467..475)", "Sự Kiện Giáng Sinh & Làng Santa (/xmas, NPC 467..475)")</div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="xmasEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.XMasEnabled" />
-                        <label class="form-check-label" for="xmasEnabled" title="@L("Enable Little Santa buffs (91/92/93) and Snowman seasonal gifts.", "Bật chúc phúc Ông Già Noel và quà Người Tuyết.")">@L("Enable XMas Santa & Gifts", "Bật Sự Kiện Giáng Sinh")</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-4">
-                            <label class="form-label">@L("Buff (sec)", "Buff (giây)")</label>
-                            <input type="number" class="form-control form-control-sm" min="60" max="86400" @bind="this._configuration.XMasBuffDurationSeconds" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Min Reset", "Reset Tối Thiểu")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="10000" @bind="this._configuration.XMasMinReset" />
-                        </div>
-                        <div class="col-4">
-                            <label class="form-label">@L("Cooldown (m)", "Hồi Quà (phút)")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="10080" @bind="this._configuration.XMasGiftCooldownMinutes" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header">@L("Mining System (/mine, Pandora Pick 0-41, NPC 605..607)", "Hệ Thống Đào Khoáng (/mine, Cuốc Pandora 0-41)")</div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="miningEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.MiningEnabled" />
-                        <label class="form-check-label" for="miningEnabled" title="@L("Enable twinkle crystal mining and Jewel of Bless Pandora Pick repairs.", "Bật đào tinh thể khoáng sản và sửa Cuốc Pandora bằng Ngọc.")">@L("Enable Mining System", "Bật Đào Khoáng")</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label">@L("Rate Denominator", "Mẫu Số Tỉ Lệ")</label>
-                            <input type="number" class="form-control form-control-sm" min="1000" max="10000000" @bind="this._configuration.MiningChanceDenominator" />
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">@L("Max Repair Dur", "Độ Bền Tối Đa")</label>
-                            <input type="number" class="form-control form-control-sm" min="1" max="255" @bind="this._configuration.MiningRepairMaxDurability" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-6">
-            <div class="card h-100">
-                <div class="card-header">@L("Mu Rummy (/rummy, 14-215 / 14-216)", "Trò Chơi Bài Mu Rummy (/rummy, 14-215 / 14-216)")</div>
-                <div class="card-body">
-                    <div class="form-check mb-2">
-                        <input id="rummyEnabled" class="form-check-input" type="checkbox" @bind="this._configuration.MuRummyEnabled" />
-                        <label class="form-check-label" for="rummyEnabled" title="@L("Enable Card Piece monster drops and /rummy card mini-game rewards.", "Bật rơi Mảnh Bài từ quái và trò chơi ghép bài /rummy.")">@L("Enable Mu Rummy", "Bật Mu Rummy")</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-3">
-                            <label class="form-label">@L("Drop /10k", "Rớt /10k")</label>
-                            <input type="number" class="form-control form-control-sm" min="0" max="10000" @bind="this._configuration.MuRummyCardPieceDropRatePer10k" />
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label">@L("Pieces", "Số Mảnh")</label>
-                            <input type="number" class="form-control form-control-sm" min="1" max="255" @bind="this._configuration.MuRummyRequiredPieces" />
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label">@L("Tier 1 Score", "Điểm Mốc 1")</label>
-                            <input type="number" class="form-control form-control-sm" min="10" max="1000" @bind="this._configuration.MuRummyRewardScoreFirst" />
-                        </div>
-                        <div class="col-3">
-                            <label class="form-label">@L("Tier 2 Score", "Điểm Mốc 2")</label>
-                            <input type="number" class="form-control form-control-sm" min="20" max="2000" @bind="this._configuration.MuRummyRewardScoreSecond" />
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.S6Events.S6EventsPlugIn)]" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <div class="card">
-        <div class="card-header">@L("Recent LMS Winners & Owed Rewards Queue", "Lịch Sử Vô Địch LMS & Hàng Đợi Quà")</div>
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span>@L("Last winners of Last Man Standing", "Những người vừa thắng Chiến Trường Sinh Tử")</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.ReloadState" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh">@L("Refresh", "Làm mới")</button>
+        </div>
         <div class="card-body">
-            <p class="small text-muted mb-2">@L("Pending Owed Rewards:", "Phần thưởng đang chờ phát:") <strong>@this._state.OwedRewards.Count</strong></p>
+            @if (this._state.OwedRewards.Count > 0)
+            {
+                <p class="mb-2">@string.Format(L("{0} rewards wait until their winners log in again.", "{0} phần thưởng đang chờ người thắng đăng nhập lại."), this._state.OwedRewards.Count)</p>
+            }
             @if (this._state.LmsHistory.Count == 0)
             {
-                <p class="text-muted mb-0">@L("No completed LMS rounds recorded yet.", "Chưa có vòng đấu LMS nào kết thúc.")</p>
+                <p class="text-muted mb-0">@L("Nobody has won yet.", "Chưa có ai thắng.")</p>
             }
             else
             {
                 <div class="table-responsive">
-                    <table class="table table-sm table-striped mb-0">
+                    <table class="table table-sm table-striped mb-0 stack-table">
                         <thead>
                             <tr>
                                 <th>@L("Time (Sydney)", "Giờ (Sydney)")</th>
@@ -320,10 +187,10 @@ else
                             @foreach (var win in this._state.LmsHistory.Take(20))
                             {
                                 <tr>
-                                    <td>@win.CompletedAtSydney</td>
-                                    <td>@win.CharacterName (@win.LoginName)</td>
-                                    <td>@win.Kills</td>
-                                    <td>@win.RewardSummary</td>
+                                    <td data-label="@L("Time (Sydney)", "Giờ (Sydney)")">@win.CompletedAtSydney</td>
+                                    <td data-label="@L("Winner", "Nhà Vô Địch")">@win.CharacterName (@win.LoginName)</td>
+                                    <td data-label="@L("Kills", "Hạ Gục")">@win.Kills</td>
+                                    <td data-label="@L("Reward", "Phần Thưởng")">@win.RewardSummary</td>
                                 </tr>
                             }
                         </tbody>
@@ -334,11 +201,44 @@ else
     </div>
 
     <div class="card mt-3" id="s6-events-related">
-        <div class="card-header">@L("Classic Event & Gamble Plug-ins (Crywolf / Moss the Merchant)", "Plug-in Sự Kiện & Đổi Đồ Cổ Điển (Crywolf / Moss)")</div>
+        <div class="card-header">@L("Crywolf and Moss the Merchant", "Crywolf và Thương Nhân Moss")</div>
         <div class="card-body small text-muted">
-            <p class="mb-2">@L("Crywolf Fortress defense schedule/rewards and Moss the Merchant (Elbeland NPC #492) random-weapon voucher gamble toggles are managed via their plug-in settings on the Plug-ins page.", "Lịch/phần thưởng bảo vệ thành Crywolf và công tắc đổi vũ khí ngẫu nhiên Moss Thương Gia (Elbeland NPC #492) được cấu hình qua trang Plug-in.")</p>
-            <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a> ·
+            <p class="mb-2">@L("The defence of the Crywolf fortress and the weapon lottery of Moss the Merchant in Elbeland have their settings on the Plug-ins page.", "Trận bảo vệ pháo đài Crywolf và trò đổi vũ khí may mắn của Thương Nhân Moss ở Elbeland được cài đặt ở trang Plug-in.")</p>
+            <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-in")</a>
             <a class="btn btn-sm btn-outline-secondary" href="timetable">@L("Open Timetable", "Mở Bảng lịch")</a>
         </div>
     </div>
+}
+
+@code {
+    // The rewards of an exchange as pictures: how many the player brings, and what can come out of it.
+    private RenderFragment Tiers(List<S6ExchangeTier> tiers) =>
+        @<div class="exchange-tiers">
+            @foreach (var tier in tiers.OrderBy(tier => tier.RequiredCount))
+            {
+                var all = Math.Max(1, tier.Rewards.Sum(reward => Math.Max(0, reward.Weight)));
+                <div class="exchange-tiers__tier">
+                    <strong>@string.Format(L("For {0}", "Cho {0}"), tier.RequiredCount)</strong>
+                    <div class="exchange-tiers__rewards">
+                        @foreach (var reward in tier.Rewards)
+                        {
+                            <span class="exchange-tiers__reward" title="@(IsVi ? reward.NameVi : reward.NameEn)">
+                                @if (reward.ItemGroup >= 0 && reward.ItemCount > 0)
+                                {
+                                    <GamePicture Kind="GamePictureKind.Item" Group="reward.ItemGroup" Number="reward.ItemNumber" Size="48" />
+                                }
+                                else if (reward.Zen > 0)
+                                {
+                                    <GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="48" />
+                                }
+                                <span>
+                                    @EventText.Reward(reward.Coins, reward.CoinType, reward.Zen, reward.ItemGroup >= 0 ? this.Name(GamePictureKind.Item, reward.ItemGroup, reward.ItemNumber) : null, reward.ItemCount)
+                                    @if (tier.Rewards.Count > 1) { <small>@string.Format(L("{0}% chance", "{0}% cơ hội"), Math.Round(100d * Math.Max(0, reward.Weight) / all))</small> }
+                                </span>
+                            </span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>;
 }

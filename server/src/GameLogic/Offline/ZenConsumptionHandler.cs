@@ -47,6 +47,12 @@ internal sealed class ZenConsumptionHandler
             return true;
         }
 
+        if (this._player.BackupInventory is not null)
+        {
+            // A backup of the money comes back when its dialog is cancelled: the fee waits until then.
+            return true;
+        }
+
         var amount = MuHelperZenCostCalculator.Calculate(this._player, this._configuration, this._player.StartTimestamp);
 
         if (amount > 0 && this._player.TryRemoveMoney(amount))

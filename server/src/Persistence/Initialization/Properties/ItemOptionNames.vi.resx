@@ -19,7 +19,7 @@
   <data name="BaseDefenseOption" xml:space="preserve"><value>Tùy chọn phòng thủ cơ sở</value></data>
   <data name="BerserkerAncientSet" xml:space="preserve"><value>Berserker (Bộ Cổ)</value></data>
   <data name="BroyAncientSet" xml:space="preserve"><value>Broy (Bộ cổ)</value></data>
-  <data name="CapeOfEmperorOptions" xml:space="preserve"><value>Tùy chọn Mũi Hoàng Đế</value></data>
+  <data name="CapeOfEmperorOptions" xml:space="preserve"><value>Tùy chọn Áo choàng Hoàng Đế</value></data>
   <data name="CapeOfFighterOptions" xml:space="preserve"><value>Tùy chọn Cape of Fighter</value></data>
   <data name="CapeOfLordOptions" xml:space="preserve"><value>Mũi đất của Chúa Tùy chọn</value></data>
   <data name="CapeOfOverruleOptions" xml:space="preserve"><value>Tùy chọn ghi đè</value></data>
@@ -77,7 +77,7 @@
   <data name="PhysicalBaseDamageMinAndMaxOption" xml:space="preserve"><value>Tùy chọn sát thương cơ bản vật lý (tối thiểu và tối đa)</value></data>
   <data name="RaveAncientSet" xml:space="preserve"><value>Rave (Bộ cổ)</value></data>
   <data name="SemedenAncientSet" xml:space="preserve"><value>Semeden (Bộ cổ)</value></data>
-  <data name="SkeletonTransformationRing" xml:space="preserve"><value>Vòng biến đổi bộ xương</value></data>
+  <data name="SkeletonTransformationRing" xml:space="preserve"><value>Nhẫn Biến Hình Bộ Xương</value></data>
   <data name="SocketBonusOptionsArmors" xml:space="preserve"><value>Tùy chọn phần thưởng ổ cắm (Áo giáp)</value></data>
   <data name="SocketBonusOptionsPhysical" xml:space="preserve"><value>Tùy chọn tiền thưởng ổ cắm (Vật lý)</value></data>
   <data name="SocketBonusOptionsWizardry" xml:space="preserve"><value>Tùy chọn phần thưởng ổ cắm (Thuật sĩ)</value></data>
@@ -90,7 +90,7 @@
   <data name="SylionAncientSet" xml:space="preserve"><value>Sylion (Bộ cổ)</value></data>
   <data name="ViciousAncientSet" xml:space="preserve"><value>Vicious (Bộ cổ trang)</value></data>
   <data name="WarriorAncientSet" xml:space="preserve"><value>Chiến Binh (Bộ Cổ Đại)</value></data>
-  <data name="WingOfDimensionOptions" xml:space="preserve"><value>Tùy chọn cánh kích thước</value></data>
+  <data name="WingOfDimensionOptions" xml:space="preserve"><value>Tùy chọn Cánh Không Gian</value></data>
   <data name="WingOfEternalOptions" xml:space="preserve"><value>Cánh của những lựa chọn vĩnh cửu</value></data>
   <data name="WingOfIllusionOptions" xml:space="preserve"><value>Tùy chọn cánh ảo ảnh</value></data>
   <data name="WingOfRuinOptions" xml:space="preserve"><value>Tùy chọn Wing of Ruin</value></data>
@@ -101,10 +101,35 @@
   <data name="WingsOfDragonOptions" xml:space="preserve"><value>Tùy chọn cánh rồng</value></data>
   <data name="WingsOfElfOptions" xml:space="preserve"><value>Tùy chọn Wings of Elf</value></data>
   <data name="WingsOfHeavenOptions" xml:space="preserve"><value>Tùy chọn Wings of Heaven</value></data>
-  <data name="WingsOfSatanOptions" xml:space="preserve"><value>Tùy chọn đôi cánh của Satan</value></data>
+  <data name="WingsOfSatanOptions" xml:space="preserve"><value>Tùy chọn Cánh Satan</value></data>
   <data name="WingsOfSoulOptions" xml:space="preserve"><value>Tùy chọn đôi cánh linh hồn</value></data>
   <data name="WingsOfSpiritsOptions" xml:space="preserve"><value>Tùy chọn Wings of Spirits</value></data>
   <data name="WizardryBaseDamageMinAndMaxOption" xml:space="preserve"><value>Tùy chọn sát thương cơ bản của thuật sĩ (tối thiểu và tối đa)</value></data>
   <data name="VegaAncientSet" xml:space="preserve"><value>Vega (Bộ cổ)</value></data>
   <data name="ChamerAncientSet" xml:space="preserve"><value>Chamer (Bộ cổ)</value></data>
+  <data name="MorosLuckySet" xml:space="preserve"><value>Moros (Bộ may mắn)</value></data>
+  <data name="DioneLuckySet" xml:space="preserve"><value>Dione (Bộ may mắn)</value></data>
+  <data name="HadesLuckySet" xml:space="preserve"><value>Hades (Bộ may mắn)</value></data>
+  <data name="OphionLuckySet" xml:space="preserve"><value>Ophion (Bộ may mắn)</value></data>
+  <data name="MeterLuckySet" xml:space="preserve"><value>Meter (Bộ may mắn)</value></data>
+  <data name="HegatonLuckySet" xml:space="preserve"><value>Hegaton (Bộ may mắn)</value></data>
+  <data name="CastolLuckySet" xml:space="preserve"><value>Castol (Bộ may mắn)</value></data>
+  <data name="TarosLuckySet" xml:space="preserve"><value>Taros (Bộ may mắn)</value></data>
+  <data name="NemesisLuckySet" xml:space="preserve"><value>Nemesis (Bộ may mắn)</value></data>
+  <data name="AmisLuckySet" xml:space="preserve"><value>Amis (Bộ may mắn)</value></data>
+  <data name="TriteLuckySet" xml:space="preserve"><value>Trite (Bộ may mắn)</value></data>
+  <data name="MahesAncientSet" xml:space="preserve"><value>Mahes (Bộ cổ)</value></data>
+  <data name="BesAncientSet" xml:space="preserve"><value>Bes (Bộ cổ)</value></data>
+  <data name="SerketAncientSet" xml:space="preserve"><value>Serket (Bộ cổ)</value></data>
+  <data name="ApisAncientSet" xml:space="preserve"><value>Apis (Bộ cổ)</value></data>
+  <data name="KhonsAncientSet" xml:space="preserve"><value>Khons (Bộ cổ)</value></data>
+  <data name="HapyAncientSet" xml:space="preserve"><value>Hapy (Bộ cổ)</value></data>
+  <data name="HorusAncientSet" xml:space="preserve"><value>Horus (Bộ cổ)</value></data>
+  <data name="BragiAncientSet" xml:space="preserve"><value>Bragi (Bộ cổ)</value></data>
+  <data name="AlvisAncientSet" xml:space="preserve"><value>Alvis (Bộ cổ)</value></data>
+  <data name="FriggAncientSet" xml:space="preserve"><value>Frigg (Bộ cổ)</value></data>
+  <data name="TyrAncientSet" xml:space="preserve"><value>Tyr (Bộ cổ)</value></data>
+  <data name="SurtAncientSet" xml:space="preserve"><value>Surt (Bộ cổ)</value></data>
+  <data name="EluneAncientSet" xml:space="preserve"><value>Elune (Bộ cổ)</value></data>
+  <data name="MagniAncientSet" xml:space="preserve"><value>Magni (Bộ cổ)</value></data>
 </root>

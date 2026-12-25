@@ -62,6 +62,21 @@ class WindowKeys(unittest.TestCase):
 
 
 class HnmoWindowBindings(unittest.TestCase):
+    def test_a_money_field_sends_its_own_name_with_the_typed_text(self):
+        for document in ("market_window", "escrow_window"):
+            text = (DOCUMENTS / f"{document}.rml").read_text(encoding="utf-8")
+            fields = re.findall(r'data-value="(\w+)_input"([^>]*)', text)
+            self.assertGreaterEqual(len(fields), 2)
+            for name, rest in fields:
+                with self.subTest(document=document, field=name):
+                    self.assertRegex(rest, rf"data-event-change=\"\w+_typed\('{name}'\)\"")
+
+    def test_a_money_windows_message_does_not_move_its_rows(self):
+        for document in ("market_window", "escrow_window", "leftovers_window", "mount_chain_window", "jewel_bank_window"):
+            with self.subTest(document=document):
+                text = (DOCUMENTS / f"{document}.rml").read_text(encoding="utf-8")
+                self.assertGreater(text.index("{{status_text}}"), text.rindex("data-for="))
+
     def test_every_name_is_bound(self):
         bound = bound_names()
         self.assertGreaterEqual(len(bound), 24)

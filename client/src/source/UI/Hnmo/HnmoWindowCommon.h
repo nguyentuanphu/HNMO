@@ -4,6 +4,7 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "json.hpp"
 
+#include <chrono>
 #include <ctime>
 #include <cstdio>
 #include <RmlUi/Core/Types.h>
@@ -107,6 +108,33 @@ inline std::string LocalTimeOf(std::int64_t utcMs)
     std::tm local{};
     if (utcMs <= 0 || localtime_s(&local, &time) != 0)
         return {};
+    char text[32];
+    std::snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", local.tm_mday, local.tm_mon + 1,
+                  local.tm_year + 1900, local.tm_hour, local.tm_min);
+    return text;
+}
+
+// "2026-12-24T09:15:00Z" of the server in the time of this computer; the text itself when it isn't one.
+inline std::string LocalTimeOfText(const std::string& utc)
+{
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
+    if (std::sscanf(utc.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &minute, &second) != 6)
+        return utc;
+    const std::chrono::year_month_day date{std::chrono::year(year), std::chrono::month(static_cast<unsigned>(month)),
+                                           std::chrono::day(static_cast<unsigned>(day))};
+    if (!date.ok())
+        return utc;
+    // The calendar of <chrono>: the C library has no function for a UTC time on every system.
+    const std::time_t time = std::chrono::system_clock::to_time_t(
+        std::chrono::sys_days(date) + std::chrono::hours(hour) + std::chrono::minutes(minute) + std::chrono::seconds(second));
+    std::tm local{};
+    if (localtime_s(&local, &time) != 0)
+        return utc;
     char text[32];
     std::snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", local.tm_mday, local.tm_mon + 1,
                   local.tm_year + 1900, local.tm_hour, local.tm_min);

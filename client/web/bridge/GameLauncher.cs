@@ -446,7 +446,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     /// <summary>
     /// Gets the admin panel ports of all seasons which should run now: they are on, the start permits them, and nothing
-    /// outside this version keeps them from running. An update counts as good only when all of them answer.
+    /// outside this version keeps them from running. An update counts as good only when all of them answer. While the start
+    /// holds the seasons back until the update is confirmed, that's only the Shared Host.
     /// </summary>
     /// <returns>The ports.</returns>
     internal IReadOnlyList<int> AdminPortsOfSeasonsWhichShouldRun()
@@ -457,6 +458,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var ports = HnmoSeasonInstance.EnabledPlayableSeasons(settings)
             .Where(s => permitted.Contains(s) && !this.IsKeptFromRunning(s))
             .Select(s => new Uri(SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(s, standalone))).Port);
+        if (standalone && this._waitsForConfirmedUpdate)
+        {
+            return [new Uri(this.SharedHostAdminUrl()).Port];
+        }
+
         return standalone ? [new Uri(this.SharedHostAdminUrl()).Port, .. ports] : [.. ports];
     }
 
@@ -8385,6 +8391,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({port}).");
                 }
 
+                await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                 if (adminPort > 0 && await IsPortOpenAsync(adminPort, linked.Token).ConfigureAwait(false))
                 {
                     var msg = $"{secondary.Name} isn't started: another program uses port {adminPort}.";

@@ -89,8 +89,7 @@ public sealed class MountChainEngine
         this.Store.Update(data =>
         {
             var acc = GetOrCreateAccount(data, login);
-            acc.BoundShards = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards)) + (bound ? amount : 0);
-            acc.Shards += amount;
+            GiveShards(acc, amount, bound);
             total = acc.Shards;
         });
 
@@ -152,6 +151,68 @@ public sealed class MountChainEngine
         return MountActionResult.Ok;
     }
 
+    /// <summary>Tells how many bound shards (K3) a craft of <paramref name="tier"/> would use now: they are spent first.</summary>
+    /// <param name="login">Account login.</param>
+    /// <param name="tier">Tier definition.</param>
+    /// <returns>The count.</returns>
+    public int CountBoundShardsOfCraft(string login, MountTierDefinition tier) =>
+        this.Store.Read(d => d.Accounts.TryGetValue(login, out var acc) ? BoundPartOf(acc, tier.ShardsRequired) : 0);
+
+    /// <summary>Notes an operation before its bag is written to the database.</summary>
+    /// <param name="login">Account login.</param>
+    /// <param name="operation">The operation.</param>
+    public void BeginOperation(string login, MountPendingOperation operation) =>
+        this.Store.Update(data => data.Pending[login] = operation);
+
+    /// <summary>Gets the operation of the account which isn't confirmed yet, or <c>null</c>.</summary>
+    /// <param name="login">Account login.</param>
+    /// <returns>The operation.</returns>
+    public MountPendingOperation? GetPendingOperation(string login) =>
+        this.Store.Read(d => d.Pending.GetValueOrDefault(login));
+
+    /// <summary>
+    /// Ends a noted operation in one write of the file: the shards, the unlocked tier and the crafted mount (as owed) when
+    /// the database has it, nothing but the note otherwise. A second call for the same operation changes nothing.
+    /// </summary>
+    /// <param name="login">Account login.</param>
+    /// <param name="operationId">The operation.</param>
+    /// <param name="committed">Whether the database has the operation.</param>
+    /// <param name="utcNow">Timestamp.</param>
+    public void EndOperation(string login, Guid operationId, bool committed, DateTime utcNow)
+    {
+        this.Store.Update(data =>
+        {
+            if (!data.Pending.TryGetValue(login, out var operation) || operation.OperationId != operationId)
+            {
+                return;
+            }
+
+            data.Pending.Remove(login);
+            if (!committed)
+            {
+                return;
+            }
+
+            var acc = GetOrCreateAccount(data, login);
+            if (operation.ShardsGiven > 0)
+            {
+                GiveShards(acc, operation.ShardsGiven, operation.BoundShards);
+            }
+
+            if (operation.Reward is { } reward)
+            {
+                TakeShardsAndUnlock(acc, operation.TierId, operation.ShardsTaken, utcNow);
+                if (!data.Owed.TryGetValue(operation.CharacterId, out var owed))
+                {
+                    owed = [];
+                    data.Owed[operation.CharacterId] = owed;
+                }
+
+                owed.Add(reward);
+            }
+        });
+    }
+
     /// <summary>Consumes shards and unlocks <paramref name="tier"/> in the account's collection, setting it active.</summary>
     /// <param name="login">Account login.</param>
     /// <param name="tier">Tier definition.</param>
@@ -160,16 +221,7 @@ public sealed class MountChainEngine
     public int CompleteCraft(string login, MountTierDefinition tier, DateTime utcNow)
     {
         var boundSpent = 0;
-        this.Store.Update(data =>
-        {
-            var acc = GetOrCreateAccount(data, login);
-            var bound = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards));
-            boundSpent = Math.Min(bound, Math.Max(0, tier.ShardsRequired));
-            acc.BoundShards = bound - boundSpent;
-            acc.Shards = Math.Max(0, acc.Shards - tier.ShardsRequired);
-            acc.Unlocked.TryAdd(tier.Id, utcNow);
-            acc.ActiveTierId = tier.Id;
-        });
+        this.Store.Update(data => boundSpent = TakeShardsAndUnlock(GetOrCreateAccount(data, login), tier.Id, tier.ShardsRequired, utcNow));
 
         return boundSpent;
     }
@@ -247,6 +299,25 @@ public sealed class MountChainEngine
         return string.IsNullOrWhiteSpace(activeId)
             ? null
             : this.Configuration.Tiers.FirstOrDefault(t => string.Equals(t.Id, activeId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static int BoundPartOf(MountAccountState acc, int shards) =>
+        Math.Min(Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards)), Math.Max(0, shards));
+
+    private static void GiveShards(MountAccountState acc, int amount, bool bound)
+    {
+        acc.BoundShards = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards)) + (bound ? amount : 0);
+        acc.Shards += amount;
+    }
+
+    private static int TakeShardsAndUnlock(MountAccountState acc, string tierId, int shards, DateTime utcNow)
+    {
+        var boundSpent = BoundPartOf(acc, shards);
+        acc.BoundShards = Math.Clamp(acc.BoundShards, 0, Math.Max(0, acc.Shards)) - boundSpent;
+        acc.Shards = Math.Max(0, acc.Shards - shards);
+        acc.Unlocked.TryAdd(tierId, utcNow);
+        acc.ActiveTierId = tierId;
+        return boundSpent;
     }
 
     private static MountAccountState GetOrCreateAccount(MountChainStoreData data, string login)

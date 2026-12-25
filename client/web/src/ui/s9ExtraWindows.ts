@@ -4,6 +4,7 @@
 // - Party / Guild Matching: search/filter & quick-post helpers for Party and Guild matching.
 // - Personal Store Search: live search across nearby open personal stores with one-click inspect/buy.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
@@ -846,7 +847,7 @@ export class StoreSearchWindow {
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
       const info = document.createElement('div');
       const name = document.createElement('strong');
-      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${hit.currency}`;
+      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${coinName(hit.currency)}`;
       if (hit.excellent) name.style.color = '#7cfc7c';
       const where = document.createElement('div');
       where.style.cssText = 'font-size:12px;opacity:0.8;';

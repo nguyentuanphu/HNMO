@@ -46,7 +46,7 @@ public class LocalizedUpdatePlugInNameTest
     /// <param name="culture">The culture of the user interface.</param>
     /// <param name="expectedName">The expected name.</param>
     [TestCase("en", "Horn of Fenrir: second class and up")]
-    [TestCase("vi", "Sừng Fenrir: từ lớp nhân vật cấp 2 trở lên")]
+    [TestCase("vi", "Sừng Sói Tinh: từ lớp nhân vật cấp 2 trở lên")]
     [TestCase("de", "Horn of Fenrir: ab der zweiten Klasse")]
     [TestCase("zh-CN", "炎狼兽之角：二转及以上职业可用")]
     public void FenrirSecondClassUpdateIsLocalized(string culture, string expectedName)

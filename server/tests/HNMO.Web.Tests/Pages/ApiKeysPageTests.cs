@@ -100,7 +100,7 @@ public sealed class ApiKeysPageTests
         var create = cut.Find($"button[title='{Resources.ApiKeysHintCreate}']");
         create.Click();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll(".alert-warning input[readonly]"), Has.Count.EqualTo(1)));
-        var hints = cut.FindAll("button").Select(button => button.GetAttribute("title")).ToArray();
+        var hints = cut.FindAll("button, .hn-on-off").Select(control => control.GetAttribute("title")).ToArray();
         Assert.Multiple(() =>
         {
             Assert.That(hints.All(hint => !string.IsNullOrWhiteSpace(hint)), Is.True);
@@ -116,5 +116,20 @@ public sealed class ApiKeysPageTests
 
         cut.Find($"button[title='{Resources.ApiKeysHintClose}']").Click();
         Assert.That(cut.FindAll(".alert-warning input[readonly]"), Is.Empty);
+    }
+
+    /// <summary>Each key shows whether it is on, and its switch changes exactly this key.</summary>
+    [Test]
+    public void SwitchShowsAndChangesTheStateOfItsKey()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var cut = this._context.Render<ApiKeys>();
+        string[] States() => cut.FindAll(".hn-on-off").Select(s => $"{s.QuerySelector("input")!.GetAttribute("aria-label")}: {s.TextContent.Trim()}").ToArray();
+        cut.WaitForAssertion(() => Assert.That(States(), Is.EquivalentTo(new[] { "Website: On", "Bot: Off" })));
+
+        cut.Find("input[aria-label='Bot']").Change(true);
+        cut.WaitForAssertion(() => Assert.That(States(), Is.EquivalentTo(new[] { "Website: On", "Bot: On" })));
+        cut.Find("input[aria-label='Website']").Change(false);
+        cut.WaitForAssertion(() => Assert.That(States(), Is.EquivalentTo(new[] { "Website: Off", "Bot: On" })));
     }
 }

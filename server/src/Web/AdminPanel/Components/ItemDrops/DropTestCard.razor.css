@@ -1,0 +1,6 @@
+.drop-test__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; align-items: start; }
+.drop-test__row { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; }
+.drop-test__picture { flex: 0 0 48px; }
+.drop-test__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.drop-test__count { flex: 0 0 auto; text-align: end; }
+.drop-test__text small, .drop-test__count small { display: block; color: var(--omu-text-muted); }
