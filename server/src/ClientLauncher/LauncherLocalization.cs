@@ -24,6 +24,7 @@ public static class LauncherLocalization
         ["Play"] = ("Play", "Chơi"),
         ["PlayInBrowser"] = ("Play in the browser instead", "Chơi trên trình duyệt"),
         ["RepairFiles"] = ("Repair files", "Sửa lỗi tệp game"),
+        ["GameNotFound"] = ("Could not find {0}. Run Repair files from Support.", "Không tìm thấy {0}. Vào Hỗ trợ, bấm Sửa lỗi tệp game."),
         ["RepairBeforePlayPrompt"] = ("Required packaged game data (Data\\hnmo.pak) is missing or damaged ({0}). Run Repair files now?", "Dữ liệu trò chơi đóng gói (Data\\hnmo.pak) bị thiếu hoặc lỗi ({0}). Bạn có muốn chạy Sửa lỗi tệp game ngay không?"),
         ["ReportProblem"] = ("Report a problem", "Báo lỗi"),
         ["Settings"] = ("Settings", "Cài đặt"),

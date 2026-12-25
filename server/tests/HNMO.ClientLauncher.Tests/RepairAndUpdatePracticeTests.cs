@@ -265,6 +265,19 @@ public sealed class RepairAndUpdatePracticeTests
         }
     }
 
+    /// <summary>The message about a missing game names the file and the buttons in both languages.</summary>
+    [Test]
+    public void Practice_AMissingGameIsToldInTheLanguageOfThePlayer()
+    {
+        foreach (var language in new[] { "en", "vi" })
+        {
+            var text = LauncherLocalization.Get("GameNotFound", language);
+            Assert.That(text, Does.Contain("{0}").And.Contain(LauncherLocalization.Get("RepairFiles", language)).And.Contain(LauncherLocalization.Get("Support", language)));
+        }
+
+        Assert.That(LauncherLocalization.Get("GameNotFound", "vi"), Does.StartWith("Không tìm thấy"));
+    }
+
     private void WriteClientIntegrity(string dir)
     {
         File.WriteAllText(Path.Combine(dir, "HNMO.exe"), "launcher");

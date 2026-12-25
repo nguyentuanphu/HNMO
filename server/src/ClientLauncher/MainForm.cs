@@ -4098,7 +4098,7 @@ public partial class MainForm : Form
                 }
             },
             showMissingExe: () => this.ShowMessageBoxOrCapture(
-                $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("GameNotFound", this._language), GameExeLocator.DefaultFileName),
                 "HNMO",
                 MessageBoxIcon.Error),
             verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem, this._language),
