@@ -56,5 +56,5 @@
     public EventCallback<(int Group, int Number)> OnRemove { get; set; }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync() => this._configuration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+    protected override async Task OnInitializedAsync() => this._configuration = await this.ConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
 }

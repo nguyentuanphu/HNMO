@@ -211,7 +211,7 @@ internal class Quests : InitializerBase
         secretDarkStone.RequiredStartMoney = 2000000;
         secretDarkStone.MinimumCharacterLevel = 220;
         secretDarkStone.QualifiedCharacter = this.GetCharacterClass(CharacterClassNumber.BladeKnight);
-        this.AddItemRequirement(secretDarkStone, 14, Quest.BrokenSwordNumber, 1, 78, 108);
+        this.AddItemRequirement(secretDarkStone, 14, Quest.BrokenSwordNumber, 1, 72, 108);
 
         // Rewards:
         // Combo Skill

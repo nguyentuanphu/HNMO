@@ -162,6 +162,9 @@
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>Couldn't add reward money, inventory is full.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Your bag is full. Your prize lies on the ground next to you: pick it up before you leave.</value>
+  </data>
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>The trade was cancelled: a trader would carry more zen than the inventory can hold.</value>
   </data>
@@ -1298,5 +1301,8 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Usage: {0} [your message]</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Your account has reached the maximum number of characters.</value>
   </data>
 </root>
