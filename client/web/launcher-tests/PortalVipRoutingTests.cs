@@ -296,8 +296,124 @@ public sealed class PortalVipRoutingTests
         }
     }
 
+    /// <summary>Non-VIP endpoints targeting a secondary season base URL also receive that season's API key via <c>ApiRequest</c>.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryRealmsRouteOtherEndpointsWithSeasonKeyAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-other-key-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "api-key.txt"), "primary-s6-key");
+        Directory.CreateDirectory(Path.Combine(folder, "s9"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "s9", "api-key.txt"), "s9-file-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "api-key.txt",
+            SeasonNineApiBaseUrl = () => "http://s9.test/",
+            ResolveSecondaryApiKey = season => Portal.ResolveSecondaryApiKeyFile(season, new PortalOptions { ApiKeyFile = "api-key.txt" }, folder),
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+            backend.Headers.Clear();
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/resets/account?season=s9", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/jewel-bank/account?season=s9", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.That(backend.Headers, Is.EqualTo(new[]
+            {
+                ("s9.test", "s9-file-key"),
+                ("s9.test", "s9-file-key"),
+            }));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>When a stale per-season key file exists on disk but the upstream server only accepts the primary key, VIP falls back to the primary key.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task StaleSecondaryApiKeyFileFallsBackToPrimaryKeyWhenServerAcceptsPrimaryAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-stale-key-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "api-key.txt"), "primary-s6-key");
+        Directory.CreateDirectory(Path.Combine(folder, "s9"));
+        await File.WriteAllTextAsync(Path.Combine(folder, "s9", "api-key.txt"), "stale-s9-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend { RequireKeyForS9 = "primary-s6-key" };
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "api-key.txt",
+            SeasonNineApiBaseUrl = () => "http://s9.test/",
+            ResolveSecondaryApiKey = season => Portal.ResolveSecondaryApiKeyFile(season, new PortalOptions { ApiKeyFile = "api-key.txt" }, folder),
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+            backend.Headers.Clear();
+
+            var resp = await browser.PostAsJsonAsync("/portal/account/vip/state?season=s9", new { });
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(backend.Headers, Is.EqualTo(new[]
+            {
+                ("s9.test", "stale-s9-key"),
+                ("s9.test", "primary-s6-key"),
+            }));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private sealed class RoutingBackend : HttpMessageHandler
     {
+        public string? RequireKeyForS9 { get; init; }
         public List<Uri> Requests { get; } = [];
         public List<(string Host, string? ApiKey)> Headers { get; } = [];
 
@@ -306,7 +422,12 @@ public sealed class PortalVipRoutingTests
         {
             this.Requests.Add(request.RequestUri!);
             request.Headers.TryGetValues("X-Api-Key", out var keys);
-            this.Headers.Add((request.RequestUri!.Host, keys?.FirstOrDefault()));
+            var presented = keys?.FirstOrDefault();
+            this.Headers.Add((request.RequestUri!.Host, presented));
+            if (request.RequestUri!.Host == "s9.test" && this.RequireKeyForS9 is not null && !string.Equals(presented, this.RequireKeyForS9, StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api/website/account/overview")
             {
