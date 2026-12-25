@@ -179,7 +179,7 @@ internal sealed class LongDayTests
                 target = null;
             }
 
-            target = target is { IsAlive: true } && !leader.Player.CurrentMap!.Terrain.IsSafe(target.Position) ? target : FindMonster(leader.Player, x => x <= HuntedLevel);
+            target = target is { IsAlive: true } && !(leader.Player.CurrentMap?.Terrain.IsSafe(target.Position) ?? true) ? target : FindMonster(leader.Player, x => x <= HuntedLevel);
             if (target is not null)
             {
                 await Task.WhenAll(HitAsync(leader, target), HitAsync(member, target)).ConfigureAwait(false);
@@ -210,7 +210,7 @@ internal sealed class LongDayTests
         await side.Client.SendAsync([0xC1, 0x07, side.Client.HitCode, (byte)(target.Id >> 8), (byte)target.Id, 120, direction]).ConfigureAwait(false);
     }
 
-    private static Monster? FindMonster(Player player, Func<float, bool> isRight) => player.CurrentMap!.GetObjects().OfType<Monster>()
+    private static Monster? FindMonster(Player player, Func<float, bool> isRight) => player.CurrentMap?.GetObjects().OfType<Monster>()
         .Where(x => x.IsAlive && x.Definition.ObjectKind == NpcObjectKind.Monster && isRight(x.Attributes[Stats.Level]) && !player.CurrentMap.Terrain.IsSafe(x.Position))
         .MinBy(x => GetDistance(x.Position, player.Position));
 
@@ -220,6 +220,7 @@ internal sealed class LongDayTests
         {
             await WaitUntilAsync(() => Task.FromResult(side.Player.IsAlive), "The character didn't come back to life.").ConfigureAwait(false);
             await side.Client.Connection.SendClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            await WaitUntilAsync(() => Task.FromResult(side.Player.CurrentMap is not null), "The character isn't in a map.").ConfigureAwait(false);
         }
     }
 

@@ -85,12 +85,13 @@ internal sealed class ClientJourneyTests
             Assert.That(DateTime.UtcNow, Is.LessThan(end), $"No monster died. The character stands at {player.Position}, alive: {player.IsAlive}. The client got: {client.History}");
 
             // It stays with one monster. The nearest one changes on the way, so the character could go back and forth.
-            target = target is { IsAlive: true } && !player.CurrentMap!.Terrain.IsSafe(target.Position) ? target : FindTarget(player);
+            target = target is { IsAlive: true } && !(player.CurrentMap?.Terrain.IsSafe(target.Position) ?? true) ? target : FindTarget(player);
             if (!player.IsAlive)
             {
                 // The way goes through monsters which can be stronger. Who dies comes back at a safe place.
                 await WaitUntilAsync(() => Task.FromResult(player.IsAlive), "The character didn't come back to life.").ConfigureAwait(false);
                 await client.Connection.SendClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+                await WaitUntilAsync(() => Task.FromResult(player.CurrentMap is not null), "The character isn't in a map.").ConfigureAwait(false);
                 target = null;
             }
             else if (target is null)
@@ -111,7 +112,7 @@ internal sealed class ClientJourneyTests
         Assert.That(player.Position, Is.Not.EqualTo(start));
     }
 
-    private static Monster? FindTarget(Player player) => player.CurrentMap!.GetObjects().OfType<Monster>()
+    private static Monster? FindTarget(Player player) => player.CurrentMap?.GetObjects().OfType<Monster>()
         .Where(x => x.IsAlive && x.Definition.ObjectKind == NpcObjectKind.Monster && x.Attributes[Stats.Level] <= WeakLevel && !player.CurrentMap.Terrain.IsSafe(x.Position))
         .MinBy(x => GetDistance(x.Position, player.Position));
 
