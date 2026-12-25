@@ -59,6 +59,24 @@ public static class TestAccountRegistry
         }
     }
 
+    /// <summary>Takes single test accounts out of the register, after they were deleted.</summary>
+    /// <param name="loginNames">Their login names.</param>
+    /// <param name="path">Optional registry path override.</param>
+    public static void Unregister(IEnumerable<string> loginNames, string? path = null)
+    {
+        var target = path ?? ResolveDefaultPath(AppContext.BaseDirectory);
+        lock (Gate)
+        {
+            var set = LoadLocked(target);
+            var count = set.Count;
+            set.ExceptWith(loginNames);
+            if (set.Count < count)
+            {
+                SaveLocked(target, set);
+            }
+        }
+    }
+
     /// <summary>Returns all registered test account login names.</summary>
     /// <param name="path">Optional registry path override.</param>
     /// <returns>Snapshot of test account login names.</returns>

@@ -175,8 +175,7 @@ public sealed class TestToolsService : IDisposable
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         await this.AddSharedLoginsAsync(config, existingAccounts, cancellationToken).ConfigureAwait(false);
-        var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 16) ?? config.CharacterClasses?.FirstOrDefault();
-        var lorencia = config.Maps?.FirstOrDefault(m => m.Number == 0) ?? config.Maps?.FirstOrDefault();
+        var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 4) ?? config.CharacterClasses?.FirstOrDefault();
 
         var suffix = 1;
         for (var i = 0; i < clamped; i++)
@@ -200,11 +199,14 @@ public sealed class TestToolsService : IDisposable
             var charName = Truncate10($"c_{login}");
             var character = context.CreateNew<Character>();
             character.Name = charName;
-            character.CharacterClass = dkClass;
-            character.CurrentMap = lorencia;
-            character.PositionX = 125;
-            character.PositionY = 125;
-            character.Inventory = context.CreateNew<ItemStorage>();
+            if (dkClass is not null)
+            {
+                // As the game itself does it. The base values of the class are no attributes of a character: with those, it couldn't
+                // enter the game.
+                context.InitializeNewCharacter(character, dkClass);
+            }
+
+            character.Inventory ??= context.CreateNew<ItemStorage>();
             character.Inventory.Money = preset switch
             {
                 TestAccountPreset.Lv400StarterKit => 1_000_000,
@@ -212,19 +214,14 @@ public sealed class TestToolsService : IDisposable
                 _ => 0,
             };
 
-            var level = preset == TestAccountPreset.Lv1Empty ? 1 : 400;
-            if (dkClass is not null)
+            if (preset != TestAccountPreset.Lv1Empty)
             {
-                foreach (var baseAttr in dkClass.BaseAttributeValues)
-                {
-                    var stat = context.CreateNew<HNMO.AttributeSystem.StatAttribute>(baseAttr.Definition, baseAttr.Value);
-                    character.Attributes.Add(stat);
-                }
+                SetLevel(character, config, 400);
             }
 
-            if (level > 1 && character.Attributes.FirstOrDefault(a => a.Definition == Stats.Level) is { } lvlAttr)
+            if (dkClass is not null)
             {
-                lvlAttr.Value = level;
+                context.FillVitalAttributes(account, character, config);
             }
 
             account.Characters.Add(character);
@@ -240,6 +237,20 @@ public sealed class TestToolsService : IDisposable
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
         return created;
+    }
+
+    private static void SetLevel(Character character, GameConfiguration configuration, short level)
+    {
+        if (character.Attributes.FirstOrDefault(a => a.Definition == Stats.Level) is not { } attribute)
+        {
+            return;
+        }
+
+        level = configuration.MaximumLevel > 0 ? Math.Min(level, configuration.MaximumLevel) : level;
+        attribute.Value = level;
+        character.Experience = GameContext.BuildExperienceTable(configuration.ExperienceFormula, level)[level];
+        var pointsPerLevel = character.CharacterClass?.StatAttributes.FirstOrDefault(a => a.Attribute == Stats.PointsPerLevelUp)?.BaseValue ?? 0;
+        character.LevelUpPoints = (int)((level - 1) * pointsPerLevel);
     }
 
     /// <summary>Creates bulk GM / Helper accounts.</summary>
