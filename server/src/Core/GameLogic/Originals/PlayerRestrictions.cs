@@ -9,17 +9,10 @@ using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
 
 /// <summary>Stands in for the rules of the arena, of locked accounts and of bound items. It only knows what the arena forbids.</summary>
-public sealed class PlayerRestrictions : IPlayerRestrictions
+/// <param name="testAccounts">The test accounts; <c>null</c> if there are none.</param>
+public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : IPlayerRestrictions
 {
-    /// <summary>Unconfirmed: these are the accounts of the first data, and those which the specification names.</summary>
-    private static readonly HashSet<string> TestAccounts = new(
-        [
-            .. Enumerable.Range(0, 10).SelectMany(x => new[] { $"test{x}", $"arena{x}" }),
-            "test300", "test400", "gm", "testgm", "testgm2", "testunlock", "quest1", "quest2", "quest3", "ancient", "socket",
-        ],
-        StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Gets the instance.</summary>
+    /// <summary>Gets the rules of a server without test accounts.</summary>
     public static PlayerRestrictions Instance { get; } = new();
 
     /// <inheritdoc />
@@ -47,7 +40,7 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
     public bool IsLocked(Player player, RestrictedAction action) => false;
 
     /// <inheritdoc />
-    public bool IsTestAccount(Account? account) => account is not null && TestAccounts.Contains(account.LoginName);
+    public bool IsTestAccount(Account? account) => account is not null && testAccounts?.Contains(account.LoginName) is true;
 
     /// <inheritdoc />
     public bool IsBound(Item item) => false;

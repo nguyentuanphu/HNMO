@@ -27,10 +27,26 @@ public class HostExtensions
     {
     }
 
+    /// <summary>Gets what decides which realms may run.</summary>
+    /// <returns>It, or <c>null</c> if each realm runs which is started.</returns>
+    public virtual RealmAdmission? GetAdmission() => null;
+
     /// <summary>Gets what the host set for the servers. This is also where a realm which may not run is refused.</summary>
     /// <param name="realm">The realm.</param>
     /// <returns>The settings.</returns>
-    public virtual IServerHostSettings GetServerSettings(RealmProfile realm) => new RealmServerSettings(realm.PortOffset);
+    public virtual IServerHostSettings GetServerSettings(RealmProfile realm)
+    {
+        var admission = this.GetAdmission();
+        if (admission?.IsAdmitted(realm.Kind) is false)
+        {
+            throw new StartupCancelledException(
+                $"The realm {realm.Season} isn't admitted. It has to be switched on, and several realms need a link to the hub."
+                + Environment.NewLine
+                + $"Mùa {realm.Season} chưa được phép chạy. Cần bật mùa này, và muốn chạy nhiều mùa thì máy chủ phải được liên kết với hub.");
+        }
+
+        return new RealmServerSettings(realm.PortOffset, realm.IsSecondary || admission?.ShouldStartGameServers is not false);
+    }
 
     /// <summary>Gets what the host set for the database.</summary>
     /// <returns>The settings; <c>null</c> if there are none.</returns>
@@ -42,6 +58,13 @@ public class HostExtensions
     /// <returns>The content.</returns>
     public virtual IGameContent GetContent(string season, IConfiguration configuration)
         => new GameContentFolder(System.IO.Path.Combine(AppContext.BaseDirectory, configuration["GameData:Folder"] ?? "GameData")).GetContent(season);
+
+    /// <summary>Connects HNMO's own stores with the database. It's called once after the provider was made, before anything looks at the database.</summary>
+    /// <param name="services">The services of the realm. The provider of the database isn't ready yet.</param>
+    /// <remarks>It must not create tables.</remarks>
+    public virtual void ConnectRowStores(IServiceProvider services)
+    {
+    }
 
     /// <summary>Adds the plug-ins which aren't in the assemblies of the game. Usually these are all others which are loaded.</summary>
     /// <param name="plugInManager">The plug-ins.</param>

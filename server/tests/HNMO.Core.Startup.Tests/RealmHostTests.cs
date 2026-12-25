@@ -6,6 +6,7 @@ namespace HNMO.Startup.Tests;
 
 using System.IO;
 using System.Net.Sockets;
+using System.Text.Json;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
@@ -34,6 +35,8 @@ internal class RealmHostTests
         this._extensions.Log.Clear();
         this._extensions.ShouldStartGameServers = true;
         this._extensions.Refusal = null;
+        this._extensions.Admission = null;
+        this._extensions.Connections.Clear();
         this._extensions.DatabasePortOffset = 0;
         this._extensions.PlayerLimit = null;
     }
@@ -110,6 +113,9 @@ internal class RealmHostTests
 
         Assert.That(this._extensions.Problems.Count(x => x.Contains("HNMO_PORT_OFFSET is ignored", StringComparison.Ordinal)), Is.EqualTo(2), "Once for each start.");
         Assert.That(this._extensions.Log.Count(x => x.RenderMessage(null).Contains("first data", StringComparison.Ordinal)), Is.EqualTo(1));
+
+        Assert.That(this._extensions.Connections, Has.Count.EqualTo(2).And.All.Contains("The realm \"s9\" starts."), "Once for each start.");
+        Assert.That(this._extensions.Connections[0], Does.Not.Contain("first data"), "It comes before the database.");
 
         this._extensions.ShouldStartGameServers = false;
         foreach (var (type, expected) in new[] { ("Auto", "127.0.0.7"), ("Custom", "127.0.0.8") })
@@ -210,6 +216,41 @@ internal class RealmHostTests
         this._extensions.Refusal = "Not today.";
         Assert.That(await this.RunAsync().ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(this._extensions.Problems, Is.EqualTo(new[] { "The realm has to end: \"Not today.\"" }));
+    }
+
+    /// <summary>A realm which isn't admitted ends. The first one runs without its game servers.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AdmissionAsync()
+    {
+        this._extensions.Admission = new(new(false, true, false, true), false, false);
+        Assert.That(await new RealmHost(this._extensions) { GetVariable = x => x == "HNMO_SEASON" ? "s9" : null, SettingsFolder = TestContext.CurrentContext.WorkDirectory }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(this._extensions.Problems.Single(), Does.Contain("The realm s9 isn't admitted."));
+        Assert.That(this._extensions.GetServerSettings(new("s6")).ShouldStartGameServers, Is.False);
+        this._extensions.Admission = new(new(false, true, false, true), true, false);
+        Assert.That(this._extensions.GetServerSettings(new("s9")), Is.EqualTo(new RealmServerSettings(new RealmProfile("s9").PortOffset)));
+        this._extensions.Admission = new(new(true, false, false, false), false, false);
+        Assert.That(this._extensions.GetServerSettings(new("s6")).ShouldStartGameServers, Is.True);
+    }
+
+    /// <summary>The list of the test accounts is in the save folder, and all game servers use it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TestAccountsAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), JsonSerializer.Serialize(new { SaveFolder = folder })).ConfigureAwait(false);
+        await using (var realm = await RunningRealm.StartAsync("s6", this._extensions, RunningRealm.FindPortOffset(), settingsFolder: folder, args: "-demo").ConfigureAwait(false))
+        {
+            var rules = realm.Services.GetRequiredService<IDictionary<int, IGameServer>>().Values.OfType<HNMO.GameServer.GameServer>().Select(x => x.Context.Restrictions).ToList();
+            Assert.That(rules, Is.Not.Empty.And.All.SameAs(realm.Services.GetRequiredService<IPlayerRestrictions>()));
+            var account = new HNMO.Persistence.BasicModel.Account { LoginName = "test0" };
+            Assert.That(rules[0].IsTestAccount(account), Is.False);
+            await File.WriteAllTextAsync(Path.Combine(folder, TestAccountList.FileName), """["test0"]""").ConfigureAwait(false);
+            Assert.That(rules[0].IsTestAccount(account), Is.True);
+        }
+
+        Directory.Delete(folder, true);
     }
 
     /// <summary>What goes wrong before there's a log is written to the console, with all its details.</summary>

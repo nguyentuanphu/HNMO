@@ -5,6 +5,7 @@
 namespace HNMO.Startup;
 
 using System.Collections.Concurrent;
+using System.IO;
 using System.Threading;
 using HNMO.ChatServer;
 using HNMO.ConnectServer;
@@ -45,7 +46,7 @@ public static class RealmServices
         services.AddNetworkObservation(configuration);
         AddPersistence(services, realm, args, configuration, extensions);
         AddSmallServers(services);
-        AddGameServers(services, realm);
+        AddGameServers(services, realm, configuration);
 
         // They start in this order and end in the opposite one, so that the game servers can still tell the others that players leave.
         AddContainer<ConnectServerContainer>(services);
@@ -109,7 +110,7 @@ public static class RealmServices
         });
     }
 
-    private static void AddGameServers(IServiceCollection services, RealmProfile realm)
+    private static void AddGameServers(IServiceCollection services, RealmProfile realm, IConfiguration configuration)
     {
         services.AddSingleton<ServerList>();
         services.AddSingleton<IServerProvider>(x => x.GetRequiredService<ServerList>());
@@ -118,6 +119,9 @@ public static class RealmServices
         services.AddSingleton<GameServerRegistrations>();
         services.AddSingleton<IEventPublisher, InMemoryEventPublisher>();
         services.AddSingleton<IMapHostLocator, InProcessMapHostLocator>();
+
+        // Unconfirmed: where the save folder is.
+        services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? "save", TestAccountList.FileName))));
 
         // The configuration belongs to the servers, which need this object themselves. So it's only looked up when something changes.
         services.AddSingleton(x => new ConfigurationChangeMediator(() => x.GetRequiredService<GameServerContainer>().GameConfiguration, x.GetRequiredService<ILogger<ConfigurationChangeMediator>>()));

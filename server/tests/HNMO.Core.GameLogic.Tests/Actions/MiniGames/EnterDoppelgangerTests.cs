@@ -65,6 +65,17 @@ internal class EnterDoppelgangerTests : MiniGameTestBase
         Assert.That(this.Player.Inventory!.Items.Single(x => x.Durability < 3), Has.Property("ItemSlot").EqualTo(used).And.Property("Durability").EqualTo(2));
     }
 
+    /// <summary>A used up ticket doesn't count, also if it's named.</summary>
+    [Test]
+    public async Task UsedUpTicketAsync()
+    {
+        await this.AddTicketAsync(12, "14:111+0", 0).ConfigureAwait(false);
+        Assert.That(await this.EnterAsync(12).ConfigureAwait(false), Is.EqualTo("Doppelganger Failed"));
+        await this.AddTicketAsync(20, "13:125+0", 2).ConfigureAwait(false);
+        Assert.That(await this.EnterAsync(12).ConfigureAwait(false), Does.EndWith("Doppelganger Success"));
+        Assert.That(this.Player.Inventory!.GetItem(20)!.Durability, Is.EqualTo(1));
+    }
+
     /// <summary>Without a ticket nobody comes in.</summary>
     [Test]
     public async Task WithoutTicketAsync()

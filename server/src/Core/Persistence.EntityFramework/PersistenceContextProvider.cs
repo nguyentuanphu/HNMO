@@ -36,7 +36,13 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     /// <inheritdoc />
     public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
 
+    /// <summary>Gets what connects HNMO's own stores with this database: the state of players and accounts, serials and traces of items, gifts, the log of the commands, auctions, and notices.</summary>
+    public Action? ConnectRowStores { get; init; }
+
     private ConfigurationChangeListener ChangeListener => new(this._repositoryProvider, changePublisher ?? IConfigurationChangePublisher.None);
+
+    /// <summary>Connects HNMO's own stores with the database. The start calls it once, before it looks at the database. It creates no tables.</summary>
+    public void EnableHnmoRowPersistence() => this.ConnectRowStores?.Invoke();
 
     /// <inheritdoc />
     public IContext CreateNewContext() => new EntityFrameworkContext(CreateOwnerContext(), this._repositoryProvider, loggerFactory.CreateLogger<EntityFrameworkContext>(), this.ChangeListener);

@@ -270,13 +270,6 @@
             "s6ProcessExits": false,
             "s6StartsGameAndChatServers": true,
             "s9Admitted": false,
-            "arenaAdmitted": true,
-            "classicAdmitted": false
-          },
-          {
-            "s6ProcessExits": false,
-            "s6StartsGameAndChatServers": false,
-            "s9Admitted": false,
             "arenaAdmitted": false,
             "classicAdmitted": false
           },

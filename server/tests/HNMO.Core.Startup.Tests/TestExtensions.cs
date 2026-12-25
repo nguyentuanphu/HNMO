@@ -40,12 +40,24 @@ internal sealed class TestExtensions(Func<string, IGameContent> createContent) :
     /// <summary>Gets or sets the reason not to start.</summary>
     public string? Refusal { get; set; }
 
+    /// <summary>Gets or sets what decides which realms may run.</summary>
+    public RealmAdmission? Admission { get; set; }
+
+    /// <summary>Gets how many messages the log had each time when the stores were connected.</summary>
+    public IList<string> Connections { get; } = [];
+
+    /// <inheritdoc />
+    public override RealmAdmission? GetAdmission() => this.Admission;
+
+    /// <inheritdoc />
+    public override void ConnectRowStores(IServiceProvider services) => this.Connections.Add(string.Join('|', this.Log.Select(x => x.RenderMessage(null))));
+
     /// <inheritdoc />
     public override void AddLogTargets(LoggerConfiguration configuration) => configuration.WriteTo.Sink(this);
 
     /// <inheritdoc />
     public override IServerHostSettings GetServerSettings(RealmProfile realm)
-        => this.Refusal is null ? new Settings(realm.PortOffset, this.ShouldStartGameServers, this.PlayerLimit) : throw new StartupCancelledException(this.Refusal);
+        => this.Admission is not null ? base.GetServerSettings(realm) : this.Refusal is null ? new Settings(realm.PortOffset, this.ShouldStartGameServers, this.PlayerLimit) : throw new StartupCancelledException(this.Refusal);
 
     /// <inheritdoc />
     /// <remarks>Other tests have plug-ins of their own, which don't belong into a realm.</remarks>

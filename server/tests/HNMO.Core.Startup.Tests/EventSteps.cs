@@ -103,11 +103,12 @@ internal static class EventSteps
 
     /// <summary>Makes a character so strong that the way through an event depends on its rules only.</summary>
     /// <param name="player">The player.</param>
-    public static void Strengthen(Player player)
+    /// <param name="strength">What is added to its damage, its rates and its defence.</param>
+    public static void Strengthen(Player player, float strength = Strength)
     {
         foreach (var stat in new[] { Stats.MinimumPhysBaseDmg, Stats.MaximumPhysBaseDmg, Stats.AttackRatePvm, Stats.AttackRatePvp, Stats.DefensePvm })
         {
-            player.Attributes!.AddElement(new SimpleElement(Strength, AggregateType.AddRaw), stat);
+            player.Attributes!.AddElement(new SimpleElement(strength, AggregateType.AddRaw), stat);
         }
 
         AddHealth(player);

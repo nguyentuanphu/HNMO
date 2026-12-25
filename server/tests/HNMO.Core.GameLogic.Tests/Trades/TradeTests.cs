@@ -131,17 +131,13 @@ internal class TradeTests
         Assert.That(this._all[1].Views.TakeLog(), Is.Empty);
     }
 
-    /// <summary>The names of the test accounts.</summary>
-    /// <param name="name">The name.</param>
-    /// <param name="isTest">Whether it's one of them.</param>
-    [TestCase("test0", true)]
-    [TestCase("Test9", true)]
-    [TestCase("test10", false)]
-    [TestCase("arena9", true)]
-    [TestCase("quest3", true)]
-    [TestCase("somebody", false)]
-    public void TestAccountNames(string name, bool isTest)
-        => Assert.That(PlayerRestrictions.Instance.IsTestAccount(new Persistence.BasicModel.Account { LoginName = name }), Is.EqualTo(isTest));
+    /// <summary>An account isn't a test account because of its name (question 223).</summary>
+    [Test]
+    public async Task TestNameAsync()
+    {
+        this[0].Account!.LoginName = "test0";
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.True);
+    }
 
     /// <summary>Only the asked player answers. After a no both are free again.</summary>
     [Test]

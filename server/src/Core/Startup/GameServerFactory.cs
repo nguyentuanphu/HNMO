@@ -29,6 +29,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="realm">The realm.</param>
 /// <param name="changeMediator">Tells about changed settings.</param>
 /// <param name="packetArchive">Keeps the packets of the players.</param>
+/// <param name="restrictions">What players may not do.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -43,7 +44,8 @@ public sealed class GameServerFactory(
     ILoggerFactory loggerFactory,
     RealmKind realm = RealmKind.SeasonSix,
     IConfigurationChangeMediator? changeMediator = null,
-    IPacketArchive? packetArchive = null)
+    IPacketArchive? packetArchive = null,
+    IPlayerRestrictions? restrictions = null)
     : IGameServerFactory
 {
     /// <inheritdoc />
@@ -61,7 +63,8 @@ public sealed class GameServerFactory(
             changeMediator,
             mapHostLocator,
             realm,
-            packetArchive: packetArchive);
+            packetArchive: packetArchive,
+            restrictions: restrictions);
         foreach (var endpoint in definition.Endpoints)
         {
             // Without this, every client would count as the default version after its login.

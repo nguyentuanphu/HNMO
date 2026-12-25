@@ -41,6 +41,7 @@ public class GameServerContext : GameContext, IGameServerContext
     /// <param name="mapHostLocator">What finds maps on other servers.</param>
     /// <param name="realm">The realm, whose rules can differ.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
+    /// <param name="restrictions">What players may not do; <c>null</c> for the usual rules, without any test accounts.</param>
     public GameServerContext(
         GameServerDefinition definition,
         IGuildServer guildServer,
@@ -54,7 +55,8 @@ public class GameServerContext : GameContext, IGameServerContext
         IConfigurationChangeMediator? changeMediator = null,
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
-        IClock? clock = null)
+        IClock? clock = null,
+        IPlayerRestrictions? restrictions = null)
         : base(
             definition.GameConfiguration ?? throw new InvalidOperationException("The server has no game configuration."),
             persistenceContextProvider,
@@ -64,6 +66,7 @@ public class GameServerContext : GameContext, IGameServerContext
             clock)
     {
         this._definition = definition;
+        this.Restrictions = restrictions ?? PlayerRestrictions.Instance;
         this.ServerConfiguration = definition.ServerConfiguration ?? throw new InvalidOperationException("The server has no server configuration.");
         this.GuildServer = guildServer;
         this.EventPublisher = eventPublisher;

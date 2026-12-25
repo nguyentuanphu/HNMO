@@ -50,6 +50,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <param name="realm">The realm.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
     /// <param name="packetArchive">Keeps the packets of the players, if it is there.</param>
+    /// <param name="restrictions">What players may not do; <c>null</c> for the usual rules, without any test accounts.</param>
     public GameServer(
         GameServerDefinition definition,
         IGuildServer guildServer,
@@ -63,11 +64,12 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
         IClock? clock = null,
-        IPacketArchive? packetArchive = null)
+        IPacketArchive? packetArchive = null,
+        IPlayerRestrictions? restrictions = null)
     {
         this._definition = definition;
         this._logger = loggerFactory.CreateLogger<GameServer>();
-        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock);
+        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock, restrictions);
         this._administration = new(this._context);
         this._observation = new(definition.ServerID, packetArchive, this._logger);
         this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));

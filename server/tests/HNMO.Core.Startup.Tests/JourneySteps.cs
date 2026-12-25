@@ -149,7 +149,10 @@ internal static class JourneySteps
         }
 
         await client.SendAsync(packet).ConfigureAwait(false);
-        await WaitUntilAsync(() => Task.FromResult(player.Position == steps[^1].Point || !player.IsAlive), $"The walk from {from} to {steps[^1].Point} ended at {player.Position}.").ConfigureAwait(false);
+        await WaitUntilAsync(() => Task.FromResult(player.Position == steps[^1].Point || !player.IsAlive || HasLeftTheWay()), () => $"The walk from {from} to {steps[^1].Point} ended at {player.Position}.").ConfigureAwait(false);
+
+        // An event can take the character somewhere else.
+        bool HasLeftTheWay() => player.Position is var position && position != from && !steps.Exists(x => x.Point == position);
     }
 
     /// <summary>Logs in and enters the game with a character which exists.</summary>

@@ -161,7 +161,12 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
         else
         {
-            builder.Services.AddSingleton<IMigratableDatabaseContextProvider>(x => new PersistenceContextProvider(x.GetRequiredService<ILoggerFactory>(), x.GetRequiredService<ConfigurationChangeSwitch>()));
+            builder.Services.AddSingleton<IMigratableDatabaseContextProvider>(x =>
+            {
+                var provider = new PersistenceContextProvider(x.GetRequiredService<ILoggerFactory>(), x.GetRequiredService<ConfigurationChangeSwitch>()) { ConnectRowStores = () => this._extensions.ConnectRowStores(x) };
+                provider.EnableHnmoRowPersistence();
+                return provider;
+            });
         }
 
         builder.Services.AddRealm(realm, args, options, configuration, this._extensions);
