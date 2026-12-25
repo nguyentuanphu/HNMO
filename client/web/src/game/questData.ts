@@ -10,7 +10,7 @@
 // then words are wrapped to a pixel width).
 
 import { fetchBytes } from '../bmd.js';
-import { localText } from '../i18n.js';
+import { addDataTexts, localText } from '../i18n.js';
 import { FONT_FAMILY, TEXT_RENDERING, nativeTextPx, typographyScale } from '../ui/nativeText.js';
 
 const BUX = [0xfc, 0xcf, 0xab];
@@ -141,6 +141,15 @@ function addTrialQuestTexts(progress: Map<number, QuestProgressEntry>, words: Ma
   if (!progress.has(index(2))) progress.set(index(2), { uiType: 0, npcWords: w(6), playerWords: 0, answers: [0, 0, 0, 0, 0], subject: w(0), summary: w(1) });
 }
 
+/** The Vietnamese of the quests' words, one file for the web and the desktop. Without it they stay English. */
+async function loadQuestTranslation(): Promise<void> {
+  try {
+    addDataTexts('vi', JSON.parse(new TextDecoder().decode(await fetchBytes('/data/Local/QuestWords_vi.json'))) as Record<string, string>);
+  } catch (error) {
+    console.warn('The Vietnamese quest texts could not be read:', error);
+  }
+}
+
 let scripts: Promise<QuestScripts> | null = null;
 
 export function loadQuestScripts(): Promise<QuestScripts> {
@@ -148,6 +157,7 @@ export function loadQuestScripts(): Promise<QuestScripts> {
     const [dialogues, progress, words, legacy] = await Promise.all([
       fetchBytes('/data/Local/NPCDialogue.bmd'), fetchBytes('/data/Local/QuestProgress.bmd'),
       fetchBytes('/data/Local/Eng/QuestWords_eng.bmd'), fetchBytes('/data/Local/Eng/Quest_eng.bmd'),
+      loadQuestTranslation(),
     ]);
     const result = { dialogues: readDialogues(dialogues), progress: readProgress(progress), words: readWords(words), legacy: readLegacyQuests(legacy) };
     addTrialQuestTexts(result.progress, result.words);
