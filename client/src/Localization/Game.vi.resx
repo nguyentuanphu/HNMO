@@ -2872,4 +2872,1522 @@
   <data name="FruitCaption" xml:space="preserve">
     <value>(Trái %ls)</value>
   </data>
+  <data name="Devil Square" xml:space="preserve">
+    <value>Quảng Trường Quỷ</value>
+  </data>
+  <data name="Normal" xml:space="preserve">
+    <value>Bình thường</value>
+  </data>
+  <data name="Blood Castle" xml:space="preserve">
+    <value>Huyết Lâu</value>
+  </data>
+  <data name="Zen" xml:space="preserve">
+    <value>Zen</value>
+  </data>
+  <data name="Type /party with the mouse cursor on" xml:space="preserve">
+    <value>Gõ /party khi đang chỉ chuột vào</value>
+  </data>
+  <data name="the player you would like" xml:space="preserve">
+    <value>người chơi mà bạn muốn</value>
+  </data>
+  <data name="to create a party with" xml:space="preserve">
+    <value>lập nhóm cùng</value>
+  </data>
+  <data name="and you can create" xml:space="preserve">
+    <value>và bạn sẽ tạo được</value>
+  </data>
+  <data name="a party with them." xml:space="preserve">
+    <value>nhóm với họ.</value>
+  </data>
+  <data name="You can share more Exp with" xml:space="preserve">
+    <value>Bạn có thể chia thêm kinh nghiệm với</value>
+  </data>
+  <data name="your party members based on level." xml:space="preserve">
+    <value>thành viên nhóm tùy theo cấp độ.</value>
+  </data>
+  <data name="Close Party Window (P)" xml:space="preserve">
+    <value>Đóng cửa sổ Nhóm (P)</value>
+  </data>
+  <data name="Inventory" xml:space="preserve">
+    <value>Túi đồ</value>
+  </data>
+  <data name="Close (I,V)" xml:space="preserve">
+    <value>Đóng (I, V)</value>
+  </data>
+  <data name="Zen Trade" xml:space="preserve">
+    <value>Giao dịch bằng Zen</value>
+  </data>
+  <data name="Repair (L)" xml:space="preserve">
+    <value>Sửa chữa (L)</value>
+  </data>
+  <data name="Deposit" xml:space="preserve">
+    <value>Gửi tiền</value>
+  </data>
+  <data name="Withdraw" xml:space="preserve">
+    <value>Lấy tiền</value>
+  </data>
+  <data name="open" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="Warehouse Lock/Unlock" xml:space="preserve">
+    <value>Khóa/Mở khóa kho</value>
+  </data>
+  <data name="Arrows reloaded" xml:space="preserve">
+    <value>Đã nạp lại tên</value>
+  </data>
+  <data name="No more arrows" xml:space="preserve">
+    <value>Hết tên</value>
+  </data>
+  <data name="You cannot go to Atlans while riding a Unicorn" xml:space="preserve">
+    <value>Không thể đến Atlans khi đang cưỡi Kỳ Lân</value>
+  </data>
+  <data name="You can enter Icarus only with wings, dinorant, fenrirr" xml:space="preserve">
+    <value>Phải có Cánh, Dinorant hoặc Sói Tinh mới vào được Icarus</value>
+  </data>
+  <data name="Storage fee" xml:space="preserve">
+    <value>Phí giữ kho</value>
+  </data>
+  <data name="Only characters over level %d can enter." xml:space="preserve">
+    <value>Chỉ nhân vật trên cấp %d mới vào được.</value>
+  </data>
+  <data name="Notice! Please check out" xml:space="preserve">
+    <value>Thông báo! Vui lòng kiểm tra</value>
+  </data>
+  <data name="the level of the player" xml:space="preserve">
+    <value>cấp độ của người chơi</value>
+  </data>
+  <data name="and the items before trading." xml:space="preserve">
+    <value>và vật phẩm trước khi giao dịch.</value>
+  </data>
+  <data name="About %d" xml:space="preserve">
+    <value>Khoảng %d</value>
+  </data>
+  <data name="Warning!" xml:space="preserve">
+    <value>Chú ý!</value>
+  </data>
+  <data name="The levels and options of some items" xml:space="preserve">
+    <value>Cấp và dòng thuộc tính của một số vật phẩm</value>
+  </data>
+  <data name="have been changed in trade." xml:space="preserve">
+    <value>đã bị thay đổi khi giao dịch.</value>
+  </data>
+  <data name="Please check whether the item is" xml:space="preserve">
+    <value>Hãy kiểm tra xem có đúng là</value>
+  </data>
+  <data name="the same item that you want to trade." xml:space="preserve">
+    <value>vật phẩm bạn muốn giao dịch không.</value>
+  </data>
+  <data name="Inventory is full." xml:space="preserve">
+    <value>Túi đồ đã đầy.</value>
+  </data>
+  <data name="stat creation failed from fruit combination." xml:space="preserve">
+    <value>Dùng Trái Cây không thành công.</value>
+  </data>
+  <data name="Type more than 4 letters" xml:space="preserve">
+    <value>Hãy nhập hơn 4 ký tự</value>
+  </data>
+  <data name="Cannot use symbols." xml:space="preserve">
+    <value>Không thể dùng ký tự đặc biệt</value>
+  </data>
+  <data name="No more characters can be created." xml:space="preserve">
+    <value>Không thể tạo thêm nhân vật mới</value>
+  </data>
+  <data name="The password you have entered is incorrect." xml:space="preserve">
+    <value>Mật khẩu bạn nhập không đúng.</value>
+  </data>
+  <data name="Password is incorrect" xml:space="preserve">
+    <value>Mật khẩu không chính xác</value>
+  </data>
+  <data name="would like to trade with you." xml:space="preserve">
+    <value>muốn giao dịch với bạn.</value>
+  </data>
+  <data name="Enter the amount of Zen you would like to deposit." xml:space="preserve">
+    <value>Nhập số Zen muốn gửi.</value>
+  </data>
+  <data name="Enter the amount of Zen you would like to withdraw." xml:space="preserve">
+    <value>Nhập số Zen muốn rút.</value>
+  </data>
+  <data name="Enter the amount of Zen you would like to trade." xml:space="preserve">
+    <value>Nhập số Zen muốn giao dịch.</value>
+  </data>
+  <data name="Someone requests you to join their a party" xml:space="preserve">
+    <value>Người chơi này mời bạn vào nhóm.</value>
+  </data>
+  <data name="You have received an offer to join a guild." xml:space="preserve">
+    <value>Bạn nhận được lời mời gia nhập Hội.</value>
+  </data>
+  <data name="%s guild challenges you" xml:space="preserve">
+    <value>Hội %s thách đấu bạn</value>
+  </data>
+  <data name="to a Guild War." xml:space="preserve">
+    <value>trong một trận Hội chiến.</value>
+  </data>
+  <data name="You have been challenged to Battle Soccer" xml:space="preserve">
+    <value>Bạn được thách đấu Bóng đá</value>
+  </data>
+  <data name="The character is item blocked" xml:space="preserve">
+    <value>Vật phẩm của nhân vật đang bị khóa</value>
+  </data>
+  <data name="Incorrect password" xml:space="preserve">
+    <value>Mật khẩu không đúng</value>
+  </data>
+  <data name="Inventory is already locked" xml:space="preserve">
+    <value>Kho đã được khóa rồi</value>
+  </data>
+  <data name="it is not allowed to use same 4 numbers" xml:space="preserve">
+    <value>Không được dùng 4 số giống nhau</value>
+  </data>
+  <data name="Dissolve or leave your guild" xml:space="preserve">
+    <value>Giải tán hoặc rời hội</value>
+  </data>
+  <data name="You have requested %s to trade." xml:space="preserve">
+    <value>Bạn đã gửi yêu cầu giao dịch đến %s.</value>
+  </data>
+  <data name="You have requested %s to join your party." xml:space="preserve">
+    <value>Bạn đã mời %s vào nhóm.</value>
+  </data>
+  <data name="You have requested %s to join your guild." xml:space="preserve">
+    <value>Bạn đã yêu cầu %s cho vào hội.</value>
+  </data>
+  <data name="Tied!!!" xml:space="preserve">
+    <value>Hòa!!!</value>
+  </data>
+  <data name="No users" xml:space="preserve">
+    <value>Không có người chơi</value>
+  </data>
+  <data name="[Notice for guild members] %s" xml:space="preserve">
+    <value>[Thông báo của hội] %s</value>
+  </data>
+  <data name="Welcome to" xml:space="preserve">
+    <value>Chào mừng đến với %s</value>
+  </data>
+  <data name="Obtained %d Exp" xml:space="preserve">
+    <value>Nhận được %d EXP</value>
+  </data>
+  <data name="Hero" xml:space="preserve">
+    <value>Anh hùng</value>
+  </data>
+  <data name="Commoner" xml:space="preserve">
+    <value>Dân thường</value>
+  </data>
+  <data name="Outlaw Warning" xml:space="preserve">
+    <value>Cảnh báo sát nhân</value>
+  </data>
+  <data name="1st Stage Outlaw" xml:space="preserve">
+    <value>Sát nhân bậc 1</value>
+  </data>
+  <data name="2nd Stage Outlaw" xml:space="preserve">
+    <value>Sát nhân bậc 2</value>
+  </data>
+  <data name="Your trade has been canceled." xml:space="preserve">
+    <value>Giao dịch đã bị hủy.</value>
+  </data>
+  <data name="Your trade has been canceled because your inventory is full." xml:space="preserve">
+    <value>Giao dịch bị hủy vì túi đồ của bạn đã đầy.</value>
+  </data>
+  <data name="Trade request is canceled" xml:space="preserve">
+    <value>Yêu cầu giao dịch đã bị hủy</value>
+  </data>
+  <data name="Creating a party has failed." xml:space="preserve">
+    <value>Lập nhóm thất bại.</value>
+  </data>
+  <data name="Your request has been denied." xml:space="preserve">
+    <value>Yêu cầu của bạn bị từ chối.</value>
+  </data>
+  <data name="Party is full." xml:space="preserve">
+    <value>Nhóm đã đủ người.</value>
+  </data>
+  <data name="The user has left the game." xml:space="preserve">
+    <value>Người chơi đã rời trò chơi.</value>
+  </data>
+  <data name="The user is already in another party." xml:space="preserve">
+    <value>Người này đang ở trong nhóm khác.</value>
+  </data>
+  <data name="You have just left the party." xml:space="preserve">
+    <value>Bạn vừa rời khỏi nhóm.</value>
+  </data>
+  <data name="Guild master has refused your request to join the guild." xml:space="preserve">
+    <value>Chủ Hội đã từ chối yêu cầu vào hội của bạn.</value>
+  </data>
+  <data name="You have just joined the guild." xml:space="preserve">
+    <value>Bạn đã gia nhập hội.</value>
+  </data>
+  <data name="The guild is full." xml:space="preserve">
+    <value>Hội đã đủ người.</value>
+  </data>
+  <data name="You cannot join more than one guild." xml:space="preserve">
+    <value>Không thể gia nhập nhiều hơn một Hội.</value>
+  </data>
+  <data name="The guild master is too busy to approve your request to join the guild" xml:space="preserve">
+    <value>Chủ Hội đang bận, chưa thể duyệt yêu cầu gia nhập của bạn</value>
+  </data>
+  <data name="Chracters over level 6 can join a guild." xml:space="preserve">
+    <value>Từ cấp 6 trở lên mới vào hội được.</value>
+  </data>
+  <data name="You have left the guild." xml:space="preserve">
+    <value>Bạn đã rời hội.</value>
+  </data>
+  <data name="Only a guild master can disband a guild." xml:space="preserve">
+    <value>Chỉ có Chủ Hội mới có thể giải tán Hội</value>
+  </data>
+  <data name="You have failed from the guild" xml:space="preserve">
+    <value>Rời hội thất bại</value>
+  </data>
+  <data name="The guild has been dissolved" xml:space="preserve">
+    <value>Hội đã bị giải tán</value>
+  </data>
+  <data name="The guild name already exists" xml:space="preserve">
+    <value>Tên này đã được sử dụng</value>
+  </data>
+  <data name="Guild name must be at least 4 characters" xml:space="preserve">
+    <value>Tên Hội ít nhất phải có 4 ký tự</value>
+  </data>
+  <data name="YouAreAlreadyInAGuild518" xml:space="preserve">
+    <value>Bạn đã ở trong một Hội.</value>
+  </data>
+  <data name="That guild does not exist." xml:space="preserve">
+    <value>Hội này không tồn tại</value>
+  </data>
+  <data name="You have declared a Guild War." xml:space="preserve">
+    <value>Bạn đã tuyên chiến.</value>
+  </data>
+  <data name="The opposing guild master is not in the game." xml:space="preserve">
+    <value>Chủ Hội đối phương không ở trong trò chơi.</value>
+  </data>
+  <data name="You can not declare a Guild War now." xml:space="preserve">
+    <value>Hiện không thể tuyên chiến.</value>
+  </data>
+  <data name="Only guild masters can declare a Guild War." xml:space="preserve">
+    <value>Chỉ Chủ Hội mới được tuyên chiến.</value>
+  </data>
+  <data name="Your request for a Guild War is refused." xml:space="preserve">
+    <value>Lời tuyên chiến của bạn bị từ chối.</value>
+  </data>
+  <data name="A Guild War against %s guild has started!" xml:space="preserve">
+    <value>Hội chiến với hội %s đã bắt đầu!</value>
+  </data>
+  <data name="You have lost the Guild War!!!" xml:space="preserve">
+    <value>Bạn đã thua Hội chiến!!!</value>
+  </data>
+  <data name="You have won the Guild War!!!" xml:space="preserve">
+    <value>Bạn đã thắng Hội chiến!!!</value>
+  </data>
+  <data name="You have won the Guild War!!!(Opposing guild master left)" xml:space="preserve">
+    <value>Bạn đã thắng Hội chiến!!! (Chủ Hội đối phương đã thoát)</value>
+  </data>
+  <data name="You have lost the Guild War!!!(Guild master left)" xml:space="preserve">
+    <value>Bạn đã thua Hội chiến!!! (Chủ Hội đã thoát)</value>
+  </data>
+  <data name="You have won the Guild War!!!(Opposing guild disbanded)" xml:space="preserve">
+    <value>Bạn đã thắng Hội chiến!!! (Hội đối phương bị giải tán)</value>
+  </data>
+  <data name="You have lost the Guild War!!!(Guild disbanded)" xml:space="preserve">
+    <value>Bạn đã thua Hội chiến!!! (Hội bị giải tán)</value>
+  </data>
+  <data name="A Battle Soccer has started with %s guild." xml:space="preserve">
+    <value>Trận Bóng đá với hội %s đã bắt đầu.</value>
+  </data>
+  <data name="%s guild wins a point." xml:space="preserve">
+    <value>Hội %s ghi được một điểm.</value>
+  </data>
+  <data name="guild member has been withdrawn." xml:space="preserve">
+    <value>Thành viên đã bị trục xuất khỏi Hội.</value>
+  </data>
+  <data name="You cannot warp while riding on a unicorn" xml:space="preserve">
+    <value>Không thể dịch chuyển khi đang cưỡi Kỳ Lân</value>
+  </data>
+  <data name="Pwned by the Filter!" xml:space="preserve">
+    <value>Đã bị bộ lọc chặn!</value>
+  </data>
+  <data name="Chaos combination has failed" xml:space="preserve">
+    <value>Kết hợp thất bại.</value>
+  </data>
+  <data name="Chaos combination has succeeded" xml:space="preserve">
+    <value>Kết hợp thành công!</value>
+  </data>
+  <data name="Conversation is over" xml:space="preserve">
+    <value>Kết thúc</value>
+  </data>
+  <data name="You can enter Devil Square now!!" xml:space="preserve">
+    <value>Đã có thể vào Quảng Trường Quỷ!</value>
+  </data>
+  <data name="Devil Square will open in %d minutes." xml:space="preserve">
+    <value>Quảng Trường Quỷ sẽ mở sau %d phút.</value>
+  </data>
+  <data name="Congratulations!" xml:space="preserve">
+    <value>Xin chúc mừng!</value>
+  </data>
+  <data name="Must be over level 10 to combine the invitation to Devil Square." xml:space="preserve">
+    <value>Phải trên cấp 10 mới kết hợp được thư mời Quảng Trường Quỷ.</value>
+  </data>
+  <data name="RumorHasItThatRecentlyMonsters" xml:space="preserve">
+    <value>Nghe đồn gần đây quái vật lảng vảng quanh Noria. Tôi cứ tưởng chúng chỉ có trong truyền thuyết... Không biết điều gì đã đưa chúng đến đây.</value>
+  </data>
+  <data name="If you want to find out about the Devil Square, go meet Charon in Noria" xml:space="preserve">
+    <value>Muốn biết về Quảng Trường Quỷ, hãy gặp Charon ở Noria</value>
+  </data>
+  <data name="TheDevilSquareIsAPlace" xml:space="preserve">
+    <value>Quảng Trường Quỷ là nơi các chiến binh chứng tỏ lòng can đảm. Ai đủ tư cách sẽ nhận được Thư Mời Của Quỷ. Hãy mang Mắt Quỷ, Chìa Khóa Quỷ, Ngọc Hỗn Nguyên và đủ Zen đến gặp Chaos Goblin ở Noria.</value>
+  </data>
+  <data name="YouHaveComeTooSoonYou" xml:space="preserve">
+    <value>Bạn đến quá sớm. Hãy chờ đến giờ rồi quay lại để vào Quảng Trường Quỷ.</value>
+  </data>
+  <data name="SomeSayThatTheDevilEyes" xml:space="preserve">
+    <value>Có người nói Mắt Quỷ rơi ra từ một số quái vật trên lục địa. Hãy săn thật nhiều quái vật để tìm nó. Khi có rồi, hãy gặp Charon ở Noria.</value>
+  </data>
+  <data name="ManyAdventurersAndWarriorsAreCrowding" xml:space="preserve">
+    <value>Nhiều nhà thám hiểm và chiến binh đang đổ về Quảng Trường Quỷ để chứng tỏ lòng can đảm. Bạn cũng đang trên đường đến đó sao?</value>
+  </data>
+  <data name="DoNotYouWantToProve" xml:space="preserve">
+    <value>Bạn không muốn chứng tỏ mình là người can đảm nhất sao? Cơ hội đang ở phía trước. Có được Mắt Quỷ và Chìa Khóa Quỷ, bạn sẽ tiến gần hơn một bước.</value>
+  </data>
+  <data name="ThousandsOfYearsAgoTheDevil" xml:space="preserve">
+    <value>Hàng nghìn năm trước, Mắt Quỷ và Chìa Khóa Quỷ từng có trên lục địa rồi biến mất. Nay chúng lại xuất hiện khắp nơi. Hãy tìm và mang chúng đến Chaos Goblin ở Noria</value>
+  </data>
+  <data name="AreYouLookingForTheDevil" xml:space="preserve">
+    <value>Bạn cũng đang tìm Mắt Quỷ à? Hầu hết quái vật trên lục địa đều có thể rơi ra Mắt Quỷ. Nếu may mắn, bạn sẽ tìm được thứ mình cần.</value>
+  </data>
+  <data name="BringMeTheDevilEyeDevil" xml:space="preserve">
+    <value>Hãy mang cho tôi Mắt Quỷ, Chìa Khóa Quỷ và một Ngọc Hỗn Nguyên. Có đủ ba thứ đó, bạn mới nhận được Thư Mời Của Quỷ.</value>
+  </data>
+  <data name="YouVeBroughtTheDevilS" xml:space="preserve">
+    <value>Bạn đã mang báu vật của Quỷ đến! Cầu cho Nữ thần may mắn ở bên bạn để bạn tìm được kho báu mình cần.</value>
+  </data>
+  <data name="FinallyTheGateOfDevilSquare" xml:space="preserve">
+    <value>Cuối cùng cánh cổng Quảng Trường Quỷ đã mở lại. Người gác cổng Charon sẽ cho bạn vào Quảng Trường Quỷ</value>
+  </data>
+  <data name="ManyAdventurersAreLookingForThe" xml:space="preserve">
+    <value>Nhiều nhà thám hiểm đang tìm Mắt Quỷ và Chìa Khóa Quỷ. Bạn cần cả hai để nhận vé vào Quảng Trường Quỷ.</value>
+  </data>
+  <data name="Only level above %d can do the Chaos Combination." xml:space="preserve">
+    <value>Chỉ cấp trên %d mới kết hợp được ở Máy Hỗn Nguyên.</value>
+  </data>
+  <data name="These items cannot be stored in the inventory." xml:space="preserve">
+    <value>Không thể cất các vật phẩm này vào kho.</value>
+  </data>
+  <data name="Bring the Devil's invitation to enter." xml:space="preserve">
+    <value>Hãy mang Thư Mời Của Quỷ để vào.</value>
+  </data>
+  <data name="You've come too late to enter the Devil Square." xml:space="preserve">
+    <value>Bạn đến quá muộn để vào Quảng Trường Quỷ.</value>
+  </data>
+  <data name="Devil Square is full." xml:space="preserve">
+    <value>Quảng Trường Quỷ đã đủ người.</value>
+  </data>
+  <data name="You're underestimating yourself. Choose another square." xml:space="preserve">
+    <value>Bạn đánh giá mình quá thấp. Hãy chọn quảng trường khác.</value>
+  </data>
+  <data name="If you wish to stay alive, choose another square." xml:space="preserve">
+    <value>Nếu còn muốn sống, hãy chọn quảng trường khác.</value>
+  </data>
+  <data name="Must be over level 15 to combine a Cloak of Invisibility." xml:space="preserve">
+    <value>Phải trên cấp 15 mới kết hợp được Áo Choàng Tàng Hình.</value>
+  </data>
+  <data name="Password Verification" xml:space="preserve">
+    <value>Xác nhận mật khẩu</value>
+  </data>
+  <data name="Choose new password" xml:space="preserve">
+    <value>Chọn mật khẩu mới</value>
+  </data>
+  <data name="Verify new password" xml:space="preserve">
+    <value>Xác nhận mật khẩu mới</value>
+  </data>
+  <data name="Choose 4 digits for password" xml:space="preserve">
+    <value>Chọn mật khẩu gồm 4 chữ số</value>
+  </data>
+  <data name="Enter password again" xml:space="preserve">
+    <value>Nhập lại mật khẩu</value>
+  </data>
+  <data name="TheSeasonOfBlessingHasCome" xml:space="preserve">
+    <value>Mùa ban phước đã đến và Cung Thủ Vàng, người sưu tầm Rena, đã xuất hiện trên lục địa. Nếu bạn mang 10 Rena đến Cung Thủ Vàng đứng trước Lorencia, Cung Thủ Vàng sẽ kể cho bạn nghe chuyện của mình.</value>
+  </data>
+  <data name="RenaIsATypeOfGold" xml:space="preserve">
+    <value>'Rena' là một loại đồng tiền vàng từng dùng ở Thiên giới, nơi có trước cả lục địa này. Nếu bạn mang Rena đến Cung Thủ Vàng trước Lorencia, bạn sẽ nhận được con số của Lugard, vị thần của Thiên giới.</value>
+  </data>
+  <data name="AfterTheRessurectionOfKundunSome" xml:space="preserve">
+    <value>Sau khi Kundun hồi sinh, một số quái vật đã chiếm được Hộp Thiên Giới. Nếu tìm thấy Rena trong hộp, hãy mang đến Cung Thủ Vàng trước Lorencia. Nghe nói ai mang đủ 10 Rena sẽ được nghe kể chuyện.</value>
+  </data>
+  <data name="YouVeBrought10RenaAs" xml:space="preserve">
+    <value>Bạn đã mang đến 10 Rena. Để cảm ơn, tôi sẽ kể bạn nghe đôi điều về Rena. Rena được làm từ một thứ kim loại vàng không có trên lục địa này. Các học giả đã tìm ra rằng Rena đến từ Thiên giới.</value>
+  </data>
+  <data name="RenaEmbodiesAVeryStrongPower" xml:space="preserve">
+    <value>Rena chứa nguồn ma lực rất mạnh, và nghe nói các pháp sư cổ đại từng dùng Rena để tạo ra những phép thuật hùng mạnh. Khi nghiên cứu Thiên giới, 'Etramu', pháp sư vĩ đại nhất thời cổ, đã dùng Rena tình cờ tìm được để tạo ra 'Secromicon', một kim loại phép không thể phá vỡ.</value>
+  </data>
+  <data name="AfterThenScholarsOfMUStudying" xml:space="preserve">
+    <value>Sau đó, các học giả nghiên cứu về Etramu phát hiện Thiên giới thật sự từng tồn tại và cố giải bí mật của Thiên giới qua Rena.</value>
+  </data>
+  <data name="ButThroughConstantWarAllThe" xml:space="preserve">
+    <value>Nhưng vì chiến tranh liên miên, toàn bộ Rena đã biến mất và việc nghiên cứu không thể tiếp tục. Cả đời tôi đã đi tìm Rena để giải bí mật của Thiên giới.</value>
+  </data>
+  <data name="AfterTheResurrectionOfKundunI" xml:space="preserve">
+    <value>Sau khi Kundun hồi sinh, tôi phát hiện một số quái vật trên lục địa lại giữ Hộp Thiên Giới. Tôi không biết Kundun đang toan tính điều gì, nhưng chắc chắn là muốn dùng sức mạnh của Rena.</value>
+  </data>
+  <data name="BeforeKundunFindsRenaHiddenIn" xml:space="preserve">
+    <value>Trước khi Kundun tìm ra Rena ẩn giấu trên lục địa, chúng ta phải tìm được chúng và khám phá bí mật cùng nguồn gốc của sức mạnh đó.</value>
+  </data>
+  <data name="June 7-8, 'MU Level UP 2003' event will be held in Coex Mall." xml:space="preserve">
+    <value>Ngày 7-8 tháng 6, sự kiện 'MU Level UP 2003' diễn ra tại Coex Mall.</value>
+  </data>
+  <data name="An event solving the secret of heaven will be held from June 7th to 8th" xml:space="preserve">
+    <value>Sự kiện giải mã bí mật thiên đường diễn ra từ ngày 7 đến ngày 8 tháng 6</value>
+  </data>
+  <data name="Bring Rena from the box of heaven." xml:space="preserve">
+    <value>Hãy mang Rena từ Hộp Thiên Giới đến.</value>
+  </data>
+  <data name="When you bring 10 Rena, you will be given a number blessed by Lugard." xml:space="preserve">
+    <value>Khi mang đủ 10 Rena, bạn sẽ nhận được con số do Lugard ban phước.</value>
+  </data>
+  <data name="You can exchange the registered Rena to Zen" xml:space="preserve">
+    <value>Bạn có thể đổi Rena đã đăng ký lấy Zen</value>
+  </data>
+  <data name="TheGoldenArcherWillStayAt" xml:space="preserve">
+    <value>Cung Thủ Vàng ở Lorencia đến ngày 8 tháng 7 để đổi Rena lấy Zen</value>
+  </data>
+  <data name="AreYouThrowingRenaOnThe" xml:space="preserve">
+    <value>Bạn định vứt Rena xuống đất sao? Rena ít có ích ở thế giới này, nhưng Cung Thủ Vàng sẽ đổi nó lấy Zen cho bạn.</value>
+  </data>
+  <data name="RyanTheMaidOfTheBar" xml:space="preserve">
+    <value>Ryan, người phục vụ quán rượu ở Lorencia, nói rằng Rena có thể đổi lấy Zen. Nếu có Rena, hãy đến gặp Cung Thủ Vàng.</value>
+  </data>
+  <data name="RenaIsATypeOfCoin" xml:space="preserve">
+    <value>'Rena' là loại đồng tiền từng dùng ở Thiên giới từ thuở xa xưa. Ở thế giới này không dùng được nó, nhưng nếu bạn đến gặp 'Cung Thủ Vàng' ở Lorencia, Cung Thủ Vàng sẽ đổi nó lấy Zen.</value>
+  </data>
+  <data name="Cannot store in vault." xml:space="preserve">
+    <value>Không thể cất vào kho.</value>
+  </data>
+  <data name="Cannot be traded." xml:space="preserve">
+    <value>Không thể giao dịch.</value>
+  </data>
+  <data name="Cannot be sold." xml:space="preserve">
+    <value>Không thể bán.</value>
+  </data>
+  <data name="Chat display On/Off (F2)" xml:space="preserve">
+    <value>Bật/Tắt khung chat (F2)</value>
+  </data>
+  <data name="Size Adjustment (F4)" xml:space="preserve">
+    <value>Chỉnh cỡ khung chat (F4)</value>
+  </data>
+  <data name="Transparency Adjustment" xml:space="preserve">
+    <value>Chỉnh độ trong suốt</value>
+  </data>
+  <data name="ISeeThatYouHaveThe" xml:space="preserve">
+    <value>Tôi thấy bạn có Áo Choàng Tàng Hình. Nhưng bạn phải đợi cổng mở mới vào được Huyết Lâu.</value>
+  </data>
+  <data name="YourCourageIsAdmirableButYou" xml:space="preserve">
+    <value>Lòng can đảm của bạn thật đáng khâm phục, nhưng phải có Áo Choàng Tàng Hình mới vào được Huyết Lâu. Chỉ can đảm thôi chưa đủ.</value>
+  </data>
+  <data name="YourWillToHelpTheArchangel" xml:space="preserve">
+    <value>Cảm ơn bạn đã muốn giúp Tổng Thiên Sứ. Nhưng hãy cẩn thận, Huyết Lâu là nơi nguy hiểm. Chúc bạn bình an.</value>
+  </data>
+  <data name="AhGreatWarriorThanksToYour" xml:space="preserve">
+    <value>A! Chiến binh vĩ đại. Nhờ bạn giúp, chúng tôi đã bảo vệ được vùng đất này trước quân lính của Kundun. Để cảm ơn, tôi sẽ chia sẻ kinh nghiệm của mình với bạn.</value>
+  </data>
+  <data name="YouReAWarriorInTraining" xml:space="preserve">
+    <value>Tôi thấy bạn là một chiến binh đang rèn luyện. Tôi tin vào lòng can đảm của bạn. Hãy hạ lũ quái ác đó và mang vũ khí về cho tôi.</value>
+  </data>
+  <data name="IfYouThinkYouAreBrave" xml:space="preserve">
+    <value>Nếu thấy mình đủ can đảm, hãy đến Huyết Lâu. Nghe nói bạn có thể nhận được phước lành của Tổng Thiên Sứ.</value>
+  </data>
+  <data name="YouVeComeToPurchaseA" xml:space="preserve">
+    <value>Bạn đến mua Áo Choàng Tàng Hình à? Hãy kiếm 'Sách Đại Thiên Sứ' và 'Xương Máu' rồi đến gặp Chaos Goblin. Ở đó bạn sẽ có được một chiếc.</value>
+  </data>
+  <data name="HaveYouComeToRepairSomething" xml:space="preserve">
+    <value>Bạn đến sửa đồ à? Ta không biết Huyết Lâu ở đâu. Hãy đến hỏi Sứ Giả Tổng Thiên Sứ ở Devias.</value>
+  </data>
+  <data name="BloodCastleIsAnExtremelyDangerous" xml:space="preserve">
+    <value>Huyết Lâu là nơi cực kỳ nguy hiểm. Nếu muốn giúp Tổng Thiên Sứ, bạn nên đi cùng những người can đảm như mình.</value>
+  </data>
+  <data name="Are you going to the Blood Castle? Please help out the Archangel. Please!" xml:space="preserve">
+    <value>Bạn sắp đến Huyết Lâu à? Xin hãy giúp Tổng Thiên Sứ!</value>
+  </data>
+  <data name="YouLlFindTheScrollOf" xml:space="preserve">
+    <value>Bạn sẽ tìm được 'Sách Đại Thiên Sứ' và 'Xương Máu' khi săn quái vật trên lục địa.</value>
+  </data>
+  <data name="TheArchangelHasBeenProtectingThis" xml:space="preserve">
+    <value>Tổng Thiên Sứ đã bảo vệ vùng đất này khỏi bàn tay độc ác của Kundun ngay từ đầu. Chắc chắn sẽ rất vui khi có người đến giúp.</value>
+  </data>
+  <data name="It seems as though the only one who can help the Archangel is you." xml:space="preserve">
+    <value>Có vẻ như chỉ có bạn mới giúp được Tổng Thiên Sứ.</value>
+  </data>
+  <data name="TheLiquorThatISellHere" xml:space="preserve">
+    <value>Rượu tôi bán ở đây giúp chiến binh mạnh hơn. Hãy dùng để đánh bại lũ quái ác trong Huyết Lâu.</value>
+  </data>
+  <data name="IHeardTheCreaturesInBlood" xml:space="preserve">
+    <value>Tôi nghe nói lũ quái trong Huyết Lâu rất hung ác. Vậy mà bạn vẫn đến đó sao? Thật là can đảm.</value>
+  </data>
+  <data name="TheArchangelIsFightingTheEvil" xml:space="preserve">
+    <value>Tổng Thiên Sứ đang một mình chống lại lũ quái ác của Kundun trong Huyết Lâu! Nếu bạn thật sự can đảm như lời bạn nói, hãy đến giúp!</value>
+  </data>
+  <data name="Messenger of Archangel" xml:space="preserve">
+    <value>Sứ Giả Tổng Thiên Sứ</value>
+  </data>
+  <data name="Castle %d (level %d-%d)" xml:space="preserve">
+    <value>Huyết Lâu %d (cấp độ %d - %d)</value>
+  </data>
+  <data name="Castle %d (over level %d)" xml:space="preserve">
+    <value>Huyết Lâu %d (trên cấp %d)</value>
+  </data>
+  <data name="Archangel" xml:space="preserve">
+    <value>Tổng Thiên Sứ</value>
+  </data>
+  <data name="You can enter %s now." xml:space="preserve">
+    <value>Bạn có thể vào %s ngay bây giờ.</value>
+  </data>
+  <data name="After %d minutes you may enter %s." xml:space="preserve">
+    <value>Sau %d phút nữa, bạn có thể vào %s.</value>
+  </data>
+  <data name="The time to enter %s has passed." xml:space="preserve">
+    <value>Đã hết giờ vào %s.</value>
+  </data>
+  <data name="The maximum capacity of %s has been reached. The max. number allowed is %d." xml:space="preserve">
+    <value>%s đã đủ người. Tối đa %d người.</value>
+  </data>
+  <data name="The level of the Cloak of Invisibility is incorrect." xml:space="preserve">
+    <value>Cấp của Áo Choàng Tàng Hình không đúng.</value>
+  </data>
+  <data name="EvenIfYouDieOrUse" xml:space="preserve">
+    <value>Dù bạn chết, dùng lệnh dịch chuyển hay Town Portal Scroll trong lúc làm nhiệm vụ, đừng thoát trò chơi trước khi nhiệm vụ kết thúc. Nếu thoát, bạn sẽ không nhận được phần thưởng.</value>
+  </data>
+  <data name="TheWeaponHasBeenFoundThank" xml:space="preserve">
+    <value>Đã tìm thấy vũ khí. Cảm ơn bạn. Hãy nhanh chóng rời khỏi đây.</value>
+  </data>
+  <data name="Congratulations! You have successfully" xml:space="preserve">
+    <value>Chúc mừng! Bạn đã thành công</value>
+  </data>
+  <data name="You are not allowed to enter more than %d times in one day." xml:space="preserve">
+    <value>Không được vào quá %d lần một ngày.</value>
+  </data>
+  <data name="You have successfully registered." xml:space="preserve">
+    <value>Bạn đã đăng ký thành công.</value>
+  </data>
+  <data name="This serial number has already been registered." xml:space="preserve">
+    <value>Số serial này đã được đăng ký.</value>
+  </data>
+  <data name="You have exceeded the max registration number." xml:space="preserve">
+    <value>Bạn đã vượt quá số lần đăng ký tối đa.</value>
+  </data>
+  <data name="Wrong serial number." xml:space="preserve">
+    <value>Sai số serial.</value>
+  </data>
+  <data name="You have already registered." xml:space="preserve">
+    <value>Bạn đã đăng ký rồi</value>
+  </data>
+  <data name="You are challenged to a duel." xml:space="preserve">
+    <value>Bạn được thách quyết đấu.</value>
+  </data>
+  <data name="Would you like to accept the challenge?" xml:space="preserve">
+    <value>Bạn có nhận lời không?</value>
+  </data>
+  <data name="%s has accepted your challenge." xml:space="preserve">
+    <value>%s đã nhận lời thách đấu.</value>
+  </data>
+  <data name="%s has declined your challenge." xml:space="preserve">
+    <value>%s đã từ chối lời thách đấu.</value>
+  </data>
+  <data name="The duel has been canceled." xml:space="preserve">
+    <value>Trận quyết đấu đã bị hủy.</value>
+  </data>
+  <data name="Obtained" xml:space="preserve">
+    <value>nhận được</value>
+  </data>
+  <data name="No space allowed in guild names" xml:space="preserve">
+    <value>Tên hội không được có khoảng trắng</value>
+  </data>
+  <data name="No symbols allowed in guild names" xml:space="preserve">
+    <value>Tên hội không được có ký tự đặc biệt</value>
+  </data>
+  <data name="Reserved name" xml:space="preserve">
+    <value>Tên đã được giữ trước</value>
+  </data>
+  <data name="Delete" xml:space="preserve">
+    <value>Xóa</value>
+  </data>
+  <data name="Chat" xml:space="preserve">
+    <value>Trò chuyện</value>
+  </data>
+  <data name="Letter has been sent (cost: %d zen)" xml:space="preserve">
+    <value>Đã gửi thư (phí: %d Zen)</value>
+  </data>
+  <data name="You cannot add more. Please delete to add." xml:space="preserve">
+    <value>Danh sách đã đầy. Hãy xóa bớt để thêm.</value>
+  </data>
+  <data name="is already registered." xml:space="preserve">
+    <value>đã có trong danh sách.</value>
+  </data>
+  <data name="You cannot register your own ID." xml:space="preserve">
+    <value>Không thể tự thêm chính mình.</value>
+  </data>
+  <data name="has requested to list you as a friend." xml:space="preserve">
+    <value>muốn kết bạn với bạn.</value>
+  </data>
+  <data name="Couldn't delete." xml:space="preserve">
+    <value>Không xóa được.</value>
+  </data>
+  <data name="The letter could not be sent. Please try again." xml:space="preserve">
+    <value>Không gửi được thư. Hãy thử lại.</value>
+  </data>
+  <data name="Couldn't delete letter." xml:space="preserve">
+    <value>Không xóa được thư.</value>
+  </data>
+  <data name="The letter can't be sent because the receiver's mail box is full." xml:space="preserve">
+    <value>Không gửi được thư vì hộp thư của người nhận đã đầy.</value>
+  </data>
+  <data name="New mail has arrived." xml:space="preserve">
+    <value>Bạn có thư mới.</value>
+  </data>
+  <data name="Either the receiver does not exist or there is no mail box." xml:space="preserve">
+    <value>Người nhận không tồn tại hoặc không có hộp thư.</value>
+  </data>
+  <data name="You cannot send a letter to yourself." xml:space="preserve">
+    <value>Không thể gửi thư cho chính mình.</value>
+  </data>
+  <data name="The other character must be over level 6." xml:space="preserve">
+    <value>Người chơi kia phải từ cấp 6 trở lên.</value>
+  </data>
+  <data name="The conversation cannot continue." xml:space="preserve">
+    <value>Không thể tiếp tục cuộc trò chuyện.</value>
+  </data>
+  <data name="The chat server is now unavailable." xml:space="preserve">
+    <value>Máy chủ trò chuyện hiện không hoạt động.</value>
+  </data>
+  <data name="%d letters are saved in your mailbox (Max: %d)" xml:space="preserve">
+    <value>Hộp thư có %d thư (tối đa: %d)</value>
+  </data>
+  <data name="Your mailbox is full. You must delete letters to receive new ones." xml:space="preserve">
+    <value>Hộp thư đã đầy. Hãy xóa bớt thư để nhận thư mới.</value>
+  </data>
+  <data name="TheFriendSStatusWillBe" xml:space="preserve">
+    <value>Trạng thái sẽ là [Ngoại tuyến] cho đến khi hai người cùng kết bạn với nhau</value>
+  </data>
+  <data name="Personal store" xml:space="preserve">
+    <value>Cửa hàng cá nhân</value>
+  </data>
+  <data name="Still opening" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="Apply" xml:space="preserve">
+    <value>Áp dụng</value>
+  </data>
+  <data name="Open1107" xml:space="preserve">
+    <value>Mở</value>
+  </data>
+  <data name="Closed" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Selling price when opening the store" xml:space="preserve">
+    <value>Giá bán khi mở cửa hàng</value>
+  </data>
+  <data name="Please verify." xml:space="preserve">
+    <value>Vui lòng kiểm tra lại.</value>
+  </data>
+  <data name="Already in the personal store" xml:space="preserve">
+    <value>Đã có trong cửa hàng cá nhân</value>
+  </data>
+  <data name="Cancel sold item" xml:space="preserve">
+    <value>Hủy vật phẩm đã bán</value>
+  </data>
+  <data name="Can't be returned." xml:space="preserve">
+    <value>Không thể trả lại.</value>
+  </data>
+  <data name="There's no store name or item price." xml:space="preserve">
+    <value>Chưa có tên cửa hàng hoặc giá món đồ.</value>
+  </data>
+  <data name="Store is not open at the moment." xml:space="preserve">
+    <value>Cửa hàng hiện không mở.</value>
+  </data>
+  <data name="Store can't be opened." xml:space="preserve">
+    <value>Không thể mở cửa hàng lúc này!</value>
+  </data>
+  <data name="Item was sold to %s." xml:space="preserve">
+    <value>Đã bán vật phẩm cho %s.</value>
+  </data>
+  <data name="Only above level %d can use." xml:space="preserve">
+    <value>Chỉ cấp trên %d mới dùng được.</value>
+  </data>
+  <data name="Open personal store(S)" xml:space="preserve">
+    <value>Mở cửa hàng cá nhân (S)</value>
+  </data>
+  <data name="The other character has closed the store." xml:space="preserve">
+    <value>Người chơi kia đã đóng cửa hàng.</value>
+  </data>
+  <data name="Close personal store(S)" xml:space="preserve">
+    <value>Đóng cửa hàng cá nhân (S)</value>
+  </data>
+  <data name="Enter selling price." xml:space="preserve">
+    <value>Nhập giá bán.</value>
+  </data>
+  <data name="Do you want to open a store?" xml:space="preserve">
+    <value>Bạn có muốn mở cửa hàng không?</value>
+  </data>
+  <data name="Selling price : %s zen" xml:space="preserve">
+    <value>Giá bán: %s Zen</value>
+  </data>
+  <data name="Do you want to sell item at this price?" xml:space="preserve">
+    <value>Bạn có muốn bán vật phẩm với giá này?</value>
+  </data>
+  <data name="All item trading" xml:space="preserve">
+    <value>Mọi giao dịch vật phẩm</value>
+  </data>
+  <data name="can only be done using zen." xml:space="preserve">
+    <value>chỉ dùng được Zen.</value>
+  </data>
+  <data name="Can view personal store window." xml:space="preserve">
+    <value>Có thể xem cửa hàng cá nhân.</value>
+  </data>
+  <data name="Cannot view personal store window." xml:space="preserve">
+    <value>Không thể xem cửa hàng cá nhân.</value>
+  </data>
+  <data name="Can't be in Chaos Castle" xml:space="preserve">
+    <value>Không thể ở trong Hỗn Nguyên Lâu</value>
+  </data>
+  <data name="In %s, Currently [%d/%d] entered." xml:space="preserve">
+    <value>%s: hiện có [%d/%d] người đã vào.</value>
+  </data>
+  <data name="when %d" xml:space="preserve">
+    <value>khi %d</value>
+  </data>
+  <data name="Failed to purchase. Please try again." xml:space="preserve">
+    <value>Mua thất bại. Hãy thử lại.</value>
+  </data>
+  <data name="Resurrection failed." xml:space="preserve">
+    <value>Hồi sinh thất bại.</value>
+  </data>
+  <data name="Can no longer be appointed" xml:space="preserve">
+    <value>Không thể bổ nhiệm thêm</value>
+  </data>
+  <data name="Wrong appointment" xml:space="preserve">
+    <value>Bổ nhiệm không đúng</value>
+  </data>
+  <data name="Failed" xml:space="preserve">
+    <value>Thất bại</value>
+  </data>
+  <data name="Do not belong to the guild." xml:space="preserve">
+    <value>Không thuộc hội.</value>
+  </data>
+  <data name="Appointed" xml:space="preserve">
+    <value>Đã bổ nhiệm</value>
+  </data>
+  <data name="Changed" xml:space="preserve">
+    <value>Đã thay đổi</value>
+  </data>
+  <data name="Cancelled" xml:space="preserve">
+    <value>Đã hủy</value>
+  </data>
+  <data name="No authorization" xml:space="preserve">
+    <value>Không có quyền</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Tên</value>
+  </data>
+  <data name="%s alliance is trying to register the official seal now" xml:space="preserve">
+    <value>Liên minh %s đang đóng ấn</value>
+  </data>
+  <data name="%s guild has registered the official seal successfully" xml:space="preserve">
+    <value>Hội %s đã đóng ấn thành công</value>
+  </data>
+  <data name="Castle information failed" xml:space="preserve">
+    <value>Không lấy được thông tin thành</value>
+  </data>
+  <data name="Unusual castle information" xml:space="preserve">
+    <value>Thông tin thành bất thường</value>
+  </data>
+  <data name="Castle guild is disappeared" xml:space="preserve">
+    <value>Hội giữ thành không còn nữa</value>
+  </data>
+  <data name="Failed to register for Castle Siege" xml:space="preserve">
+    <value>Đăng ký Công Thành thất bại</value>
+  </data>
+  <data name="Castle Siege registration is successful" xml:space="preserve">
+    <value>Đăng ký Công Thành thành công</value>
+  </data>
+  <data name="Already registered in Castle Siege." xml:space="preserve">
+    <value>Đã đăng ký Công Thành rồi.</value>
+  </data>
+  <data name="You belong to the guild of the defending team." xml:space="preserve">
+    <value>Bạn thuộc hội của phe giữ thành.</value>
+  </data>
+  <data name="Incorrect guild." xml:space="preserve">
+    <value>Hội không đúng.</value>
+  </data>
+  <data name="Guild master's level is insufficient." xml:space="preserve">
+    <value>Cấp của Chủ Hội chưa đủ.</value>
+  </data>
+  <data name="No affiliated guild." xml:space="preserve">
+    <value>Không có Hội liên kết.</value>
+  </data>
+  <data name="It's not a registration period for Castle Siege." xml:space="preserve">
+    <value>Không phải thời gian đăng ký Công Thành.</value>
+  </data>
+  <data name="Number of guild members is lacking." xml:space="preserve">
+    <value>Hội chưa đủ thành viên.</value>
+  </data>
+  <data name="Surrendering Castle Siege has failed." xml:space="preserve">
+    <value>Rút khỏi Công Thành thất bại.</value>
+  </data>
+  <data name="Surrendering Castle Siege is successful." xml:space="preserve">
+    <value>Đã rút khỏi Công Thành.</value>
+  </data>
+  <data name="This guild is not registered in Castle Siege." xml:space="preserve">
+    <value>Hội này chưa đăng ký Công Thành.</value>
+  </data>
+  <data name="It's not a surrendering period for Castle Siege." xml:space="preserve">
+    <value>Không phải thời gian rút khỏi Công Thành.</value>
+  </data>
+  <data name="Registration of sign has failed." xml:space="preserve">
+    <value>Nộp Dấu hiệu thất bại.</value>
+  </data>
+  <data name="This guild has not participated in Castle Siege." xml:space="preserve">
+    <value>Hội này không tham gia Công Thành.</value>
+  </data>
+  <data name="Incorrect item was registered." xml:space="preserve">
+    <value>Vật phẩm đã nộp không đúng.</value>
+  </data>
+  <data name="Failed to purchase." xml:space="preserve">
+    <value>Mua thất bại.</value>
+  </data>
+  <data name="Purchasing cost is insufficient." xml:space="preserve">
+    <value>Không đủ tiền để mua.</value>
+  </data>
+  <data name="Jewel is lacking." xml:space="preserve">
+    <value>Không đủ ngọc.</value>
+  </data>
+  <data name="Incorrect type." xml:space="preserve">
+    <value>Sai loại.</value>
+  </data>
+  <data name="Incorrect requested value." xml:space="preserve">
+    <value>Giá trị yêu cầu không đúng.</value>
+  </data>
+  <data name="NPC does not exist." xml:space="preserve">
+    <value>NPC không tồn tại</value>
+  </data>
+  <data name="Acquiring tax rate information has failed" xml:space="preserve">
+    <value>Không lấy được thông tin thuế</value>
+  </data>
+  <data name="Changing tax rate information has failed" xml:space="preserve">
+    <value>Không thay đổi được mức thuế</value>
+  </data>
+  <data name="Withdrawal failed" xml:space="preserve">
+    <value>Rút thất bại</value>
+  </data>
+  <data name="Has not been confirmed yet." xml:space="preserve">
+    <value>Chưa được xác nhận.</value>
+  </data>
+  <data name="Already exists." xml:space="preserve">
+    <value>Đã tồn tại</value>
+  </data>
+  <data name="You can't delete the character that belongs to the guild" xml:space="preserve">
+    <value>Không thể xóa nhân vật đang ở trong hội</value>
+  </data>
+  <data name="Werewolf Guardsman" xml:space="preserve">
+    <value>Lính Canh Người Sói</value>
+  </data>
+  <data name="DoYouEvenKnowAboutMe" xml:space="preserve">
+    <value>'Bạn có biết tôi là ai không? Tôi vừa được Lugard ban phước vừa bị nguyền rủa. Nếu đủ tư cách, bạn có thể được giúp đỡ.'</value>
+  </data>
+  <data name="IfYouHavePassedThroughThe" xml:space="preserve">
+    <value>Nếu đã vượt qua thử thách của Sứ Giả Devin, Lính Canh Người Sói sẽ đưa bạn và nhóm đến Doanh trại Balgass.</value>
+  </data>
+  <data name="InOrderToReceiveHelpFrom" xml:space="preserve">
+    <value>Muốn được Lính Canh Người Sói giúp, bạn phải trả 3.000.000 Zen.</value>
+  </data>
+  <data name="Gatekeeper" xml:space="preserve">
+    <value>Người giữ cổng</value>
+  </data>
+  <data name="'Hmm, who are you? I'm confused. Are you even approved of Balgass?" xml:space="preserve">
+    <value>'Hừm, bạn là ai? Tôi thấy lạ quá. Bạn có được Balgass cho phép không?</value>
+  </data>
+  <data name="LugadrS12ApostlesAreHelping" xml:space="preserve">
+    <value>12 sứ giả của Lugard đang giúp che mắt người giữ cổng trên đường đến Nơi An Nghỉ của Balgass.</value>
+  </data>
+  <data name="YouMustBeLocatedCloselyTogether" xml:space="preserve">
+    <value>Mọi người phải đứng gần nhau để cùng vào Doanh trại Balgass.</value>
+  </data>
+  <data name="ApostleDevinSThirdMissionRequest" xml:space="preserve">
+    <value>Phải nhận nhiệm vụ thứ 3 của Sứ Giả Devin mới vào được Nơi An Nghỉ.</value>
+  </data>
+  <data name="Regular chat" xml:space="preserve">
+    <value>Chat thường</value>
+  </data>
+  <data name="Party chat" xml:space="preserve">
+    <value>Chat nhóm</value>
+  </data>
+  <data name="Guilt chat" xml:space="preserve">
+    <value>Chat hội</value>
+  </data>
+  <data name="Whisper block: On/Off" xml:space="preserve">
+    <value>Chặn tin riêng: Bật/Tắt</value>
+  </data>
+  <data name="System message pop-up" xml:space="preserve">
+    <value>Hiện tin hệ thống</value>
+  </data>
+  <data name="Chat window background On/Off (F5)" xml:space="preserve">
+    <value>Bật/Tắt nền khung chat (F5)</value>
+  </data>
+  <data name="StrongMentalityAndExcellentInsightCreates" xml:space="preserve">
+    <value>Tinh thần mạnh mẽ và trực giác xuất sắc tạo nên lời nguyền mạnh nhất. Có thể gọi sinh vật từ thế giới khác và dùng tà thuật chống lại đối phương.</value>
+  </data>
+  <data name="Strength" xml:space="preserve">
+    <value>Sức mạnh</value>
+  </data>
+  <data name="Agility" xml:space="preserve">
+    <value>Nhanh nhẹn</value>
+  </data>
+  <data name="Vitality" xml:space="preserve">
+    <value>Thể lực</value>
+  </data>
+  <data name="Energy" xml:space="preserve">
+    <value>Năng lượng</value>
+  </data>
+  <data name="KingdomOfWizardsDescendantOfArka" xml:space="preserve">
+    <value>Vương quốc pháp sư, hậu duệ của Arka. Thể lực yếu nhưng ma lực rất lớn, thoải mái dùng phép tấn công.</value>
+  </data>
+  <data name="KingdomOfKnightsDescendantOfLorencia" xml:space="preserve">
+    <value>Vương quốc hiệp sĩ, hậu duệ của Lorencia. Sức mạnh và kiếm thuật giỏi, dùng được hầu hết vũ khí cận chiến.</value>
+  </data>
+  <data name="KingdomOfElvesDescendantsOfNoria" xml:space="preserve">
+    <value>Vương quốc tiên, hậu duệ của Noria. Bậc thầy cung nỏ và dùng được nhiều loại phép.</value>
+  </data>
+  <data name="ComplexCharacterThatHasACharacteristics" xml:space="preserve">
+    <value>Mang đặc điểm của cả Chiến Binh và Phù Thủy. Giỏi cận chiến và dùng phép tự do.</value>
+  </data>
+  <data name="CharismaticCharacterThatCanCommandThe" xml:space="preserve">
+    <value>Có sức lôi cuốn, chỉ huy được quân đội và điều khiển Quạ Tinh cùng Dark Horse.</value>
+  </data>
+  <data name="Character level above %d cannot be deleted." xml:space="preserve">
+    <value>Không thể xóa nhân vật trên cấp %d.</value>
+  </data>
+  <data name="Would you like to delete %s character?" xml:space="preserve">
+    <value>Bạn có muốn xóa nhân vật %s?</value>
+  </data>
+  <data name="Character was deleted successfully." xml:space="preserve">
+    <value>Đã xóa nhân vật thành công</value>
+  </data>
+  <data name="It contains prohibited words." xml:space="preserve">
+    <value>Có chứa từ bị cấm.</value>
+  </data>
+  <data name="Incorrect character name was entered or same character name exists." xml:space="preserve">
+    <value>Tên nhân vật không hợp lệ, hoặc tên đã tồn tại</value>
+  </data>
+  <data name="Master EXP achievement %d" xml:space="preserve">
+    <value>Nhận được %d EXP Master</value>
+  </data>
+  <data name="Zen is insufficient." xml:space="preserve">
+    <value>Không đủ Zen.</value>
+  </data>
+  <data name="Corresponding item is inappropriate." xml:space="preserve">
+    <value>Vật phẩm không phù hợp.</value>
+  </data>
+  <data name="Inventory space is insufficient." xml:space="preserve">
+    <value>Túi đồ không đủ chỗ</value>
+  </data>
+  <data name="Items for combination system is lacking." xml:space="preserve">
+    <value>Thiếu vật phẩm để kết hợp.</value>
+  </data>
+  <data name="Thank you! Finally you got it back." xml:space="preserve">
+    <value>Cảm ơn! Cuối cùng bạn đã lấy lại được nó.</value>
+  </data>
+  <data name="You are back safely." xml:space="preserve">
+    <value>Bạn đã trở về an toàn.</value>
+  </data>
+  <data name="Thank you for your help." xml:space="preserve">
+    <value>Cảm ơn bạn đã giúp đỡ.</value>
+  </data>
+  <data name="You can now stand alone without my support." xml:space="preserve">
+    <value>Giờ bạn đã tự đứng vững mà không cần tôi hỗ trợ.</value>
+  </data>
+  <data name="Damage and defense increased with a blessing." xml:space="preserve">
+    <value>Sát thương và phòng thủ tăng nhờ phước lành.</value>
+  </data>
+  <data name="Exchange has been made." xml:space="preserve">
+    <value>Đã trao đổi xong.</value>
+  </data>
+  <data name="Fruit decrease is failed." xml:space="preserve">
+    <value>Giảm điểm bằng Trái Cây thất bại.</value>
+  </data>
+  <data name="Impossible since the usable fruit points are at maximum." xml:space="preserve">
+    <value>Không thể dùng vì điểm Trái Cây đã đạt tối đa.</value>
+  </data>
+  <data name="Cannot be decreased under the default stat value." xml:space="preserve">
+    <value>Không thể giảm xuống dưới chỉ số mặc định.</value>
+  </data>
+  <data name="Exchange1940" xml:space="preserve">
+    <value>Trao đổi</value>
+  </data>
+  <data name="We need a guardian to protect the wolf." xml:space="preserve">
+    <value>Cần một người hộ vệ để bảo vệ Tượng Sói.</value>
+  </data>
+  <data name="You have been registered to be a guardian to protect the wolf." xml:space="preserve">
+    <value>Bạn đã được ghi tên làm người hộ vệ Tượng Sói.</value>
+  </data>
+  <data name="Your role as a guardian will be cancelled when you warp." xml:space="preserve">
+    <value>Vai trò hộ vệ sẽ bị hủy khi bạn dịch chuyển.</value>
+  </data>
+  <data name="Contract can't be made when you are on a mount." xml:space="preserve">
+    <value>Không thể kết giao khi đang cưỡi thú.</value>
+  </data>
+  <data name="Class" xml:space="preserve">
+    <value>Lớp</value>
+  </data>
+  <data name="Contract is ongoing therefore dual compact is not possible." xml:space="preserve">
+    <value>Đang kết giao nên không thể kết giao thêm.</value>
+  </data>
+  <data name="Further contract can't be done since the altar has been destroyed." xml:space="preserve">
+    <value>Không thể kết giao thêm vì bệ thờ đã bị phá hủy.</value>
+  </data>
+  <data name="Disqualified for the contract requirement." xml:space="preserve">
+    <value>Không đủ điều kiện kết giao.</value>
+  </data>
+  <data name="Only level above 350 is allowed to make a contract." xml:space="preserve">
+    <value>Chỉ cấp trên 350 mới được kết giao.</value>
+  </data>
+  <data name="Contract can be made for %d times." xml:space="preserve">
+    <value>Còn có thể kết giao %d lần.</value>
+  </data>
+  <data name="Would you like to proceed with the contract?" xml:space="preserve">
+    <value>Bạn có muốn kết giao?</value>
+  </data>
+  <data name="Please try again in a while." xml:space="preserve">
+    <value>Hãy thử lại sau ít phút.</value>
+  </data>
+  <data name="Would you like to receive the item?" xml:space="preserve">
+    <value>Bạn có muốn nhận vật phẩm?</value>
+  </data>
+  <data name="Item has already given." xml:space="preserve">
+    <value>Vật phẩm đã được trao rồi.</value>
+  </data>
+  <data name="Failed to get an item. Please try again." xml:space="preserve">
+    <value>Không nhận được vật phẩm. Hãy thử lại.</value>
+  </data>
+  <data name="This is not a event prize." xml:space="preserve">
+    <value>Đây không phải phần thưởng sự kiện.</value>
+  </data>
+  <data name="Killers are restricted to enter %s." xml:space="preserve">
+    <value>Sát nhân không thể vào: %s.</value>
+  </data>
+  <data name="%s has failed.." xml:space="preserve">
+    <value>%s đã thất bại.</value>
+  </data>
+  <data name="%s was successful." xml:space="preserve">
+    <value>%s đã thành công.</value>
+  </data>
+  <data name="Reinforced item can't be traded." xml:space="preserve">
+    <value>Vật phẩm đã gia cường không thể giao dịch.</value>
+  </data>
+  <data name="SHasFailed2112" xml:space="preserve">
+    <value>%s đã thất bại.</value>
+  </data>
+  <data name="Reinforced item can't be dropped." xml:space="preserve">
+    <value>Không thể vứt vật phẩm đã gia cường.</value>
+  </data>
+  <data name="RefineryHasStartedRefineryIsA" xml:space="preserve">
+    <value>Bắt đầu tinh luyện. Tinh luyện biến vật phẩm thành Đá Tinh Luyện để gia cường. Vật phẩm được tinh luyện sẽ mất, hãy kiểm tra kỹ.</value>
+  </data>
+  <data name="This item is not allowed to use the private store." xml:space="preserve">
+    <value>Món đồ này không được bán trong cửa hàng cá nhân.</value>
+  </data>
+  <data name="Stonger effect has taken place." xml:space="preserve">
+    <value>Đang có hiệu ứng mạnh hơn.</value>
+  </data>
+  <data name="Can't wear item." xml:space="preserve">
+    <value>Không thể mặc vật phẩm.</value>
+  </data>
+  <data name="Error Code :" xml:space="preserve">
+    <value>Mã lỗi:</value>
+  </data>
+  <data name="Less than 1 minutes" xml:space="preserve">
+    <value>Chưa đến 1 phút</value>
+  </data>
+  <data name="Illusion Temple" xml:space="preserve">
+    <value>Đền Ảo Ảnh</value>
+  </data>
+  <data name="Welcome to Santa's Village. Please come claim your gift." xml:space="preserve">
+    <value>Chào mừng đến làng Santa. Hãy đến nhận quà.</value>
+  </data>
+  <data name="Would you like to return to Devias?" xml:space="preserve">
+    <value>Bạn muốn trở về Devias?</value>
+  </data>
+  <data name="You can click only once." xml:space="preserve">
+    <value>Chỉ được nhấn một lần.</value>
+  </data>
+  <data name="WelcomeToSantaSVillageHere" xml:space="preserve">
+    <value>Chào mừng đến làng Santa. Đây là quà cho bạn. Ở đây bạn sẽ luôn tìm được điều mang lại may mắn.</value>
+  </data>
+  <data name="The attack and defense power have increased." xml:space="preserve">
+    <value>Sức tấn công và phòng thủ đã tăng.</value>
+  </data>
+  <data name="Maximum Life has been increased of %d." xml:space="preserve">
+    <value>HP tối đa đã tăng %d.</value>
+  </data>
+  <data name="Maximum Mana has increased of %d." xml:space="preserve">
+    <value>Mana tối đa đã tăng %d.</value>
+  </data>
+  <data name="Attack power has increased of %d." xml:space="preserve">
+    <value>Sức tấn công đã tăng %d.</value>
+  </data>
+  <data name="Defense has increased of %d." xml:space="preserve">
+    <value>Phòng thủ đã tăng %d.</value>
+  </data>
+  <data name="Health has been recovered of 100%%." xml:space="preserve">
+    <value>Đã hồi 100%% HP.</value>
+  </data>
+  <data name="Mana has been recovered of 100%%." xml:space="preserve">
+    <value>Đã hồi 100%% Mana.</value>
+  </data>
+  <data name="Attack speed has increased of %d." xml:space="preserve">
+    <value>Tốc độ tấn công đã tăng %d.</value>
+  </data>
+  <data name="AG recovery speed has increased of %d." xml:space="preserve">
+    <value>Tốc độ hồi AG đã tăng %d.</value>
+  </data>
+  <data name="Socket option" xml:space="preserve">
+    <value>Thuộc tính Socket</value>
+  </data>
+  <data name="Duel Finished. You will be warped back to the viallage in %d seconds." xml:space="preserve">
+    <value>Quyết đấu kết thúc. Bạn sẽ về làng sau %d giây.</value>
+  </data>
+  <data name="Colosseum is occupied." xml:space="preserve">
+    <value>Đấu trường đang có trận đấu.</value>
+  </data>
+  <data name="Try it again later" xml:space="preserve">
+    <value>Hãy thử lại sau</value>
+  </data>
+  <data name="Duel Finished" xml:space="preserve">
+    <value>Quyết đấu kết thúc</value>
+  </data>
+  <data name="%s has just won" xml:space="preserve">
+    <value>%s vừa thắng</value>
+  </data>
+  <data name="the duel with %s." xml:space="preserve">
+    <value>trận quyết đấu với %s.</value>
+  </data>
+  <data name="Not available" xml:space="preserve">
+    <value>Không khả dụng</value>
+  </data>
+  <data name="Too many people in the colossum." xml:space="preserve">
+    <value>Đấu trường đã quá đông người.</value>
+  </data>
+  <data name="Enter after %d minutes" xml:space="preserve">
+    <value>Vào được sau %d phút</value>
+  </data>
+  <data name="3 monsters reaching the magic circle," xml:space="preserve">
+    <value>3 quái vật đến được vòng tròn phép,</value>
+  </data>
+  <data name="the character dying, the server disconnecting, or using the warp command" xml:space="preserve">
+    <value>nhân vật chết, mất kết nối hoặc dùng lệnh dịch chuyển</value>
+  </data>
+  <data name="will result in Doppelganger defense failure." xml:space="preserve">
+    <value>sẽ làm phòng thủ Doppelganger thất bại.</value>
+  </data>
+  <data name="Doppelganger defense failed." xml:space="preserve">
+    <value>Phòng thủ Doppelganger thất bại.</value>
+  </data>
+  <data name="You failed to fend off monsters and" xml:space="preserve">
+    <value>Bạn đã không chặn được quái vật và</value>
+  </data>
+  <data name="allowed them to reach the point line." xml:space="preserve">
+    <value>để chúng đến được vạch đích.</value>
+  </data>
+  <data name="You've successfully defended Doppelganger." xml:space="preserve">
+    <value>Bạn đã phòng thủ Doppelganger thành công.</value>
+  </data>
+  <data name="EntryTime2798" xml:space="preserve">
+    <value>Giờ vào:</value>
+  </data>
+  <data name="You have failed to conquer the" xml:space="preserve">
+    <value>Bạn đã không chiếm được</value>
+  </data>
+  <data name="Fortress of Empire Guardians." xml:space="preserve">
+    <value>Pháo Đài Hộ Vệ Hoàng Gia.</value>
+  </data>
+  <data name="You have reached your Zen limit." xml:space="preserve">
+    <value>Bạn đã đạt giới hạn Zen.</value>
+  </data>
+  <data name="There is still time remaining in this zone." xml:space="preserve">
+    <value>Khu vực này vẫn còn thời gian.</value>
+  </data>
+  <data name="You can only enter as a member of a party." xml:space="preserve">
+    <value>Phải ở trong nhóm mới vào được.</value>
+  </data>
+  <data name="Quest Item Missing" xml:space="preserve">
+    <value>Thiếu vật phẩm nhiệm vụ</value>
+  </data>
+  <data name="Capacity Exceeded" xml:space="preserve">
+    <value>Vượt quá sức chứa</value>
+  </data>
+  <data name="You can only apply once per your account." xml:space="preserve">
+    <value>Mỗi tài khoản chỉ dùng được một lần.</value>
+  </data>
+  <data name="Battle has already commenced. You cannot enter." xml:space="preserve">
+    <value>Trận đấu đã bắt đầu, không thể vào.</value>
+  </data>
+  <data name="You cannot enter if you are a 1st Stage Outlaw." xml:space="preserve">
+    <value>Không thể vào khi đang là Sát nhân bậc 1.</value>
+  </data>
+  <data name="You cannot form a party with a member of the opposing gens." xml:space="preserve">
+    <value>Không thể lập nhóm với người thuộc Gens đối địch.</value>
+  </data>
+  <data name="The guild master has not joined the gens." xml:space="preserve">
+    <value>Chủ Hội chưa gia nhập Gens.</value>
+  </data>
+  <data name="The guild master is with a different gens." xml:space="preserve">
+    <value>Chủ Hội thuộc Gens khác.</value>
+  </data>
+  <data name="YouMustBelongToTheSame" xml:space="preserve">
+    <value>Bạn phải cùng Gens với chủ Hội mới gia nhập Hội được.</value>
+  </data>
+  <data name="You cannot form a party within a Battle Zone." xml:space="preserve">
+    <value>Không thể lập nhóm trong khu vực giao đấu.</value>
+  </data>
+  <data name="Parties are not activated within a Battle Zone." xml:space="preserve">
+    <value>Nhóm không có hiệu lực trong khu vực giao đấu.</value>
+  </data>
+  <data name="Gens" xml:space="preserve">
+    <value>Gens</value>
+  </data>
+  <data name="Cannot apply in Battle Zone." xml:space="preserve">
+    <value>Không áp dụng trong khu vực giao đấu.</value>
+  </data>
+  <data name="Exceeded maximum amount of Zen you can possess." xml:space="preserve">
+    <value>Vượt quá số Zen tối đa bạn có thể giữ.</value>
+  </data>
+  <data name="LegitimateBearersOfTheKarutanRoyal" xml:space="preserve">
+    <value>Hậu duệ Hiệp sĩ Hoàng gia Karutan, võ sĩ có thể lực phi thường. Cũng giúp đồng đội bằng phép hỗ trợ.</value>
+  </data>
+  <data name="Gens Chat On/Off" xml:space="preserve">
+    <value>Bật/tắt chat Gens</value>
+  </data>
+  <data name="Open Expanded Inventory (K)" xml:space="preserve">
+    <value>Mở túi đồ mở rộng (K)</value>
+  </data>
+  <data name="Opening an Expanded Vault (H)" xml:space="preserve">
+    <value>Mở kho mở rộng (H)</value>
+  </data>
+  <data name="Expanded Vault" xml:space="preserve">
+    <value>Kho mở rộng</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>Hệ thống</value>
+  </data>
+  <data name="Save Setting" xml:space="preserve">
+    <value>Lưu thiết lập</value>
+  </data>
+  <data name="Initialization" xml:space="preserve">
+    <value>Đặt lại</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Thêm</value>
+  </data>
+  <data name="Potion" xml:space="preserve">
+    <value>Thuốc</value>
+  </data>
+  <data name="Long-Distance Counter Attack" xml:space="preserve">
+    <value>Phản công tầm xa</value>
+  </data>
+  <data name="Original Position" xml:space="preserve">
+    <value>Vị trí ban đầu</value>
+  </data>
+  <data name="Delay" xml:space="preserve">
+    <value>Chờ</value>
+  </data>
+  <data name="Con" xml:space="preserve">
+    <value>Đ.kiện</value>
+  </data>
+  <data name="Buff Duration" xml:space="preserve">
+    <value>Giữ buff</value>
+  </data>
+  <data name="Use Dark Spirits" xml:space="preserve">
+    <value>Dùng Quạ Tinh</value>
+  </data>
+  <data name="Auto Heal" xml:space="preserve">
+    <value>Tự hồi máu</value>
+  </data>
+  <data name="Drain Life" xml:space="preserve">
+    <value>Hút máu</value>
+  </data>
+  <data name="Repair Item" xml:space="preserve">
+    <value>Sửa đồ</value>
+  </data>
+  <data name="Pick All Near Items" xml:space="preserve">
+    <value>Nhặt mọi đồ gần</value>
+  </data>
+  <data name="Pick Selected Items" xml:space="preserve">
+    <value>Nhặt đồ đã chọn</value>
+  </data>
+  <data name="Jewel/Gem" xml:space="preserve">
+    <value>Ngọc</value>
+  </data>
+  <data name="Set Item" xml:space="preserve">
+    <value>Đồ bộ thần</value>
+  </data>
+  <data name="Excellent Item" xml:space="preserve">
+    <value>Đồ hoàn hảo</value>
+  </data>
+  <data name="Add Extra Item" xml:space="preserve">
+    <value>Thêm vật phẩm</value>
+  </data>
+  <data name="Range" xml:space="preserve">
+    <value>Tầm</value>
+  </data>
+  <data name="Distance" xml:space="preserve">
+    <value>Khoảng cách</value>
+  </data>
+  <data name="Basic Skill" xml:space="preserve">
+    <value>Kỹ năng cơ bản</value>
+  </data>
+  <data name="Activation Skill 1" xml:space="preserve">
+    <value>Kỹ năng 1</value>
+  </data>
+  <data name="Activation Skill 2" xml:space="preserve">
+    <value>Kỹ năng 2</value>
+  </data>
+  <data name="Cease Attack" xml:space="preserve">
+    <value>Ngừng tấn công</value>
+  </data>
+  <data name="Auto Attack" xml:space="preserve">
+    <value>Tự động tấn công</value>
+  </data>
+  <data name="Attack Together" xml:space="preserve">
+    <value>Cùng tấn công</value>
+  </data>
+  <data name="Official MU Helper" xml:space="preserve">
+    <value>Tự động chơi</value>
+  </data>
+  <data name="Preference of Party Heal" xml:space="preserve">
+    <value>Ưu tiên hồi máu nhóm</value>
+  </data>
+  <data name="Buff Duration for All Party Members" xml:space="preserve">
+    <value>Giữ buff cho cả nhóm</value>
+  </data>
+  <data name="Pre-con" xml:space="preserve">
+    <value>Đ.kiện 1</value>
+  </data>
+  <data name="Sub-con" xml:space="preserve">
+    <value>Đ.kiện 2</value>
+  </data>
+  <data name="Auto Potion" xml:space="preserve">
+    <value>Tự uống thuốc</value>
+  </data>
+  <data name="HP Status" xml:space="preserve">
+    <value>Mức HP</value>
+  </data>
+  <data name="Heal Support" xml:space="preserve">
+    <value>Hồi máu</value>
+  </data>
+  <data name="Buff Support" xml:space="preserve">
+    <value>Buff</value>
+  </data>
+  <data name="HP Status of Party Members" xml:space="preserve">
+    <value>Mức HP của thành viên nhóm</value>
+  </data>
+  <data name="Time Space of Casting Buff" xml:space="preserve">
+    <value>Khoảng cách giữa các lần buff</value>
+  </data>
+  <data name="Activation Skill" xml:space="preserve">
+    <value>Kỹ năng kích hoạt</value>
+  </data>
+  <data name="Auto Recovery" xml:space="preserve">
+    <value>Tự động hồi</value>
+  </data>
+  <data name="Monster Within Hunting range" xml:space="preserve">
+    <value>Quái vật trong phạm vi săn</value>
+  </data>
+  <data name="Monster Attacking Me" xml:space="preserve">
+    <value>Quái vật đang đánh tôi</value>
+  </data>
+  <data name="More Than 2 Mobs" xml:space="preserve">
+    <value>Trên 2 quái</value>
+  </data>
+  <data name="More Than 3 Mobs" xml:space="preserve">
+    <value>Trên 3 quái</value>
+  </data>
+  <data name="More than 4 mobs" xml:space="preserve">
+    <value>Trên 4 quái</value>
+  </data>
+  <data name="More than 5 mobs" xml:space="preserve">
+    <value>Trên 5 quái</value>
+  </data>
+  <data name="Official MU Helper Setting" xml:space="preserve">
+    <value>Thiết lập Tự động chơi</value>
+  </data>
+  <data name="Start Official MU Helper" xml:space="preserve">
+    <value>Bắt đầu Tự động chơi</value>
+  </data>
+  <data name="Stop Official MU Helper" xml:space="preserve">
+    <value>Dừng Tự động chơi</value>
+  </data>
+  <data name="InOrderToUseComboSkill" xml:space="preserve">
+    <value>Muốn dùng Combo, hãy đặt Kỹ năng cơ bản và Kỹ năng kích hoạt trước</value>
+  </data>
+  <data name="%d zen(s) have been spent in implementing Official MU Helper" xml:space="preserve">
+    <value>Đã dùng %d Zen cho Tự động chơi</value>
+  </data>
+  <data name="Auto accept - Friend" xml:space="preserve">
+    <value>Tự nhận lời - Bạn bè</value>
+  </data>
+  <data name="Auto accept - Guild Member" xml:space="preserve">
+    <value>Tự nhận lời - Người cùng hội</value>
+  </data>
+  <data name="PVP Counterattack" xml:space="preserve">
+    <value>Đánh trả người chơi</value>
+  </data>
+  <data name="BasicAttackFallback" xml:space="preserve">
+    <value>Đánh thường khi hết cách</value>
+  </data>
+  <data name="KeepFlightEquipmentInIcarus" xml:space="preserve">
+    <value>Trong Icarus, không thể tháo cánh hoặc thú cưỡi bay cuối cùng.</value>
+  </data>
+  <data name="SummonedMonsterOwner" xml:space="preserve">
+    <value>%ls của %ls</value>
+  </data>
+  <data name="JewelCombinationSucceeded" xml:space="preserve">
+    <value>Gộp ngọc thành công.</value>
+  </data>
+  <data name="JewelCombinationFailed" xml:space="preserve">
+    <value>Gộp ngọc thất bại.</value>
+  </data>
+  <data name="JewelDismantlingSucceeded" xml:space="preserve">
+    <value>Giải nén ngọc thành công.</value>
+  </data>
+  <data name="JewelDismantlingFailed" xml:space="preserve">
+    <value>Giải nén ngọc thất bại.</value>
+  </data>
+  <data name="CrownSwitchD" xml:space="preserve">
+    <value>Công tắc vương miện %d</value>
+  </data>
+  <data name="FruitStatIncreased" xml:space="preserve">
+    <value>(Trái %ls) Đã cộng %d điểm chỉ số.</value>
+  </data>
+  <data name="FruitStatDecreased" xml:space="preserve">
+    <value>(Trái %ls) Đã giảm %d điểm chỉ số.</value>
+  </data>
+  <data name="FruitStatCannotIncrease" xml:space="preserve">
+    <value>Không thể tăng thêm chỉ số này.</value>
+  </data>
+  <data name="FruitStatCannotDecrease" xml:space="preserve">
+    <value>Không thể giảm thêm chỉ số này.</value>
+  </data>
+  <data name="RequestHasFailed" xml:space="preserve">
+    <value>Yêu cầu đã thất bại.</value>
+  </data>
+  <data name="OperationChaosCardCombination" xml:space="preserve">
+    <value>Kết hợp Thẻ Hỗn Nguyên</value>
+  </data>
+  <data name="OperationCherryBlossomAssembly" xml:space="preserve">
+    <value>Ghép cành Hoa Anh Đào</value>
+  </data>
+  <data name="OperationRegistration" xml:space="preserve">
+    <value>Đăng ký</value>
+  </data>
+  <data name="Currency" xml:space="preserve">
+    <value>Tiền tệ</value>
+  </data>
+  <data name="Currency: %ls" xml:space="preserve">
+    <value>Tiền tệ: %ls</value>
+  </data>
+  <data name="Other items" xml:space="preserve">
+    <value>Vật phẩm khác</value>
+  </data>
+  <data name="Base Attributes" xml:space="preserve">
+    <value>Thuộc tính cơ bản</value>
+  </data>
 </root>
