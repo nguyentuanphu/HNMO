@@ -266,6 +266,36 @@ public class BotTestWorldTests
         }
     }
 
+    /// <summary>The kill which ends a fight is judged a moment after the fight is over; it makes nobody an outlaw either.</summary>
+    [Test]
+    public void TheLastBlowOfAFightMakesNobodyAnOutlaw()
+    {
+        var (winner, loser, stranger) = (CreateBot(), CreateBot(), CreateBot());
+        var rules = new BotTestFightRules();
+        winner.Fight = loser.Fight = new BotTestFight(winner, loser, false);
+        Assert.That(IsExempted(winner, loser), Is.True, "in the fight");
+
+        winner.Fight = loser.Fight = null;
+        Assert.Multiple(() =>
+        {
+            Assert.That(IsExempted(winner, loser), Is.True, "after the last blow");
+            Assert.That(IsExempted(winner, stranger), Is.False);
+            Assert.That(IsExempted(stranger, CreateBot()), Is.False, "two bots without a fight");
+        });
+
+        winner.Fight = stranger.Fight = new BotTestFight(winner, stranger, false);
+        Assert.That(IsExempted(winner, loser), Is.False, "in its next fight");
+
+        static BotPlayer CreateBot() => new(GameContextTestHelper.CreateGameContext());
+
+        bool IsExempted(BotPlayer attacker, BotPlayer defender)
+        {
+            var args = new PlayerKillPenaltyExemptionArgs();
+            rules.CheckExemption(attacker, defender, args);
+            return args.IsExempted;
+        }
+    }
+
     private static IEnumerable<Type> FindPlugIns()
         => typeof(BotFeaturePlugIn).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && type.GetCustomAttribute<PlugInAttribute>() is not null);
 }

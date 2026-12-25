@@ -69,7 +69,20 @@ public sealed class BotPlayer : OfflinePlayer
     /// <summary>
     /// Gets or sets the fight of a test run in which the bot is. It then only fights, and goes nowhere by itself.
     /// </summary>
-    internal TestRuns.BotTestFight? Fight { get; set; }
+    internal TestRuns.BotTestFight? Fight
+    {
+        get;
+        set
+        {
+            field = value;
+            this.LastFight = value ?? this.LastFight;
+        }
+    }
+
+    /// <summary>
+    /// Gets the fight of a test run in which the bot is or was last. The kill which ends a fight is only counted after it.
+    /// </summary>
+    internal TestRuns.BotTestFight? LastFight { get; private set; }
 
     /// <summary>Gets a value indicating whether the bot is just planning or walking its way.</summary>
     internal bool IsNavigating => this._navigator?.IsEvaluating is true;
