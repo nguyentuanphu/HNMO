@@ -111,6 +111,17 @@ public class EscrowPageTests
                     BuyerTotalDebit = 205_000,
                     NetSellerProceeds = 195_000,
                 });
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-FRZ3",
+                    Mode = "HostVnd",
+                    Status = EscrowContractStatus.Frozen,
+                    StatusBeforeFreeze = EscrowContractStatus.ReservedForPayment,
+                    FrozenByAdmin = true,
+                    SellerLogin = "seller3",
+                    AcceptedByLogin = "buyer3",
+                    HostVnd = new EscrowHostVndDetails { PaidAtUtc = DateTime.UtcNow, PayoutStatus = "RefundOwed" },
+                });
                 data.FeeLedger.Add(new EscrowFeeLedgerEntry
                 {
                     ContractId = "C-FRZ1",
@@ -160,6 +171,9 @@ public class EscrowPageTests
             var page = context.Render<EscrowContracts>();
             page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-contracts-table"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
 
+            Assert.That(page.FindAll("#escrow-unfreeze-C-FRZ1"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#escrow-unfreeze-C-FRZ3"), Is.Empty, "its money is owed back: it isn't sold any more");
+            Assert.That(page.FindAll("#escrow-cancel-C-FRZ3"), Has.Count.EqualTo(1));
             Assert.That(page.FindAll("#escrow-cancel-C-FRZ1"), Has.Count.EqualTo(1));
             Assert.That(page.FindAll("#escrow-cancel-C-FRZ2"), Has.Count.EqualTo(1));
             Assert.That(page.Find("#escrow-fee-currency-totals").TextContent, Does.Contain("WCoinC: 5,000"));
@@ -278,6 +292,86 @@ public class EscrowPageTests
         }
         finally
         {
+            File.Delete(storeFile);
+            File.Delete(storeFile + ".bak");
+        }
+    }
+
+    /// <summary>A contract which was paid during a hold stays in the host's list, also when it isn't among the newest 100, and says so in words.</summary>
+    /// <param name="culture">The language of the page.</param>
+    /// <param name="expected">The text of the status.</param>
+    /// <returns>A task.</returns>
+    [TestCase("en", "buyer has paid, waiting for the hold to end")]
+    [TestCase("vi", "buyer đã trả tiền, đang chờ gỡ giữ")]
+    public async Task PaymentOnHoldIsShownInWordsAsync(string culture, string expected)
+    {
+        var previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var storeFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-hold-{Guid.NewGuid():N}.json");
+        try
+        {
+            EscrowStore.Open(storeFile).Mutate(data =>
+            {
+                for (var i = 0; i < 100; i++)
+                {
+                    data.Contracts.Add(new EscrowContract { ContractId = $"C-NEW{i}", CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = DateTime.UtcNow.AddHours(5), Status = EscrowContractStatus.Open, SellerLogin = "seller" });
+                }
+
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-HOLD",
+                    Mode = "HostVnd",
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-30),
+                    Status = EscrowContractStatus.Frozen,
+                    FrozenByAdmin = true,
+                    SellerLogin = "seller",
+                    AcceptedByLogin = "buyer",
+                    HostVnd = new EscrowHostVndDetails { PayoutStatus = EscrowHostVndEngine.PaidOnHoldStatus, PaidOnHoldVnd = 50_000 },
+                });
+                return (true, true);
+            });
+
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var plugin = setup.CreateNew<PlugInConfiguration>();
+                plugin.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = true, FileName = storeFile });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+            var executor = AdminOperationTestServices.CreateExecutor();
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(serverProvider.Object);
+            context.Services.AddSingleton(new PluginWriteOperations(provider, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }));
+            context.Services.AddSingleton(executor);
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var page = context.Render<EscrowContracts>();
+            page.WaitForAssertion(() => Assert.That(page.Find("#escrow-host-payouts-table").TextContent, Does.Contain("C-HOLD").And.Contain(expected)), TimeSpan.FromSeconds(10));
+            Assert.That(page.Find("#escrow-host-payouts-table").TextContent, Does.Not.Contain(EscrowHostVndEngine.PaidOnHoldStatus));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
             File.Delete(storeFile);
             File.Delete(storeFile + ".bak");
         }

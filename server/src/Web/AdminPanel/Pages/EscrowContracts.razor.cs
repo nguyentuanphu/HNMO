@@ -266,6 +266,7 @@ public partial class EscrowContracts : ComponentBase
             {
                 "Queued" => string.Format(L("Pay {0} VND to {1}", "Trả {0} VND cho {1}"), N(contract.HostVnd!.NetSellerPayoutVnd), contract.SellerLogin),
                 "Paid" => string.Format(L("Done: {0} has the money", "Xong: {0} đã nhận tiền"), contract.SellerLogin),
+                EscrowHostVndEngine.PaidOnHoldStatus => string.Format(L("{0} has paid, waiting for the hold to end", "{0} đã trả tiền, đang chờ gỡ giữ"), buyer),
                 "RefundOwed" => string.Format(L("Give {0} back to {1}", "Hoàn {0} cho {1}"), PriceText(contract), buyer),
                 "Refunded" => string.Format(L("Done: {0} has the money back", "Xong: {0} đã được hoàn tiền"), buyer),
                 "Disputed" => string.Format(L("Dispute about {0}", "Tranh chấp về {0}"), PriceText(contract)),
@@ -576,7 +577,7 @@ public partial class EscrowContracts : ComponentBase
             this._hostContracts = engine.Store.Read(d => d.Contracts
                 .Where(x => x.HostVnd is { } host
                     && (x.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.Disputed
-                        || host.PayoutStatus is "Queued" or "RefundOwed"
+                        || host.PayoutStatus is "Queued" or "RefundOwed" or EscrowHostVndEngine.PaidOnHoldStatus
                         || (host.PayoutStatus != "None" && newest.Contains(x.ContractId))))
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToList());
