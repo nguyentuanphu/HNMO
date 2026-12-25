@@ -141,6 +141,34 @@ public class BotGuildHandlerTests : GuildTestBase
         Assert.That(bot.LastGuildRequester, Is.Null);
     }
 
+    /// <summary>A guild war, a soccer match, an alliance or a hostility asked of a bot is refused at once; nobody waits.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WarsAndAlliancesAreRefusedAsync()
+    {
+        var bot = await this.CreateAsync("Boss", 200).ConfigureAwait(false);
+        await this.GuildServer.CreateGuildAsync("Ravens", "Boss", bot.SelectedCharacter!.Id, new byte[32], 0).ConfigureAwait(false);
+        var player = await PlayerTestHelper.CreatePlayerAsync(this._context).ConfigureAwait(false);
+        this._players.Add(player);
+        player.SelectedCharacter!.Name = "Leader";
+        player.SelectedCharacter.Id = Guid.NewGuid();
+        await this.GuildServer.CreateGuildAsync("Humans", "Leader", player.SelectedCharacter.Id, new byte[32], 0).ConfigureAwait(false);
+        await this._context.RegisterGuildMemberAsync(bot).ConfigureAwait(false);
+        await player.CurrentMap!.AddAsync(bot).ConfigureAwait(false);
+
+        await new GuildWarRequestAction().RequestWarAsync(player, "Ravens").ConfigureAwait(false);
+        await new GuildWarRequestAction().RequestBattleSoccerAsync(player, "Ravens").ConfigureAwait(false);
+        var relationships = new GuildRelationshipChangeAction();
+        await relationships.RequestAsync(player, bot.Id, GuildRelationshipType.Alliance, GuildRelationshipRequestType.Join).ConfigureAwait(false);
+        await relationships.RequestAsync(player, bot.Id, GuildRelationshipType.Hostility, GuildRelationshipRequestType.Join).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowShowGuildWarRequestResultPlugIn>()!).Verify(p => p.ShowResultAsync(GuildWarRequestResult.Failed), Times.Exactly(2));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IGuildRelationshipChangeResultPlugIn>()!).Verify(p => p.ShowResultAsync(It.IsAny<GuildRelationshipType>(), GuildRelationshipRequestType.Join, GuildRelationshipChangeResultType.RequestCancelled, bot.Id), Times.Exactly(2));
+        Assert.That(player.GuildWarContext, Is.Null);
+        Assert.That(bot.GuildWarContext, Is.Null);
+        Assert.That(bot.PendingAllianceRequest.Player, Is.Null);
+    }
+
     /// <inheritdoc />
     protected override void SetupGameServer(Mock<IGameServer> gameServer)
     {
