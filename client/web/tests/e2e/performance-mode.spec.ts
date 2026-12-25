@@ -52,7 +52,7 @@ test.afterAll(() => {
 });
 
 test.describe('Performance mode (settings, EN/VI, hotkeys, and FPS/draw-call measurement)', () => {
-  test('toggles settings in EN and VI via panel and Alt+P/O/W/E hotkeys', async ({ page }) => {
+  test('toggles settings in EN and VI via panel and Alt+P/O/W/R hotkeys', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
