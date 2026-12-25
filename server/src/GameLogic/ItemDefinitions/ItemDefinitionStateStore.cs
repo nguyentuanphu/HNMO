@@ -140,7 +140,8 @@ public static class ItemDefinitionStateStore
             DropLevel = existing is not null ? existing.DropLevel : definition.DropLevel,
             MaximumItemLevel = existing is not null ? existing.MaximumItemLevel : definition.MaximumItemLevel,
             Durability = existing is not null ? existing.Durability : definition.Durability,
-            BuyPrice = existing is not null ? existing.BuyPrice : definition.Value,
+            BuyPrice = ItemOwnPrice.Get(definition),
+            HasOwnPrice = ItemOwnPrice.HasOwnPrice(definition),
             DropsFromMonsters = existing is not null ? existing.DropsFromMonsters : definition.DropsFromMonsters,
             GlowColor = existing?.GlowColor ?? string.Empty,
             TooltipTextEn = existing?.TooltipTextEn ?? string.Empty,
@@ -213,6 +214,7 @@ public static class ItemDefinitionStateStore
         ArgumentNullException.ThrowIfNull(gameConfiguration);
         ArgumentNullException.ThrowIfNull(context);
 
+        var formerPrice = ItemOwnPrice.Get(definition);
         definition.Group = metadata.Group;
         definition.Number = metadata.Number;
         definition.Width = Math.Clamp(metadata.Width, (byte)1, (byte)8);
@@ -220,7 +222,6 @@ public static class ItemDefinitionStateStore
         definition.DropLevel = metadata.DropLevel;
         definition.MaximumItemLevel = Math.Clamp(metadata.MaximumItemLevel, (byte)0, (byte)15);
         definition.Durability = metadata.Durability;
-        definition.Value = Math.Max(0, metadata.BuyPrice);
         definition.DropsFromMonsters = metadata.DropsFromMonsters;
 
         var enCulture = CultureInfo.GetCultureInfo("en");
@@ -252,6 +253,15 @@ public static class ItemDefinitionStateStore
 
             existing.MinimumValue = desired;
         }
+
+        // An unchanged price isn't written, so it still follows the drop level.
+        if (metadata.BuyPrice > 0 && metadata.BuyPrice != formerPrice)
+        {
+            ItemOwnPrice.Set(definition, metadata.BuyPrice, gameConfiguration, context);
+        }
+
+        metadata.BuyPrice = ItemOwnPrice.Get(definition);
+        metadata.HasOwnPrice = ItemOwnPrice.HasOwnPrice(definition);
     }
 
     private static HnmoStateStore OpenStore()

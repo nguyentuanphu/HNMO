@@ -196,4 +196,109 @@ public class ItemDefinitionsTests
             }
         }
     }
+
+    /// <summary>The price which a host types is the price which the shop asks, and a higher level still costs more.</summary>
+    [Test]
+    public void TypedPriceIsTheShopPrice()
+    {
+        var (context, config, item) = CreateItem(0, 0, 40, null);
+        var automatic = PriceOf(item, 0, 40);
+        var automaticPlusSeven = PriceOf(item, 7, 40);
+
+        Edit(item, config, context, automatic * 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PriceOf(item, 0, 40), Is.EqualTo(automatic * 2));
+            Assert.That(PriceOf(item, 7, 40), Is.EqualTo(automaticPlusSeven * 2).Within(0.5).Percent);
+            Assert.That(ItemDefinitionStateStore.FromDefinition(item).BuyPrice, Is.EqualTo(automatic * 2));
+            Assert.That(item.Value, Is.Zero, "The value is an input of the formulas, not the price.");
+        });
+    }
+
+    /// <summary>A price which wasn't touched stays with its former definition and follows the drop level.</summary>
+    [Test]
+    public void UntouchedPriceStaysAsItWas()
+    {
+        var (context, config, item) = CreateItem(0, 0, 40, null);
+        var before = PriceOf(item, 0, 40);
+        var edit = ItemDefinitionStateStore.FromDefinition(item);
+        edit.DropLevel = 60;
+
+        ItemDefinitionStateStore.ApplyToDefinition(item, edit, config, context);
+
+        Assert.That(item.PriceDefinition, Is.Null);
+        Assert.That(PriceOf(item, 0, 40), Is.GreaterThan(before));
+        Assert.That(edit.HasOwnPrice, Is.False);
+        Assert.That(edit.BuyPrice, Is.EqualTo(PriceOf(item, 0, 40)));
+    }
+
+    /// <summary>Only the edited item gets the price, each piece of a stack costs it, and a second change isn't nested.</summary>
+    [Test]
+    public void OwnPriceIsPerPieceAndNotShared()
+    {
+        var (context, config, item) = CreateItem(14, 1, 10, "floor(value^2 * 10 / 12) * (level + 1)");
+        item.Value = 20;
+        item.PriceDefinition!.QuantityScaling = ItemPriceQuantityScaling.PerPiece;
+        var row = context.CreateNew<ItemLevelPrice>();
+        row.Level = 2;
+        row.Price = 990;
+        item.PriceDefinition.PricePerLevel.Add(row);
+        var other = context.CreateNew<ItemDefinition>();
+        other.Group = 14;
+        other.Number = 2;
+        other.Value = 20;
+        other.PriceDefinition = item.PriceDefinition;
+        config.Items.Add(other);
+        Assert.That(PriceOf(item, 0, 1), Is.EqualTo(330));
+
+        Edit(item, config, context, 660);
+        var own = item.PriceDefinition;
+        Edit(item, config, context, 6600);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PriceOf(item, 0, 1), Is.EqualTo(6600));
+            Assert.That(PriceOf(item, 0, 5), Is.EqualTo(33000));
+            Assert.That(PriceOf(item, 2, 1), Is.EqualTo(19600).Within(1).Percent);
+            Assert.That(PriceOf(other, 0, 1), Is.EqualTo(330));
+            Assert.That(item.PriceDefinition, Is.SameAs(own));
+            Assert.That(own!.BasePriceFormula, Is.EqualTo("floor((floor(value^2 * 10 / 12) * (level + 1)) * 6600 / 333)"));
+            Assert.That(config.ItemPriceDefinitions, Has.Count.EqualTo(2));
+        });
+    }
+
+    private static (IContext Context, GameConfiguration Configuration, ItemDefinition Item) CreateItem(byte group, short number, byte durability, string? formula)
+    {
+        var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+        var item = context.CreateNew<ItemDefinition>();
+        item.Group = group;
+        item.Number = number;
+        item.Width = 1;
+        item.Height = 1;
+        item.DropLevel = 40;
+        item.Durability = durability;
+        item.Name = new LocalizedString("Test item");
+        config.Items.Add(item);
+        if (formula is not null)
+        {
+            item.PriceDefinition = context.CreateNew<ItemPriceDefinition>();
+            item.PriceDefinition.BasePriceFormula = formula;
+            config.ItemPriceDefinitions.Add(item.PriceDefinition);
+        }
+
+        return (context, config, item);
+    }
+
+    private static void Edit(ItemDefinition item, GameConfiguration config, IContext context, int price)
+    {
+        var edit = ItemDefinitionStateStore.FromDefinition(item);
+        edit.BuyPrice = price;
+        ItemDefinitionStateStore.ApplyToDefinition(item, edit, config, context);
+        Assert.That(edit.HasOwnPrice, Is.True);
+    }
+
+    private static int PriceOf(ItemDefinition item, byte level, byte durability)
+        => (int)new HNMO.GameLogic.ItemPriceCalculator().CalculateFinalBuyingPrice(new HNMO.GameLogic.TemporaryItem { Definition = item, Level = level, Durability = durability });
 }

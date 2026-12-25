@@ -265,8 +265,8 @@
                 <input type="number" class="form-control form-control-sm" min="0" max="255" @bind="this._editing.Durability" />
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Zen buy/worth value on server and web shop.", "Giá trị Zen cơ bản trên máy chủ.")">@L("Zen Value", "Giá Zen")</label>
-                <input type="number" class="form-control form-control-sm" min="0" max="2000000000" @bind="this._editing.BuyPrice" />
+                <label class="form-label" title="@L("What a player pays for one piece at +0 without options. Higher levels, options and stacks cost more in proportion; a shop pays a third. The installed game may still show its old price.", "Số zen người chơi trả cho một món +0, không có option. Cấp cao, option và số lượng tăng giá theo tỷ lệ; bán lại được một phần ba. Bản game cài trên máy có thể vẫn hiện giá cũ.")">@L("Buying price (Zen)", "Giá mua (Zen)")</label>
+                <input type="number" class="form-control form-control-sm" min="1" max="2000000000" @bind="this._editing.BuyPrice" />
             </div>
 
             <div class="col-md-2">

@@ -266,6 +266,13 @@ public partial class ItemDefinitions : ComponentBase
             return;
         }
 
+        if (model.BuyPrice is < 0 or > 2_000_000_000)
+        {
+            this._statusIsError = true;
+            this._statusMessage = this.L("The price must be between 1 and 2,000,000,000 zen.", "Giá phải từ 1 đến 2.000.000.000 zen.");
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(model.GlowColor) && string.IsNullOrEmpty(ItemClientDataSync.NormalizeGlowColor(model.GlowColor)))
         {
             this._statusIsError = true;
