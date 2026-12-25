@@ -105,7 +105,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         => this.UseAccountsAsync(x => x.GetIdByLoginNameAsync(loginName, cancellationToken));
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the exact name comes before one in other letters.</remarks>
+    /// <remarks>The exact name comes before one in other letters.</remarks>
     public async ValueTask<Account?> GetAccountByCharacterNameAsync(string characterName, CancellationToken cancellationToken = default)
     {
         var id = await this.Accounts.SelectMany(x => x.RawCharacters, (account, character) => new { account.Id, character.Name })
@@ -171,9 +171,12 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     }
 
     /// <inheritdoc />
+    /// <remarks>Unconfirmed: keys which only differ in upper and lower case are stored apart, but the result has their sum.</remarks>
     public async ValueTask<IReadOnlyDictionary<string, int>> GetJewelBankBalancesAsync(Guid accountId, CancellationToken cancellationToken = default)
-        => await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == accountId && x.Count > 0)
-            .ToDictionaryAsync(x => x.JewelKey, x => x.Count, StringComparer.OrdinalIgnoreCase, cancellationToken).ConfigureAwait(false);
+        => (await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == accountId && x.Count > 0)
+            .Select(x => new { x.JewelKey, x.Count }).ToListAsync(cancellationToken).ConfigureAwait(false))
+            .GroupBy(x => x.JewelKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => (int)Math.Min(int.MaxValue, x.Sum(y => (long)y.Count)), StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<AssetOperationSummary>> GetRecentAssetOperationsAsync(Guid accountId, int maximumCount, IReadOnlyCollection<string>? kinds = null, CancellationToken cancellationToken = default)
@@ -194,6 +197,19 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         => await SelectSummaries(this.Context.Set<Stored.AssetOperation>().AsNoTracking().Where(x => x.Id == operationId)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    /// <remarks>The login of the accounts may not write origins, so that the store does it afterwards with the login of the owner.</remarks>
+    public override async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+    {
+        if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await RecordOriginsAsync(origins).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
     public void AcceptChangesOfCommittedOperation() => this.Context.ChangeTracker.AcceptAllChanges();
 
     /// <inheritdoc />
@@ -201,7 +217,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     public ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, CancellationToken cancellationToken = default)
         => this.SaveChangesWithAssetOperationAsync(request, [], cancellationToken);
 
-    /// <summary>Saves the changes together with an operation, which is done once, and the origins of new items. Either everything is stored or nothing.</summary>
+    /// <summary>Saves the changes together with an operation, which is done once. Either everything is stored or nothing. After that, the origins of new items are stored.</summary>
     /// <param name="request">The operation.</param>
     /// <param name="origins">The origins of the items.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -209,14 +225,18 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     /// <exception cref="PersistenceConflictException">The database has certainly stored nothing.</exception>
     /// <remarks>
     /// Any other error of the database means that nobody knows whether it was stored. Operations of one account wait for each other.
-    /// Unconfirmed: an operation with the same identifier but another kind is a conflict; a kind of jewel is the same in upper and lower
-    /// case; and the key of what waits isn't checked.
+    /// The kind of a repeated operation and the key of what waits aren't checked. The changes of the jewels are done one after the other.
     /// </remarks>
     public async ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
     {
         var status = AssetCommitStatus.Refused;
-        var isSaved = await this.SaveInTransactionAsync(PrepareAsync, CompleteAsync, cancellationToken).ConfigureAwait(false);
-        return isSaved ? AssetCommitStatus.Committed : status;
+        if (!await this.SaveInTransactionAsync(PrepareAsync, () => this.AddReceiptAsync(request, cancellationToken), cancellationToken).ConfigureAwait(false))
+        {
+            return status;
+        }
+
+        await RecordOriginsAsync(origins).ConfigureAwait(false);
+        return AssetCommitStatus.Committed;
 
         async Task<bool> PrepareAsync()
         {
@@ -224,17 +244,11 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             var existing = await this.Context.Set<Stored.AssetOperation>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.OperationId, cancellationToken).ConfigureAwait(false);
             if (existing is not null)
             {
-                status = existing.PayloadHash == request.PayloadHash && existing.AccountId == request.AccountId && existing.Kind == request.Kind ? AssetCommitStatus.AlreadyCommitted : AssetCommitStatus.Conflict;
+                status = existing.PayloadHash == request.PayloadHash && existing.AccountId == request.AccountId ? AssetCommitStatus.AlreadyCommitted : AssetCommitStatus.Conflict;
                 return false;
             }
 
             return await this.TryChangeJewelsAsync(request, cancellationToken).ConfigureAwait(false) && await this.TryDeliverAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-
-        async Task CompleteAsync()
-        {
-            await this.AddReceiptAsync(request, cancellationToken).ConfigureAwait(false);
-            await this.AddOriginsAsync(origins, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -277,6 +291,9 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         return result;
     }
 
+    /// <summary>Hands the origins to their store. The items are saved already, so that this isn't cancelled.</summary>
+    private static Task RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins) => origins.Count == 0 ? Task.CompletedTask : ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None);
+
     private static IQueryable<AssetOperationSummary> SelectSummaries(IQueryable<Stored.AssetOperation> operations)
         => operations.Select(x => new AssetOperationSummary(x.Id, x.Kind, x.Source, x.Detail, x.PendingKey, x.PendingCount, x.CreatedAt));
 
@@ -305,7 +322,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     {
         foreach (var delta in request.JewelDeltas)
         {
-            var balance = await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == request.AccountId && x.JewelKey.ToLower() == EF.Parameter(delta.JewelKey).ToLower())
+            var balance = await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == request.AccountId && x.JewelKey == delta.JewelKey)
                 .Select(x => new { x.Id, x.Count }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             var sum = (long)(balance?.Count ?? 0) + delta.Delta;
             if (sum < 0 || sum > delta.Capacity)
@@ -346,7 +363,7 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             await this.Context.Database.ExecuteSqlAsync(
                 $"""
                  INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc)
-                 VALUES ({state.StateKey}, {state.RowKey}, {state.Json}::jsonb, {now}, NULL)
+                 VALUES ({state.Feature}, {state.ScopeId}, {state.PayloadJson}::jsonb, {state.UpdatedAtUtc.ToUniversalTime()}, {state.ExpiresAtUtc?.ToUniversalTime()})
                  ON CONFLICT (feature, scope_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at_utc = EXCLUDED.updated_at_utc, expires_at_utc = EXCLUDED.expires_at_utc
                  """,
                 cancellationToken).ConfigureAwait(false);

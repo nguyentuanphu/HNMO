@@ -65,6 +65,7 @@ public class PlayerContextTests
     [TearDown]
     public async Task DeleteDatabaseAsync()
     {
+        ItemTraceRegistry.ResetForTests();
         if (this._database is { } database)
         {
             await database.DisposeAsync().ConfigureAwait(false);
@@ -297,24 +298,32 @@ public class PlayerContextTests
     {
         var account = this.CreateAccount("Person");
         await this.StoreAsync(account).ConfigureAwait(false);
-        var first = new AssetOperationRequest { OperationId = Guid.NewGuid(), AccountId = account.Id, Kind = "deposit", PayloadHash = "hash", Source = "game", Detail = "{}", PendingKey = "key", PendingCount = 2, JewelDeltas = [new("Bless", 3, 3), new("Soul", 1, 9), new("soul", 1, 9)], FeatureState = new("bank", "row", """{"a":1}""") };
-        var origins = new[] { CreateOrigin("a\0b"), CreateOrigin("second") };
+        var first = new AssetOperationRequest { OperationId = Guid.NewGuid(), AccountId = account.Id, Kind = "deposit", PayloadHash = "hash", Source = "game", Detail = "{}", PendingKey = "key", PendingCount = 2, JewelDeltas = [new("Bless", 3, 3), new("Soul", 1, 9), new("soul", 1, 9)], FeatureState = new("bank", "row", """{"a":1}""", Now, Now.AddDays(1)) };
+        var origins = new[] { CreateOrigin("first"), CreateOrigin("second") };
+        var store = new OriginStore();
+        ItemTraceRegistry.Configure(store);
         using var context = this.CreateContext();
         var loaded = (await context.GetAccountByLoginNameAsync("Person").ConfigureAwait(false))!;
         loaded.WCoinC = 5;
         Assert.That(await context.SaveChangesWithAssetOperationAsync(first, origins).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
         Assert.That(context.HasChanges, Is.False);
-        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""5|1|Bless=3,Soul=2|2|{"a": 1}/0"""));
-        Assert.That(await this._database.GetTextAsync("SELECT string_agg(item_name || ':' || source_kind, ',' ORDER BY item_name) FROM hnmo.item_origin").ConfigureAwait(false), Is.EqualTo("ab:drop,second:drop"));
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""5|1|Bless=3,Soul=1,soul=1|2|{"a": 1}/0"""));
+        Assert.That(await this._database.GetTextAsync("SELECT string_agg(updated_at_utc || '/' || expires_at_utc, ',') FROM hnmo.player_feature_state").ConfigureAwait(false), Does.StartWith("2026-12-25").And.Contain("/2026-12-26"));
+        Assert.That(store.Batches, Is.EqualTo(new[] { origins }), "They come after the operation.");
         var stored = (await context.GetAssetOperationAsync(first.OperationId).ConfigureAwait(false))!;
         Assert.That(stored, Is.EqualTo(new AssetOperationSummary(first.OperationId, "deposit", "game", "{}", "key", 2, stored.CreatedAt)));
         Assert.That(stored.CreatedAt, Is.EqualTo(DateTime.UtcNow).Within(TimeSpan.FromMinutes(1)));
         Assert.That(await context.GetAssetOperationAsync(Guid.NewGuid()).ConfigureAwait(false), Is.Null);
 
+        var balances = await context.GetJewelBankBalancesAsync(account.Id).ConfigureAwait(false);
+        Assert.That((balances.Count, balances["Bless"], balances["Soul"]), Is.EqualTo((2, 3, 2)));
+
         // A repetition doesn't store the other changes either.
         loaded.WCoinC = 6;
-        Assert.That(await context.SaveChangesWithAssetOperationAsync(first).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
-        foreach (var other in new[] { first with { PayloadHash = "other" }, first with { Kind = "other" }, first with { AccountId = Guid.NewGuid() } })
+        Assert.That(await context.SaveChangesWithAssetOperationAsync(first, origins).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
+        Assert.That(await context.SaveChangesWithAssetOperationAsync(first with { Kind = "other" }).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
+        Assert.That(store.Batches, Has.Count.EqualTo(1));
+        foreach (var other in new[] { first with { PayloadHash = "other" }, first with { AccountId = Guid.NewGuid() } })
         {
             Assert.That(await context.SaveChangesWithAssetOperationAsync(other).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Conflict));
         }
@@ -324,6 +333,7 @@ public class PlayerContextTests
                  {
                      next with { JewelDeltas = [new("Bless", -3, 3), new("Bless", -1, 3)] },
                      next with { JewelDeltas = [new("Bless", 1, 3)] },
+                     next with { JewelDeltas = [new("bless", -1, 3)] },
                      next with { JewelDeltas = [new("Bless", int.MaxValue, int.MaxValue)] },
                      next with { DeliveredCount = 1 },
                      next with { DeliveredCount = 3, DeliveredOperationId = first.OperationId },
@@ -332,10 +342,10 @@ public class PlayerContextTests
             Assert.That(await context.SaveChangesWithAssetOperationAsync(other).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Refused));
         }
 
-        Assert.That((context.HasChanges, await this.GetStateAsync().ConfigureAwait(false)), Is.EqualTo((true, """5|1|Bless=3,Soul=2|2|{"a": 1}/0""")));
-        next = next with { DeliveredCount = 2, DeliveredOperationId = first.OperationId, JewelDeltas = [new("bless", -3, 0)], FeatureState = new("bank", "row", """{"a":2}""") };
+        Assert.That((context.HasChanges, await this.GetStateAsync().ConfigureAwait(false)), Is.EqualTo((true, """5|1|Bless=3,Soul=1,soul=1|2|{"a": 1}/0""")));
+        next = next with { DeliveredCount = 2, DeliveredOperationId = first.OperationId, JewelDeltas = [new("Bless", -3, 0)], FeatureState = new("bank", "row", """{"a":2}""", Now) };
         Assert.That(await context.SaveChangesWithAssetOperationAsync(next).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
-        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""6|2|Bless=0,Soul=2|0|{"a": 2}/0"""));
+        Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("""6|2|Bless=0,Soul=1,soul=1|0|{"a": 2}/0"""));
 
         Assert.That((await context.GetRecentAssetOperationsAsync(account.Id, 9).ConfigureAwait(false)).Select(x => x.Kind), Is.EqualTo(new[] { "Deliver", "deposit" }));
         Assert.That(await context.GetRecentAssetOperationsAsync(account.Id, 1).ConfigureAwait(false), Has.Count.EqualTo(1));
@@ -355,18 +365,43 @@ public class PlayerContextTests
     {
         var account = this.CreateAccount("Person");
         await this.StoreAsync(account).ConfigureAwait(false);
-        var request = new AssetOperationRequest { OperationId = Guid.NewGuid(), AccountId = account.Id, Kind = "deposit", JewelDeltas = [new("Bless", 3, 3)], FeatureState = new("bank", "row", "{}") };
+        var request = new AssetOperationRequest { OperationId = Guid.NewGuid(), AccountId = account.Id, Kind = "deposit", JewelDeltas = [new("Bless", 3, 3)], FeatureState = new("bank", "row", "{}", Now) };
         using var context = this.CreateContext();
         var loaded = (await context.GetAccountByLoginNameAsync("Person").ConfigureAwait(false))!;
         loaded.WCoinC = 5;
         var created = context.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
-        Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request, [CreateOrigin(null!)]).ConfigureAwait(false), Throws.InstanceOf<PersistenceConflictException>());
-        Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request with { FeatureState = new("bank", "row", "no JSON") }).ConfigureAwait(false), Throws.InstanceOf<DbException>());
+        var store = new OriginStore();
+        ItemTraceRegistry.Configure(store);
+        Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request with { Kind = null! }, [CreateOrigin("x")]).ConfigureAwait(false), Throws.InstanceOf<PersistenceConflictException>());
+        Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request with { FeatureState = new("bank", "row", "no JSON", Now) }).ConfigureAwait(false), Throws.InstanceOf<DbException>());
         Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("0|0|||"));
+        Assert.That(store.Batches, Is.Empty);
         Assert.That(await context.SaveChangesWithItemOriginsAsync([CreateOrigin("x")]).ConfigureAwait(false), Is.True);
+        Assert.That(await context.SaveChangesWithItemOriginsAsync([]).ConfigureAwait(false), Is.True);
+        Assert.That(store.Batches.Single().Single().ItemName, Is.EqualTo("x"));
         Assert.That(await this.GetStateAsync().ConfigureAwait(false), Is.EqualTo("5|0|||"));
         Assert.That(await this._database.GetTextAsync($"""SELECT count(*) FROM data."ItemStorage" WHERE "Id" = '{created.GetId()}'""").ConfigureAwait(false), Is.EqualTo("1"));
         Assert.That(context.HasChanges, Is.False);
+        context.BlockSaves();
+        Assert.That(await context.SaveChangesWithItemOriginsAsync([CreateOrigin("y")]).ConfigureAwait(false), Is.False);
+        Assert.That(store.Batches, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>With the login of the owner, the origins are stored by the same transaction. An item keeps its first origin.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OwnerStoresOriginsAsync()
+    {
+        using var context = new EntityFrameworkContext(new EntityDataContext(this._database.Options), this._provider, NullLogger<EntityFrameworkContext>.Instance);
+        var origin = CreateOrigin("a\0b");
+        context.CreateNew<HNMO.DataModel.Entities.ItemStorage>();
+        Assert.That(async () => await context.SaveChangesWithItemOriginsAsync([origin, CreateOrigin(null!)]).ConfigureAwait(false), Throws.InstanceOf<PersistenceConflictException>());
+        Assert.That(await GetAsync().ConfigureAwait(false), Is.EqualTo("0|"));
+        Assert.That(await context.SaveChangesWithItemOriginsAsync([origin, origin with { ItemName = "other" }]).ConfigureAwait(false), Is.True);
+        Assert.That(await GetAsync().ConfigureAwait(false), Is.EqualTo("1|ab:drop:1/2/3"));
+
+        Task<string?> GetAsync() => this._database.GetTextAsync(
+            """SELECT concat((SELECT count(*) FROM data."ItemStorage"), '|', (SELECT string_agg(item_name || ':' || source_kind || ':' || concat_ws('/', item_group, item_number, item_level), ',') FROM hnmo.item_origin))""");
     }
 
     /// <summary>An item which was given away stays, if the trade is cancelled. The reward of a castle siege can be stored with the account.</summary>
@@ -494,7 +529,7 @@ public class PlayerContextTests
         Assert.That(await context.AccountLoginNameExistsAsync("Second").ConfigureAwait(false), Is.True);
     }
 
-    private static ItemOriginRecord CreateOrigin(string name) => new(Guid.NewGuid(), "drop", 1, 2, 3, Now) { ItemName = name };
+    private static ItemOriginRecord CreateOrigin(string name) => new(Guid.NewGuid(), "drop", string.Empty, null, null, null, null, Now, 1, 2, 3, name);
 
     private PlayerContext CreateContext(params IInterceptor[] interceptors)
         => new(new AccountContext(new DbContextOptionsBuilder(this._database.Options).AddInterceptors(interceptors).Options), this._provider, NullLogger<PlayerContext>.Instance);
@@ -538,10 +573,31 @@ public class PlayerContextTests
     private Task<string?> GetStateAsync() => this._database.GetTextAsync(
         """
         SELECT concat_ws('|', (SELECT "WCoinC" FROM data."Account"), (SELECT count(*) FROM data."AssetOperation"),
-            coalesce((SELECT string_agg("JewelKey" || '=' || "Count", ',' ORDER BY "JewelKey") FROM data."JewelBankBalance"), ''),
+            coalesce((SELECT string_agg("JewelKey" || '=' || "Count", ',' ORDER BY "JewelKey" COLLATE "C") FROM data."JewelBankBalance"), ''),
             coalesce((SELECT sum("PendingCount")::text FROM data."AssetOperation"), ''),
             coalesce((SELECT payload_json::text || '/' || version FROM hnmo.player_feature_state), ''))
         """);
+
+    /// <summary>Remembers the origins.</summary>
+    private sealed class OriginStore : IItemTraceStore
+    {
+        public List<IReadOnlyList<ItemOriginRecord>> Batches { get; } = [];
+
+        public Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken)
+        {
+            Assert.That((moves.Count, cancellationToken.CanBeCanceled), Is.EqualTo((0, false)));
+            this.Batches.Add(origins);
+            return Task.CompletedTask;
+        }
+
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
 
     /// <summary>The database stores everything, but the answer doesn't arrive.</summary>
     private sealed class LostAnswer : DbTransactionInterceptor

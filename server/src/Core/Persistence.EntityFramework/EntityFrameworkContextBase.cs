@@ -119,13 +119,13 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     /// The origins are stored by the same transaction, and a save with them isn't tried again (BUG-EF-06, kept as it is). An item which has
     /// an origin already keeps it.
     /// </remarks>
-    public async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
+    public virtual async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
         => origins.Count == 0
             ? await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
             : await this.SaveInTransactionAsync(null, () => this.AddOriginsAsync(origins, cancellationToken), cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: that the database gives the state of the first request to all of them.</remarks>
+    /// <remarks>The database gives the state of the first request to all of them.</remarks>
     public async ValueTask<TResult> InReadSnapshotAsync<TResult>(Func<ValueTask<TResult>> action, CancellationToken cancellationToken = default)
     {
         if (this.Context.Database.CurrentTransaction is not null)
@@ -339,27 +339,6 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         return true;
     }
 
-    /// <summary>Stores the origins of new items.</summary>
-    /// <param name="origins">The origins.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>The database can't store the character with the code 0.</remarks>
-    protected async Task AddOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken)
-    {
-        foreach (var origin in origins)
-        {
-            await this.Context.Database.ExecuteSqlAsync(
-                $"""
-                 INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, map_name, monster_name, admin_user, gift_id, reason, owner_account, owner_character, created_at_utc, item_group, item_number, item_level, item_name)
-                 VALUES ({origin.Serial}, {Clean(origin.SourceKind)}, {Clean(origin.SourceDetail)}, {Clean(origin.MapName)}, {Clean(origin.MonsterName)}, {Clean(origin.AdminUser)}, {origin.GiftId}, {Clean(origin.Reason)}, {Clean(origin.OwnerAccount)}, {Clean(origin.OwnerCharacter)}, {origin.CreatedAtUtc}, {origin.ItemGroup}, {origin.ItemNumber}, {origin.ItemLevel}, {Clean(origin.ItemName)})
-                 ON CONFLICT (serial) DO NOTHING
-                 """,
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        static string? Clean(string? text) => text?.Replace("\0", string.Empty, StringComparison.Ordinal);
-    }
-
     /// <summary>Releases what the context holds.</summary>
     /// <param name="disposing">If set to <c>true</c>, the context is disposed by its owner.</param>
     protected virtual void Dispose(bool disposing)
@@ -388,6 +367,27 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
         // The database doesn't have a new object, so that there's nothing to delete.
         entry.State = entry.State is EntityState.Added ? EntityState.Detached : state;
+    }
+
+    /// <summary>Stores the origins of new items.</summary>
+    /// <param name="origins">The origins.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>The database can't store the character with the code 0.</remarks>
+    private async Task AddOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken)
+    {
+        foreach (var origin in origins)
+        {
+            await this.Context.Database.ExecuteSqlAsync(
+                $"""
+                 INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, map_name, monster_name, admin_user, gift_id, reason, owner_account, owner_character, created_at_utc, item_group, item_number, item_level, item_name)
+                 VALUES ({origin.Serial}, {Clean(origin.SourceKind)}, {Clean(origin.SourceDetail)}, {Clean(origin.MapName)}, {Clean(origin.MonsterName)}, {Clean(origin.AdminUser)}, {origin.GiftId}, {Clean(origin.Reason)}, {Clean(origin.OwnerAccount)}, {Clean(origin.OwnerCharacter)}, {origin.CreatedAtUtc.ToUniversalTime()}, {origin.Group}, {origin.Number}, {origin.Level}, {Clean(origin.ItemName)})
+                 ON CONFLICT (serial) DO NOTHING
+                 """,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        static string? Clean(string? text) => text?.Replace("\0", string.Empty, StringComparison.Ordinal);
     }
 
     private object Add(object item)

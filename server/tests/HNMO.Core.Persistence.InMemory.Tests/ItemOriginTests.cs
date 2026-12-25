@@ -13,7 +13,7 @@ using System.Threading;
 [NonParallelizable]
 public class ItemOriginTests
 {
-    private static readonly ItemOriginRecord Origin = new(Guid.NewGuid(), "drop", 1, 2, 3, DateTime.UnixEpoch);
+    private static readonly ItemOriginRecord Origin = new(Guid.NewGuid(), "drop", string.Empty, null, null, null, null, DateTimeOffset.UnixEpoch, 1, 2, 3, "Sword");
 
     /// <summary>The origins are only told after a save, and only if there are some.</summary>
     /// <param name="isSaved">If it's saved.</param>
@@ -26,7 +26,7 @@ public class ItemOriginTests
     public async Task OriginsAreToldAfterTheSaveAsync(bool isSaved, int count, int calls)
     {
         var store = new Store();
-        ItemTraceRegistry.Store = store;
+        ItemTraceRegistry.Configure(store);
         try
         {
             using var context = new TestContext(isSaved);
@@ -37,7 +37,7 @@ public class ItemOriginTests
         }
         finally
         {
-            ItemTraceRegistry.Store = null;
+            ItemTraceRegistry.ResetForTests();
         }
     }
 
@@ -55,11 +55,20 @@ public class ItemOriginTests
     {
         public List<(int Count, CancellationToken Token)> Calls { get; } = [];
 
-        public ValueTask RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken)
+        public Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken)
         {
+            Assert.That(moves, Is.Empty);
             this.Calls.Add((origins.Count, cancellationToken));
-            return ValueTask.CompletedTask;
+            return Task.CompletedTask;
         }
+
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     /// <summary>A context which only knows whether it can save.</summary>

@@ -181,7 +181,7 @@ internal class PlayerAssetTests
     [Test]
     public async Task FeatureStateIsWrittenAsync()
     {
-        var state = new FeatureStateWrite("feature", "key", "{}");
+        var state = new FeatureStateWrite("feature", "key", "{}", DateTimeOffset.UnixEpoch);
         var request = Request(FirstOperation) with { FeatureState = state };
         var written = new List<FeatureStateWrite>();
         this._provider.FeatureStateWriter = x =>
@@ -202,7 +202,7 @@ internal class PlayerAssetTests
     {
         var saves = 0;
         ((InMemoryContext)this._context).SavedChanges += (_, _) => saves++;
-        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}") };
+        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}", DateTimeOffset.UnixEpoch) };
         Assert.That(async () => await this._context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Throws.InvalidOperationException, "It must not get lost.");
         Assert.That(await this._context.SaveChangesWithAssetOperationAsync(request with { JewelDeltas = [new("bless", -1, 1000)] }).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Refused));
         Assert.That(await this._context.GetAsync<AssetOperation>().ConfigureAwait(false), Is.Empty);
@@ -221,7 +221,7 @@ internal class PlayerAssetTests
     {
         this._provider.FeatureStateWriter = _ => throw new NotSupportedException();
         using var context = this._provider.CreateNewPlayerContext(new GameConfiguration());
-        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}") };
+        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}", DateTimeOffset.UnixEpoch) };
         Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Throws.TypeOf<NotSupportedException>());
         Assert.That(await this.GetBlessAsync().ConfigureAwait(false), Is.EqualTo(10));
         Assert.That(await context.SaveChangesWithAssetOperationAsync(request).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
@@ -263,7 +263,7 @@ internal class PlayerAssetTests
             mayEnd.Wait();
         };
         using var other = this._provider.CreateNewPlayerContext(new GameConfiguration());
-        var running = Task.Run(async () => await other.SaveChangesWithAssetOperationAsync(Request(SecondOperation) with { FeatureState = new("feature", "key", "{}") }).ConfigureAwait(false));
+        var running = Task.Run(async () => await other.SaveChangesWithAssetOperationAsync(Request(SecondOperation) with { FeatureState = new("feature", "key", "{}", DateTimeOffset.UnixEpoch) }).ConfigureAwait(false));
         isRunning.Wait();
         var operation = this._context.SaveChangesWithAssetOperationAsync(Request(FirstOperation, 10)).AsTask();
         var link = this._context.TryLinkAccountAsync("discord", "hash-1", Now, "ext-100", "Alice").AsTask();

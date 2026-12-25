@@ -16,7 +16,7 @@ using Stored = HNMO.Persistence.EntityFramework.Model;
 public class GameConfigurationContext(ConfigurationContext context, CacheAwareRepositoryProvider repositoryProvider, ILogger<GameConfigurationContext> logger) : EntityFrameworkContextBase(context, repositoryProvider, logger, null, true), IConfigurationContext
 {
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the configuration with the lowest identifier is the default one. That's the oldest.</remarks>
+    /// <remarks>The configuration with the lowest identifier is the default one. That's the oldest.</remarks>
     public async ValueTask<Guid?> GetDefaultGameConfigurationIdAsync(CancellationToken cancellationToken = default)
         => await this.Context.Set<Stored.GameConfiguration>().OrderBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 }

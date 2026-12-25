@@ -4,9 +4,11 @@
 
 namespace HNMO.Persistence;
 
-/// <summary>The state of a feature of a player, which is saved together with an operation.</summary>
-/// <param name="StateKey">The key of the state.</param>
-/// <param name="RowKey">The key of the row.</param>
-/// <param name="Json">The content.</param>
-/// <remarks>HNMO has its own type for this, in the file of another one. It stands in for it, so that the project can be built and tested alone.</remarks>
-public sealed record FeatureStateWrite(string StateKey, string RowKey, string Json);
+/// <summary>The state of a feature, which is saved with an operation.</summary>
+/// <param name="Feature">The feature.</param>
+/// <param name="ScopeId">To whom or what the state belongs.</param>
+/// <param name="PayloadJson">The state.</param>
+/// <param name="UpdatedAtUtc">The time of the change.</param>
+/// <param name="ExpiresAtUtc">The time at which the state ends, if it does.</param>
+/// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>
+public sealed record FeatureStateWrite(string Feature, string ScopeId, string PayloadJson, DateTimeOffset UpdatedAtUtc, DateTimeOffset? ExpiresAtUtc = null);
