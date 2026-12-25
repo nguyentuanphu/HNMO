@@ -289,6 +289,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         var item = edit.CreateNew<Item>();
                         item.Definition = definition;
                         item.Level = level;
+                        item.OpenAllSockets();
                         item.Durability = definition.Durability;
                         item.SetFullDurability();
                         item.ItemSlot = freeSlot;
