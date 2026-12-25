@@ -564,7 +564,7 @@ public class BankTopUpService
             this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
             var requested = BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix)
                 .Select(this.Pending.FindByCode)
-                .FirstOrDefault(p => p is not null);
+                .FirstOrDefault(p => p.Count > 0) is [var only] ? only : null; // two seasons with the same code: the host chooses
             this.ParkTransfer(transfer, reference, BankTopUpResult.BelowMinimum, requested, requested?.Login ?? FindAccountName(transfer.Message, configuration.TransferPrefix));
             return BankTopUpResult.BelowMinimum;
         }

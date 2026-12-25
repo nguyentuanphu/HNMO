@@ -47,7 +47,7 @@ public sealed class UnpaidCoinGrantStore
     }
 
     /// <summary>Gets the list of this program.</summary>
-    internal static UnpaidCoinGrantStore Current =>
+    public static UnpaidCoinGrantStore Current =>
         CurrentForTests ?? Shared.GetOrAdd(HnmoStateStore.StateFileName, static file => new UnpaidCoinGrantStore(file));
 
     /// <summary>Gets the gate which keeps the game servers of this program from trying the list at the same time.</summary>
@@ -128,6 +128,7 @@ public sealed class UnpaidCoinGrantStore
             }
 
             entry.Attempts++;
+            entry.IsWithoutAccount = false;
             var delay = FirstDelay * Math.Pow(2, Math.Min(entry.Attempts, 10));
             entry.NextAttemptUtc = utcNow + (delay < LongestDelay ? delay : LongestDelay);
             this._changed = true;
@@ -152,6 +153,7 @@ public sealed class UnpaidCoinGrantStore
             }
 
             entry.Attempts++;
+            entry.IsWithoutAccount = true;
             entry.NextAttemptUtc = utcNow + WithoutAccountDelay;
             this._changed = true;
             this.SaveIfChanged();

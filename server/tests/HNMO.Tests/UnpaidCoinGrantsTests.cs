@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.EntityFramework;
 using HNMO.PlugIns;
 using Moq;
 
@@ -66,6 +67,32 @@ public sealed class UnpaidCoinGrantsTests
         UnpaidCoinGrantStore.CurrentForTests = null;
         SharedAccountStore.Current = this._previousStore;
         Directory.Delete(this._dir, true);
+    }
+
+    /// <summary>
+    /// The list belongs to the season: open entries go with Season 6.3 into its own files, and what it paid or owes since
+    /// then counts on the way back.
+    /// </summary>
+    [Test]
+    public void TheListGoesWithTheSeasonAndBack()
+    {
+        var save = Path.Combine(this._dir, "split");
+        Directory.CreateDirectory(save);
+        var shared = Path.Combine(save, "hnmo-state.json");
+        new UnpaidCoinGrantStore(shared).Add(Grant, "test", DateTime.UtcNow);
+
+        Assert.That(SplitSeasonSixMigrator.SplitStateFile(save), Is.True);
+        SplitStateFiles.RememberMovedFiles(save);
+        var season = new UnpaidCoinGrantStore(Path.Combine(save, HnmoSeasonInstance.SeasonSix, "hnmo-state.json"));
+        Assert.That(season.All().Select(e => e.Reference), Is.EqualTo(new[] { Grant.Reference }));
+
+        season.Remove(Grant.Reference);
+        season.Add(Grant with { Reference = "test:prize:2" }, "test", DateTime.UtcNow);
+        SplitStateFiles.PrepareReturn(save);
+        File.Move(shared + ".returning", shared, overwrite: true);
+        var returned = Path.Combine(this._dir, "returned.json");
+        File.Copy(shared, returned);
+        Assert.That(new UnpaidCoinGrantStore(returned).All().Select(e => e.Reference), Is.EqualTo(new[] { "test:prize:2" }));
     }
 
     /// <summary>A grant which fails is written to the disk and given once when the database is back.</summary>
