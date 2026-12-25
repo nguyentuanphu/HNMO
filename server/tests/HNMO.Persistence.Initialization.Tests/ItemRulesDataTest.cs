@@ -21,17 +21,6 @@ using HNMO.Persistence.InMemory;
 [TestFixture]
 internal class ItemRulesDataTest
 {
-    /// <summary>
-    /// Season 9's eggs and reward boxes can't be traded, so the client doesn't put them on the ground, where another player
-    /// could take them. The server allows it; that is an open question.
-    /// </summary>
-    private static readonly (byte Group, short Number)[] KeptByTheClient =
-    [
-        (13, 210), (13, 220), (13, 221), (13, 222), (13, 350),
-        (14, 236), (14, 237), (14, 238), (14, 239), (14, 240), (14, 241),
-        (14, 248), (14, 249), (14, 250), (14, 251), (14, 252), (14, 253),
-    ];
-
     private GameConfiguration _season6 = null!;
 
     /// <summary>
@@ -123,7 +112,7 @@ internal class ItemRulesDataTest
 
     /// <summary>
     /// The clients ask the server to put an item on the ground only when their item file allows it. It says the same as the
-    /// server of every season; the reward boxes and eggs are the exception, see <see cref="KeptByTheClient"/>.
+    /// server of every season.
     /// </summary>
     /// <param name="isClassic">If set, the data of Classic, else of Season 6.3 and Season 9.</param>
     /// <returns>The task.</returns>
@@ -150,7 +139,35 @@ internal class ItemRulesDataTest
             .Select(item => (item.Group, item.Number))
             .OrderBy(item => item)
             .ToList();
-        Assert.That(different, Is.EqualTo(isClassic ? [] : KeptByTheClient));
+        Assert.That(different, Is.Empty);
+    }
+
+    /// <summary>
+    /// An existing Season 9 database gets the same rule for the eggs and reward boxes, an item which a host made tradable is
+    /// left alone, and the other seasons change nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ExistingSeasonNineKeepsEggsAndRewardBoxesInTheBagAsync()
+    {
+        var (context, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        var kept = SeasonNineKeptItemsUpdatePlugIn.KeptItems.Select(k => gameConfiguration.Items.Single(i => i.Group == k.Group && i.Number == k.Number)).ToList();
+        Assert.That(kept.Any(i => i.IsDroppable || i.IsTradable), Is.False, "a new database");
+
+        kept.ForEach(i => i.IsDroppable = true);
+        kept[0].IsTradable = true;
+        var others = gameConfiguration.Items.Except(kept).Select(i => i.IsDroppable).ToList();
+        await new SeasonNineKeptItemsUpdatePlugIn(() => false).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.That(kept.All(i => i.IsDroppable), Is.True, "another season");
+
+        await new SeasonNineKeptItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept[0].IsDroppable, Is.True, "made tradable by the host");
+            Assert.That(kept.Skip(1).Any(i => i.IsDroppable), Is.False);
+            Assert.That(gameConfiguration.Items.Except(kept).Select(i => i.IsDroppable), Is.EqualTo(others));
+        });
     }
 
     private static Dictionary<(byte Group, short Number), bool> ReadClientDropRules([CallerFilePath] string path = "")
