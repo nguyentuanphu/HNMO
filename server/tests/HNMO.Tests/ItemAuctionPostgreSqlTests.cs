@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
@@ -16,6 +17,20 @@ using HNMO.Persistence.EntityFramework;
 [NonParallelizable]
 internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
 {
+    /// <summary>The tests share a database and its accounts: each one starts without auctions, deliveries and payouts.</summary>
+    /// <returns>The task.</returns>
+    [SetUp]
+    public async Task RemoveAuctionsOfOtherTestsAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            return;
+        }
+
+        await new PostgresItemAuctionStore(this.DatabaseConnection).EnsureSchemaAsync().ConfigureAwait(false);
+        await ExecuteAsync(this.DatabaseConnection, "TRUNCATE hnmo.item_auctions, hnmo.item_auction_bids, hnmo.item_auction_deliveries, hnmo.item_auction_payouts;").ConfigureAwait(false);
+    }
+
     [Test]
     public async Task ConcurrentBids_SerializeCleanly_HighestWins_AndOutbidRefundsQueuedAsync()
     {
@@ -441,7 +456,7 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
             Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
         };
 
-        var bidder1Reloaded = await this.LoadAsync("test1").ConfigureAwait(false);
+        var bidder1Reloaded = await this.LoadAgainAsync("test1").ConfigureAwait(false);
         await plugInAfterBidRestart.ClaimAsync(bidder1Reloaded).ConfigureAwait(false);
         await plugInAfterBidRestart.ClaimAsync(bidder1Reloaded).ConfigureAwait(false);
         Assert.That(await bidder1Reloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
@@ -460,12 +475,12 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
             Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
         };
 
-        var sellerReloaded = await this.LoadAsync("test0").ConfigureAwait(false);
+        var sellerReloaded = await this.LoadAgainAsync("test0").ConfigureAwait(false);
         await plugInAfterSettleRestart.ClaimAsync(sellerReloaded).ConfigureAwait(false);
         await plugInAfterSettleRestart.ClaimAsync(sellerReloaded).ConfigureAwait(false);
         Assert.That(await sellerReloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
 
-        var bidder2Reloaded = await this.LoadAsync("test2").ConfigureAwait(false);
+        var bidder2Reloaded = await this.LoadAgainAsync("test2").ConfigureAwait(false);
         await plugInAfterSettleRestart.ClaimAsync(bidder2Reloaded).ConfigureAwait(false);
         await plugInAfterSettleRestart.ClaimAsync(bidder2Reloaded).ConfigureAwait(false);
         Assert.That(await bidder2Reloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
@@ -487,6 +502,15 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
             Assert.That(await storeAfterSettleRestart.PeekPayoutsAsync(login).ConfigureAwait(false), Is.Empty);
             Assert.That(await storeAfterSettleRestart.HasOpenExposureForAccountAsync(login).ConfigureAwait(false), Is.False);
         }
+    }
+
+    // Like LoadAsync, but with the Zen and the items as they were saved.
+    private async Task<Player> LoadAgainAsync(string login)
+    {
+        var player = await this.LoadAccountAsync(login).ConfigureAwait(false);
+        await player.SetSelectedCharacterAsync(player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First()).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        return player;
     }
 
     private sealed class SerialHookAuctionStore(IAuctionStore inner, Func<Task> onHasActiveSerial) : IAuctionStore
