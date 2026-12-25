@@ -43,7 +43,7 @@ else
             <tbody>
             @if (this._users.Count == 0)
             {
-                <tr><td colspan="6" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Quản trị viên sẽ hiện ở đây sau khi bạn tạo tài khoản mới bằng biểu mẫu phía trên." : "Admin users appear here once created using the form above.")</td></tr>
+                <tr><td colspan="6" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Quản trị viên sẽ hiện ở đây sau khi bạn tạo tài khoản mới bằng nút tạo bên dưới." : "Admin users appear here once created using the create button below.")</td></tr>
             }
             @foreach (var user in this._users)
             {

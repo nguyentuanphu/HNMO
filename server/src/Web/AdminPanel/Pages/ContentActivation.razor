@@ -85,7 +85,7 @@ else if (this._entries is null)
         @{ var entries = this.ShownEntries.ToList(); }
         @if (entries.Count == 0)
         {
-            <tr><td colspan="4" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Danh sách mục nội dung sẽ hiện ở đây khi chọn danh mục hoặc xóa từ khóa lọc phía trên." : "Content entries appear here once you pick a category or clear the search filter above.")</td></tr>
+            <tr><td colspan="4" class="text-muted text-center py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có mục nào khớp với từ khóa tìm kiếm hoặc bộ lọc Chỉ bật / Chỉ tắt." : "No entries match your search or the Only active / Only inactive filter.")</td></tr>
         }
         @foreach (var entry in entries)
         {

@@ -215,7 +215,7 @@ else
                         @{ var trades = engine.Trades(login, 1000).ToList(); }
                         @if (trades.Count == 0)
                         {
-                            <tr><td colspan="6" class="text-muted text-center py-2">@T("Completed player trades appear here once this account trades items or Zen in-game.", "Lịch sử giao dịch sẽ hiện ở đây sau khi tài khoản trao đổi đồ hoặc Zen trong game.")</td></tr>
+                            <tr><td colspan="6" class="text-muted text-center py-2">@T("Completed player trades and personal store sales or purchases appear here once they happen in-game.", "Lịch sử giao dịch và mua bán cửa hàng riêng của tài khoản sẽ hiện ở đây sau khi phát sinh trong game.")</td></tr>
                         }
                         @foreach (var trade in trades)
                         {

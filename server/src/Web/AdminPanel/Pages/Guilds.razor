@@ -41,7 +41,7 @@
             </td>
         </ItemTemplate>
         <EmptyTemplate>
-            <td colspan="4" class="text-center text-muted py-3">@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Bang hội sẽ hiện ở đây sau khi người chơi lập bang tại NPC Chủ Hội ở Devias." : "Player guilds appear here once created in-game at the Guild Master in Devias.")</td>
+            <td colspan="4" class="text-center text-muted py-3">@(!string.IsNullOrWhiteSpace(this._guildService.SearchFilter) ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Không có bang hội nào khớp với từ khóa tìm kiếm." : "No guilds match your search.") : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Bang hội sẽ hiện ở đây sau khi người chơi lập bang tại NPC Chủ Hội ở Devias." : "Player guilds appear here once created in-game at the Guild Master in Devias."))</td>
         </EmptyTemplate>
     </DataTable>
 </div>
