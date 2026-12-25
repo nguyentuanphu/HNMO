@@ -1466,6 +1466,7 @@ internal static class ControlV2Endpoints
 
             using var heldBackupLease = backupLease;
             var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
+            using var files = new HNMO.Web.BackupFilesCopy(saveDir, logger);
             try
             {
                 // A backup asked for as a manual one stays when old backups are cleaned up, as in the admin panel.
@@ -1490,11 +1491,12 @@ internal static class ControlV2Endpoints
                 }
 
                 var dumped = false;
+                var coinsAgree = false;
                 if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
                     dumped = await ControlEndpoints.DumpDatabaseAsync(
                         dumpPath,
-                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -1504,7 +1506,7 @@ internal static class ControlV2Endpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath);
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 var backupKind = isManual ? "Manual backup" : "Backup";
                 HostRecentEvents.Record(
@@ -1512,6 +1514,11 @@ internal static class ControlV2Endpoints
                         ? $"{backupKind} completed via v2 API ({backup.FileName}, DB dump included)."
                         : $"{backupKind} completed via v2 API ({backup.FileName}, config only).",
                     options.SettingsFilePath);
+
+                if (databaseDump && !coinsAgree)
+                {
+                    ControlEndpoints.ReportCoinsMayDiffer(backup.FileName, options.SettingsFilePath, logger);
+                }
 
                 // Without the games' data in it, this is not the backup that was asked for; a host without the launcher has none.
                 return Results.Ok(new { apiVersion = ApiVersion, ok = databaseDump || launcher is null, backup, summary, databaseDump });
