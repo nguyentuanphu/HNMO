@@ -37,6 +37,24 @@ internal class LordsMixInitializationTest
     }
 
     /// <summary>
+    /// Classic is created from the data of season 6, but nobody can combine there: the castle senior is switched off, and
+    /// the update isn't for Classic.
+    /// </summary>
+    [Test]
+    public async Task ClassicHasNoCastleSeniorAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var classic = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var seniors = classic.Monsters.Where(monster => monster.NpcWindow == NpcWindow.CastleSeniorNPC).ToList();
+        Assert.That(seniors, Is.Not.Empty);
+        Assert.That(seniors, Has.All.Matches<MonsterDefinition>(monster => !monster.IsActive));
+        Assert.That(new AddLordsMixUpdatePlugIn().DataInitializationKey, Is.Not.EqualTo(Version097d.DataInitialization.Id));
+    }
+
+    /// <summary>
     /// Tests that the update adds the Lord's Mix and its limit to an existing database, and that applying it twice
     /// changes nothing.
     /// </summary>
