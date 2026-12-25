@@ -269,7 +269,7 @@ public partial class ItemDefinitions : ComponentBase
         if (model.BuyPrice is < 0 or > 2_000_000_000)
         {
             this._statusIsError = true;
-            this._statusMessage = this.L("The price must be between 1 and 2,000,000,000 zen.", "Giá phải từ 1 đến 2.000.000.000 zen.");
+            this._statusMessage = this.L("The price can't be negative or above 2 billion zen.", "Giá không được âm hoặc quá 2 tỷ zen.");
             return;
         }
 
