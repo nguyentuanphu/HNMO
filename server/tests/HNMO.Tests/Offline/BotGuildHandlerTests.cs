@@ -60,7 +60,8 @@ public class BotGuildHandlerTests : GuildTestBase
         for (var i = 0; i < 100; i++)
         {
             var before = bots.Count(b => b.GuildStatus is not null);
-            var changed = await BotGuildHandler.LetOneBotAsync(this._context, bots).ConfigureAwait(false);
+            var guildsNow = bots.Count(b => b.GuildStatus?.Position == GuildPosition.GuildMaster);
+            var changed = await BotGuildHandler.LetOneBotAsync(this._context, bots, 30, () => ValueTask.FromResult(guildsNow)).ConfigureAwait(false);
             Assert.That(bots.Count(b => b.GuildStatus is not null) - before, Is.EqualTo(changed is null ? 0 : 1), "one bot at a time");
         }
 
@@ -75,13 +76,15 @@ public class BotGuildHandlerTests : GuildTestBase
         }
     }
 
-    /// <summary>Too few bots, or bots below the level for a guild, found none.</summary>
+    /// <summary>Too few bots, bots below the level for a guild, or enough guilds whose members are away: none is founded.</summary>
     /// <param name="count">The number of bots.</param>
     /// <param name="level">Their level.</param>
+    /// <param name="guilds">The number of guilds of bots which exist.</param>
     /// <returns>The task.</returns>
-    [TestCase(14, 200)]
-    [TestCase(15, 100)]
-    public async Task NoGuildIsFoundedAsync(int count, int level)
+    [TestCase(14, 200, 0)]
+    [TestCase(15, 100, 0)]
+    [TestCase(15, 200, 1)]
+    public async Task NoGuildIsFoundedAsync(int count, int level, int guilds)
     {
         var bots = new List<Player>();
         for (var i = 0; i < count; i++)
@@ -91,8 +94,40 @@ public class BotGuildHandlerTests : GuildTestBase
 
         for (var i = 0; i < 10; i++)
         {
-            Assert.That(await BotGuildHandler.LetOneBotAsync(this._context, bots).ConfigureAwait(false), Is.Null);
+            Assert.That(await BotGuildHandler.LetOneBotAsync(this._context, bots, count, () => ValueTask.FromResult(guilds)).ConfigureAwait(false), Is.Null);
         }
+    }
+
+    /// <summary>The guilds of bots are counted in the stored data, so the ones whose members are away count too.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuildsOfAbsentBotsAreCountedAsync()
+    {
+        using (var context = this._context.PersistenceContextProvider.CreateNewPlayerContext(this._context.Configuration))
+        using (var guilds = this._context.PersistenceContextProvider.CreateNewGuildContext())
+        {
+            foreach (var isBot in new[] { true, false })
+            {
+                var account = context.CreateNew<HNMO.DataModel.Entities.Account>();
+                account.LoginName = $"account{isBot}";
+                account.IsBot = isBot;
+                var character = context.CreateNew<HNMO.DataModel.Entities.Character>();
+                character.Name = $"Master{isBot}";
+                account.Characters.Add(character);
+                var guild = guilds.CreateNew<HNMO.DataModel.Entities.Guild>();
+                guild.Name = $"Of{isBot}";
+                var master = guilds.CreateNew<HNMO.DataModel.Entities.GuildMember>();
+                master.Id = character.Id;
+                master.GuildId = guild.Id;
+                master.Status = GuildPosition.GuildMaster;
+                guild.Members.Add(master);
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+            await guilds.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await BotGuildHandler.CountGuildsAsync(this._context).ConfigureAwait(false), Is.EqualTo(1));
     }
 
     /// <summary>A member leaves its guild before its character is deleted; the guild goes with its master.</summary>

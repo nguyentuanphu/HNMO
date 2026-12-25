@@ -470,7 +470,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             if (configuration.BotGuilds && DateTime.UtcNow >= state.NextGuildUtc && gameContext is IGameServerContext { GuildServer: not null } gameServerContext)
             {
                 state.NextGuildUtc = DateTime.UtcNow + BotGuildHandler.NextPause;
-                await BotGuildHandler.LetOneBotAsync(gameServerContext, state.Manager.Bots.ToList<Player>()).ConfigureAwait(false);
+                var population = configuration.NumberOfAccounts * configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
+                await BotGuildHandler.LetOneBotAsync(gameServerContext, state.Manager.Bots.ToList<Player>(), population).ConfigureAwait(false);
             }
         }
         catch (Exception ex)

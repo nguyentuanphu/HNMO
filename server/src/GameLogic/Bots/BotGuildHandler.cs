@@ -20,7 +20,7 @@ internal static class BotGuildHandler
     /// <summary>The most members of a guild of bots.</summary>
     internal const int MaximumMembers = 10;
 
-    /// <summary>For each of so many bots which are online there is at most one guild.</summary>
+    /// <summary>For each of so many bots of the population, online or not, there is at most one guild.</summary>
     internal const int BotsPerGuild = 15;
 
     /// <summary>The level at which a bot joins a guild at the earliest.</summary>
@@ -40,7 +40,7 @@ internal static class BotGuildHandler
     private static readonly string[] Names =
     [
         "Legends", "Phoenix", "Nomads", "Vikings", "Titans", "Eclipse", "Avalon", "Outlaws", "Spartans", "Hunters",
-        "Ravens", "Wolves", "Dragons", "Immortal", "Rebels", "Knights", "Fury", "Storm", "Genesis", "Valhalla",
+        "Ravens", "Wolves", "Dragons", "Immortal", "Rebels", "Knights", "Fury", "Storm", "Genesis", "Nemesis",
         "HacLong", "BachHo", "AnhEm", "ThanhGio", "SaoBang", "LacViet", "DaiViet", "HoaSen", "TuDo", "BinhMinh",
         "HoGam", "SongLong", "BatTu", "ThienHa", "VoDich", "HuyenVu", "MienTay", "SaiGon", "HaNoi", "ThangLoi",
     ];
@@ -52,11 +52,12 @@ internal static class BotGuildHandler
     /// Lets one bot without a guild join a guild of bots with a free place, or found a new one.
     /// </summary>
     /// <param name="context">The context of the game server.</param>
-    /// <param name="bots">The bots which are online.</param>
+    /// <param name="bots">The bots which are online on this server.</param>
+    /// <param name="population">The number of all bots of all servers, online or not.</param>
+    /// <param name="countGuildsAsync">Overrides <see cref="CountGuildsAsync"/> (used by tests).</param>
     /// <returns>The bot which got a guild; <c>null</c>, if none did.</returns>
-    internal static async ValueTask<Player?> LetOneBotAsync(IGameServerContext context, IReadOnlyCollection<Player> bots)
+    internal static async ValueTask<Player?> LetOneBotAsync(IGameServerContext context, IReadOnlyCollection<Player> bots, int population, Func<ValueTask<int>>? countGuildsAsync = null)
     {
-        var guildIds = bots.Select(bot => bot.GuildStatus?.GuildId).OfType<uint>().Distinct().ToList();
         var candidates = bots.Where(bot => bot.GuildStatus is null && bot.PlayerState.CurrentState == PlayerState.EnteredWorld && bot.Level >= MinimumJoinLevel).ToList();
         if (candidates.Count == 0)
         {
@@ -73,16 +74,32 @@ internal static class BotGuildHandler
             }
         }
 
-        if (guildIds.Count >= bots.Count / BotsPerGuild)
+        var minimumLevel = PlugIns.GameplayRules.GuildLimitsPlugIn.GetMinimumCreateLevel(context);
+        var founders = candidates.Where(bot => bot.Level >= minimumLevel).ToList();
+        if (founders.Count == 0)
         {
             return null;
         }
 
-        var minimumLevel = PlugIns.GameplayRules.GuildLimitsPlugIn.GetMinimumCreateLevel(context);
-        var founders = candidates.Where(bot => bot.Level >= minimumLevel).ToList();
-        return founders.Count > 0 && await TryFoundAsync(context, founders[Rand.NextInt(0, founders.Count)]).ConfigureAwait(false) is { } founder
+        // Guilds whose members are all away count as well, else more and more would come over the weeks.
+        var guilds = await (countGuildsAsync?.Invoke() ?? CountGuildsAsync(context)).ConfigureAwait(false);
+        return guilds < population / BotsPerGuild && await TryFoundAsync(context, founders[Rand.NextInt(0, founders.Count)]).ConfigureAwait(false) is { } founder
             ? founder
             : null;
+    }
+
+    /// <summary>
+    /// Counts the guilds whose master is a bot, online or not.
+    /// </summary>
+    /// <param name="context">The context of the game.</param>
+    /// <returns>The number of guilds.</returns>
+    internal static async ValueTask<int> CountGuildsAsync(IGameContext context)
+    {
+        using var guildContext = context.PersistenceContextProvider.CreateNewGuildContext();
+        var masters = await guildContext.GetGuildMasterNamesAsync().ConfigureAwait(false);
+        using var playerContext = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        var names = await playerContext.ReadBotAccountKeysAsync().ConfigureAwait(false);
+        return masters.Values.Count(names.Contains);
     }
 
     /// <summary>

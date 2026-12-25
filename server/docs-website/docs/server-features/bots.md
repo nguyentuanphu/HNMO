@@ -321,7 +321,7 @@ A bot answers a private message after a few seconds, in Vietnamese or English, a
 with a short private message why nothing comes of a letter, a trade, a duel or a friendship. A player gets at
 most five answers from the same bot within ten minutes. The host can switch the answers off.
 
-Bots found small guilds of their own, at most one for every 15 bots and up to 10 members each, and join
+Bots found small guilds of their own, at most one for every 15 bots of the population and up to 10 members each, and join
 them over the hours. These guilds take no part in guild wars, alliances or the castle siege, and
 players can't join them. The host can switch this off; guilds which exist already stay.
 
