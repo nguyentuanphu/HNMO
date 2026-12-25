@@ -7,7 +7,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -291,9 +293,24 @@ struct ArenaSectionItem
     bool operator==(const ArenaSectionItem&) const = default;
 };
 
+// An item of the Arena points shop.
+struct ArenaShopRowItem
+{
+    int index = -1;
+    Rml::String name;
+    Rml::String price;
+    bool enabled = false;
+    bool operator==(const ArenaShopRowItem&) const = default;
+};
+
 struct ArenaRmlModel
 {
     bool loading = true;
+    bool confirming = false;
+    Rml::String confirmText;
+    Rml::String buyLabel;
+    Rml::String backLabel;
+    std::vector<ArenaShopRowItem> shop;
     Rml::String title;
     Rml::String introText;
     Rml::String loadingLabel;
@@ -313,15 +330,36 @@ public:
     /// Asks for the state again every two seconds while the window is open in the Arena: the battles change by themselves.
     void Tick(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
     bool IsOpen() const { return m_Open; }
+    // Buys only after Confirm.
+    void PressShopItem(int index);
+    void Confirm();
+    void Back();
+
+    using CommandSender = std::function<void(std::uint8_t action, std::uint8_t index)>;
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
     const ArenaRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
+    struct ShopItem
+    {
+        std::string name;
+        std::int64_t price = 0;
+    };
+
     CHnmoArenaWindow() = default;
+    void Send(std::uint8_t action, std::uint8_t index = 0);
+    bool ReadShop(const nlohmann::json& shop);
+    void ShowShop();
     void BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& model);
     void RefreshLabels();
 
     bool m_Open = false;
     bool m_InArena = false;
+    bool m_ShopReady = false; // false from a purchase until its answer
+    int m_Buying = -1;
+    std::int64_t m_Points = 0;
+    std::vector<ShopItem> m_Shop; // in the server's order: the index is what a purchase sends
+    CommandSender m_CommandSenderForTesting;
     std::chrono::steady_clock::time_point m_AskedAt{};
     UI::RmlBridge::ThemedView<ArenaRmlModel> m_View{
         "arena_window",

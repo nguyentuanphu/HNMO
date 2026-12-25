@@ -24,8 +24,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// <param name="executor">The audit executor.</param>
 /// <param name="confirmations">The confirmation coordinator.</param>
 /// <param name="settings">The write policy.</param>
+/// <param name="history">Remembers the last save of each admin page.</param>
 /// <param name="logger">Optional logger used for critical reconciliation diagnostics.</param>
-public sealed class PluginWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, PlugInManager plugins, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings, ILogger<PluginWriteOperations>? logger = null)
+public sealed class PluginWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, PlugInManager plugins, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings, PanelSaveHistory? history = null, ILogger<PluginWriteOperations>? logger = null)
 {
     /// <summary>Raised after an administrative change persists and invalidates a plug-in configuration.</summary>
     public static event Action<Guid>? PlugInConfigurationChanged;
@@ -80,6 +81,119 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         return this.ChangeAsync(pluginId, null, null, apply, confirmationToken, cancellationToken, panelConfiguration: serializedConfiguration);
     }
 
+    /// <summary>Works out what would change if plug-ins went back to the settings of a new installation. Writes nothing.</summary>
+    /// <param name="pluginIds">The plug-ins.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The changes; empty when all of them have these settings already. Switches, secrets and file names stay as they are.</returns>
+    [NotExposedToAgents("Holds the whole settings of a plug-in, secrets included, for the panel only.")]
+    [AdminOperation(AdminRole.Administrator)]
+    public async ValueTask<IReadOnlyList<PanelPlugInChange>> CompareWithDefaultsAsync(IReadOnlyCollection<Guid> pluginIds, CancellationToken cancellationToken)
+    {
+        var (game, rows) = await this.ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        var result = new List<PanelPlugInChange>();
+        foreach (var id in pluginIds)
+        {
+            if (rows.SingleOrDefault(row => row.TypeId == id) is { } row
+                && plugins.KnownPlugInTypes.FirstOrDefault(type => type.GUID == id) is { } plugInType
+                && PlugInDefaults.Create(plugInType, game, row.CustomConfiguration, plugins.CustomConfigReferenceHandler) is { } defaults
+                && !PlugInDefaults.IsSame(defaults, row.CustomConfiguration))
+            {
+                result.Add(new PanelPlugInChange(id, new PanelPlugInState(row.IsActive, row.CustomConfiguration), new PanelPlugInState(row.IsActive, defaults)));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Gets the settings of a page for another season. Writes nothing.</summary>
+    /// <param name="page">The route of the page.</param>
+    /// <param name="season">This season.</param>
+    /// <param name="pluginIds">The plug-ins of the page.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The settings, without secrets and file names.</returns>
+    [NotExposedToAgents("Reads the whole settings of a plug-in for the panel only.")]
+    [AdminOperation(AdminRole.Administrator)]
+    public async ValueTask<SettingsCopy> CopySettingsAsync(string page, string season, IReadOnlyCollection<Guid> pluginIds, CancellationToken cancellationToken)
+    {
+        var (game, rows) = await this.ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        var settings = new Dictionary<Guid, string>();
+        var things = new List<SettingsCopyThing>();
+        foreach (var id in pluginIds)
+        {
+            if (rows.SingleOrDefault(row => row.TypeId == id) is { } row
+                && plugins.KnownPlugInTypes.FirstOrDefault(type => type.GUID == id)?.GetCustomConfigurationType() is { } settingsType
+                && SettingsCopier.Export(settingsType, row.CustomConfiguration) is { } plain)
+            {
+                settings[id] = plain.ToJsonString();
+                things.AddRange(SettingsCopier.ThingsOf(plain, game));
+            }
+        }
+
+        return new SettingsCopy(page, season, DateTime.UtcNow, settings, things.Distinct().ToList());
+    }
+
+    /// <summary>Works out what would change if this season took over copied settings. Writes nothing.</summary>
+    /// <param name="copy">The copied settings.</param>
+    /// <param name="pluginIds">The plug-ins of the page; others are never changed.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The changes, and what this season doesn't have. Switches, secrets and file names stay as they are.</returns>
+    [NotExposedToAgents("Holds the whole settings of a plug-in, secrets included, for the panel only.")]
+    [AdminOperation(AdminRole.Administrator)]
+    public async ValueTask<SettingsCopyPreview> CompareWithCopyAsync(SettingsCopy copy, IReadOnlyCollection<Guid> pluginIds, CancellationToken cancellationToken)
+    {
+        var (game, rows) = await this.ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        var missing = SettingsCopier.MissingIn(copy.Things, game);
+        var missingKeys = missing.Select(thing => (thing.Kind, thing.Group, thing.Number)).ToHashSet();
+        var changes = new List<PanelPlugInChange>();
+        foreach (var (id, settings) in copy.PlugIns.Where(entry => pluginIds.Contains(entry.Key)))
+        {
+            if (rows.SingleOrDefault(row => row.TypeId == id) is not { } row
+                || plugins.KnownPlugInTypes.FirstOrDefault(type => type.GUID == id)?.GetCustomConfigurationType() is not { } settingsType)
+            {
+                continue;
+            }
+
+            try
+            {
+                var next = SettingsCopier.Import(settingsType, JsonNode.Parse(settings)!.AsObject(), row.CustomConfiguration, missingKeys, plugins.CustomConfigReferenceHandler);
+                if (!PlugInDefaults.IsSame(next, row.CustomConfiguration))
+                {
+                    changes.Add(new PanelPlugInChange(id, new PanelPlugInState(row.IsActive, row.CustomConfiguration), new PanelPlugInState(row.IsActive, next)));
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
+            {
+                throw new AdminOperationException("This season can't read the copied settings.", AdminOperationErrorKind.InvalidInput, ex);
+            }
+        }
+
+        return new SettingsCopyPreview(changes, missing);
+    }
+
+    /// <summary>
+    /// Writes changes which were shown before, through the same permission checks and the same log as a normal save.
+    /// All plug-ins are checked first; nothing is written when one of them isn't in the expected state any more.
+    /// </summary>
+    /// <param name="changes">The changes; their <see cref="PanelPlugInChange.Before"/> has to be the stored state.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    [NotExposedToAgents("Takes the whole settings of a plug-in, secrets included, from the panel only.")]
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    public async ValueTask ApplyPanelChangesAsync(IReadOnlyList<PanelPlugInChange> changes, CancellationToken cancellationToken)
+    {
+        await this.RequirePanelAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var change in changes)
+        {
+            await this.RestoreAsync(change, false, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        foreach (var change in changes)
+        {
+            var preview = await this.RestoreAsync(change, false, null, cancellationToken).ConfigureAwait(false);
+            await this.RestoreAsync(change, true, preview["confirmationToken"]?.GetValue<string>(), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Reverses a safe plugin diff under the same preview and state checks.</summary>
     /// <param name="entry">The durable audit entry to reverse.</param>
     /// <param name="apply">Whether to apply the confirmed preview.</param>
@@ -117,7 +231,57 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
     private static string Fingerprint(bool active, string? configuration)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { active, configuration }))));
 
-    private async ValueTask<JsonObject> ChangeAsync(Guid pluginId, bool? active, string? patch, bool apply, string? token, CancellationToken cancellationToken, string? operationOverride = null, string? expectedFingerprint = null, Guid? revertedAuditId = null, string? panelConfiguration = null)
+    private async ValueTask<(GameConfiguration Game, IReadOnlyList<PlugInConfiguration> Rows)> ReadSettingsAsync(CancellationToken cancellationToken)
+    {
+        await this.RequirePanelAsync(cancellationToken).ConfigureAwait(false);
+        GameConfiguration game;
+        List<PlugInConfiguration> rows = [];
+        try
+        {
+            game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false) ?? persistence.CreateNewContext();
+            rows.AddRange(await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OwnerNotFoundException) when (settings.HostMode == HnmoHostMode.Shared)
+        {
+            game = new GameConfiguration(); // the Shared Host has no game, and its settings point to nothing in one
+        }
+
+        // The settings which every season shares are the ones of the shared store, as when they are saved.
+        if (SharedPlugInSettingsRegistry.Current is { } store)
+        {
+            foreach (var type in plugins.KnownPlugInTypes.Where(type => SharedPlugInSettingsCatalog.IsShared(type.GUID)))
+            {
+                var stored = await SharedPlugInSettingsAccess.ReadRawAsync(persistence, type.GUID, store, cancellationToken).ConfigureAwait(false);
+                if (stored.Exists || settings.HostMode == HnmoHostMode.Shared)
+                {
+                    rows.RemoveAll(row => row.TypeId == type.GUID);
+                    rows.Add(new PlugInConfiguration
+                    {
+                        TypeId = type.GUID,
+                        IsActive = stored.Exists ? stored.IsActive : !typeof(IDisabledByDefault).IsAssignableFrom(type),
+                        CustomConfiguration = stored.CustomConfiguration,
+                    });
+                }
+            }
+        }
+
+        return (game, rows);
+    }
+
+    private async ValueTask RequirePanelAsync(CancellationToken cancellationToken)
+    {
+        var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        if (actor.Frontend != "panel")
+        {
+            throw new AdminOperationException("This needs an authenticated panel circuit.", AdminOperationErrorKind.Forbidden);
+        }
+    }
+
+    private ValueTask<JsonObject> RestoreAsync(PanelPlugInChange change, bool apply, string? token, CancellationToken cancellationToken)
+        => this.ChangeAsync(change.PluginId, null, null, apply, token, cancellationToken, expectedFingerprint: Fingerprint(change.Before.IsActive, change.Before.Settings), restored: change.After);
+
+    private async ValueTask<JsonObject> ChangeAsync(Guid pluginId, bool? active, string? patch, bool apply, string? token, CancellationToken cancellationToken, string? operationOverride = null, string? expectedFingerprint = null, Guid? revertedAuditId = null, string? panelConfiguration = null, PanelPlugInState? restored = null)
     {
         var actor = await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         if (panelConfiguration is not null && actor.Frontend != "panel")
@@ -146,31 +310,47 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         var hasGameConfig = false;
         try
         {
-            Guid configId;
-            try
+            var configId = Guid.Empty;
+            hasGameConfig = true;
+            if (patch is not null || settings.HostMode == HnmoHostMode.Shared)
             {
-                configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
-                hasGameConfig = true;
-            }
-            catch (OwnerNotFoundException) when (allowMissingLocalRow)
-            {
-                configId = Guid.Empty;
-            }
-            catch (OwnerNotFoundException) when (settings.HostMode == HnmoHostMode.Shared)
-            {
-                throw new AdminOperationException("Each season has its own settings of this plugin. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+                try
+                {
+                    configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
+                }
+                catch (OwnerNotFoundException) when (allowMissingLocalRow)
+                {
+                    hasGameConfig = false;
+                }
+                catch (OwnerNotFoundException) when (settings.HostMode == HnmoHostMode.Shared)
+                {
+                    throw new AdminOperationException("Each season has its own settings of this plugin. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+                }
             }
 
             if (hasGameConfig)
             {
-                context = persistence.CreateNewContext();
+                // Only the plug-in's own row is needed: loading the whole game configuration takes seconds, several times per save.
+                context = patch is null && persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false) is { } narrow
+                    ? narrow
+                    : persistence.CreateNewContext();
                 if (apply && context is IConfigurationEditContext editContext)
                 {
                     await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false);
-                if (config is null)
+                PlugInConfiguration[]? matches;
+                if (patch is null)
+                {
+                    matches = (await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false)).Where(p => p.TypeId == pluginId).ToArray();
+                }
+                else
+                {
+                    var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false);
+                    matches = config?.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
+                }
+
+                if (matches is null)
                 {
                     if (!allowMissingLocalRow)
                     {
@@ -181,7 +361,6 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 }
                 else
                 {
-                    var matches = config.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
                     if (matches.Length > 1 || (matches.Length == 0 && !allowMissingLocalRow))
                     {
                         throw new AdminOperationException("Expected one installed plugin configuration. Initialize the plugin in the panel first.");
@@ -221,9 +400,9 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 currentConfiguration = item.CustomConfiguration;
             }
 
-            string? newJson = panelConfiguration;
+            string? newJson = restored is null ? panelConfiguration : restored.Settings;
             var before = new JsonObject { ["active"] = currentIsActive };
-            var after = new JsonObject { ["active"] = active ?? currentIsActive };
+            var after = new JsonObject { ["active"] = restored?.IsActive ?? active ?? currentIsActive };
             var stringChange = false;
             if (patch is not null)
             {
@@ -298,12 +477,12 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 throw new AdminOperationException("The plugin changed after the audited operation. Revert refused.");
             }
 
-            var nextActive = active ?? currentIsActive;
-            var nextConfiguration = patch is null && panelConfiguration is null ? currentConfiguration : newJson;
+            var nextActive = restored?.IsActive ?? active ?? currentIsActive;
+            var nextConfiguration = patch is null && panelConfiguration is null && restored is null ? currentConfiguration : newJson;
             var change = new JsonObject
             {
-                ["kind"] = panelConfiguration is null ? "plugin" : "pluginPanel",
-                ["revertAvailable"] = panelConfiguration is null && !stringChange, ["pluginId"] = pluginId.ToString(), ["before"] = before, ["after"] = after,
+                ["kind"] = panelConfiguration is null && restored is null ? "plugin" : "pluginPanel",
+                ["revertAvailable"] = panelConfiguration is null && restored is null && !stringChange, ["pluginId"] = pluginId.ToString(), ["before"] = before, ["after"] = after,
                 ["stateFingerprint"] = fingerprint, ["afterStateFingerprint"] = Fingerprint(nextActive, nextConfiguration),
             };
             return await AdminChangeExecution.RunAsync(
@@ -311,7 +490,7 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 confirmations,
                 actor,
                 AdminRoles.Administrator,
-                operationOverride ?? (patch is null && panelConfiguration is null ? "plugins_set_active" : "plugins_update_configuration"),
+                operationOverride ?? (patch is null && panelConfiguration is null && restored is null ? "plugins_set_active" : "plugins_update_configuration"),
                 new { pluginId, active, patchFingerprint = patch is null ? null : Fingerprint(false, patch), revertedAuditId },
                 change,
                 apply,
@@ -321,7 +500,12 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                     var localCommitted = false;
                     if (item is not null && context is not null)
                     {
-                        if (active is { } requestedActive)
+                        if (restored is not null)
+                        {
+                            item.IsActive = restored.IsActive;
+                            item.CustomConfiguration = restored.Settings;
+                        }
+                        else if (active is { } requestedActive)
                         {
                             item.IsActive = requestedActive;
                         }
@@ -353,6 +537,7 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                         throw;
                     }
 
+                    history?.Record(pluginId, new PanelPlugInState(currentIsActive, currentConfiguration), new PanelPlugInState(nextActive, nextConfiguration));
                     PlugInConfigurationChanged?.Invoke(pluginId);
                 },
                 cancellationToken).ConfigureAwait(false);

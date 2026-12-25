@@ -113,7 +113,7 @@ public partial class EventAlerts : ComponentBase
         var (pub, priv) = SharedHost ? WebPushCrypto.GenerateVapidKeyPair() : EventAlertStore.Open(this._configuration.FileName).RegenerateVapidKeys();
         this._configuration.VapidPublicKey = pub;
         this._configuration.VapidPrivateKey = priv;
-        this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save Settings to persist).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu Cài Đặt để áp dụng)."));
+        this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save to apply).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu để áp dụng)."));
     }
 
     private void StageRemoveDiscordWebhook()
@@ -179,8 +179,10 @@ public partial class EventAlerts : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(EventAlertsPlugIn),
                 default).ConfigureAwait(true);
-            this._isActive = isActive;
             var cfg = saved ?? new EventAlertsConfiguration();
+
+            // The settings have a switch of their own, which isn't on the page: it can come in with copied settings.
+            this._isActive = isActive && cfg.Enabled;
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
             this._hasDiscordWebhook = !string.IsNullOrWhiteSpace(this._configuration.DiscordWebhookUrl);

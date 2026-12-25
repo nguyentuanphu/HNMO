@@ -14,6 +14,8 @@ export interface MeshDraw {
   under?: boolean;
   /** Added to what is behind it (the glowing mesh, a glow layer). */
   additive: boolean;
+  /** Drawn in its light alone, without a texture. */
+  flat?: boolean;
   /** Another texture, "Item/Deye_R.jpg" under Data; none: the mesh's own. */
   texture?: string;
   /** The light (body light) it is drawn in, times the glow strength for a glowing mesh (its value at rest). */
@@ -92,6 +94,11 @@ export interface LookItem {
   itemEffectValues?: Record<string, unknown>;
   renderStyle?: string;
   renderStyleValues?: Record<string, unknown>;
+  /** Layers of its own, in place of a render style's (a level variant's model, game/itemVariants.ts). */
+  layers?: Record<string, unknown>[];
+  /** The texture whose meshes glow, in place of an item effect's. */
+  glowMesh?: number;
+  /** The level it glows like, which the looks' conditions read. */
   level: number;
 }
 
@@ -172,7 +179,7 @@ function holds(when: unknown, item: LookItem, place: ItemPlace, hiddenMesh: numb
 
 /** The item's values before its layers (ItemEffects.json itemValuesBefore). */
 function itemValues(item: LookItem): { glowMesh: number; glowStrength: number; hiddenMesh: number } {
-  const values = { glowMesh: -1, glowStrength: 1, hiddenMesh: -1 };
+  const values = { glowMesh: item.glowMesh ?? -1, glowStrength: 1, hiddenMesh: -1 };
   const effect = item.itemEffect ? itemEffects.get(item.itemEffect) : undefined;
   const before = effect?.itemValuesBefore;
   if (!Array.isArray(before)) return values;
@@ -231,7 +238,7 @@ export function meshDraws(item: LookItem, model: LookModel, place: ItemPlace): M
   const found = item.renderStyle ? renderStyles.get(item.renderStyle) : undefined;
   // A look only for the weapons in a monster's hands (notFor "outsideMonsterHands") isn't the item's.
   const style = Array.isArray(found?.notFor) && found.notFor.includes('outsideMonsterHands') ? undefined : found;
-  const layers = Array.isArray(style?.layers) ? style.layers.filter(isRecord) : [{ kind: 'texture' }];
+  const layers = item.layers ?? (Array.isArray(style?.layers) ? style.layers.filter(isRecord) : [{ kind: 'texture' }]);
   const own = item.renderStyleValues;
   let light: [number, number, number] = [1, 1, 1];
   // The light layers set before a drawing, kept to evaluate a moving light at the clock.
@@ -242,7 +249,9 @@ export function meshDraws(item: LookItem, model: LookModel, place: ItemPlace): M
       light = lightOf(layer.light, light, item, own);
       lightLayers = [...lightLayers, layer.light];
     }
-    if (layer.kind !== 'texture' && layer.kind !== 'reflection') continue; // the flat colour pass is left out
+    // The flat colour pass is only drawn for a level variant's own layers; a render style's is left out.
+    const flat = layer.kind === 'flatColor' && item.layers !== undefined;
+    if (layer.kind !== 'texture' && layer.kind !== 'reflection' && !flat) continue;
     const glowMesh = glowMeshOf(layer.glowMesh, values.glowMesh);
     const strengthValue = layer.glowStrength !== undefined ? resolve(layer.glowStrength, item, own) : undefined;
     const glowStrength = strengthValue !== undefined ? numberOf(strengthValue, values.glowStrength) : values.glowStrength;
@@ -267,6 +276,7 @@ export function meshDraws(item: LookItem, model: LookModel, place: ItemPlace): M
         texture: reflection || typeof texture !== 'string' ? undefined : texture,
         light: [light[0] * strength * fade, light[1] * strength * fade, light[2] * strength * fade],
       };
+      if (flat) draw.flat = true;
       if (reflection) draw.reflection = reflection;
       if (lightMoves || (glowing && moves(strengthValue)) || (additive && moves(opacityValue))) {
         draw.lightAt = (ms) => {

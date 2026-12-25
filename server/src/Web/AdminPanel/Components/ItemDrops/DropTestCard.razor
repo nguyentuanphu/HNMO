@@ -1,0 +1,81 @@
+@* Tries what a monster would drop in 1,000 kills, with the real rules of a running server. It saves nothing. *@
+<EventCard Id="drop-test" HasSwitch="false" Title="@EventText.L("Try 1,000 kills", "Thử 1.000 lần hạ")"
+           About="@EventText.L("See what a monster would drop, with the real rules of the game. No item is created and nothing is saved.", "Xem quái sẽ rơi ra những gì, theo đúng luật của game. Không tạo vật phẩm thật và không lưu gì.")">
+    @if (this.Server is null)
+    {
+        <p class="mb-0" id="drop-test-no-server">@EventText.L("No game server is running here, so there is nothing to try yet. Start the server, then open this page again.", "Chưa có máy chủ game nào đang chạy nên chưa thử được. Hãy khởi động máy chủ rồi mở lại trang này.")</p>
+    }
+    else if (!this._hasMonsters)
+    {
+        <p class="mb-0" id="drop-test-no-monster">@EventText.L("This season has no monsters on its maps, so there is nothing to try.", "Mùa này chưa có quái nào trên bản đồ nên không có gì để thử.")</p>
+    }
+    else
+    {
+        <div class="drop-test__fields">
+            @if (this._servers.Count > 1)
+            {
+                <div>
+                    <label class="form-label" for="drop-test-server">@EventText.L("Server", "Máy chủ")</label>
+                    <select id="drop-test-server" class="form-select form-select-sm" disabled="@this._isRunning" title="@EventText.L("The servers can have different rates.", "Mỗi máy chủ có thể có tỉ lệ khác nhau.")" @bind="this._serverIndex" @bind:after="this.UpdateMaps">
+                        @for (var i = 0; i < this._servers.Count; i++)
+                        {
+                            <option value="@i">@this._servers[i].Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            <LookupNumberField Id="drop-test-monster" Kind="GamePictureKind.Monster" Label="@EventText.L("Monster", "Quái vật")" Hint="@EventText.L("The monster which is killed.", "Con quái bị hạ.")" Number="this._monsterNumber" NumberChanged="this.ChooseMonster" Disabled="this._isRunning" />
+            @if (this._maps.Count > 0)
+            {
+                <div>
+                    <label class="form-label" for="drop-test-map">@EventText.L("Map", "Bản đồ")</label>
+                    <select id="drop-test-map" class="form-select form-select-sm" disabled="@this._isRunning" title="@EventText.L("The same monster can drop other things on another map.", "Cùng một con quái có thể rơi đồ khác ở bản đồ khác.")" @bind="this._mapIndex" @bind:after="this.Forget">
+                        @for (var i = 0; i < this._maps.Count; i++)
+                        {
+                            <option value="@i">@this._maps[i].Name.ToString()</option>
+                        }
+                    </select>
+                </div>
+            }
+            <AmountField Id="drop-test-level" TValue="int" Label="@EventText.L("Level of the character", "Cấp nhân vật")" Hint="@EventText.L("It only changes the Zen.", "Chỉ ảnh hưởng đến Zen.")" Min="1" Max="this.MaximumLevel" Disabled="this._isRunning" Value="this._level" ValueChanged="this.ChooseLevel" />
+        </div>
+        <p class="small text-muted mt-2 mb-2">
+            @EventText.L("It uses what is saved on the server.", "Thử theo cài đặt đã lưu trên máy chủ.")
+            @EventText.L("It counts as one player without a party. Not included: a player’s own bonuses, quest items, and rewards of missions and events. Happy hours count only while they run.", "Tính như một người chơi đánh một mình, không tổ đội. Không gồm: thưởng riêng của người chơi, đồ nhiệm vụ, thưởng nhiệm vụ và sự kiện. Giờ vàng chỉ tính khi đang diễn ra.")
+            @this.Note
+        </p>
+        <button type="button" id="drop-test-run" class="btn btn-primary" disabled="@this._isRunning" @onclick="this.RunAsync" title="@EventText.L("Nothing is created or saved.", "Không tạo và không lưu gì.")">
+            @(this._isRunning ? EventText.L("Trying...", "Đang thử...") : EventText.L("Try 1,000 kills", "Thử 1.000 lần hạ"))
+        </button>
+        <div aria-live="polite" id="drop-test-message">
+            @if (this._hadUnsavedChanges)
+            {
+                <p class="alert alert-warning py-2 mt-3 mb-0" id="drop-test-unsaved">@EventText.L("This page has changes which are not saved yet. They are not part of this result: save them, then try again.", "Trang này có thay đổi chưa lưu. Kết quả này chưa tính các thay đổi đó: hãy lưu rồi thử lại.")</p>
+            }
+            @if (this._error is not null)
+            {
+                <p class="alert alert-danger py-2 mt-3 mb-0" id="drop-test-error">@this._error</p>
+            }
+            @if (this._result is { } result)
+            {
+                <p class="mt-3 mb-2" id="drop-test-summary">@this.Summary(result)</p>
+            }
+        </div>
+        @if (this._result is not null)
+        {
+            <ul class="edit-rows list-unstyled mb-0" id="drop-test-result" aria-label="@EventText.L("What dropped, the most frequent first", "Những thứ đã rơi, nhiều nhất trước")">
+                @foreach (var row in this._rows)
+                {
+                    <li class="edit-row drop-test__row">
+                        <span class="drop-test__picture">@if (row.Picture is { } picture) { <GamePicture Kind="GamePictureKind.Item" Group="picture.Group" Number="picture.Number" Size="48" KeepSpace="true" /> }</span>
+                        <span class="drop-test__text">
+                            <strong>@row.Name</strong>
+                            @if (row.Detail.Length > 0) { <small>@row.Detail</small> }
+                        </span>
+                        <span class="drop-test__count"><strong>@Amount(row.Count)</strong><small>@row.Share</small></span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</EventCard>

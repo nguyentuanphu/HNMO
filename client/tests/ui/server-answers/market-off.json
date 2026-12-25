@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "enabled": false,
+  "accessPaid": null,
+  "buyerAccessPaid": null,
+  "allowWebsite": true,
+  "now": 1798160400000,
+  "rules": {
+    "allowZen": true,
+    "allowWCoinC": true,
+    "allowWCoinP": false,
+    "allowGoblinPoints": true,
+    "feePercent": 5,
+    "accessFee": 1000,
+    "buyerAccessFee": 200,
+    "accessCoin": "WCoinC",
+    "listingZenFee": 10000,
+    "maxListings": 10
+  },
+  "listings": [],
+  "deliveries": [],
+  "pendingZen": 0,
+  "history": [],
+  "bagItems": [],
+  "event": null
+}

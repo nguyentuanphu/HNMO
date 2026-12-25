@@ -20,7 +20,7 @@ public static class EscrowHostPayments
     /// <param name="externalId">The id of the payment service.</param>
     /// <param name="nowUtc">The time.</param>
     /// <param name="stateFile">The state file; <c>null</c> for the default.</param>
-    /// <returns><c>false</c>, when no season waits for it: then the host has to look at it.</returns>
+    /// <returns><c>false</c>, when no season has a contract with this code: then the host has to look at it.</returns>
     public static bool TryHandOver(string memo, long amountVnd, string externalId, DateTime nowUtc, string? stateFile = null)
     {
         var reference = EscrowHostVndEngine.ExtractHnmoReference(memo);
@@ -31,7 +31,7 @@ public static class EscrowHostPayments
 
         foreach (var season in HnmoSeasonInstance.AllSeasons.Select(static s => s.Key))
         {
-            if (IsExpected(season, reference, amountVnd, stateFile))
+            if (HasContract(season, reference, stateFile))
             {
                 BankTopUpOutbox.Add(
                     HnmoStateOwnership.PaidEscrowSection,
@@ -69,15 +69,6 @@ public static class EscrowHostPayments
 
             store.Mutate(data =>
             {
-                if (result is not ("Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed" or "ItemBound")
-                    && data.Contracts.FirstOrDefault(c => c.ContractId == contract?.ContractId) is { HostVnd: { } payout })
-                {
-                    // It ended while the payment was on its way: the money goes back.
-                    payout.PayoutStatus = "RefundOwed";
-                    payout.PaidAtUtc ??= nowUtc;
-                    payout.PaymentTxId = payment.Reference;
-                }
-
                 data.CarriedOutHostPayments.Add(payment.Reference);
                 return (true, true);
             });
@@ -87,7 +78,8 @@ public static class EscrowHostPayments
         return results;
     }
 
-    private static bool IsExpected(string season, string reference, long amountVnd, string? stateFile)
+    // Also too little money or a contract which ended: the season notes it as owed back (EscrowContract.LatePayments).
+    private static bool HasContract(string season, string reference, string? stateFile)
     {
         var path = HnmoStateStore.ResolveRealmStateFilePath(stateFile ?? HnmoStateStore.StateFileName, season);
         if (path is null || !File.Exists(path) || HnmoStateStore.TryReadSections(path) is not { } sections || !sections.TryGetValue("escrow", out var section))
@@ -97,8 +89,7 @@ public static class EscrowHostPayments
 
         var contracts = section.Deserialize<EscrowStoreData>()?.Contracts ?? [];
         return contracts.Any(c => c.HostVnd is { } host
-            && ((string.Equals(host.PaymentReference, reference, StringComparison.OrdinalIgnoreCase)
-                    && (host.PaidAtUtc is not null || (c.Status == EscrowContractStatus.ReservedForPayment && amountVnd >= c.PriceAmount)))
+            && (string.Equals(host.PaymentReference, reference, StringComparison.OrdinalIgnoreCase)
                 || host.SupersededPaymentReferences.Contains(reference, StringComparer.OrdinalIgnoreCase)));
     }
 }

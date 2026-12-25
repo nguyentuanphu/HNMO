@@ -472,5 +472,5 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
     REQUIRE(model.sections.size() == 1);
     CHECK(model.sections[0].rules.find("You have 30 Arena points") == 0);
     CHECK(model.sections[0].button.empty());
-    CHECK_FALSE(model.sections[0].lines.empty());
+    CHECK(model.sections[0].lines.empty()); // the items have their own rows with a button
 }

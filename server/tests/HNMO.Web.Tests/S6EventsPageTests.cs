@@ -5,8 +5,11 @@
 namespace HNMO.Web.Tests;
 
 using System.IO;
+using Bunit;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Tests.Pages;
 
 /// <summary>
 /// Admin page route and store persistence verification for <see cref="S6Events"/>.
@@ -14,6 +17,17 @@ using HNMO.Web.AdminPanel.Pages;
 [TestFixture]
 public class S6EventsPageTests
 {
+    /// <summary>The place where the last man standing fight starts is chosen on its map; only its two numbers change.</summary>
+    [Test]
+    public void TheFightPlaceIsChosenOnTheMap()
+    {
+        using var page = new EasyPageHarness<IPeriodicTaskPlugIn, S6EventsPlugIn, S6EventsConfiguration>(file => new S6EventsConfiguration { FileName = file });
+        page.AddMap(64, "Duel Arena", new byte[3 + (256 * 256)]);
+        var cut = page.Render<S6Events>("#s6-lms-place");
+        page.ChoosePlace(cut, "s6-lms-place", 100, 90);
+        page.SaveAndCompare(cut, "button.btn-primary", c => (c.LmsArenaX, c.LmsArenaY) = (100, 90));
+    }
+
     /// <summary>Verifies <see cref="S6Events"/> exposes route <c>/s6-events</c> and default tiers.</summary>
     [Test]
     public void RegistersRouteAndPersistsOwedRewardsAndHistory()

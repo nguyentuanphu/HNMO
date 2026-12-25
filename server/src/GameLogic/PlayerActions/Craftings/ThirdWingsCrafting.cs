@@ -14,12 +14,20 @@ using HNMO.GameLogic.PlayerActions.Items;
 public class ThirdWingsCrafting : SimpleItemCraftingHandler
 {
     /// <summary>
+    /// The wing options by their index, with their weights: ignore defense, 5% full reflect, 5% HP restore, 5% mana restore.
+    /// </summary>
+    private static readonly int[] WingOptionWeights = [4, 2, 7, 7];
+
+    private readonly SimpleCraftingSettings _settings;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ThirdWingsCrafting"/> class.
     /// </summary>
     /// <param name="settings">The settings.</param>
     public ThirdWingsCrafting(SimpleCraftingSettings settings)
         : base(settings)
     {
+        this._settings = settings;
     }
 
     /// <inheritdoc/>
@@ -63,15 +71,22 @@ public class ThirdWingsCrafting : SimpleItemCraftingHandler
         if (resultItem.Definition!.PossibleItemOptions.FirstOrDefault(o => o.PossibleOptions.Any(p => p.OptionType == ItemOptionTypes.Wing))
                 is { } wingOption)
         {
-            (int chance, int type) = Rand.NextInt(0, 4) switch
+            // With a chance in the settings, that's the chance to get any of the options.
+            // Without it, about 4+2+7+7=20 of 400 created wings (5%) get one.
+            int type;
+            bool hasOption;
+            if (this._settings.ResultItemExcellentOptionChance > 0)
             {
-                0 => (4, 0),   // Ignore def
-                1 => (2, 1),   // 5% full reflect
-                2 => (7, 2),   // 5% HP restore
-                _ => (7, 3),   // 5% mana restore
-            };  // From 400 created wings about 4+2+7+7=20 (5%) will have wing "exc" option
+                hasOption = Rand.NextInt(0, 100) < this._settings.ResultItemExcellentOptionChance;
+                type = Enumerable.Range(0, WingOptionWeights.Length).ToList().SelectWeightedRandom(WingOptionWeights);
+            }
+            else
+            {
+                type = Rand.NextInt(0, WingOptionWeights.Length);
+                hasOption = Rand.NextRandomBool(WingOptionWeights[type]);
+            }
 
-            if (Rand.NextRandomBool(chance))
+            if (hasOption)
             {
                 var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
                 link.ItemOption = wingOption.PossibleOptions.ElementAt(type);

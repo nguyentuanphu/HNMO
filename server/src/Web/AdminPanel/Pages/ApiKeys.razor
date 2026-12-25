@@ -84,14 +84,7 @@ else
                         <button type="button" class="btn btn-sm btn-secondary" title="@Resources.ApiKeysHintChange" @onclick="@(() => this.OnEditToolGroupsAsync(apiKey))">@HNMO.Web.Shared.Properties.Resources.Change</button>
                     </td>
                     <td>
-                        @if (apiKey.IsDisabled)
-                        {
-                            <button type="button" class="btn btn-sm btn-success me-1" title="@Resources.ApiKeysHintEnable" @onclick="@(() => this.OnSetDisabledAsync(apiKey, false))">@Resources.Enable</button>
-                        }
-                        else
-                        {
-                            <button type="button" class="btn btn-sm btn-warning me-1" title="@Resources.ApiKeysHintDisable" @onclick="@(() => this.OnSetDisabledAsync(apiKey, true))">@Resources.Disable</button>
-                        }
+                        <OnOffSwitch IsOn="@(!apiKey.IsDisabled)" Name="@apiKey.Name" Hint="@(apiKey.IsDisabled ? Resources.ApiKeysHintEnable : Resources.ApiKeysHintDisable)" OnChange="@(isOn => this.OnSetDisabledAsync(apiKey, !isOn))" />
                         <button type="button" class="btn btn-sm btn-danger" title="@Resources.ApiKeysHintDelete" @onclick="@(() => this.OnDeleteAsync(apiKey))">@Resources.Delete</button>
                     </td>
                 </tr>

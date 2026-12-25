@@ -232,6 +232,14 @@ export function mixItemsOf(items: Iterable<Item>): MixItem[] {
   return result;
 }
 
+// The server's RestoreItemCrafting.PricePerOptLvl; levels above the list cost as much as its last one.
+const RESTORE_PRICES = [100_000, 110_000, 120_000, 130_000, 140_000, 150_000, 200_000, 220_000, 240_000, 280_000, 320_000, 360_000,
+  400_000, 500_000];
+
+/** The zen for restoring a harmony option of this level. */
+export const restorePrice = (optionLevel: number): number =>
+  RESTORE_PRICES[Math.min(Math.max(optionLevel, 0), RESTORE_PRICES.length - 1)];
+
 const SEED_SPHERE_TAG = 'socketSeedSphere';
 const hasTag = (type: number, tag: string): boolean =>
   (itemDefinition(Math.floor(type / MAX_ITEM_INDEX), type % MAX_ITEM_INDEX)?.tags ?? []).includes(tag);
@@ -290,6 +298,9 @@ function itemNameAt(type: number, level: number): string {
   };
   try { return itemNameText(item); } catch { return ''; }
 }
+
+/** The server's answer to the items in the grid (ItemCraftingPreviewExtended): the rate with every bonus, the price without the tax. */
+export interface MixPreview { mixId: number; successRate: number; price: number }
 
 /** CMixRecipes for one mix type: the recipe check of the items in the grid. */
 export class MixRecipes {
@@ -497,6 +508,14 @@ export class MixRecipes {
     if (this.successRate > 100) this.successRate = 100;
   }
 
+  /** Takes the rate and the price the server calculated, when it means the same mix. */
+  useServerPreview(preview: MixPreview | null): boolean {
+    if (!preview || !this.current || preview.mixId !== this.currentMixId) return false;
+    this.successRate = preview.successRate;
+    this.requiredZen = preview.price;
+    return true;
+  }
+
   private atEnd(): boolean { return this.rateAt >= this.rates.length || this.rates[this.rateAt].op === OP.RP; }
 
   private addSub(): number {
@@ -551,8 +570,9 @@ export class MixRecipes {
     switch (recipe.zenType) {
       case 'A': case 'C': this.requiredZen = recipe.zen; break;
       case 'B': this.requiredZen = (this.successRate * recipe.zen) >>> 0; break;
-      // 'D' (restoring a harmony option) reads the harmony option's price table, not loaded on the web yet.
-      default: void items; break;
+      // 'D': restoring a harmony option costs by the option's level.
+      case 'D': this.requiredZen = restorePrice((items[0]?.harmony ?? 0) & 0x0f); break;
+      default: break;
     }
   }
 

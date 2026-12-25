@@ -588,10 +588,96 @@ public sealed class SharedPlugInSettingsAn4Tests
         Assert.That(list.Any(x => x.TypeId == typeof(GameNamePlugIn).GUID && x.IsActive), Is.True);
     }
 
+    /// <summary>
+    /// Undo and "back to default" work with the settings which count: the shared ones, not an old row of the program's own
+    /// database, with and without a world.
+    /// </summary>
+    /// <param name="hasWorld">Whether the program has a game configuration.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task UndoAndDefaultsWorkWithTheSharedSettingsAsync(bool hasWorld)
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+        var id = typeof(NewsPlugIn).GUID;
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration game;
+        using (var setup = persistence.CreateNewContext())
+        {
+            game = setup.CreateNew<GameConfiguration>();
+            var old = setup.CreateNew<PlugInConfiguration>();
+            old.TypeId = id;
+            old.IsActive = true;
+            old.SetConfiguration(new NewsConfiguration { FileName = "old.json" }, null);
+            game.PlugInConfigurations.Add(old);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var holder = new PlugInConfiguration();
+        holder.SetConfiguration(new NewsConfiguration { FileName = "shared.json" }, null);
+        var before = holder.CustomConfiguration!;
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(id, true, before, DateTime.UtcNow)).ConfigureAwait(false);
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        var owner = source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()));
+        if (hasWorld)
+        {
+            owner.ReturnsAsync(game);
+        }
+        else
+        {
+            owner.ThrowsAsync(new OwnerNotFoundException(typeof(GameConfiguration), Guid.Empty));
+        }
+
+        var history = new PanelSaveHistory();
+        var writes = CreateWriteOperations(persistence, source.Object, HnmoHostMode.Shared, history);
+        var changed = new NewsConfiguration { FileName = "changed.json" };
+        holder.SetConfiguration(changed, null);
+        using (history.Begin("news"))
+        {
+            var preview = await writes.ReplaceFromPanelAsync(id, changed, holder.CustomConfiguration!, false, null, default).ConfigureAwait(false);
+            await writes.ReplaceFromPanelAsync(id, changed, holder.CustomConfiguration!, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        }
+
+        var save = history.LastOf("news");
+        Assert.That(save!.Changes.Single().Before.Settings, Is.EqualTo(before));
+        foreach (var difference in await writes.CompareWithDefaultsAsync([id], default).ConfigureAwait(false))
+        {
+            Assert.That(difference.Before.Settings, Is.EqualTo(holder.CustomConfiguration), "compared with settings which don't count");
+        }
+
+        await writes.ApplyPanelChangesAsync(save.Changes.Select(c => new PanelPlugInChange(c.PluginId, c.After, c.Before)).ToList(), default).ConfigureAwait(false);
+        Assert.That((await shared.GetAsync(id).ConfigureAwait(false))!.CustomConfiguration, Is.EqualTo(before));
+    }
+
+    /// <summary>A page compares with the shared settings when it saves, and keeps what somebody else changed there.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task APageSavesIntoTheSharedSettingsAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+        var id = typeof(GameNamePlugIn).GUID;
+        var persistence = new InMemoryPersistenceContextProvider();
+        await SaveLocalAsync(persistence, id, true, JsonSerializer.Serialize(new GameNameConfiguration { Name = "Local MU" })).ConfigureAwait(false);
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(id, true, JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared MU" }), DateTime.UtcNow)).ConfigureAwait(false);
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OwnerNotFoundException(typeof(GameConfiguration), Guid.Empty));
+        var writes = CreateWriteOperations(persistence, source.Object, HnmoHostMode.Shared);
+
+        var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(persistence, typeof(GameNamePlugIn), default).ConfigureAwait(false);
+        var edit = PlugInSettingsEdit.Of(typeof(GameNamePlugIn), saved, isActive);
+        saved!.Name = "Nova MU";
+        Assert.That(await edit.TrySaveAsync(persistence, writes, saved, isActive).ConfigureAwait(false), Is.EqualTo(PlugInSettingsSaveResult.Saved));
+        Assert.That((await shared.GetAsync(id).ConfigureAwait(false))!.CustomConfiguration, Does.Contain("Nova MU"));
+    }
+
     private static PluginWriteOperations CreateWriteOperations(
         IPersistenceContextProvider persistence,
         IDataSource<GameConfiguration> dataSource,
-        HnmoHostMode hostMode)
+        HnmoHostMode hostMode,
+        PanelSaveHistory? history = null)
     {
         var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
         return new PluginWriteOperations(
@@ -600,7 +686,8 @@ public sealed class SharedPlugInSettingsAn4Tests
             manager,
             AdminOperationTestServices.CreateExecutor(),
             new AdminChangeConfirmation(TimeProvider.System),
-            new AdminWriteSettings { ReadOnly = false, HostMode = hostMode });
+            new AdminWriteSettings { ReadOnly = false, HostMode = hostMode },
+            history);
     }
 
     private static async Task SaveLocalAsync(InMemoryPersistenceContextProvider persistence, Guid typeId, bool isActive, string json)
