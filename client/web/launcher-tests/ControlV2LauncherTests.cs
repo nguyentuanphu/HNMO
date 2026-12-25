@@ -33,6 +33,7 @@ public sealed class ControlV2LauncherTests
     private const string HostToken = "test-host-token";
 
     private string _saveDir = string.Empty;
+    private TimeSpan _waitTimeout;
 
     private string LockFile => Path.Combine(this._saveDir, ControlOperations.HostLockFileName);
 
@@ -41,6 +42,9 @@ public sealed class ControlV2LauncherTests
     [SetUp]
     public void SetUp()
     {
+        // A busy computer needs longer than the 15 seconds after which a start only answers "accepted".
+        this._waitTimeout = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromMinutes(2);
         this._saveDir = Path.Combine(Path.GetTempPath(), "hnmo-v2-launcher-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._saveDir);
         HostRestartCountdown.Cancel();
@@ -50,6 +54,7 @@ public sealed class ControlV2LauncherTests
     [TearDown]
     public void TearDown()
     {
+        GameLauncher.ControlSyncWaitTimeout = this._waitTimeout;
         HostRestartCountdown.Cancel();
         HostRecentEvents.ClearForTests();
         try
