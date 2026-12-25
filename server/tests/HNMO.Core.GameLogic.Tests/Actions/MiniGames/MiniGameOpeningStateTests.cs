@@ -25,7 +25,7 @@ internal sealed class MiniGameOpeningStateTests : MiniGameTestBase
     [TestCase(RealmKind.SeasonSix, "BloodCastle 12345678, DevilSquare 1234567, ChaosCastle 1234567, IllusionTemple 123456, Kanturu 0, Doppelganger 1, ImperialGuardian 1")]
     [TestCase(RealmKind.SeasonNine, "BloodCastle 12345678, DevilSquare 1234567, ChaosCastle 1234567, IllusionTemple 123456, Kanturu 0, Doppelganger 1, ImperialGuardian 1")]
     [TestCase(RealmKind.Classic, "BloodCastle 123456, DevilSquare 1234")]
-    [TestCase(RealmKind.Arena, "")]
+    [TestCase(RealmKind.Arena, "BloodCastle 12345678, DevilSquare 1234567, ChaosCastle 1234567, IllusionTemple 123456, Kanturu 0, Doppelganger 1, ImperialGuardian 1")]
     public void Availability(RealmKind realm, string expected)
     {
         this.World.Realm = realm;
@@ -59,7 +59,7 @@ internal sealed class MiniGameOpeningStateTests : MiniGameTestBase
     [TestCase(RealmKind.Classic, MiniGameType.BloodCastle, 0, 331, 6, 6)]
     [TestCase(RealmKind.Classic, MiniGameType.BloodCastle, 0, 331, 7, -1)]
     [TestCase(RealmKind.Classic, MiniGameType.ChaosCastle, 0, 20, 1, -1)]
-    [TestCase(RealmKind.Arena, MiniGameType.BloodCastle, 0, 20, 1, -1)]
+    [TestCase(RealmKind.Arena, MiniGameType.BloodCastle, 0, 20, 1, 1)]
     public void SuitableLevel(RealmKind realm, MiniGameType type, int percent, int level, byte requested, int expected)
     {
         this.World.Realm = realm;
@@ -106,7 +106,11 @@ internal sealed class MiniGameOpeningStateTests : MiniGameTestBase
     public async Task NoTimeAsync(MiniGameType type, bool hasDefinition, string culture, string key)
     {
         PlayerMessage.Culture = CultureInfo.GetCultureInfo(culture);
-        this.World.Realm = hasDefinition ? RealmKind.SeasonNine : RealmKind.Arena;
+        foreach (var definition in this.World.Configuration.MiniGameDefinitions)
+        {
+            definition.IsActive = hasDefinition;
+        }
+
         await new MiniGameOpeningStateRequestAction().HandleRequestAsync(this.Player, type, 1).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"BlueNormal: {PlayerMessage.ResourceManager.GetString(key, PlayerMessage.Culture)}" }));
     }

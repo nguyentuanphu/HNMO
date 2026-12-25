@@ -186,7 +186,7 @@ public partial class Player
         var facts = new ItemFacts(item, settings);
         var profile = settings.Get(definition).Requirements;
         return definition.Requirements.Zip(facts.Requirements).All(x => x.First.Attribute is not { } attribute
-            || loaded.Attributes[attribute] >= ItemRequirements.GetValue(facts, x.Second, profile));
+            || loaded.Attributes[ItemKinds.GetComparedAttribute(attribute)] >= ItemRequirements.GetValue(facts, x.Second, profile));
     }
 
     /// <summary>Takes durability from a worn item. The client is told when the whole number changes.</summary>

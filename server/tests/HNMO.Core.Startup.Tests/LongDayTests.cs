@@ -26,6 +26,7 @@ internal sealed class LongDayTests
     private const string Hunter = "test0Dk";
     private const string Novice = "Novice";
     private const string Wizard = "test2Dw";
+    private const string Champion = "test9Dk";
     private const byte JewelSlot = 12;
     private const byte VaultJewelSlot = 13;
     private const int Gift = 10_000;
@@ -52,9 +53,29 @@ internal sealed class LongDayTests
         await using var database = await TestRealmDatabase.CreateAsync(season).ConfigureAwait(false);
         string hunterBefore;
         string noviceBefore;
+        string championBefore;
+        var score = 0;
         byte place = 0;
         await using (var realm = await RunningRealm.StartAsync(season, extensions, offset, database.ConnectionSettings, args: "-autostart").ConfigureAwait(false))
         {
+            // At first, because the others would stand among the monsters for all this time.
+            await using (var third = await ConnectAsync(realm, port, version).ConfigureAwait(false))
+            {
+                var champion = await EnterAsync(realm, third, "test9", Champion).ConfigureAwait(false);
+                if (isArena)
+                {
+                    await DevilSquareSteps.CheckRefusalAsync(third, champion).ConfigureAwait(false);
+                }
+                else
+                {
+                    score = await DevilSquareSteps.TakePartAsync(third, champion).ConfigureAwait(false);
+                }
+
+                championBefore = Describe(champion);
+                CheckProblems(extensions);
+                await LeaveAsync(third, realm, Champion).ConfigureAwait(false);
+            }
+
             await using var client = await ConnectAsync(realm, port, version).ConfigureAwait(false);
             await using var otherClient = await ConnectAsync(realm, port, version).ConfigureAwait(false);
             var hunter = new Side(client, await EnterAsync(realm, client, "test0", Hunter).ConfigureAwait(false));
@@ -95,6 +116,18 @@ internal sealed class LongDayTests
             if (!isArena)
             {
                 await TakeFromVaultAsync(hunter, place).ConfigureAwait(false);
+            }
+
+            await using (var third = await ConnectAsync(realm, port, version).ConfigureAwait(false))
+            {
+                var champion = await EnterAsync(realm, third, "test9", Champion).ConfigureAwait(false);
+                Assert.That(Describe(champion), Is.EqualTo(championBefore));
+                if (!isArena)
+                {
+                    await DevilSquareSteps.CheckRankingAsync(champion, score).ConfigureAwait(false);
+                }
+
+                await LeaveAsync(third, realm, Champion).ConfigureAwait(false);
             }
 
             // The other player goes on with another character.

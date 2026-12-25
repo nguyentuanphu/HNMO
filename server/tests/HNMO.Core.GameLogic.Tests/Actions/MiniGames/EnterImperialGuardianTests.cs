@@ -89,12 +89,11 @@ internal class EnterImperialGuardianTests : MiniGameTestBase
         }
     }
 
-    /// <summary>The first check is whether there is a game today; Classic and the Arena have none.</summary>
+    /// <summary>The first check is whether there is a game today; Classic has none.</summary>
     /// <param name="reason">Why there is none.</param>
     [TestCase("inactive")]
     [TestCase("missing")]
     [TestCase("Classic")]
-    [TestCase("Arena")]
     public async Task NotOpenAsync(string reason)
     {
         this.SetDay(5);

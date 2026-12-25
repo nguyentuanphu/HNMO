@@ -105,7 +105,10 @@ public abstract class ScoredMiniGame(MiniGameDefinition definition, GameContext 
     /// <remarks>Unconfirmed: in a context of its own, so that nobody has to wait for the next save of a player.</remarks>
     private async ValueTask SaveAsync(IReadOnlyList<MiniGameScore> scores)
     {
-        using var context = this.GameContext.PersistenceContextProvider.CreateNewContext(this.GameContext.Configuration);
+        using var context = this.GameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(MiniGameRankingEntry), false, this.GameContext.Configuration);
+
+        // The definition of the running game would bring its whole configuration with it, which can't be stored here.
+        var definition = await context.GetByIdAsync<MiniGameDefinition>(this.Definition.GetId()).ConfigureAwait(false);
         var now = this.GameContext.Clock.UtcNow;
         foreach (var score in scores)
         {
@@ -120,7 +123,7 @@ public abstract class ScoredMiniGame(MiniGameDefinition definition, GameContext 
             entry.Rank = score.Rank;
             entry.Score = score.Score;
             entry.Character = stored;
-            entry.MiniGame = this.Definition;
+            entry.MiniGame = definition;
         }
 
         await context.SaveChangesAsync().ConfigureAwait(false);

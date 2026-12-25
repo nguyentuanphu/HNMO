@@ -443,6 +443,32 @@ public class PlayerContextTests
         Assert.That(await other.GetAsync<HNMO.DataModel.Entities.CastleSiegePendingReward>().ConfigureAwait(false), Has.Exactly(1).Items);
     }
 
+    /// <summary>The ranking of a mini game is stored in its own context, with the character and the game as they are.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RankingIsStoredAsync()
+    {
+        var account = this.CreateAccount("Person", "Alpha");
+        await this.StoreAsync(account).ConfigureAwait(false);
+        using (var context = Open())
+        {
+            var entry = context.CreateNew<HNMO.DataModel.Statistics.MiniGameRankingEntry>();
+            (entry.Rank, entry.Score, entry.Timestamp) = (1, 10, Now);
+            entry.Character = await context.GetByIdAsync<HNMO.DataModel.Entities.Character>(account.RawCharacters.Single().Id).ConfigureAwait(false);
+            entry.MiniGame = await context.GetByIdAsync<HNMO.DataModel.Configuration.MiniGameDefinition>(this._game.Id).ConfigureAwait(false);
+            Assert.That((entry.Character, entry.MiniGame), Is.Not.EqualTo(((HNMO.DataModel.Entities.Character?)null, (HNMO.DataModel.Configuration.MiniGameDefinition?)null)));
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        await using var database = new EntityDataContext(this._database.Options);
+        var stored = await database.Set<MiniGameRankingEntry>().SingleAsync().ConfigureAwait(false);
+        Assert.That((stored.Rank, stored.Score, stored.Timestamp, stored.CharacterId, stored.MiniGameId), Is.EqualTo((1, 10, (DateTime?)Now, (Guid?)account.RawCharacters.Single().Id, (Guid?)this._game.Id)));
+        using var other = Open();
+        Assert.That(await other.GetAsync<HNMO.DataModel.Statistics.MiniGameRankingEntry>().ConfigureAwait(false), Has.Exactly(1).Items);
+
+        EntityFrameworkContext Open() => new(TypedContext.Create(typeof(MiniGameRankingEntry), this._database.Options), this._provider, NullLogger<EntityFrameworkContext>.Instance);
+    }
+
     /// <summary>Two operations of one account at the same time wait for each other, so that no jewel is spent twice.</summary>
     /// <returns>The task.</returns>
     [Test]

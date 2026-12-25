@@ -17,9 +17,9 @@ public sealed class MiniGameRules : IMiniGameRules
     public static MiniGameRules Instance { get; } = new();
 
     /// <inheritdoc />
+    /// <remarks>The events also open and are announced in the arena. Nobody comes in, because nobody can leave its map.</remarks>
     public bool IsMiniGameAllowed(RealmKind realm, MiniGameDefinition definition) => realm switch
     {
-        RealmKind.Arena => false,
         RealmKind.Classic => definition is { Type: MiniGameType.BloodCastle, GameLevel: >= 1 and <= 6 } or { Type: MiniGameType.DevilSquare, GameLevel: >= 1 and <= 4 },
         _ => true,
     };

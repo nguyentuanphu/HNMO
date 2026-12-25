@@ -63,6 +63,20 @@ internal static class ItemKinds
     public static ItemRequirementKind GetRequirementKind(AttributeDefinition? attribute)
         => attribute is null ? ItemRequirementKind.Other : RequirementKinds.GetValueOrDefault(attribute.Id, ItemRequirementKind.Other);
 
+    /// <summary>Gets the attribute of a character which is compared with a requirement.</summary>
+    /// <param name="attribute">The attribute of the requirement.</param>
+    /// <returns>The attribute of the character.</returns>
+    /// <remarks>Most items name a value of their own for the calculation. No character has it, it stands for the whole stat.</remarks>
+    public static AttributeDefinition GetComparedAttribute(AttributeDefinition attribute) => GetRequirementKind(attribute) switch
+    {
+        ItemRequirementKind.Strength => Stats.TotalStrength,
+        ItemRequirementKind.Agility => Stats.TotalAgility,
+        ItemRequirementKind.Vitality => Stats.TotalVitality,
+        ItemRequirementKind.Energy => Stats.TotalEnergy,
+        ItemRequirementKind.Leadership => Stats.TotalLeadership,
+        _ => attribute,
+    };
+
     /// <summary>Gets the requirement which an attribute lowers.</summary>
     /// <param name="attribute">The attribute.</param>
     /// <returns>The kind of requirement; <c>null</c> if it lowers none.</returns>

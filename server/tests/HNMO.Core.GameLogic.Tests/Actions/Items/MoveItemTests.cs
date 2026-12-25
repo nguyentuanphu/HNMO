@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Actions.Items;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -126,6 +127,33 @@ internal class MoveItemTests : ActionTestBase
         await this.MoveAsync(Bag, 2).ConfigureAwait(false);
         this.AssertLog(isMoved ? ["moved to Inventory 2"] : isTold ? ["not moved", $"BlueNormal: {PlayerMessage.YouCantWearThisItem}"] : ["not moved"]);
         Assert.That(item.ItemSlot, Is.EqualTo(isMoved ? 2 : Bag));
+    }
+
+    /// <summary>An item names the stat or the value for its calculation. Both are compared with the whole stat of the character.</summary>
+    /// <remarks>The item needs 20 + 100 * 10 * 3 / 100, for energy with 4 instead of 3.</remarks>
+    /// <param name="stat">The stat.</param>
+    /// <param name="isOwnValue">Whether the item names the value for the calculation.</param>
+    /// <param name="missing">How much the character is short of it.</param>
+    [Test]
+    public async Task StatRequirementAsync([Values(0, 1, 2, 3, 4)] int stat, [Values] bool isOwnValue, [Values(0, 1)] int missing)
+    {
+        var (whole, own, needed) = new[]
+        {
+            (Stats.TotalStrength, Stats.TotalStrengthRequirementValue, 50),
+            (Stats.TotalAgility, Stats.TotalAgilityRequirementValue, 50),
+            (Stats.TotalVitality, Stats.TotalVitalityRequirementValue, 50),
+            (Stats.TotalEnergy, Stats.TotalEnergyRequirementValue, 60),
+            (Stats.TotalLeadership, Stats.TotalLeadershipRequirementValue, 50),
+        }[stat];
+        var helm = this.Kind(2);
+        helm.DropLevel = 10;
+        helm.Requirements.Add(ModelBuilder.Requirement(isOwnValue ? own : whole, 100));
+        this.Player.Attributes!.AddElement(new SimpleElement(needed - missing, AggregateType.AddRaw), whole);
+        Assert.That(this.Player.Attributes[whole], Is.EqualTo(needed - missing));
+        var item = await this.AddAsync(Bag, helm).ConfigureAwait(false);
+        await this.MoveAsync(Bag, 2).ConfigureAwait(false);
+        this.AssertLog(missing == 0 ? ["moved to Inventory 2"] : ["not moved", $"BlueNormal: {PlayerMessage.YouCantWearThisItem}"]);
+        Assert.That(item.ItemSlot, Is.EqualTo(missing == 0 ? 2 : Bag));
     }
 
     /// <summary>Players nearby see what is put on and taken off.</summary>

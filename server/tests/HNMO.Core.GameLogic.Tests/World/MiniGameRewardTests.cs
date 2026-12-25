@@ -95,6 +95,7 @@ internal class MiniGameRewardTests : MiniGameRunTestBase
 
         using var context = this.World.PersistenceContextProvider.CreateNewContext(this.World.Configuration);
         players.ForEach(x => context.Attach(x.Player.SelectedCharacter!));
+        context.Attach(definition);
         await context.SaveChangesAsync().ConfigureAwait(false);
         await this.BeginAsync(game).ConfigureAwait(false);
         var monsters = new Queue<Monster>(game.Map.GetObjects().OfType<Monster>());
