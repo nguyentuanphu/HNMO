@@ -185,6 +185,15 @@ public sealed class LoginNameChangeTests
         Assert.That(new LoginNameChange(Old, New) { IsNameOfCharacter = isCharacter }.Rename(json, LoginNameStates.Find("escrow")!), Is.EqualTo(!isCharacter));
     }
 
+    /// <summary>Money which came too late belongs to its buyer also after the change, or nobody could send it back.</summary>
+    [Test]
+    public void BuyersOfLatePaymentsAreRenamed()
+    {
+        var json = JsonNode.Parse("""{"Contracts":[{"LapsedBuyers":{"PAY1":"mixed","PAY2":"other"},"LatePayments":[{"BuyerLogin":"mixed"},{"BuyerLogin":"other"}]}]}""");
+        Assert.That(new LoginNameChange(Old, New).Rename(json, LoginNameStates.Find("escrow")!), Is.True);
+        Assert.That(json!.ToJsonString(), Is.EqualTo("""{"Contracts":[{"LapsedBuyers":{"PAY1":"FreshOne","PAY2":"other"},"LatePayments":[{"BuyerLogin":"FreshOne"},{"BuyerLogin":"other"}]}]}"""));
+    }
+
     /// <summary>Large and small letters alone are no new name.</summary>
     [Test]
     public void SameNameIsRefused() => Assert.That(() => new LoginNameChange("mixed", "MIXED"), Throws.ArgumentException);

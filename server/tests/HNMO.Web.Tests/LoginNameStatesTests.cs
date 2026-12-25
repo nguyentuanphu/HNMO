@@ -89,7 +89,7 @@ public sealed partial class LoginNameStatesTests
     private static readonly string[] OtherKeys =
     [
         "arena: GUILDS.{}", "combiningLeftovers: OWED.{}", "community: PAIDDISCORDUSERS.{}", "community: ENTRIES.{}", "community: OWED.{}",
-        "escrow: CUMULATIVEFEETOTALS.{}", "giftCodes: USES.{}", "giftCodes: CLAIMS.{}", "giftCodes: USEDBATCHCODES.{}", "giftCodes: OWED.{}",
+        "escrow: CONTRACTS[].LAPSEDBUYERS.{}", "escrow: CUMULATIVEFEETOTALS.{}", "giftCodes: USES.{}", "giftCodes: CLAIMS.{}", "giftCodes: USEDBATCHCODES.{}", "giftCodes: OWED.{}",
         "gmManager: ASSIGNMENTS.{}", "jewelBank: ACCOUNTS.*.{}", "marriage: REMARRYCOOLDOWNUNTILUTC.{}", "missions: CHARACTERS.{}",
         "missions: CHARACTERS.*.DAILY.{}", "missions: CHARACTERS.*.WEEKLY.{}", "missions.char: DAILY.{}", "missions.char: WEEKLY.{}",
         "mountChain: ACCOUNTS.*.UNLOCKED.{}", "mountChain: OWED.{}", "onboarding: CHARACTERS.{}", "onboarding: OWED.{}", "resets: CHARACTERS.{}",

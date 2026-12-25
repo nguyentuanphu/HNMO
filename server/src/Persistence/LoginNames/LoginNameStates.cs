@@ -57,6 +57,8 @@ public static class LoginNameStates
                 Own("Contracts[].TargetBuyer") with { Use = LoginNameUse.OwnedOrCharacter },
                 Own("Contracts[].CompletedAttemptScope", AsIs, "*:{}:*"),
                 Own("Contracts[].CompletedCreateScope", AsIs, "{}:*"),
+                Own("Contracts[].LapsedBuyers.*"),
+                Own("Contracts[].LatePayments[].BuyerLogin"),
                 .. Goods("OwedDeliveries[]"),
                 .. Goods("StuckBoundItems[]"),
                 .. Goods("FrozenBoundDeliveries[]"),
