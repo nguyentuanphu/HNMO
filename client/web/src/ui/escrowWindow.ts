@@ -280,6 +280,15 @@ export interface EscrowWindowOptions {
 
 type EscrowTab = 'open' | 'create' | 'history';
 
+/** The command is a packet of at most 255 bytes; five of them come before the text. */
+const MAX_COMMAND_BYTES = 250;
+
+/** The text of a command without its empty fields: the server reads a missing field as empty, 0 or false. */
+export function escrowCommandJson(payload: Record<string, unknown>): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(payload).filter(([, value]) =>
+    value !== '' && value !== 0 && value !== false && value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0))));
+}
+
 export class EscrowWindow {
   private readonly panel: HnmoPanel;
   private state: EscrowStatePayload | null = null;
@@ -417,6 +426,30 @@ export class EscrowWindow {
   private sendAction(action: number, payload: Record<string, unknown>): void {
     if (action !== 0) {
       if (this.actionInFlight) return;
+      if ((action === 1 || action === 2 || action === 5 || action === 11) && typeof payload.clientRequestId !== 'string') {
+        const key = `${action}:${String(payload.contractId ?? this.createMode)}:${String(payload.priceAmount ?? '')}:${String(payload.targetBuyer ?? '')}`;
+        payload = { ...payload, clientRequestId: this.nextClientRequestId(key) };
+      }
+    }
+    const json = escrowCommandJson(payload);
+    if (new TextEncoder().encode(json).length > MAX_COMMAND_BYTES) {
+      if (action === 8 && payload.receiptBase64) {
+        // A picture never fits. The payer decides whether to go on without it.
+        this.pendingReceiptMime = '';
+        this.pendingReceiptBase64 = '';
+        this.options.message(this.t(
+          "Not sent: the receipt picture can't be sent from the game. Press I've Paid again to send without it, and keep the picture.",
+          'Chưa gửi được: game không gửi được ảnh biên lai. Bấm lại "Tôi đã chuyển khoản" để gửi không kèm ảnh, và hãy giữ lại ảnh.',
+        ));
+        return;
+      }
+      this.options.message(this.t(
+        'Not sent: the texts are too long together. Please shorten them, for example the names.',
+        'Chưa gửi được: các nội dung nhập cộng lại quá dài. Hãy viết ngắn hơn, ví dụ phần tên.',
+      ));
+      return;
+    }
+    if (action !== 0) {
       this.actionInFlight = true;
       if (this.actionLockTimer !== null) {
         window.clearTimeout(this.actionLockTimer);
@@ -426,13 +459,9 @@ export class EscrowWindow {
         this.actionLockTimer = null;
         if (this.panel.isOpen()) this.render();
       }, 8000);
-      if ((action === 1 || action === 2 || action === 5 || action === 11) && typeof payload.clientRequestId !== 'string') {
-        const key = `${action}:${String(payload.contractId ?? this.createMode)}:${String(payload.priceAmount ?? '')}:${String(payload.targetBuyer ?? '')}`;
-        payload = { ...payload, clientRequestId: this.nextClientRequestId(key) };
-      }
       if (this.panel.isOpen()) this.render();
     }
-    this.options.send('HnmoEscrowCommand', { Action: action, Payload: JSON.stringify(payload) });
+    this.options.send('HnmoEscrowCommand', { Action: action, Payload: json });
   }
 
   private render(): void {
