@@ -141,13 +141,26 @@ public class MissionsConfiguration
     /// Creates the default missions.
     /// </summary>
     /// <returns>The missions.</returns>
-    public static List<MissionDefinition> CreateDefaultMissions()
+    public static List<MissionDefinition> CreateDefaultMissions() => CreateDefaultMissions(isClassic: false);
+
+    /// <summary>
+    /// Creates the default missions for a realm.
+    /// </summary>
+    /// <param name="isClassic">Whether the realm is Classic 0.97d (no Chaos Castle).</param>
+    /// <returns>The missions.</returns>
+    public static List<MissionDefinition> CreateDefaultMissions(bool isClassic)
     {
         static MissionItemReward Jewel(short group, short number, int count = 1) => new() { Group = group, Number = number, Count = count };
+        var eventTitleEn = isClassic
+            ? "Take part in an event to the end (Blood Castle or Devil Square)"
+            : "Take part in an event to the end (Blood Castle, Devil Square or Chaos Castle)";
+        var eventTitleVi = isClassic
+            ? "Tham gia một sự kiện đến cuối (Huyết Lâu hoặc Quảng Trường Quỷ)"
+            : "Tham gia một sự kiện đến cuối (Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu)";
         return
         [
             new() { Id = "daily-kill", Period = MissionPeriod.Daily, Kind = MissionKind.KillMonsters, Target = 300, TitleEn = "Defeat 300 monsters", TitleVi = "Hạ gục 300 quái vật", Reward = new() { Zen = 500_000, Coins = 10 } },
-            new() { Id = "daily-event", Period = MissionPeriod.Daily, Kind = MissionKind.FinishEvent, Target = 1, TitleEn = "Take part in an event to the end (Blood Castle, Devil Square or Chaos Castle)", TitleVi = "Tham gia một sự kiện đến cuối (Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu)", Reward = new() { Items = [Jewel(14, 13)], Coins = 10 } },
+            new() { Id = "daily-event", Period = MissionPeriod.Daily, Kind = MissionKind.FinishEvent, Target = 1, TitleEn = eventTitleEn, TitleVi = eventTitleVi, Reward = new() { Items = [Jewel(14, 13)], Coins = 10 } },
             new() { Id = "daily-mix", Period = MissionPeriod.Daily, Kind = MissionKind.ChaosMachineMix, Target = 3, TitleEn = "Make 3 successful mixes at the chaos machine", TitleVi = "Pha chế thành công 3 lần ở máy Chaos", Reward = new() { Zen = 300_000, Coins = 5 } },
             new() { Id = "daily-zen", Period = MissionPeriod.Daily, Kind = MissionKind.PickUpZen, Target = 1_000_000, TitleEn = "Pick up 1,000,000 zen", TitleVi = "Nhặt 1.000.000 Zen", Reward = new() { Coins = 5 } },
             new() { Id = "daily-online", Period = MissionPeriod.Daily, Kind = MissionKind.PlayMinutes, Target = 60, TitleEn = "Play for 60 minutes", TitleVi = "Chơi 60 phút", Reward = new() { Zen = 200_000, Coins = 5 } },

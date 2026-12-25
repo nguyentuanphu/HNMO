@@ -222,6 +222,8 @@
     #hudToolsToggle:hover, .hud-tools.expanded #hudToolsToggle { border-color: var(--gold); background: rgba(212, 175, 55, 0.16); }
     .hud-tools-items { display: none; position: absolute; left: 0; top: calc(100% + 6px); align-items: center; gap: 3px; min-height: 34px; padding: 3px 8px; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65); white-space: nowrap; z-index: 60; touch-action: manipulation; }
     .hud-tools.expanded .hud-tools-items { display: inline-flex; }
+    /* The open tools are above the HNMO windows (80, 81), which reach up to them, and below the questions (90 and more). */
+    .hud:has(.hud-tools.expanded) { z-index: 85; }
     #hnmoBugButton { padding: 0; border-radius: 50%; font: 14px/1 system-ui, sans-serif; color: var(--gold); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     #switchCharacterButton { padding: 0; border-radius: 50%; color: var(--gold); border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     .hud-tools #soundButton, .hud-tools #guideButton, .hud-tools #settingsButton, .hud-tools #hnmoBugButton, .hud-tools #switchCharacterButton { width: 30px; height: 30px; background: transparent; border-color: transparent; touch-action: manipulation; }
