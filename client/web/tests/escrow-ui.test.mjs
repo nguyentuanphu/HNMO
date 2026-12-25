@@ -310,3 +310,30 @@ test('EscrowWindow lets a buyer dispute a reservation whose time ran out', () =>
     undoDom();
   }
 });
+
+test('EscrowWindow says that a transfer is only safe while the payment time runs', () => {
+  const undoDom = installFakeDom();
+  try {
+    const win = new EscrowWindow({ send: () => {}, message: () => {} });
+    win.open('open');
+    const contract = baseState().openContracts[0];
+    const direct = {
+      ...contract, contractId: 'C-DIRECT', mode: 'DirectVnd', status: 'ReservedForPayment',
+      directVnd: { bankBin: '', bankName: 'Bank', bankAccountNumber: '', bankAccountName: '', paymentReference: 'HNMO-A', sellerBondCoins: 0, serviceFeeCoins: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    const host = {
+      ...contract, contractId: 'C-HOST', mode: 'HostVnd', status: 'ReservedForPayment',
+      hostVnd: { hostBankBin: '', hostBankName: 'Bank', hostBankAccountNumber: '', hostBankAccountName: '', paymentReference: 'HNMO-B', hostFeeVnd: 0, netSellerPayoutVnd: 0, paymentDeadlineSydney: '2026-12-26 10:00' },
+    };
+    const notes = (element) => [...(element.className === 'escrow-transfer-note' ? [element.textContent] : []), ...(element.children ?? []).flatMap(notes)];
+    win.handlePacket(statePacket(baseState({ openContracts: [direct, host] })));
+    assert.equal(notes(win.panel.body).length, 2);
+    assert.match(notes(win.panel.body)[0], /only safe while the payment time runs/);
+
+    // Paid: nothing more to send.
+    win.handlePacket(statePacket(baseState({ openContracts: [{ ...direct, status: 'BuyerMarkedPaid' }] })));
+    assert.equal(notes(win.panel.body).length, 0);
+  } finally {
+    undoDom();
+  }
+});

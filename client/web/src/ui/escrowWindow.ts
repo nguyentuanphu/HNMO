@@ -701,6 +701,7 @@ export class EscrowWindow {
         const rLine = document.createElement('div');
         rLine.textContent = `${this.t('Transfer Ref', 'Nội dung CK')}: ${dv.paymentReference || 'Locked until accepted'}${dv.sellerBondCoins > 0 ? ` | ${this.t('Seller Bond', 'Cọc')}: ${dv.sellerBondCoins}` : ''}`;
         infoDiv.append(rLine);
+        if (st === 'ReservedForPayment') infoDiv.append(this.createTransferTimeNote());
         if (dv.receiptBase64 && dv.receiptMime) {
           const rImg = document.createElement('img');
           rImg.src = `data:${dv.receiptMime};base64,${dv.receiptBase64}`;
@@ -730,6 +731,7 @@ export class EscrowWindow {
         }
         const infoDiv = document.createElement('div');
         infoDiv.textContent = `${this.t('Host Bank', 'TK Chủ server')}: ${hv.hostBankName} ${hv.hostBankAccountNumber} (${hv.hostBankAccountName}) | ${this.t('Ref', 'ND')}: ${hv.paymentReference}`;
+        infoDiv.append(this.createTransferTimeNote());
         payBox.append(infoDiv);
         card.append(payBox);
       }
@@ -1324,6 +1326,18 @@ export class EscrowWindow {
     card.append(text);
     if (!r.isNoted) card.append(this.createDisputeControl(r.contractId, 'Money sent, reservation ended', 'Dispute', 'Tranh chấp'));
     return card;
+  }
+
+  /** After the deadline the reservation ends and somebody else can buy: only a transfer before it is safe. */
+  private createTransferTimeNote(): HTMLElement {
+    const note = document.createElement('div');
+    note.className = 'escrow-transfer-note';
+    note.style.color = '#f1cf7a';
+    note.textContent = this.t(
+      'A transfer is only safe while the payment time runs. Do not send money after it.',
+      'Chỉ chuyển khoản khi còn thời hạn thanh toán. Hết hạn thì đừng chuyển tiền nữa.',
+    );
+    return note;
   }
 
   private createDisputeControl(contractId: string, fallbackReason: string, labelEn: string, labelVi: string): HTMLElement {
