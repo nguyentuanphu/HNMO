@@ -15,11 +15,13 @@ fi
 # Host account commands for a computer without a browser (HNMO must be running; see README.txt):
 #   ./start-hnmo.sh --create-admin --email you@example.com [--name admin]
 #   ./start-hnmo.sh --reset-admin-password [--name admin]
+# Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
+#   ./start-hnmo.sh --move-world-data-back
 # Gets the game data back after a restore or an update that stopped halfway (HNMO must be running):
 #   ./start-hnmo.sh --rescue
 cli=""
 case "${1:-}" in
-  --create-admin|--reset-admin-password|--rescue) cli=1 ;;
+  --create-admin|--reset-admin-password|--move-world-data-back|--rescue) cli=1 ;;
 esac
 
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"

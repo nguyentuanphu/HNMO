@@ -109,8 +109,12 @@
                         <label class="form-check-label" for="impStats" title="@L("Import the monsters' life, damage, defense, rates, ranges, speeds and respawn times from MonsterList.xml where they differ.", "Nhập máu, sát thương, phòng thủ, tỉ lệ, tầm, tốc độ và thời gian hồi sinh của quái từ MonsterList.xml khi khác HNMO.")">@L("Monster Stats", "Chỉ Số Quái")</label>
                     </div>
                     <div class="form-check">
-                        <input id="impDb" class="form-check-input" type="checkbox" @bind="this._options.ImportDatabaseEntities" />
+                        <input id="impDb" class="form-check-input" type="checkbox" @bind="this._options.ImportDatabaseEntities" disabled="@this.HasSeparateAccounts" />
                         <label class="form-check-label" for="impDb" title="@L("Import Accounts, Characters, Inventories, Vaults, and Guilds from the MSSQL connection string above.", "Nhập Tài khoản, Nhân vật, Túi đồ, Rương và Guild từ chuỗi MSSQL ở trên.")">@L("MSSQL Accounts / Chars / Guilds", "CSDL Tài Khoản / Nhân Vật / Guild")</label>
+                        @if (this.HasSeparateAccounts)
+                        {
+                            <div class="form-text" id="impDbOff">@this.NoAccountImport</div>
+                        }
                     </div>
                 </div>
             </div>

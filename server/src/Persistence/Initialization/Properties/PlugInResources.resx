@@ -546,6 +546,8 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 14 ancient sets of Season 9 and stops the drop of two unused items (Gem of Secret and Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese skill names</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren Market merchants (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Equips the six Loren Market merchants (683–688) with their Season 9 shops and places them on Loren Market when running as Season 9.</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Items of the Boxes of Kundun +3 and +4</value></data>
   <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>The box +3 gives the Staff of Resurrection instead of the Thunder Staff, and the box +4 no longer gives the four divine weapons of the archangel. A box whose items you changed stays as it is.</value></data>
   <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Lucky Coin</value></data>

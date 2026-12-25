@@ -358,9 +358,9 @@ public sealed class WebsiteJewelBankController(
                 return this.StatusCode(503, new { error = "unavailable" });
             }
 
-            var isSeparateRealm = SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                || SharedAccountStore.Current is not null
-                || HnmoSeasonInstance.IsSecondary;
+            var isSeparateRealm = resolvedShared.IsSeparateDatabase
+                && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
+                    || HnmoSeasonInstance.UsesSeparateSharedDatabase());
             var sharedStore = (resolvedShared as ISharedAccountStore) ?? SharedAccountStore.Current;
             var nowUtc = DateTime.UtcNow;
             if (isSeparateRealm)
