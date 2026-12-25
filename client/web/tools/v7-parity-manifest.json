@@ -103,6 +103,7 @@
     "tradeWindow.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
     "ultimateAutoPlayWindow.ts": { "kind": "planned", "group": 1, "targetRml": "ultimate_autoplay_window.rml" },
     "vaultPages.ts": { "kind": "helper", "note": "Shared vault pagination helper" },
+    "touchArt.ts": { "kind": "helper", "note": "The pictures of mobileHud.ts and touchControls.ts" },
     "vipWindow.ts": { "kind": "planned", "group": 6, "targetRml": "vip_window.rml" },
     "worldBossWindow.ts": { "kind": "planned", "group": 3, "targetRml": "world_boss_window.rml" }
   }
