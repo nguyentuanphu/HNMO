@@ -65,8 +65,8 @@ public sealed class SeasonPlanPlugIn :
             return;
         }
 
-        var unlocked = plugIn.GetEngine().ObserveBossKill(bossId, DateTime.UtcNow);
-        await plugIn.BroadcastNewStagesAsync(gameContext, unlocked).ConfigureAwait(false);
+        plugIn.GetEngine().ObserveBossKill(bossId, DateTime.UtcNow);
+        await plugIn.BroadcastNewStagesAsync(gameContext).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -105,8 +105,8 @@ public sealed class SeasonPlanPlugIn :
         }
 
         this._lastTickUtc = now;
-        var newlyUnlocked = this.GetEngine().EvaluateConditions(now);
-        await this.BroadcastNewStagesAsync(gameContext, newlyUnlocked).ConfigureAwait(false);
+        this.GetEngine().EvaluateConditions(now);
+        await this.BroadcastNewStagesAsync(gameContext).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -119,8 +119,8 @@ public sealed class SeasonPlanPlugIn :
 
         var now = DateTime.UtcNow;
         var lvl = (int)(player.Attributes?[Stats.Level] ?? 1);
-        var newly = this.GetEngine().ObserveCharacterLevel(ch.Id.ToString(), lvl, now);
-        await this.BroadcastNewStagesAsync(player.GameContext, newly).ConfigureAwait(false);
+        this.GetEngine().ObserveCharacterLevel(ch.Id.ToString(), lvl, now);
+        await this.BroadcastNewStagesAsync(player.GameContext).ConfigureAwait(false);
         await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
     }
 
@@ -136,7 +136,7 @@ public sealed class SeasonPlanPlugIn :
         var newly = this.GetEngine().ObserveCharacterLevel(ch.Id.ToString(), lvl, DateTime.UtcNow);
         if (newly.Count > 0)
         {
-            _ = this.BroadcastNewStagesAsync(player.GameContext, newly);
+            _ = this.BroadcastNewStagesAsync(player.GameContext);
         }
     }
 
@@ -150,19 +150,11 @@ public sealed class SeasonPlanPlugIn :
         return player.InvokeViewPlugInAsync<IHnmoSeasonPlanViewPlugIn>(p => p.ShowSeasonPlanAsync(json, requested));
     }
 
-    private async ValueTask BroadcastNewStagesAsync(IGameContext gameContext, IReadOnlyList<SeasonStageDefinition> newlyUnlocked)
+    private async ValueTask BroadcastNewStagesAsync(IGameContext gameContext)
     {
-        // Stages another evaluation (a web page, a player's window) unlocked since the last announcement count too.
-        var all = this.GetEngine().TakePendingAnnouncements().ToList();
-        foreach (var stage in newlyUnlocked)
-        {
-            if (!all.Any(s => string.Equals(s.Id, stage.Id, StringComparison.OrdinalIgnoreCase)))
-            {
-                all.Add(stage);
-            }
-        }
-
-        newlyUnlocked = all;
+        // Every unlocked stage waits here once, also one of another channel or of a web page. Who takes it tells the players
+        // of all channels, so what this evaluation unlocked itself isn't added again.
+        var newlyUnlocked = this.GetEngine().TakePendingAnnouncements();
         if (newlyUnlocked.Count == 0)
         {
             return;
@@ -170,7 +162,7 @@ public sealed class SeasonPlanPlugIn :
 
         var json = SeasonPlanStateWriter.WritePublic(this.GetEngine(), DateTime.UtcNow);
         var announce = this.GetEngine().Configuration.AnnounceInGame;
-        await gameContext.ForEachPlayerAsync(async p =>
+        await EventChannels.ForEachPlayerAsync(gameContext, async p =>
         {
             if (announce)
             {

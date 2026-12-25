@@ -4,51 +4,97 @@
 
 namespace HNMO.GameLogic.PlugIns.SeasonNineSystems;
 
-/// <summary>The pentagram and errtel drops of the Season 9 pentagram system (chances are admin settings, off by default).</summary>
+using HNMO.DataModel.Configuration.Items;
+
+/// <summary>
+/// The pentagram and errtel drops of the Season 9 pentagram system. Without a chance of the host for pentagrams, certain
+/// monsters drop certain ones (<see cref="DropTable"/>). Errtels drop only with a chance of the host.
+/// </summary>
 public static class PentagramDrops
 {
+    private const int FullChance = 10000;
+
     private static readonly short[] ErrtelNumbers = [221, 231, 241, 251, 261];
 
-    /// <summary>Rolls the drop of one killed monster.</summary>
-    /// <param name="gameContext">The game context.</param>
-    /// <param name="configuration">The configuration.</param>
-    /// <returns>The dropped item, or <c>null</c>.</returns>
-    public static TemporaryItem? Roll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration)
-        => Roll(gameContext, configuration, PentagramActions.NextRandom);
+    /// <summary>
+    /// The monsters and the pentagrams they drop, with their chances (n/10000). The chances of one monster stay below 100 %
+    /// in total, so one roll decides which of them drops.
+    /// </summary>
+    private static readonly (short[] Monsters, (short Pentagram, int Chance)[] Drops)[] Table =
+    [
+        ([586, 587, 588, 589, 590, 591, 77, 309], [(200, 1000), (201, 1000)]),
+        ([592, 595], [(203, 100)]),
+        ([593, 596], [(205, 100)]),
+        ([594], [(207, 100)]),
+        ([25, 18, 38, 49], [(200, 5000), (201, 1000)]),
+        ([608, 609, 610], [(202, 50), (203, 20), (204, 50), (205, 20), (206, 50), (207, 20)]),
+        ([611, 612, 613, 614, 615], [(208, 50), (209, 50), (210, 50), (211, 50)]),
+        ([670, 671, 672], [(203, 20), (205, 20), (207, 20)]),
+    ];
+
+    /// <summary>Gets the pentagrams (number, n/10000) which a monster number drops.</summary>
+    internal static IReadOnlyDictionary<short, (short Pentagram, int Chance)[]> DropTable { get; } = Table
+        .SelectMany(row => row.Monsters.Select(monster => (monster, row.Drops)))
+        .ToDictionary(entry => entry.monster, entry => entry.Drops);
 
     /// <summary>Rolls the drop of one killed monster with a random number source.</summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="configuration">The configuration.</param>
+    /// <param name="monster">The number of the killed monster.</param>
     /// <param name="nextRandom">The random number source: a value in [0, max).</param>
     /// <returns>The dropped item, or <c>null</c>.</returns>
-    public static TemporaryItem? Roll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration, Func<int, int> nextRandom)
+    public static TemporaryItem? Roll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration, short monster, Func<int, int> nextRandom)
     {
-        if (configuration.PentagramDropChance > 0 && nextRandom(10000) < configuration.PentagramDropChance)
+        if (configuration.PentagramDropChance > 0 && nextRandom(FullChance) < configuration.PentagramDropChance)
         {
             var pentagrams = gameContext.Configuration.Items.Where(Pentagram.IsPentagram).ToList();
             if (pentagrams.Count > 0)
             {
-                return new TemporaryItem
-                {
-                    Definition = pentagrams[nextRandom(pentagrams.Count)],
-                    Durability = 1,
-                    PentagramElement = (byte)(1 + nextRandom(5)),
-                };
+                return CreatePentagram(pentagrams[nextRandom(pentagrams.Count)], nextRandom);
             }
         }
+        else if (configuration is { PentagramDropChance: 0, PentagramDropsOfMonsters: true }
+                 && FindInTable(gameContext, monster, nextRandom) is { } definition)
+        {
+            return CreatePentagram(definition, nextRandom);
+        }
 
-        if (configuration.ErrtelDropChance > 0 && nextRandom(10000) < configuration.ErrtelDropChance)
+        if (configuration.ErrtelDropChance > 0 && nextRandom(FullChance) < configuration.ErrtelDropChance)
         {
             var number = ErrtelNumbers[nextRandom(ErrtelNumbers.Length)];
-            var definition = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
+            var errtel = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
             var firstRank = PentagramData.Options(configuration).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
-            if (definition is not null && firstRank.Count > 0)
+            if (errtel is not null && firstRank.Count > 0)
             {
-                var item = new TemporaryItem { Definition = definition, Durability = 1 };
+                var item = new TemporaryItem { Definition = errtel, Durability = 1 };
                 var element = (PentagramElement)(1 + nextRandom(5));
                 Pentagram.WriteErrtel(item, new ErrtelInfo(number, element, [(firstRank[nextRandom(firstRank.Count)].Index, 0)]));
                 return item;
             }
+        }
+
+        return null;
+    }
+
+    private static TemporaryItem CreatePentagram(ItemDefinition definition, Func<int, int> nextRandom)
+        => new() { Definition = definition, Durability = 1, PentagramElement = (byte)(1 + nextRandom(5)) };
+
+    private static ItemDefinition? FindInTable(IGameContext gameContext, short monster, Func<int, int> nextRandom)
+    {
+        if (!DropTable.TryGetValue(monster, out var drops))
+        {
+            return null;
+        }
+
+        var roll = nextRandom(FullChance);
+        foreach (var (pentagram, chance) in drops)
+        {
+            if (roll < chance)
+            {
+                return gameContext.Configuration.Items.FirstOrDefault(d => d.Number == pentagram && Pentagram.IsPentagram(d));
+            }
+
+            roll -= chance;
         }
 
         return null;

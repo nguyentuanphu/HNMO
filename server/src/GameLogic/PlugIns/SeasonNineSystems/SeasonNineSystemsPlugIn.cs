@@ -176,6 +176,12 @@ public sealed class SeasonNineSystemsPlugIn :
         }
 
         await player.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player))).ConfigureAwait(false);
+        if (previousState != PlayerState.CharacterSelection)
+        {
+            // Back from an NPC, a trade or another map: the greeting was shown already.
+            return;
+        }
+
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         await player.ShowBlueMessageAsync(
             isVi
@@ -254,7 +260,7 @@ public sealed class SeasonNineSystemsPlugIn :
         => this.RollPentagramDrop(gameContext, monster, max => randomizer.NextInt(0, max));
 
     /// <summary>
-    /// Drops a pentagram or an errtel from a killed monster with the admin's chances (off by default). A pentagram gets
+    /// Drops a pentagram or an errtel from a killed monster (<see cref="PentagramDrops"/>). A pentagram gets
     /// a random element; an errtel a random kind and element, with one option of rank 1 at level 0.
     /// </summary>
     /// <param name="killed">The killed object.</param>
@@ -278,6 +284,6 @@ public sealed class SeasonNineSystemsPlugIn :
         => this.IsActive()
            && this.Configuration is { PentagramEnabled: true } cfg
            && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
-            ? PentagramDrops.Roll(gameContext, cfg, nextRandom)
+            ? PentagramDrops.Roll(gameContext, cfg, monster.Number, nextRandom)
             : null;
 }
