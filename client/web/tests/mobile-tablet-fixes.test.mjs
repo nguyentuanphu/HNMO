@@ -452,34 +452,35 @@ test('touchControls runtime DOM & data-panel-open CSS + right-fight AABB geometr
     assert.doesNotMatch(rotate.textContent, /Continue in portrait/i);
 
     // Portrait phones keep #touchRotate non-dismissible (even on button tap or classic HUD mode) until landscape.
-    let fakeMediaWidth = 390;
-    let fakeMediaHeight = 844;
+    // The screen counts, not the page: a keyboard makes the page low, a computer's window may be higher than wide.
     const prevMatchMedia = globalThis.window.matchMedia;
-    globalThis.window.matchMedia = (query) => {
-      const coarse = query.includes('pointer: coarse');
-      const upright = query.includes('orientation: portrait') && fakeMediaHeight > fakeMediaWidth;
-      const max600 = query.includes('max-width: 600px') && fakeMediaWidth <= 600;
-      const matches = (query.includes('orientation: portrait') ? upright : true)
-        && (query.includes('max-width: 600px') ? max600 : true)
-        && (query.includes('pointer: coarse') ? coarse : true);
-      return { matches, addEventListener() {}, removeEventListener() {} };
+    const prevScreen = globalThis.window.screen;
+    let coarse = true;
+    globalThis.window.matchMedia = (query) => ({ matches: query.includes('pointer: coarse') && coarse, addEventListener() {}, removeEventListener() {} });
+    const hold = (width, height, orientation) => {
+      globalThis.window.screen = { width, height, ...(orientation ? { orientation: { type: orientation } } : {}) };
+      globalThis.window.dispatchEvent(new Event('resize'));
+      return rotate.classList.contains('shown');
     };
     try {
-      globalThis.window.dispatchEvent({ type: 'pointerdown', pointerType: 'touch' });
-      globalThis.window.dispatchEvent(new Event('resize'));
-      assert.ok(rotate.classList.contains('shown'), 'portrait touch view must show #touchRotate');
-      for (const fn of rotate.querySelector('button').listeners.get('click') ?? []) {
-        fn({ stopPropagation() {} });
-      }
-      assert.ok(rotate.classList.contains('shown'), 'tapping full screen must NOT dismiss #touchRotate while still portrait');
+      assert.equal(hold(390, 844, 'portrait-primary'), true, 'a phone held upright must show only #touchRotate');
+      for (const fn of rotate.querySelector('button').listeners.get('click') ?? []) fn({ stopPropagation() {} });
+      assert.ok(rotate.classList.contains('shown'), 'tapping full screen must NOT dismiss #touchRotate while still upright');
       globalThis.window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode: 'classic' } }));
-      assert.ok(rotate.classList.contains('shown'), 'classic HUD mode must still block portrait phones');
-      fakeMediaWidth = 844;
-      fakeMediaHeight = 390;
-      globalThis.window.dispatchEvent(new Event('resize'));
-      assert.equal(rotate.classList.contains('shown'), false, 'rotating to landscape hides #touchRotate');
+      assert.ok(rotate.classList.contains('shown'), 'classic HUD mode must still block upright phones');
+      assert.equal(hold(844, 390, 'landscape-primary'), false, 'turning the phone brings the game back');
+      globalThis.window.orientation = 0;
+      assert.equal(hold(390, 844), true, 'an older iPhone tells only the angle');
+      globalThis.window.orientation = 90;
+      assert.equal(hold(390, 844), false, 'an older iPhone keeps its screen sides when it is turned');
+      delete globalThis.window.orientation;
+      assert.equal(hold(768, 1024, 'portrait-primary'), false, 'a tablet has room for the game upright');
+      coarse = false;
+      assert.equal(hold(390, 844, 'portrait-primary'), false, 'a narrow computer window is not a phone');
     } finally {
+      delete globalThis.window.orientation;
       globalThis.window.matchMedia = prevMatchMedia;
+      globalThis.window.screen = prevScreen;
     }
 
     const styleEl = env.head.findAll((el) => el.tagName === 'STYLE').map((s) => s.textContent).join('\n');

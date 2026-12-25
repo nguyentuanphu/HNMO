@@ -669,3 +669,115 @@ test('MobileHud <=600px specificity: expanded .mh-hero keeps #mobileTargetBar ce
   expect(Math.abs(metrics.center - metrics.viewportWidth / 2)).toBeLessThanOrEqual(2);
   expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth - 8);
 });
+
+test('no touch control covers another one on a phone held sideways, with everything shown', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hnmo.language', 'vi'));
+  await page.goto('/index.html?devlogin=1');
+  await page.evaluate(async () => {
+    const jsBase = '/js';
+    const { Chat } = await import(`${jsBase}/game/chat.js`);
+    const { MobileHud } = await import(`${jsBase}/ui/mobileHud.js`);
+    const { setLanguage } = await import(`${jsBase}/i18n.js`);
+    await setLanguage('vi');
+    const login = document.getElementById('login');
+    if (login) login.hidden = true;
+    document.body.classList.add('in-world');
+    const chat = new Chat();
+    chat.enable(() => undefined, false);
+    chat.add('Tổ đội ở LT7', 'party', 'WizardPro');
+    const hud = new MobileHud(new Proxy({ chat }, { get: (target, key) => (key === 'chat' ? target.chat : () => null) }));
+    hud.setMode('modern');
+    hud.setInWorld(true);
+    document.getElementById('touchBar')?.classList.add('shown');
+    document.getElementById('touchFight')?.classList.add('shown');
+    const refresh = () => hud.update({
+      heroName: 'DKKySi1234', className: 'Dark Knight', classIndex: 1, level: 400, resets: 99, safeZone: true, fps: 120,
+      batterySaver: false, wakeLock: true, hideOtherPlayers: false, autoPlayActive: false, hp: 5200, maxHp: 5293, sd: 1500, maxSd: 1600,
+      mp: 3200, maxMp: 3393, ag: 800, maxAg: 900, expFraction: 0.4, expPercentText: '40.00%', mapNumber: 0, mapName: 'Lorencia',
+      cell: { x: 130, y: 63 }, buffs: [{ buff: 5, label: 'Greater', secondsLeft: 45 }, { label: 'VIP', secondsLeft: 0 }], partyDots: [],
+      targetName: 'Golden Dragon', targetIsBoss: true, targetHealth: 0.7, quest: { title: 'Săn 5 Nhện', detail: '1/5' },
+      skillHotkeys: ['1', '2', '3', '4', '5'].map((hotkey) => ({ hotkey, selected: false, cooldown: 0, usable: true })),
+      potionCounts: [245, 198, 3, 99],
+    });
+    refresh();
+    (window as unknown as Record<string, unknown>).__boxes = { refresh, hud };
+  });
+  const problems = () => page.evaluate(() => {
+    (window as unknown as { __boxes: { refresh(): void } }).__boxes.refresh();
+    const controls = ['#mobileHeroCard', '.mh-buffs', '#mobileTargetBar', '#touchBar button', '#mobileAutoToggle', '.mh-map-btn', '.mh-minimap-body',
+      '.mh-quest-tracker', '#mobileChatToggle', '#mobileSoundQuick', '.mh-stick', '.mh-chat-ticker', '.mh-chat', '#touchFight button', '.mh-arc'];
+    const boxes = controls.flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]
+      .map((element, at) => ({ name: `${selector}[${at}]`, element, box: element.getBoundingClientRect() })))
+      .filter(({ element, box }) => box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true }));
+    const found: string[] = [];
+    boxes.forEach((a, i) => {
+      if (a.box.left < -0.5 || a.box.top < -0.5 || a.box.right > innerWidth + 0.5 || a.box.bottom > innerHeight + 0.5) found.push(`${a.name} leaves the screen`);
+      for (const b of boxes.slice(i + 1)) {
+        const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (x > 0.5 && y > 0.5) found.push(`${a.name} and ${b.name} (${x.toFixed(1)} x ${y.toFixed(1)})`);
+      }
+    });
+    const chat = document.querySelector('.mh-chat')!.getBoundingClientRect();
+    if (chat.width) for (const part of document.querySelectorAll('.mh-chat-tab, .mh-chat-input-row > *')) {
+      if (part.getBoundingClientRect().right > chat.right + 0.5) found.push(`${part.textContent || part.tagName} sticks out of the chat box`);
+    }
+    return { count: boxes.length, found };
+  });
+  for (const [width, height] of [[844, 390], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    for (const map of ['open', 'closed']) {
+      for (const card of ['small', 'expanded']) {
+        for (const chat of ['closed', 'open']) {
+          await page.evaluate(([mapState, cardState, chatState]) => {
+            document.getElementById('mobileMiniMap')!.classList.toggle('mh-map-closed', mapState === 'closed');
+            document.getElementById('mobileHeroCard')!.classList.toggle('mh-expanded', cardState === 'expanded');
+            document.querySelector('.mh-chat')!.classList.toggle('mh-collapsed', chatState === 'closed');
+          }, [map, card, chat]);
+          await page.waitForTimeout(200); // the quest box moves in 0.14 s
+          const { count, found } = await problems();
+          expect(count).toBeGreaterThan(20);
+          expect(found, `${width} x ${height}, map ${map}, card ${card}, chat ${chat}`).toEqual([]);
+        }
+      }
+    }
+  }
+});
+
+test.describe('a phone held upright', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('shows only the screen which says to turn it, until it is turned', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('hnmo.language', 'vi'));
+    await page.goto('/index.html?devlogin=1');
+    const turn = page.locator('#touchRotate');
+    await expect(turn).toBeVisible();
+    await expect(turn).toContainText('Xoay ngang điện thoại để chơi');
+    // It fills the screen, and what lies behind takes no touch and no key.
+    const behind = () => page.evaluate(() => {
+      const box = document.getElementById('touchRotate')!.getBoundingClientRect();
+      const points = [[5, 5], [innerWidth - 5, 5], [5, innerHeight - 5], [innerWidth - 5, innerHeight - 5], [innerWidth / 2, innerHeight / 4]];
+      const input = document.getElementById('username') as HTMLInputElement;
+      input.focus();
+      return {
+        fills: box.width >= innerWidth && box.height >= innerHeight,
+        reached: points.map(([x, y]) => document.elementFromPoint(x, y)).filter((hit) => !hit?.closest('#touchRotate')).length,
+        typed: document.activeElement === input,
+      };
+    });
+    expect(await behind()).toEqual({ fills: true, reached: 0, typed: false });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(turn).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(turn).toBeHidden();
+    await page.locator('#username').focus();
+    await expect(page.locator('#username')).toBeFocused();
+  });
+
+  test('leaves the website usable upright', async ({ page }) => {
+    await page.goto('/home.html');
+    await expect(page.locator('body')).toBeVisible();
+    await expect(page.locator('#touchRotate')).toHaveCount(0);
+  });
+});

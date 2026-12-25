@@ -5,7 +5,8 @@
 // character, the mini map, the move list, the party, auto play, the chat). More for phones: a fight
 // button (the current skill, else an attack, at the nearest monster), the skill keys 1-5 and the
 // potion keys Q W E R as buttons, a "more" button with the other windows (command, friends, guild,
-// quests, cash shop, Gens, community, top races, gift codes, a screenshot to share), full screen in landscape, and a hint to turn a phone held upright.
+// quests, cash shop, Gens, community, top races, gift codes, a screenshot to share), full screen in landscape. A phone
+// plays sideways only (owner, 2026-12-25): held upright it shows one screen which says to turn it.
 
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
 
@@ -96,11 +97,12 @@ body.hnmo-no-escrow #touchMore [data-event="hnmo-escrow-open"] { display: none !
 #touchFight.shown { display: grid; }
 #touchFight button { min-width: 40px; min-height: 40px; padding: 0; }
 #touchFight .fight { grid-column: 4 / span 2; grid-row: 1 / span 2; width: 85px; height: 85px; font-size: 15px; display: grid; place-items: center; align-content: center; gap: 4px; }
-#touchRotate { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;
-  background: rgba(8,8,6,.92); color: #f3e2bd; font: 600 18px system-ui, sans-serif; text-align: center; padding: 24px; }
+#touchRotate { position: fixed; inset: 0; z-index: 95; box-sizing: border-box; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0;
+  padding: 24px; display: none; align-items: center; justify-content: center; background: #0f0e0c; color: #f3e2bd; font: 600 18px system-ui, sans-serif; text-align: center; }
 #touchRotate.shown { display: flex; }
-#touchRotate button { all: unset; padding: 10px 18px; min-height: 36px; box-sizing: border-box; font-size: 15px; }
-#touchRotate .sub { font-size: 12px; opacity: .7; font-weight: 500; }
+#touchRotate .card { position: relative; display: grid; justify-items: center; gap: 16px; max-width: 300px; padding: 28px 22px; text-wrap: balance; }
+#touchRotate button { all: unset; padding: 10px 18px; min-height: 44px; box-sizing: border-box; font-size: 15px; }
+#touchRotate .sub { font-size: 13px; font-weight: 500; }
 body[data-panel-open="true"] #touchMore,
 body[data-panel-open="true"] #touchFight {
   opacity: 0 !important;
@@ -148,6 +150,35 @@ function fullScreenLandscape(): void {
   const done = () => { (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => undefined); };
   if (document.fullscreenElement) { done(); return; }
   document.documentElement.requestFullscreen?.().then(done, () => undefined);
+}
+
+/**
+ * A phone held upright. The screen is measured, not the page: a keyboard makes the page low, and a computer's window
+ * may be higher than wide. Tablets have room for the game upright.
+ */
+export function isUprightPhone(): boolean {
+  if (!isTouchPhone()) return false;
+  const type = window.screen.orientation?.type;
+  if (type) return type.startsWith('portrait');
+  // Older iPhones: the screen's sides never change there, the angle does.
+  const angle = (window as Window & { orientation?: number }).orientation;
+  return typeof angle === 'number' ? angle % 180 === 0 : window.screen.height > window.screen.width;
+}
+
+/** Its first pointer is a finger, and its screen's short side is a phone's. */
+function isTouchPhone(): boolean {
+  return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0) <= 600;
+}
+
+/** The first tap in the game (a server, a character) also makes it full screen and sideways, where the browser can. */
+function landscapeFromFirstTap(): void {
+  const first = (event: MouseEvent) => {
+    // The developers' login form isn't the game yet.
+    if ((event as PointerEvent).pointerType !== 'touch' || !isTouchPhone() || document.body.classList.contains('dev-login')) return;
+    window.removeEventListener('click', first, true);
+    fullScreenLandscape();
+  };
+  window.addEventListener('click', first, true);
 }
 
 /** "Add to home screen": a small dismissible hint where the browser offers the install, remembered once closed. */
@@ -281,26 +312,41 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
   const fightBtn = button('', 'Fight the nearest monster', () => { actions.fight(); }, 'fight');
   fightBtn.append(makeFightChild('span', 'tc-fight-label', 'ATK'));
   fight.append(fightBtn);
-  // A phone held upright: a hint to turn it (the game is laid out for landscape).
-  const rotate = document.createElement('div');
+  // A phone held upright: only this screen. A modal dialog, so nothing behind it can be touched; the game goes on.
+  const rotate = document.createElement('dialog');
   rotate.id = 'touchRotate';
   const text = document.createElement('div');
-  const vi = document.documentElement.lang === 'vi' || (() => { try { return localStorage.getItem('hnmo.language') === 'vi'; } catch { return false; } })();
-  text.textContent = vi ? 'Xoay ngang điện thoại để chơi.' : 'Turn your phone sideways to play.';
+  text.id = 'touchRotateText';
+  rotate.setAttribute('aria-labelledby', text.id);
   const sub = document.createElement('div');
   sub.className = 'sub';
-  sub.textContent = vi ? 'Toàn màn hình sẽ khoá chiều ngang nếu trình duyệt cho phép.' : 'Full screen locks it sideways where the browser allows.';
+  const turnButton = button('', 'Full screen', fullScreenLandscape);
+  const vi = document.documentElement.lang === 'vi' || (() => { try { return localStorage.getItem('hnmo.language') === 'vi'; } catch { return false; } })();
+  text.textContent = vi ? 'Xoay ngang điện thoại để chơi' : 'Turn your phone sideways to play';
+  sub.textContent = vi ? 'Nhân vật của bạn vẫn đang trong game.' : 'Your character stays in the game.';
+  turnButton.textContent = vi ? 'Vào toàn màn hình' : 'Enter full screen';
+  // An iPhone has no full screen for a page: the button would do nothing there.
+  turnButton.hidden = typeof document.documentElement.requestFullscreen !== 'function';
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.append(text, sub, turnButton);
+  rotate.append(card);
+  rotate.addEventListener('cancel', (event) => event.preventDefault()); // only turning the phone closes it
   const portrait = () => {
-    const upright = window.matchMedia?.('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)').matches ?? false;
-    rotate.classList.toggle('shown', upright && (touchSeen || bar.classList.contains('shown')));
+    const upright = isUprightPhone();
+    if (rotate.classList.contains('shown') === upright) return;
+    rotate.classList.toggle('shown', upright);
+    if (upright) { sub.hidden = !document.body.classList.contains('in-world'); rotate.showModal?.(); }
+    else rotate.close?.();
   };
-  // Tapping full screen attempts orientation lock, while keeping the guard active until landscape is entered.
-  rotate.append(text, sub, button(vi ? 'Vào toàn màn hình' : 'Enter full screen', 'Full screen', () => { fullScreenLandscape(); portrait(); }));
   document.body.append(bar, more, fight, rotate);
   installHint(vi);
+  landscapeFromFirstTap();
   window.addEventListener('resize', portrait);
   window.addEventListener('orientationchange', portrait);
   window.matchMedia?.('(orientation: portrait)')?.addEventListener?.('change', portrait);
+  window.screen?.orientation?.addEventListener?.('change', portrait);
+  portrait();
   // Shown on touch screens, and from the first touch anywhere on screen (unless locked to Mouse & keyboard).
   let hudMode: 'auto' | 'modern' | 'classic' = 'auto';
   let touchSeen = window.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -309,14 +355,12 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     const first = !bar.classList.contains('shown');
     bar.classList.add('shown');
     fight.classList.add('shown');
-    portrait();
     if (first) (actions as TouchActions & { onShow?: () => void }).onShow?.();
   };
   const hide = () => {
     bar.classList.remove('shown');
     fight.classList.remove('shown');
     more.classList.remove('open');
-    portrait();
   };
   window.addEventListener('hnmo-hud-mode', (event) => {
     const mode = (event as CustomEvent<{ mode?: 'auto' | 'modern' | 'classic' }>).detail?.mode;

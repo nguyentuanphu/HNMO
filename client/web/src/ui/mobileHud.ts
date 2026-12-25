@@ -276,7 +276,7 @@ function labels(): Labels {
     questDefaultTitle: vi ? 'Nhiệm vụ & Hướng dẫn' : 'Quests & Guide',
     questDefaultDetail: vi ? 'Chạm để xem nhiệm vụ (T/Y)' : 'Tap for quests & steps (T/Y)',
     soundMute: vi ? 'Bật / Tắt âm thanh' : 'Mute / Unmute sound',
-    soundShort: vi ? 'Tiếng' : 'Sound',
+    soundShort: vi ? 'Loa' : 'Sound',
     editShort: vi ? 'Sửa' : 'Edit',
     fullMap: vi ? 'Bản đồ lớn' : 'Full map',
   };
@@ -495,7 +495,7 @@ body.hnmo-modern-hud #loading #track { display: none; }
 }
 .mh-buffs {
   position: fixed;
-  top: max(64px, calc(env(safe-area-inset-top, 0px) + 64px));
+  top: max(78px, calc(env(safe-area-inset-top, 0px) + 78px));
   left: max(8px, env(safe-area-inset-left, 0px));
   display: flex;
   gap: 3px;
@@ -642,7 +642,8 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   transition: top 0.14s ease;
 }
 #mobileMiniMap:not(.mh-map-closed) ~ .mh-quest-tracker {
-  top: max(154px, calc(env(safe-area-inset-top, 0px) + 154px));
+  /* Left of the open map: under it there is no room above the target and page buttons. */
+  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 124px);
   width: 140px;
 }
 .mh-quest-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
@@ -714,6 +715,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   background: rgba(12, 11, 9, 0.45);
   padding: 4px 16px 4px 6px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
 }
 /* On landscape mobile / short viewports, dock the open chat panel beside the joystick and above the ticker so it stays clear of the top-left hero card (HP/MP bars & Safe Zone badge). */

@@ -75,6 +75,7 @@ ${Object.entries(ICONS).map(([name, [file, cut]]) => `@spritesheet touch-${name}
 @spritesheet touch-slot-sheet { src: "../../../newui_skillbox.jpg"; touch-slot: 0px 0px 32px 38px; touch-slot-in: 7px 7px 18px 24px; }
 @spritesheet touch-slot-on-sheet { src: "../../../newui_skillbox2.jpg"; touch-slot-on: 0px 0px 32px 38px; touch-slot-on-in: 7px 7px 18px 24px; }
 @spritesheet touch-card-sheet { src: "../../../newui_item_add_table.tga"; touch-card: 0px 0px 173px 87px; touch-card-in: 8px 8px 154px 68px; }
+@spritesheet touch-stone-sheet { src: "../../../lo_back_01.jpg"; touch-stone: 0px 0px 512px 380px; }
 @spritesheet touch-gauge-sheet { src: "../../../MacroUI/MacroUI_Gauge_Frame.tga"; touch-gauge: 0px 0px 156px 8px; touch-gauge-in: 4px 3px 148px 2px; }
 @spritesheet touch-hp-sheet { src: "../../../MacroUI/MacroUI_Gauge_Bar_(R).jpg"; touch-hp: 0px 0px 152px 4px; }
 @spritesheet touch-mp-sheet { src: "../../../MacroUI/MacroUI_Gauge_Bar_(B).jpg"; touch-mp: 0px 0px 152px 4px; }
@@ -98,9 +99,10 @@ html:root:root ${CELLS} { background: none; border-radius: 0; box-shadow: none; 
 html:root:root ${CELLS}:is(:active, .on, .active, [aria-pressed="true"]) { color: token(accent-gold); ${cell('-on')} }
 html:root:root #touchFight button:not(.fight) { background: none; border-radius: 0; box-shadow: none; color: token(text-primary); ${slot()} }
 html:root:root #touchFight button:not(.fight):is(:active, .hnmo-skill-selected) { ${slot('-on')} }
-html:root:root :is(.mh-hero, .mh-targetbar, .mh-quest-tracker, .mh-chat, .mh-chat-ticker, #mobileHudSheet, #touchInstall), html:root:root .mh-minimap-body::after {
+html:root:root :is(.mh-hero, .mh-targetbar, .mh-quest-tracker, .mh-chat, .mh-chat-ticker, #mobileHudSheet, #touchInstall, #touchRotate .card), html:root:root .mh-minimap-body::after {
   border-radius: 0; box-shadow: none; decorator: ninepatch(touch-card, touch-card-in); border-image-width: 8px; border-width: 0;
 }
+html:root:root #touchRotate { decorator: image(touch-stone cover center center); }
 html:root:root .mh-chat-resize { background: none; decorator: image(touch-maximize); }
 html:root:root .mh-avatar { background: none; border-radius: 0; box-shadow: none; ${slot()} }
 html:root:root :is(.mh-bar, .mh-targetbar-track) { background: none; border-radius: 0; decorator: ninepatch(touch-gauge, touch-gauge-in); border-image-width: 3px 4px; border-width: 0; }
