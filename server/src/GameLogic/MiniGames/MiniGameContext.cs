@@ -686,6 +686,14 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     }
 
     /// <summary>
+    /// Gives a winner the Zen and the drawn item of a prize bag.
+    /// </summary>
+    /// <param name="player">The winner.</param>
+    /// <param name="prize">The prize bag.</param>
+    /// <returns>The task.</returns>
+    protected ValueTask GivePrizeAsync(Player player, PrizeBag prize) => this._rewards.GivePrizeAsync(player, prize);
+
+    /// <summary>
     /// Determines whether the specified player is a winner of this game.
     /// </summary>
     /// <param name="player">The player.</param>
