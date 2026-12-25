@@ -15,6 +15,7 @@
 
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/UsefulDef.h"
+#include "Character/CharacterManager.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 
 #define	QM_NPCDIALOGUE_FILE			L"Data\\Local\\NPCDialogue.bmd"
