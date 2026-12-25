@@ -38,7 +38,7 @@ public static partial class PlayerTexts
     /// <returns>The text: 1,000 in English, 1.000 in Vietnamese.</returns>
     public static string Number(long number, PlayerPreviewView view) => number.ToString("N0", view.Culture);
 
-    /// <summary>Gets the name of a coin (client/web/src/website.ts, coinLabel; the same in both languages).</summary>
+    /// <summary>Gets the name of a coin (client/web/src/coinNames.ts; the same in both languages).</summary>
     /// <param name="type">The coin.</param>
     /// <returns>The name.</returns>
     public static string CoinName(CashShopCoinType type) => type switch

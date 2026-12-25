@@ -113,9 +113,10 @@ public class PlayerTextsTests
         "isVi() ? '[Tin tức]' : '[News]'",
         "body.length > 120 ? `${body.slice(0, 117)}...` : body",
         "`${prefix} ${headline} — ${snippet}` : `${prefix} ${headline}`")]
+    [TestCase("src/coinNames.ts", "{ WCoinC: 'W Coin (C)', WCoinP: 'W Coin (P)', GoblinPoints: 'Goblin Points' }", "return COIN_NAMES[type] ?? type;")]
     [TestCase(
         "src/website.ts",
-        "type === \"GoblinPoints\" ? \"Goblin Points\" : type === \"WCoinP\" ? \"W Coin (P)\" : \"W Coin (C)\"",
+        "parts.push(`${format(reward.coins)} ${coinName(reward.coinType)}`)",
         "parts.push(`${format(reward.zen)} Zen`)",
         "${item.level > 0 ? ` +${item.level}` : \"\"} x${item.count}`",
         "extras.push(`+${item.optionLevel * 4}`)",
@@ -168,7 +169,7 @@ public class PlayerTextsTests
     [TestCase("src/ui/missionsWindow.ts", "parts.push(tr('%s zen', number(reward.zen)))", "${item.level > 0 ? ` +${item.level}` : ''} x${item.count}`")]
     [TestCase(
         "src/websiteServerGuide.ts",
-        "`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${item.coinType}${item.bundle ? ` (${t('bundle')})` : ''}`",
+        "`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${coinName(item.coinType)}${item.bundle ? ` (${t('bundle')})` : ''}`",
         "[['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]",
         "units.find(([, size]) => seconds % size === 0)",
         "unitDisplay: 'long'")]
