@@ -1066,6 +1066,12 @@ Extensões de inventário: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Points</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} tem uma opção de Jewel of Harmony e não pode ser vendido em uma loja pessoal. Retire-o para abrir a loja.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Defina um preço para cada item antes de abrir a loja.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Preços em {0} não são permitidos em lojas pessoais.</value>
   </data>

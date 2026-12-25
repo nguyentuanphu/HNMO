@@ -1015,6 +1015,12 @@ Mở rộng hành trang: {18}</value>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Point</value>
   </data>
+  <data name="PlayerShopHarmonyItem" xml:space="preserve">
+    <value>{0} có thuộc tính Đá Tạo Hóa nên không bán được ở cửa hàng cá nhân. Hãy lấy món này ra rồi mở lại.</value>
+  </data>
+  <data name="PlayerShopItemWithoutPrice" xml:space="preserve">
+    <value>Hãy đặt giá cho mọi món đồ trước khi mở cửa hàng.</value>
+  </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Cửa hàng cá nhân không cho phép giá bằng {0}.</value>
   </data>
