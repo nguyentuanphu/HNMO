@@ -126,7 +126,7 @@ public sealed class BotTestRun : IAsyncDisposable
                 : settings.Duration > BotTestSettings.MaximumDuration ? BotTestSettings.MaximumDuration
                 : settings.Duration,
             BotsPerClass = Math.Clamp(settings.BotsPerClass, 1, BotTestSettings.MaximumBotsPerClass),
-            Parts = settings.Parts | BotTestParts.Hunt,
+            Parts = (settings.Parts & BotTestSettings.AvailableParts) | BotTestParts.Hunt,
         };
         world.Parts = settings.Parts;
         var run = new BotTestRun(world, settings);

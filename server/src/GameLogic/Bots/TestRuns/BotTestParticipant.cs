@@ -24,6 +24,7 @@ public sealed class BotTestParticipant
     private long _lastExperience;
     private int _deaths;
     private int _firstKills = -1;
+    private bool _wasInEvent;
     private bool _isInParty;
     private (short Map, Point Place, long Experience, int Kills) _lastProgress;
     private long _lastProgressTimestamp = Stopwatch.GetTimestamp();
@@ -74,7 +75,7 @@ public sealed class BotTestParticipant
         bot.Died += (_, _) => Interlocked.Increment(ref this._deaths);
         if (isFirst)
         {
-            this._firstItems.UnionWith(bot.SelectedCharacter?.Inventory?.Items.Select(item => item.GetId()) ?? []);
+            this._firstItems.UnionWith(bot.SelectedCharacter?.Inventory is { } inventory && CopyItems(inventory) is { } items ? items.Select(item => item.GetId()) : []);
         }
     }
 
@@ -90,15 +91,29 @@ public sealed class BotTestParticipant
             return;
         }
 
+        if (CopyItems(inventory) is not { } items)
+        {
+            return;
+        }
+
         var experience = GetExperience(bot);
-        this._experience += experience >= this._lastExperience ? experience - this._lastExperience : experience;
+        var resets = (int)attributes[Stats.Resets];
+        if (this._latest is { } before && resets > before.Resets)
+        {
+            this._experience += experience;
+        }
+        else
+        {
+            // A death takes some of it, that isn't gained.
+            this._experience += Math.Max(0, experience - this._lastExperience);
+        }
+
         this._lastExperience = experience;
-        var items = inventory.Items.ToList();
         var kills = world.Kills.GetKills(this.CharacterName);
         Volatile.Write(ref this._latest, new BotTestSample(
             elapsed,
             (int)attributes[Stats.Level],
-            (int)attributes[Stats.Resets],
+            resets,
             this._experience,
             kills,
             bot.Money,
@@ -115,6 +130,7 @@ public sealed class BotTestParticipant
         {
             MapNumber = bot.CurrentMap?.Definition.Number ?? -1,
         });
+        this._wasInEvent |= bot.CurrentMiniGame is not null;
         if (this._firstKills < 0 && kills > 0)
         {
             this._firstKills = kills;
@@ -132,15 +148,37 @@ public sealed class BotTestParticipant
     }
 
     /// <summary>
-    /// Writes down when the bot never killed a monster.
+    /// Writes down when the bot never killed a monster, unless it was in an event and got experience there.
     /// </summary>
     /// <param name="world">Its world.</param>
     internal void LookBack(BotTestWorld world)
     {
-        if (this._firstKills < 0 && this.Bot is { } bot)
+        // In an event the monsters can all fall to the others of the group; the experience shows that it took part.
+        if (this._firstKills < 0 && !(this._wasInEvent && this._experience > 0) && this.Bot is { } bot)
         {
             world.PartLog.Fail(BotTestParts.Hunt, bot, "It killed no monster in the whole run", this.ClassName);
         }
+    }
+
+    /// <summary>
+    /// Copies the list of items while the bot plays on; it can change in the middle of the copy.
+    /// </summary>
+    /// <returns>The items; <c>null</c> when it changed each time, then the next look will do.</returns>
+    private static List<Item>? CopyItems(ItemStorage storage)
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            try
+            {
+                return storage.Items.ToList();
+            }
+            catch (InvalidOperationException)
+            {
+                // Something was picked up or sold just now.
+            }
+        }
+
+        return null;
     }
 
     private static long GetExperience(BotPlayer bot)

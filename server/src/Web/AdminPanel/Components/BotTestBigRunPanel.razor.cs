@@ -24,7 +24,7 @@ using static HNMO.Web.AdminPanel.Components.BotTestTexts;
 /// </summary>
 public partial class BotTestBigRunPanel : ComponentBase, IDisposable
 {
-    private static readonly IReadOnlyList<BotTestParts> AllParts = [.. Enum.GetValues<BotTestParts>().Where(part => BitOperations.IsPow2((int)part))];
+    private static readonly IReadOnlyList<BotTestParts> AllParts = [.. Enum.GetValues<BotTestParts>().Where(part => BitOperations.IsPow2((int)part) && BotTestSettings.AvailableParts.HasFlag(part))];
 
     private readonly HashSet<byte> _chosenClasses = [];
     private BotTestRunService? _service;

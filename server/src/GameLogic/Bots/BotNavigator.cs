@@ -966,6 +966,17 @@ internal sealed class BotNavigator : AsyncDisposable
     }
 
     /// <summary>
+    /// Sends the bot to the merchant.
+    /// </summary>
+    /// <param name="merchantPosition">Where the merchant stands on the current map.</param>
+    internal void StartShoppingTrip(Point merchantPosition)
+    {
+        this._shoppingTarget = merchantPosition;
+        this._tripMap = this._player.CurrentMap;
+        this._player.IsOnShoppingTrip = true;
+    }
+
+    /// <summary>
     /// Ends a trip to an NPC when the bot came to another map meanwhile, e.g. because it died: the same coordinates
     /// lead nowhere there.
     /// </summary>
@@ -984,7 +995,11 @@ internal sealed class BotNavigator : AsyncDisposable
         this._player.IsOnChaosMachineTrip = false;
     }
 
-    private async ValueTask EvaluateAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Decides what the bot does next and does it.
+    /// </summary>
+    /// <param name="cancellationToken">The token which ends the walk on shutdown.</param>
+    internal async ValueTask EvaluateAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
             || this._player is BotPlayer { IsPaused: true }
@@ -1367,9 +1382,7 @@ internal sealed class BotNavigator : AsyncDisposable
             await this._player.WarpToAsync(townGate).ConfigureAwait(false);
         }
 
-        this._shoppingTarget = merchantPosition;
-        this._tripMap = this._player.CurrentMap;
-        this._player.IsOnShoppingTrip = true;
+        this.StartShoppingTrip(merchantPosition);
         this._player.Logger.LogDebug("Bot '{Name}' heads to the merchant for a shopping trip.", this._player.Name);
         return true;
     }

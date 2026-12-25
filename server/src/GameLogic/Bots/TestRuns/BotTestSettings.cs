@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots.TestRuns;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.Arena;
 
 /// <summary>
 /// What the host chose for a test run.
@@ -40,6 +41,9 @@ public sealed record BotTestSettings(IReadOnlyList<byte> ClassNumbers, int BotsP
 
     /// <summary>Gets a value indicating whether many bots play, not one.</summary>
     public bool IsBigRun => this.ClassNumbers.Count * this.BotsPerClass > 1 || this.Parts != BotTestParts.ByThemselves;
+
+    /// <summary>Gets the parts which can be tried in this season: the Arena refuses trades to everybody.</summary>
+    public static BotTestParts AvailableParts => ArenaRules.Active ? BotTestParts.All & ~BotTestParts.Trade : BotTestParts.All;
 
     /// <summary>
     /// Gets the classes a bot can start with.

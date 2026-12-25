@@ -595,7 +595,9 @@ internal sealed class BotTestScript(BotTestWorld world, IReadOnlyList<BotTestPar
             .ThenByDescending(d => d.GameLevel))
         {
             var needed = Math.Max(definition.MinimumPlayerCount, definition.Type == MiniGameType.ChaosCastle ? ChaosCastleContext.DefaultMinimumPlayerCount : 1);
-            var guests = bots.Where(bot => IsFree(bot.Bot) && MayEnter(definition, bot.Bot!)).Take(Math.Min(MaximumEventGuests, definition.MaximumPlayerCount)).ToList();
+
+            // At least half of the bots stay outside: an event lasts long, and the other parts need them.
+            var guests = bots.Where(bot => IsFree(bot.Bot) && MayEnter(definition, bot.Bot!)).Take(Math.Min(Math.Min(MaximumEventGuests, definition.MaximumPlayerCount), Math.Max(needed, bots.Count / 2))).ToList();
             if (guests.Count < needed)
             {
                 continue;

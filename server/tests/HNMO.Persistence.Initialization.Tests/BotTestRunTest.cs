@@ -85,7 +85,7 @@ public class BotTestRunTest
     /// <param name="classes">How many classes the season has at the start.</param>
     /// <param name="level">The level the bots start with.</param>
     [TestCase("s6", 7, 220)]
-    [TestCase("classic", 4, 80)]
+    [TestCase("classic", 4, 160)]
     public async Task ManyBotsTryEveryPartAsync(string season, int classes, int level)
     {
         var (_, original) = await CreateAsync(season).ConfigureAwait(false);
@@ -123,7 +123,7 @@ public class BotTestRunTest
         {
             Assert.That(run.End, Is.EqualTo(BotTestEnd.TimeOver));
             Assert.That(run.Bots.Select(bot => bot.CharacterName).Distinct().Count(), Is.EqualTo(classNumbers.Count * perClass));
-            Assert.That(run.Parts.Where(part => part.Part is BotTestParts.Hunt or BotTestParts.Trade or BotTestParts.Quests && part.Worked == 0), Is.Empty);
+            Assert.That(run.Parts.Where(part => part.Part is BotTestParts.Hunt or BotTestParts.Trade or BotTestParts.ChaosMachine or BotTestParts.Quests && part.Worked == 0), Is.Empty);
             Assert.That(run.Problems.Where(problem => problem.IsError).Select(problem => problem.Text), Is.Empty);
         });
     }
