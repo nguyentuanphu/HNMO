@@ -699,6 +699,7 @@ label {
   }
 
   .btn,
+  .wizard-step-btn,
   input[type="button"],
   input[type="submit"],
   .nav-tabs .nav-link,
