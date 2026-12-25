@@ -300,7 +300,7 @@ export class RankingWindow {
       statusCell.textContent = r.online ? tx('Online', 'Online') : '-';
       if (r.online) statusCell.className = 'hnmo-ok';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderOnline(parent: HTMLElement, rows: RankingOnlineEntry[]): void {
@@ -328,7 +328,7 @@ export class RankingWindow {
       tr.insertCell().textContent = `${r.level}${!this.classicMode && r.masterLevel > 0 ? ` (+${r.masterLevel})` : ''}`;
       tr.insertCell().textContent = r.mapName || '-';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderGuilds(parent: HTMLElement, rows: RankingGuildEntry[]): void {
@@ -354,7 +354,7 @@ export class RankingWindow {
       tr.insertCell().textContent = String(g.memberCount);
       tr.insertCell().textContent = g.alliance || '-';
     }
-    parent.appendChild(table);
+    this.appendTable(parent, table);
   }
 
   private renderEvents(parent: HTMLElement, boards: RankingEventBoard[]): void {
@@ -388,15 +388,24 @@ export class RankingWindow {
         tr.insertCell().textContent = e.totalScore.toLocaleString();
         tr.insertCell().textContent = String(e.gameCount);
       }
-      parent.appendChild(table);
+      this.appendTable(parent, table);
     }
   }
 
   /** A class name takes at most two lines, also on a narrow phone. */
   private classCell(row: HTMLTableRowElement, name: string): void {
     const cell = row.insertCell();
-    cell.style.minWidth = '76px';
+    cell.className = 'hnmo-class-cell';
     cell.textContent = name || '-';
+  }
+
+  /** On a narrow phone a row takes two lines (gameArt.ts), so every value after the name carries its heading. */
+  private appendTable(parent: HTMLElement, table: HTMLTableElement): void {
+    const headings = [...table.tHead!.rows[0].cells].map((cell) => cell.textContent ?? '');
+    for (const row of table.tBodies[0].rows) {
+      [...row.cells].forEach((cell, column) => { if (column > 1) cell.dataset.label = headings[column]; });
+    }
+    parent.appendChild(table);
   }
 
   private createTable(headers: string[]): HTMLTableElement {
