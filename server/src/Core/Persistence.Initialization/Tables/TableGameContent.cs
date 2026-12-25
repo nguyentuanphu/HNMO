@@ -15,6 +15,7 @@ using HNMO.DataModel.Entities;
 /// The tables have the finished content of a version, so that versions and profiles of items are in them already.
 /// The accounts for tests are in the folder <see cref="AccountFolder"/>. They are checked together with the game, so that nothing
 /// is made if there is a mistake. If there is no file with accounts, there are no accounts.
+/// Without a file with the settings of the plug-ins, they have the usual ones.
 /// </remarks>
 public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> getClientSerial, TerrainFiles? terrains = null) : IGameContent
 {
@@ -23,6 +24,11 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
 
     private Action? _connectRest;
     private GameTableReader? _accounts;
+    private PlugInTable? _plugIns;
+
+    /// <inheritdoc />
+    /// <remarks>Classic has a few monsters whose version isn't known, but which are there.</remarks>
+    public bool IsFinished => true;
 
     /// <inheritdoc />
     public byte[] GetClientSerial(string hash) => getClientSerial(hash);
@@ -33,6 +39,7 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
     {
         var game = GameTableReader.Read(read);
         this._accounts = read($"{AccountFolder}{nameof(Account)}.json") is null ? null : game.ReadAccounts(x => read(AccountFolder + x));
+        this._plugIns = read(PlugInTable.FileName) is { } plugIns ? PlugInTable.Read(plugIns, game.HasRow) : null;
         this._connectRest = game.AddTo(context, configuration);
         foreach (var map in configuration.Maps)
         {
@@ -53,6 +60,9 @@ public class TableGameContent(Func<string, byte[]?> read, Func<string, byte[]> g
     {
         // The rows have them.
     }
+
+    /// <inheritdoc />
+    public void SetPlugIns(IContext context, GameConfiguration configuration) => this._plugIns?.ApplyTo(context, configuration);
 
     /// <inheritdoc />
     /// <remarks>Other references which form a circle come here, too.</remarks>

@@ -42,6 +42,10 @@ public static class GlobalSettings
         configuration.HitsPerOneItemDurability = 564;
     }
 
+    /// <summary>Sets the values which are different in Season 9.</summary>
+    /// <param name="configuration">The configuration.</param>
+    public static void ApplySeasonNine(GameConfiguration configuration) => configuration.MaximumMasterLevel = 330;
+
     /// <summary>Sets the values which are different in Classic 0.97d.</summary>
     /// <param name="configuration">The configuration.</param>
     public static void ApplyClassic(GameConfiguration configuration)

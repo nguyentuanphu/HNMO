@@ -107,7 +107,7 @@ internal class RaklionRulesTests
         Assert.That(values, Is.EquivalentTo(new Dictionary<string, string>
         {
             ["RaklionMapNumber"] = "57", ["HatcheryMapNumber"] = "58", ["SpiderEggWaveNumber"] = "1", ["SelupanWaveNumber"] = "2", ["SummonWaveNumber"] = "3",
-            ["SpiderEggNotifyCount"] = "5", ["SelupanAppearanceDelay"] = "5s", ["HatcheryCloseDelay"] = "300s", ["HatcheryOpenDelay"] = "43200s", ["PlayerRemovalDelay"] = "300s",
+            ["SpiderEggNotifyCount"] = "5", ["SelupanAppearanceDelay"] = "5s", ["HatcheryCloseDelay"] = "300s", ["HatcheryOpenDelay"] = "43200s", ["HatcheryClosedUntilUtc"] = string.Empty, ["PlayerRemovalDelay"] = "300s",
             ["SelupanSkillDelay"] = "1.5s", ["PatternHealthThresholds"] = "80,60,50,40,20,10", ["PatternBerserkLevels"] = "0,1,2,2,3,4,4", ["BerserkDamagePerLevel"] = "300",
             ["FreezeStartPattern"] = "2", ["HealStartPattern"] = "4", ["SummonStartPattern"] = "5", ["InvincibilityStartPattern"] = "7", ["HealPercentage"] = "5",
             ["TeleportMinimumDistance"] = "3", ["TeleportMaximumDistance"] = "6", ["FreezeDuration"] = "5s", ["InvincibilityDuration"] = "10s", ["AreaSkillRadius"] = "6",

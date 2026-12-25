@@ -17,17 +17,17 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn(ItemUpgradeConfiguration d
     private readonly ItemUpgradeConfiguration _defaultConfiguration = defaultConfiguration;
 
     /// <summary>What a failure does to an option which should be raised.</summary>
-    /// <remarks>Unconfirmed: the spec only names the last two.</remarks>
+    /// <remarks>The settings have the numbers. Unconfirmed: the name of the first one.</remarks>
     public enum ItemFailResult
     {
         /// <summary>The option stays as it is.</summary>
         None,
 
-        /// <summary>The item loses the option.</summary>
-        RemoveOption,
-
         /// <summary>The option falls to its lowest level.</summary>
         SetOptionToBaseLevel,
+
+        /// <summary>The item loses the option.</summary>
+        RemoveOption,
     }
 
     /// <inheritdoc />

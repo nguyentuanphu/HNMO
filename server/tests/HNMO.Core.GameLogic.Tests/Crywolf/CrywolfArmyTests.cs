@@ -289,7 +289,7 @@ internal class CrywolfArmyTests : CrywolfTestBase
         }
 
         await this.PassAsync(8000, 20).ConfigureAwait(false);
-        Assert.That(leader.Position, Is.EqualTo(new Point(settings.MonsterGroups[0].AdvanceX, settings.MonsterGroups[0].AdvanceY)));
+        Assert.That(leader.Position, Is.EqualTo(new Point(settings.MonsterGroups[0].AdvanceGoalX, settings.MonsterGroups[0].AdvanceGoalY)));
         Assert.That(soldier.Position.EuclideanDistanceTo(leader.Position), Is.InRange(5, 6));
     }
 
@@ -343,7 +343,7 @@ internal class CrywolfArmyTests : CrywolfTestBase
     {
         this.Settings.MonsterSkills =
         [
-            new() { MonsterNumber = Balgass, SkillNumber = 8, PushChance = 50, StunChance = 50, RemoveDefenseChance = 50, HalveManaChance = 50, HalveAbilityChance = 50 },
+            new() { MonsterNumber = Balgass, SkillNumber = 8, PushChance = 50, StunChance = 50, RemovedMagicEffectNumber = 2, RemoveEffectChance = 50, ManaDecreaseChance = 50, AbilityDecreaseChance = 50 },
         ];
         var (elf, _, intelligence) = await this.MeetAsync().ConfigureAwait(false);
         await elf.MagicEffectList.AddEffectAsync(new MagicEffect(new Model.MagicEffectDefinition { Number = 2, SubType = 2 }, TimeSpan.FromMinutes(1), [])).ConfigureAwait(false);
@@ -476,7 +476,7 @@ internal class CrywolfArmyTests : CrywolfTestBase
     private void StayAtTheAltar()
     {
         var group = this.Settings.MonsterGroups[0];
-        (group.AdvanceX, group.AdvanceY) = (group.AttackX, group.AttackY) = (AltarColumn, AltarRow + 5);
+        (group.AdvanceGoalX, group.AdvanceGoalY) = (group.AttackGoalX, group.AttackGoalY) = (AltarColumn, AltarRow + 5);
     }
 
     private List<Monster> Living(short number) => [.. this.Fortress.GetObjects().OfType<Monster>().Where(x => x.IsAlive && x.Definition.Number == number)];

@@ -6,6 +6,8 @@ namespace HNMO.Persistence.Initialization;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Writes the first data of Season 6. Season 9 and the Arena start with it, too.</summary>
@@ -26,6 +28,18 @@ public class SeasonSixDataInitialization(IPersistenceContextProvider contextProv
     /// <inheritdoc />
     public override string Caption => "1.04d - Season 6 Episode 3";
 
+    /// <summary>Gets the realm for which the data is. Season 9 and Arena use this version, too.</summary>
+    public string Realm { get; init; } = HnmoSeasonInstance.Current;
+
     /// <inheritdoc />
     protected override IReadOnlyList<GameClientProfile> Clients => GameClientProfile.SeasonSix;
+
+    /// <inheritdoc />
+    protected override void OnContentAdded(GameConfiguration configuration)
+    {
+        if (this.Realm == "s9")
+        {
+            GlobalSettings.ApplySeasonNine(configuration);
+        }
+    }
 }

@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 [Guid("7CCAB352-EB98-48E4-A6D1-751F3E45EBFD")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.LoginTimeoutPlugIn_Name), Description = nameof(PlugInResources.LoginTimeoutPlugIn_Description), ResourceType = typeof(PlugInResources))]
-public class LoginTimeoutPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<LoginTimeoutPlugInConfiguration>, ISupportDefaultCustomConfiguration
+public class LoginTimeoutPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<LoginTimeoutPlugInConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {
     private readonly PlayerTimes _times = new();
 

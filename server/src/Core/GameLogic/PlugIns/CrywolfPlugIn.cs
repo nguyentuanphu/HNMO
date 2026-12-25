@@ -121,8 +121,8 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
     {
         if (!args.Cancel
             && GetContext(args.Player.GameContext) is { IsPenaltyActive: true }
-            && this.Settings.PenaltyItems.Any(x => x.Group == args.Item.Definition?.Group && x.Number == args.Item.Definition.Number)
-            && Rand.NextInt(0, 100) >= this.Settings.PenaltyDropPercentage)
+            && this.Settings.PenaltyJewels.Any(x => x.Group == args.Item.Definition?.Group && x.Number == args.Item.Definition.Number)
+            && Rand.NextInt(0, 100) >= this.Settings.JewelDropPenaltyPercentage)
         {
             args.Cancel = true;
         }
@@ -135,7 +135,7 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
     {
         if (GetContext(args.Player.GameContext) is { IsPenaltyActive: true })
         {
-            args.Experience = args.Experience * this.Settings.PenaltyExperiencePercentage / 100;
+            args.Experience = args.Experience * this.Settings.ExperiencePenaltyPercentage / 100;
         }
 
         return default;
@@ -156,7 +156,7 @@ public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAdded
         public float HealthFactor { get; set; } = 1;
 
         /// <summary>Gets the factor for the health which they should have.</summary>
-        public float CurrentHealthFactor => context.IsBenefitActive ? settings.BenefitMonsterHealthPercentage / 100f : 1;
+        public float CurrentHealthFactor => context.IsBenefitActive ? settings.MonsterHealthBenefitPercentage / 100f : 1;
 
         /// <summary>Changes the highest health. A living monster with more is set down to it; one with less keeps what it has.</summary>
         /// <param name="monster">The monster. One which a player has summoned, or whose place has a fixed health, isn't changed.</param>

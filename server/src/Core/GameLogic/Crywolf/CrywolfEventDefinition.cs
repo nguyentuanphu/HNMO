@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.Crywolf;
 
+using System.Text.Json.Serialization;
+
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
-/// <summary>The settings of the fight for Crywolf. Unconfirmed: the names which the specification doesn't have.</summary>
+/// <summary>The settings of the fight for Crywolf.</summary>
 public class CrywolfEventDefinition
 {
     /// <summary>Gets or sets the number of the only server on which the fight takes place.</summary>
@@ -16,10 +18,10 @@ public class CrywolfEventDefinition
     public short MapNumber { get; set; } = 34;
 
     /// <summary>Gets or sets the days on which the event begins.</summary>
-    public IList<DayOfWeek> Days { get; set; } = [];
+    public IList<DayOfWeek> StartDays { get; set; } = [];
 
     /// <summary>Gets or sets the times at which it begins, in the time zone of the server.</summary>
-    public IList<TimeOnly> Timetable { get; set; } = [];
+    public IList<TimeOnly> StartTimes { get; set; } = [];
 
     /// <summary>Gets or sets how long it's announced while the usual monsters are still there.</summary>
     public TimeSpan Notify1Duration { get; set; } = TimeSpan.FromMinutes(10);
@@ -48,9 +50,6 @@ public class CrywolfEventDefinition
     /// <summary>Gets or sets when Balgass comes, from the beginning of the fight on.</summary>
     public TimeSpan BalgassAppearanceDelay { get; set; } = TimeSpan.FromMinutes(10);
 
-    /// <summary>Gets or sets how often the other servers look how it stands.</summary>
-    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
-
     /// <summary>Gets or sets the numbers of the altars, in the order of the client.</summary>
     public IList<short> AltarNumbers { get; set; } = [];
 
@@ -59,9 +58,6 @@ public class CrywolfEventDefinition
 
     /// <summary>Gets or sets the numbers of the only other characters who stay when the others hide.</summary>
     public IList<short> AlwaysVisibleNpcNumbers { get; set; } = [];
-
-    /// <summary>Gets or sets the number of the leader of the attack.</summary>
-    public short BalgassNumber { get; set; } = 349;
 
     /// <summary>Gets or sets the number of those who lead a group.</summary>
     public short DarkElfNumber { get; set; } = 340;
@@ -89,15 +85,6 @@ public class CrywolfEventDefinition
 
     /// <summary>Gets or sets the chance that a monster uses one of its skills for an attack, in percent.</summary>
     public int SkillChance { get; set; } = 75;
-
-    /// <summary>Gets or sets how far a skill pushes a player.</summary>
-    public int PushDistance { get; set; } = 3;
-
-    /// <summary>Gets or sets how long a skill stuns a player.</summary>
-    public TimeSpan StunDuration { get; set; } = TimeSpan.FromSeconds(3);
-
-    /// <summary>Gets or sets how much of the mana or the ability points a skill takes away, in percent.</summary>
-    public int ResourceLossPercentage { get; set; } = 50;
 
     /// <summary>Gets or sets the skills of the monsters.</summary>
     public IList<CrywolfMonsterSkill> MonsterSkills { get; set; } = [];
@@ -145,28 +132,31 @@ public class CrywolfEventDefinition
     public IList<CrywolfMonsterScore> MonsterScores { get; set; } = [];
 
     /// <summary>Gets or sets the points for a contract which is valid at the end.</summary>
-    public int ContractScore { get; set; } = 6000;
+    public int ContractorScore { get; set; } = 6000;
 
     /// <summary>Gets or sets the lowest points of each rank from the second one on.</summary>
     public IList<int> RankScores { get; set; } = [];
 
     /// <summary>Gets or sets the experience of each rank.</summary>
-    public IList<int> RankExperiences { get; set; } = [];
+    public IList<int> RankExperience { get; set; } = [];
 
     /// <summary>Gets or sets how much of the experience there is after a defeat, in percent.</summary>
-    public int OccupiedExperiencePercentage { get; set; } = 10;
+    public int FailedExperiencePercentage { get; set; } = 10;
 
     /// <summary>Gets or sets how many of the best players are honoured.</summary>
     public int HeroCount { get; set; } = 5;
 
-    /// <summary>Gets or sets the item for the heroes, and for those who protect an altar.</summary>
-    public CrywolfItemIdentifier RewardItem { get; set; } = new() { Group = 14, Number = 13 };
+    /// <summary>Gets or sets the group of the reward.</summary>
+    public byte RewardItemGroup { get; set; } = 14;
+
+    /// <summary>Gets or sets the number of the reward in its group.</summary>
+    public short RewardItemNumber { get; set; } = 13;
 
     /// <summary>Gets or sets a value indicating whether a victory has advantages.</summary>
     public bool IsBenefitActive { get; set; } = true;
 
     /// <summary>Gets or sets the health of all monsters after a victory, in percent.</summary>
-    public int BenefitMonsterHealthPercentage { get; set; } = 90;
+    public int MonsterHealthBenefitPercentage { get; set; } = 90;
 
     /// <summary>Gets or sets what a victory adds to the chance to make the ticket for an event, in percent.</summary>
     public byte ChaosRateBenefit { get; set; } = 5;
@@ -175,40 +165,41 @@ public class CrywolfEventDefinition
     public bool IsPenaltyActive { get; set; }
 
     /// <summary>Gets or sets the items which are found less often after a defeat.</summary>
-    public IList<CrywolfItemIdentifier> PenaltyItems { get; set; } = [];
+    public IList<CrywolfItemIdentifier> PenaltyJewels { get; set; } = [];
 
     /// <summary>Gets or sets how many of these items are left, in percent.</summary>
-    public int PenaltyDropPercentage { get; set; } = 70;
+    public int JewelDropPenaltyPercentage { get; set; } = 70;
 
     /// <summary>Gets or sets the experience after a defeat, in percent.</summary>
-    public int PenaltyExperiencePercentage { get; set; } = 100;
+    public int ExperiencePenaltyPercentage { get; set; } = 100;
 
     /// <summary>Gets the time after which a fight which another server has begun must be over.</summary>
     /// <remarks>The first announcement doesn't count, because the war only begins after it.</remarks>
+    [JsonIgnore]
     public TimeSpan LongestWar => this.Notify2Duration + this.ReadyDuration + this.BattleDuration + this.EndDuration;
 
     /// <summary>Makes the settings which the specification gives.</summary>
     /// <returns>The settings.</returns>
     public static CrywolfEventDefinition CreateDefault() => new()
     {
-        Days = [DayOfWeek.Wednesday, DayOfWeek.Saturday],
-        Timetable = [new(20, 30)],
+        StartDays = [DayOfWeek.Wednesday, DayOfWeek.Saturday],
+        StartTimes = [new(20, 30)],
         AltarNumbers = [205, 206, 207, 208, 209],
         AlwaysVisibleNpcNumbers = [406, 407],
         MonsterGroups =
         [
-            new() { WaveNumber = 1, AdvanceX = 128, AdvanceY = 45, AttackX = 126, AttackY = 35 },
-            new() { WaveNumber = 2, AdvanceX = 109, AdvanceY = 42, AttackX = 125, AttackY = 27 },
-            new() { WaveNumber = 3, AdvanceX = 123, AdvanceY = 84, AttackX = 121, AttackY = 19 },
-            new() { WaveNumber = 4, AdvanceX = 119, AdvanceY = 87, AttackX = 119, AttackY = 87 },
-            new() { WaveNumber = 6, AdvanceX = 105, AdvanceY = 32, AttackX = 120, AttackY = 38 },
-            new() { WaveNumber = 7, AdvanceX = 89, AdvanceY = 32, AttackX = 115, AttackY = 32 },
-            new() { WaveNumber = 8, AdvanceX = 83, AdvanceY = 29, AttackX = 109, AttackY = 40 },
-            new() { WaveNumber = 9, AdvanceX = 65, AdvanceY = 34, AttackX = 65, AttackY = 34 },
-            new() { WaveNumber = 10, AdvanceX = 136, AdvanceY = 38, AttackX = 117, AttackY = 27 },
-            new() { WaveNumber = 11, AdvanceX = 134, AdvanceY = 19, AttackX = 117, AttackY = 37 },
-            new() { WaveNumber = 12, AdvanceX = 177, AdvanceY = 37, AttackX = 131, AttackY = 31 },
-            new() { WaveNumber = 13, AdvanceX = 179, AdvanceY = 33, AttackX = 179, AttackY = 33 },
+            new() { WaveNumber = 1, AdvanceGoalX = 128, AdvanceGoalY = 45, AttackGoalX = 126, AttackGoalY = 35 },
+            new() { WaveNumber = 2, AdvanceGoalX = 109, AdvanceGoalY = 42, AttackGoalX = 125, AttackGoalY = 27 },
+            new() { WaveNumber = 3, AdvanceGoalX = 123, AdvanceGoalY = 84, AttackGoalX = 121, AttackGoalY = 19 },
+            new() { WaveNumber = 4, AdvanceGoalX = 119, AdvanceGoalY = 87, AttackGoalX = 119, AttackGoalY = 87 },
+            new() { WaveNumber = 6, AdvanceGoalX = 105, AdvanceGoalY = 32, AttackGoalX = 120, AttackGoalY = 38 },
+            new() { WaveNumber = 7, AdvanceGoalX = 89, AdvanceGoalY = 32, AttackGoalX = 115, AttackGoalY = 32 },
+            new() { WaveNumber = 8, AdvanceGoalX = 83, AdvanceGoalY = 29, AttackGoalX = 109, AttackGoalY = 40 },
+            new() { WaveNumber = 9, AdvanceGoalX = 65, AdvanceGoalY = 34, AttackGoalX = 65, AttackGoalY = 34 },
+            new() { WaveNumber = 10, AdvanceGoalX = 136, AdvanceGoalY = 38, AttackGoalX = 117, AttackGoalY = 27 },
+            new() { WaveNumber = 11, AdvanceGoalX = 134, AdvanceGoalY = 19, AttackGoalX = 117, AttackGoalY = 37 },
+            new() { WaveNumber = 12, AdvanceGoalX = 177, AdvanceGoalY = 37, AttackGoalX = 131, AttackGoalY = 31 },
+            new() { WaveNumber = 13, AdvanceGoalX = 179, AdvanceGoalY = 33, AttackGoalX = 179, AttackGoalY = 33 },
         ],
         Ballistas =
         [
@@ -221,11 +212,11 @@ public class CrywolfEventDefinition
         ],
         MonsterSkills =
         [
-            new() { MonsterNumber = 349, SkillNumber = 12, Radius = 6, PushChance = 50, StunChance = 50, RemoveDefenseChance = 50 },
+            new() { MonsterNumber = 349, SkillNumber = 12, Radius = 6, PushChance = 50, StunChance = 50, RemovedMagicEffectNumber = 2, RemoveEffectChance = 50 },
             new() { MonsterNumber = 349, SkillNumber = 13, Radius = 6, PushChance = 50, StunChance = 75 },
             new() { MonsterNumber = 340, SkillNumber = 8, StunChance = 50 },
-            new() { MonsterNumber = 344, SkillNumber = 9, RemoveDefenseChance = 50 },
-            new() { MonsterNumber = 345, SkillNumber = 10, HalveManaChance = 50, HalveAbilityChance = 50 },
+            new() { MonsterNumber = 344, SkillNumber = 9, RemovedMagicEffectNumber = 2, RemoveEffectChance = 50 },
+            new() { MonsterNumber = 345, SkillNumber = 10, ManaDecreaseChance = 50, AbilityDecreaseChance = 50 },
             new() { MonsterNumber = 341, SkillNumber = 11, Radius = 6, PushChance = 50 },
         ],
         ContractCharacterClassNumbers = [8, 10, 11],
@@ -238,9 +229,9 @@ public class CrywolfEventDefinition
             new() { MonsterNumber = 344, Score = 600 },
             new() { MonsterNumber = 345, Score = 600 },
         ],
-        RankScores = [1001, 3001, 5001, 10001],
-        RankExperiences = [0, 200_000, 800_000, 1_200_000, 1_800_000],
-        PenaltyItems =
+        RankScores = [0, 1001, 3001, 5001, 10001],
+        RankExperience = [0, 200_000, 800_000, 1_200_000, 1_800_000],
+        PenaltyJewels =
         [
             new() { Group = 14, Number = 13 },
             new() { Group = 14, Number = 14 },
@@ -265,7 +256,7 @@ public class CrywolfEventDefinition
     /// <summary>Gets the rank for some points.</summary>
     /// <param name="score">The points.</param>
     /// <returns>The rank, beginning with 0.</returns>
-    public int GetRank(int score) => this.RankScores.Count(x => score >= x);
+    public int GetRank(int score) => Math.Max(this.RankScores.Count(x => score >= x) - 1, 0);
 
     /// <summary>Gets the experience for a rank.</summary>
     /// <param name="rank">The rank.</param>
@@ -273,8 +264,8 @@ public class CrywolfEventDefinition
     /// <returns>The experience.</returns>
     public int GetExperience(int rank, bool isDefended)
     {
-        var experience = this.RankExperiences.ElementAtOrDefault(rank);
-        return isDefended ? experience : (int)((long)experience * this.OccupiedExperiencePercentage / 100);
+        var experience = this.RankExperience.ElementAtOrDefault(rank);
+        return isDefended ? experience : (int)((long)experience * this.FailedExperiencePercentage / 100);
     }
 
     /// <summary>Checks whether the event begins now.</summary>
@@ -284,8 +275,8 @@ public class CrywolfEventDefinition
     public bool IsItTimeToStart(DateTime utcNow, TimeZoneInfo serverTimeZone)
     {
         var now = TimeZoneInfo.ConvertTimeFromUtc(utcNow, serverTimeZone);
-        return this.Days.Contains(now.DayOfWeek)
-            && this.Timetable.Any(x => now.TimeOfDay >= x.ToTimeSpan() && now.TimeOfDay - x.ToTimeSpan() <= PeriodicTaskConfiguration.StartWindow);
+        return this.StartDays.Contains(now.DayOfWeek)
+            && this.StartTimes.Any(x => now.TimeOfDay >= x.ToTimeSpan() && now.TimeOfDay - x.ToTimeSpan() <= PeriodicTaskConfiguration.StartWindow);
     }
 
     /// <summary>Gets when the event begins next.</summary>
@@ -297,8 +288,8 @@ public class CrywolfEventDefinition
         var today = TimeZoneInfo.ConvertTimeFromUtc(utcNow, serverTimeZone).Date;
         return Enumerable.Range(0, 15)
             .Select(x => today.AddDays(x))
-            .Where(x => this.Days.Contains(x.DayOfWeek))
-            .SelectMany(day => this.Timetable.Select(x => day + x.ToTimeSpan()))
+            .Where(x => this.StartDays.Contains(x.DayOfWeek))
+            .SelectMany(day => this.StartTimes.Select(x => day + x.ToTimeSpan()))
             .Where(x => !serverTimeZone.IsInvalidTime(x))
             .Select(x => (DateTime?)TimeZoneInfo.ConvertTimeToUtc(x, serverTimeZone))
             .Where(x => x >= utcNow)

@@ -49,8 +49,8 @@ public class QuestMonsterKillCountPlugIn : IAttackableGotKilledPlugIn, ISupportC
                 }
 
                 progress.KillCount++;
-                var format = this.Configuration?.Message ?? new QuestMonsterKillCountPlugInConfiguration().Message;
-                player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, format, state.ActiveQuest!.Name, monster.Definition.Designation, progress.KillCount, requirement.MinimumNumber));
+                var format = (this.Configuration ?? new()).Message;
+                player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, format.ToString()!, state.ActiveQuest!.Name, monster.Definition.Designation, progress.KillCount, requirement.MinimumNumber));
             }
         }
     }

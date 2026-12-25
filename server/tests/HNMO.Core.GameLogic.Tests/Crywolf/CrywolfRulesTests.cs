@@ -108,7 +108,7 @@ internal class CrywolfRulesTests
         {
             (349, 12, 6), (349, 13, 6), (340, 8, 0), (344, 9, 0), (345, 10, 0), (341, 11, 6),
         }));
-        Assert.That((this._settings.SkillChance, this._settings.PollInterval), Is.EqualTo((75, TimeSpan.FromSeconds(5))));
+        Assert.That(this._settings.SkillChance, Is.EqualTo(75));
     }
 
     /// <summary>Without a fight only the last result counts.</summary>

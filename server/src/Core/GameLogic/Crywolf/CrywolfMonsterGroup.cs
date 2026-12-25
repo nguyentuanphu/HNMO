@@ -13,24 +13,24 @@ public class CrywolfMonsterGroup
     public byte WaveNumber { get; set; }
 
     /// <summary>Gets or sets the column to which the leader goes at first.</summary>
-    public byte AdvanceX { get; set; }
+    public byte AdvanceGoalX { get; set; }
 
     /// <summary>Gets or sets the row to which the leader goes at first.</summary>
-    public byte AdvanceY { get; set; }
+    public byte AdvanceGoalY { get; set; }
 
     /// <summary>Gets or sets the column to which the leader goes for the attack on the statue.</summary>
-    public byte AttackX { get; set; }
+    public byte AttackGoalX { get; set; }
 
     /// <summary>Gets or sets the row to which the leader goes for the attack on the statue.</summary>
-    public byte AttackY { get; set; }
+    public byte AttackGoalY { get; set; }
 
     /// <summary>Gets the place to which the leader goes.</summary>
     /// <param name="stage">What the army does.</param>
     /// <returns>The place; <c>null</c> as long as the army waits.</returns>
     public Point? GetGoal(CrywolfArmyStage stage) => stage switch
     {
-        CrywolfArmyStage.Advance => new(this.AdvanceX, this.AdvanceY),
-        CrywolfArmyStage.AttackGoal => new(this.AttackX, this.AttackY),
+        CrywolfArmyStage.Advance => new(this.AdvanceGoalX, this.AdvanceGoalY),
+        CrywolfArmyStage.AttackGoal => new(this.AttackGoalX, this.AttackGoalY),
         _ => null,
     };
 }

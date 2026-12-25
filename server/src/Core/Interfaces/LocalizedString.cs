@@ -16,7 +16,9 @@ using System.Text.Json.Serialization;
 public readonly struct LocalizedString : IEquatable<LocalizedString>
 {
     /// <summary>Initializes a new instance of the <see cref="LocalizedString"/> struct.</summary>
+    /// <remarks>Without its converter, JSON has it as an object. The settings of the plug-ins have this form.</remarks>
     /// <param name="value">The stored value.</param>
+    [JsonConstructor]
     public LocalizedString(string? value) => this.Value = value;
 
     /// <summary>Gets the text between two entries.</summary>

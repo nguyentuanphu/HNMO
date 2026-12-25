@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 [Guid("2C779F5E-379E-4CE0-BFCC-CA6455D757B3")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.MaximumConnectionsPerIpPlugIn_Name), Description = nameof(PlugInResources.MaximumConnectionsPerIpPlugIn_Description), ResourceType = typeof(PlugInResources))]
-public class MaximumConnectionsPerIpPlugIn : IPlayerStateChangedPlugIn, ISupportCustomConfiguration<MaximumConnectionsPerIpPlugInConfiguration>, ISupportDefaultCustomConfiguration
+public class MaximumConnectionsPerIpPlugIn : IPlayerStateChangedPlugIn, ISupportCustomConfiguration<MaximumConnectionsPerIpPlugInConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {
     /// <inheritdoc />
     public MaximumConnectionsPerIpPlugInConfiguration? Configuration { get; set; }

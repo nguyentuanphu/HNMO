@@ -60,7 +60,11 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
         BaseContent.AddArenaHerald(context, configuration);
         this.OnContentAdded(configuration);
         content.SetVersions(configuration);
-        this.OnVersionsSet(configuration);
+        if (!content.IsFinished)
+        {
+            this.OnVersionsSet(configuration);
+        }
+
         content.AddItemProfiles(context, configuration);
 
         CreateGameServers(context, configuration, clients, numberOfGameServers);
@@ -75,6 +79,7 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
 
         var updates = new PlugInSettings(context, configuration, loggerFactory).Create(this.ChangePlugIn);
         await NewDatabaseUpdates.InstallAsync(context, configuration, [.. updates.Where(x => string.Equals(x.DataInitializationKey, this.Key, StringComparison.OrdinalIgnoreCase))]).ConfigureAwait(false);
+        content.SetPlugIns(context, configuration);
         context.CreateNew<ConfigurationUpdateState>().InitializationKey = this.Key;
         await SaveAsync(context).ConfigureAwait(false);
     }
@@ -85,7 +90,7 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
     {
     }
 
-    /// <summary>Is called when it's known in which version something came.</summary>
+    /// <summary>Is called when it's known in which version something came, unless the content is finished.</summary>
     /// <param name="configuration">The configuration.</param>
     protected virtual void OnVersionsSet(GameConfiguration configuration)
     {

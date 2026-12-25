@@ -28,6 +28,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     private const int DropDistance = 2;
     private const string RankNames = "DCBAS";
     private static readonly short[] MountNumbers = [2, 3, 37];
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private readonly SemaphoreSlim _turn = new(1);
     private readonly GameContext _gameContext;
     private readonly CrywolfEventDefinition _settings;
@@ -270,7 +271,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     {
         if (this._data is null || now >= this._nextPoll)
         {
-            this._nextPoll = now + this._settings.PollInterval;
+            this._nextPoll = now + PollInterval;
             this._data = await this._storage.LoadAsync().ConfigureAwait(false);
         }
 
@@ -446,7 +447,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         await this.TellEverybodyAsync(() => isDefended ? PlayerMessage.CrywolfDefenseSucceeded : PlayerMessage.CrywolfDefenseFailed).ConfigureAwait(false);
         foreach (var player in this._altars.Where(x => x.State == CrywolfAltarState.Contracted).Select(x => x.Contractor!))
         {
-            this.AddScore(player, this._settings.ContractScore);
+            this.AddScore(player, this._settings.ContractorScore);
             if (isDefended)
             {
                 await player.RunLoggedAsync(() => this.DropRewardAsync(player)).ConfigureAwait(false);
@@ -497,7 +498,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     private async ValueTask DropRewardAsync(Player player)
     {
         if (player.CurrentMap is { } map
-            && this._gameContext.Configuration.Items.FirstOrDefault(x => x.Group == this._settings.RewardItem.Group && x.Number == this._settings.RewardItem.Number) is { } kind)
+            && this._gameContext.Configuration.Items.FirstOrDefault(x => x.Group == this._settings.RewardItemGroup && x.Number == this._settings.RewardItemNumber) is { } kind)
         {
             var item = new TemporaryItem { Definition = kind, Durability = 1 };
             var place = map.Terrain.GetRandomCoordinate(player.Position, DropDistance);

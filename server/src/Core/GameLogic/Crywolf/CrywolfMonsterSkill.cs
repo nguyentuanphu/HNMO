@@ -19,15 +19,27 @@ public class CrywolfMonsterSkill
     /// <summary>Gets or sets the chance to push a player away, in percent.</summary>
     public int PushChance { get; set; }
 
+    /// <summary>Gets or sets how far a player is pushed.</summary>
+    public int PushDistance { get; set; } = 3;
+
     /// <summary>Gets or sets the chance to stun a player, in percent.</summary>
     public int StunChance { get; set; }
 
-    /// <summary>Gets or sets the chance to take the effect of a greater defence away, in percent.</summary>
-    public int RemoveDefenseChance { get; set; }
+    /// <summary>Gets or sets how long a player is stunned.</summary>
+    public TimeSpan StunDuration { get; set; } = TimeSpan.FromSeconds(3);
 
-    /// <summary>Gets or sets the chance to take half of the mana, in percent.</summary>
-    public int HalveManaChance { get; set; }
+    /// <summary>Gets or sets the number of the effect which a player can lose.</summary>
+    public short RemovedMagicEffectNumber { get; set; }
 
-    /// <summary>Gets or sets the chance to take half of the ability points, in percent.</summary>
-    public int HalveAbilityChance { get; set; }
+    /// <summary>Gets or sets the chance to take that effect away, in percent.</summary>
+    public int RemoveEffectChance { get; set; }
+
+    /// <summary>Gets or sets the chance to take a part of the mana, in percent.</summary>
+    public int ManaDecreaseChance { get; set; }
+
+    /// <summary>Gets or sets the chance to take a part of the ability points, in percent.</summary>
+    public int AbilityDecreaseChance { get; set; }
+
+    /// <summary>Gets or sets the size of that part, in percent.</summary>
+    public int DecreasePercentage { get; set; } = 50;
 }

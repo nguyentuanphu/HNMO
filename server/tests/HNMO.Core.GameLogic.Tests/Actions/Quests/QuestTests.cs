@@ -162,7 +162,8 @@ internal class QuestTests : ActionTestBase
     [Test]
     public async Task KillsAsync()
     {
-        this.World.PlugInManager.RegisterPlugIn<IAttackableGotKilledPlugIn, QuestMonsterKillCountPlugIn>();
+        var killed = new QuestMonsterKillCountPlugIn();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(killed);
         var quest = this.Quest(1, 1);
         quest.Name = "Hunt";
         quest.RequiredMonsterKills.Add(new Model.QuestMonsterKillRequirement { Id = Guid.NewGuid(), Monster = this._monster, MinimumNumber = 2 });
@@ -174,8 +175,9 @@ internal class QuestTests : ActionTestBase
         await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 1/2" }));
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
+        killed.Configuration!.Message = "{1}: {2} of {3}||vi={1}: {2}";
         await this.KillMonsterAsync(this._monster, new TestCombatant(CombatantKind.Pet) { Owner = this.Player }).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 2/2" }));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: Hound: 2 of 2" }));
         await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.Empty);
         var progress = this.State.RequirementStates.Single();

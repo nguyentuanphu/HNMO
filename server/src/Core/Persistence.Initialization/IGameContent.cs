@@ -7,9 +7,11 @@ namespace HNMO.Persistence.Initialization;
 using HNMO.DataModel.Configuration;
 
 /// <summary>Has what the default data consists of besides the rules in this project: the kinds of items, monsters, maps and so on.</summary>
-/// <remarks>Missing: the content itself. Where it comes from isn't decided yet.</remarks>
 public interface IGameContent
 {
+    /// <summary>Gets a value indicating whether the content is finished, so that nothing has to be switched off for the version anymore.</summary>
+    bool IsFinished => false;
+
     /// <summary>Gets the serial of a client.</summary>
     /// <param name="hash">The SHA-256 of the serial, in small hexadecimal digits.</param>
     /// <returns>The serial.</returns>
@@ -30,6 +32,13 @@ public interface IGameContent
     /// <param name="context">The context which makes the objects.</param>
     /// <param name="configuration">The configuration.</param>
     void AddItemProfiles(IContext context, GameConfiguration configuration);
+
+    /// <summary>Gives the plug-ins the settings of the content. Before that, they have the usual ones.</summary>
+    /// <param name="context">The context which makes the objects.</param>
+    /// <param name="configuration">The configuration.</param>
+    void SetPlugIns(IContext context, GameConfiguration configuration)
+    {
+    }
 
     /// <summary>Connects each map with the one to which players go when they die. This is called when the maps are saved.</summary>
     /// <param name="configuration">The configuration.</param>

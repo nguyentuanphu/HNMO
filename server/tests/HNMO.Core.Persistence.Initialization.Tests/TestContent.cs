@@ -17,6 +17,9 @@ internal sealed class TestContent : IGameContent
     /// <summary>Gets the SHA-256 of <see cref="Serial"/>.</summary>
     public static string SerialHash { get; } = Convert.ToHexStringLower(SHA256.HashData(Serial));
 
+    /// <inheritdoc />
+    public bool IsFinished { get; init; }
+
     /// <summary>Gets what was called, one after the other.</summary>
     public List<string> Calls { get; } = [];
 
@@ -63,6 +66,9 @@ internal sealed class TestContent : IGameContent
 
     /// <inheritdoc />
     public void AddItemProfiles(IContext context, GameConfiguration configuration) => this.Calls.Add($"profiles items={configuration.Items.Count(x => x.IsActive)}");
+
+    /// <inheritdoc />
+    public void SetPlugIns(IContext context, GameConfiguration configuration) => this.Calls.Add($"plugins {configuration.PlugInConfigurations.Count > 0}");
 
     /// <inheritdoc />
     public void ConnectSafezones(GameConfiguration configuration)

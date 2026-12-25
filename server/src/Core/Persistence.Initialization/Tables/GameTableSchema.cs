@@ -30,6 +30,12 @@ internal static class GameTableSchema
         [typeof(ItemOfItemSet)] = nameof(ItemOfItemSet.ItemSetGroup),
     };
 
+    /// <summary>What the data model calls a part, although the list of the configuration has it, too. So it's only a reference here.</summary>
+    private static readonly HashSet<(Type, string)> SharedParts = [(typeof(Buff), nameof(Buff.MagicEffectDefinition))];
+
+    /// <summary>What the data model requires, but the game can be without: some options have their effects only in their levels.</summary>
+    private static readonly HashSet<(Type, string)> OptionalNames = [(typeof(IncreasableItemOption), nameof(IncreasableItemOption.PowerUpDefinition))];
+
     /// <summary>What belongs to a person isn't in the tables.</summary>
     private static readonly HashSet<string> PrivateNames =
         [nameof(Account.PasswordHash), nameof(Account.SecurityCode), nameof(Account.VaultPassword), nameof(Account.EMail), nameof(Character.Letters)];
@@ -82,8 +88,9 @@ internal static class GameTableSchema
 
         var type = property.PropertyType;
         var itemType = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ICollection<>) ? type.GetGenericArguments()[0] : null;
-        var isPart = property.IsDefined(typeof(MemberOfAggregateAttribute), true);
-        var isRequired = property.IsDefined(typeof(System.ComponentModel.DataAnnotations.RequiredAttribute), true);
+        var isPart = property.IsDefined(typeof(MemberOfAggregateAttribute), true) && !SharedParts.Contains((property.ReflectedType!, property.Name));
+        var isRequired = property.IsDefined(typeof(System.ComponentModel.DataAnnotations.RequiredAttribute), true)
+            && !OptionalNames.Contains((property.ReflectedType!, property.Name));
         return type == typeof(SimpleElement) ? new(property, GameTableColumnKind.Element, type, false, true)
             : IsTable(type) ? new(property, GameTableColumnKind.Reference, type, isPart, isRequired)
             : itemType is not null && IsTable(itemType) ? new(property, GameTableColumnKind.List, itemType, isPart, false)

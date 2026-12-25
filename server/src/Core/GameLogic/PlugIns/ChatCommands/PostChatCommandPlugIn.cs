@@ -53,14 +53,14 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
             return;
         }
 
-        if (settings.RequiredZen > 0 && !player.TryRemoveMoney(settings.RequiredZen))
+        if (settings.ZenCost > 0 && !player.TryRemoveMoney(settings.ZenCost))
         {
-            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("/post costs {0} zen.", "/post tốn {0} zen."), settings.RequiredZen));
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("/post costs {0} zen.", "/post tốn {0} zen."), settings.ZenCost));
             return;
         }
 
         this._lastTimes.AddOrUpdate(player, new(now));
-        (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => $"{settings.Prefix} {player.Name}: {message}", MessageType.BlueNormal);
+        (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => $"[POST] {player.Name}: {message}", MessageType.BlueNormal);
     }
 
     /// <inheritdoc />

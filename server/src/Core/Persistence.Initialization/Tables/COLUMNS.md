@@ -556,7 +556,7 @@
 - `Number`: Int32
 - `SubOptionType`: Int32
 - `OptionType`: -> ItemOptionType
-- `PowerUpDefinition`: owns -> PowerUpDefinition!
+- `PowerUpDefinition`: owns -> PowerUpDefinition
 
 ### ItemOfItemSet.json
 
@@ -664,7 +664,7 @@
 ### Buff.json
 
 - `Id`: identifier
-- `MagicEffectDefinition`: owns -> MagicEffectDefinition
+- `MagicEffectDefinition`: -> MagicEffectDefinition
 - `MinimumLevel`: Int32?
 - `MaximumLevel`: Int32?
 

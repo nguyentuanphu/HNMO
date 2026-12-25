@@ -44,7 +44,7 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
     [Test]
     public async Task PostAsync()
     {
-        this._post.Configuration = new() { RequiredZen = 200 };
+        this._post.Configuration = new() { ZenCost = 200 };
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(this._post);
         this.Bob.TryAddMoney(500);
         Log(this.Bob);
@@ -70,7 +70,7 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
     [Test]
     public async Task FreePostAsync()
     {
-        this._post.Configuration = new() { RequiredZen = 0, CooldownSeconds = 0 };
+        this._post.Configuration = new() { ZenCost = 0, CooldownSeconds = 0 };
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(this._post);
         foreach (var text in new[] { "One", "Two" })
         {
@@ -98,7 +98,7 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
     public void DefaultSettings()
     {
         var settings = (PostChatCommandConfiguration)this._post.CreateDefaultConfig();
-        Assert.That((settings.RequiredZen, settings.CooldownSeconds, settings.Prefix), Is.EqualTo((1_000, 5, "[POST]")));
+        Assert.That((settings.ZenCost, settings.CooldownSeconds), Is.EqualTo((1_000, 5)));
     }
 
     /// <summary>A guild is challenged like in its window.</summary>

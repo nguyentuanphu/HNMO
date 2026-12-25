@@ -69,9 +69,36 @@ public class DataInitializationTests
     {
         await this.InitializeAsync(classic, accounts: accounts).ConfigureAwait(false);
         string[] expected = classic
-            ? ["save", "add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "save", "safezones changes=3", "accounts plugins=0", "save"]
-            : ["save", "add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "save", "safezones changes=3", "accounts plugins=0", "save"];
+            ? ["save", "add classic=True level=400", "versions level=350 maps=3", "profiles items=6", "save", "safezones changes=3", "accounts plugins=0", "plugins True", "save"]
+            : ["save", "add classic=False level=400", "versions level=400 maps=3", "profiles items=7", "save", "safezones changes=3", "accounts plugins=0", "plugins True", "save"];
         Assert.That(this._content.Calls, Is.EqualTo(expected.Where(x => accounts || !x.StartsWith("accounts", StringComparison.Ordinal))));
+    }
+
+    /// <summary>Classic switches off what is newer or unknown, but not in a content which is finished.</summary>
+    /// <param name="isFinished">Whether the content is finished.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FinishedContentStaysAsync([Values] bool isFinished)
+    {
+        await new Classic(this._provider, new TestContent { IsFinished = isFinished }, NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = this._provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        Assert.That((configuration.Monsters.Single(x => x.Number == 531).IsActive, configuration.Items.Single(x => x.Number == 37).IsActive), Is.EqualTo((isFinished, isFinished)));
+        Assert.That(configuration.MaximumMasterLevel, Is.Zero);
+    }
+
+    /// <summary>Season 9 has more master levels. The other realms with this version don't.</summary>
+    /// <param name="realm">The realm.</param>
+    /// <param name="expected">The highest master level.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6", 200)]
+    [TestCase("arena", 200)]
+    [TestCase("s9", 330)]
+    public async Task MasterLevelOfTheRealmAsync(string realm, int expected)
+    {
+        await new SeasonSix(this._provider, this._content, NullLoggerFactory.Instance) { Realm = realm }.CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = this._provider.CreateNewContext();
+        Assert.That((await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single().MaximumMasterLevel, Is.EqualTo(expected));
     }
 
     /// <summary>Checks the servers of a new database of Season 6.</summary>

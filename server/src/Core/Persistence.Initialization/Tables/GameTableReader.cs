@@ -5,9 +5,11 @@
 namespace HNMO.Persistence.Initialization.Tables;
 
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
@@ -40,6 +42,11 @@ public sealed class GameTableReader
     /// <returns>The reader with the checked tables.</returns>
     /// <exception cref="GameTableException">There are mistakes. It has all of them.</exception>
     public GameTableReader ReadAccounts(Func<string, byte[]?> read) => Read(read, new(GameTableSchema.AccountTables, this));
+
+    /// <summary>Determines whether there is a row with an identifier.</summary>
+    /// <param name="id">The identifier.</param>
+    /// <returns><c>true</c>, if there is.</returns>
+    public bool HasRow(Guid id) => this._rows.ContainsKey(id);
 
     /// <summary>Gets the texts which have no Vietnamese, or where it's the same as the English. For names that can be right.</summary>
     /// <returns>The table, the row, the column and the English text of each.</returns>
@@ -122,6 +129,7 @@ public sealed class GameTableReader
             result.ReadTable(table, read(table.FileName));
         }
 
+        result.SeparateEffects();
         result.CheckLinks();
         return result._errors.Count == 0 ? result : throw new GameTableException(result._errors);
     }
@@ -156,6 +164,8 @@ public sealed class GameTableReader
                 break;
         }
     }
+
+    private static int GetIndex(GameTable table, string column) => table.Columns.ToList().FindIndex(x => x.Name == column);
 
     private static object? ReadCell(GameTableColumn column, JsonElement cell) => column.Kind switch
     {
@@ -272,6 +282,56 @@ public sealed class GameTableReader
         }
     }
 
+    /// <summary>
+    /// Some options share their effect with one of their levels. The level gets a copy, so that a change of one doesn't change the other.
+    /// Its identifier follows from the ones of the level and the original, so that it's the same each time.
+    /// </summary>
+    private void SeparateEffects()
+    {
+        if (this._tables.FirstOrDefault(x => x.Type == typeof(IncreasableItemOption)) is not { } options)
+        {
+            return;
+        }
+
+        var levels = this._tables.Single(x => x.Type == typeof(ItemOptionOfLevel));
+        var effectOfOption = GetIndex(options, nameof(IncreasableItemOption.PowerUpDefinition));
+        var levelsOfOption = GetIndex(options, nameof(IncreasableItemOption.LevelDependentOptions));
+        var effectOfLevel = GetIndex(levels, nameof(ItemOptionOfLevel.PowerUpDefinition));
+        foreach (var option in this._rows.Values.Where(x => x.Table == options).ToList())
+        {
+            foreach (var id in option.Cells[levelsOfOption] as Guid[] ?? [])
+            {
+                if (option.Cells[effectOfOption] is Guid effect
+                    && this._rows.TryGetValue(id, out var level) && level.Table == levels && level.Cells[effectOfLevel] is Guid other && other == effect)
+                {
+                    level.Cells[effectOfLevel] = this.Copy(effect, id);
+                }
+            }
+        }
+    }
+
+    /// <summary>Copies a row with everything which belongs to it.</summary>
+    /// <param name="id">The identifier of the row.</param>
+    /// <param name="owner">The identifier of the new owner.</param>
+    /// <returns>The identifier of the copy. If there is no such row, it's the given one, which is found as a mistake later.</returns>
+    private Guid Copy(Guid id, Guid owner)
+    {
+        if (!this._rows.TryGetValue(id, out var row))
+        {
+            return id;
+        }
+
+        var result = new Guid(SHA256.HashData([.. id.ToByteArray(), .. owner.ToByteArray()]).AsSpan(0, 16));
+        var cells = row.Table.Columns.Zip(row.Cells, (column, cell) => (column.IsPart, cell) switch
+        {
+            (true, Guid part) => this.Copy(part, result),
+            (true, Guid[] parts) => Array.ConvertAll(parts, x => this.Copy(x, result)),
+            _ => cell,
+        });
+        this._rows.Add(result, (row.Table, [.. cells]));
+        return result;
+    }
+
     private void CheckLinks()
     {
         foreach (var (id, (table, cells)) in this._rows)
@@ -309,7 +369,7 @@ public sealed class GameTableReader
     private void CheckNames(Type type, string property)
     {
         var table = this._tables.Single(x => x.Type == type);
-        var index = table.Columns.ToList().FindIndex(x => x.Name == property);
+        var index = GetIndex(table, property);
         var names = this._rows.Values.Where(x => x.Table == table).Select(x => x.Cells[index] as string ?? string.Empty).CountBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
         this._errors.AddRange(names.Where(x => x.Key.Length == 0).Select(_ => $"{table.FileName}: a {property} is empty."));
         this._errors.AddRange(names.Where(x => x.Value > 1 && x.Key.Length > 0).Select(x => $"{table.FileName}: the {property} {x.Key} is there {x.Value} times."));

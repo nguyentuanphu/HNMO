@@ -16,7 +16,7 @@ using HNMO.GameLogic.Properties;
 [Guid("2D6C9E4A-7B3E-4F8C-9E1D-8A4B6F0C2E7D")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ServerAnnouncementsPlugIn_Name), Description = nameof(PlugInResources.ServerAnnouncementsPlugIn_Description), ResourceType = typeof(PlugInResources))]
-public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<ServerAnnouncementsConfiguration>, ISupportDefaultCustomConfiguration
+public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<ServerAnnouncementsConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {
     private static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(10);
     private readonly ConditionalWeakTable<GameContext, Turn> _turns = [];

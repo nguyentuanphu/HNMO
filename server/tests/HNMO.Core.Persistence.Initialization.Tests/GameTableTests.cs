@@ -214,6 +214,104 @@ public class GameTableTests
         Assert.That(errors, Does.Contain("GameConfiguration.json: it needs exactly one row."));
     }
 
+    /// <summary>An option and its own level can have the same effect. Then the level gets a copy, which is the same each time.</summary>
+    [Test]
+    public void LevelGetsCopyOfEffect()
+    {
+        var effect = this.AddOption(true);
+        var option = this.ReadGame(out _).ItemOptions.Single().PossibleOptions.Single();
+        var copy = option.LevelDependentOptions.Single().PowerUpDefinition!;
+        Assert.That(option.PowerUpDefinition!.GetId(), Is.EqualTo(new Guid(effect)));
+        Assert.That(copy, Is.Not.EqualTo(option.PowerUpDefinition));
+        Assert.That(copy.Boost, Is.Not.EqualTo(option.PowerUpDefinition?.Boost));
+        Assert.That(copy.TargetAttribute, Is.SameAs(option.PowerUpDefinition!.TargetAttribute).And.Not.Null);
+        Assert.That((copy.Boost!.ConstantValue.Value, copy.Boost.ConstantValue.AggregateType), Is.EqualTo((3f, AggregateType.AddRaw)));
+
+        var again = this.ReadGame(out _).ItemOptions.Single().PossibleOptions.Single().LevelDependentOptions.Single().PowerUpDefinition!;
+        Assert.That((again.GetId(), again.Boost!.GetId()), Is.EqualTo((copy.GetId(), copy.Boost!.GetId())));
+    }
+
+    /// <summary>An option can have its effects only in its levels.</summary>
+    [Test]
+    public void OptionCanBeWithoutEffect()
+    {
+        this.AddOption(false);
+        var option = this.ReadGame(out _).ItemOptions.Single().PossibleOptions.Single();
+        Assert.That((option.PowerUpDefinition, option.LevelDependentOptions.Single().PowerUpDefinition?.Boost?.ConstantValue.Value), Is.EqualTo(((PowerUpDefinition?)null, 3f)));
+    }
+
+    /// <summary>Another effect which has two owners stays a mistake.</summary>
+    [Test]
+    public void OtherSharedEffectsAreMistakes()
+    {
+        this.AddOption(false);
+        var foreign = this.GetCell("MagicEffectDefinition.json", "Id");
+        this.Change("ItemOptionOfLevel.json", x => x["rows"]![0]![this.GetColumns("ItemOptionOfLevel.json").IndexOf("PowerUpDefinition")] = "11111111-0000-0000-0000-000000000005");
+        Assert.That(this.GetErrors(), Has.Some.Contains("11111111-0000-0000-0000-000000000005 belongs to ").And.Some.Contains(foreign));
+    }
+
+    /// <summary>The settings of the plug-ins replace the usual ones; the others stay, and new ones are added.</summary>
+    [Test]
+    public void SettingsOfPlugInsAreReplaced()
+    {
+        using var context = this._provider.CreateNewContext();
+        var configuration = (GameConfiguration)context.CreateNewWithId(typeof(GameConfiguration), RootId);
+        var ids = Enumerable.Range(1, 3).Select(x => new Guid($"22222222-0000-0000-0000-00000000000{x}")).ToList();
+        foreach (var id in ids.Take(2))
+        {
+            var plugIn = context.CreateNew<PlugInConfiguration>();
+            (plugIn.TypeId, plugIn.IsActive, plugIn.CustomConfiguration) = (id, true, "{}");
+            configuration.PlugInConfigurations.Add(plugIn);
+        }
+
+        var known = new Guid("11111111-0000-0000-0000-000000000001");
+        var table = PlugInTable.Read(
+            WritePlugIns($$$"""["{{{ids[1]}}}", false, null], ["{{{ids[2]}}}", true, {"$id": "", "List": {"$id": "", "$values": [{"$ref": "{{{known}}}"}, 2]}}]"""),
+            x => x == known);
+        table.ApplyTo(context, configuration);
+        Assert.That(configuration.PlugInConfigurations.Select(x => (x.TypeId, x.IsActive, x.CustomConfiguration?.ReplaceLineEndings("\n"))), Is.EqualTo(new[]
+        {
+            (ids[0], true, "{}"),
+            (ids[1], false, null),
+            (ids[2], true, $$$"""
+                {
+                  "$id": "1",
+                  "List": {
+                    "$id": "2",
+                    "$values": [
+                      {
+                        "$ref": "{{{known}}}"
+                      },
+                      2
+                    ]
+                  }
+                }
+                """.ReplaceLineEndings("\n")),
+        }));
+        Assert.That(configuration.PlugInConfigurations.Last().GetId(), Is.EqualTo(ids[2]));
+    }
+
+    /// <summary>Each mistake in the settings of the plug-ins is found.</summary>
+    /// <param name="rows">The rows.</param>
+    /// <param name="errors">The messages.</param>
+    [TestCase("""["22222222-0000-0000-0000-000000000001", true, null], ["22222222-0000-0000-0000-000000000001", true, null]""", "PlugInConfiguration.json, row 2: (22222222-0000-0000-0000-000000000001): the identifier is there already.")]
+    [TestCase("""["22222222-0000-0000-0000-000000000001", true, {"Npc": {"$ref": "11111111-0000-0000-0000-000000000009"}, "B": [{"$ref": "x"}]}]""", "PlugInConfiguration.json, row 1: (22222222-0000-0000-0000-000000000001): the game has no object 11111111-0000-0000-0000-000000000009.|PlugInConfiguration.json, row 1: (22222222-0000-0000-0000-000000000001): the game has no object x.")]
+    [TestCase("""["22222222-0000-0000-0000-000000000001", 1, null], ["x", true, null], ["00000000-0000-0000-0000-000000000000", true, null], [], 5, ["22222222-0000-0000-0000-000000000002", true, []]""", "PlugInConfiguration.json, row 1: #|PlugInConfiguration.json, row 2: #|PlugInConfiguration.json, row 3: #|PlugInConfiguration.json, row 4: #|PlugInConfiguration.json, row 5: #|PlugInConfiguration.json, row 6: #")]
+    public void MistakesInSettingsAreFound(string rows, string errors)
+        => Assert.That(
+            Assert.Throws<GameTableException>(() => PlugInTable.Read(WritePlugIns(rows), _ => false))!.Errors,
+            Is.EqualTo(errors.Replace("#", "it needs an identifier, true or false, and settings or null.", StringComparison.Ordinal).Split('|')));
+
+    /// <summary>Without the right columns or rows the settings aren't read.</summary>
+    /// <param name="json">The file.</param>
+    [TestCase("""{"columns": ["TypeId", "IsActive"], "rows": []}""")]
+    [TestCase("""{"columns": ["TypeId", "IsActive", "Settings"]}""")]
+    [TestCase("""{"columns": ["TypeId", "IsActive", "Settings"], "rows": 1}""")]
+    [TestCase("[]")]
+    [TestCase("{")]
+    public void WrongFileOfSettingsIsRefused(string json)
+        => Assert.That(Assert.Throws<GameTableException>(() => PlugInTable.Read(Encoding.UTF8.GetBytes(json), _ => true))!.Errors.Single(), Does.StartWith("PlugInConfiguration.json: "));
+
     /// <summary>The message has the number of mistakes and the first ones.</summary>
     [Test]
     public void MessageIsNotTooLong()
@@ -274,6 +372,8 @@ public class GameTableTests
         this._files.Remove("Skill.json");
         Assert.That(async () => await content.AddToAsync(context, configuration, false).ConfigureAwait(false), Throws.TypeOf<GameTableException>());
     }
+
+    private static byte[] WritePlugIns(string rows) => Encoding.UTF8.GetBytes($$"""{"columns": ["TypeId", "IsActive", "Settings"], "rows": [{{rows}}]}""");
 
     private static T Create<T>(IContext context, string id)
         where T : class
@@ -339,6 +439,38 @@ public class GameTableTests
         result.ItemSetGroups.Add(set);
         sword.PossibleItemSetGroups.Add(set);
         return result;
+    }
+
+    /// <summary>Adds an option with one level. The level has an effect, and the option can have the same.</summary>
+    private string AddOption(bool optionHasEffect)
+    {
+        const string effectId = "11111111-0000-0000-0000-0000000000a4";
+        using var context = this._provider.CreateNewContext();
+        var game = (GameConfiguration)context.CreateNewWithId(typeof(GameConfiguration), Guid.NewGuid());
+        var attribute = Create<AttributeDefinition>(context, "11111111-0000-0000-0000-000000000001");
+        game.Attributes.Add(attribute);
+        var definition = Create<ItemOptionDefinition>(context, "11111111-0000-0000-0000-0000000000a1");
+        var option = Create<IncreasableItemOption>(context, "11111111-0000-0000-0000-0000000000a2");
+        var level = Create<ItemOptionOfLevel>(context, "11111111-0000-0000-0000-0000000000a3");
+        level.PowerUpDefinition = Create<PowerUpDefinition>(context, effectId);
+        level.PowerUpDefinition.TargetAttribute = attribute;
+        level.PowerUpDefinition.Boost = Create<PowerUpDefinitionValue>(context, "11111111-0000-0000-0000-0000000000a5");
+        level.PowerUpDefinition.Boost.ConstantValue.Value = 3;
+        option.LevelDependentOptions.Add(level);
+        definition.PossibleOptions.Add(option);
+        game.ItemOptions.Add(definition);
+        foreach (var (name, file) in GameTableWriter.Write(game))
+        {
+            var rows = JsonNode.Parse(file)!["rows"]!.AsArray();
+            if (name is not ("GameConfiguration.json" or "AttributeDefinition.json") && rows.Count > 0)
+            {
+                this.Change(name, x => rows.ToList().ForEach(y => x["rows"]!.AsArray().Add(y!.DeepClone())));
+            }
+        }
+
+        this.Change("GameConfiguration.json", x => x["rows"]![0]![this.GetColumns("GameConfiguration.json").IndexOf("ItemOptions")]!.AsArray().Add("11111111-0000-0000-0000-0000000000a1"));
+        this.Change("IncreasableItemOption.json", x => x["rows"]![0]![this.GetColumns("IncreasableItemOption.json").IndexOf("PowerUpDefinition")] = optionHasEffect ? effectId : null);
+        return effectId;
     }
 
     private GameConfiguration ReadGame(out Action later)

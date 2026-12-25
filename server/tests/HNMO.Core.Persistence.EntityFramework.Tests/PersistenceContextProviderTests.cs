@@ -122,6 +122,47 @@ public class PersistenceContextProviderTests
         Assert.That(await this.GetTextAsync("SELECT count(*) FROM config.\"SystemConfiguration\" WHERE \"AutoStart\" AND \"AutoUpdateSchema\"").ConfigureAwait(false), Is.EqualTo("1"));
     }
 
+    /// <summary>The real game of each realm is the same after it was stored and loaded again. The tables aren't in this repository.</summary>
+    /// <param name="realm">The realm.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task RealGameIsStoredAsync(string realm)
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_GAME_DATA") is not { Length: > 0 } folder)
+        {
+            Assert.Ignore("HNMO_GAME_DATA isn't set.");
+            return;
+        }
+
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        var content = new TableGameContent(Read, _ => TestContent.Serial);
+        DataInitializationBase initialization = realm == "classic" ? new ClassicForTests(this._provider, content) : new SeasonSixForTests(this._provider, content) { Realm = realm };
+        await initialization.CreateInitialDataAsync(2, true).ConfigureAwait(false);
+
+        IReadOnlyDictionary<string, byte[]> expected;
+        IReadOnlyDictionary<string, byte[]> expectedAccounts;
+        var reader = GameTableReader.Read(Read);
+        using (var unsaved = this._provider.CreateNewContext())
+        {
+            var game = (Configuration.GameConfiguration)unsaved.CreateNewWithId(typeof(Configuration.GameConfiguration), SeedIds.Create<Configuration.GameConfiguration>(1));
+            reader.AddTo(unsaved, game)();
+            expected = GameTableWriter.Write(game);
+            expectedAccounts = GameTableWriter.WriteAccounts(reader.ReadAccounts(x => Read(TableGameContent.AccountFolder + x)).AddAccountsTo(unsaved));
+        }
+
+        using var context = new PersistenceContextProvider(NullLoggerFactory.Instance).CreateNewContext();
+        var stored = GameTableWriter.Write((await context.GetAsync<Configuration.GameConfiguration>().ConfigureAwait(false)).Single());
+        Assert.That(expected.Keys.Where(x => !stored[x].AsSpan().SequenceEqual(expected[x])), Is.Empty);
+        var accounts = GameTableWriter.WriteAccounts([.. await context.GetAsync<HNMO.DataModel.Entities.Account>().ConfigureAwait(false)]);
+        Assert.That(expectedAccounts.Keys.Where(x => !accounts[x].AsSpan().SequenceEqual(expectedAccounts[x])), Is.Empty);
+
+        byte[]? Read(string name) => System.IO.Path.Combine(folder, realm, name) is var path && System.IO.File.Exists(path) ? System.IO.File.ReadAllBytes(path) : null;
+    }
+
     /// <summary>Updates are noted in the database, and the next start finds nothing to do.</summary>
     /// <returns>The task.</returns>
     [Test]

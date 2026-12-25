@@ -34,6 +34,10 @@ public class RaklionEventDefinition
     /// <summary>Gets or sets how long the hatchery stays closed after the fight.</summary>
     public TimeSpan HatcheryOpenDelay { get; set; } = TimeSpan.FromHours(12);
 
+    /// <summary>Gets or sets until when the hatchery is closed after a fight.</summary>
+    /// <remarks>Missing: it isn't used yet. It isn't known who sets it, probably the server for its next start.</remarks>
+    public DateTime? HatcheryClosedUntilUtc { get; set; }
+
     /// <summary>Gets or sets when the players have to go after the fight.</summary>
     public TimeSpan PlayerRemovalDelay { get; set; } = TimeSpan.FromMinutes(5);
 

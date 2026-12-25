@@ -82,6 +82,16 @@ internal class LocalizedStringTests
         Assert.That(JsonSerializer.Serialize(new { Name = new LocalizedString("a") }, Json), Is.EqualTo("{\"Name\":\"a\"}"));
     }
 
+    /// <summary>Without the converter it's an object, as in the stored settings of the plug-ins.</summary>
+    [Test]
+    public void ObjectHoldsTheWholeValue()
+    {
+        const string json = """{"Value":"a||vi=b","ValueInNeutralLanguage":"a"}""";
+        Assert.That(JsonSerializer.Deserialize<LocalizedString>(json).Value, Is.EqualTo("a||vi=b"));
+        Assert.That(JsonSerializer.Serialize(new LocalizedString("a||vi=b")), Is.EqualTo(json));
+        Assert.That(JsonSerializer.Deserialize<LocalizedString>("{}").Value, Is.Null);
+    }
+
     [TestCase("123", "Number")]
     [TestCase("true", "True")]
     [TestCase("{}", "StartObject")]

@@ -19,7 +19,6 @@ using HNMO.Pathfinding;
 public class CrywolfMonsterIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage, Func<Monster, Point?> getDestination)
     : BasicMonsterIntelligence(monster)
 {
-    private const short DefenseEffect = 2;
     private readonly List<CrywolfMonsterSkill> _skills = [.. settings.MonsterSkills.Where(x => x.MonsterNumber == monster.Definition.Number)];
     private volatile IAttackable? _lastAttacker;
 
@@ -112,7 +111,7 @@ public class CrywolfMonsterIntelligence(Monster monster, CrywolfEventDefinition 
         var random = this.Monster.Random;
         if (this.IsStillThere(player) && random.NextPercent(skill.PushChance))
         {
-            var place = SkillPush.GetPosition(this.Monster.Position, player.Position, settings.PushDistance, this.Monster.CurrentMap.Terrain, random);
+            var place = SkillPush.GetPosition(this.Monster.Position, player.Position, skill.PushDistance, this.Monster.CurrentMap.Terrain, random);
             if (place != player.Position)
             {
                 await player.MoveAsync(place).ConfigureAwait(false);
@@ -121,30 +120,30 @@ public class CrywolfMonsterIntelligence(Monster monster, CrywolfEventDefinition 
 
         if (this.IsStillThere(player) && random.NextPercent(skill.StunChance))
         {
-            await this.StunAsync(player).ConfigureAwait(false);
+            await this.StunAsync(player, skill.StunDuration).ConfigureAwait(false);
         }
 
-        if (this.IsStillThere(player) && random.NextPercent(skill.RemoveDefenseChance))
+        if (this.IsStillThere(player) && random.NextPercent(skill.RemoveEffectChance))
         {
-            await player.MagicEffectList.RemoveEffectAsync(DefenseEffect).ConfigureAwait(false);
+            await player.MagicEffectList.RemoveEffectAsync(skill.RemovedMagicEffectNumber).ConfigureAwait(false);
         }
 
-        foreach (var (attribute, chance) in new[] { (Stats.CurrentMana, skill.HalveManaChance), (Stats.CurrentAbility, skill.HalveAbilityChance) })
+        foreach (var (attribute, chance) in new[] { (Stats.CurrentMana, skill.ManaDecreaseChance), (Stats.CurrentAbility, skill.AbilityDecreaseChance) })
         {
             if (this.IsStillThere(player) && random.NextPercent(chance))
             {
-                player.TakeShare(attribute, settings.ResourceLossPercentage);
+                player.TakeShare(attribute, skill.DecreasePercentage);
             }
         }
     }
 
     private bool IsStillThere(Player player) => player.IsAlive && player.CurrentMap == this.Monster.CurrentMap;
 
-    private async ValueTask StunAsync(Player player)
+    private async ValueTask StunAsync(Player player, TimeSpan duration)
     {
         if (player.GameContext.Configuration.MagicEffects.FirstOrDefault(x => x.Number == CrywolfArmy.StunEffect) is { } effect)
         {
-            await player.MagicEffectList.AddEffectAsync(new MagicEffect(effect, settings.StunDuration, [new(Stats.IsStunned, new ConstantElement(1))])).ConfigureAwait(false);
+            await player.MagicEffectList.AddEffectAsync(new MagicEffect(effect, duration, [new(Stats.IsStunned, new ConstantElement(1))])).ConfigureAwait(false);
         }
     }
 }

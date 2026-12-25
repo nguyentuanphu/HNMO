@@ -72,8 +72,8 @@ internal class CrywolfContextTests : CrywolfTestBase
     {
         this.Game.ServerTimeZone = TimeZoneInfo.Utc;
         var now = this.World.Clock.UtcNow;
-        this.Settings.Days = [now.AddSeconds(10).DayOfWeek];
-        this.Settings.Timetable = [TimeOnly.FromDateTime(now.AddSeconds(10))];
+        this.Settings.StartDays = [now.AddSeconds(10).DayOfWeek];
+        this.Settings.StartTimes = [TimeOnly.FromDateTime(now.AddSeconds(10))];
         await this.UpdateAsync().ConfigureAwait(false);
         await this.UpdateAsync(9).ConfigureAwait(false);
         Assert.That(this.Event.State, Is.EqualTo(CrywolfState.None));
@@ -520,8 +520,8 @@ internal class CrywolfContextTests : CrywolfTestBase
     public async Task PenaltyAsync(bool isActive)
     {
         this.Settings.IsPenaltyActive = isActive;
-        this.Settings.PenaltyDropPercentage = 0;
-        this.Settings.PenaltyExperiencePercentage = 50;
+        this.Settings.JewelDropPenaltyPercentage = 0;
+        this.Settings.ExperiencePenaltyPercentage = 50;
         await this.StoreAsync(x => (x.IsOccupied, x.LastBattleEnd) = (true, this.World.Clock.UtcNow)).ConfigureAwait(false);
         var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
         await this.UpdateAsync().ConfigureAwait(false);
@@ -545,7 +545,7 @@ internal class CrywolfContextTests : CrywolfTestBase
     public async Task FullDropsAsync()
     {
         this.Settings.IsPenaltyActive = true;
-        this.Settings.PenaltyDropPercentage = 100;
+        this.Settings.JewelDropPenaltyPercentage = 100;
         await this.StoreAsync(x => (x.IsOccupied, x.LastBattleEnd) = (true, this.World.Clock.UtcNow)).ConfigureAwait(false);
         var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
         await this.UpdateAsync().ConfigureAwait(false);
