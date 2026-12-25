@@ -214,6 +214,17 @@ public class EscrowPageTests
                     HostVnd = new EscrowHostVndDetails { PayoutStatus = "RefundOwed", PaymentReference = "HNMO-NEW1", PaidAtUtc = DateTime.UtcNow.AddDays(-29) },
                     LatePayments = [new EscrowLatePayment { Id = "LP-1", PaymentReference = "HNMO-OLD1", BuyerLogin = "buyer1", AmountVnd = 1_000, TxId = "sepay:5", ReceivedAtUtc = DateTime.UtcNow }],
                 });
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-LAPSED",
+                    Mode = "DirectVnd",
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-31),
+                    Status = EscrowContractStatus.Completed,
+                    SellerLogin = "seller",
+                    AcceptedByLogin = "buyer4",
+                    PriceAmount = 700_000,
+                    DirectVnd = new EscrowDirectVndDetails { LapsedReservations = [new EscrowLapsedReservation { Id = "LR-1", BuyerLogin = "buyer3", PaymentReference = "HNMO-OLD3", LapsedAtUtc = DateTime.UtcNow.AddHours(-2), ClaimedAtUtc = DateTime.UtcNow.AddHours(-1), ClaimReason = "money sent" }] },
+                });
                 data.TradeCreditCashOuts.Add(new TradeCreditCashOutRequest { RequestId = "TC-1", AccountLogin = "seller", BankAccountNumber = "wrong", GrossUnits = 100, FeeUnits = 5, NetUnits = 95, NetVnd = 95_000, CreatedAtUtc = DateTime.UtcNow });
                 return (true, true);
             });
@@ -256,6 +267,9 @@ public class EscrowPageTests
             page.WaitForAssertion(() => Assert.That(page.Find("#escrow-late-payments-table").TextContent, Does.Contain("buyer1").And.Contain("1,000 VND")), TimeSpan.FromSeconds(10));
 
             // Nothing is marked without the bank reference and without a reason.
+            Assert.That(page.Find("#escrow-lapsed-claims-table").TextContent, Does.Contain("buyer3").And.Contain("700,000 VND").And.Contain("HNMO-OLD3").And.Contain("money sent"));
+            await page.Find("#escrow-lapsed-settled-LR-1").ClickAsync(new());
+            Assert.That(store.Read(d => d.Contracts.Single(c => c.ContractId == "C-LAPSED").DirectVnd!.LapsedReservations), Has.Count.EqualTo(1));
             await page.Find("#escrow-late-refunded-LP-1").ClickAsync(new());
             await page.Find("#escrow-refunded-C-OLD").ClickAsync(new());
             await page.Find("#escrow-tc-refuse-TC-1").ClickAsync(new());
@@ -271,6 +285,8 @@ public class EscrowPageTests
             Assert.That(store.Read(d => d.Contracts.Single(c => c.ContractId == "C-OLD").HostVnd!.PayoutStatus), Is.EqualTo("Refunded"));
 
             page.Find("#escrow-admin-note").Change("wrong bank account");
+            await page.Find("#escrow-lapsed-settled-LR-1").ClickAsync(new());
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-lapsed-claims-table"), Is.Empty), TimeSpan.FromSeconds(5));
             await page.Find("#escrow-tc-refuse-TC-1").ClickAsync(new());
             page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-tc-refuse-TC-1"), Is.Empty), TimeSpan.FromSeconds(5));
             Assert.That(store.Read(d => d.TradeCreditCashOuts.Single().Status), Is.EqualTo("Refused"));

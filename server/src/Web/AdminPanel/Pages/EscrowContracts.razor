@@ -368,6 +368,28 @@ else if (this._configuration is { } c)
         @{
             var disputes = this._contracts.Where(x => x.DirectVnd is not null && x.Status is EscrowContractStatus.Disputed or EscrowContractStatus.BuyerMarkedPaid).ToList();
         }
+        @if (this._lapsedClaims.Count > 0)
+        {
+            <h3 class="h6">@L("Buyers whose time ran out", "Người mua đã hết thời gian giữ chỗ")</h3>
+            <p class="text-muted small mb-1">@L("These buyers say they sent the money, but their reservation had ended and the contract went on without them. Ask the seller to compare the bank account with the transfer text, then settle it between the two. If the contract becomes free again, it changes to a normal dispute by itself.", "Những người mua này nói đã chuyển tiền, nhưng thời gian giữ chỗ đã hết và hợp đồng đã đi tiếp. Hãy nhờ người bán đối chiếu tài khoản ngân hàng với nội dung chuyển khoản, rồi giải quyết giữa hai bên. Nếu hợp đồng trống trở lại, nó tự chuyển thành tranh chấp bình thường.")</p>
+            <div class="edit-rows mb-3" id="escrow-lapsed-claims-table">
+                @foreach (var (contract, lapsed) in this._lapsedClaims)
+                {
+                    <div class="edit-row border-warning" data-lapsed-claim="@lapsed.Id">
+                        <div class="edit-row__head flex-wrap">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("{0} says: {1} VND sent to {2}", "{0} nói: đã chuyển {1} VND cho {2}"), Person(lapsed.BuyerLogin, lapsed.BuyerCharacter), N(contract.PriceAmount), Person(contract.SellerLogin, contract.SellerCharacter))</strong>
+                                <small>@L("Transfer text", "Nội dung chuyển khoản"): <code>@lapsed.PaymentReference</code> · @L("Reservation ended (Sydney)", "Hết giữ chỗ lúc (Sydney)"): @EscrowEngine.ToSydneyText(lapsed.LapsedAtUtc)</small>
+                                <small>@L("Reason of the dispute", "Lý do tranh chấp"): @lapsed.ClaimReason · @StatusName(contract) <code>@contract.ContractId</code></small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                <button type="button" class="btn btn-sm btn-warning" id="escrow-lapsed-settled-@lapsed.Id" @onclick="() => this.SettleLapsedReservationAsync(contract.ContractId, lapsed)" title="@L("You settled this dispute. Write the reason above first.", "Bạn đã giải quyết xong tranh chấp này. Hãy ghi lý do ở trên trước.")">@L("Settled", "Đã giải quyết")</button>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
         @if (disputes.Count == 0)
         {
             <p class="text-muted mb-0" id="escrow-no-disputes">@L("No disputes and no payments to check.", "Không có tranh chấp hay khoản trả nào cần xem.")</p>

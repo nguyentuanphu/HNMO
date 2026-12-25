@@ -58,6 +58,7 @@ public static class LoginNameStates
                 Own("Contracts[].CompletedAttemptScope", AsIs, "*:{}:*"),
                 Own("Contracts[].CompletedCreateScope", AsIs, "{}:*"),
                 Own("Contracts[].LapsedBuyers.*"),
+                Own("Contracts[].DirectVnd.LapsedReservations[].BuyerLogin"),
                 Own("Contracts[].LatePayments[].BuyerLogin"),
                 .. Goods("OwedDeliveries[]"),
                 .. Goods("StuckBoundItems[]"),

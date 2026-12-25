@@ -37,6 +37,7 @@ public partial class EscrowContracts : ComponentBase
     private List<EscrowContract> _contracts = [];
     private List<EscrowContract> _hostContracts = [];
     private List<(EscrowContract Contract, EscrowLatePayment Payment)> _latePayments = [];
+    private List<(EscrowContract Contract, EscrowLapsedReservation Reservation)> _lapsedClaims = [];
     private string _bankLogin = string.Empty;
     private string _bankBin = string.Empty;
     private string _bankName = string.Empty;
@@ -583,6 +584,11 @@ public partial class EscrowContracts : ComponentBase
             this._latePayments = engine.Store.Read(d => d.Contracts
                 .SelectMany(c => c.LatePayments.Where(p => p.RefundedAtUtc is null).Select(p => (Contract: c, Payment: p)))
                 .OrderBy(x => x.Payment.ReceivedAtUtc)
+                .ToList());
+            this._lapsedClaims = engine.Store.Read(d => d.Contracts
+                .Where(c => c.DirectVnd is not null)
+                .SelectMany(c => c.DirectVnd!.LapsedReservations.Where(r => r.ClaimedAtUtc is not null).Select(r => (Contract: c, Reservation: r)))
+                .OrderBy(x => x.Reservation.ClaimedAtUtc)
                 .ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
             this._feeLedger = engine.Store.Read(d => d.FeeLedger.Take(50).ToList());
@@ -1202,6 +1208,18 @@ public partial class EscrowContracts : ComponentBase
             payment.BuyerLogin,
             $"Marked transfer {payment.PaymentReference} of {contractId} sent back ({payment.AmountVnd:N0} VND, ref={this._hostPayoutRef.Trim()})",
             L("Marked: the transfer was sent back.", "Đã đánh dấu: khoản chuyển đã được trả lại."));
+    }
+
+    private Task SettleLapsedReservationAsync(string contractId, EscrowLapsedReservation reservation)
+    {
+        var direct = new EscrowDirectVndEngine(this._configuration ?? new EscrowConfiguration(), this.ResolveEngine().Store);
+        return this.RunMoneyActionAsync(
+            "escrow.settle_former_buyer",
+            new { contractId, reservationId = reservation.Id, reason = this._adminReason },
+            () => direct.SettleLapsedReservation(contractId, reservation.Id, this._adminReason),
+            reservation.BuyerLogin,
+            $"Settled the dispute of a former buyer about {contractId} ({reservation.PaymentReference}): {this._adminReason.Trim()}",
+            L("Marked: this dispute is settled.", "Đã đánh dấu: tranh chấp này đã xong."));
     }
 
     private Task RefuseCashOutAsync(TradeCreditCashOutRequest request)
