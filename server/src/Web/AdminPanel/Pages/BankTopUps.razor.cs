@@ -404,7 +404,7 @@ public partial class BankTopUps
         nameof(BankTopUpResult.WrongRecipientOrCurrency) => L("Wrong recipient/currency", "Sai TK nhận/tiền tệ"),
         nameof(BankTopUpResult.BelowRequested) => L("Underpaid", "Chuyển thiếu tiền"),
         nameof(BankTopUpResult.MissingTransferId) => L("Missing transfer id", "Thiếu mã giao dịch"),
-        nameof(BankTopUpResult.BelowMinimum) => L("Below 1 coin", "Chưa đủ 1 coin"),
+        nameof(BankTopUpResult.BelowMinimum) => L("Below the minimum", "Dưới mức tối thiểu"),
         _ => reason,
     };
 
