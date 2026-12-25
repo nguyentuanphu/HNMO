@@ -210,28 +210,34 @@ public class BotStoreTests
             bots.Add(bot);
         }
 
-        var buyer = await CreateBuyerAsync(bots[0]).ConfigureAwait(false);
-        foreach (var bot in bots.Skip(1))
-        {
-            await bot.AddObserverAsync(buyer).ConfigureAwait(false);
-        }
-
-        buyer.Money = 0;
-        var action = new BuyRequestAction();
-        await action.BuyItemAsync(buyer, bots[0], FirstSlot).ConfigureAwait(false);
-        await action.BuyItemAsync(buyer, bots[0], FirstSlot).ConfigureAwait(false);
-        await action.BuyItemAsync(buyer, bots[0], FirstSlot).ConfigureAwait(false);
-        Assert.That(buyer.Inventory!.Items, Is.Empty, "no zen");
-
-        buyer.Money = 1_000_000;
-        await Task.WhenAll(bots.Select(bot => Task.Run(() => action.BuyItemAsync(buyer, bot, FirstSlot).AsTask()))).ConfigureAwait(false);
-        Assert.That(buyer.Inventory.Items.Count(), Is.InRange(1, 2), "two at the same moment may want the same place in the bag");
+        // One buyer with the same account at every bot: the server handles the requests of one player one after the other, so
+        // several at the same moment need several players. Each has its own bag, so nothing else than the limit stops them.
+        var buyers = new List<Player>();
         foreach (var bot in bots)
         {
-            await action.BuyItemAsync(buyer, bot, FirstSlot).ConfigureAwait(false);
+            var player = await CreateBuyerAsync(bot).ConfigureAwait(false);
+            ((HNMO.Persistence.BasicModel.Account)player.Account!).Id = ((HNMO.Persistence.BasicModel.Account)(buyers.FirstOrDefault() ?? player).Account!).Id;
+            buyers.Add(player);
         }
 
-        Assert.That(buyer.Inventory.Items.Count(), Is.EqualTo(2));
+        var action = new BuyRequestAction();
+        buyers[0].Money = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            await action.BuyItemAsync(buyers[0], bots[0], FirstSlot).ConfigureAwait(false);
+        }
+
+        Assert.That(buyers[0].Inventory!.Items, Is.Empty, "no zen");
+        buyers[0].Money = 1_000_000;
+
+        await Task.WhenAll(bots.Zip(buyers, (bot, buyer) => Task.Run(() => action.BuyItemAsync(buyer, bot, FirstSlot).AsTask()))).ConfigureAwait(false);
+        Assert.That(buyers.Sum(buyer => buyer.Inventory!.Items.Count()), Is.EqualTo(2), "at the same moment");
+        for (var i = 0; i < bots.Count; i++)
+        {
+            await action.BuyItemAsync(buyers[i], bots[i], FirstSlot).ConfigureAwait(false);
+        }
+
+        Assert.That(buyers.Sum(buyer => buyer.Inventory!.Items.Count()), Is.EqualTo(2), "one after the other");
 
         var other = await CreateBuyerAsync(bots.First(bot => bot.ShopStorage!.StoreOpen)).ConfigureAwait(false);
         await action.BuyItemAsync(other, bots.First(bot => bot.ShopStorage!.StoreOpen), FirstSlot).ConfigureAwait(false);
