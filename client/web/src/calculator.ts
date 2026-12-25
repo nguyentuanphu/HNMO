@@ -91,8 +91,10 @@ interface SelectedSlotState {
   exc: boolean;
 }
 
-const savedLang = localStorage.getItem('hnmo.language') ?? localStorage.getItem('hnmo.lang');
-let lang: 'en' | 'vi' = (savedLang === 'vi' || (!savedLang && navigator.language.toLowerCase().startsWith('vi'))) ? 'vi' : 'en';
+const savedLang = typeof localStorage !== 'undefined'
+  ? (localStorage.getItem('hnmo.language') ?? localStorage.getItem('hnmo.lang'))
+  : null;
+let lang: 'en' | 'vi' = (savedLang === 'vi' || (!savedLang && typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('vi'))) ? 'vi' : 'en';
 let meta: CalcMetadata | null = null;
 const slotStates = new Map<number, SelectedSlotState>();
 let lastResult: CalcResult | null = null;
@@ -309,14 +311,25 @@ function activeSeasonParam(): string {
   return raw === 's9' || raw === 'arena' || raw === 'classic' ? raw : 's6';
 }
 
+/** Computes whether Master Level and Command/Leadership inputs should be hidden for the active realm or class metadata. */
+export function seasonFieldVisibility(
+  season: string,
+  classes?: ReadonlyArray<{ isMaster?: boolean; defaults?: { leadership?: number; cmd?: number } }>,
+): { hideMaster: boolean; hideLeadership: boolean } {
+  if (classes && classes.length > 0) {
+    return {
+      hideMaster: !classes.some((c) => Boolean(c.isMaster)),
+      hideLeadership: !classes.some((c) => (c.defaults?.leadership ?? c.defaults?.cmd ?? 0) > 0),
+    };
+  }
+
+  const normalized = season.trim().toLowerCase();
+  const isClassic = normalized === 'classic';
+  return { hideMaster: isClassic, hideLeadership: isClassic };
+}
+
 function applySeasonFieldVisibility(): void {
-  const hasServerMeta = Boolean(meta?.classes?.length);
-  const hideMaster = hasServerMeta
-    ? !meta!.classes.some((c) => c.isMaster)
-    : activeSeasonParam() === 'classic';
-  const hideLeadership = hasServerMeta
-    ? !meta!.classes.some((c) => (c.defaults?.leadership ?? c.defaults?.cmd ?? 0) > 0)
-    : activeSeasonParam() === 'classic';
+  const { hideMaster, hideLeadership } = seasonFieldVisibility(activeSeasonParam(), meta?.classes);
 
   const mlevelEl = document.getElementById('calc-mlevel') as HTMLInputElement | null;
   if (mlevelEl?.parentElement) {
@@ -460,4 +473,6 @@ async function init(): Promise<void> {
   await loadMetadata(params.get('c') ?? undefined);
 }
 
-void init();
+if (typeof document !== 'undefined') {
+  void init();
+}
