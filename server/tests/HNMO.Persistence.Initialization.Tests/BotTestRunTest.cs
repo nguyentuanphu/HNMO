@@ -1,0 +1,113 @@
+// <copyright file="BotTestRunTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using System.Diagnostics;
+using System.IO;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bots.TestRuns;
+using HNMO.Interfaces;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
+
+/// <summary>
+/// The quick test run with one bot, with the real game data of every season: the bot hunts in its own world, and nothing of it
+/// reaches the settings or the accounts of the server.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class BotTestRunTest
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+    /// <summary>The computer of the tests is busy; that must not end a run here.</summary>
+    [OneTimeSetUp]
+    public void IgnoreTheLoad() => BotTestRun.EndsOnLoad = false;
+
+    /// <summary>As before.</summary>
+    [OneTimeTearDown]
+    public void HeedTheLoad() => BotTestRun.EndsOnLoad = true;
+
+    /// <summary>A bot of a season kills monsters and gains experience in its own world.</summary>
+    /// <param name="season">The season.</param>
+    /// <param name="classNumber">The class.</param>
+    /// <param name="level">The level it starts with.</param>
+    [TestCase("s6", 4, 1)]
+    [TestCase("s6", 0, 150)]
+    [TestCase("classic", 4, 1)]
+    public async Task ABotHuntsInItsOwnWorldAsync(string season, int classNumber, int level)
+    {
+        var (provider, original) = await CreateAsync(season).ConfigureAwait(false);
+        var saved = DescribeSaveFolder();
+        var recovery = original.RecoveryInterval;
+        var copyWatch = Stopwatch.StartNew();
+        var copy = await GameConfigurationCopy.CreateAsync(original).ConfigureAwait(false);
+        TestContext.Out.WriteLine($"copy: {copyWatch.ElapsedMilliseconds} ms");
+        var world = BotTestWorld.Create(copy, new InMemoryPersistenceContextProvider(), 20);
+        await using var run = await BotTestRun.StartAsync(world, new BotTestSettings((byte)classNumber, level, null, TimeSpan.FromMinutes(5))).ConfigureAwait(false);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < Patience && run.Latest is not { Monsters: > 4, Experience: > 0 })
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+        }
+
+        await run.StopAsync().ConfigureAwait(false);
+        TestContext.Out.WriteLine($"{watch.Elapsed.TotalSeconds:0} s: {run.Latest}");
+        foreach (var problem in run.Problems)
+        {
+            TestContext.Out.WriteLine($"{(problem.IsError ? "ERROR" : "warning")} x{problem.Count} {problem.Source}: {problem.Text}");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Latest?.Monsters, Is.GreaterThan(4), "the bot killed monsters");
+            Assert.That(run.Latest?.Experience, Is.GreaterThan(0), "the bot gained experience");
+            Assert.That(run.IsRunning, Is.False);
+            Assert.That(run.Problems.Select(problem => problem.Text), Is.Empty);
+            Assert.That(original.RecoveryInterval, Is.EqualTo(recovery), "the server's own settings stay as they are");
+            Assert.That(copy.Maps.First(), Is.Not.SameAs(original.Maps.First()), "the world has its own settings");
+        });
+        using var players = provider.CreateNewPlayerContext(original);
+        Assert.That((await players.GetAsync<Account>().ConfigureAwait(false)).Any(account => account.IsBot), Is.False, "no account in the server's own data");
+        Assert.That(DescribeSaveFolder(), Is.EqualTo(saved), "the save folder stays as it was");
+    }
+
+    /// <summary>Every file of the save folder with its content.</summary>
+    /// <returns>One line for each file.</returns>
+    internal static IReadOnlyList<string> DescribeSaveFolder()
+    {
+        var folder = HNMO.GameLogic.PlugIns.HnmoSaveFolder.Default.Directory;
+        return !Directory.Exists(folder)
+            ? []
+            : [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+                .Select(file => $"{Path.GetRelativePath(folder, file)} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))}")];
+    }
+
+    private static async Task<(InMemoryPersistenceContextProvider Provider, GameConfiguration Configuration)> CreateAsync(string season)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase data = season == "classic"
+            ? new Version097d.DataInitialization(provider, NullLoggerFactory.Instance)
+            : new VersionSeasonSix.DataInitialization(provider, NullLoggerFactory.Instance);
+        await data.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        if (HnmoSeasonInstance.IsSecondary)
+        {
+            // Started with HNMO_SEASON=s9 or arena: what these seasons have of their own comes with the updates.
+            var plugIns = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+            plugIns.DiscoverAndRegisterPlugInsOf<IConfigurationUpdatePlugIn>();
+            var updates = new DataUpdateService(provider, plugIns);
+            var available = (await updates.DetermineAvailableUpdatesAsync().ConfigureAwait(false)).ToList();
+            await updates.ApplyUpdatesAsync(available, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+            TestContext.Out.WriteLine($"{HnmoSeasonInstance.Current}: {available.Count} updates");
+        }
+
+        using var context = provider.CreateNewContext();
+        return (provider, (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First());
+    }
+}

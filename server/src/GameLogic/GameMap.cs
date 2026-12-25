@@ -81,6 +81,12 @@ public class GameMap
     public event AsyncEventHandler<(GameMap Map, ILocateable Object)>? ObjectRemoved;
 
     /// <summary>
+    /// Gets or sets how many times faster than normal this map runs. It is only more than 1 in the world of a bot test run
+    /// (see <see cref="Bots.TestRuns.BotTestWorld"/>), which no player can enter.
+    /// </summary>
+    internal int TestSpeed { get; set; } = 1;
+
+    /// <summary>
     /// Gets the map identifier.
     /// </summary>
     public ushort MapId => this.Definition.Number.ToUnsigned();

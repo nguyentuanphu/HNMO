@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.GameLogic.Offline;
 using HNMO.PlugIns;
 
@@ -63,8 +64,12 @@ public sealed class BotManager
         }
 
         ArgumentNullException.ThrowIfNull(gameContext);
-        this.EnsurePolicyWatcher(gameContext.PlugInManager);
-        if (!HubFeatureGate.Default.IsFeatureAllowed("scale-bots:ai-bots"))
+        if (gameContext is not BotTestWorld)
+        {
+            this.EnsurePolicyWatcher(gameContext.PlugInManager);
+        }
+
+        if (gameContext is not BotTestWorld && !HubFeatureGate.Default.IsFeatureAllowed("scale-bots:ai-bots"))
         {
             return false;
         }

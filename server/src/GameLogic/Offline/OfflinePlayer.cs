@@ -534,7 +534,11 @@ public class OfflinePlayer : Player
 
             await this.SetupCharacterAsync(character).ConfigureAwait(false);
 
-            await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            // Selecting the character usually entered the map already.
+            if (this.CurrentMap is null)
+            {
+                await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            }
 
             this.HuntingOrigin = this.Position;
 

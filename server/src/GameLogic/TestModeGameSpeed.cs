@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.Bots.TestRuns;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -22,6 +23,7 @@ using HNMO.Interfaces;
 /// A map only runs faster while nobody but the host's own test players is on it (bots don't count). As soon as a real
 /// account, or a test account from another computer, stands on it, the map and the test players on it go back to normal.
 /// On a server without Test mode every method returns at once.
+/// The world of a bot test run is the other place which runs faster: its maps carry their own speed, and nobody else is there.
 /// </remarks>
 public static class TestModeGameSpeed
 {
@@ -87,7 +89,8 @@ public static class TestModeGameSpeed
     /// <param name="player">The player.</param>
     /// <returns>1 for normal speed, else 2 to 100.</returns>
     public static int GetMultiplier(Player player)
-        => TestModeSpeedController.Default.IsTestModeEnabled ? Evaluate(player).EffectiveMultiplier : TestModeSpeedController.OffMultiplier;
+        => player.GameContext is BotTestWorld ? BotTestWorld.GetSpeed(player)
+            : TestModeSpeedController.Default.IsTestModeEnabled ? Evaluate(player).EffectiveMultiplier : TestModeSpeedController.OffMultiplier;
 
     /// <summary>
     /// Gets how much faster the monsters of a map are now.
@@ -96,6 +99,11 @@ public static class TestModeGameSpeed
     /// <returns>1 for normal speed, else 2 to 100.</returns>
     public static int GetMultiplier(GameMap? map)
     {
+        if (map is { TestSpeed: > 1 })
+        {
+            return map.TestSpeed;
+        }
+
         var controller = TestModeSpeedController.Default;
         if (!controller.IsTestModeEnabled || map is null)
         {
