@@ -18,7 +18,7 @@
 
 import { openDocument, type RmlDocument, type RmlModel } from '../ui/rml.js';
 import { hudScale, nativeTextPx } from '../ui/nativeText.js';
-import { blockedNames, CHAT_LINES_BOUNDS, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, type HistoryOwner, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
+import { blockedNames, CHAT_LINES_BOUNDS, CHAT_MAX, CHAT_WIDTH_BOUNDS, type ChatWindowSize, filterWords, type HistoryOwner, isBlocked, loadChatSize, loadHistory, saveChatSize, saveHistory, setBlocked } from './chatExtras.js';
 
 /** How a message shows: said (in public, to the party, guild, alliance or Gens), whispered, from the game, or from a game master. */
 export type ChatKind = 'chat' | 'whisper' | 'system' | 'error' | 'party' | 'guild' | 'union' | 'gens' | 'gm';
@@ -42,7 +42,6 @@ interface LineEntry { text: string; kind: string; has_id: boolean }
 const MAX_LINES = 200; // MAX_NUMBER_OF_LINES
 const SYSTEM_LINES = 6; // CSystemLogWindow's MAX_NUMBER_OF_LINES
 const ROW = 15; // SCROLL_MIDDLE_PART_HEIGHT
-const CHAT_MAX = 60; // MAX_CHAT_SIZE
 const NAME_MAX = 10; // MAX_USERNAME_SIZE
 const COOLDOWN_MS = 1000;
 const CHANNEL_PREFIX = ['', '~', '@', '$'];

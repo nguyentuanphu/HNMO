@@ -8987,7 +8987,7 @@ void ReceiveEventZoneOpenTime(const BYTE* ReceiveBuffer)
             };
 
             mu_swprintf(szOpenTime1, I18N::Game::YouCanEnterSNow, I18N::Game::ChaosCastle);
-            mu_swprintf(szOpenTime2, I18N::Game::InSCurrentlyDDEntered, I18N::Game::ChaosCastle, Data->KeyM, 100);
+            mu_swprintf(szOpenTime2, I18N::Game::InSCurrentlyDDEntered, I18N::Game::ChaosCastle, Data->KeyM, MAX_CHAOS_CASTLE_MEN);
 
             UI::Dialogs::ConfirmRequest cfg;
             cfg.cancellable = true;

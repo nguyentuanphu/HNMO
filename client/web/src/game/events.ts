@@ -438,7 +438,7 @@ export class EventMatches {
     } else if (type === 4) {
       const minutes = low | (high << 8);
       const lines = minutes === 0
-        ? [format(T.YouCanEnterSNow, T.ChaosCastle), format(T.InSCurrentlyDDEntered, T.ChaosCastle, middle, 100)]
+        ? [format(T.YouCanEnterSNow, T.ChaosCastle), format(T.InSCurrentlyDDEntered, T.ChaosCastle, middle, MAX_CHAOS_CASTLE_MEN)]
         : [format(T.WhenD, Math.floor(minutes / 60)) + format(T.AfterDMinutesYouMayEnterS, minutes % 60, T.ChaosCastle)];
       void this.actions.confirm(lines).then((accepted) => {
         const standby = this.standby;

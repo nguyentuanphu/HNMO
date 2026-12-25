@@ -8,7 +8,7 @@ import type { Chat, ChatKind } from '../game/chat.js';
 import type { Item } from '../game/inventory.js';
 import { skillIconSprite } from '../game/skills.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
-import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
+import { CHAT_MAX, isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
 import { drawItem } from './itemIcons.js';
@@ -1583,7 +1583,7 @@ export class MobileHud {
     inputRow.className = 'mh-chat-input-row';
     this.chatInputEl = document.createElement('input');
     this.chatInputEl.id = 'mobileChatInput';
-    this.chatInputEl.maxLength = 60;
+    this.chatInputEl.maxLength = CHAT_MAX;
     const sendBtn = this.btn((l) => l.send, () => this.submitChat(), 'mh-circle-btn');
     sendBtn.type = 'submit';
     inputRow.addEventListener('submit', (e) => { e.preventDefault(); this.submitChat(); });
