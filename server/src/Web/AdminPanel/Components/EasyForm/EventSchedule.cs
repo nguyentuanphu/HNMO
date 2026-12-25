@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Components.EasyForm;
 
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.Web.Shared.Components.GamePictures;
 
@@ -45,6 +46,9 @@ public sealed class EventSchedule
 
     /// <summary>Gets the reward settings of "Find the GM".</summary>
     public FindTheGmConfiguration? FindTheGm { get; init; }
+
+    /// <summary>Gets what each winner gets, when the host can choose it here.</summary>
+    public PrizeBag? WinnerPrize { get; init; }
 
     /// <summary>Gets the valid times in order.</summary>
     public IEnumerable<TimeOnly> ValidTimes => this.Times.Select(EventText.ParseTime).OfType<TimeOnly>().Distinct().Order();
