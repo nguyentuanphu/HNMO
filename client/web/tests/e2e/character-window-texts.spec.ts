@@ -60,6 +60,7 @@ const faults = (page: Page) => page.evaluate(() => {
     if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > frame.right - 18 * scale) found.push(`outside the summary box: ${text}`);
     const style = getComputedStyle(element);
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.textRendering = 'geometricPrecision'; // as the windows draw their texts
     const glyphs = context.measureText(text);
     const baseline = drawn.top + (drawn.height - glyphs.fontBoundingBoxAscent - glyphs.fontBoundingBoxDescent) / 2 + glyphs.fontBoundingBoxAscent;
     boxes.push({ text, left: drawn.left, right: drawn.right, top: baseline - glyphs.actualBoundingBoxAscent, bottom: baseline + glyphs.actualBoundingBoxDescent });

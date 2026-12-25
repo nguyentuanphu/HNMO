@@ -19,6 +19,12 @@ const POINT_RANGE: Record<FontRole, [number, number]> = { normal: [11, 16], big:
 /** The family the legacy theme's texts use (tokens.ini). */
 export const FONT_FAMILY = '"DejaVu Sans"';
 
+/**
+ * How the windows' texts are drawn and measured. Without it Chrome on Linux rounds each letter's width to whole pixels,
+ * and a small text gets wider than its box.
+ */
+export const TEXT_RENDERING = 'geometricPrecision';
+
 /** The interface size the player chose (the options' UI size, GameConfig::GetUIScalePercent), in percent. */
 let uiScalePercent = 100;
 export function setUiScalePercent(percent: number): void { uiScalePercent = percent; }
@@ -149,6 +155,7 @@ export function measureText(text: string, px: number, bold = false): number {
   measureContext ??= document.createElement('canvas').getContext('2d');
   if (!measureContext) return text.length * px * 0.6;
   measureContext.font = `${bold ? 'bold ' : ''}${px}px ${FONT_FAMILY}, sans-serif`;
+  measureContext.textRendering = TEXT_RENDERING;
   return measureContext.measureText(text).width;
 }
 

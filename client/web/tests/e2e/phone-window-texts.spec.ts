@@ -82,6 +82,7 @@ const faults = (page: Page, document_: string) => page.evaluate((name) => {
     range.selectNodeContents(node);
     const style = getComputedStyle(element);
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    context.textRendering = 'geometricPrecision'; // as the windows draw their texts
     const glyphs = context.measureText(text);
     const drawn = range.getBoundingClientRect();
     if (drawn.width < 1) continue;

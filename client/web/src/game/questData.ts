@@ -11,7 +11,7 @@
 
 import { fetchBytes } from '../bmd.js';
 import { localText } from '../i18n.js';
-import { FONT_FAMILY, nativeTextPx, typographyScale } from '../ui/nativeText.js';
+import { FONT_FAMILY, TEXT_RENDERING, nativeTextPx, typographyScale } from '../ui/nativeText.js';
 
 const BUX = [0xfc, 0xcf, 0xab];
 
@@ -170,6 +170,7 @@ export function textWidth(text: string): number {
   const px = nativeTextPx();
   if (!measureContext) return text.length * px * 0.6 / scale;
   measureContext.font = `${px}px ${measureFamily}`;
+  measureContext.textRendering = TEXT_RENDERING;
   return measureContext.measureText(text).width / scale;
 }
 
