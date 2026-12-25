@@ -396,7 +396,7 @@ TEST_CASE("Every model file that several items use is a shared model [data][item
         INFO(shared.name << " " << shared.file);
         CHECK(sharedFiles.insert(shared.file).second);
     }
-    CHECK(ShippedModels().sharedModels.size() == 91);
+    CHECK(ShippedModels().sharedModels.size() == 94);
 
     const ItemModelDefinition* parchment = FindModel(ShippedModels().models, 15, 19);
     REQUIRE(parchment != nullptr);
@@ -993,7 +993,7 @@ TEST_CASE("Season 9 pack item model files and texture folders exist [data][items
                    std::filesystem::is_directory(DataDirectory / folder)));
         }
     }
-    CHECK(seasonModels == 290);
+    CHECK(seasonModels == 297);
 }
 
 // Every one of them opens, as the game opens it in a Season 9 Realm.
@@ -1107,6 +1107,18 @@ TEST_CASE("Every texture of a Season 9 pack item model is in one of its texture 
             INFO("(" << model.group << "," << model.number << ") " << model.file << " " << missing);
             CHECK(false);
         }
+    }
+
+    // The glove's models for the hands take the glove's folders.
+    const ItemModelDefinition* glove = FindModel(ShippedModels().models, 0, 38);
+    REQUIRE(glove != nullptr);
+    for (const char* file : {"Data/s9/Item/PrickleGlove_left.bmd", "Data/s9/Item/PrickleGlove_right.bmd"})
+    {
+        ItemModelDefinition hand = *glove;
+        hand.file = file;
+        INFO(file);
+        CHECK_FALSE(ReadMeshTextures(hand).empty());
+        CHECK(FindTexturesOutsideFolders(hand).empty());
     }
 }
 

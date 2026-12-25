@@ -210,27 +210,6 @@ void ReleaseGloveHandModels(int itemType)
     }
 }
 
-void OpenGloveHandModels(int itemType)
-{
-    const ItemModelDefinition* glove = g_ItemModelDatabase.Find(itemType);
-    for (const GloveHandModel& hand : SeasonNineGloveHandModels)
-    {
-        if (hand.itemType != itemType || glove == nullptr)
-        {
-            continue;
-        }
-        if (!AccessModelFile(hand.modelType, hand.file))
-        {
-            ItemModelProblem problem = MakeProblem(ItemModelProblemType::PackModelFileMissing, *glove);
-            problem.modelFile = hand.file;
-            AddProblem(std::move(problem));
-            continue;
-        }
-        const std::vector<std::wstring> folders = LoaderFolders(glove->textureFolders);
-        gLoadData.OpenTexture(hand.modelType, folders);
-    }
-}
-
 // Whether the file was opened.
 bool OpenModel(int itemType, const ItemModelDefinition& model, const LookNames& lookNames)
 {
@@ -306,6 +285,31 @@ void OpenModelTextures(int itemType, const ItemModelDefinition& model)
     for (const TextureProblem& textureProblem : textureProblems)
     {
         AddTextureProblem(model, textureProblem);
+    }
+}
+
+void OpenGloveHandModels(int itemType)
+{
+    const ItemModelDefinition* glove = g_ItemModelDatabase.Find(itemType);
+    for (const GloveHandModel& hand : SeasonNineGloveHandModels)
+    {
+        if (hand.itemType != itemType || glove == nullptr)
+        {
+            continue;
+        }
+        if (!AccessModelFile(hand.modelType, hand.file))
+        {
+            ItemModelProblem problem = MakeProblem(ItemModelProblemType::PackModelFileMissing, *glove);
+            problem.modelFile = hand.file;
+            AddProblem(std::move(problem));
+            continue;
+        }
+        std::vector<TextureProblem> textureProblems;
+        gLoadData.OpenTexture(hand.modelType, LoaderFolders(glove->textureFolders), textureProblems);
+        for (const TextureProblem& textureProblem : textureProblems)
+        {
+            AddTextureProblem(*glove, textureProblem);
+        }
     }
 }
 

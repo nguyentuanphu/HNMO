@@ -13,7 +13,9 @@
 #include "Data/GameData/ItemData/SeasonItemModelFiles.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Render/Models/ZzzBMD.h"
+#include "Render/Textures/TextureFailure.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <string>
@@ -31,6 +33,18 @@ const std::filesystem::path ClientDirectory = DataDirectory.parent_path();
 constexpr const char* SeasonModelName = "asura.bmd";
 constexpr int SeasonModelGroup = 0;
 constexpr int SeasonModelNumber = 30;
+
+// In this test program a texture error fails the test instead of opening the game's message box.
+[[maybe_unused]] const bool TextureErrorsFailTheTest = []
+{
+    Render::Textures::SetTextureErrorCollector(
+        [](const std::string& message)
+        {
+            INFO(message);
+            CHECK(false);
+        });
+    return true;
+}();
 } // namespace
 
 TEST_CASE("A Season 9 item model file is named as the desktop client keeps it in Data_S9 [data][items]")
@@ -189,10 +203,17 @@ TEST_CASE("The Season 9 glove's models for the hands come and go with the glove 
     CHECK(Models[MODEL_SWORD_38_LEFT].NumMeshs == 0);
 
     Data::SeasonData::SetActiveSeason(Data::SeasonData::Season::SeasonNine);
-    CHECK_FALSE(HasFileProblem(ModelLoader::OpenSeasonNineModels({}).problems));
+    const ModelLoader::SeasonNineModelsReport opened = ModelLoader::OpenSeasonNineModels({});
+    CHECK_FALSE(HasFileProblem(opened.problems));
     CHECK(fixture.Slot().NumMeshs > 0);
     CHECK(Models[MODEL_SWORD_38_LEFT].NumMeshs > 0);
     CHECK(Models[MODEL_SWORD_38_RIGHT].NumMeshs > 0);
+    // The folder has no textures: each hand reports its own, like the glove, and no message box opens.
+    const auto missing = std::count_if(
+        opened.problems.begin(), opened.problems.end(),
+        [](const ItemModelProblem& problem) { return problem.type == ItemModelProblemType::TextureMissing; });
+    CHECK(missing == fixture.Slot().NumMeshs + Models[MODEL_SWORD_38_LEFT].NumMeshs +
+                         Models[MODEL_SWORD_38_RIGHT].NumMeshs);
 
     Data::SeasonData::SetActiveSeason(Data::SeasonData::Season::SeasonSix);
     ModelLoader::OpenSeasonNineModels({});

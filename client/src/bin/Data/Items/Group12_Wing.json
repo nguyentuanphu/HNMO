@@ -875,7 +875,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": true,
       "classRequirements": {
         "fairyElf": 2
       }

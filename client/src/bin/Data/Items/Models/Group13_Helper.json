@@ -979,8 +979,7 @@
     },
     {
       "number": 77,
-      "file": "Data/s9/Item/PandaPetRing_brown.bmd",
-      "textureFolders": ["s9/Item"],
+      "model": "s9Pandapetringbrown",
       "inventory": {
         "anchor": [0.5, 0.5],
         "offset": [0, -0.0563],
@@ -1906,8 +1905,7 @@
     },
     {
       "number": 162,
-      "file": "Data/s9/Item/StrengamuletBlue.bmd",
-      "textureFolders": ["s9/Item"],
+      "model": "s9Strengamuletblue",
       "inventory": {
         "anchor": [0.5, 0.95],
         "offset": [0.003, -0.013],
@@ -1947,8 +1945,7 @@
     },
     {
       "number": 166,
-      "file": "Data/s9/Item/PandaPetRing_brown.bmd",
-      "textureFolders": ["s9/Item", "Item"],
+      "model": "s9Pandapetringbrown",
       "inventory": {
         "anchor": [0.5, 0.5],
         "offset": [0, -0.0563],

@@ -2039,8 +2039,7 @@
     },
     {
       "number": 162,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2114,8 +2113,7 @@
     },
     {
       "number": 172,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2128,8 +2126,7 @@
     },
     {
       "number": 173,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2142,8 +2139,7 @@
     },
     {
       "number": 174,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2156,8 +2152,7 @@
     },
     {
       "number": 175,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2245,8 +2240,7 @@
     },
     {
       "number": 190,
-      "file": "Data/s9/Item/StrengamuletBlue.bmd",
-      "textureFolders": ["s9/Item"],
+      "model": "s9Strengamuletblue",
       "inventory": {
         "anchor": [0.5, 0.5],
         "offset": [0, -0.0407],
