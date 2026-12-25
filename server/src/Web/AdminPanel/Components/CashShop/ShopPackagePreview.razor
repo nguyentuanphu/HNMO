@@ -30,7 +30,7 @@
                     <tr>
                         <td><GamePicture Kind="GamePictureKind.Item" Group="product.ItemDefinition!.Group" Number="product.ItemDefinition.Number" Size="32" /> @product.ItemDefinition.Name.GetTranslation(context.Culture) +@product.ItemLevel</td>
                         <td>@product.Quantity</td>
-                        <td>@(this.Package.IsBundle ? this.Package.Price : product.Price) @this.Package.CoinType@(this.Package.IsBundle ? context.L(" (Whole bundle price)", " (Giá cả gói)") : string.Empty)</td>
+                        <td>@(this.Package.IsBundle ? this.Package.Price : product.Price) @PlayerTexts.CoinName(this.Package.CoinType)@(this.Package.IsBundle ? context.L(" (Whole bundle price)", " (Giá cả gói)") : string.Empty)</td>
                         <td>@PlayerTexts.ShopDuration(product.Duration, context)</td>
                     </tr>
                 }
