@@ -157,3 +157,33 @@ test.describe('on a phone held sideways', () => {
     expect(found.scrolling).toBeGreaterThan(0);
   });
 });
+
+// "My quest": a long summary with what the quest asks for and gives had more rows than its box, and the last ones were hidden.
+for (const size of [PHONE, { width: 1366, height: 768 }]) test(`every row of a quest's summary and rewards can be reached, ${size.width} wide`, async ({ page }) => {
+  await page.setViewportSize(size);
+  await page.goto('/index.html');
+  const found = await page.evaluate(async () => {
+    const { QuestWindows } = await import('/js/ui/questWindows.js' as string);
+    const hero = { name: 'Hero', baseClass: 1, characterClass: 1, level: 400, money: 0, bagItems: () => [] };
+    const q = new QuestWindows({ connection: { onPacket: () => () => undefined, send: () => undefined }, message: () => undefined, hero });
+    while (!q.log) await new Promise((done) => setTimeout(done, 100));
+    const WELCOME = 65554, REWARDS = 9; // the longest summary
+    q.log.current.splice(0, 99, WELCOME);
+    q.log.isRequestRewardStep = () => true;
+    q.log.requestRewardRows = () => ({ rows: Array.from({ length: REWARDS }, (_, i) => ({ text: `Reward ${i + 1}`, style: 'reward', item: null })), complete: false });
+    q.toggleMyQuest();
+    while (!q.isMyQuestOpen) await new Promise((done) => setTimeout(done, 50));
+    await document.fonts.ready;
+    q.myQuest.selectQuest(WELCOME); q.myQuest.rewardChanged();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const root = document.querySelector('.rml-my_quest_info')!.shadowRoot!;
+    const box = root.querySelector('.quest-contents')!, down = root.querySelector<HTMLElement>('.nq-more-down')!;
+    const first = { scrolls: box.scrollHeight > box.clientHeight + 1, arrow: !down.classList.contains('hidden'), rows: box.getBoundingClientRect().height / box.firstElementChild!.getBoundingClientRect().height };
+    for (let press = 0; press < 9 && !down.classList.contains('hidden'); press++) { down.click(); await new Promise((done) => setTimeout(done, 500)); }
+    const last = [...root.querySelectorAll('.quest-content-row')].pop()!;
+    return { ...first, last: last.textContent, reached: last.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom + 2, aboveButtons: box.getBoundingClientRect().bottom <= root.querySelector('#btn_exit')!.getBoundingClientRect().top + 1 };
+  });
+  expect(found).toMatchObject({ scrolls: true, arrow: true, last: 'Reward 9', reached: true, aboveButtons: true });
+  expect(Math.abs(found.rows - Math.round(found.rows))).toBeLessThan(0.1);
+  if (process.env.PICTURES) await page.locator('.rml-my_quest_info #panel').screenshot({ path: `${process.env.PICTURES}/my-quest-${size.width}.png` });
+});

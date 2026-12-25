@@ -70,7 +70,10 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
         root.style.pointerEvents = 'auto';
         root.addEventListener('pointerdown', (event) => event.stopPropagation());
         // The texts wrap at the font the theme draws them with.
-        setMeasureFont(getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily);
+        const family = getComputedStyle(doc.$('.sharp-text') ?? root).fontFamily;
+        setMeasureFont(family);
+        // Measured with another font, the first text ran over the frame.
+        await document.fonts.load(`12px ${family}`).catch(() => []);
       }
       this.place();
     })().finally(() => { this.opening = null; });
@@ -471,6 +474,8 @@ class MyQuestWindow {
   tab = 0;
   selected = 0;
   private contentRows: RewardRow[] = [];
+  private band: ScrollBand | null = null;
+  private shownQuest = 0;
 
   constructor(private readonly quests: QuestWindows) {
     this.view = new DockedDocument<MyQuestModel>('my_quest_info', {
@@ -509,6 +514,13 @@ class MyQuestWindow {
       },
       myquest_click_exit: () => this.quests.hide(this),
     });
+    window.addEventListener('resize', () => this.sync());
+    this.view.opened = (doc) => {
+      addWebStyle(doc, BAND_CSS + SUMMARY_CSS);
+      const root = doc.$('#panel');
+      this.band = root && new ScrollBand(root, () => doc.$('.quest-contents'));
+      compileArtSheet('npc_quest.rcss', ARROW_PICTURES, ARROW_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
+    };
   }
 
   private get log(): QuestLog { return this.quests.log!; }
@@ -565,7 +577,8 @@ class MyQuestWindow {
     this.quests.hideItem();
     if (!this.selected) return;
     this.contentRows.push({ text: this.log.subject(this.selected) ?? '', style: 'subject', item: null });
-    for (const line of divideStringByPixel(this.log.summary(this.selected), 150, 8)) this.contentRows.push({ text: line, style: 'summary', item: null });
+    // The desktop shows eight lines, enough for its letters. On a phone they are larger beside the window, and the end was missing.
+    for (const line of divideStringByPixel(this.log.summary(this.selected), 150, 12)) this.contentRows.push({ text: line, style: 'summary', item: null });
   }
 
   /** SetSelQuestRequestReward */
@@ -602,6 +615,8 @@ class MyQuestWindow {
       m.temple_line1 = formatText(T.EnterPerDay, 6);
     }
     this.view.update();
+    if (this.view.isOpen) { this.band?.fit(this.selected !== this.shownQuest); this.band?.arrows(); }
+    this.shownQuest = this.selected;
   }
 }
 
@@ -630,15 +645,18 @@ const SMALL_SCREEN_CSS = `@media ${SMALL_SCREEN} {
   .nq-answers { flex: none; max-height: 50%; }
   #nq_dialogue.answers-anchored .nq-answers { top: calc(152px * var(--root-scale)); max-height: calc(124px * var(--root-scale)); }
   .nq-answers { line-height: 19px; }
-  .scrolls { box-sizing: border-box; padding-right: 20px; }
-  .scrolls::-webkit-scrollbar { display: none; }
   #conditions_anchor { left: 30px; top: 236px; width: calc(152px * var(--root-scale)); max-height: calc(88px * var(--root-scale)); line-height: 15px; }
   .nq-condition-row { height: auto; }
-  .nq-more.hidden { display: none; }
-  .nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
-  .nq-more::after { content: ""; position: absolute; inset: -7px -5px; }
   .nq-condition-text { box-sizing: border-box; padding-left: 6px; text-indent: -6px; }
 }`;
+const BAND_CSS = `
+.scrolls { box-sizing: border-box; padding-right: 20px; scrollbar-width: none; }
+.scrolls::-webkit-scrollbar { display: none; }
+.nq-more.hidden { display: none; }
+.nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
+.nq-more::after { content: ""; position: absolute; inset: -7px -5px; }`;
+/** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
+const SUMMARY_CSS = '.quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }';
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `
 @spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }
@@ -649,12 +667,12 @@ const ARROW_CSS = `
 .nq-more-down { decorator: image(nq-down); }
 .nq-more-down:active { decorator: image(nq-down-down); }`;
 
-/** A text band which scrolls on a small screen: it shows whole lines only, with an arrow where the text goes on. */
+/** A text band which scrolls where its text doesn't fit: it shows whole lines only, with an arrow where the text goes on. */
 class ScrollBand {
   private readonly up: HTMLElement;
   private readonly down: HTMLElement;
 
-  constructor(private readonly root: HTMLElement, private readonly find: () => HTMLElement | null) {
+  constructor(private readonly root: HTMLElement, private readonly find: () => HTMLElement | null, private readonly media = '') {
     this.up = this.arrow('up', -1);
     this.down = this.arrow('down', 1);
   }
@@ -670,14 +688,18 @@ class ScrollBand {
     return element;
   }
 
-  private line(box: HTMLElement): number { return parseFloat(getComputedStyle(box).lineHeight) || 1; }
+  private line(box: HTMLElement): number {
+    // The quest list's rows are one line each, with a space around it.
+    const row = box.matches('.quest-contents') ? box.firstElementChild?.getBoundingClientRect().height ?? 0 : 0;
+    return row * box.offsetHeight / (box.getBoundingClientRect().height || 1) || parseFloat(getComputedStyle(box).lineHeight) || 1;
+  }
 
   fit(fromStart: boolean): void {
     const box = this.find();
     if (!box) return;
     box.classList.remove('scrolls');
     box.style.maxHeight = '';
-    if (matchMedia(SMALL_SCREEN).matches && box.offsetWidth && box.scrollHeight > box.clientHeight + 1) {
+    if (matchMedia(this.media).matches && box.offsetWidth && box.scrollHeight > box.clientHeight + 1) {
       box.classList.add('scrolls');
       box.style.maxHeight = `${Math.max(1, Math.floor(box.clientHeight / this.line(box))) * this.line(box)}px`;
     }
@@ -685,6 +707,7 @@ class ScrollBand {
     box.onscroll = () => this.arrows();
     // A finger may stop between two lines.
     box.onscrollend = () => {
+      if (box.scrollTop + box.clientHeight > box.scrollHeight - 2) return;
       const top = Math.round(box.scrollTop / this.line(box)) * this.line(box);
       if (Math.abs(top - box.scrollTop) > 1) box.scrollTo({ top, behavior: 'smooth' });
     };
@@ -732,8 +755,9 @@ class NpcQuestWindow {
     this.view.opened = (doc) => {
       this.shownText = '';
       addWebStyle(doc, SMALL_SCREEN_CSS);
+      addWebStyle(doc, BAND_CSS);
       const root = doc.$('#content_root');
-      if (root) this.bands = ['.nq-answers', '.nq-message-line', '#conditions_anchor'].map((name) => new ScrollBand(root, () => doc.$(name)));
+      if (root) this.bands = ['.nq-answers', '.nq-message-line', '#conditions_anchor'].map((name) => new ScrollBand(root, () => doc.$(name), SMALL_SCREEN));
       compileArtSheet('npc_quest.rcss', ARROW_PICTURES, ARROW_CSS).then(({ css }) => addWebStyle(doc, css), (error: unknown) => console.warn('Interface', error));
     };
   }
