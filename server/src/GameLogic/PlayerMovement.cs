@@ -20,8 +20,8 @@ internal sealed class PlayerMovement : IDisposable
 {
     /// <summary>
     /// Maximum tile distance accepted for a normal in-combat instant move request without test-mode fast click-to-move.
-    /// Ranges are measured per axis, so a skill of range 6 reaches 8.5 tiles diagonally, and a client may step one tile
-    /// past its target (Blood Castle, Occupy).
+    /// The clients ask for a short move after some skills. The longest is Spiral Slash: range 5, cast from up to 1.2 times
+    /// the range, plus one tile past the target in Blood Castle: 7.8 tiles. A bow only repeats the tile where its player is.
     /// </summary>
     internal const double MaxStandardInstantMoveDistance = 10.0;
 

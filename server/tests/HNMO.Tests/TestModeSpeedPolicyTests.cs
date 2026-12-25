@@ -245,29 +245,86 @@ public sealed class TestModeSpeedPolicyTests
     }
 
     /// <summary>
-    /// The clients move a knight, gladiator, lord or fighter next to the target of a direct hit. No such skill of the game
-    /// reaches farther than the accepted move, also not diagonally and one tile past the target.
+    /// The skills whose cast ends with a move which the client asks for: number, and whether the client may step one tile
+    /// past the target (the weapon skills in Blood Castle and at gates and statues) or always stops in front of it.
+    /// The web client only asks for it with the fighter's skills.
     /// </summary>
+    private static readonly (short Number, bool IsPastTarget)[] MovingSkills =
+    [
+        (19, true), (20, true), (21, true), (22, true), (23, true), (41, true), (44, true), (55, true), (57, true),
+        (326, true), (327, true), (328, true), (329, true), (330, true), (332, true), (479, true), (481, true), (490, true),
+        (260, false), (261, false), (262, false), (265, false), (269, false), (551, false), (552, false), (554, false), (555, false), (558, false),
+    ];
+
+    /// <summary>
+    /// Goes through every skill which moves its player: the longest move it can really ask for is accepted. It takes the
+    /// reach of the clients' own skill table (one file for all seasons) and of the season's database, whichever is longer.
+    /// </summary>
+    /// <param name="isClassic">Whether it's the data of Classic; otherwise, Season 6.3 (or the season of HNMO_SEASON).</param>
     /// <returns>The test task.</returns>
-    [Test]
-    public async Task NoSkillOfTheGameMovesFartherThanAcceptedAsync()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task EverySkillWhichMovesItsPlayerIsAcceptedAsync(bool isClassic)
     {
         var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
-        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance)
-            .CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        var logging = Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
+        HNMO.Persistence.Initialization.DataInitializationBase initialization = isClassic
+            ? new HNMO.Persistence.Initialization.Version097d.DataInitialization(provider, logging)
+            : new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, logging);
+        await initialization.CreateInitialDataAsync(1, false).ConfigureAwait(false);
         using var context = provider.CreateNewConfigurationContext();
-        var configuration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).Single();
-        string[] movedClasses = ["Knight", "Gladiator", "Lord", "Duel", "Fighter", "Fist"];
-        var hits = configuration.Skills
-            .Where(s => s.SkillType == HNMO.DataModel.Configuration.SkillType.DirectHit
-                        && s.QualifiedCharacters.Any(c => movedClasses.Any(name => c.Name.ToString()!.Contains(name, StringComparison.Ordinal))))
-            .ToList();
-
-        Assert.That(hits, Has.Count.GreaterThan(10));
-        foreach (var skill in hits)
+        var skills = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).Single().Skills;
+        var player = await CreatePlayerAsync(GameContextTestHelper.CreateGameContext(), "alice").ConfigureAwait(false);
+        var start = new Point(125, 125);
+        var found = 0;
+        foreach (var (number, isPastTarget) in MovingSkills)
         {
-            Assert.That((skill.Range + 1) * Math.Sqrt(2), Is.LessThanOrEqualTo(PlayerMovement.MaxStandardInstantMoveDistance), $"{skill.Name} (range {skill.Range})");
+            if (skills.FirstOrDefault(s => s.Number == number) is not { } skill)
+            {
+                continue;
+            }
+
+            found++;
+            var clientRange = ReadClientRange(number);
+            Assert.That(clientRange, Is.InRange(1, 10), $"the client's range of {skill.Name}");
+            var offset = GetFarthestMove(Math.Max(clientRange, skill.Range), isPastTarget);
+            var target = new Point((byte)(start.X + offset.X), (byte)(start.Y + offset.Y));
+            player.CurrentMap!.Terrain.WalkMap[target.X, target.Y] = true;
+            player.Position = start;
+            TestContext.Out.WriteLine($"{number} {skill.Name}: range client {clientRange}, server {skill.Range}; longest move {start.EuclideanDistanceTo(target):F1}");
+            Assert.That(await player.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.True, $"{skill.Name}, {start.EuclideanDistanceTo(target):F1} tiles");
+            Assert.That(player.Position, Is.EqualTo(target));
         }
+
+        Assert.That(found, isClassic ? Is.GreaterThanOrEqualTo(5) : Is.EqualTo(MovingSkills.Length));
+    }
+
+    // The clients allow 1.2 times the range, from anywhere in the own tile to the centre of the target's tile.
+    private static (int X, int Y) GetFarthestMove(int range, bool isPastTarget)
+    {
+        var step = isPastTarget ? 1 : 0;
+        return (from x in Enumerable.Range(0, 20)
+                from y in Enumerable.Range(0, 20)
+                let distanceX = Math.Max(0, x - 0.5)
+                let distanceY = Math.Max(0, y - 0.5)
+                where Math.Sqrt((distanceX * distanceX) + (distanceY * distanceY)) <= range * 1.2
+                orderby ((x + step) * (x + step)) + ((y + step) * (y + step)) descending
+                select (x + step, y + step)).First();
+    }
+
+    private static int ReadClientRange(short number, [System.Runtime.CompilerServices.CallerFilePath] string path = "")
+    {
+        const int recordSize = 108;
+        const int rangeOffset = 60;
+        byte[] mask = [0xFC, 0xCF, 0xAB];
+        var file = Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "..", "client", "src", "bin", "Data", "Local", "Eng", "skill_eng.bmd");
+        var data = File.ReadAllBytes(file).AsSpan(number * recordSize, recordSize);
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] ^= mask[i % mask.Length];
+        }
+
+        return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(data[rangeOffset..]);
     }
 
     /// <summary>A map runs faster only while the host's test players are alone on it; bots don't count.</summary>
