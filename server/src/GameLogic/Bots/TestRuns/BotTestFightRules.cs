@@ -28,7 +28,8 @@ internal sealed class BotTestFightRules : IAttackableGotHitPlugIn, IPlayerKillPe
     /// <inheritdoc />
     public void CheckExemption(Player attacker, Player defender, PlayerKillPenaltyExemptionArgs eventArgs)
     {
-        if (attacker is BotPlayer { Fight: { } fight } && defender is BotPlayer rival && ReferenceEquals(rival.Fight, fight))
+        // The loser counts as dead a moment before the kill is judged, and the fight can be over by then.
+        if (attacker is BotPlayer { LastFight: { } fight } && defender is BotPlayer rival && ReferenceEquals(rival.LastFight, fight))
         {
             eventArgs.IsExempted = true;
         }
