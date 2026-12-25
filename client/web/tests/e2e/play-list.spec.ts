@@ -12,6 +12,7 @@ import {
   gridSlotPoint,
   moveAndLand,
   openInventory,
+  walkableTapPoint,
   walkIntoView,
 } from './helpers.js';
 import {
@@ -37,6 +38,7 @@ const HANZO_BLACKSMITH = 251; // Lorencia (116, 141)
 const VAULT_KEEPER = 240;     // Lorencia Safety Guardian (144, 113)
 const CHAOS_GOBLIN = 238;     // Noria (180, 103)
 const GUILD_MASTER_NPC = 241; // Devias (215, 45)
+const GUILD_MINIMUM_LEVEL = 150; // the server's rule for a new guild, unless the host changed it
 const ELF_SOLDIER_NPC = 257;  // Lorencia (130, 128)
 
 const ALL_REALMS: readonly SeasonColumn[] = ['s6', 's9', 'arena', 'classic'];
@@ -76,7 +78,7 @@ async function loginToRealm(page: Page, account: string, realm: SeasonColumn): P
 
 for (const realm of selectedRealms()) {
   test.describe(`Pre-release Play List [${realm}]`, () => {
-    test('core single-player loop, persistence, and event readiness', async ({ page }) => {
+    test('core single-player loop, persistence, and event readiness', async ({ page }, testInfo) => {
       requireIsolatedDemo();
       test.setTimeout(10 * 60_000);
       const errors: string[] = [];
@@ -87,13 +89,17 @@ for (const realm of selectedRealms()) {
 
       // 1. Log in + 2. Create a character, then enter world on main test character.
       await loginToRealm(page, accountCreate, realm);
-      const createBtn = page.locator('#characters .choice', { hasText: 'Create a character' });
-      await expect(createBtn, `free character slot on ${accountCreate} (${realm})`).toHaveCount(1, { timeout: 30_000 });
-      const tempName = `Pl${Date.now() % 1_000_000}`;
-      await createBtn.click();
-      await page.fill('#newName', tempName);
-      await page.click('#createIt');
-      await expect(page.locator('#characters .choice', { hasText: tempName })).toHaveCount(1, { timeout: 30_000 });
+      const made = page.locator('#characters .choice', { hasText: /Pl\d+/ });
+      // The account has one free place: a second try finds the character of the first one.
+      if (testInfo.retry === 0 || (await made.count()) === 0) {
+        const createBtn = page.locator('#characters .choice', { hasText: 'Create a character' });
+        await expect(createBtn, `free character slot on ${accountCreate} (${realm})`).toHaveCount(1, { timeout: 30_000 });
+        const tempName = `Pl${Date.now() % 1_000_000}`;
+        await createBtn.click();
+        await page.fill('#newName', tempName);
+        await page.click('#createIt');
+        await expect(page.locator('#characters .choice', { hasText: tempName })).toHaveCount(1, { timeout: 30_000 });
+      }
 
       await enterSeasonAccount(page, accountA, 0, realm);
       const compat = await detectTargetCompatibility(page, realm);
@@ -134,8 +140,10 @@ for (const realm of selectedRealms()) {
       expect(beforeDrop.length).toBeGreaterThan(0);
       const dropTarget = beforeDrop[0]!;
       const pt = await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, dropTarget.slot);
+      // Beside the hero: a fixed point of the screen can be the wall of the smithy, where the server refuses the item.
+      const ground = await walkableTapPoint(page, { minCells: 1 });
       await clickAt(page, pt);
-      await page.mouse.click(400, 320);
+      await page.mouse.click(ground.x, ground.y);
       await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBe(beforeDrop.length - 1);
 
       // 8. Vault (Safety Guardian)
@@ -145,14 +153,14 @@ for (const realm of selectedRealms()) {
       const vaultBefore = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size);
       const vaultItem = bagBeforeVault[0]!;
       await page.evaluate(
-        ({ slot }) => {
+        ({ slot, grid }) => {
           const g = (window as unknown as LiveGameWindow).__game;
           const bagItem = g.inventory.items.get(slot);
           if (!bagItem) return;
-          const empty = g.inventory.firstEmptySlot(g.inventory.vault, VAULT, bagItem);
-          if (empty !== null) g.inventory.move(0, slot, 1, empty);
+          const empty = g.inventory.firstEmptySlot(g.inventory.vault, grid, bagItem);
+          if (empty !== null) g.inventory.move(0, slot, 2, empty);
         },
-        { slot: vaultItem.slot },
+        { slot: vaultItem.slot, grid: VAULT },
       );
       await expect.poll(async () => (await bagSnapshot(page)).length, { timeout: 15_000 }).toBe(bagBeforeVault.length - 1);
       await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size), { timeout: 15_000 }).toBe(vaultBefore + 1);
@@ -172,9 +180,13 @@ for (const realm of selectedRealms()) {
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
-      // 11. Guild (Guild Master window opens in Devias)
+      // 11. Guild: the Guild Master in Devias opens the window, or tells a character with a low level what it needs.
       await moveAndSettle(page, 'devias');
-      await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog');
+      const heroLevel = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.level ?? 0);
+      const guildAnswer = heroLevel >= GUILD_MINIMUM_LEVEL
+        ? '.rml-guild_info #panel, .rml-npc_dialogue #panel, .confirm-dialog'
+        : `:text("Your level should be at least level ${GUILD_MINIMUM_LEVEL}")`;
+      await walkAndTalkNpc(page, { x: 215, y: 45 }, GUILD_MASTER_NPC, guildAnswer);
       await page.waitForTimeout(1_000);
       await page.keyboard.press('Escape');
 
