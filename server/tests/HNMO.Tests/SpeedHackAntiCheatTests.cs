@@ -942,15 +942,13 @@ public class SpeedHackAntiCheatTests
         player.Position = StartPoint;
 
         var clientPosition = StartPoint;
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromMilliseconds(800))
+        for (var step = 0; step < 60; step++)
         {
             var from = clientPosition;
             var to = new Point((byte)(from.X + 1), from.Y);
             WalkingStep[] steps = [new() { From = from, To = to, Direction = Direction.East }];
             await player.WalkToAsync(to, steps).ConfigureAwait(false);
             clientPosition = to;
-            await Task.Delay(10).ConfigureAwait(false);
         }
 
         Assert.That(plugin.GetWarningCount(player), Is.GreaterThan(0), "The fast client should be detected.");
