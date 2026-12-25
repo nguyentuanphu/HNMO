@@ -592,7 +592,19 @@ public partial class WorldEditor : IAsyncDisposable
             var b64 = await this._editorHandle.InvokeAsync<string>("getTileFlagsBase64").ConfigureAwait(true);
             var attributes = Convert.FromBase64String(b64);
             this._selectedMap.TerrainData = TerrainFileConverter.ToServerFile(attributes);
-            await this._context.SaveChangesAsync().ConfigureAwait(true);
+            if (!await this._context.SaveChangesAsync().ConfigureAwait(true))
+            {
+                var selectedNumber = this._selectedMap.Number;
+                await this.GameConfigurationSource.DiscardChangesAsync().ConfigureAwait(true);
+                this._context = await this.GameConfigurationSource.GetContextAsync(this._disposeCts?.Token ?? default).ConfigureAwait(true);
+                this._config = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, this._disposeCts?.Token ?? default).ConfigureAwait(true);
+                this._maps = this._config.Maps.OrderBy(m => m.Number).ToList();
+                this._selectedMap = this._maps.FirstOrDefault(m => m.Number == selectedNumber);
+                this._statusError = true;
+                this._statusMessage = L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
+                this.ToastService.ShowError(this._statusMessage);
+                return;
+            }
             var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes));
 
             var rawObjB64 = await this._editorHandle.InvokeAsync<string?>("getRawObjectsBase64").ConfigureAwait(true);
@@ -618,7 +630,7 @@ public partial class WorldEditor : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Failed to save map {MapNumber} in WorldEditor", this._selectedMap.Number);
+            this.Logger.LogError(ex, "Failed to save map {MapNumber} in WorldEditor", this._selectedMap?.Number);
             this._statusError = true;
             var safe = this.ScrubEditorError(ex.Message);
             this._statusDetails = this.IsHostComputer && !string.Equals(safe, ex.Message, StringComparison.Ordinal) ? [ex.Message] : [];
