@@ -1165,16 +1165,16 @@ export async function configureEscrowForTest(
   let origMinAgeDays = '3';
 
   await withAdminPage(browser, async (admin) => {
-    await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-    origEnabled = await admin.locator('#escrow-enabled').isChecked();
+    await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+    origEnabled = await admin.locator('#escrow-settings-card-on').isChecked();
     origRequirePin = await admin.locator('#escrow-require-pin').isChecked();
     origMinAgeDays = await admin.locator('#escrow-age-days').inputValue();
   });
 
   serverConfig.register(async () => {
     await withAdminPage(browser, async (admin) => {
-      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-      await admin.locator('#escrow-enabled').setChecked(origEnabled);
+      await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+      await admin.locator('#escrow-settings-card-on').setChecked(origEnabled);
       await admin.locator('#escrow-require-pin').setChecked(origRequirePin);
       await admin.locator('#escrow-age-days').fill(origMinAgeDays);
       await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);
@@ -1183,8 +1183,8 @@ export async function configureEscrowForTest(
 
   await serverConfig.write(async () => {
     await withAdminPage(browser, async (admin) => {
-      await openAdmin(admin, '/escrow-contracts', '#escrow-enabled');
-      await admin.locator('#escrow-enabled').setChecked(true);
+      await openAdmin(admin, '/escrow-contracts', '#escrow-settings-card-on');
+      await admin.locator('#escrow-settings-card-on').setChecked(true);
       await admin.locator('#escrow-require-pin').setChecked(false);
       await admin.locator('#escrow-age-days').fill('0');
       await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);
