@@ -10,7 +10,7 @@ using HNMO.DataModel.Configuration.Quests;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
 
-/// <summary>Tests for the monsters which quests of the group 18 ask for.</summary>
+/// <summary>Tests for the monsters which quests of the groups 15 and 18 ask for.</summary>
 [TestFixture]
 internal class QuestKillsDataTest
 {
@@ -26,37 +26,58 @@ internal class QuestKillsDataTest
     {
         var (context, configuration) = await CreateAsync(isClassic).ConfigureAwait(false);
         using var _ = context;
-        var quests = configuration.Monsters.SelectMany(m => m.Quests).Where(q => q.Group == 18).Distinct().ToList();
+        var quests = configuration.Monsters.SelectMany(m => m.Quests).Where(q => q.Group is 15 or 18).Distinct().ToList();
         AssertRight();
 
-        foreach (var (number, oldMonster, oldCount, _, _) in QuestKillsUpdatePlugInBase.Changes)
+        foreach (var (group, number, old, @new) in QuestKillsUpdatePlugInBase.Changes)
         {
-            foreach (var kills in KillsOf(number))
+            foreach (var quest in QuestsOf(group, number))
             {
-                kills.Monster = configuration.Monsters.Single(m => m.Number == oldMonster);
-                kills.MinimumNumber = oldCount;
+                var kills = @new.Select(n => quest.RequiredMonsterKills.Single(k => k.Monster!.Number == n.Monster)).ToList();
+                for (var i = 0; i < kills.Count; i++)
+                {
+                    if (i >= old.Length)
+                    {
+                        quest.RequiredMonsterKills.Remove(kills[i]);
+                        continue;
+                    }
+
+                    kills[i].Monster = configuration.Monsters.Single(m => m.Number == old[i].Monster);
+                    kills[i].MinimumNumber = old[i].Count;
+                }
             }
         }
 
-        var ofTheHost = KillsOf(57).First();
+        var ofTheHost = QuestsOf(18, 57).First().RequiredMonsterKills.Single();
         ofTheHost.MinimumNumber = 7;
+        var alsoOfTheHost = QuestsOf(15, 36).First().RequiredMonsterKills.Single(k => k.Monster!.Number == 18);
+        alsoOfTheHost.MinimumNumber = 1;
         QuestKillsUpdatePlugInBase update = isClassic ? new QuestKillsUpdatePlugIn097d() : new QuestKillsUpdatePlugInSeason6();
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
 
         Assert.That(ofTheHost.MinimumNumber, Is.EqualTo(7));
+        Assert.That(QuestsOf(15, 36).First().RequiredMonsterKills, Has.Count.EqualTo(2), "a quest which the host changed gets no new monster");
         ofTheHost.MinimumNumber = 50;
+        alsoOfTheHost.MinimumNumber = 30;
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         AssertRight();
 
-        List<QuestMonsterKillRequirement> KillsOf(short number) => quests.Where(q => q.Number == number).Select(q => q.RequiredMonsterKills.Single()).ToList();
+        List<QuestDefinition> QuestsOf(int group, int number) => quests.Where(q => q.Group == group && q.Number == number).ToList();
 
         void AssertRight() => Assert.Multiple(() =>
         {
-            foreach (var (number, quantity, monster, count) in new[] { (7, 1, 421, 15), (37, 3, 17, 50), (56, 3, 18, 15), (57, 8, 8, 50) })
+            foreach (var (group, number, quantity, expected) in new[]
+                     {
+                         (15, 3, 2, "20x50 423x50"), (15, 4, 2, "19x50 422x50"),
+                         (15, 36, 2, "8x50 10x50 18x30"), (15, 38, 2, "8x50 10x50 18x30"),
+                         (15, 96, 2, "35x30 38x20 40x50"), (15, 98, 2, "35x30 38x20 40x50"),
+                         (18, 7, 1, "421x15"), (18, 37, 3, "17x50"), (18, 56, 3, "18x15"), (18, 57, 8, "8x50"),
+                     })
             {
-                var kills = KillsOf((short)number);
-                Assert.That(kills, Has.Count.EqualTo(quantity), $"{number}");
-                Assert.That(kills.Select(k => ((int)k.Monster!.Number, k.MinimumNumber)), Is.All.EqualTo((monster, count)), $"{number}");
+                var kills = QuestsOf(group, number).Select(q => string.Join(' ', q.RequiredMonsterKills.OrderBy(k => k.Monster!.Number).Select(k => $"{k.Monster!.Number}x{k.MinimumNumber}"))).ToList();
+                Assert.That(kills, Has.Count.EqualTo(quantity), $"{group}:{number}");
+                Assert.That(kills, Is.All.EqualTo(expected), $"{group}:{number}");
             }
         });
     }

@@ -1206,27 +1206,27 @@ internal class Quests : InitializerBase
             .WithExperienceReward(200000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsFairyElf), 15, 1, 3, 2, 80, 90, 257, CharacterClassNumber.FairyElf)
-            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsSummoner), 15, 1, 3, 2, 80, 90, 257, CharacterClassNumber.Summoner)
-            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsDarkWizard), 15, 1, 4, 2, 80, 90, 257, CharacterClassNumber.DarkWizard)
-            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsDarkKnight), 15, 1, 4, 2, 80, 90, 257, CharacterClassNumber.DarkKnight)
-            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
@@ -1364,10 +1364,12 @@ internal class Quests : InitializerBase
             .WithItemReward(8, 40, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6BladeKnight), 15, 35, 36, 40, 141, 160, 257, CharacterClassNumber.BladeKnight)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(0, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6DarkKnight), 15, 35, 36, 40, 141, 160, 257, CharacterClassNumber.DarkKnight)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(0, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
@@ -1384,10 +1386,12 @@ internal class Quests : InitializerBase
             .WithItemReward(5, 5, this.Context, this.GameConfiguration, 7);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6MuseElf), 15, 35, 38, 40, 141, 160, 257, CharacterClassNumber.MuseElf)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(4, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6FairyElf), 15, 35, 38, 40, 141, 160, 257, CharacterClassNumber.FairyElf)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(4, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
@@ -1708,10 +1712,12 @@ internal class Quests : InitializerBase
             .WithItemReward(8, 41, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6BladeKnight), 15, 95, 96, 100, 206, 209, 257, CharacterClassNumber.BladeKnight)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(2, 5, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6DarkKnight), 15, 95, 96, 100, 206, 209, 257, CharacterClassNumber.DarkKnight)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(2, 5, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
@@ -1724,10 +1730,12 @@ internal class Quests : InitializerBase
             .WithItemReward(5, 5, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6MuseElf), 15, 95, 98, 100, 206, 209, 257, CharacterClassNumber.MuseElf)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(4, 14, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6FairyElf), 15, 95, 98, 100, 206, 209, 257, CharacterClassNumber.FairyElf)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(4, 14, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
