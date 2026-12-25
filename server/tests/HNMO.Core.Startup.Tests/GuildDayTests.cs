@@ -5,12 +5,11 @@
 namespace HNMO.Startup.Tests;
 
 using System.Text;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
-using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
+using static HNMO.Startup.Tests.GuildSteps;
 using static HNMO.Startup.Tests.JourneySteps;
 using ToClient = HNMO.Network.Packets.ServerToClient;
 
@@ -24,7 +23,6 @@ internal sealed class GuildDayTests
     private const string OtherMaster = "quest2Dk";
     private const string GuildName = "Friends";
     private const string OtherGuildName = "Others";
-    private const string Oldest = "09704";
 
     /// <summary>Somebody founds a guild at the guild master of Devias, takes a member in, talks with it and lets it go. After a restart both are still in the guild.</summary>
     /// <param name="season">The key of the realm.</param>
@@ -142,83 +140,6 @@ internal sealed class GuildDayTests
         return [.. guilds.Select(x => x.GuildName)];
     }
 
-    /// <summary>Warps to Devias if the player is somewhere else, and walks to the one who founds guilds.</summary>
-    private static async Task<NonPlayerCharacter> GoToGuildMasterAsync(TestClient client, Player player)
-    {
-        var warp = player.GameContext.Configuration.WarpList
-            .Where(x => x.Gate?.Map?.MonsterSpawns.Any(s => s.MonsterDefinition?.NpcWindow == NpcWindow.GuildMaster) is true)
-            .MinBy(x => x.Index)!;
-        if (player.CurrentMap!.Definition.Number != warp.Gate!.Map!.Number)
-        {
-            await client.Connection.SendWarpCommandRequestAsync(0, (ushort)warp.Index).ConfigureAwait(false);
-            await client.WaitForAsync("1C").ConfigureAwait(false);
-            await client.Connection.SendClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-            await WaitUntilAsync(client, () => player.CurrentMap?.Definition.Number == warp.Gate.Map.Number, "The map wasn't entered.").ConfigureAwait(false);
-        }
-
-        var result = player.CurrentMap!.GetObjects().OfType<NonPlayerCharacter>().Single(x => x.Definition.NpcWindow == NpcWindow.GuildMaster);
-        await WalkNearAsync(client, player, result).ConfigureAwait(false);
-        return result;
-    }
-
-    private static async Task FoundAsync(TestClient client, Player player, string version, string name, bool isAllowed)
-    {
-        var npc = await GoToGuildMasterAsync(client, player).ConfigureAwait(false);
-        await client.Connection.SendTalkToNpcRequestAsync(npc.Id).ConfigureAwait(false);
-        await client.WaitForAsync("54").ConfigureAwait(false);
-        await client.Connection.SendGuildMasterAnswerAsync(true).ConfigureAwait(false);
-        await client.WaitForAsync("55").ConfigureAwait(false);
-        var emblem = Enumerable.Range(1, 32).Select(x => (byte)x).ToArray();
-        if (version == Oldest)
-        {
-            await client.Connection.SendGuildCreateRequest075Async(name, emblem).ConfigureAwait(false);
-        }
-        else
-        {
-            await client.Connection.SendGuildCreateRequestAsync(name, emblem).ConfigureAwait(false);
-        }
-
-        ToClient.GuildCreationResult result = (await client.WaitForAsync("56").ConfigureAwait(false)).AsMemory();
-        Assert.That(result.Success, Is.EqualTo(isAllowed));
-        await client.Connection.SendCloseNpcRequestAsync().ConfigureAwait(false);
-        await WaitUntilAsync(client, () => player.OpenedNpc is null, "The dialog is still open.").ConfigureAwait(false);
-        if (!isAllowed)
-        {
-            Assert.That(player.GuildStatus, Is.Null);
-            return;
-        }
-
-        await WaitUntilAsync(client, () => player.GuildStatus is not null, "The founder isn't in the guild.").ConfigureAwait(false);
-        await CheckListAsync(client, player.Name).ConfigureAwait(false);
-        var guild = await ((IGameServerContext)player.GameContext).GuildServer.GetGuildAsync(player.GuildStatus!.GuildId).ConfigureAwait(false);
-        Assert.That((guild?.Name, guild?.Logo), Is.EqualTo((name, emblem)));
-    }
-
-    private static async Task JoinAsync(TestClient client, Player master, TestClient otherClient, Player member)
-    {
-        await otherClient.Connection.SendGuildJoinRequestAsync(master.Id).ConfigureAwait(false);
-        await client.WaitForAsync("50").ConfigureAwait(false);
-        await client.Connection.SendGuildJoinResponseAsync(true, member.Id).ConfigureAwait(false);
-        ToClient.GuildJoinResponse response = (await otherClient.WaitForAsync("51").ConfigureAwait(false)).AsMemory();
-        Assert.That(response.Result, Is.EqualTo(ToClient.GuildJoinResponse.GuildJoinRequestResult.Accepted));
-        await WaitUntilAsync(client, () => member.GuildStatus?.GuildId == master.GuildStatus!.GuildId, "The new one isn't in the guild.").ConfigureAwait(false);
-        await CheckListAsync(otherClient, Master, Member).ConfigureAwait(false);
-    }
-
-    private static async Task CheckListAsync(TestClient client, params string[] names)
-    {
-        await client.Connection.SendGuildListRequestAsync().ConfigureAwait(false);
-        var packet = await client.WaitForAsync("52").ConfigureAwait(false);
-        Assert.That((packet[4], packet[5]), Is.EqualTo(((byte)1, (byte)names.Length)));
-        Assert.That(names.Where(x => !Encoding.UTF8.GetString(packet).Contains(x, StringComparison.Ordinal)), Is.Empty);
-    }
-
-    private static async Task TalkAsync(TestClient from, TestClient to)
-    {
-        await from.Connection.SendPublicChatMessageAsync(string.Empty, "@Hello guild").ConfigureAwait(false);
-        Assert.That(Encoding.UTF8.GetString(await to.WaitForAsync("00").ConfigureAwait(false)), Does.Contain("Hello guild"));
-    }
-
     /// <summary>A member can't send the master away. The member leaves, and then the master ends the guild.</summary>
     private static async Task EndAsync(TestClient client, Player master, TestClient otherClient, Player member)
     {
@@ -231,12 +152,5 @@ internal sealed class GuildDayTests
         Assert.That(await KickAsync(client, Master, "quest1").ConfigureAwait(false), Is.EqualTo(ToClient.GuildKickResponse.GuildKickSuccess.GuildDisband));
         await WaitUntilAsync(client, () => master.GuildStatus is null, "The master is still in the guild.").ConfigureAwait(false);
         Assert.That(await guilds.GuildExistsAsync(GuildName).ConfigureAwait(false), Is.False);
-    }
-
-    private static async Task<ToClient.GuildKickResponse.GuildKickSuccess> KickAsync(TestClient client, string name, string code)
-    {
-        await client.Connection.SendGuildKickPlayerRequestAsync(name, code).ConfigureAwait(false);
-        ToClient.GuildKickResponse response = (await client.WaitForAsync("53").ConfigureAwait(false)).AsMemory();
-        return response.Result;
     }
 }

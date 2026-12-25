@@ -30,6 +30,15 @@ internal static class JourneySteps
     /// <returns>The client.</returns>
     public static Task<TestClient> ConnectAsync(RunningRealm realm, int port, string version)
     {
+        return TestClient.ConnectAsync(port + realm.PortOffset, GetEncryption(realm, version), version);
+    }
+
+    /// <summary>Gets the encryption of a version.</summary>
+    /// <param name="realm">The realm.</param>
+    /// <param name="version">The version as the server tells it.</param>
+    /// <returns>The encryption.</returns>
+    public static INetworkEncryptionFactoryPlugIn GetEncryption(RunningRealm realm, string version)
+    {
         var plugIns = realm.Services.GetRequiredService<PlugInManager>();
         var key = version switch
         {
@@ -37,8 +46,7 @@ internal static class JourneySteps
             "10404" => new ClientVersion(6, 3, ClientLanguage.English),
             _ => new ClientVersion(0, 97, ClientLanguage.English),
         };
-        var encryption = plugIns.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(key) ?? plugIns.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(default)!;
-        return TestClient.ConnectAsync(port + realm.PortOffset, encryption, version);
+        return plugIns.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(key) ?? plugIns.GetStrategy<ClientVersion, INetworkEncryptionFactoryPlugIn>(default)!;
     }
 
     /// <summary>Looks for a character in all game servers.</summary>

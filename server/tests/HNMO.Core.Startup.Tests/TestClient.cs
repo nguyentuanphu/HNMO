@@ -69,12 +69,22 @@ internal sealed class TestClient : IAsyncDisposable
     /// <returns>The client.</returns>
     public static async Task<TestClient> ConnectAsync(int port, INetworkEncryptionFactoryPlugIn encryption, string version)
     {
-        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        await socket.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
-        var result = new TestClient(socket, encryption, version);
+        var result = await ConnectSilentlyAsync(port, encryption, version).ConfigureAwait(false);
         var hello = await result.WaitForAsync("F100").ConfigureAwait(false);
         Assert.That(Encoding.ASCII.GetString(hello, 7, 5), Is.EqualTo(version));
         return result;
+    }
+
+    /// <summary>Connects to a server which doesn't begin to talk by itself.</summary>
+    /// <param name="port">The port.</param>
+    /// <param name="encryption">The encryption.</param>
+    /// <param name="version">The version.</param>
+    /// <returns>The client.</returns>
+    public static async Task<TestClient> ConnectSilentlyAsync(int port, INetworkEncryptionFactoryPlugIn encryption, string version)
+    {
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await socket.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+        return new TestClient(socket, encryption, version);
     }
 
     /// <summary>Waits for a packet, and forgets all which came before it.</summary>
