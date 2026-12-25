@@ -1904,6 +1904,7 @@ internal sealed class HostWindowForm : Form
             var box = new CheckBox
             {
                 AutoSize = true,
+                MinimumSize = new Size(0, this.TouchMinHeight()),
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Checked = sw.Enabled,
@@ -3293,8 +3294,8 @@ internal sealed class HostWindowForm : Form
         if (fromOtherFolder)
         {
             AddRow(layout, NewText(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 9f, AmberAccent, bold: true));
-            var keepRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
-            takeRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+            var keepRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
+            takeRadio = new RadioButton { AutoSize = true, MinimumSize = new Size(0, this.TouchMinHeight()), ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
             AddRow(layout, keepRadio);
             AddRow(layout, takeRadio);
         }
@@ -3636,6 +3637,7 @@ internal sealed class HostWindowForm : Form
         var box = new CheckBox
         {
             AutoSize = true,
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Checked = value,
@@ -3908,14 +3910,17 @@ internal sealed class HostWindowForm : Form
             height);
     }
 
-    private static Button CreateButton(string text, Color back, Color fore, Color border)
+    private int TouchMinHeight() =>
+        this.IsHandleCreated ? (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F)) : 40;
+
+    private Button CreateButton(string text, Color back, Color fore, Color border)
     {
         var btn = new Button
         {
             Text = text,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 40),
+            MinimumSize = new Size(0, this.TouchMinHeight()),
             BackColor = back,
             ForeColor = fore,
             FlatStyle = FlatStyle.Flat,

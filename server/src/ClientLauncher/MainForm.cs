@@ -731,13 +731,15 @@ public partial class MainForm : Form
                     Margin = new Padding(0, 0, 0, 8),
                 };
 
-                foreach (var (label, url) in links)
-                {
-                    var linkBtn = new Button
-                    {
-                        AutoSize = true,
-                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                        MinimumSize = new Size(0, 30),
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var minTouchH = (int)Math.Round(40F * scale);
+        foreach (var (label, url) in links)
+        {
+            var linkBtn = new Button
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, minTouchH),
                         Padding = new Padding(10, 4, 10, 4),
                         Margin = new Padding(0, 0, 8, 6),
                         FlatStyle = FlatStyle.Flat,
@@ -762,7 +764,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -865,7 +867,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -1050,7 +1052,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(100, 32),
+            MinimumSize = new Size(100, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(0, 8, 0, 0),
             Padding = new Padding(12, 4, 12, 4),
@@ -3036,6 +3038,79 @@ public partial class MainForm : Form
         }
     }
 
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string>? ReadClipboardTextForTests { get; set; }
+
+    private TableLayoutPanel CreateUrlWithPasteRow(TextBox box, Label errorLbl, string buttonName)
+    {
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var minTouchH = (int)Math.Round(40F * scale);
+        var row = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0, 0, 0, 6),
+            Padding = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        box.Dock = DockStyle.Fill;
+        box.Margin = new Padding(0, (int)Math.Round(6F * scale), (int)Math.Round(8F * scale), 0);
+
+        var pasteBtn = new Button
+        {
+            Name = buttonName,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size((int)Math.Round(76F * scale), minTouchH),
+            Padding = new Padding((int)Math.Round(12F * scale), 4, (int)Math.Round(12F * scale), 4),
+            Margin = Padding.Empty,
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat,
+            Text = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? "Dán" : "Paste",
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        pasteBtn.FlatAppearance.BorderColor = BorderMuted;
+        pasteBtn.FlatAppearance.BorderSize = 1;
+        pasteBtn.Click += (_, _) =>
+        {
+            string raw;
+            try
+            {
+                raw = this.ReadClipboardTextForTests is not null
+                    ? this.ReadClipboardTextForTests()
+                    : (Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty);
+            }
+            catch (ExternalException)
+            {
+                raw = string.Empty;
+            }
+
+            box.Text = (raw ?? string.Empty).Trim();
+            if (!TryNormalizeServerUrl(box.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
+
+        row.Controls.Add(box, 0, 0);
+        row.Controls.Add(pasteBtn, 1, 0);
+        return row;
+    }
+
     internal Form CreateAddServerDialog(out TextBox urlBox)
     {
         var prompt = new Form
@@ -3095,7 +3170,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Anchor = AnchorStyles.Right,
             Margin = Padding.Empty,
@@ -3127,7 +3202,7 @@ public partial class MainForm : Form
         };
 
         layout.Controls.Add(label, 0, 0);
-        layout.Controls.Add(box, 0, 1);
+        layout.Controls.Add(this.CreateUrlWithPasteRow(box, errorLbl, "PasteServerUrlButton"), 0, 1);
         layout.Controls.Add(errorLbl, 0, 2);
         layout.Controls.Add(ok, 0, 3);
         prompt.Controls.Add(layout);
@@ -3256,7 +3331,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Margin = new Padding(8, 0, 0, 0),
             BackColor = BgButton,
@@ -3274,7 +3349,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(88, 32),
+            MinimumSize = new Size(88, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 4, 14, 4),
             Margin = Padding.Empty,
             BackColor = Gold,
@@ -3309,7 +3384,7 @@ public partial class MainForm : Form
         layout.Controls.Add(nameLbl, 0, 0);
         layout.Controls.Add(nBox, 0, 1);
         layout.Controls.Add(urlLbl, 0, 2);
-        layout.Controls.Add(uBox, 0, 3);
+        layout.Controls.Add(this.CreateUrlWithPasteRow(uBox, errorLbl, "PasteEditServerUrlButton"), 0, 3);
         layout.Controls.Add(errorLbl, 0, 4);
         layout.Controls.Add(actionsRow, 0, 5);
         prompt.Controls.Add(layout);
@@ -3809,7 +3884,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(106, 34),
+            MinimumSize = new Size(106, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 6, 14, 6),
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,
@@ -3828,7 +3903,7 @@ public partial class MainForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(90, 34),
+            MinimumSize = new Size(90, (int)Math.Round(40F * Math.Max(1F, this.DeviceDpi / 96F))),
             Padding = new Padding(14, 6, 14, 6),
             Margin = Padding.Empty,
             FlatStyle = FlatStyle.Flat,
