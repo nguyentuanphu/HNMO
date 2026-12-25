@@ -9,6 +9,7 @@
 #include "Engine/Object/ZzzInventory.h"
 #include "Network/Server/WSclient.h" // SocketClient
 #include "UI/Core/WindowCommon.h"
+#include "UI/Core/WindowSystem.h"
 #include <filesystem>
 
 #ifdef CONSOLE_DEBUG
