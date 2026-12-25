@@ -86,6 +86,10 @@ public class MonsterElementsTests
         var damage = Pentagram.ElementalDamage(monster, player, isPvp: false);
 
         Assert.That(damage, Is.EqualTo(318));
+
+        // Host switch off: monster deals 0 elemental damage even in Season 9.
+        SeasonNineSystemsPlugIn.Get(context)!.Configuration!.PentagramMonstersDealElementalDamage = false;
+        Assert.That(Pentagram.ElementalDamage(monster, player, isPvp: false), Is.EqualTo(0));
     }
 
     /// <summary>Verifies strong vs weak pentagram elements scale monster-to-player elemental damage.</summary>

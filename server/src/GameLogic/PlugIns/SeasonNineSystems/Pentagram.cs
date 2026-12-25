@@ -273,6 +273,11 @@ public static class Pentagram
 
     private static int MonsterElementalDamage(SeasonNineSystemsConfiguration configuration, NPC.Monster monster, Player defender)
     {
+        if (!configuration.PentagramMonstersDealElementalDamage)
+        {
+            return 0;
+        }
+
         var entry = PentagramData.MonsterElementEntry(configuration, monster.Definition.Number);
         if (entry is null || entry.Element == PentagramElement.Undefined || entry.DamageMax <= 0 || entry.AttackRate <= 0)
         {

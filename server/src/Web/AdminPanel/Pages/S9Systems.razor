@@ -198,6 +198,10 @@ else
     <EventCard Id="pentagram" Title="@this.T("Pentagrams and elements", "Pentagram và ngũ hành")" About="@this.T("Elemental damage of Season 9, and the errtels which are set into a pentagram.", "Sát thương ngũ hành của Season 9 và các Errtel gắn vào Pentagram.")" @bind-IsOn="c.PentagramEnabled" Summary="@string.Format(this.T("Elemental damage × {0}, {1}% more against the weaker element. Raising an errtel works in {2}% of all tries at first and never less than {3}%.", "Sát thương ngũ hành × {0}, thêm {1}% khi khắc hệ. Nâng cấp Errtel thành công {2}% lúc đầu và không thấp hơn {3}%."), c.PentagramElementalDamageMultiplier.ToString("0.##", CultureInfo.CurrentCulture), c.PentagramElementalAdvantageBonusPct, c.ErrtelLevelUpBaseRatePct, c.ErrtelLevelUpMinimumRatePct)">
         <ChildContent>
             <div class="event-fields">
+                <div class="form-check form-switch event-fields__all mb-2">
+                    <input class="form-check-input" type="checkbox" id="pentagram-monster-damage" @bind="c.PentagramMonstersDealElementalDamage" />
+                    <label class="form-check-label" for="pentagram-monster-damage">@this.T("Season 9 monsters deal elemental damage", "Quái Season 9 gây sát thương ngũ hành")</label>
+                </div>
                 <AmountField TValue="double" Label="@this.T("Elemental damage", "Sát thương ngũ hành")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.PentagramElementalDamageMultiplier" />
                 <AmountField TValue="int" Label="@this.T("More against the weaker element", "Thêm khi khắc hệ")" Unit="%" Min="0" Max="100" @bind-Value="c.PentagramElementalAdvantageBonusPct" />
 
