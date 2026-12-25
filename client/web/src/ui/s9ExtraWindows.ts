@@ -245,6 +245,7 @@ export class GremoryCaseWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
+  hasItems(): boolean { return this.items.length > 0; }
   open(): void {
     if (refusedInArena()) return;
     this.panel.open();

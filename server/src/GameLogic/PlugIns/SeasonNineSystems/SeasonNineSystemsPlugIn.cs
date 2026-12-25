@@ -45,8 +45,11 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <summary>Gets the Muun companions of this plug-in.</summary>
     public MuunCompanion Muuns => this._muuns ??= new MuunCompanion(this);
 
+    /// <summary>Gets or sets the default Season 9 check used by static command helpers (overridable in tests).</summary>
+    internal static Func<bool> IsSeasonNineRealmDefault { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
     /// <summary>Gets or sets the season check (tests); the realm's <see cref="HnmoSeasonInstance.IsSeasonNine"/> by default.</summary>
-    internal Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+    internal Func<bool> IsSeasonNineRealm { get; set; } = IsSeasonNineRealmDefault;
 
     /// <summary>Gets active <see cref="SeasonNineSystemsPlugIn"/> from <paramref name="gameContext"/>.</summary>
     /// <param name="gameContext">Game context.</param>
@@ -196,6 +199,13 @@ public sealed class SeasonNineSystemsPlugIn :
     public static async ValueTask ExecuteStatusCommandAsync(Player player, string topic)
     {
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (!IsSeasonNineRealmDefault())
+        {
+            await player.ShowBlueMessageAsync(
+                isVi ? "Tính năng này chỉ có ở Season 9." : "This feature is only available in Season 9.").ConfigureAwait(false);
+            return;
+        }
+
         if (Get(player.GameContext) is not { Configuration: { } cfg } plugIn || !plugIn.IsActive())
         {
             await player.ShowBlueMessageAsync(
