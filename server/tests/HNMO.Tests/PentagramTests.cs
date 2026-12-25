@@ -389,14 +389,14 @@ public class PentagramTests
         configuration.PentagramDropChance = 10;
         Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0)?.Definition, Is.Not.SameAs(first));
 
-        // A monster of the table (25 drops the pentagram 200 with a roll of 0).
+        // Monster 611 drops the pentagram 210 with a roll of 100 (208 and 209 come before it with 50 each).
         configuration.PentagramDropChance = 0;
         configuration.PentagramDropsOfMonsters = true;
-        var ofTheTable = PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0)?.Definition ?? first;
+        var ofTheTable = player.GameContext.Configuration.Items.First(i => i.Group == 12 && i.Number == 210);
         ofTheTable.IsActive = true;
-        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0)?.Definition, Is.SameAs(ofTheTable));
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max)?.Definition, Is.SameAs(ofTheTable));
         ofTheTable.IsActive = false;
-        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 25, _ => 0), Is.Null);
+        Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 611, max => 100 % max), Is.Null);
 
         configuration.ErrtelDropChance = 10;
         foreach (var errtel in player.GameContext.Configuration.Items.Where(Pentagram.IsErrtel))
