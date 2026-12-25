@@ -30,6 +30,9 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     /// <summary>Gets or sets a value indicating whether the setting allows migrations.</summary>
     public bool UpdatesItself { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether something else has made the database.</summary>
+    public bool IsUnknown { get; set; }
+
     /// <summary>Gets or sets how many checks fail before the database can be reached.</summary>
     public int FailedChecks { get; set; }
 
@@ -73,7 +76,7 @@ internal sealed class FakeDatabase : IMigratableDatabaseContextProvider
     public Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
     {
         this.Calls.Add("update");
-        return Task.CompletedTask;
+        return this.IsUnknown ? Task.FromException(new UnknownDatabaseException("other")) : Task.CompletedTask;
     }
 
     /// <inheritdoc />

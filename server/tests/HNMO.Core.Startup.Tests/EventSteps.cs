@@ -26,7 +26,8 @@ internal static class EventSteps
     private const float Health = 50_000;
     private const byte FirstBagSlot = 12;
 
-    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
+    /// <summary>An entrance is open for at least a minute, and the countdown lasts another one.</summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(4);
 
     /// <summary>Opens the entrance of the first level, as an administrator can do it.</summary>
     /// <param name="client">The client.</param>

@@ -150,6 +150,15 @@ internal class DatabasePreparationTests
         Assert.That(this._seasonSix.CreateSocialTestAccounts, Is.EqualTo(expected));
     }
 
+    /// <summary>A database which something else has made stops the start in both languages, before anything is written.</summary>
+    [Test]
+    public void UnknownDatabase()
+    {
+        this._database.IsUnknown = true;
+        Assert.That(() => this.PrepareAsync(), Throws.TypeOf<StartupCancelledException>().With.Message.Contains("\"other\" has tables").And.Message.Contains("\"other\" đã có bảng"));
+        Assert.That(this._database.Calls, Is.EqualTo(new[] { "update" }));
+    }
+
     /// <summary>When the host has switched updates off, nothing is changed. The start only goes on if none waits.</summary>
     /// <param name="updatesItself">The setting.</param>
     /// <param name="isUpToDate">Whether no migration waits.</param>

@@ -41,11 +41,11 @@ public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
     /// <returns>The task.</returns>
     protected abstract ValueTask CheckAsync();
 
-    /// <summary>Gets everybody alive who sees the trap.</summary>
+    /// <summary>Gets everybody who sees the trap, also those who are dead or being teleported.</summary>
     /// <returns>The targets.</returns>
     /// <remarks>Unconfirmed: nobody is hit while being teleported.</remarks>
     protected async ValueTask<List<IAttackable>> GetTargetsAsync()
-        => [.. (await trap.GetObserversAsync().ConfigureAwait(false)).OfType<IAttackable>().Where(x => x is { IsAlive: true, IsTeleporting: false } && x.CurrentMap == trap.CurrentMap)];
+        => [.. (await trap.GetObserversAsync().ConfigureAwait(false)).OfType<IAttackable>().Where(x => x.CurrentMap == trap.CurrentMap)];
 
     /// <summary>Determines whether the trap can hit somebody who isn't at its own place.</summary>
     /// <param name="target">The target.</param>

@@ -11,6 +11,14 @@ using HNMO.DataModel.Entities;
 /// <summary>Stands in for the rules of the arena, of locked accounts and of bound items. It only knows what the arena forbids.</summary>
 public sealed class PlayerRestrictions : IPlayerRestrictions
 {
+    /// <summary>Unconfirmed: these are the accounts of the first data, and those which the specification names.</summary>
+    private static readonly HashSet<string> TestAccounts = new(
+        [
+            .. Enumerable.Range(0, 10).SelectMany(x => new[] { $"test{x}", $"arena{x}" }),
+            "test300", "test400", "gm", "testgm", "testgm2", "testunlock", "quest1", "quest2", "quest3", "ancient", "socket",
+        ],
+        StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets the instance.</summary>
     public static PlayerRestrictions Instance { get; } = new();
 
@@ -34,6 +42,12 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => new(false);
+
+    /// <inheritdoc />
+    public bool IsLocked(Player player, RestrictedAction action) => false;
+
+    /// <inheritdoc />
+    public bool IsTestAccount(Account? account) => account is not null && TestAccounts.Contains(account.LoginName);
 
     /// <inheritdoc />
     public bool IsBound(Item item) => false;

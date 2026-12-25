@@ -90,7 +90,17 @@ public sealed class DatabasePreparation(
     {
         if (await contextProvider.ShouldDoAutoSchemaUpdateAsync(cancellationToken).ConfigureAwait(false))
         {
-            await this._setup.InstallUpdatesAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await this._setup.InstallUpdatesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (UnknownDatabaseException ex)
+            {
+                throw new StartupCancelledException(
+                    ex.Message + " Choose another database, or start with an empty one."
+                    + Environment.NewLine
+                    + $"Cơ sở dữ liệu \"{ex.DatabaseName}\" đã có bảng, nhưng không phải do chương trình này tạo ra. Chưa có gì thay đổi. Hãy chọn cơ sở dữ liệu khác, hoặc bắt đầu với một cơ sở dữ liệu trống.");
+            }
         }
         else if (!await contextProvider.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
         {

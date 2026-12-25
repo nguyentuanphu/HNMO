@@ -256,6 +256,42 @@ public class PersistenceContextProviderTests
         Assert.That(await this._provider.IsDatabaseUpToDateAsync().ConfigureAwait(false), Is.False);
     }
 
+    /// <summary>A database which something else has made stays as it is, also if only the shared one is unknown, or if it has another history.</summary>
+    /// <param name="isShared">Whether the realm has its own database, and the shared one is unknown.</param>
+    /// <param name="command">What is in the database.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false, "CREATE SCHEMA data; CREATE TABLE data.\"Account\" (\"Id\" uuid)")]
+    [TestCase(true, "CREATE TABLE something (id int)")]
+    [TestCase(false, "CREATE SCHEMA admin; CREATE TABLE admin.\"AdminUser\" (id int)")]
+    [TestCase(false, "CREATE TABLE something (id int); CREATE TABLE \"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32)); INSERT INTO \"__EFMigrationsHistory\" VALUES ('20200101000000_Other', '1')")]
+    public async Task UnknownDatabaseAsync(bool isShared, string command)
+    {
+        const string Tables = "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')";
+        this._connections.RealmSuffix = isShared ? "_s9" : string.Empty;
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var shared = this._connections.SharedName;
+        await PostgresBootstrap.CreateDatabaseAsync(this._connections.GetOwner(shared), CancellationToken.None).ConfigureAwait(false);
+        await this.ExecuteAsync(shared, command).ConfigureAwait(false);
+        var before = await this.GetTextAsync(Tables, shared).ConfigureAwait(false);
+        Assert.That(() => this._provider.ApplyAllPendingUpdatesAsync(), Throws.TypeOf<UnknownDatabaseException>().With.Property("DatabaseName").EqualTo(shared));
+        Assert.That(await this.GetTextAsync(Tables, shared).ConfigureAwait(false), Is.EqualTo(before));
+        Assert.That(await this._provider.DatabaseExistsAsync().ConfigureAwait(false), Is.EqualTo(!isShared), "The own database isn't created either.");
+    }
+
+    /// <summary>The database of the realm is checked before the shared one is created.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnknownRealmDatabaseAsync()
+    {
+        this._connections.RealmSuffix = "_s9";
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        var own = this._connections.SharedName + "_s9";
+        await PostgresBootstrap.CreateDatabaseAsync(this._connections.GetOwner(own), CancellationToken.None).ConfigureAwait(false);
+        await this.ExecuteAsync(own, "CREATE TABLE something (id int)").ConfigureAwait(false);
+        Assert.That(() => this._provider.ApplyAllPendingUpdatesAsync(), Throws.TypeOf<UnknownDatabaseException>().With.Property("DatabaseName").EqualTo(own));
+        Assert.That(await this.GetTextAsync($"SELECT count(*) FROM pg_database WHERE datname = '{this._connections.SharedName}'", "postgres").ConfigureAwait(false), Is.EqualTo("0"));
+    }
+
     /// <summary>The tables of the bootstrap have the keys, indexes and rights of the catalogue.</summary>
     /// <returns>The task.</returns>
     [Test]

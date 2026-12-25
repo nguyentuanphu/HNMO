@@ -41,6 +41,17 @@ public interface IPlayerRestrictions
     /// <returns><c>false</c> if it doesn't.</returns>
     bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting);
 
+    /// <summary>Checks whether the account of a player is locked for something, without telling anybody.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="action">What it's about.</param>
+    /// <returns><c>true</c> if the player has to unlock it first.</returns>
+    bool IsLocked(Player player, RestrictedAction action);
+
+    /// <summary>Checks whether an account is only there for tests.</summary>
+    /// <param name="account">The account.</param>
+    /// <returns><c>true</c> if it is.</returns>
+    bool IsTestAccount(Account? account);
+
     /// <summary>Checks whether the sale of an item isn't finished yet.</summary>
     /// <param name="player">The seller.</param>
     /// <param name="slot">The slot in the personal store.</param>

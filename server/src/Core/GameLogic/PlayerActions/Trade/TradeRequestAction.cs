@@ -27,9 +27,25 @@ public class TradeRequestAction : BaseTradeAction
         var restrictions = requester.GameContext.Restrictions;
         if (await restrictions.RefuseInRealmAsync(requester, RestrictedAction.Trade).ConfigureAwait(false)
             || CannotTrade(requester)
-            || CannotTrade(receiver)
-            || await restrictions.RefuseLockedAsync(requester, RestrictedAction.Trade, null).ConfigureAwait(false))
+            || CannotTrade(receiver))
         {
+            return false;
+        }
+
+        if (restrictions.IsTestAccount(requester.Account) != restrictions.IsTestAccount(receiver.Account))
+        {
+            requester.ShowMessage(() => requester.GetText("Test accounts cannot trade with real players.", "Tài khoản thử nghiệm không thể giao dịch với người chơi thật."));
+            return false;
+        }
+
+        if (await restrictions.RefuseLockedAsync(requester, RestrictedAction.Trade, null).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (restrictions.IsLocked(receiver, RestrictedAction.Trade))
+        {
+            requester.ShowMessage(() => requester.GetText($"{receiver.Name} has to enter their second password before trading.", $"{receiver.Name} cần nhập mật khẩu cấp 2 trước khi giao dịch."));
             return false;
         }
 

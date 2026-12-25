@@ -17,6 +17,9 @@ using HNMO.GameLogic.Views.MiniGames;
 /// <summary>Brings a player into a mini game.</summary>
 public class EnterMiniGameAction
 {
+    private static readonly (byte Group, short Number) MirrorOfDimensions = (14, 111);
+    private static readonly (byte Group, short Number) FreeDoppelgangerTicket = (13, 125);
+
     /// <summary>Lets the player in if it fulfills all conditions. It pays with a ticket and money.</summary>
     /// <param name="player">The player.</param>
     /// <param name="miniGameType">The type of the mini game.</param>
@@ -67,7 +70,7 @@ public class EnterMiniGameAction
 
     /// <summary>Finds the ticket which a player would give away. A free one is only taken if there is no other.</summary>
     /// <remarks>
-    /// For the Doppelganger event the named ticket is taken, also if it's a free one, and the level doesn't matter.
+    /// The definitions of the Doppelganger event don't name its tickets. There the named one is taken first, also if it's a free one, and the level doesn't matter.
     /// Unconfirmed: without a ticket in the named slot, the one in the lowest slot is taken.
     /// </remarks>
     /// <param name="player">The player.</param>
@@ -76,25 +79,30 @@ public class EnterMiniGameAction
     /// <returns>The ticket, if there is one.</returns>
     internal static Item? FindTicket(Player player, MiniGameDefinition definition, byte slot)
     {
+        if (definition.Type == MiniGameType.Doppelganger)
+        {
+            return player.Inventory?.Items
+                .Where(x => x.Durability > 0 && (IsKind(x, MirrorOfDimensions) || IsKind(x, FreeDoppelgangerTicket)))
+                .OrderBy(x => x.ItemSlot != slot)
+                .ThenBy(x => IsKind(x, FreeDoppelgangerTicket))
+                .ThenBy(x => x.ItemSlot)
+                .FirstOrDefault();
+        }
+
         if (definition.TicketItem is not { } kind)
         {
             return null;
         }
 
-        var isDoppelganger = definition.Type == MiniGameType.Doppelganger;
-        var ticket = player.Inventory?.Items
-            .Where(x => x.Definition == kind && x.Durability > 0 && (isDoppelganger || x.Level == definition.TicketItemLevel))
+        return player.Inventory?.Items
+            .Where(x => x.Definition == kind && x.Durability > 0 && x.Level == definition.TicketItemLevel)
             .OrderBy(x => x.ItemSlot != slot)
             .ThenBy(x => x.ItemSlot)
-            .FirstOrDefault();
-        if (ticket is not null && (!isDoppelganger || ticket.ItemSlot == slot))
-        {
-            return ticket;
-        }
-
-        var free = player.GameContext.MiniGameRules.FindFreeTicket(player, definition, slot);
-        return ticket is null || free?.ItemSlot == slot ? free : ticket;
+            .FirstOrDefault()
+            ?? player.GameContext.MiniGameRules.FindFreeTicket(player, definition, slot);
     }
+
+    private static bool IsKind(Item item, (byte Group, short Number) kind) => item.Definition is { } definition && (definition.Group, definition.Number) == kind;
 
     private static async ValueTask<(EnterResult Result, bool IsFromGame)> TryEnterAsync(Player player, MiniGameType type, int gameLevel, byte ticketSlot)
     {
@@ -119,7 +127,7 @@ public class EnterMiniGameAction
             MinimumLevel = minimum,
             MaximumLevel = maximum,
             FulfillsMapRequirements = running?.SkipMapEntryRequirements is true || !map.TryGetRequirementError(player, out _),
-            HasTicket = definition.TicketItem is null || ticket is not null,
+            HasTicket = ticket is not null || (definition.TicketItem is null && type != MiniGameType.Doppelganger),
             Money = player.Money,
             Fee = fee,
             IsRefusedAsOutlaw = !definition.ArePlayerKillersAllowedToEnter && character.State >= HeroState.PlayerKillWarning,

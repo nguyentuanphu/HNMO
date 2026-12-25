@@ -22,6 +22,12 @@ internal sealed class TestRestrictions : IPlayerRestrictions
     /// <summary>Gets what the player has locked.</summary>
     public HashSet<RestrictedAction> Locked { get; } = [];
 
+    /// <summary>Gets the players whose accounts are locked.</summary>
+    public HashSet<Player> LockedPlayers { get; } = [];
+
+    /// <summary>Gets the accounts which are only there for tests.</summary>
+    public HashSet<Account> TestAccounts { get; } = [];
+
     /// <summary>Gets the slots with a pending sale.</summary>
     public HashSet<byte> Sales { get; } = [];
 
@@ -42,6 +48,12 @@ internal sealed class TestRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => RefuseAsync(player, this.Locked.Contains(action), "locked", showFailure);
+
+    /// <inheritdoc />
+    public bool IsLocked(Player player, RestrictedAction action) => action == RestrictedAction.Trade && this.LockedPlayers.Contains(player);
+
+    /// <inheritdoc />
+    public bool IsTestAccount(Account? account) => account is not null && this.TestAccounts.Contains(account);
 
     /// <inheritdoc />
     public bool HasPendingSale(Character character) => this.PendingSales.Contains(character);

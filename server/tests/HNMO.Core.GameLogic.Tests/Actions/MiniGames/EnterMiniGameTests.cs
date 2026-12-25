@@ -361,9 +361,15 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
     {
         var definition = this.Get(type, level);
         (definition.TicketItem, definition.EntranceFee) = (null, -5);
+        if (type == MiniGameType.Doppelganger)
+        {
+            // It always needs one.
+            await this.AddTicketAsync(Bag, "14:111+0").ConfigureAwait(false);
+        }
+
         this.SetLevel(definition.MinimumCharacterLevel);
         await this.TalkAsync(window).ConfigureAwait(false);
-        Assert.That(await this.EnterGameAsync(type, level).ConfigureAwait(false), Is.EqualTo(isIn ? $"map, {type} Success" : $"{type} Failed"));
+        Assert.That(await this.EnterGameAsync(type, level).ConfigureAwait(false), Is.EqualTo(isIn ? $"{(type == MiniGameType.Doppelganger ? "removed 12, " : null)}map, {type} Success" : $"{type} Failed"));
         Assert.That(this.Player.Money, Is.EqualTo(500));
     }
 
@@ -412,10 +418,12 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         this.Get(MiniGameType.Doppelganger, 1).MapCreationPolicy = policy;
         this.Games.IsBroken = isBroken;
         this.SetLevel(20);
+        await this.AddTicketAsync(Bag, "14:111+0").ConfigureAwait(false);
         Assert.That(await this.EnterGameAsync(MiniGameType.Doppelganger, 1).ConfigureAwait(false), Does.EndWith($"Doppelganger {result}"));
         this.World.MiniGames = NoMiniGames.Instance;
         await this.RenewPlayerAsync().ConfigureAwait(false);
         this.SetLevel(20);
+        await this.AddTicketAsync(Bag, "14:111+0").ConfigureAwait(false);
         Assert.That(await this.EnterGameAsync(MiniGameType.Doppelganger, 1).ConfigureAwait(false), Is.EqualTo("Doppelganger NotOpen"));
     }
 

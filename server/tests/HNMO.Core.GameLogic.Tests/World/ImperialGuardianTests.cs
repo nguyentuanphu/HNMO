@@ -377,17 +377,23 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         Assert.That(Numbers(game), Is.EqualTo(new[] { usual, Soldier, TrapNumber }));
         var (player, views) = all[0];
 
-        // The usual trap has worked since the map was made. From now on both hit every five seconds.
-        for (var i = 0; i < 2; i++)
+        // Each trap begins at its own time. A shown attack comes before its hit, so there can't be more hits than shown attacks if both are shown.
+        var health = player.Attributes![Stats.CurrentHealth];
+        var shown = views.AttackingKinds.Count;
+        for (var i = 0; i < 60 && (GetShown() < 2 || GetHits() < GetShown() + 2); i++)
         {
-            var health = player.Attributes![Stats.CurrentHealth];
-            var shown = views.AttackingKinds.Count;
-            await this.UntilWaitingAsync(5000).ConfigureAwait(false);
-            this.World.Clock.Advance(5000);
-            await this.UntilAsync(() => player.Attributes[Stats.CurrentHealth] <= health - 10 && views.AttackingKinds.Count > shown).ConfigureAwait(false);
+            this.World.Clock.Advance(1000);
+            await Task.Delay(20).ConfigureAwait(false);
         }
 
+        Assert.That(GetShown(), Is.GreaterThanOrEqualTo(2));
+        Assert.That(GetHits() - GetShown(), Is.GreaterThanOrEqualTo(2), "Those of the hidden trap");
+
         Assert.That(views.AttackingKinds.Distinct(), Is.EqualTo(new[] { usual }));
+
+        int GetShown() => views.AttackingKinds.Count - shown;
+
+        int GetHits() => (int)(health - player.Attributes[Stats.CurrentHealth]) / 5;
     }
 
     /// <summary>A boss leaves fragments, which at first only its killer may take. On Sunday there are none.</summary>

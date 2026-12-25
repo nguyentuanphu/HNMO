@@ -22,7 +22,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// As before, a player belongs to its team only as long as the connection stands: whoever comes back has no team any more.
 /// Also as before, nothing here keeps the teams from fighting during the preparation; only the barriers of the client do.
-/// Unconfirmed: the doors of both places are closed in the terrain, and open when the battle begins; the players are told so.
+/// The doors of both places are closed in the terrain. They open when the battle begins, and the client opens its own ones by itself.
 /// </remarks>
 public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null) : HostedMiniGame(definition, gameContext)
 {
@@ -59,7 +59,6 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
     private static readonly TimeSpan StatueDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SkillDuration = TimeSpan.FromSeconds(15);
-    private static readonly (byte StartX, byte StartY, byte EndX, byte EndY)[] Doors = [(141, 51, 144, 53), (195, 117, 198, 120)];
     private static readonly Point[] StatuePlaces = [new(207, 47), new(134, 121)];
 
     private readonly IRandomizer _random = random ?? Rand.GetRandomizer();
@@ -443,18 +442,18 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     /// <summary>Lets both teams out of the places where they have waited.</summary>
     private void OpenDoors()
     {
-        foreach (var (startX, startY, endX, endY) in Doors)
+        const byte door = (byte)TerrainAttributeType.Water;
+        var terrain = this.Map.Terrain;
+        for (var x = 0; x < GameMapTerrain.SideLength; x++)
         {
-            for (int x = startX; x <= endX; x++)
+            for (var y = 0; y < GameMapTerrain.SideLength; y++)
             {
-                for (int y = startY; y <= endY; y++)
+                if ((terrain.AttributeMap[x, y] & door) != 0)
                 {
-                    this.Map.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)TerrainAttributeType.Water, false);
+                    terrain.ApplyTerrainAttribute((byte)x, (byte)y, door, false);
                 }
             }
         }
-
-        this.ShowToAll<IChangeTerrainAttributesViewPlugin>(x => x.ChangeAttributesAsync(TerrainAttributeType.Water, false, Doors));
     }
 
     private async ValueTask SpawnStatueAsync()

@@ -18,6 +18,12 @@ using Npgsql;
 /// <remarks>The connections come from the <see cref="ConnectionConfigurator"/>, which is asked for each new context.</remarks>
 public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider
 {
+    private const string SchemasWithTables = """
+        SELECT DISTINCT n.nspname::text AS "Value"
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'p') AND c.relname <> {0} AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\_%'
+        """;
+
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
     private readonly CacheAwareRepositoryProvider _repositoryProvider = new(CreateOwnerContext, () => new ConfigurationContext(ConnectionConfigurator.GetOptions(typeof(ConfigurationContext))));
@@ -117,10 +123,15 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
 
     /// <inheritdoc />
     /// <remarks>The database which all realms share comes first, so that a realm can run without the main one.</remarks>
+    /// <exception cref="UnknownDatabaseException">There is a database which something else has made. Nothing was changed.</exception>
     public async Task ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken = default)
     {
         var own = ConnectionConfigurator.ResolveConnectionString(typeof(EntityDataContext));
         var shared = ConnectionConfigurator.SharedDatabaseConnectionString();
+
+        // Both are checked before anything changes.
+        await EnsureOwnDatabaseAsync(shared, cancellationToken).ConfigureAwait(false);
+        await EnsureOwnDatabaseAsync(own, cancellationToken).ConfigureAwait(false);
         if (new NpgsqlConnectionStringBuilder(shared).Database != new NpgsqlConnectionStringBuilder(own).Database)
         {
             await this.UpdateDatabaseAsync(shared, true, cancellationToken).ConfigureAwait(false);
@@ -175,7 +186,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
     /// <inheritdoc />
     /// <remarks>
     /// Only the database of this realm is deleted. Who waits for the database waits until the result is disposed.
-    /// Unconfirmed: without the flag, nothing is deleted, and the database only gets its updates.
+    /// Without the flag, nothing is deleted, and the database only gets its updates.
     /// </remarks>
     public async Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)
     {
@@ -227,6 +238,34 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
                 ? answer
                 : throw new DatabaseCheckFailedException("The database couldn't be checked.", ex) { SqlState = error.SqlState };
         }
+    }
+
+    /// <summary>Checks that a database is missing, empty, or made by the migrations of this program.</summary>
+    /// <remarks>The tables are looked up first: a migration stores its tables and its history at once.</remarks>
+    private static async Task EnsureOwnDatabaseAsync(string connectionString, CancellationToken cancellationToken)
+    {
+        await using var game = CreateOwnerContext();
+        await using var administration = new AdminPanelContext(ConnectionConfigurator.GetOptions(typeof(AdminPanelContext)));
+        game.Database.SetConnectionString(connectionString);
+        administration.Database.SetConnectionString(connectionString);
+        List<string> schemas;
+        try
+        {
+            schemas = await game.Database.SqlQueryRaw<string>(SchemasWithTables, AdminPanelContext.HistoryTableName).ToListAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            return;
+        }
+
+        if ((schemas.Exists(x => x != AdminPanelContext.SchemaName) && !await IsKnownAsync(game).ConfigureAwait(false))
+            || (schemas.Contains(AdminPanelContext.SchemaName) && !await IsKnownAsync(administration).ConfigureAwait(false)))
+        {
+            throw new UnknownDatabaseException(new NpgsqlConnectionStringBuilder(connectionString).Database ?? string.Empty);
+        }
+
+        async Task<bool> IsKnownAsync(DbContext context)
+            => (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Intersect(context.Database.GetMigrations()).Any();
     }
 
     private static NpgsqlException? FindError(Exception? exception)

@@ -72,6 +72,7 @@ internal sealed class TrapTests
     /// <param name="reason">Why the trap needs another one.</param>
     [TestCase("nothing")]
     [TestCase("dead")]
+    [TestCase("teleport")]
     [TestCase("safe")]
     [TestCase("gone")]
     [TestCase("sight")]
@@ -89,6 +90,9 @@ internal sealed class TrapTests
         {
             case "dead":
                 far.IsAlive = false;
+                break;
+            case "teleport":
+                far.IsTeleporting = true;
                 break;
             case "safe":
                 far.IsInSafezone = true;
@@ -152,7 +156,7 @@ internal sealed class TrapTests
         TestTarget[] targets =
         [
             await this.AddAsync(11, 10).ConfigureAwait(false),
-            await this.AddAsync(12, 10).ConfigureAwait(false),
+            await this.AddAsync(12, 10, x => x.IsTeleporting = true).ConfigureAwait(false),
             await this.AddAsync(13, 10).ConfigureAwait(false),
             await this.AddAsync(10, 12).ConfigureAwait(false),
             await this.AddAsync(9, 10, x => x.IsInSafezone = true).ConfigureAwait(false),
@@ -180,11 +184,11 @@ internal sealed class TrapTests
             await this.AddAsync(10, 10).ConfigureAwait(false),
             await this.AddAsync(10, 10, x => x.IsInSafezone = true).ConfigureAwait(false),
             await this.AddAsync(10, 11).ConfigureAwait(false),
-            await this.AddAsync(10, 10, x => x.IsAlive = false).ConfigureAwait(false),
+            await this.AddAsync(10, 10, x => x.IsTeleporting = true).ConfigureAwait(false),
         ];
         await this.SpawnAsync(x => new AttackSingleWhenPressedTrapIntelligence(x), 4).ConfigureAwait(false);
         await this.PassAsync(Delay).ConfigureAwait(false);
-        Assert.That(targets.Select(x => x.Hits.Count), Is.EqualTo(new[] { 1, 1, 0, 0 }));
+        Assert.That(targets.Select(x => x.Hits.Count), Is.EqualTo(new[] { 1, 1, 0, 1 }));
     }
 
     /// <summary>Everybody in the direction of the trap is hit. Its skill is shown once afterwards, on nobody.</summary>
@@ -196,7 +200,7 @@ internal sealed class TrapTests
         TestTarget[] targets =
         [
             await this.AddAsync(11, 10).ConfigureAwait(false),
-            await this.AddAsync(12, 10).ConfigureAwait(false),
+            await this.AddAsync(12, 10, x => x.IsTeleporting = true).ConfigureAwait(false),
             await this.AddAsync(8, 10).ConfigureAwait(false),
             await this.AddAsync(10, 12).ConfigureAwait(false),
             await this.AddAsync(11, 10, x => x.IsInSafezone = true).ConfigureAwait(false),

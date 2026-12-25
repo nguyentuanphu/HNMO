@@ -78,6 +78,71 @@ internal class TradeTests
         Assert.That(this._all[1].Views.TakeLog(), Has.None.StartsWith("trade with"));
     }
 
+    /// <summary>A test account trades only with another one. Only who asks is told, and before anything about locks.</summary>
+    /// <param name="isTestFrom">Whether the asking player has a test account.</param>
+    /// <param name="isTestTo">Whether the other one has.</param>
+    /// <param name="isPossible">Whether they can trade.</param>
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    [TestCase(false, true, false)]
+    public async Task TestAccountAsync(bool isTestFrom, bool isTestTo, bool isPossible)
+    {
+        var restrictions = new TestRestrictions();
+        this._world.Restrictions = restrictions;
+        foreach (var player in new[] { isTestFrom ? this[0] : null, isTestTo ? this[1] : null })
+        {
+            if (player is not null)
+            {
+                restrictions.TestAccounts.Add(player.Account!);
+            }
+        }
+
+        if (!isPossible)
+        {
+            restrictions.Locked.Add(RestrictedAction.Trade);
+        }
+
+        this.TakeViews();
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.EqualTo(isPossible));
+        var texts = this._all[0].Views.TakeLog();
+        Assert.That(texts, isPossible ? Is.Empty : Has.Length.EqualTo(1).And.One.Contains("Test accounts cannot trade with real players."));
+        Assert.That(this._all[1].Views.TakeLog(), isPossible ? Has.Length.EqualTo(1) : Is.Empty);
+    }
+
+    /// <summary>The account of the partner must not be locked either. Only who asks is told, after everything about the own account.</summary>
+    /// <param name="isOwnLocked">Whether the own account is locked too.</param>
+    /// <param name="reason">What the player is told.</param>
+    [TestCase(false, "B has to enter their second password before trading.")]
+    [TestCase(true, "locked")]
+    public async Task LockedPartnerAsync(bool isOwnLocked, string reason)
+    {
+        var restrictions = new TestRestrictions();
+        this._world.Restrictions = restrictions;
+        restrictions.LockedPlayers.Add(this[1]);
+        if (isOwnLocked)
+        {
+            restrictions.Locked.Add(RestrictedAction.Trade);
+        }
+
+        this.TakeViews();
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.False);
+        Assert.That((this[0].TradeSession, this[1].TradeSession), Is.EqualTo(((TradeSession?)null, (TradeSession?)null)));
+        Assert.That(this._all[0].Views.TakeLog(), Has.Length.EqualTo(1).And.One.Contains(reason));
+        Assert.That(this._all[1].Views.TakeLog(), Is.Empty);
+    }
+
+    /// <summary>The names of the test accounts.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="isTest">Whether it's one of them.</param>
+    [TestCase("test0", true)]
+    [TestCase("Test9", true)]
+    [TestCase("test10", false)]
+    [TestCase("arena9", true)]
+    [TestCase("quest3", true)]
+    [TestCase("somebody", false)]
+    public void TestAccountNames(string name, bool isTest)
+        => Assert.That(PlayerRestrictions.Instance.IsTestAccount(new Persistence.BasicModel.Account { LoginName = name }), Is.EqualTo(isTest));
+
     /// <summary>Only the asked player answers. After a no both are free again.</summary>
     [Test]
     public async Task DeclineAsync()

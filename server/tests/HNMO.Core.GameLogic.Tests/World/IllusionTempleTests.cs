@@ -113,7 +113,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         const int sideLength = 256;
         var terrain = new byte[headerLength + (sideLength * sideLength)];
         var doors = (from x in Enumerable.Range(141, 4) from y in Enumerable.Range(51, 3) select (X: x, Y: y))
-            .Concat(from x in Enumerable.Range(195, 4) from y in Enumerable.Range(117, 4) select (X: x, Y: y)).ToList();
+            .Concat(from x in Enumerable.Range(195, 4) from y in Enumerable.Range(117, 4) select (X: x, Y: y)).Append((X: 5, Y: 7)).ToList();
         doors.ForEach(tile => terrain[headerLength + (tile.Y * sideLength) + tile.X] = (byte)TerrainAttributeType.Water);
         this.EventMap.TerrainData = terrain;
         var (game, all) = await this.JoinAllAsync(2).ConfigureAwait(false);
@@ -122,7 +122,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         await this.PassAsync(20_000).ConfigureAwait(false);
         await this.UntilWaitingAsync(1000).ConfigureAwait(false);
         Assert.That(doors.Select(tile => game.Map.Terrain.WalkMap[tile.X, tile.Y]), Has.All.True);
-        Assert.That(all.Select(x => x.Views.TakeLog()), Has.All.Contains("-Water (141, 51, 144, 53) (195, 117, 198, 120)"));
+        Assert.That(all.SelectMany(x => x.Views.TakeLog()).Where(x => x.Contains("Water", StringComparison.Ordinal)), Is.Empty);
     }
 
     /// <summary>The order of the players is mixed, and the statue is at one of two places.</summary>

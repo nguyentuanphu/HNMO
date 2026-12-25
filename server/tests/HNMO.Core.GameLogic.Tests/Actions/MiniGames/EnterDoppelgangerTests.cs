@@ -21,13 +21,15 @@ internal class EnterDoppelgangerTests : MiniGameTestBase
     {
         this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, DoppelgangerFeaturePlugIn>();
         var first = (Persistence.BasicModel.MiniGameDefinition)this.Get(Type, 1);
-        (first.TicketItem, first.FreeTicketItem, first.MaximumPlayerCount) = (this.Kind("14:111"), this.Kind("13:125"), 5);
+        
+        // The stored definitions name no ticket.
+        (first.TicketItem, first.FreeTicketItem, first.MaximumPlayerCount) = (null, null, 5);
         for (byte level = 2; level < 5; level++)
         {
             this.World.Configuration.MiniGameDefinitions.Add(new Persistence.BasicModel.MiniGameDefinition
             {
                 Id = Guid.NewGuid(), Type = Type, GameLevel = level, MapCreationPolicy = first.MapCreationPolicy, MaximumPlayerCount = 5, AllowParty = true, Entrance = first.Entrance,
-                MinimumCharacterLevel = 1, MaximumCharacterLevel = 400, MinimumSpecialCharacterLevel = 1, MaximumSpecialCharacterLevel = 400, TicketItem = first.TicketItem, FreeTicketItem = first.FreeTicketItem,
+                MinimumCharacterLevel = 1, MaximumCharacterLevel = 400, MinimumSpecialCharacterLevel = 1, MaximumSpecialCharacterLevel = 400,
             });
         }
 

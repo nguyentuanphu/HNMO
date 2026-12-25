@@ -79,7 +79,7 @@ internal class EventEntryHandlerTests : HandlerTestBase
     {
         this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, DoppelgangerFeaturePlugIn>();
         this.World.MiniGames = this._games;
-        var ticket = this.Jewel(20, this.Bag);
+        var ticket = this.Make(20, 14, 111, 1, this.Bag);
         var map = new GameLogic.GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 65, TerrainData = this.World.FirstMap.Definition.TerrainData });
         this.World.Configuration.MiniGameDefinitions.Add(new Model.MiniGameDefinition
         {
