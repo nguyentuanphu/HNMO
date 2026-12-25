@@ -2023,4 +2023,10 @@
   <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
     <value>将礼包中的哥布林点数存入账号。产品数量即为点数。</value>
   </data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>补发未到账的金币</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>重新发放未能保存的金币，例如数据库断开时。请保持开启：关闭期间，这些金币会一直等待。</value>
+  </data>
 </root>

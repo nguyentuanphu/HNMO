@@ -2498,6 +2498,12 @@
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>Gói VIP</value></data>
   <data name="VipPlugIn_Description" xml:space="preserve"><value>Gói VIP có thời hạn, tăng kinh nghiệm và Zen, cùng quà xu hằng ngày. Chỉ hoạt động khi chủ máy chủ bật.</value></data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>Trả bù coin chưa trả được</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>Thử trả lại các khoản coin chưa lưu được, ví dụ lúc cơ sở dữ liệu bị ngắt. Nên để bật: khi tắt, các khoản đó phải chờ.</value>
+  </data>
   <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
     <value>Báo có quà trong Hộp quà</value>
   </data>

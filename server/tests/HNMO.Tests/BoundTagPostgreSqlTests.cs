@@ -6,6 +6,7 @@ namespace HNMO.Tests;
 
 using Npgsql;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
@@ -143,6 +144,73 @@ public class BoundTagPostgreSqlTests
         var made = player.Inventory!.Items.Single(i => i.Definition is { Group: 14, Number: 13 });
         this.Restart();
         Assert.That(GiftItemRegistry.IsBound(made.Serial), Is.EqualTo(bound));
+    }
+
+    /// <summary>
+    /// The host got the money for a contract whose item was bound in the meantime. The binding is read from the database and
+    /// the contract from its file after each step, as after a restart: the contract stays held until an admin cancels it,
+    /// before and after the money went back, and one refund is owed.
+    /// </summary>
+    /// <param name="refundedFirst">Whether the money goes back before the admin tries to end the hold.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AContractWithMoneyToSendBackStaysHeldAfterARestart(bool refundedFirst)
+    {
+        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-escrow-states-{Guid.NewGuid():N}.json");
+        var configuration = new EscrowConfiguration { Enabled = true, HostVndEnabled = true, HostVndComplianceAcknowledged = true, HostVndBankAccountNumber = "99998888", HostVndPaymentWindowMinutes = 30 };
+        var now = new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+        try
+        {
+            var item = NewItem();
+            var snapshot = new EscrowItemSnapshot { Group = 7, Number = 22, NameEn = "Helm", Serial = item.Serial };
+            var id = Host().CreateHostVndContract("s1", "S1", string.Empty, [snapshot], 0, null, 200_000, "970436", "VCB", "123", "S1", 24, true, now).Contract!.ContractId;
+            var reference = Host().ReserveForHostPayment("b1", "B1", id, now).Contract!.HostVnd!.PaymentReference;
+            Bind(item);
+            this.Restart();
+            Assert.That(Host().ConfirmHostPaymentReceived(reference, 200_000, "casso:1", now.AddMinutes(5)).Error, Is.EqualTo("ItemBound"));
+            this.Restart();
+            if (refundedFirst)
+            {
+                Assert.That(Host().MarkRefunded(id, "BACK-1", now.AddMinutes(8)).Error, Is.EqualTo("Ok"));
+            }
+
+            Assert.That(Engine().SetFrozen(id, freeze: false, "ok", now.AddMinutes(10)), Is.False);
+            Host().ProcessHostTimeouts(now.AddMinutes(60));
+            Engine().ExpireDueContracts(now.AddDays(3));
+
+            var contract = Read(id);
+            Assert.Multiple(() =>
+            {
+                Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Frozen));
+                Assert.That(contract.AcceptedByLogin, Is.EqualTo("b1"));
+                Assert.That(contract.HostVnd!.PaymentReference, Is.EqualTo(reference));
+                Assert.That(Host().ReserveForHostPayment("b2", "B2", id, now.AddMinutes(61)).Error, Is.EqualTo("Frozen"));
+            });
+
+            Assert.That(Engine().CancelContract("admin", id, isAdmin: true, "settled", now.AddMinutes(62)).Error, Is.EqualTo("Ok"));
+            if (!refundedFirst)
+            {
+                Assert.That(Host().MarkRefunded(id, "BACK-1", now.AddMinutes(63)).Error, Is.EqualTo("Ok"));
+            }
+
+            contract = Read(id);
+            Assert.Multiple(() =>
+            {
+                Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Cancelled));
+                Assert.That(contract.HostVnd!.PayoutStatus, Is.EqualTo("Refunded"));
+                Assert.That(contract.LatePayments, Is.Empty, "the money is owed back once");
+                Assert.That(Engine().PeekOwedDeliveries("s1"), Has.Count.EqualTo(1), "the seller gets the goods back");
+                Assert.That(Engine().PeekOwedDeliveries("b1"), Is.Empty);
+            });
+        }
+        finally
+        {
+            System.IO.File.Delete(file);
+        }
+
+        EscrowHostVndEngine Host() => new(configuration, EscrowStore.Open(file));
+        EscrowEngine Engine() => new(configuration, EscrowStore.Open(file));
+        EscrowContract Read(string contractId) => EscrowStore.Open(file).Read(data => data.Contracts.Single(c => c.ContractId == contractId));
     }
 
     /// <summary>A tag written by another process is seen once the cache time is over, not later.</summary>
