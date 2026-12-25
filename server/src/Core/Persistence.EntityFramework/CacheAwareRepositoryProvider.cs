@@ -12,13 +12,12 @@ using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
-/// <summary>Keeps the configuration in the memory. It's loaded once, and changed objects are replaced in it (section 4.2 of the persistence-ef spec).</summary>
+/// <summary>Keeps the configuration in the memory. It's loaded once, and changed objects get their new values in it (section 4.2 of the persistence-ef spec).</summary>
 /// <param name="createContext">Creates the context for the repositories when none is used.</param>
 /// <param name="createConfigurationContext">Creates the context which loads the configuration.</param>
 /// <remarks>
-/// Only the types which nobody else owns than the configuration itself have a cache of their own. Unconfirmed: an object which belongs to
-/// one of these, for example an area of a map, is found by its identifier after it was added alone, but the map in the memory doesn't get it
-/// before the configuration is loaded again.
+/// Only the types which nobody else owns than the configuration itself have a cache of their own. An object of the memory stays the same one
+/// when it changes, so that everything which refers to it sees the new values at once.
 /// </remarks>
 public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<DbContext> createConfigurationContext) : NonCachingRepositoryProvider(createContext), ICacheAwareRepositoryProvider
 {
@@ -33,7 +32,14 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
     public GameConfiguration? LoadedGameConfiguration => this._loadedConfiguration;
 
     /// <inheritdoc />
-    public async ValueTask EnsureCachesForCurrentGameConfiguration(CancellationToken cancellationToken = default)
+#pragma warning disable VSTHRD002 // The contract has no task here.
+    public void EnsureCachesForCurrentGameConfiguration() => this.EnsureCachesAsync().AsTask().GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+
+    /// <summary>Loads the configuration, if it isn't in the memory yet.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask EnsureCachesAsync(CancellationToken cancellationToken = default)
     {
         if (this._loadedConfiguration is not null)
         {
@@ -76,26 +82,34 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the object of the memory stays the same and gets the new values.</remarks>
     public async ValueTask UpdateCachedInstanceAsync(object changedInstance)
     {
-        await this.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
-        if (this.FindShared(changedInstance.GetId()) is { } cached && !ReferenceEquals(cached, changedInstance) && cached.GetType() == changedInstance.GetType())
+        await this.EnsureCachesAsync().ConfigureAwait(false);
+        if (this.FindShared(changedInstance.GetId()) is not null)
         {
-            new ConfigurationCopier(this.FindShared).CopyInto(changedInstance, cached);
+            this.ChangeEntry(changedInstance.GetType(), changedInstance.GetId(), changedInstance, null);
         }
     }
 
-    /// <summary>Replaces or adds an object, if the configuration was loaded. A reader gets either the former or the new one, but never nothing.</summary>
+    /// <summary>Gives an object its new values or adds it, if the configuration was loaded. A reader never misses it meanwhile.</summary>
     /// <param name="type">The type.</param>
     /// <param name="id">The identifier.</param>
     /// <param name="item">The stored object. The memory gets a copy, because the object belongs to the context which has changed it.</param>
-    public void RefreshCacheEntryForType(Type type, Guid id, object item) => this.ChangeEntry(type, id, item);
+    public void RefreshCacheEntryForType(Type type, Guid id, object item) => this.ChangeEntry(type, id, item, null);
 
     /// <summary>Removes an object, if the configuration was loaded.</summary>
     /// <param name="type">The type.</param>
     /// <param name="id">The identifier.</param>
-    public void RemoveCacheEntryForType(Type type, Guid id) => this.ChangeEntry(type, id, null);
+    public void RemoveCacheEntryForType(Type type, Guid id) => this.ChangeEntry(type, id, null, null);
+
+    /// <summary>Adds, changes or removes an object, also in the list of the object to which it belongs.</summary>
+    /// <param name="type">The type.</param>
+    /// <param name="id">The identifier.</param>
+    /// <param name="item">The stored object, or <c>null</c> to remove it.</param>
+    /// <param name="parent">The stored object which has it in a list, if it's known.</param>
+    /// <param name="list">The list.</param>
+    internal void ChangePart(Type type, Guid id, object? item, object? parent, INavigationBase? list)
+        => this.ChangeEntry(type, id, item, parent is not null && list is not null ? (parent.GetId(), list) : null);
 
     /// <inheritdoc />
     /// <remarks>A context with all tables loads everything itself. The others lack the definitions, or get the ones of the memory on purpose.</remarks>
@@ -106,7 +120,7 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
             return await base.GetSharedObjectsAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
-        await this.EnsureCachesForCurrentGameConfiguration(cancellationToken).ConfigureAwait(false);
+        await this.EnsureCachesAsync(cancellationToken).ConfigureAwait(false);
         return context is null or CachingEntityFrameworkContext
             ? this.FindShared
             : id => this.FindShared(id) is { } item && context.Context.Model.FindEntityType(item.GetType()) is null ? item : null;
@@ -149,7 +163,7 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
         }
         else
         {
-            list[index] = item;
+            // It's there already.
         }
     }
 
@@ -160,13 +174,13 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
     {
         var cached = new CachedRepository<T>(this.ContextStack, this.GetLoadedAsync<T>);
         this._caches[typeof(T)] = cached;
-        return new(this.ContextStack, cached, database);
+        return new(this.ContextStack, cached, database, () => this._loadedConfiguration is not null);
     }
 
     private async ValueTask<IEnumerable<T>> GetLoadedAsync<T>(CancellationToken cancellationToken)
         where T : class, IIdentifiable
     {
-        await this.EnsureCachesForCurrentGameConfiguration(cancellationToken).ConfigureAwait(false);
+        await this.EnsureCachesAsync(cancellationToken).ConfigureAwait(false);
         await this._lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -183,34 +197,43 @@ public class CacheAwareRepositoryProvider(Func<DbContext> createContext, Func<Db
         }
     }
 
-    private void ChangeEntry(Type type, Guid id, object? item)
+    private void ChangeEntry(Type type, Guid id, object? item, (Guid Id, INavigationBase List)? parent)
     {
         var stored = typeof(CacheAwareRepositoryProvider).Assembly.GetPersistentTypeOf(type) ?? type;
         object? copy = null;
         this._lock.Wait();
         try
         {
-            if (this._loadedConfiguration is not { } configuration || (item is not null && ReferenceEquals(this.FindShared(id), item)))
+            if (this._loadedConfiguration is not { } configuration || (item is GameConfiguration && configuration.Id != id))
             {
                 return;
             }
 
-            if (item is GameConfiguration)
+            if (item is not null)
             {
-                // Everything refers to the configuration, so that it stays the same object.
-                if (configuration.Id == id)
+                var copier = new ConfigurationCopier(this.FindShared);
+                copy = copier.Copy(item);
+                foreach (var (key, value) in copier.Copies)
                 {
-                    new ConfigurationCopier(this.FindShared).CopyInto(item, configuration);
+                    this._resolver.Replace(key, value);
                 }
-
-                return;
+            }
+            else
+            {
+                this._resolver.Replace(id, null);
             }
 
-            copy = item is null ? null : new ConfigurationCopier(this.FindShared).Copy(item);
-            this._resolver.Replace(id, copy);
             if (Lists.ContainsKey(stored))
             {
                 Replace(GetList(configuration, stored), id, copy);
+            }
+            else if (parent is { } owner && this.FindShared(owner.Id) is { } cachedOwner && owner.List.PropertyInfo!.GetValue(cachedOwner) is IList list)
+            {
+                Replace(list, id, copy);
+            }
+            else
+            {
+                // Nothing has it in a list.
             }
         }
         finally

@@ -9,26 +9,35 @@ using System.Collections.Generic;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore.Metadata;
 
-/// <summary>Copies objects of the configuration with everything which belongs to them, so that the copies refer only to objects of the memory.</summary>
+/// <summary>Brings objects of the configuration with everything which belongs to them into the memory. What is there already stays the same object.</summary>
 /// <param name="findShared">Finds the objects of the memory.</param>
 internal sealed class ConfigurationCopier(Func<Guid, object?> findShared)
 {
     private readonly Dictionary<Guid, object> _copies = [];
 
-    /// <summary>Copies an object.</summary>
+    /// <summary>Gets the objects which have got values.</summary>
+    public IReadOnlyDictionary<Guid, object> Copies => this._copies;
+
+    /// <summary>Copies an object into the one of the memory, or into a new one if there's none.</summary>
     /// <param name="source">The object.</param>
     /// <returns>The copy.</returns>
     public object Copy(object source)
     {
-        var target = Activator.CreateInstance(source.GetType())!;
-        this.CopyInto(source, target);
+        if (findShared(source.GetId()) is not { } target || target.GetType() != source.GetType())
+        {
+            target = Activator.CreateInstance(source.GetType())!;
+        }
+
+        if (!ReferenceEquals(source, target))
+        {
+            this.CopyInto(source, target);
+        }
+
         return target;
     }
 
     /// <summary>Copies the values of an object into another one. The lists of a whole configuration are left as they are.</summary>
-    /// <param name="source">The object.</param>
-    /// <param name="target">The object which gets the values.</param>
-    public void CopyInto(object source, object target)
+    private void CopyInto(object source, object target)
     {
         var type = EntityDataContext.CompleteModel.FindEntityType(source.GetType())!;
         this._copies[source.GetId()] = target;
@@ -63,6 +72,12 @@ internal sealed class ConfigurationCopier(Func<Guid, object?> findShared)
 
         static void Fill(object collection, List<object> items)
         {
+            // Somebody may read the list at this moment, so that it isn't touched without a need.
+            if (((IEnumerable)collection).Cast<object>().SequenceEqual(items, ReferenceEqualityComparer.Instance))
+            {
+                return;
+            }
+
             var type = collection.GetType().GetInterfaces().First(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(ICollection<>));
             type.GetMethod(nameof(ICollection<>.Clear))!.Invoke(collection, null);
             items.ForEach(x => type.GetMethod(nameof(ICollection<>.Add))!.Invoke(collection, [x]));

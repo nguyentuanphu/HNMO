@@ -23,10 +23,10 @@ public class ConfigurationChangeListener(CacheAwareRepositoryProvider provider, 
     /// <remarks>Without any configuration of a game there's nobody who could use the object.</remarks>
     public async ValueTask ConfigurationAddedAsync(Type type, Guid id, object configuration, object? parent, INavigationBase? parentCollectionNavigation)
     {
-        await provider.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
+        await provider.EnsureCachesAsync().ConfigureAwait(false);
         if (provider.LoadedGameConfiguration is not null)
         {
-            provider.RefreshCacheEntryForType(type, id, configuration);
+            provider.ChangePart(type, id, configuration, parent, parentCollectionNavigation);
             await publisher.ConfigurationAddedAsync(type, id, configuration).ConfigureAwait(false);
         }
     }
@@ -35,13 +35,13 @@ public class ConfigurationChangeListener(CacheAwareRepositoryProvider provider, 
     /// <exception cref="InvalidOperationException">There's no configuration of a game (BUG-EF-05, kept as it is).</exception>
     public async ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, INavigationBase? parentCollectionNavigation)
     {
-        await provider.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
+        await provider.EnsureCachesAsync().ConfigureAwait(false);
         if (provider.LoadedGameConfiguration is null)
         {
             throw new InvalidOperationException("There's no configuration of a game.");
         }
 
-        provider.RemoveCacheEntryForType(type, id);
+        provider.ChangePart(type, id, null, parent, parentCollectionNavigation);
         await publisher.ConfigurationRemovedAsync(type, id).ConfigureAwait(false);
     }
 }

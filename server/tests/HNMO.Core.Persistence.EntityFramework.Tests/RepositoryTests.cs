@@ -292,10 +292,12 @@ public class RepositoryTests
     {
         var provider = this.CreateCachingProvider();
         var publisher = new TestPublisher(() => provider.LoadedGameConfiguration!.RawSkills.Select(x => (int)x.Number).ToList());
-        await provider.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
+        provider.EnsureCachesForCurrentGameConfiguration();
         var loaded = provider.LoadedGameConfiguration!;
-        var repository = provider.GetRepository<Skill>()!;
-        var former = (await repository.GetAllAsync().ConfigureAwait(false)).Single(x => x.Id == this._configuration.RawSkills.First().Id);
+        using var repository = new CachingEntityFrameworkContext(new AccountContext(this._database!.Options), provider, NullLogger<CachingEntityFrameworkContext>.Instance);
+        var former = (await repository.GetAsync<Skill>().ConfigureAwait(false)).Single(x => x.Id == this._configuration.RawSkills.First().Id);
+        Assert.That(loaded.RawMonsters.First().RawAttackSkill, Is.SameAs(former));
+        var formerRequirement = former.RawRequirements.Single();
         var numbers = loaded.RawSkills.Select(x => (int)x.Number).ToList();
 
         using var context = new EntityFrameworkContext(this.CreateContext(), provider, NullLogger<EntityFrameworkContext>.Instance, new ConfigurationChangeListener(provider, publisher));
@@ -303,9 +305,10 @@ public class RepositoryTests
         skill.Number = 555;
         Assert.That(publisher.Log, Is.Empty);
         await context.SaveChangesAsync().ConfigureAwait(false);
-        var current = await repository.GetByIdAsync(skill.Id).ConfigureAwait(false);
-        Assert.That(current, Is.Not.SameAs(former).And.Not.SameAs(skill));
-        Assert.That((current!.Number, former.Number), Is.EqualTo((555, numbers[0])));
+        var current = (await repository.GetByIdAsync<Skill>(skill.Id).ConfigureAwait(false))!;
+        Assert.That(current, Is.SameAs(former).And.Not.SameAs(skill));
+        Assert.That(current.Number, Is.EqualTo(555));
+        Assert.That(current.RawRequirements.Single(), Is.SameAs(formerRequirement));
         Assert.That(loaded.RawSkills.First(), Is.SameAs(current));
         Assert.That(current.QualifiedCharacters.Single(), Is.SameAs(loaded.CharacterClasses.Single()));
         Assert.That(current.RawRequirements.Single().RawAttribute, Is.SameAs(loaded.RawAttributes.Single(x => x.Id == current.RawRequirements.Single().RawAttribute.Id)));
@@ -315,12 +318,74 @@ public class RepositoryTests
         added.Number = 556;
         (await context.GetByIdAsync<GameConfiguration>(loaded.Id).ConfigureAwait(false))!.RawSkills.Add(added);
         await context.SaveChangesAsync().ConfigureAwait(false);
-        Assert.That((await repository.GetByIdAsync(added.Id).ConfigureAwait(false))!.Number, Is.EqualTo(556));
+        Assert.That((await repository.GetByIdAsync<Skill>(added.Id).ConfigureAwait(false))!.Number, Is.EqualTo(556));
         await context.DeleteAsync(added).ConfigureAwait(false);
         await context.SaveChangesAsync().ConfigureAwait(false);
-        Assert.That(await repository.GetByIdAsync(added.Id).ConfigureAwait(false), Is.Null);
+        Assert.That(await repository.GetByIdAsync<Skill>(added.Id).ConfigureAwait(false), Is.Null);
         Assert.That(publisher.Log.Where(x => x.Type == typeof(Skill)).Select(x => (x.Kind, x.Id)), Is.EqualTo(new[] { ("changed", skill.Id), ("added", added.Id), ("removed", added.Id) }));
         Assert.That(publisher.Log.Where(x => x.Type == typeof(Skill)).Select(x => x.Memory), Is.EqualTo(new List<int>[] { [555, .. numbers[1..]], [555, .. numbers[1..], 556], [555, .. numbers[1..]] }));
+    }
+
+    /// <summary>What is added to or removed from a list of another object alone is also in the memory at once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartsComeIntoTheMemoryAsync()
+    {
+        var provider = this.CreateCachingProvider();
+        provider.EnsureCachesForCurrentGameConfiguration();
+        var cached = provider.LoadedGameConfiguration!.RawMonsters.First();
+        var former = cached.RawAttributes.ToList();
+        var publisher = new TestPublisher(() => cached.RawAttributes.Select(x => (int)x.Value).ToList());
+        using var context = new EntityFrameworkContext(this.CreateContext(), provider, NullLogger<EntityFrameworkContext>.Instance, new ConfigurationChangeListener(provider, publisher));
+        var monster = (await context.GetByIdAsync<MonsterDefinition>(cached.Id).ConfigureAwait(false))!;
+
+        var added = context.CreateNew<MonsterAttribute>();
+        added.Value = 77;
+        added.RawAttributeDefinition = monster.RawAttributes.First().RawAttributeDefinition;
+        monster.RawAttributes.Add(added);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(cached.RawAttributes.Take(former.Count), Is.EqualTo(former));
+        var copy = cached.RawAttributes.Last();
+        Assert.That((cached.RawAttributes.Count, copy.Id, copy.Value), Is.EqualTo((former.Count + 1, added.Id, 77f)));
+        Assert.That(copy, Is.Not.SameAs(added));
+        Assert.That(copy.RawAttributeDefinition, Is.SameAs(former[0].RawAttributeDefinition));
+
+        added.Value = 78;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That((copy.Value, cached.RawAttributes.Last()), Is.EqualTo((78f, copy)));
+
+        // A change of the owner alone neither loses nor doubles its parts.
+        monster.Number = 779;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That((cached.Number, cached.RawAttributes.Last()), Is.EqualTo(((short)779, copy)));
+        Assert.That(cached.RawAttributes, Is.EqualTo(former.Append(copy)));
+
+        await context.DeleteAsync(added).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(cached.RawAttributes, Is.EqualTo(former));
+        Assert.That(publisher.Log.Where(x => x.Type == typeof(MonsterAttribute)).Select(x => (x.Kind, x.Memory.Contains(77), x.Memory.Contains(78))), Is.EqualTo(new[] { ("added", true, false), ("changed", false, true), ("removed", false, false) }));
+
+        // An object whose owner isn't known has no list.
+        var unknown = new MonsterAttribute { Id = Guid.NewGuid() };
+        await new ConfigurationChangeListener(provider, publisher).ConfigurationAddedAsync(typeof(MonsterAttribute), unknown.Id, unknown, null, null).ConfigureAwait(false);
+        Assert.That(cached.RawAttributes, Is.EqualTo(former));
+    }
+
+    /// <summary>The objects of the memory need a context which uses it, and a configuration.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MemoryNeedsContextAsync()
+    {
+        var repository = this.CreateCachingProvider().GetRepository<Skill>()!;
+        Assert.That(async () => await repository.GetAllAsync().ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await repository.GetByIdAsync(this._configuration.RawSkills.First().Id).ConfigureAwait(false), Throws.InvalidOperationException);
+
+        await using var empty = await TestDatabase.CreateAsync().ConfigureAwait(false);
+        var provider = new CacheAwareRepositoryProvider(() => new EntityDataContext(empty.Options), () => new ConfigurationContext(empty.Options));
+        using var context = new CachingEntityFrameworkContext(new AccountContext(empty.Options), provider, NullLogger<CachingEntityFrameworkContext>.Instance);
+        Assert.That(await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false), Is.Empty);
+        Assert.That(async () => await context.GetAsync<Skill>().ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await context.GetByIdAsync<Skill>(Guid.NewGuid()).ConfigureAwait(false), Throws.InvalidOperationException);
     }
 
     /// <summary>Everything refers to the configuration, so that it stays the same object. An object can also get new values where it is.</summary>
@@ -334,7 +399,7 @@ public class RepositoryTests
         changed.MaximumLevel = 401;
         provider.RefreshCacheEntryForType(typeof(GameConfiguration), changed.Id, changed);
         Assert.That(provider.LoadedGameConfiguration, Is.Null);
-        await provider.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
+        provider.EnsureCachesForCurrentGameConfiguration();
         var loaded = provider.LoadedGameConfiguration!;
         provider.RefreshCacheEntryForType(typeof(GameConfiguration), Guid.NewGuid(), changed);
         Assert.That(loaded.MaximumLevel, Is.Not.EqualTo(401));
@@ -373,7 +438,6 @@ public class RepositoryTests
         Assert.That(publisher.Log, Is.Empty);
         await listener.ConfigurationChangedAsync(typeof(Skill), skill.Id, skill, null).ConfigureAwait(false);
         Assert.That(publisher.Log.Single().Kind, Is.EqualTo("changed"));
-        Assert.That(await provider.GetRepository<Skill>()!.GetAllAsync().ConfigureAwait(false), Is.Empty);
     }
 
     private EntityDataContext CreateContext() => new(this._database!.Options);

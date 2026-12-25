@@ -139,7 +139,7 @@ public class ConfigurationLoaderTests
         var counter = new TransactionCounter();
         var options = new DbContextOptionsBuilder(this._database.Options).AddInterceptors(counter).Options;
         var provider = new CacheAwareRepositoryProvider(() => new EntityDataContext(options), () => new ConfigurationContext(options));
-        await provider.EnsureCachesForCurrentGameConfiguration().ConfigureAwait(false);
+        provider.EnsureCachesForCurrentGameConfiguration();
         Assert.That(provider.LoadedGameConfiguration, Is.Not.Null);
         Assert.That(counter.Count, Is.EqualTo(isLarge ? 1 : 0));
 
