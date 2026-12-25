@@ -5,7 +5,8 @@
 namespace HNMO.Persistence.Initialization.Updates;
 
 using System.Runtime.InteropServices;
-using System.Text.Json.Serialization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.PlugIns;
@@ -55,10 +56,19 @@ public class ClassicMissionsDailyEventUpdatePlugIn : UpdatePlugInBase
             return ValueTask.CompletedTask;
         }
 
-        var readHandler = plugInConfiguration.CustomConfiguration?.Contains("\"$values\"", StringComparison.Ordinal) == true
-            ? ReferenceHandler.Preserve
-            : null;
-        var missionsConfig = plugInConfiguration.GetConfiguration<MissionsConfiguration>(readHandler);
+        MissionsConfiguration? missionsConfig;
+        try
+        {
+            // The settings of a new database and of the admin panel's editor carry reference markers ("$id", lists as "$values").
+            var saved = WithoutReferences(JsonNode.Parse(plugInConfiguration.CustomConfiguration ?? "null"))?.ToJsonString();
+            missionsConfig = new PlugInConfiguration { CustomConfiguration = saved }.GetConfiguration<MissionsConfiguration>(null);
+        }
+        catch (JsonException)
+        {
+            // Settings this update can't read stay as they are; the title can be changed on the admin panel.
+            return ValueTask.CompletedTask;
+        }
+
         if (missionsConfig is null)
         {
             return ValueTask.CompletedTask;
@@ -86,5 +96,35 @@ public class ClassicMissionsDailyEventUpdatePlugIn : UpdatePlugInBase
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    private static JsonNode? WithoutReferences(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj when obj["$values"] is JsonArray values:
+                return WithoutReferences(values);
+            case JsonObject obj:
+                var result = new JsonObject();
+                foreach (var (key, value) in obj)
+                {
+                    if (key is not ("$id" or "$ref"))
+                    {
+                        result[key] = WithoutReferences(value);
+                    }
+                }
+
+                return result;
+            case JsonArray array:
+                var list = new JsonArray();
+                foreach (var item in array)
+                {
+                    list.Add(WithoutReferences(item));
+                }
+
+                return list;
+            default:
+                return node?.DeepClone();
+        }
     }
 }
