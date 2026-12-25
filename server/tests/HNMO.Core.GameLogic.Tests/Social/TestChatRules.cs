@@ -38,7 +38,7 @@ internal sealed class TestChatRules : IChatRules
 
     /// <inheritdoc />
     public async ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification)
-        => await this.Note($"granted {player.Name} {item.ItemSlot} {specification.GrantedBy} {specification.GrantReason} {specification.Bound}").ConfigureAwait(false);
+        => await this.Note($"granted {player.Name} {item.Serial is not null} {player.Inventory!.Items.Contains(item)} {specification.GrantedBy} {specification.GrantReason} {specification.Bound}").ConfigureAwait(false);
 
     private ValueTask<bool> Note(string entry)
     {

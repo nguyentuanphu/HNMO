@@ -15,6 +15,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Tests.Bridge;
@@ -75,6 +76,8 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         var alice = await this.EnterAsync("Alice").ConfigureAwait(false);
         var carol = await this.EnterAsync("Carol").ConfigureAwait(false);
         Assert.That(this.Game.TryAddPlayer(new Player(this.Game, new PlayerViews())), Is.True, "Nobody lists who has no character yet.");
+        await this.EnterAsync(new OfflinePlayer(this.Game), "Helper").ConfigureAwait(false);
+        Assert.That(await this._administration.GetPlayerAsync("Helper", default).ConfigureAwait(false), Is.Null, "Nobody plays with a client there.");
         alice.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
         carol.Account!.State = AccountState.GameMasterInvisible;
         bob.GuildStatus = new GuildMemberStatus(5, GuildPosition.NormalMember);
@@ -187,7 +190,7 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         Assert.That(await this._administration.GiveItemAsync("Tester", id, wish, default).ConfigureAwait(false), Is.EqualTo(GameServerAdminResult.Success));
         var item = player.Inventory!.Items.Single();
         Assert.That((item.Level, item.HasSkill, item.ItemSlot, item.ItemOptions.Count, item.Durability), Is.EqualTo(((byte)9, true, (byte)12, 2, this.Game.ItemPrices.GetMaximumDurability(item))));
-        Assert.That(this._rules.Log, Is.EqualTo(new[] { "granted Tester 12 Boss prize True" }));
+        Assert.That(this._rules.Log, Is.EqualTo(new[] { "granted Tester True False Boss prize True" }));
 
         Assert.That(await this._administration.GiveItemAsync("Tester", id, new(0, 4), default).ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(false, "The item doesn't exist.")));
         Assert.That(await this._administration.GiveItemAsync("Tester", id, new(0, 3, 12), default).ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(false, "The item can't have these values.")));
@@ -199,6 +202,8 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         var count = player.Inventory.Items.Count();
         Assert.That(await this._administration.GiveItemAsync("Tester", id, new(0, 3), default).ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(false, "The bag has no room for this item.")));
         Assert.That((player.Inventory.Items.Count(), this._rules.Log.Count), Is.EqualTo((count, count)));
+        Assert.That(this._rules.Log[^1], Is.EqualTo("granted Tester True False unknown  "));
+        Assert.That(player.Inventory.Items.Select(x => x.Serial), Is.Unique.And.All.Not.Null);
         this._sword.IsActive = false;
         Assert.That(await this._administration.GiveItemAsync("Tester", id, new(0, 3), default).ConfigureAwait(false), Is.EqualTo(new GameServerAdminResult(false, "The item doesn't exist.")));
     }
@@ -249,17 +254,23 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         var id = player.SelectedCharacter!.GetId();
         var defense = player.Attributes![Stats.DefenseBase];
         Assert.That(await BuffAsync(8, 60).ConfigureAwait(false), Is.EqualTo("The effect doesn't exist."));
-        Assert.That(await BuffAsync(7, 0).ConfigureAwait(false), Is.EqualTo("The duration has to be between 1 and 86400 seconds."));
-        Assert.That(await BuffAsync(7, 86_401).ConfigureAwait(false), Is.EqualTo("The duration has to be between 1 and 86400 seconds."));
+        Assert.That(await BuffAsync(7, 9).ConfigureAwait(false), Is.EqualTo("The duration has to be between 10 and 86400 seconds."));
+        Assert.That(await BuffAsync(7, 86_401).ConfigureAwait(false), Is.EqualTo("The duration has to be between 10 and 86400 seconds."));
+        this.World.Configuration.MagicEffects.Add(new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 9 });
+        this.World.Configuration.MagicEffects.Add(new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 256 });
+        Assert.That(await BuffAsync(9, 60).ConfigureAwait(false), Is.EqualTo("The effect changes nothing. Choose another one."));
+        Assert.That(await BuffAsync(256, 60).ConfigureAwait(false), Is.EqualTo("The effect doesn't exist."));
         Assert.That(player.MagicEffectList.ActiveEffects, Is.Empty);
 
         Assert.That(await BuffAsync(7, 86_400).ConfigureAwait(false), Is.Null);
-        Assert.That(await BuffAsync(7, 1).ConfigureAwait(false), Is.Null);
-        Assert.That(player.MagicEffectList.ActiveEffects.Select(x => (x.Id, x.Duration)), Is.EqualTo(new[] { ((short)7, TimeSpan.FromSeconds(1)) }));
+        Assert.That(await BuffAsync(7, 10).ConfigureAwait(false), Is.Null);
+        Assert.That(player.MagicEffectList.ActiveEffects.Select(x => (x.Id, x.Duration)), Is.EqualTo(new[] { ((short)7, TimeSpan.FromSeconds(10)) }));
         Assert.That(player.Attributes[Stats.DefenseBase], Is.EqualTo(defense + 30));
 
+        var endless = new MagicEffect(new() { Number = 11 }, Timeout.InfiniteTimeSpan, []);
+        await player.MagicEffectList.AddEffectAsync(endless).ConfigureAwait(false);
         Assert.That(await this._administration.ClearBuffsAsync("Tester", id, default).ConfigureAwait(false), Is.EqualTo(GameServerAdminResult.Success));
-        Assert.That((player.MagicEffectList.ActiveEffects.Count, player.Attributes[Stats.DefenseBase]), Is.EqualTo((0, defense)));
+        Assert.That((player.MagicEffectList.ActiveEffects.Single(), player.Attributes[Stats.DefenseBase]), Is.EqualTo((endless, defense)));
 
         await player.KillInstantlyAsync().ConfigureAwait(false);
         Assert.That(await BuffAsync(7, 60).ConfigureAwait(false), Is.EqualTo("The character is dead."));
@@ -300,9 +311,9 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         Assert.That(await StartAsync("Nothing", false, seen).ConfigureAwait(false), Is.EqualTo("The event doesn't exist."));
         Assert.That(await StartAsync("3", false, seen).ConfigureAwait(false), Is.EqualTo("The event doesn't exist."));
         Assert.That(await StartAsync("ChaosCastle", false, events.Single(x => x.Type == "ChaosCastle")).ConfigureAwait(false), Is.EqualTo("The event can't be started on this server."));
-        Assert.That(await StartAsync("DevilSquare", false, seen with { Active = true }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile."));
-        Assert.That(await StartAsync("DevilSquare", false, seen with { Enabled = false }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile."));
-        Assert.That(await StartAsync("DevilSquare", false, seen with { Type = "ChaosCastle" }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile."));
+        Assert.That(await StartAsync("DevilSquare", false, seen with { Active = true }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile. Ask for a new preview."));
+        Assert.That(await StartAsync("DevilSquare", false, seen with { Enabled = false }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile. Ask for a new preview."));
+        Assert.That(await StartAsync("DevilSquare", false, seen with { Type = "ChaosCastle" }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile. Ask for a new preview."));
         await TickAsync().ConfigureAwait(false);
         Assert.That(square.IsEventActive(this.Game), Is.False);
 
@@ -312,8 +323,9 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         await this.JoinAsync(first.Definition).ConfigureAwait(false);
         var running = (await this._administration.GetEventsAsync(default).ConfigureAwait(false)).Single(x => x.Type == "DevilSquare");
         Assert.That((running.Active, running.Participants), Is.EqualTo((true, 1)));
-        Assert.That(await StartAsync("DevilSquare", true, seen).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile."));
+        Assert.That(await StartAsync("DevilSquare", true, seen).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile. Ask for a new preview."));
         Assert.That(await StartAsync("DevilSquare", false, running).ConfigureAwait(false), Is.EqualTo("The event is already running."));
+        Assert.That(await StartAsync("DevilSquare", true, running with { Participants = 0 }).ConfigureAwait(false), Is.EqualTo("The event has changed meanwhile. Ask for a new preview."));
         Assert.That(first.State, Is.Not.EqualTo(MiniGameState.Disposed));
 
         Assert.That(await StartAsync("DevilSquare", true, running).ConfigureAwait(false), Is.Null);
@@ -331,6 +343,82 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
                 await square.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>Two starts at the same time run one after the other.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OneStartAtATimeAsync()
+    {
+        this.World.Configuration.MiniGameDefinitions.Add(this.Define(MiniGameType.DevilSquare, x => x.MapCreationPolicy = MiniGameMapCreationPolicy.Shared));
+        var plugIn = new SlowStart();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicMiniGameStartPlugIn>(plugIn);
+        var first = GameMasterEventActions.StartAsync(this.Game, MiniGameType.DevilSquare, true, default).AsTask();
+        var second = GameMasterEventActions.StartAsync(this.Game, MiniGameType.DevilSquare, true, default).AsTask();
+        Assert.That((plugIn.Stops, plugIn.Starts, second.IsCompleted), Is.EqualTo((1, 0, false)));
+        plugIn.Stopped.SetResult();
+        Assert.That(((await first.ConfigureAwait(false)).Succeeded, (await second.ConfigureAwait(false)).Succeeded), Is.EqualTo((true, true)));
+        Assert.That((plugIn.Stops, plugIn.Starts), Is.EqualTo((2, 2)));
+    }
+
+    /// <summary>What changes while an action waits for its turn counts.</summary>
+    /// <param name="isOther">Whether the player has another character then.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task TurnAsync(bool isOther)
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        var id = player.SelectedCharacter!.GetId();
+        var end = new TaskCompletionSource();
+        var work = player.RunPersistenceExclusiveAsync(async () => await end.Task.ConfigureAwait(false)).AsTask();
+        var action = this._administration.SetLevelAsync("Tester", id, 60, false, default).AsTask();
+        Assert.That((action.IsCompleted, (int)player.Attributes![Stats.Level]), Is.EqualTo((false, 50)));
+        if (isOther)
+        {
+            ((Model.Character)player.SelectedCharacter!).Id = Guid.NewGuid();
+        }
+
+        end.SetResult();
+        await work.ConfigureAwait(false);
+        Assert.That(((await action.ConfigureAwait(false)).Succeeded, (int)player.Attributes[Stats.Level]), Is.EqualTo((!isOther, isOther ? 50 : 60)));
+    }
+
+    /// <summary>Game masters are known by their character or their account.</summary>
+    /// <param name="state">The state of the account.</param>
+    /// <param name="expected">Whether it's somebody special.</param>
+    /// <returns>The task.</returns>
+    [TestCase(AccountState.Normal, false)]
+    [TestCase(AccountState.Spectator, true)]
+    [TestCase(AccountState.GameMaster, true)]
+    [TestCase(AccountState.GameMasterInvisible, true)]
+    [TestCase(AccountState.Banned, false)]
+    [TestCase(AccountState.TemporarilyBanned, false)]
+    public async Task PrivilegedAsync(AccountState state, bool expected)
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        player.Account!.State = state;
+        Assert.That((await this._administration.GetPlayerAsync("Tester", default).ConfigureAwait(false))!.Privileged, Is.EqualTo(expected));
+    }
+
+    /// <summary>Arguments and results have a limit.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OperationLimitsAsync()
+    {
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IAdminOperationPlugIn>(new SizeOperation());
+        Assert.That(await RunAsync(Sized(16_384, 'x')).ConfigureAwait(false), Is.EqualTo(16_384));
+        Assert.That(async () => await RunAsync(Sized(16_385, 'x')).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await RunAsync("{\"a\":\"" + new string('é', 8_192) + "\"}").ConfigureAwait(false), Throws.ArgumentException, "Bytes count, not letters.");
+        Assert.That(await RunAsync(Deep(15)).ConfigureAwait(false), Is.Positive);
+        Assert.That(async () => await RunAsync(Deep(16)).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await RunAsync("""{"more":1}""").ConfigureAwait(false), Throws.InvalidOperationException);
+
+        async Task<int> RunAsync(string arguments)
+            => System.Text.Encoding.UTF8.GetByteCount((await this._administration.ReadAdminOperationAsync(typeof(SizeOperation).GUID, "size", arguments, default).ConfigureAwait(false)).ToJsonString());
+
+        static string Sized(int length, char letter) => $"{{\"a\":\"{new string(letter, length - 8)}\"}}";
+        static string Deep(int arrays) => $"{{\"a\":{new string('[', arrays)}{new string(']', arrays)}}}";
     }
 
     /// <summary>The next events come in their order, with names in the wanted language.</summary>
@@ -373,9 +461,11 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
         Assert.That((await this._administration.PreviewAdminOperationAsync(write, "b_write", Arguments, default).ConfigureAwait(false)).ToJsonString(), Is.EqualTo("""{"would":"b_write {\u0022x\u0022:2}"}"""));
         Assert.That((await this._administration.ExecuteAdminOperationAsync(write, "b_write", Arguments, preview, default).ConfigureAwait(false)).ToJsonString(), Is.EqualTo("""{"did":"b_write {\u0022x\u0022:2} {\u0022was\u0022:1}"}"""));
 
-        Assert.That(async () => await this._administration.ReadAdminOperationAsync(write, "b_write", Arguments, default).ConfigureAwait(false), Throws.InvalidOperationException);
-        Assert.That(async () => await this._administration.PreviewAdminOperationAsync(read, "b_write", Arguments, default).ConfigureAwait(false), Throws.InvalidOperationException);
-        Assert.That(async () => await this._administration.PreviewAdminOperationAsync(read, "c", Arguments, default).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await this._administration.ReadAdminOperationAsync(write, "b_write", Arguments, default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await this._administration.PreviewAdminOperationAsync(read, "a_read", Arguments, default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await this._administration.ExecuteAdminOperationAsync(read, "a_read", Arguments, preview, default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await this._administration.PreviewAdminOperationAsync(read, "b_write", Arguments, default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await this._administration.PreviewAdminOperationAsync(read, "c", Arguments, default).ConfigureAwait(false), Throws.ArgumentException);
         Assert.That(async () => await this._administration.ReadAdminOperationAsync(read, "a_read", "[1]", default).ConfigureAwait(false), Throws.ArgumentException);
         Assert.That(async () => await this._administration.ReadAdminOperationAsync(read, "a_read", "{", default).ConfigureAwait(false), Throws.ArgumentException);
     }
@@ -434,6 +524,53 @@ internal sealed class GameServerAdministrationTests : MiniGameRunTestBase
     [Guid("D2E3B4C5-6F70-4892-A3B4-C5D6E7F80912")]
     [PlugIn]
     private sealed class WriteOperation() : Operation("b_write", false);
+
+    [Guid("E3F4C5D6-7081-49A3-B4C5-D6E7F8091A23")]
+    [PlugIn]
+    private sealed class SizeOperation : IAdminOperationPlugIn
+    {
+        public string Key => "size";
+
+        public AdminPluginOperationInfo Operation => new(this.GetType().GUID, "size", "size", "Operator", true, false, true, []);
+
+        public ValueTask<JsonObject> PreviewAsync(IGameContext context, JsonObject arguments, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public ValueTask<JsonObject> ExecuteAsync(IGameContext context, JsonObject arguments, JsonObject? expectedPreview, CancellationToken cancellationToken)
+            => new(arguments.ContainsKey("more") ? new JsonObject { ["a"] = new string('x', 16_377) } : arguments);
+    }
+
+    [Guid("F4A5D6E7-8192-4AB4-85D6-E7F8091A2B34")]
+    [PlugIn]
+    private sealed class SlowStart : IPeriodicMiniGameStartPlugIn
+    {
+        public TaskCompletionSource Stopped { get; } = new();
+
+        public int Stops { get; private set; }
+
+        public int Starts { get; private set; }
+
+        public MiniGameType Key => MiniGameType.DevilSquare;
+
+        public ValueTask<TimeSpan?> GetDurationUntilNextStartAsync(IGameContext gameContext, MiniGameDefinition miniGameDefinition) => default;
+
+        public ValueTask<MiniGameContext?> GetMiniGameContextAsync(IGameContext gameContext, MiniGameDefinition miniGameDefinition) => default;
+
+        public bool IsEventActive(IGameContext gameContext) => true;
+
+        public bool IsEnabledOn(IGameContext gameContext) => true;
+
+        public async ValueTask DisposeRunningGamesAsync(IGameContext gameContext)
+        {
+            this.Stops++;
+            await this.Stopped.Task.ConfigureAwait(false);
+        }
+
+        public ValueTask ExecuteTaskAsync(GameContext gameContext) => default;
+
+        public void ForceStart() => this.Starts++;
+
+        public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone) => null;
+    }
 
     private abstract class Operation(string name, bool isReadOnly) : IAdminOperationPlugIn
     {

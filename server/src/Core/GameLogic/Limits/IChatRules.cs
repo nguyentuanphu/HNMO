@@ -46,10 +46,10 @@ public interface IChatRules
     /// <returns>The task.</returns>
     ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason);
 
-    /// <summary>Writes down that an administrator has given an item to a player.</summary>
+    /// <summary>Writes down that an administrator gives an item to a player. It's called before the item is in the bag.</summary>
     /// <param name="player">The player.</param>
-    /// <param name="item">The item in its bag.</param>
-    /// <param name="specification">What was asked for, with who gave it and why.</param>
+    /// <param name="item">The item, which has its serial number. If it can't be put into the bag then, there is a note without an item.</param>
+    /// <param name="specification">What was asked for, with who gave it and why. If it isn't said whether the item is bound, the settings for gifts decide.</param>
     /// <returns>The task.</returns>
     ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification);
 

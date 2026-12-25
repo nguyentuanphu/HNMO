@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Administration;
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
@@ -16,6 +17,9 @@ using HNMO.Interfaces;
 /// <summary>What an administrator can do with the events of a running game.</summary>
 public static class GameMasterEventActions
 {
+    // One at a time for each running game.
+    private static readonly ConditionalWeakTable<IGameContext, SemaphoreSlim> Turns = [];
+
     /// <summary>Starts the mini games of a type which are for everybody.</summary>
     /// <param name="context">The running game.</param>
     /// <param name="type">The type.</param>
@@ -25,30 +29,20 @@ public static class GameMasterEventActions
     /// <returns>The result.</returns>
     /// <remarks>
     /// The plug-in begins them the next time it looks what there is to do. It waits until everybody has left the running games, so nobody
-    /// in them may wait for this.
+    /// in them may wait for this. Two starts in the same running game wait for each other.
     /// </remarks>
     public static async ValueTask<GameServerAdminResult> StartAsync(IGameContext context, MiniGameType type, bool restart, CancellationToken cancellationToken, LiveEventInfo? expectedEvent = null)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (FindStartable(context, type) is not { } plugIn)
+        var turn = Turns.GetValue(context, _ => new(1, 1));
+        await turn.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return GameMasterActions.Fail("The event can't be started on this server.");
+            return await StartInTurnAsync(context, type, restart, expectedEvent).ConfigureAwait(false);
         }
-
-        var isActive = plugIn.IsEventActive(context);
-        if (expectedEvent is not null && (expectedEvent.Type != type.ToString() || !expectedEvent.Enabled || expectedEvent.Active != isActive))
+        finally
         {
-            return GameMasterActions.Fail("The event has changed meanwhile.");
+            turn.Release();
         }
-
-        if (isActive && !restart)
-        {
-            return GameMasterActions.Fail("The event is already running.");
-        }
-
-        await plugIn.DisposeRunningGamesAsync(context).ConfigureAwait(false);
-        plugIn.ForceStart();
-        return GameServerAdminResult.Success;
     }
 
     /// <summary>Gets the plug-in which starts the mini games of a type.</summary>
@@ -76,9 +70,35 @@ public static class GameMasterEventActions
                     isEnabled,
                     plugIn.IsEventActive(context),
                     isEnabled ? plugIn.GetNextStartUtc(now, zone) - now : null,
-                    context.MiniGames.GetRunningMiniGames(plugIn.Key).Where(x => x.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared).Sum(x => x.PlayerCount));
+                    CountPlayers(context, plugIn.Key));
             })];
     }
+
+    private static async ValueTask<GameServerAdminResult> StartInTurnAsync(IGameContext context, MiniGameType type, bool restart, LiveEventInfo? expectedEvent)
+    {
+        if (FindStartable(context, type) is not { } plugIn)
+        {
+            return GameMasterActions.Fail("The event can't be started on this server.");
+        }
+
+        var isActive = plugIn.IsEventActive(context);
+        if (expectedEvent is not null && (expectedEvent.Type != type.ToString() || !expectedEvent.Enabled || expectedEvent.Active != isActive || expectedEvent.Participants != CountPlayers(context, type)))
+        {
+            return GameMasterActions.Fail("The event has changed meanwhile. Ask for a new preview.");
+        }
+
+        if (isActive && !restart)
+        {
+            return GameMasterActions.Fail("The event is already running.");
+        }
+
+        await plugIn.DisposeRunningGamesAsync(context).ConfigureAwait(false);
+        plugIn.ForceStart();
+        return GameServerAdminResult.Success;
+    }
+
+    private static int CountPlayers(IGameContext context, MiniGameType type)
+        => context.MiniGames.GetRunningMiniGames(type).Where(x => x.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared).Sum(x => x.PlayerCount);
 
     private static bool IsStartable(IGameContext context, IPeriodicMiniGameStartPlugIn plugIn)
         => plugIn.IsEnabledOn(context)

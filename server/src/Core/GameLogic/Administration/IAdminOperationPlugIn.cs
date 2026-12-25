@@ -31,5 +31,6 @@ public interface IAdminOperationPlugIn : IStrategyPlugIn<string>
     /// <param name="expectedPreview">The preview which was seen before; <c>null</c> if there was none.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
+    /// <exception cref="ArgumentException">The preview isn't the same any more, or an argument isn't possible.</exception>
     ValueTask<JsonObject> ExecuteAsync(IGameContext context, JsonObject arguments, JsonObject? expectedPreview, CancellationToken cancellationToken);
 }

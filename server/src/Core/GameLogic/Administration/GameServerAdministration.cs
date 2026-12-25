@@ -10,6 +10,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Offline;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 
@@ -19,6 +20,12 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
 {
     /// <summary>The most players of one page.</summary>
     public const int MaximumPageSize = 100;
+
+    /// <summary>The most bytes of the arguments or the result of an operation.</summary>
+    public const int MaximumOperationBytes = 16 * 1024;
+
+    /// <summary>The most levels of the arguments of an operation.</summary>
+    public const int MaximumOperationDepth = 16;
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<LivePlayerInfo>> GetPlayerSnapshotAsync(CancellationToken cancellationToken)
@@ -38,7 +45,7 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
 
     /// <inheritdoc />
     public async ValueTask<LivePlayerInfo?> GetPlayerAsync(string characterName, CancellationToken cancellationToken)
-        => await this.FindAsync(characterName, null, cancellationToken).ConfigureAwait(false) is { } player ? Describe(player) : null;
+        => await this.FindAsync(characterName, cancellationToken).ConfigureAwait(false) is { } player ? Describe(player) : null;
 
     /// <inheritdoc />
     public ValueTask<GameServerAdminResult> TeleportAsync(string characterName, Guid characterId, ushort mapNumber, byte x, byte y, CancellationToken cancellationToken)
@@ -83,43 +90,46 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
     }
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">There is no such operation, or it changes something.</exception>
-    /// <exception cref="ArgumentException">The arguments aren't a JSON object.</exception>
-    public ValueTask<JsonObject> ReadAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken)
-    {
-        var plugIn = this.GetOperation(plugInId, name);
-        return plugIn.Operation.ReadOnly
-            ? plugIn.ExecuteAsync(context, Parse(arguments), null, cancellationToken)
-            : throw new InvalidOperationException($"The operation {name} changes something, so it needs a preview.");
-    }
+    /// <exception cref="ArgumentException">There is no such operation, it changes something, or the arguments aren't a small JSON object.</exception>
+    /// <exception cref="InvalidOperationException">The result is too long.</exception>
+    public async ValueTask<JsonObject> ReadAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken)
+        => Check(await this.GetOperation(plugInId, name, true).ExecuteAsync(context, Parse(arguments), null, cancellationToken).ConfigureAwait(false));
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">There is no such operation.</exception>
-    /// <exception cref="ArgumentException">The arguments aren't a JSON object.</exception>
-    public ValueTask<JsonObject> PreviewAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken)
-        => this.GetOperation(plugInId, name).PreviewAsync(context, Parse(arguments), cancellationToken);
+    /// <exception cref="ArgumentException">There is no such operation, it only reads, or the arguments aren't a small JSON object.</exception>
+    /// <exception cref="InvalidOperationException">The result is too long.</exception>
+    public async ValueTask<JsonObject> PreviewAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken)
+        => Check(await this.GetOperation(plugInId, name, false).PreviewAsync(context, Parse(arguments), cancellationToken).ConfigureAwait(false));
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">There is no such operation.</exception>
-    /// <exception cref="ArgumentException">The arguments aren't a JSON object.</exception>
-    public ValueTask<JsonObject> ExecuteAdminOperationAsync(Guid plugInId, string name, string arguments, JsonObject expectedPreview, CancellationToken cancellationToken)
-        => this.GetOperation(plugInId, name).ExecuteAsync(context, Parse(arguments), expectedPreview, cancellationToken);
+    /// <exception cref="ArgumentException">There is no such operation, it only reads, the arguments aren't a small JSON object, or the preview isn't the same any more.</exception>
+    /// <exception cref="InvalidOperationException">The result is too long. The operation has run nevertheless.</exception>
+    public async ValueTask<JsonObject> ExecuteAdminOperationAsync(Guid plugInId, string name, string arguments, JsonObject expectedPreview, CancellationToken cancellationToken)
+        => Check(await this.GetOperation(plugInId, name, false).ExecuteAsync(context, Parse(arguments), expectedPreview, cancellationToken).ConfigureAwait(false));
 
     private static JsonObject Parse(string arguments)
     {
+        if (Encoding.UTF8.GetByteCount(arguments) > MaximumOperationBytes)
+        {
+            throw new ArgumentException("The arguments are longer than 16 KiB. Shorten them.", nameof(arguments));
+        }
+
         try
         {
-            return JsonNode.Parse(arguments) as JsonObject ?? throw new ArgumentException("The arguments have to be a JSON object.", nameof(arguments));
+            return JsonNode.Parse(arguments, documentOptions: new() { MaxDepth = MaximumOperationDepth }) as JsonObject ?? throw new ArgumentException("The arguments have to be a JSON object.", nameof(arguments));
         }
         catch (JsonException exception)
         {
-            throw new ArgumentException("The arguments aren't valid JSON.", nameof(arguments), exception);
+            throw new ArgumentException("The arguments aren't valid JSON, or have more than 16 levels.", nameof(arguments), exception);
         }
     }
 
-    /// <returns>What is known about the player; <c>null</c> if no character is in the game.</returns>
+    private static JsonObject Check(JsonObject result)
+        => Encoding.UTF8.GetByteCount(result.ToJsonString()) <= MaximumOperationBytes ? result : throw new InvalidOperationException("The result is longer than 16 KiB. Ask for less.");
+
+    /// <returns>What is known about the player; <c>null</c> if it's nobody with a client, or if no character is in the game.</returns>
     private static LivePlayerInfo? Describe(Player player)
-        => player is { IsLeaving: false, SelectedCharacter: { } character, Account: { } account, Attributes: { } attributes }
+        => player is not OfflinePlayer and { IsLeaving: false, SelectedCharacter: { } character, Account: { } account, Attributes: { } attributes }
             ? new(
                 character.GetId(),
                 account.LoginName,
@@ -130,27 +140,47 @@ public sealed class GameServerAdministration(IGameContext context) : IGameServer
                 (int)attributes[Stats.Level],
                 (int)attributes[Stats.MasterLevel],
                 player.GuildStatus?.GuildId,
-                character.CharacterStatus >= CharacterStatus.GameMaster || account.State is AccountState.GameMaster or AccountState.GameMasterInvisible)
+                character.CharacterStatus >= CharacterStatus.GameMaster || account.State is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned))
             : null;
 
-    private async ValueTask<Player?> FindAsync(string characterName, Guid? characterId, CancellationToken cancellationToken)
+    private static bool IsPlaying(Player player, string characterName)
+        => player is { IsLeaving: false, SelectedCharacter: { } character } && string.Equals(character.Name, characterName, StringComparison.OrdinalIgnoreCase);
+
+    private async ValueTask<Player?> FindAsync(string characterName, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var players = await context.GetPlayersAsync().ConfigureAwait(false);
-        return players.FirstOrDefault(x => !x.IsLeaving
-            && x.SelectedCharacter is { } character
-            && string.Equals(character.Name, characterName, StringComparison.OrdinalIgnoreCase)
-            && (characterId is null || character.GetId() == characterId));
+        return players.FirstOrDefault(x => x is not OfflinePlayer && IsPlaying(x, characterName));
     }
 
-    /// <remarks>The identifier has to fit too, so that nothing happens to another character which got the same name meanwhile.</remarks>
+    /// <remarks>
+    /// The identifier has to fit too, so that nothing happens to another character which got the same name meanwhile. That's checked when
+    /// it's the turn of the player, who can have changed the character until then.
+    /// </remarks>
     private async ValueTask<GameServerAdminResult> RunAsync(string characterName, Guid characterId, Func<Player, ValueTask<GameServerAdminResult>> action, CancellationToken cancellationToken)
-        => await this.FindAsync(characterName, characterId, cancellationToken).ConfigureAwait(false) is { } player
-            ? await action(player).ConfigureAwait(false)
-            : GameMasterActions.Fail("The character isn't in the game.");
+    {
+        if (await this.FindAsync(characterName, cancellationToken).ConfigureAwait(false) is not { } player)
+        {
+            return GameMasterActions.NotInGame;
+        }
 
-    private IAdminOperationPlugIn GetOperation(Guid plugInId, string name)
-        => context.PlugInManager.GetStrategy<string, IAdminOperationPlugIn>(name) is { } plugIn && plugIn.Operation.PlugInId == plugInId
-            ? plugIn
-            : throw new InvalidOperationException($"There is no operation {name}.");
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return IsPlaying(player, characterName) && player.SelectedCharacter?.GetId() == characterId
+                ? await action(player).ConfigureAwait(false)
+                : GameMasterActions.NotInGame;
+        }).ConfigureAwait(false);
+    }
+
+    private IAdminOperationPlugIn GetOperation(Guid plugInId, string name, bool isReading)
+    {
+        if (context.PlugInManager.GetStrategy<string, IAdminOperationPlugIn>(name) is not { } plugIn || plugIn.Operation.PlugInId != plugInId)
+        {
+            throw new ArgumentException($"There is no operation {name}. Look at the list of operations again.", nameof(name));
+        }
+
+        return plugIn.Operation.ReadOnly == isReading ? plugIn
+            : throw new ArgumentException(isReading ? $"The operation {name} changes something. Ask for a preview first." : $"The operation {name} only reads. Run it without a preview.", nameof(name));
+    }
 }

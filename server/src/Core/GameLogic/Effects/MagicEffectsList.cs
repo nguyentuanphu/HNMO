@@ -76,14 +76,18 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     {
         ArgumentOutOfRangeException.ThrowIfNegative(effect.Id, nameof(effect));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(effect.Id, MaximumNumber, nameof(effect));
-        ArgumentOutOfRangeException.ThrowIfLessThan(effect.Duration, TimeSpan.Zero, nameof(effect));
+        if (effect.HasEnd)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(effect.Duration, TimeSpan.Zero, nameof(effect));
+        }
+
         if (owner is AttackableNpcBase npc && !npc.Accepts(effect))
         {
             return;
         }
 
         var end = new CancellationTokenSource();
-        var time = clock.Delay(effect.Duration, end.Token);
+        var time = effect.HasEnd ? clock.Delay(effect.Duration, end.Token) : Task.Delay(effect.Duration, end.Token);
         var views = new List<AreaChange>();
         lock (this._presence.Gate)
         {
@@ -121,6 +125,10 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     /// <summary>Ends all effects.</summary>
     /// <returns>The task.</returns>
     public async ValueTask ClearAllEffectsAsync() => await this.RemoveAsync(_ => true).ConfigureAwait(false);
+
+    /// <summary>Ends all effects which would end by themselves some time.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask ClearTimedEffectsAsync() => await this.RemoveAsync(x => x.HasEnd).ConfigureAwait(false);
 
     /// <summary>Ends the effects which don't outlast a death.</summary>
     /// <returns>The task.</returns>

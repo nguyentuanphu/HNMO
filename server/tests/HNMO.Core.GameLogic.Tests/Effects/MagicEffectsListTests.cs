@@ -194,9 +194,24 @@ internal class MagicEffectsListTests
         Assert.That(() => this._clock.RunningDelays, Is.Zero.After(3000, 5));
     }
 
+    /// <summary>An effect without an end waits for nothing, and stays when the ones with an end are cleared.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EndlessAsync()
+    {
+        await this._npc.MagicEffectList.AddEffectAsync(Create(55, -20)).ConfigureAwait(false);
+        var waiting = this._clock.RunningDelays;
+        await this._npc.MagicEffectList.AddEffectAsync(new MagicEffect(CreateDefinition(56), System.Threading.Timeout.InfiniteTimeSpan, Create(56, -20).PowerUps)).ConfigureAwait(false);
+        Assert.That(this._clock.RunningDelays, Is.EqualTo(waiting));
+        await this._npc.MagicEffectList.ClearTimedEffectsAsync().ConfigureAwait(false);
+        Assert.That((this._npc.MagicEffectList.ActiveEffects.Single().Id, this.Defense), Is.EqualTo(((short)56, 80f)));
+        await this._npc.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        Assert.That((this._npc.MagicEffectList.ActiveEffects.Count, this.Defense), Is.EqualTo((0, 100f)));
+    }
+
     /// <summary>A duration for which nobody can wait is refused, and nothing of the effect stays.</summary>
     /// <param name="milliseconds">The duration.</param>
-    [TestCase(-1)]
+    [TestCase(-2)]
     [TestCase(-5)]
     [TestCase(60L * 24 * 60 * 60 * 1000)]
     public void ImpossibleDuration(long milliseconds)

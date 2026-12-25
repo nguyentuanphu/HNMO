@@ -32,11 +32,11 @@ internal sealed class GameServerAdministrationTests : GameServerTestBase
         Assert.That((await server.TeleportAsync("Tester", id, 99, 1, 2, default).ConfigureAwait(false)).Error, Does.Contain("map"));
         Assert.That((await server.GiveItemAsync("Tester", id, new(15, 99), default).ConfigureAwait(false)).Error, Does.Contain("item"));
         Assert.That((await server.SetLevelAsync("Tester", id, 0, false, default).ConfigureAwait(false)).Error, Does.Contain("level"));
-        Assert.That((await server.ApplyBuffAsync("Tester", id, 99, 5, default).ConfigureAwait(false)).Error, Does.Contain("effect"));
+        Assert.That((await server.ApplyBuffAsync("Tester", id, 99, 60, default).ConfigureAwait(false)).Error, Does.Contain("effect"));
         Assert.That((await server.ClearBuffsAsync("Tester", id, default).ConfigureAwait(false)).Succeeded, Is.True);
         Assert.That((await server.StartEventAsync("x", false, new("x", "x", true, false, null), default).ConfigureAwait(false)).Error, Does.Contain("event"));
-        Assert.That(async () => await server.ReadAdminOperationAsync(Guid.Empty, "x", "{}", default).ConfigureAwait(false), Throws.InvalidOperationException);
-        Assert.That(async () => await server.PreviewAdminOperationAsync(Guid.Empty, "x", "{}", default).ConfigureAwait(false), Throws.InvalidOperationException);
-        Assert.That(async () => await server.ExecuteAdminOperationAsync(Guid.Empty, "x", "{}", [], default).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await server.ReadAdminOperationAsync(Guid.Empty, "x", "{}", default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await server.PreviewAdminOperationAsync(Guid.Empty, "x", "{}", default).ConfigureAwait(false), Throws.ArgumentException);
+        Assert.That(async () => await server.ExecuteAdminOperationAsync(Guid.Empty, "x", "{}", [], default).ConfigureAwait(false), Throws.ArgumentException);
     }
 }

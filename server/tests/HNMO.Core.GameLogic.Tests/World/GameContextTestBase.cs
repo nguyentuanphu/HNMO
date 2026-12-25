@@ -62,6 +62,12 @@ internal abstract class GameContextTestBase
         var views = new PlayerViews();
         var player = new Player(this.Game, views);
         views.Player = player;
+        await this.EnterAsync(player, name).ConfigureAwait(false);
+        return player;
+    }
+
+    protected async Task EnterAsync(Player player, string name)
+    {
         Assert.That(this.Game.TryAddPlayer(player), Is.True);
         foreach (var state in new[] { PlayerState.LoginScreen, PlayerState.Authenticated, PlayerState.CharacterSelection })
         {
@@ -72,7 +78,6 @@ internal abstract class GameContextTestBase
         var character = this.World.Character();
         character.Name = name;
         Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
-        return player;
     }
 
     protected async Task PassAsync(int milliseconds, int steps = 10)

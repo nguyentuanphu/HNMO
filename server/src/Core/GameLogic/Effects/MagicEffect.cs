@@ -11,7 +11,7 @@ using HNMO.DataModel.Configuration;
 /// A magic effect of somebody, such as a blessing or ice. Each one is used once.
 /// </summary>
 /// <param name="definition">The kind of effect.</param>
-/// <param name="duration">How long it lasts.</param>
+/// <param name="duration">How long it lasts; <see cref="Timeout.InfiniteTimeSpan"/> if it has no end.</param>
 /// <param name="powerUps">What it does to attributes.</param>
 public class MagicEffect(MagicEffectDefinition definition, TimeSpan duration, IReadOnlyList<EffectPowerUp> powerUps)
 {
@@ -23,6 +23,9 @@ public class MagicEffect(MagicEffectDefinition definition, TimeSpan duration, IR
 
     /// <summary>Gets how long it lasts.</summary>
     public TimeSpan Duration { get; } = duration;
+
+    /// <summary>Gets a value indicating whether it ends by itself.</summary>
+    public bool HasEnd => this.Duration != Timeout.InfiniteTimeSpan;
 
     /// <summary>Gets or sets a value indicating whether it goes on after the player has left and come back.</summary>
     /// <remarks>Missing: nobody saves it yet.</remarks>

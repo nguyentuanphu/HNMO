@@ -11,10 +11,13 @@ using HNMO.Interfaces;
 /// <summary>What an administrator can do with a player who is in the game.</summary>
 public static class GameMasterActions
 {
+    /// <summary>The shortest time of an effect, in seconds.</summary>
+    public const int MinimumBuffSeconds = 10;
+
     /// <summary>The longest time of an effect, in seconds: one day.</summary>
     public const int MaximumBuffSeconds = 24 * 60 * 60;
 
-    private static readonly GameServerAdminResult NotInGame = Fail("The character isn't in the game.");
+    internal static readonly GameServerAdminResult NotInGame = Fail("The character isn't in the game.");
 
     /// <summary>Gives a character another level.</summary>
     /// <param name="player">The player.</param>
@@ -67,6 +70,7 @@ public static class GameMasterActions
     /// <param name="player">The player.</param>
     /// <param name="item">What the item is like.</param>
     /// <returns>The result.</returns>
+    /// <remarks>It's noted who gives it and why before the item is in the bag. If something goes wrong then, the note has no item.</remarks>
     public static async ValueTask<GameServerAdminResult> GiveItemAsync(Player player, ItemSpecification item)
     {
         var context = player.GameContext;
@@ -81,6 +85,7 @@ public static class GameMasterActions
         }
 
         var values = GameMasterItemFactory.CreateNewItem(context, definition, item);
+        var note = item with { GrantedBy = string.IsNullOrWhiteSpace(item.GrantedBy) ? "unknown" : item.GrantedBy, GrantReason = item.GrantReason ?? string.Empty };
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             if (player.IsLeaving)
@@ -88,13 +93,12 @@ public static class GameMasterActions
                 return NotInGame;
             }
 
-            if (await TryKeepAsync(player, values).ConfigureAwait(false) is not { } stored)
+            if (await TryKeepAsync(player, values, x => context.ChatRules.NoteGrantedItemAsync(player, x, note)).ConfigureAwait(false) is not { } stored)
             {
                 return Fail("The bag has no room for this item.");
             }
 
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
-            await context.ChatRules.NoteGrantedItemAsync(player, stored, item).ConfigureAwait(false);
             return GameServerAdminResult.Success;
         }).ConfigureAwait(false);
     }
@@ -104,20 +108,20 @@ public static class GameMasterActions
     /// <param name="effectNumber">The number of the effect.</param>
     /// <param name="durationSeconds">How long it lasts, in seconds.</param>
     /// <returns>The result.</returns>
-    /// <remarks>Unconfirmed: the longest time is one day, and the chance of the effect doesn't count.</remarks>
+    /// <remarks>The chance of the effect doesn't count. A time out of the limits is refused, not changed.</remarks>
     public static async ValueTask<GameServerAdminResult> ApplyBuffAsync(Player player, short effectNumber, int durationSeconds)
     {
-        if (durationSeconds is < 1 or > MaximumBuffSeconds)
+        if (durationSeconds is < MinimumBuffSeconds or > MaximumBuffSeconds)
         {
-            return Fail($"The duration has to be between 1 and {MaximumBuffSeconds} seconds.");
+            return Fail($"The duration has to be between {MinimumBuffSeconds} and {MaximumBuffSeconds} seconds.");
         }
 
-        if (player.GameContext.Configuration.MagicEffects.FirstOrDefault(x => x.Number == effectNumber) is not { } definition)
+        if (effectNumber is < 0 or > MagicEffectsList.MaximumNumber || player.GameContext.Configuration.MagicEffects.FirstOrDefault(x => x.Number == effectNumber) is not { } definition)
         {
             return Fail("The effect doesn't exist.");
         }
 
-        if (player.IsLeaving || player.CreateOwnEffect(definition, TimeSpan.FromSeconds(durationSeconds)) is not { } effect)
+        if (player.IsLeaving)
         {
             return NotInGame;
         }
@@ -127,11 +131,16 @@ public static class GameMasterActions
             return Fail("The character is dead.");
         }
 
+        if (player.CreateOwnEffect(definition, TimeSpan.FromSeconds(durationSeconds)) is not { PowerUps.Count: > 0 } effect)
+        {
+            return Fail("The effect changes nothing. Choose another one.");
+        }
+
         await player.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         return GameServerAdminResult.Success;
     }
 
-    /// <summary>Ends all effects.</summary>
+    /// <summary>Ends all effects which would end by themselves some time, also the harmful ones.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The result.</returns>
     public static async ValueTask<GameServerAdminResult> ClearBuffsAsync(Player player)
@@ -141,7 +150,7 @@ public static class GameMasterActions
             return NotInGame;
         }
 
-        await player.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+        await player.MagicEffectList.ClearTimedEffectsAsync().ConfigureAwait(false);
         return GameServerAdminResult.Success;
     }
 
@@ -153,8 +162,9 @@ public static class GameMasterActions
     /// <summary>Stores an item in the bag. Nothing stays behind if its place was taken meanwhile.</summary>
     /// <param name="player">The player, who has its turn to change stored data.</param>
     /// <param name="values">What the item is like.</param>
+    /// <param name="prepare">Gets the item, with its serial number, before it's in the bag. Not called without room.</param>
     /// <returns>The stored item; <c>null</c> if there is no room.</returns>
-    internal static async ValueTask<Item?> TryKeepAsync(Player player, TemporaryItem values)
+    internal static async ValueTask<Item?> TryKeepAsync(Player player, TemporaryItem values, Func<Item, ValueTask>? prepare = null)
     {
         if (player.Inventory is not { } inventory || inventory.CheckInvSpace(values) is null)
         {
@@ -162,12 +172,25 @@ public static class GameMasterActions
         }
 
         var item = player.CreateStoredItem(values);
-        if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+        var isKept = false;
+        try
         {
-            return item;
+            if (prepare is not null)
+            {
+                item.EnsureSerial();
+                await prepare(item).ConfigureAwait(false);
+            }
+
+            isKept = await inventory.AddItemAsync(item).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!isKept)
+            {
+                await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            }
         }
 
-        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-        return null;
+        return isKept ? item : null;
     }
 }
