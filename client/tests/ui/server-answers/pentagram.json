@@ -1,0 +1,340 @@
+{
+  "v": 1,
+  "enabled": true,
+  "details": 2,
+  "worn": {
+    "number": 208,
+    "element": 1,
+    "usable": 4,
+    "errtels": [
+      {
+        "number": 221,
+        "element": 1,
+        "options": [
+          {
+            "index": 0,
+            "level": 3,
+            "value": 45,
+            "place": 1,
+            "name": "Elemental Dmg \u002B%d"
+          },
+          {
+            "index": 14,
+            "level": 2,
+            "value": 7,
+            "place": 2,
+            "name": "\u002B%d%% Attack Against Dark Element"
+          }
+        ]
+      },
+      null,
+      null,
+      null,
+      null
+    ],
+    "set": [
+      {
+        "option": 4,
+        "active": false,
+        "needs": [
+          {
+            "number": 221,
+            "rank": 3,
+            "level": 5
+          },
+          {
+            "number": 231,
+            "rank": 3,
+            "level": 5
+          }
+        ]
+      },
+      {
+        "option": 3,
+        "active": false,
+        "needs": [
+          {
+            "number": 221,
+            "rank": 2,
+            "level": 3
+          }
+        ]
+      }
+    ],
+    "extract": [
+      {
+        "zen": 100000,
+        "successRate": 9000,
+        "terms": 1805857265,
+        "slot": 0
+      }
+    ]
+  },
+  "items": [
+    {
+      "slot": 12,
+      "number": 221,
+      "element": 1,
+      "errtel": {
+        "number": 221,
+        "element": 1,
+        "options": [
+          {
+            "index": 0,
+            "level": 2,
+            "value": 38,
+            "place": 1,
+            "name": "Elemental Dmg \u002B%d"
+          }
+        ]
+      },
+      "levelUp": {
+        "zen": 150000,
+        "successRate": 7000,
+        "terms": 4280845765,
+        "toLevel": 3,
+        "materials": [
+          {
+            "group": 12,
+            "number": 150,
+            "name": "Elemental Rune",
+            "need": 1,
+            "have": 1
+          },
+          {
+            "group": 14,
+            "number": 13,
+            "name": "Jewel of Bless",
+            "need": 1,
+            "have": 1
+          }
+        ]
+      },
+      "rankUp": {
+        "zen": 100000,
+        "successRate": 5000,
+        "terms": 986959907,
+        "toRank": 2,
+        "materials": [
+          {
+            "group": 12,
+            "number": 151,
+            "name": "12/151",
+            "need": 1,
+            "have": 0
+          },
+          {
+            "group": 14,
+            "number": 13,
+            "name": "Jewel of Bless",
+            "need": 1,
+            "have": 1
+          },
+          {
+            "group": 14,
+            "number": 14,
+            "name": "Jewel of Soul",
+            "need": 1,
+            "have": 0
+          }
+        ]
+      }
+    },
+    {
+      "slot": 14,
+      "number": 203,
+      "element": 0,
+      "errtels": [
+        {
+          "number": 221,
+          "element": 1,
+          "options": [
+            {
+              "index": 0,
+              "level": 0,
+              "value": 30,
+              "place": 1,
+              "name": "Elemental Dmg \u002B%d"
+            }
+          ]
+        },
+        null,
+        null,
+        null,
+        null
+      ],
+      "usable": 3
+    }
+  ],
+  "mixes": [
+    {
+      "zen": 100000,
+      "successRate": 8000,
+      "terms": 2683215277,
+      "mix": 1,
+      "slot": 0,
+      "materials": [
+        {
+          "group": 12,
+          "number": 148,
+          "name": "12/148",
+          "need": 1,
+          "have": 0
+        },
+        {
+          "group": 12,
+          "number": 15,
+          "name": "Jewel of Chaos",
+          "need": 1,
+          "have": 0
+        }
+      ],
+      "results": [
+        {
+          "number": 145,
+          "name": "12/145",
+          "share": 10000
+        }
+      ]
+    },
+    {
+      "zen": 100000,
+      "successRate": 6000,
+      "terms": 3683748961,
+      "mix": 2,
+      "slot": 0,
+      "materials": [
+        {
+          "group": 12,
+          "number": 149,
+          "name": "12/149",
+          "need": 1,
+          "have": 0
+        },
+        {
+          "group": 12,
+          "number": 15,
+          "name": "Jewel of Chaos",
+          "need": 1,
+          "have": 0
+        }
+      ],
+      "results": [
+        {
+          "number": 147,
+          "name": "12/147",
+          "share": 10000
+        }
+      ]
+    },
+    {
+      "zen": 100000,
+      "successRate": 5000,
+      "terms": 2128223088,
+      "mix": 3,
+      "slot": 0,
+      "materials": [
+        {
+          "group": 12,
+          "number": 145,
+          "name": "12/145",
+          "need": 1,
+          "have": 0
+        },
+        {
+          "group": 12,
+          "number": 147,
+          "name": "12/147",
+          "need": 1,
+          "have": 0
+        },
+        {
+          "group": 14,
+          "number": 13,
+          "name": "Jewel of Bless",
+          "need": 1,
+          "have": 1
+        }
+      ],
+      "results": [
+        {
+          "number": 221,
+          "name": "12/221",
+          "share": 4000
+        },
+        {
+          "number": 231,
+          "name": "12/231",
+          "share": 3000
+        },
+        {
+          "number": 241,
+          "name": "12/241",
+          "share": 2000
+        },
+        {
+          "number": 251,
+          "name": "12/251",
+          "share": 1000
+        }
+      ]
+    },
+    {
+      "zen": 100000,
+      "successRate": 5000,
+      "terms": 2194864613,
+      "mix": 7,
+      "slot": 14,
+      "materials": [
+        {
+          "group": 14,
+          "number": 42,
+          "name": "Jewel of Harmony",
+          "need": 1,
+          "have": 0
+        }
+      ],
+      "results": [
+        {
+          "number": 144,
+          "name": "12/144",
+          "share": 5000
+        },
+        {
+          "number": 145,
+          "name": "12/145",
+          "share": 1500
+        },
+        {
+          "number": 146,
+          "name": "12/146",
+          "share": 2500
+        },
+        {
+          "number": 147,
+          "name": "12/147",
+          "share": 500
+        },
+        {
+          "number": 150,
+          "name": "Elemental Rune",
+          "share": 500
+        }
+      ],
+      "pentagram": {
+        "name": "Frozen Pentagram",
+        "element": 0,
+        "hasErrtels": true
+      }
+    }
+  ],
+  "costs": {
+    "levelUpZenPerLevel": 100000,
+    "rankUpZen": 1000000,
+    "npcName": null,
+    "extractZen": 100000,
+    "mixNpc": 0
+  },
+  "result": "TermsChanged",
+  "open": true
+}

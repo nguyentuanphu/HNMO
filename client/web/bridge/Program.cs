@@ -362,6 +362,8 @@ int ResolvePrimaryConnectPort() =>
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
+portalOptions.ResolveSecondaryApiKey = season =>
+    Portal.ResolveSecondaryApiKeyFile(season, portalOptions, builder.Environment.ContentRootPath);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));

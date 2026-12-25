@@ -6055,7 +6055,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>These values are the same in Season 6.3, Season 9, Arena and Classic. They are saved in the shared account, apart from the characters and the vault of {0} below. The player must be offline.</value>
   </data>
   <data name="SharedAccountLoginNameHint" xml:space="preserve">
-    <value>The login name can't be changed here: the seasons find their characters by it.</value>
+    <value>The same in all seasons. It is changed at the top of this page.</value>
   </data>
   <data name="SharedAccountChangeCoins" xml:space="preserve">
     <value>Change coins</value>
@@ -6149,5 +6149,8 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
     <value>The database did not save the changes.</value>
+  </data>
+  <data name="WebsiteAdminPanelClosedNotice" xml:space="preserve">
+    <value>The admin panel isn't open through the website yet: create an admin user first, on the host computer ({0}).</value>
   </data>
 </root>

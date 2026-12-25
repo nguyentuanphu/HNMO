@@ -198,6 +198,10 @@ else
     <EventCard Id="pentagram" Title="@this.T("Pentagrams and elements", "Pentagram và ngũ hành")" About="@this.T("Elemental damage of Season 9, and the errtels which are set into a pentagram.", "Sát thương ngũ hành của Season 9 và các Errtel gắn vào Pentagram.")" @bind-IsOn="c.PentagramEnabled" Summary="@string.Format(this.T("Elemental damage × {0}, {1}% more against the weaker element. Raising an errtel works in {2}% of all tries at first and never less than {3}%.", "Sát thương ngũ hành × {0}, thêm {1}% khi khắc hệ. Nâng cấp Errtel thành công {2}% lúc đầu và không thấp hơn {3}%."), c.PentagramElementalDamageMultiplier.ToString("0.##", CultureInfo.CurrentCulture), c.PentagramElementalAdvantageBonusPct, c.ErrtelLevelUpBaseRatePct, c.ErrtelLevelUpMinimumRatePct)">
         <ChildContent>
             <div class="event-fields">
+                <div class="form-check form-switch event-fields__all mb-2">
+                    <input class="form-check-input" type="checkbox" id="pentagram-monster-damage" @bind="c.PentagramMonstersHaveElements" />
+                    <label class="form-check-label" for="pentagram-monster-damage">@this.T("Monsters have elements", "Quái có ngũ hành")</label>
+                </div>
                 <AmountField TValue="double" Label="@this.T("Elemental damage", "Sát thương ngũ hành")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.PentagramElementalDamageMultiplier" />
                 <AmountField TValue="int" Label="@this.T("More against the weaker element", "Thêm khi khắc hệ")" Unit="%" Min="0" Max="100" @bind-Value="c.PentagramElementalAdvantageBonusPct" />
 
@@ -227,6 +231,7 @@ else
             <div class="s9-list">
                 <h3 class="h6 mb-0">@this.T($"Elements of monsters ({this._monsterElements.Count})", $"Hệ của quái ({this._monsterElements.Count})")</h3>
                 <button type="button" id="element-add" class="btn btn-sm btn-outline-primary" title="@this.T("Give a monster an element", "Gán hệ cho một quái")" @onclick="this.AddMonsterElement">+ @this.T("Add a monster", "Thêm quái")</button>
+                <button type="button" id="element-reset" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetMonsterElementsToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
             </div>
             @if (this._monsterElements.Count == 0) { <p class="text-muted small">@this.T("No monster has an element of its own.", "Chưa quái nào được gán hệ riêng.")</p> }
             <div class="s9-cards">
@@ -242,6 +247,13 @@ else
                                 }
                             </select>
                             <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this monster from the list", "Bỏ quái này khỏi danh sách")" @onclick="() => this._monsterElements.Remove(me)">@this.T("Remove", "Bỏ")</button>
+                        </div>
+                        <div class="s9-card__fields">
+                            <AmountField TValue="int" Label="@this.T("Min damage", "Sát thương tối thiểu")" Min="0" @bind-Value="me.DamageMin" />
+                            <AmountField TValue="int" Label="@this.T("Max damage", "Sát thương tối đa")" Min="0" @bind-Value="me.DamageMax" />
+                            <AmountField TValue="int" Label="@this.T("Attack rate", "Tỉ lệ đánh trúng")" Min="0" @bind-Value="me.AttackRate" />
+                            <AmountField TValue="int" Label="@this.T("Defense rate", "Tỉ lệ né")" Min="0" @bind-Value="me.DefenseRate" />
+                            <AmountField TValue="int" Label="@this.T("Defense", "Phòng thủ")" Min="0" @bind-Value="me.Defense" />
                         </div>
                     </div>
                 }
