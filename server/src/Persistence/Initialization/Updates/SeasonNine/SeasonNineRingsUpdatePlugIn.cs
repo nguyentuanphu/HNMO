@@ -10,24 +10,19 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.Persistence.Initialization.Items;
+using HNMO.Persistence.Initialization.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Season 9: wires Pet Panda's <see cref="Stats.IsPetPandaEquipped"/> flag and the stats/options
+/// Season 9: wires Pet Panda's <see cref="Stats.IsPetPandaEquipped"/> flag and the stats
 /// of the Season 9 transformation and decoration rings (13/77, 13/163, 13/164, 13/165, 13/169) on
 /// existing Season 9 databases, while keeping 13/78 (Pink Panda Ring) inactive.
 /// </summary>
 [PlugIn]
-[Display(Name = PlugInName, Description = PlugInDescription)]
+[Display(Name = nameof(PlugInResources.SeasonNineRingsUpdatePlugIn_Name), Description = nameof(PlugInResources.SeasonNineRingsUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B9E3D7A2-4C1F-49E8-8A62-3D5F7C1E9042")]
 public class SeasonNineRingsUpdatePlugIn : SeasonNineUpdatePlugInBase
 {
-    /// <summary>The plug-in name.</summary>
-    internal const string PlugInName = "Season 9: transformation and decoration rings";
-
-    /// <summary>The plug-in description.</summary>
-    internal const string PlugInDescription = "Configures Brown Panda Ring (13/77), Robot Knight Ring (13/163), Mini Robot Ring (13/164), Great Heavenly Mage Ring (13/165), Decoration Ring (13/169), and Pet Panda (13/80) on existing Season 9 databases, keeping Pink Panda Ring (13/78) inactive.";
-
     /// <summary>Initializes a new instance of the <see cref="SeasonNineRingsUpdatePlugIn"/> class.</summary>
     public SeasonNineRingsUpdatePlugIn()
     {
@@ -41,10 +36,10 @@ public class SeasonNineRingsUpdatePlugIn : SeasonNineUpdatePlugInBase
     }
 
     /// <inheritdoc />
-    public override string Name => PlugInName;
+    public override string Name => PlugInResources.SeasonNineRingsUpdatePlugIn_Name;
 
     /// <inheritdoc />
-    public override string Description => PlugInDescription;
+    public override string Description => PlugInResources.SeasonNineRingsUpdatePlugIn_Description;
 
     /// <inheritdoc />
     public override DateTime CreatedAt => new(2026, 12, 25, 7, 55, 0, DateTimeKind.Utc);

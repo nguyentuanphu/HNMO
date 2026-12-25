@@ -168,10 +168,16 @@ public class MoveItemAction
         }
     }
 
-    private static bool HasOtherTransformationRingEquipped(IStorage storage, byte targetSlot)
+    private static bool HasOtherTransformationRingEquipped(IStorage storage, byte targetSlot, Item movingItem)
     {
-        return (targetSlot != InventoryConstants.Ring1Slot && storage.GetItem(InventoryConstants.Ring1Slot)?.IsTransformationRing() == true)
-            || (targetSlot != InventoryConstants.Ring2Slot && storage.GetItem(InventoryConstants.Ring2Slot)?.IsTransformationRing() == true);
+        return (targetSlot != InventoryConstants.Ring1Slot
+                && storage.GetItem(InventoryConstants.Ring1Slot) is { } ring1
+                && !ReferenceEquals(ring1, movingItem)
+                && ring1.IsTransformationRing())
+            || (targetSlot != InventoryConstants.Ring2Slot
+                && storage.GetItem(InventoryConstants.Ring2Slot) is { } ring2
+                && !ReferenceEquals(ring2, movingItem)
+                && ring2.IsTransformationRing());
     }
 
     /// <summary>
@@ -396,7 +402,7 @@ public class MoveItemAction
                     return Movement.None;
                 }
 
-                if (item.IsTransformationRing() && HasOtherTransformationRingEquipped(storage, toSlot))
+                if (item.IsTransformationRing() && HasOtherTransformationRingEquipped(storage, toSlot, item))
                 {
                     await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouCantWearThisItem)).ConfigureAwait(false);
                     return Movement.None;

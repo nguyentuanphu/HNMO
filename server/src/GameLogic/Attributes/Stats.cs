@@ -1594,6 +1594,11 @@ public class Stats
     public static AttributeDefinition IsPetPandaEquipped { get; } = new(new Guid("A1F4E29B-7C1D-4E53-9B80-4D2E6F1A9C31"), "Is Pet Panda Equipped", string.Empty);
 
     /// <summary>
+    /// Gets the is brown panda ring equipped attribute definition.
+    /// </summary>
+    public static AttributeDefinition IsBrownPandaRingEquipped { get; } = new(new Guid("2C4E8A19-7F3B-4D15-8A61-9E2C4B7D1032"), "Is Brown Panda Ring Equipped", string.Empty);
+
+    /// <summary>
     /// Gets the MoonstonePendantEquipped attribute for entering Kanturu event.
     /// </summary>
     public static AttributeDefinition MoonstonePendantEquipped { get; } = new(new Guid("4BC010D0-9E75-4ECB-8963-08A3697278C3"), "Requirement of the Kanturu Event Map during the event.", "You can enter the Kanturu Event only with an equipped Moonstone Pendant.");

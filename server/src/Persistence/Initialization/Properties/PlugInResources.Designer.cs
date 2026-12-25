@@ -1362,5 +1362,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SeasonNineMarketShopsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineMarketShopsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineMarketShopsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineRingsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineRingsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineRingsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineRingsUpdatePlugIn_Description", resourceCulture)!;
     }
 }
