@@ -177,7 +177,7 @@ for (const size of [PHONE, { width: 1366, height: 768 }]) test(`every row of a q
     q.myQuest.selectQuest(WELCOME); q.myQuest.rewardChanged();
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     const root = document.querySelector('.rml-my_quest_info')!.shadowRoot!;
-    const box = root.querySelector('.quest-contents')!, down = root.querySelector<HTMLElement>('.nq-more-down')!;
+    const box = root.querySelector('.quest-contents')!, down = [...root.querySelectorAll<HTMLElement>('.nq-more-down')].pop()!; // the first is the quest list's
     const first = { scrolls: box.scrollHeight > box.clientHeight + 1, arrow: !down.classList.contains('hidden'), rows: box.getBoundingClientRect().height / box.firstElementChild!.getBoundingClientRect().height };
     for (let press = 0; press < 9 && !down.classList.contains('hidden'); press++) { down.click(); await new Promise((done) => setTimeout(done, 500)); }
     const last = [...root.querySelectorAll('.quest-content-row')].pop()!;
@@ -186,4 +186,72 @@ for (const size of [PHONE, { width: 1366, height: 768 }]) test(`every row of a q
   expect(found).toMatchObject({ scrolls: true, arrow: true, last: 'Reward 9', reached: true, aboveButtons: true });
   expect(Math.abs(found.rows - Math.round(found.rows))).toBeLessThan(0.1);
   if (process.env.PICTURES) await page.locator('.rml-my_quest_info #panel').screenshot({ path: `${process.env.PICTURES}/my-quest-${size.width}.png` });
+});
+
+// The other quest windows on a phone held sideways: letters of 12 pixels, whole rows, nothing over the frame, the divider or the buttons.
+test.describe('the other quest windows on a phone', () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+  for (const lang of ['en', 'vi']) test(`quest talk, quest progress and "My quest" can be read on a phone (${lang})`, async ({ page }) => {
+  await page.goto('/index.html');
+  const faults = await page.evaluate(async (language) => {
+    const i18n = await import('/js/i18n.js' as string);
+    await i18n.setLanguage(language);
+    const { QuestWindows } = await import('/js/ui/questWindows.js' as string);
+    const hero = { name: 'Hero', baseClass: 1, characterClass: 1, level: 400, money: 0, bagItems: () => [] };
+    const q = new QuestWindows({ connection: { onPacket: () => () => undefined, send: () => undefined }, message: () => undefined, hero });
+    while (!q.log) await new Promise((done) => setTimeout(done, 100));
+    const LONG = language === 'vi' ? 'Tiêu diệt quái vật trong Tháp Thất Lạc và mang về Cuộn giấy của Hoàng đế ' : 'Destroy the monsters of the Lost Tower and bring back the Scroll of the Emperor ';
+    const QUEST = 65554, faults: string[] = [];
+    q.log.subject = () => (language === 'vi' ? 'Dẹp yên Tháp Thất Lạc! (Lặp lại được)' : 'Ubaid Devilfairies Elimination Order (Repeatable)');
+    q.log.npcWords = q.log.summary = () => LONG.repeat(6);
+    q.log.playerWords = () => LONG.repeat(2);
+    q.log.answer = (_: number, i: number) => (i < 3 ? LONG : undefined);
+    q.log.npcName = () => 'Elf Soldier';
+    q.log.requestRewardRows = () => ({ rows: Array.from({ length: 9 }, () => ({ text: LONG, style: 'reward', item: null })), complete: true });
+    const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const check = (where: string, root: ShadowRoot, texts: string, below: string) => {
+      const panel = root.querySelector('#panel')!.getBoundingClientRect(), end = root.querySelector(below)!.getBoundingClientRect().top;
+      const found = [...root.querySelectorAll<HTMLElement>(texts)].filter((e) => e.offsetWidth);
+      if (!found.length) faults.push(`${where}: no text`);
+      for (const element of found) {
+        const box = element.closest('.scrolls')?.getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(element);
+        if (parseFloat(getComputedStyle(element).fontSize) * element.getBoundingClientRect().width / element.offsetWidth < 11.9) faults.push(`${where}: small letters`);
+        for (const line of range.getClientRects()) {
+          if (box && (line.top >= box.bottom - 3 || line.bottom <= box.top + 3)) continue; // scrolled away
+          if (line.right > panel.right - 6 || line.left < panel.left + 6) faults.push(`${where}: over the frame`);
+          if (line.bottom > end + 7) faults.push(`${where}: over what is below, ${Math.round(line.bottom - end)}`);
+          if (box && line.bottom > box.bottom + 3) faults.push(`${where}: half a row`);
+        }
+      }
+    };
+    const rootOf = (name: string) => document.querySelector(`.rml-${name}`)!.shadowRoot!;
+    await q.showProgress(QUEST, false);
+    await document.fonts.ready;
+    q.progress.setContents(QUEST);
+    await frames();
+    const progress = rootOf('quest_progress');
+    check('quest name', progress, '.qp-npc-name', '.qp-npc-lines');
+    if (progress.querySelector('.qp-subject')!.getBoundingClientRect().bottom > progress.querySelector('.qp-npc-name')!.getBoundingClientRect().top + 2) faults.push('the quest name covers the NPC name');
+    for (let page = 0; page < 20 && q.progress.lower === 0; page++) { check('talk', progress, '.qp-line', '.qp-divider'); q.progress.view.model.questprogress_next_page(); }
+    await frames();
+    check('answers', progress, '.qp-player-words, .qp-answer-row', '#btn_exit');
+    q.log.answer = () => undefined;
+    q.progress.setContents(QUEST);
+    await frames();
+    check('rewards', progress, '.qp-reward-row', '#btn_complete');
+    q.hide(q.progress);
+    q.log.current.splice(0, 99, ...Array.from({ length: 9 }, (_, i) => QUEST + i));
+    await q.toggleMyQuest();
+    while (!q.isMyQuestOpen) await new Promise((done) => setTimeout(done, 50));
+    q.myQuest.selectQuest(QUEST);
+    await frames();
+    const mine = rootOf('my_quest_info');
+    check('quest list', mine, '.quest-row', '.quest-divider');
+    check('summary', mine, '.quest-content-row', '#btn_exit');
+    if (mine.querySelectorAll('.nq-more-down:not(.hidden)').length !== 2) faults.push('an arrow is missing');
+    return [...new Set(faults)];
+  }, lang);
+  expect(faults).toEqual([]);
+});
 });
