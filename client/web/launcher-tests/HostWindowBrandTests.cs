@@ -65,9 +65,41 @@ public class HostWindowBrandTests
     {
         Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("https://example.com/logo.png"), Is.True);
         Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("http://localhost:8080/logo.png"), Is.True);
+        Assert.That(HostBrandLogoCache.ResolveLogoUrl("/uploads/logo.png", 9090), Is.EqualTo("http://127.0.0.1:9090/uploads/logo.png"));
+        Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("//evil.com/logo.png"), Is.False);
         Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("javascript:alert(1)"), Is.False);
-        Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("file:///C:/logo.png"), Is.False);
+        Assert.That(HostBrandLogoCache.IsAllowedLogoUrl("ftp://example.com/logo.png"), Is.False);
         Assert.That(HostBrandLogoCache.IsAllowedLogoUrl(string.Empty), Is.False);
+    }
+
+    [Test]
+    public async Task LogoCache_SameUrlWithNewPictureRefreshesCache()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo-brand-refresh-{Guid.NewGuid():N}");
+        try
+        {
+            var version = 1;
+            using var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes($"PNG_V{version}")),
+            });
+            using var client = new HttpClient(handler);
+
+            var first = await HostBrandLogoCache.FetchAndCacheAsync(root, "/uploads/logo.png", CancellationToken.None, client, webPort: 8080);
+            Assert.That(first, Is.EqualTo(Encoding.UTF8.GetBytes("PNG_V1")));
+
+            version = 2;
+            var second = await HostBrandLogoCache.FetchAndCacheAsync(root, "/uploads/logo.png", CancellationToken.None, client, webPort: 8080);
+            Assert.That(second, Is.EqualTo(Encoding.UTF8.GetBytes("PNG_V2")));
+            Assert.That(HostBrandLogoCache.TryGetCachedBytes(root, "/uploads/logo.png", webPort: 8080), Is.EqualTo(Encoding.UTF8.GetBytes("PNG_V2")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     [Test]

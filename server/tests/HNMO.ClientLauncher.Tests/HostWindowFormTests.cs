@@ -2072,4 +2072,38 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    /// <summary>
+    /// Verifies that applying a brand where window == card and text == muted, then resetting to no brand,
+    /// restores every control's original HNMO colour via its tagged role.
+    /// </summary>
+    [Test]
+    public void HostWindow_EqualBrandColours_ThenResetToNoBrand_RestoresEveryPartColour()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var initialFormBg = form.BackColor;
+            var initialFooterFg = DescendantsOf<Label>(form)
+                .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
+                .ForeColor;
+            var initialPrimaryBtnBg = form.ActionButtons["admin-panel"].First().BackColor;
+
+            form.ApplyBrand(null, "#1E40AF", "#222222", "#222222", "#D0D0D0");
+            Assert.That(form.BackColor, Is.Not.EqualTo(initialFormBg));
+            Assert.That(form.ActionButtons["admin-panel"].First().BackColor, Is.Not.EqualTo(initialPrimaryBtnBg));
+
+            form.ApplyBrand(null, null, null, null, null);
+            Assert.That(form.BackColor, Is.EqualTo(initialFormBg));
+            Assert.That(form.ActionButtons["admin-panel"].First().BackColor, Is.EqualTo(initialPrimaryBtnBg));
+            var resetFooterFg = DescendantsOf<Label>(form)
+                .First(l => l.Text.Contains("Powered by HNMO", StringComparison.Ordinal))
+                .ForeColor;
+            Assert.That(resetFooterFg, Is.EqualTo(initialFooterFg));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }

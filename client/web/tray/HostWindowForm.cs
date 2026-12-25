@@ -172,6 +172,8 @@ internal sealed class HostWindowForm : Form
     private Image? _customLogoImage;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private byte[]? _customLogoBytes;
+    private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
     private string _lastVersion = "—";
     private int? _lastUptime;
     private string? _lastServerTime;
@@ -822,6 +824,7 @@ internal sealed class HostWindowForm : Form
         this.RenderAllLists();
         this.ApplyLanguageButtons();
         this.UpdateHeaderBadgeAndBanners();
+        this.CaptureInitialThemeRoles(this);
         this.ResumeLayout(true);
     }
 
@@ -1873,6 +1876,7 @@ internal sealed class HostWindowForm : Form
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(ToColor(this._theme.BgInner), ToColor(this._theme.BgCard), ToColor(this._theme.BorderLine)) { Padding = new Padding(12, 8, 12, 8) };
+        this._themeRoles[row] = ThemeRole.Inner;
         var head = NewFlow();
         var title = new Label
         {
@@ -1884,6 +1888,7 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 3, 10, 3),
         };
+        this._themeRoles[title] = ThemeRole.TextPrimary;
         var statePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
         statePill.Margin = new Padding(0, 2, 10, 2);
         var sub = new Label
@@ -1895,6 +1900,7 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 5, 0, 3),
         };
+        this._themeRoles[sub] = ThemeRole.TextMuted;
         this.ShowRealmState(realm, statePill, sub);
         this._realmStateLabels.Add((season, statePill, sub));
         head.Controls.AddRange([title, statePill, sub]);
@@ -4020,17 +4026,73 @@ internal sealed class HostWindowForm : Form
         this.ApplyLogo(logoUrl);
     }
 
+    private void CaptureInitialThemeRoles(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is CardPanel card)
+            {
+                this._themeRoles[card] = card.FillColor == BgCard
+                    ? ThemeRole.Card
+                    : card.FillColor == BgCardInner
+                        ? ThemeRole.Inner
+                        : ThemeRole.Fixed;
+            }
+            else if (child is Button btn && btn.Tag is ButtonKind kind)
+            {
+                this._themeRoles[btn] = kind switch
+                {
+                    ButtonKind.Primary => ThemeRole.ButtonPrimary,
+                    ButtonKind.Danger => ThemeRole.ButtonDanger,
+                    _ => ThemeRole.ButtonNormal,
+                };
+            }
+            else if (child is Label lbl)
+            {
+                var fg = lbl.ForeColor;
+                var bg = lbl.BackColor;
+                var isFixedStatusColor = fg == AmberAccent || fg == RedAccent || fg == NoticeText || fg == GreenAccent
+                    || bg == AmberBadgeBg || bg == RedBadgeBg || bg == GreenBadgeBg || bg == NoticeBg;
+                if (isFixedStatusColor)
+                {
+                    this._themeRoles[lbl] = ThemeRole.Fixed;
+                }
+                else if (fg == TextMuted)
+                {
+                    this._themeRoles[lbl] = ThemeRole.TextMuted;
+                }
+                else if (fg == TextLight)
+                {
+                    var onWindow = lbl.Parent is not null && this._themeRoles.TryGetValue(lbl.Parent, out var pr) && pr == ThemeRole.Window;
+                    this._themeRoles[lbl] = onWindow ? ThemeRole.TextOnWindow : ThemeRole.TextPrimary;
+                }
+            }
+            else if (child is not ProgressBar && child is not PictureBox)
+            {
+                if (child.BackColor == BgDark)
+                {
+                    this._themeRoles[child] = ThemeRole.Window;
+                }
+                else if (child.BackColor == BgCard)
+                {
+                    this._themeRoles[child] = ThemeRole.Card;
+                }
+                else if (child.BackColor == BgCardInner)
+                {
+                    this._themeRoles[child] = ThemeRole.Inner;
+                }
+            }
+
+            if (child.HasChildren)
+            {
+                this.CaptureInitialThemeRoles(child);
+            }
+        }
+    }
+
     private void ApplyTheme(HostWindowTheme next)
     {
-        var prev = this._theme;
         this._theme = next;
-        var prevBgWindow = ToColor(prev.BgWindow);
-        var prevBgCard = ToColor(prev.BgCard);
-        var prevBgInner = ToColor(prev.BgInner);
-        var prevTextOnWindow = ToColor(prev.TextOnWindow);
-        var prevTextPrimary = ToColor(prev.TextPrimary);
-        var prevTextMuted = ToColor(prev.TextMuted);
-
         var nextBgWindow = ToColor(next.BgWindow);
         var nextBgCard = ToColor(next.BgCard);
         var nextBgInner = ToColor(next.BgInner);
@@ -4044,15 +4106,9 @@ internal sealed class HostWindowForm : Form
         {
             this.BackColor = nextBgWindow;
             this.ForeColor = nextTextOnWindow;
-            ApplyThemeToChildren(
+            this.ApplyThemeToChildren(
                 this,
                 next,
-                prevBgWindow,
-                prevBgCard,
-                prevBgInner,
-                prevTextOnWindow,
-                prevTextPrimary,
-                prevTextMuted,
                 nextBgWindow,
                 nextBgCard,
                 nextBgInner,
@@ -4078,15 +4134,9 @@ internal sealed class HostWindowForm : Form
         }
     }
 
-    private static void ApplyThemeToChildren(
+    private void ApplyThemeToChildren(
         Control parent,
         HostWindowTheme next,
-        Color prevBgWindow,
-        Color prevBgCard,
-        Color prevBgInner,
-        Color prevTextOnWindow,
-        Color prevTextPrimary,
-        Color prevTextMuted,
         Color nextBgWindow,
         Color nextBgCard,
         Color nextBgInner,
@@ -4097,13 +4147,14 @@ internal sealed class HostWindowForm : Form
     {
         foreach (Control child in parent.Controls)
         {
+            this._themeRoles.TryGetValue(child, out var role);
             if (child is CardPanel card)
             {
-                if (card.FillColor == prevBgCard)
+                if (role == ThemeRole.Card)
                 {
                     card.SetTheme(nextBgCard, nextBgWindow, nextBorder);
                 }
-                else if (card.FillColor == prevBgInner)
+                else if (role == ThemeRole.Inner)
                 {
                     card.SetTheme(nextBgInner, nextBgCard, nextBorder);
                 }
@@ -4118,53 +4169,40 @@ internal sealed class HostWindowForm : Form
             }
             else if (child is Label lbl)
             {
-                var fg = lbl.ForeColor;
-                var bg = lbl.BackColor;
-                var isFixedStatusColor = fg == AmberAccent || fg == RedAccent || fg == NoticeText || fg == GreenAccent
-                    || bg == AmberBadgeBg || bg == RedBadgeBg || bg == GreenBadgeBg || bg == NoticeBg;
-                if (!isFixedStatusColor)
+                switch (role)
                 {
-                    if (fg == prevTextMuted)
-                    {
+                    case ThemeRole.TextMuted:
                         lbl.ForeColor = nextTextMuted;
-                    }
-                    else if (fg == prevTextPrimary)
-                    {
+                        break;
+                    case ThemeRole.TextPrimary:
                         lbl.ForeColor = nextTextPrimary;
-                    }
-                    else if (fg == prevTextOnWindow)
-                    {
+                        break;
+                    case ThemeRole.TextOnWindow:
                         lbl.ForeColor = nextTextOnWindow;
-                    }
+                        break;
                 }
             }
             else if (child is not ProgressBar && child is not PictureBox)
             {
-                if (child.BackColor == prevBgWindow)
+                switch (role)
                 {
-                    child.BackColor = nextBgWindow;
-                }
-                else if (child.BackColor == prevBgCard)
-                {
-                    child.BackColor = nextBgCard;
-                }
-                else if (child.BackColor == prevBgInner)
-                {
-                    child.BackColor = nextBgInner;
+                    case ThemeRole.Window:
+                        child.BackColor = nextBgWindow;
+                        break;
+                    case ThemeRole.Card:
+                        child.BackColor = nextBgCard;
+                        break;
+                    case ThemeRole.Inner:
+                        child.BackColor = nextBgInner;
+                        break;
                 }
             }
 
             if (child.HasChildren)
             {
-                ApplyThemeToChildren(
+                this.ApplyThemeToChildren(
                     child,
                     next,
-                    prevBgWindow,
-                    prevBgCard,
-                    prevBgInner,
-                    prevTextOnWindow,
-                    prevTextPrimary,
-                    prevTextMuted,
                     nextBgWindow,
                     nextBgCard,
                     nextBgInner,
@@ -4183,31 +4221,42 @@ internal sealed class HostWindowForm : Form
             return;
         }
 
-        var normalized = HostBrandLogoCache.IsAllowedLogoUrl(rawLogoUrl) ? rawLogoUrl!.Trim() : string.Empty;
-        if (string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+        var webPort = TrayState.ReadPorts(this._tray.RootDir).WebPort;
+        var resolved = HostBrandLogoCache.ResolveLogoUrl(rawLogoUrl, webPort) ?? string.Empty;
+        if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
         {
             return;
         }
 
-        this._logoUrl = normalized;
-        if (string.IsNullOrEmpty(normalized))
+        this._logoUrl = resolved;
+        if (string.IsNullOrEmpty(resolved))
         {
+            this._customLogoBytes = null;
             this.SetLogoImage(null);
             return;
         }
 
-        var cached = HostBrandLogoCache.TryGetCachedBytes(this._tray.RootDir, normalized);
+        var cached = HostBrandLogoCache.TryGetCachedBytes(this._tray.RootDir, resolved, webPort);
         if (cached is not null && this.TrySetLogoBytes(cached))
         {
-            return;
+            this._customLogoBytes = cached;
+        }
+        else
+        {
+            // Never wait for the network: show HNMO's logo immediately and swap when ready.
+            this._customLogoBytes = null;
+            this.SetLogoImage(null);
         }
 
-        // Never wait for the network: show HNMO's logo immediately and swap when ready.
-        this.SetLogoImage(null);
         _ = Task.Run(async () =>
         {
-            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._tray.RootDir, normalized).ConfigureAwait(false);
+            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._tray.RootDir, resolved, webPort: webPort).ConfigureAwait(false);
             if (downloaded is null || this.IsDisposed)
+            {
+                return;
+            }
+
+            if (this._customLogoBytes is not null && downloaded.AsSpan().SequenceEqual(this._customLogoBytes))
             {
                 return;
             }
@@ -4216,9 +4265,12 @@ internal sealed class HostWindowForm : Form
             {
                 this.BeginInvoke(() =>
                 {
-                    if (!this.IsDisposed && string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+                    if (!this.IsDisposed && string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
                     {
-                        this.TrySetLogoBytes(downloaded);
+                        if (this.TrySetLogoBytes(downloaded))
+                        {
+                            this._customLogoBytes = downloaded;
+                        }
                     }
                 });
             }

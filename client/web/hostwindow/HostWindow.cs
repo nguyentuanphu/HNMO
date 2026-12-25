@@ -98,6 +98,8 @@ internal sealed partial class HostWindow : Window
     private string _logoUrl = string.Empty;
     private HostWindowTheme _theme = HostWindowTheme.Default;
     private string _themeKey = string.Empty;
+    private byte[]? _customLogoBytes;
+    private readonly Dictionary<Control, ThemeRole> _themeRoles = [];
 
     public HostWindow(HostSession session)
     {
@@ -313,6 +315,7 @@ internal sealed partial class HostWindow : Window
         this.Closing += this.OnClosing;
         this.Select(Overview);
         this.ApplyLanguage();
+        this.CaptureInitialThemeRoles(this.Content as Control);
     }
 
     internal string Language => this._session.Settings.Language;

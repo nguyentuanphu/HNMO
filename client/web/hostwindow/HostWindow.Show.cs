@@ -39,17 +39,81 @@ internal sealed partial class HostWindow
         this.ApplyLogo(data.LogoUrl);
     }
 
+    private void CaptureInitialThemeRoles(Control? control)
+    {
+        if (control is null)
+        {
+            return;
+        }
+
+        if (control is Border border && border.Background is ISolidColorBrush sb)
+        {
+            var cardColor = ((ISolidColorBrush)Ui.Card).Color;
+            var innerColor = ((ISolidColorBrush)Ui.CardInner).Color;
+            var darkColor = ((ISolidColorBrush)Ui.Dark).Color;
+            this._themeRoles[border] = sb.Color == cardColor
+                ? ThemeRole.Card
+                : sb.Color == innerColor
+                    ? ThemeRole.Inner
+                    : sb.Color == darkColor
+                        ? ThemeRole.Window
+                        : ThemeRole.Fixed;
+        }
+        else if (control is Button button && button.Tag is ButtonKind kind)
+        {
+            this._themeRoles[button] = kind switch
+            {
+                ButtonKind.Primary => ThemeRole.ButtonPrimary,
+                ButtonKind.Danger => ThemeRole.ButtonDanger,
+                _ => ThemeRole.ButtonNormal,
+            };
+        }
+        else if (control is TextBlock tb && tb.Foreground is ISolidColorBrush fg)
+        {
+            var c = fg.Color;
+            var isFixed = c == ((ISolidColorBrush)Ui.Amber).Color
+                || c == ((ISolidColorBrush)Ui.Red).Color
+                || c == ((ISolidColorBrush)Ui.Green).Color
+                || c == ((ISolidColorBrush)Ui.NoticeLight).Color;
+            if (isFixed)
+            {
+                this._themeRoles[tb] = ThemeRole.Fixed;
+            }
+            else if (c == ((ISolidColorBrush)Ui.Muted).Color)
+            {
+                this._themeRoles[tb] = ThemeRole.TextMuted;
+            }
+            else if (c == ((ISolidColorBrush)Ui.Light).Color)
+            {
+                this._themeRoles[tb] = ThemeRole.TextPrimary;
+            }
+        }
+
+        if (control is Panel panel)
+        {
+            if (panel.Background is ISolidColorBrush pb && pb.Color == ((ISolidColorBrush)Ui.Dark).Color)
+            {
+                this._themeRoles[panel] = ThemeRole.Window;
+            }
+
+            foreach (var child in panel.Children)
+            {
+                this.CaptureInitialThemeRoles(child);
+            }
+        }
+        else if (control is Decorator dec)
+        {
+            this.CaptureInitialThemeRoles(dec.Child);
+        }
+        else if (control is ContentControl cc && cc.Content is Control contentCtrl)
+        {
+            this.CaptureInitialThemeRoles(contentCtrl);
+        }
+    }
+
     private void ApplyTheme(HostWindowTheme next)
     {
-        var prev = this._theme;
         this._theme = next;
-        var prevWindow = Ui.ToBrush(prev.BgWindow).Color;
-        var prevCard = Ui.ToBrush(prev.BgCard).Color;
-        var prevInner = Ui.ToBrush(prev.BgInner).Color;
-        var prevLight = Ui.ToBrush(prev.TextPrimary).Color;
-        var prevOnWindow = Ui.ToBrush(prev.TextOnWindow).Color;
-        var prevMuted = Ui.ToBrush(prev.TextMuted).Color;
-
         var nextWindow = Ui.ToBrush(next.BgWindow);
         var nextCard = Ui.ToBrush(next.BgCard);
         var nextInner = Ui.ToBrush(next.BgInner);
@@ -60,15 +124,9 @@ internal sealed partial class HostWindow
 
         this.Background = nextWindow;
         this.Foreground = nextOnWindow;
-        ApplyThemeToAvaloniaTree(
+        this.ApplyThemeToAvaloniaTree(
             this.Content as Control,
             next,
-            prevWindow,
-            prevCard,
-            prevInner,
-            prevLight,
-            prevOnWindow,
-            prevMuted,
             nextWindow,
             nextCard,
             nextInner,
@@ -80,15 +138,9 @@ internal sealed partial class HostWindow
         this._footer.IsVisible = true;
     }
 
-    private static void ApplyThemeToAvaloniaTree(
+    private void ApplyThemeToAvaloniaTree(
         Control? control,
         HostWindowTheme next,
-        Color prevWindow,
-        Color prevCard,
-        Color prevInner,
-        Color prevLight,
-        Color prevOnWindow,
-        Color prevMuted,
         IBrush nextWindow,
         IBrush nextCard,
         IBrush nextInner,
@@ -102,24 +154,22 @@ internal sealed partial class HostWindow
             return;
         }
 
+        this._themeRoles.TryGetValue(control, out var role);
         if (control is Border border)
         {
-            if (border.Background is ISolidColorBrush sb)
+            switch (role)
             {
-                if (sb.Color == prevCard)
-                {
+                case ThemeRole.Card:
                     border.Background = nextCard;
                     border.BorderBrush = nextLine;
-                }
-                else if (sb.Color == prevInner)
-                {
+                    break;
+                case ThemeRole.Inner:
                     border.Background = nextInner;
                     border.BorderBrush = nextLine;
-                }
-                else if (sb.Color == prevWindow)
-                {
+                    break;
+                case ThemeRole.Window:
                     border.Background = nextWindow;
-                }
+                    break;
             }
         }
         else if (control is Button button && button.Tag is ButtonKind kind)
@@ -128,88 +178,91 @@ internal sealed partial class HostWindow
         }
         else if (control is TextBlock tb)
         {
-            if (tb.Foreground is ISolidColorBrush fg)
+            switch (role)
             {
-                var c = fg.Color;
-                var isFixed = c == ((ISolidColorBrush)Ui.Amber).Color
-                    || c == ((ISolidColorBrush)Ui.Red).Color
-                    || c == ((ISolidColorBrush)Ui.Green).Color
-                    || c == ((ISolidColorBrush)Ui.NoticeLight).Color;
-                if (!isFixed)
-                {
-                    if (c == prevMuted)
-                    {
-                        tb.Foreground = nextMuted;
-                    }
-                    else if (c == prevLight)
-                    {
-                        tb.Foreground = nextLight;
-                    }
-                    else if (c == prevOnWindow)
-                    {
-                        tb.Foreground = nextOnWindow;
-                    }
-                }
+                case ThemeRole.TextMuted:
+                    tb.Foreground = nextMuted;
+                    break;
+                case ThemeRole.TextPrimary:
+                    tb.Foreground = nextLight;
+                    break;
+                case ThemeRole.TextOnWindow:
+                    tb.Foreground = nextOnWindow;
+                    break;
             }
         }
 
         if (control is Panel panel)
         {
-            if (panel.Background is ISolidColorBrush pb && pb.Color == prevWindow)
+            if (role == ThemeRole.Window)
             {
                 panel.Background = nextWindow;
             }
 
             foreach (var child in panel.Children)
             {
-                ApplyThemeToAvaloniaTree(child, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+                this.ApplyThemeToAvaloniaTree(child, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
             }
         }
         else if (control is Decorator dec)
         {
-            ApplyThemeToAvaloniaTree(dec.Child, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+            this.ApplyThemeToAvaloniaTree(dec.Child, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
         }
         else if (control is ContentControl cc && cc.Content is Control contentCtrl)
         {
-            ApplyThemeToAvaloniaTree(contentCtrl, next, prevWindow, prevCard, prevInner, prevLight, prevOnWindow, prevMuted, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
+            this.ApplyThemeToAvaloniaTree(contentCtrl, next, nextWindow, nextCard, nextInner, nextLine, nextLight, nextOnWindow, nextMuted);
         }
     }
 
     private void ApplyLogo(string? rawLogoUrl)
     {
-        var normalized = HostBrandLogoCache.IsAllowedLogoUrl(rawLogoUrl) ? rawLogoUrl!.Trim() : string.Empty;
-        if (string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+        var webPort = TrayState.ReadPorts(this._session.Root).WebPort;
+        var resolved = HostBrandLogoCache.ResolveLogoUrl(rawLogoUrl, webPort) ?? string.Empty;
+        if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
         {
             return;
         }
 
-        this._logoUrl = normalized;
-        if (string.IsNullOrEmpty(normalized))
+        this._logoUrl = resolved;
+        if (string.IsNullOrEmpty(resolved))
         {
+            this._customLogoBytes = null;
             this.SetLogoBitmap(null);
             return;
         }
 
-        var cached = HostBrandLogoCache.TryGetCachedBytes(this._session.Root, normalized);
+        var cached = HostBrandLogoCache.TryGetCachedBytes(this._session.Root, resolved, webPort);
         if (cached is not null && this.TrySetLogoBytes(cached))
         {
-            return;
+            this._customLogoBytes = cached;
+        }
+        else
+        {
+            this._customLogoBytes = null;
+            this.SetLogoBitmap(null);
         }
 
-        this.SetLogoBitmap(null);
         _ = Task.Run(async () =>
         {
-            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._session.Root, normalized).ConfigureAwait(false);
+            var downloaded = await HostBrandLogoCache.FetchAndCacheAsync(this._session.Root, resolved, webPort: webPort).ConfigureAwait(false);
             if (downloaded is null)
+            {
+                return;
+            }
+
+            if (this._customLogoBytes is not null && downloaded.AsSpan().SequenceEqual(this._customLogoBytes))
             {
                 return;
             }
 
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (string.Equals(this._logoUrl, normalized, StringComparison.Ordinal))
+                if (string.Equals(this._logoUrl, resolved, StringComparison.Ordinal))
                 {
-                    this.TrySetLogoBytes(downloaded);
+                    if (this.TrySetLogoBytes(downloaded))
+                    {
+                        this._customLogoBytes = downloaded;
+                    }
                 }
             });
         });

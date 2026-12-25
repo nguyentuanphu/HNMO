@@ -105,42 +105,75 @@ internal sealed record HostWindowTheme(
 }
 
 /// <summary>
+/// Theme role assigned to a control when created so re-theming never depends on comparing against the previous colour.
+/// </summary>
+internal enum ThemeRole
+{
+    Window,
+    Card,
+    Inner,
+    TextOnWindow,
+    TextPrimary,
+    TextMuted,
+    ButtonPrimary,
+    ButtonNormal,
+    ButtonDanger,
+    Fixed,
+}
+
+/// <summary>
 /// Small local cache for the host's brand logo (<c>save/cache/host-logo.bin</c>) so the host window never blocks waiting
-/// on the network and falls back cleanly to HNMO's own logo when missing or unreadable.
+/// on the network, supports relative <c>/...</c> paths on the local bridge, refreshes when a new picture is uploaded at
+/// the same URL, and falls back cleanly to HNMO's own logo when missing or unreadable.
 /// </summary>
 internal static class HostBrandLogoCache
 {
     public const int MaxBytes = 2 * 1024 * 1024;
     private static readonly TimeSpan DownloadTimeout = TimeSpan.FromSeconds(5);
 
-    public static bool IsAllowedLogoUrl(string? logoUrl)
+    public static string? ResolveLogoUrl(string? logoUrl, int webPort = 8080)
     {
         if (string.IsNullOrWhiteSpace(logoUrl))
         {
-            return false;
+            return null;
         }
 
-        return Uri.TryCreate(logoUrl.Trim(), UriKind.Absolute, out var uri)
-            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+        var trimmed = logoUrl.Trim();
+        if (trimmed.StartsWith("/", StringComparison.Ordinal) && !trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            var port = webPort > 0 ? webPort : 8080;
+            return Uri.TryCreate($"http://127.0.0.1:{port}{trimmed}", UriKind.Absolute, out var localUri)
+                ? localUri.AbsoluteUri
+                : null;
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+            ? uri.AbsoluteUri
+            : null;
     }
 
-    public static byte[]? TryGetCachedBytes(string? rootDir, string? logoUrl)
+    public static bool IsAllowedLogoUrl(string? logoUrl, int webPort = 8080)
+        => ResolveLogoUrl(logoUrl, webPort) is not null;
+
+    public static byte[]? TryGetCachedBytes(string? rootDir, string? logoUrl, int webPort = 8080)
     {
-        if (string.IsNullOrWhiteSpace(rootDir) || !IsAllowedLogoUrl(logoUrl))
+        var resolved = ResolveLogoUrl(logoUrl, webPort);
+        if (string.IsNullOrWhiteSpace(rootDir) || resolved is null)
         {
             return null;
         }
 
         try
         {
-            var (binPath, urlPath) = Paths(rootDir);
+            var (binPath, urlPath, _) = Paths(rootDir);
             if (!File.Exists(binPath) || !File.Exists(urlPath))
             {
                 return null;
             }
 
             var cachedUrl = File.ReadAllText(urlPath).Trim();
-            if (!string.Equals(cachedUrl, logoUrl!.Trim(), StringComparison.Ordinal))
+            if (!string.Equals(cachedUrl, resolved, StringComparison.Ordinal))
             {
                 return null;
             }
@@ -163,35 +196,42 @@ internal static class HostBrandLogoCache
         string? rootDir,
         string? logoUrl,
         CancellationToken cancellationToken = default,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        int webPort = 8080)
     {
-        if (!IsAllowedLogoUrl(logoUrl))
+        var resolved = ResolveLogoUrl(logoUrl, webPort);
+        if (resolved is null)
         {
             return null;
         }
 
-        var normalizedUrl = logoUrl!.Trim();
-        var cached = TryGetCachedBytes(rootDir, normalizedUrl);
-        if (cached is not null)
-        {
-            return cached;
-        }
-
+        var existing = TryGetCachedBytes(rootDir, resolved, webPort);
         try
         {
             using var ownClient = httpClient is null ? new HttpClient { Timeout = DownloadTimeout } : null;
             var client = httpClient ?? ownClient!;
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(DownloadTimeout);
-            using var response = await client.GetAsync(normalizedUrl, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, resolved);
+            if (existing is not null && TryReadETag(rootDir, out var etag))
+            {
+                request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+            }
+
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotModified && existing is not null)
+            {
+                return existing;
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                return null;
+                return existing;
             }
 
             if (response.Content.Headers.ContentLength is > MaxBytes)
             {
-                return null;
+                return existing;
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
@@ -202,7 +242,7 @@ internal static class HostBrandLogoCache
             {
                 if (ms.Length + read > MaxBytes)
                 {
-                    return null;
+                    return existing;
                 }
 
                 ms.Write(buffer, 0, read);
@@ -211,25 +251,51 @@ internal static class HostBrandLogoCache
             var bytes = ms.ToArray();
             if (bytes.Length == 0)
             {
-                return null;
+                return existing;
             }
 
-            TryWriteCache(rootDir, normalizedUrl, bytes);
+            var newEtag = response.Headers.ETag?.ToString();
+            TryWriteCache(rootDir, resolved, bytes, newEtag);
             return bytes;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or UnauthorizedAccessException)
         {
-            return null;
+            return existing;
         }
     }
 
-    private static (string BinPath, string UrlPath) Paths(string rootDir)
+    private static (string BinPath, string UrlPath, string EtagPath) Paths(string rootDir)
     {
         var dir = Path.Combine(rootDir, "save", "cache");
-        return (Path.Combine(dir, "host-logo.bin"), Path.Combine(dir, "host-logo.url"));
+        return (Path.Combine(dir, "host-logo.bin"), Path.Combine(dir, "host-logo.url"), Path.Combine(dir, "host-logo.etag"));
     }
 
-    private static void TryWriteCache(string? rootDir, string normalizedUrl, byte[] bytes)
+    private static bool TryReadETag(string? rootDir, out string etag)
+    {
+        etag = string.Empty;
+        if (string.IsNullOrWhiteSpace(rootDir))
+        {
+            return false;
+        }
+
+        try
+        {
+            var (_, _, etagPath) = Paths(rootDir);
+            if (!File.Exists(etagPath))
+            {
+                return false;
+            }
+
+            etag = File.ReadAllText(etagPath).Trim();
+            return !string.IsNullOrWhiteSpace(etag);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void TryWriteCache(string? rootDir, string resolvedUrl, byte[] bytes, string? etag)
     {
         if (string.IsNullOrWhiteSpace(rootDir))
         {
@@ -238,10 +304,18 @@ internal static class HostBrandLogoCache
 
         try
         {
-            var (binPath, urlPath) = Paths(rootDir);
+            var (binPath, urlPath, etagPath) = Paths(rootDir);
             Directory.CreateDirectory(Path.GetDirectoryName(binPath)!);
             File.WriteAllBytes(binPath, bytes);
-            File.WriteAllText(urlPath, normalizedUrl);
+            File.WriteAllText(urlPath, resolvedUrl);
+            if (!string.IsNullOrWhiteSpace(etag))
+            {
+                File.WriteAllText(etagPath, etag);
+            }
+            else if (File.Exists(etagPath))
+            {
+                File.Delete(etagPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
