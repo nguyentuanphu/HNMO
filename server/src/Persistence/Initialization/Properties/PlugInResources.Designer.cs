@@ -1291,6 +1291,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized UpdateVietnameseNamesUpdatePlugIn_Description text.</summary>
         public static string UpdateVietnameseNamesUpdatePlugIn_Description => ResourceManager.GetString("UpdateVietnameseNamesUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized QuestKillsUpdatePlugIn_Name text.</summary>
+        public static string QuestKillsUpdatePlugIn_Name => ResourceManager.GetString("QuestKillsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized QuestKillsUpdatePlugIn_Description text.</summary>
+        public static string QuestKillsUpdatePlugIn_Description => ResourceManager.GetString("QuestKillsUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SetsQuestsAndMixesUpdatePlugIn_Name text.</summary>
         public static string SetsQuestsAndMixesUpdatePlugIn_Name => ResourceManager.GetString("SetsQuestsAndMixesUpdatePlugIn_Name", resourceCulture)!;
 
