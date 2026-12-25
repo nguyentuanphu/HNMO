@@ -12,6 +12,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
 /// <summary>Knows which tables there are. They follow from the data model, so that nothing of it can be forgotten.</summary>
@@ -29,8 +30,15 @@ internal static class GameTableSchema
         [typeof(ItemOfItemSet)] = nameof(ItemOfItemSet.ItemSetGroup),
     };
 
+    /// <summary>What belongs to a person isn't in the tables.</summary>
+    private static readonly HashSet<string> PrivateNames =
+        [nameof(Account.PasswordHash), nameof(Account.SecurityCode), nameof(Account.VaultPassword), nameof(Account.EMail), nameof(Character.Letters)];
+
     /// <summary>Gets the tables. The first one has the configuration of the game itself.</summary>
-    public static IReadOnlyList<GameTable> Tables { get; } = CreateTables();
+    public static IReadOnlyList<GameTable> Tables { get; } = CreateTables(typeof(GameConfiguration), _ => true);
+
+    /// <summary>Gets the tables of accounts for tests. The first one has the accounts. They point to rows of <see cref="Tables"/>, too.</summary>
+    public static IReadOnlyList<GameTable> AccountTables { get; } = CreateTables(typeof(Account), x => x.IsPart);
 
     /// <summary>Gets how the values are written.</summary>
     public static JsonSerializerOptions ValueOptions { get; } = new()
@@ -45,10 +53,10 @@ internal static class GameTableSchema
     /// <returns>The property; <c>null</c> if the objects don't know their owner.</returns>
     public static PropertyInfo? GetOwnerProperty(Type type) => OwnerNames.TryGetValue(type, out var name) ? type.GetProperty(name) : null;
 
-    private static List<GameTable> CreateTables()
+    private static List<GameTable> CreateTables(Type root, Func<GameTableColumn, bool> isFollowed)
     {
         var result = new List<GameTable>();
-        var types = new List<Type> { typeof(GameConfiguration) };
+        var types = new List<Type> { root };
         for (var i = 0; i < types.Count; i++)
         {
             var owner = GetOwnerProperty(types[i])?.Name;
@@ -59,7 +67,7 @@ internal static class GameTableSchema
             }
 
             result.Add(new(types[i], columns));
-            types.AddRange(columns.Where(x => x.Kind >= GameTableColumnKind.Reference).Select(x => x.Target).Distinct().Except(types).ToList());
+            types.AddRange(columns.Where(x => x.Kind >= GameTableColumnKind.Reference && isFollowed(x)).Select(x => x.Target).Distinct().Except(types).ToList());
         }
 
         return result;
@@ -67,7 +75,7 @@ internal static class GameTableSchema
 
     private static GameTableColumn? CreateColumn(PropertyInfo property)
     {
-        if (!property.CanWrite || property.Name == GameTable.IdColumn || property.IsDefined(typeof(TransientAttribute), true))
+        if (!property.CanWrite || property.Name == GameTable.IdColumn || PrivateNames.Contains(property.Name) || property.IsDefined(typeof(TransientAttribute), true))
         {
             return null;
         }

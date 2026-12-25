@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Text.Json;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
 /// <summary>Reads the tables of a game, checks them, and makes the objects.</summary>
@@ -18,26 +19,27 @@ public sealed class GameTableReader
     private readonly Dictionary<Guid, (GameTable Table, object?[] Cells)> _rows = [];
     private readonly Dictionary<Guid, string> _owners = [];
     private readonly List<string> _errors = [];
+    private readonly IReadOnlyList<GameTable> _tables;
+    private readonly GameTableReader? _game;
+    private Dictionary<Guid, object> _items = [];
 
-    private GameTableReader()
+    private GameTableReader(IReadOnlyList<GameTable> tables, GameTableReader? game)
     {
+        this._tables = tables;
+        this._game = game;
     }
 
     /// <summary>Reads all tables.</summary>
     /// <param name="read">Reads a file by its name; <c>null</c> if there is none.</param>
     /// <returns>The reader with the checked tables.</returns>
     /// <exception cref="GameTableException">There are mistakes. It has all of them.</exception>
-    public static GameTableReader Read(Func<string, byte[]?> read)
-    {
-        var result = new GameTableReader();
-        foreach (var table in GameTableSchema.Tables)
-        {
-            result.ReadTable(table, read(table.FileName));
-        }
+    public static GameTableReader Read(Func<string, byte[]?> read) => Read(read, new(GameTableSchema.Tables, null));
 
-        result.CheckLinks();
-        return result._errors.Count == 0 ? result : throw new GameTableException(result._errors);
-    }
+    /// <summary>Reads the tables of accounts for tests.</summary>
+    /// <param name="read">Reads a file by its name; <c>null</c> if there is none.</param>
+    /// <returns>The reader with the checked tables.</returns>
+    /// <exception cref="GameTableException">There are mistakes. It has all of them.</exception>
+    public GameTableReader ReadAccounts(Func<string, byte[]?> read) => Read(read, new(GameTableSchema.AccountTables, this));
 
     /// <summary>Gets the texts which have no Vietnamese, or where it's the same as the English. For names that can be right.</summary>
     /// <returns>The table, the row, the column and the English text of each.</returns>
@@ -66,7 +68,8 @@ public sealed class GameTableReader
             throw new ArgumentException($"The tables have no configuration with the identifier {configuration.GetId()}.", nameof(configuration));
         }
 
-        var items = this._rows.ToDictionary(x => x.Key, x => x.Key == configuration.GetId() ? configuration : context.CreateNewWithId(x.Value.Table.Type, x.Key));
+        this._items = this._rows.ToDictionary(x => x.Key, x => x.Key == configuration.GetId() ? configuration : context.CreateNewWithId(x.Value.Table.Type, x.Key));
+        var items = this._items;
         var circle = this.FindCircles(configuration.GetId());
         List<Action> waiting = [];
         foreach (var (id, (table, cells)) in this._rows)
@@ -86,6 +89,41 @@ public sealed class GameTableReader
         }
 
         return () => waiting.ForEach(x => x());
+    }
+
+    /// <summary>Makes the accounts. The game has to be made already.</summary>
+    /// <param name="context">The context which makes them.</param>
+    /// <returns>The accounts.</returns>
+    /// <exception cref="InvalidOperationException">These aren't tables of accounts, or their game isn't made yet.</exception>
+    public IReadOnlyList<Account> AddAccountsTo(IContext context)
+    {
+        if (this._game is not { _items.Count: > 0 } game)
+        {
+            throw new InvalidOperationException("Accounts need the objects of their game.");
+        }
+
+        this._items = this._rows.ToDictionary(x => x.Key, x => context.CreateNewWithId(x.Value.Table.Type, x.Key));
+        var items = new Dictionary<Guid, object>(game._items.Concat(this._items));
+        foreach (var (id, (table, cells)) in this._rows)
+        {
+            foreach (var (column, cell) in table.Columns.Zip(cells))
+            {
+                Fill(column, items[id], cell, items);
+            }
+        }
+
+        return [.. this._items.Values.OfType<Account>()];
+    }
+
+    private static GameTableReader Read(Func<string, byte[]?> read, GameTableReader result)
+    {
+        foreach (var table in result._tables)
+        {
+            result.ReadTable(table, read(table.FileName));
+        }
+
+        result.CheckLinks();
+        return result._errors.Count == 0 ? result : throw new GameTableException(result._errors);
     }
 
     private static bool CanWait(GameTableColumn column) => column is { Kind: GameTableColumnKind.Reference, IsPart: false };
@@ -223,9 +261,14 @@ public sealed class GameTableReader
             }
         }
 
-        if (!this._rows.TryAdd(id, (table, cells)))
+        var known = this._game is not null && this._game._rows.TryGetValue(id, out var other) ? other.Table : this._rows.GetValueOrDefault(id).Table;
+        if (known is not null)
         {
-            this._errors.Add($"{place} ({id}): the identifier is there already, in {this._rows[id].Table.FileName}.");
+            this._errors.Add($"{place} ({id}): the identifier is there already, in {known.FileName}.");
+        }
+        else
+        {
+            this._rows.Add(id, (table, cells));
         }
     }
 
@@ -245,17 +288,38 @@ public sealed class GameTableReader
             }
         }
 
-        var alone = this._rows.Where(x => x.Value.Table.Type != typeof(GameConfiguration) && !this._owners.ContainsKey(x.Key));
+        var alone = this._rows.Where(x => x.Value.Table != this._tables[0] && !this._owners.ContainsKey(x.Key));
         this._errors.AddRange(alone.Select(x => $"{x.Value.Table.FileName} ({x.Key}): it belongs to nothing."));
-        if (this._rows.Values.Count(x => x.Table.Type == typeof(GameConfiguration)) != 1)
+        if (this._game is not null)
         {
-            this._errors.Add($"{GameTableSchema.Tables[0].FileName}: it needs exactly one row.");
+            this.CheckNames(typeof(Account), nameof(Account.LoginName));
+            this.CheckNames(typeof(Character), nameof(Character.Name));
         }
+        else if (this._rows.Values.Count(x => x.Table == this._tables[0]) != 1)
+        {
+            this._errors.Add($"{this._tables[0].FileName}: it needs exactly one row.");
+        }
+        else
+        {
+            // It's fine.
+        }
+    }
+
+    /// <summary>Players find accounts and characters by their names, so each needs its own.</summary>
+    private void CheckNames(Type type, string property)
+    {
+        var table = this._tables.Single(x => x.Type == type);
+        var index = table.Columns.ToList().FindIndex(x => x.Name == property);
+        var names = this._rows.Values.Where(x => x.Table == table).Select(x => x.Cells[index] as string ?? string.Empty).CountBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        this._errors.AddRange(names.Where(x => x.Key.Length == 0).Select(_ => $"{table.FileName}: a {property} is empty."));
+        this._errors.AddRange(names.Where(x => x.Value > 1 && x.Key.Length > 0).Select(x => $"{table.FileName}: the {property} {x.Key} is there {x.Value} times."));
     }
 
     private void CheckLink(GameTableColumn column, Guid target, string place)
     {
-        if (!this._rows.TryGetValue(target, out var row) || row.Table.Type != column.Target)
+        // Accounts have parts of their own, and point to rows of the game besides.
+        var rows = column.IsPart ? this._rows : (this._game ?? this)._rows;
+        if (!rows.TryGetValue(target, out var row) || row.Table.Type != column.Target)
         {
             this._errors.Add($"{place}: {column.Target.Name} has no row {target}.");
         }

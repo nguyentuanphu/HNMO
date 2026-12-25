@@ -5,9 +5,11 @@
 namespace HNMO.Persistence.Initialization.Tables;
 
 using System.Collections;
+using System.Reflection;
 using System.Text.Json;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 
 /// <summary>Writes a configuration of the game into tables.</summary>
 public static class GameTableWriter
@@ -15,11 +17,62 @@ public static class GameTableWriter
     /// <summary>Writes all tables. The same configuration always results in the same files, whatever the order of its lists is.</summary>
     /// <param name="configuration">The configuration.</param>
     /// <returns>The files by their names.</returns>
-    public static IReadOnlyDictionary<string, byte[]> Write(GameConfiguration configuration)
+    public static IReadOnlyDictionary<string, byte[]> Write(GameConfiguration configuration) => Write(GameTableSchema.Tables, [configuration]);
+
+    /// <summary>Writes the tables of accounts for tests. Their passwords, addresses and letters aren't written.</summary>
+    /// <param name="accounts">The accounts.</param>
+    /// <returns>The files by their names.</returns>
+    public static IReadOnlyDictionary<string, byte[]> WriteAccounts(IEnumerable<Account> accounts) => Write(GameTableSchema.AccountTables, accounts);
+
+    /// <summary>Describes all files and columns, so that somebody can make them without this project.</summary>
+    /// <returns>The text, in Markdown.</returns>
+    public static string Describe()
     {
-        var rows = GameTableSchema.Tables.ToDictionary(x => x.Type, _ => new SortedDictionary<Guid, string>());
-        Add(configuration, GameTableSchema.Tables[0]);
-        return GameTableSchema.Tables.ToDictionary(x => x.FileName, x => CreateFile(x, rows[x.Type].Values));
+        var text = new StringBuilder("# Columns of the tables\n\n`GameTableWriter.Describe` makes this file; a test compares it.\n\n")
+            .Append("- `-> X`: the identifier of a row of `X.json`, `null` if there is none. `-> X!`: never `null`.\n")
+            .Append("- `[-> X]`: a list of identifiers, `[]` if empty.\n")
+            .Append("- `owns`: the other row belongs to this one, and to no other.\n")
+            .Append("- `?`: can be `null`. All others can't.\n");
+        Add("Game", GameTableSchema.Tables);
+        Add("Accounts for tests, in the folder `accounts`. References which aren't owned point to rows of the game", GameTableSchema.AccountTables);
+        return text.ToString();
+
+        void Add(string title, IReadOnlyList<GameTable> tables)
+        {
+            text.Append($"\n## {title}\n");
+            foreach (var table in tables)
+            {
+                text.Append($"\n### {table.FileName}\n\n- `Id`: identifier\n").AppendJoin(null, table.Columns.Select(x => $"- `{x.Name}`: {GetDescription(x)}\n"));
+            }
+        }
+    }
+
+    private static string GetDescription(GameTableColumn column) => (column.IsPart ? "owns " : string.Empty) + column.Kind switch
+    {
+        GameTableColumnKind.Reference => $"-> {column.Target.Name}{(column.IsRequired ? "!" : string.Empty)}",
+        GameTableColumnKind.List => $"[-> {column.Target.Name}]",
+        GameTableColumnKind.Element => "value and kind of addition",
+        _ => GetTypeName(column.Target) + (IsOptional(column) ? "?" : string.Empty),
+    };
+
+    private static bool IsOptional(GameTableColumn column) => Nullable.GetUnderlyingType(column.Target) is not null
+        || (!column.Target.IsValueType && new NullabilityInfoContext().Create(column.Property).ReadState == NullabilityState.Nullable);
+
+    private static string GetTypeName(Type type) => Nullable.GetUnderlyingType(type) is { } inner ? GetTypeName(inner)
+        : type == typeof(byte[]) ? "bytes"
+        : type.IsGenericType ? $"list of {GetTypeName(type.GetGenericArguments()[0])}"
+        : type.IsEnum ? $"{type.Name} ({string.Join(", ", Enum.GetNames(type))})"
+        : type.Name;
+
+    private static Dictionary<string, byte[]> Write(IReadOnlyList<GameTable> tables, IEnumerable<object> roots)
+    {
+        var rows = tables.ToDictionary(x => x.Type, _ => new SortedDictionary<Guid, string>());
+        foreach (var root in roots)
+        {
+            Add(root, tables[0]);
+        }
+
+        return tables.ToDictionary(x => x.FileName, x => CreateFile(x, rows[x.Type].Values));
 
         void Add(object item, GameTable table)
         {
@@ -30,7 +83,7 @@ public static class GameTableWriter
 
             foreach (var column in table.Columns.Where(x => x.IsPart))
             {
-                var target = GameTableSchema.Tables.Single(x => x.Type == column.Target);
+                var target = tables.Single(x => x.Type == column.Target);
                 foreach (var part in GetItems(column.Property.GetValue(item)))
                 {
                     Add(part, target);

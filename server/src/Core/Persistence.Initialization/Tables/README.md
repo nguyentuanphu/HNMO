@@ -22,6 +22,10 @@ There are no rows in this project yet.
 - **References:** the identifier of the other row or `null`. Lists have the identifiers of all their rows, `[]` if empty.
 - **Owner:** each row belongs to exactly one other row, up to `GameConfiguration`. A property which only points back to the
   owner has no column (`ExitGate.Map`, `MonsterSpawnArea.GameMap`, `ItemOfItemSet.ItemSetGroup`).
+- **All columns:** [`COLUMNS.md`](COLUMNS.md) has each file with its columns and kinds of values.
+- **Accounts for tests:** the same kind of files in the folder `accounts` of the version. They point to rows of the game by
+  their identifiers. They have no passwords, addresses or letters: the password of a test account is its name. Without
+  `accounts/Account.json` there are none.
 - **Not in the tables:** global settings, servers, clients and settings of the plug-ins. This project makes them itself.
 
 `GameTableWriter.Write` makes the files from a configuration, sorted by identifier, so that two versions can be compared.
