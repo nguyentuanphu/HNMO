@@ -33,4 +33,49 @@ internal static class InvasionMaps
     /// The Tarkan map.
     /// </summary>
     public const ushort Tarkan = 8;
+
+    /// <summary>
+    /// The Dungeon map.
+    /// </summary>
+    public const ushort Dungeon = 1;
+
+    /// <summary>
+    /// The Lost Tower map.
+    /// </summary>
+    public const ushort LostTower = 4;
+
+    /// <summary>
+    /// The Icarus map.
+    /// </summary>
+    public const ushort Icarus = 10;
+
+    /// <summary>
+    /// The Aida map.
+    /// </summary>
+    public const ushort Aida = 33;
+
+    /// <summary>
+    /// The Kanturu Ruins map.
+    /// </summary>
+    public const ushort KanturuRuins = 37;
+
+    /// <summary>
+    /// The Kanturu Relics map.
+    /// </summary>
+    public const ushort KanturuRelics = 38;
+
+    /// <summary>
+    /// The Elbeland map.
+    /// </summary>
+    public const ushort Elbeland = 51;
+
+    /// <summary>
+    /// The Swamp of Calmness map.
+    /// </summary>
+    public const ushort SwampOfCalmness = 56;
+
+    /// <summary>
+    /// The Raklion map.
+    /// </summary>
+    public const ushort Raklion = 57;
 }

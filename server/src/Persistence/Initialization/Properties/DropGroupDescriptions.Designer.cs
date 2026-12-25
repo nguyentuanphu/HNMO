@@ -84,6 +84,76 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets ItemsFromKundun from the configuration name resources.</summary>
+        public static string ItemsFromKundun {
+            get {
+                return ResourceManager.GetString("ItemsFromKundun", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets AncientItemsFromKundun from the configuration name resources.</summary>
+        public static string AncientItemsFromKundun {
+            get {
+                return ResourceManager.GetString("AncientItemsFromKundun", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromErohim from the configuration name resources.</summary>
+        public static string ItemsFromErohim {
+            get {
+                return ResourceManager.GetString("ItemsFromErohim", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromDarkElf from the configuration name resources.</summary>
+        public static string ItemsFromDarkElf {
+            get {
+                return ResourceManager.GetString("ItemsFromDarkElf", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromBalgass from the configuration name resources.</summary>
+        public static string ItemsFromBalgass {
+            get {
+                return ResourceManager.GetString("ItemsFromBalgass", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromNightmare from the configuration name resources.</summary>
+        public static string ItemsFromNightmare {
+            get {
+                return ResourceManager.GetString("ItemsFromNightmare", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromMayaLeftHand from the configuration name resources.</summary>
+        public static string ItemsFromMayaLeftHand {
+            get {
+                return ResourceManager.GetString("ItemsFromMayaLeftHand", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromMayaRightHand from the configuration name resources.</summary>
+        public static string ItemsFromMayaRightHand {
+            get {
+                return ResourceManager.GetString("ItemsFromMayaRightHand", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromSelupan from the configuration name resources.</summary>
+        public static string ItemsFromSelupan {
+            get {
+                return ResourceManager.GetString("ItemsFromSelupan", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets ItemsFromMedusa from the configuration name resources.</summary>
+        public static string ItemsFromMedusa {
+            get {
+                return ResourceManager.GetString("ItemsFromMedusa", resourceCulture);
+            }
+        }
+
         /// <summary>Gets BoxOfKundunPlus2 from the configuration name resources.</summary>
         public static string BoxOfKundunPlus2 {
             get {
