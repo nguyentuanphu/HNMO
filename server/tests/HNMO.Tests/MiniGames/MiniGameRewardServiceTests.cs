@@ -153,7 +153,7 @@ public class MiniGameRewardServiceTests
             acquired.SetResult();
             await release.Task.ConfigureAwait(false);
         }).AsTask());
-        Task<(int BonusScore, int GivenMoney)>? reward = null;
+        Task<(int BonusScore, int GivenMoney, int GivenExperience)>? reward = null;
         try
         {
             await acquired.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);

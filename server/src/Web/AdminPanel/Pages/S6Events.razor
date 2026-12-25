@@ -38,6 +38,9 @@ else
         <div class="event-fields__wide">
             <ZoneField Id="s6Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
         </div>
+        <div class="event-fields__wide">
+            <ChannelField Id="s6-channel" Missed="this.MissedEvents" @bind-Value="this._configuration.GameServerId" />
+        </div>
     </div>
 
     <div class="event-grid">
@@ -120,6 +123,15 @@ else
                         <AmountField Id="s6-xmas-blessing" TValue="double" Label="@L("The blessing lasts", "Chúc phúc kéo dài")" Unit="@L("minutes", "phút")" Step="any" Min="1d" Max="1440d" Value="@Math.Round(this._configuration.XMasBuffDurationSeconds / 60d, 2)" ValueChanged="minutes => this._configuration.XMasBuffDurationSeconds = (int)Math.Round(minutes * 60)" />
                         <AmountField Label="@L("Next gift after", "Quà tiếp theo sau")" Unit="@L("minutes", "phút")" Min="0" Max="10080" @bind-Value="this._configuration.XMasGiftCooldownMinutes" />
                         <AmountField Label="@L("Resets needed", "Số lần reset cần có")" Hint="@L("0 lets everybody take gifts.", "0 cho phép mọi người nhận quà.")" Min="0" Max="10000" @bind-Value="this._configuration.XMasMinReset" />
+                        <AmountField Id="s6-xmas-perday" Label="@L("Gifts per account and day", "Số quà mỗi tài khoản mỗi ngày")" Hint="@L("With all its characters together. 0: no limit.", "Tính chung mọi nhân vật. 0: không giới hạn.")" Min="0" Max="1000" @bind-Value="this._configuration.XMasGiftsPerAccountPerDay" />
+                        <div>
+                            <label class="form-label" for="s6-xmas-first" title="@L("For example 12-01. Empty: all year.", "Ví dụ 12-01. Để trống: quanh năm.")">@L("First day (month-day)", "Ngày đầu (tháng-ngày)")</label>
+                            <input id="s6-xmas-first" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasFirstDay" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="s6-xmas-last" title="@L("For example 01-06; it can lie in the next year. Empty: all year.", "Ví dụ 01-06; có thể sang năm sau. Để trống: quanh năm.")">@L("Last day (month-day)", "Ngày cuối (tháng-ngày)")</label>
+                            <input id="s6-xmas-last" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasLastDay" />
+                        </div>
                     </div>
                 </ChildContent>
             </EventCard>
