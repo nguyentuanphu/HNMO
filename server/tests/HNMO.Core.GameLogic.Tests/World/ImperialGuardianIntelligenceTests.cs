@@ -63,6 +63,7 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
     /// <param name="isAroundMonster">Whether the monster is in the middle.</param>
     /// <param name="expected">Who is hit.</param>
     [TestCase(0, false, "103")]
+    [TestCase(1, true, "")]
     [TestCase(3, false, "103 106")]
     [TestCase(3, true, "103 97")]
     [TestCase(5, true, "103 97")]
@@ -116,7 +117,7 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
         var intelligence = await this.MakeAsync().ConfigureAwait(false);
         this._random.Draw = (min, max) => max == 100 ? roll : min;
         await intelligence.ActAsync().ConfigureAwait(false);
-        Assert.That(player.Attributes![Stats.IsStunned] > 0, Is.EqualTo(isStunned));
+        Assert.That(player.Attributes![Stats.IsStunned], Is.EqualTo(isStunned ? 1 : 0));
         this.World.Clock.Advance(4_999);
         Assert.That(player.Attributes[Stats.IsStunned] > 0, Is.EqualTo(isStunned));
         this.World.Clock.Advance(1);
@@ -142,6 +143,7 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
     /// <param name="isFurious">Whether it gets furious.</param>
     [TestCase(20, 508, 800, true)]
     [TestCase(20, 508, 799, false)]
+    [TestCase(20, 508, 1000, false)]
     [TestCase(20, 512, 900, false)]
     [TestCase(0, 508, 999, false)]
     public async Task RageAsync(int percentage, short number, int damage, bool isFurious)

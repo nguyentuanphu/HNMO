@@ -42,6 +42,18 @@ internal class CrywolfRulesTests
     public void DefaultPenalties()
         => Assert.That((this._settings.JewelDropPenaltyPercentage, this._settings.ExperiencePenaltyPercentage), Is.EqualTo((70, 100)));
 
+    /// <summary>Two characters stay visible, and a skill takes the half of a value.</summary>
+    [Test]
+    public void DefaultCharactersAndLoss()
+        => Assert.That((string.Join(' ', this._settings.AlwaysVisibleNpcNumbers), new CrywolfMonsterSkill().DecreasePercentage), Is.EqualTo(("406 407", 50)));
+
+    /// <summary>The client knows the effects by these numbers.</summary>
+    [Test]
+    public void EffectNumbers()
+        => Assert.That(
+            Enum.GetNames<CrywolfEffect>().Select(x => $"{x} {(byte)Enum.Parse<CrywolfEffect>(x)}"),
+            Is.EqualTo(new[] { "None 0", "AltarEnabled 21", "AltarDisabled 22", "AltarContracted 23", "AltarAttempt 24", "NpcHidden 27" }));
+
     /// <summary>RSS-28: the barrier has the health of everybody who protects an altar, together.</summary>
     [Test]
     public void Shield()

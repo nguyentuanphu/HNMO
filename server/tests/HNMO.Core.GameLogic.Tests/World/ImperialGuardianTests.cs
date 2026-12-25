@@ -160,6 +160,7 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         await KillAsync(Find(game, Late), all[0].Player).ConfigureAwait(false);
         await KillAsync(Find(game, Statue), all[0].Player).ConfigureAwait(false);
         Assert.That((Find(game, Late).IsAlive, Find(game, Statue).IsAlive, game.Map.Terrain.WalkMap[100, 52]), Is.EqualTo((true, true, false)));
+        Assert.That((game.Map.Terrain.WalkMap[98, 53], game.Map.Terrain.WalkMap[102, 50], game.Map.Terrain.WalkMap[102, 53]), Is.EqualTo((false, false, false)), "The whole area is blocked, with its edges.");
         await KillAsync(Find(game, Early), all[0].Player).ConfigureAwait(false);
         await UntilShown("-Water (98, 50, 102, 53)").ConfigureAwait(false);
         Assert.That(game.Map.Terrain.WalkMap[100, 52], Is.True);
@@ -171,6 +172,7 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         await this.TickAsync().ConfigureAwait(false);
         await UntilShown("guardian Standby 60 0").ConfigureAwait(false);
         Assert.That(views.TakeLog().Where(x => x.StartsWith("guardian", StringComparison.Ordinal)), Is.EqualTo(new[] { "guardian ZoneCleared 0", $"guardian enter Success {day} 1 Sun 60", "guardian Standby 60 0" }));
+        Assert.That(game.Map.GetObjects().OfType<Destructible>().Count(x => x.SpawnArea.WaveNumber == (day * 10) + 1), Is.EqualTo(3), "The gates of the next zone are there before it begins.");
         var late = game.Map.GetObjects().OfType<Destructible>().First(x => x.Definition.Number == Late && x.SpawnArea.WaveNumber == day * 10);
         await KillAsync(late, all[0].Player).ConfigureAwait(false);
         Assert.That(late.IsAlive, Is.False);
@@ -402,12 +404,12 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         this.Add(Boss, NpcObjectKind.Monster, (byte)(day * 10), 100, 100, Direction.South);
         this.Add(Soldier, NpcObjectKind.Monster, (byte)(day * 10), 110, 100, Direction.South);
         var (game, all) = await this.PlayAllAsync(day, 2).ConfigureAwait(false);
-        this._random.Draw = (min, max) => max == 100 ? roll : min;
+        this._random.Draw = (min, max) => max == 100 ? min + roll : min;
         await KillAsync(Find(game, Soldier), all[0].Player).ConfigureAwait(false);
         await KillAsync(Find(game, Boss), all[0].Player).ConfigureAwait(false);
         await this.UntilWaitingAsync(1000).ConfigureAwait(false);
         var drops = game.Map.GetObjects().OfType<DroppedItem>().ToList();
-        Assert.That((drops.Count, drops.TrueForAll(x => x.Item.Definition!.Number == 103 && x.Position.EuclideanDistanceTo(new Point(100, 100)) < 2)), Is.EqualTo((expected, true)));
+        Assert.That((drops.Count, drops.TrueForAll(x => x.Item.Definition!.Number == 103 && x.Position.EuclideanDistanceTo(new Point(100, 100)) < 2 && x.Item.Durability == 1)), Is.EqualTo((expected, true)));
         if (expected == 0)
         {
             return;
@@ -436,17 +438,40 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
     /// <summary>The rate of the server counts for the experience, but the players are told the amount without it.</summary>
     /// <param name="rate">The rate; 0 counts as 1.</param>
     /// <param name="given">The experience which a player gets.</param>
+    /// <param name="day">The day; on Sunday it's twice as much.</param>
+    /// <param name="stored">The stored experience.</param>
     [TestCase(3, 30)]
     [TestCase(0, 10)]
-    public async Task ExperienceRateAsync(float rate, int given)
+    [TestCase(3, 3, 1, 1)]
+    public async Task ExperienceRateAsync(float rate, int given, byte day = 7, int stored = 5)
     {
         this.World.Configuration.ExperienceRate = rate;
-        this._event.ExperienceRewards = [new() { MaximumPlayerLevel = 400, Experience = 5 }];
-        this.Add(Statue, NpcObjectKind.Destructible, 70, 100, 100, Direction.South);
-        var (_, all) = await this.PlayAllAsync(7, 1).ConfigureAwait(false);
+        this._event.ExperienceRewards = [new() { MaximumPlayerLevel = 400, Experience = stored }];
+        this.Add(Statue, NpcObjectKind.Destructible, (byte)(day * 10), 100, 100, Direction.South);
+        var (_, all) = await this.PlayAllAsync(day, 1).ConfigureAwait(false);
         await this.TickAsync().ConfigureAwait(false);
-        await this.UntilAsync(() => all[0].Views.Lines.Contains("guardian Success 10")).ConfigureAwait(false);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains($"guardian Success {stored * (day == 7 ? 2 : 1)}")).ConfigureAwait(false);
         await this.UntilAsync(() => all[0].Views.Lines.Contains($"Normal +{given}")).ConfigureAwait(false);
+    }
+
+    /// <summary>The winners have the time of the settings to collect what lies there, but at least a minute. When the game is ended before, nobody sees the time any more.</summary>
+    /// <param name="seconds">The time of the settings.</param>
+    /// <param name="shown">The time which the players see.</param>
+    [TestCase(10, 60)]
+    [TestCase(120, 120)]
+    public async Task LootTimeAsync(int seconds, int shown)
+    {
+        this.Add(Statue, NpcObjectKind.Destructible, 10, 100, 100, Direction.South);
+        var (game, all) = await this.PlayAllAsync(1, 1, exit: TimeSpan.FromSeconds(seconds)).ConfigureAwait(false);
+        var views = all[0].Views;
+        await this.TickAsync().ConfigureAwait(false);
+        await this.UntilAsync(() => views.Lines.Contains($"guardian LootTime {shown} 0")).ConfigureAwait(false);
+        await this.TickAsync().ConfigureAwait(false);
+        await this.UntilAsync(() => views.Lines.Contains($"guardian LootTime {shown - 1} 0")).ConfigureAwait(false);
+
+        await this.UntilWaitingAsync(1000).ConfigureAwait(false);
+        await game.DisposeAsync().ConfigureAwait(false);
+        await this.UntilAsync(() => !this.World.Clock.IsWaiting(1000)).ConfigureAwait(false);
     }
 
     /// <summary>What the last boss leaves as usual falls after the end of the game, which comes earlier.</summary>
@@ -517,15 +542,15 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         });
     }
 
-    private Model.MiniGameDefinition DefineDay(byte day) => this.Define(MiniGameType.ImperialGuardian, x =>
+    private Model.MiniGameDefinition DefineDay(byte day, TimeSpan? exit = null) => this.Define(MiniGameType.ImperialGuardian, x =>
     {
-        (x.GameLevel, x.MapCreationPolicy, x.GameDuration, x.ExitDuration) = (day, MiniGameMapCreationPolicy.Shared, TimeSpan.FromMinutes(50), TimeSpan.FromMinutes(1));
+        (x.GameLevel, x.MapCreationPolicy, x.GameDuration, x.ExitDuration) = (day, MiniGameMapCreationPolicy.Shared, TimeSpan.FromMinutes(50), exit ?? TimeSpan.FromMinutes(1));
         (x.Entrance!.X1, x.Entrance.X2, x.Entrance.Y1, x.Entrance.Y2) = (35, 35, 52, 52);
     });
 
-    private async Task<(ImperialGuardianGame Game, List<(Player Player, PlayerViews Views)> Players)> JoinAllAsync(byte day, int count, Action<Player>? prepare = null)
+    private async Task<(ImperialGuardianGame Game, List<(Player Player, PlayerViews Views)> Players)> JoinAllAsync(byte day, int count, Action<Player>? prepare = null, TimeSpan? exit = null)
     {
-        var definition = this.DefineDay(day);
+        var definition = this.DefineDay(day, exit);
         var players = new List<(Player Player, PlayerViews Views)>();
         HostedMiniGame? game = null;
         for (var i = 1; i <= count; i++)
@@ -539,9 +564,9 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
     }
 
     /// <summary>Lets a game begin, and its first zone.</summary>
-    private async Task<(ImperialGuardianGame Game, List<(Player Player, PlayerViews Views)> Players)> PlayAllAsync(byte day, int count, Action<Player>? prepare = null)
+    private async Task<(ImperialGuardianGame Game, List<(Player Player, PlayerViews Views)> Players)> PlayAllAsync(byte day, int count, Action<Player>? prepare = null, TimeSpan? exit = null)
     {
-        var result = await this.JoinAllAsync(day, count, prepare).ConfigureAwait(false);
+        var result = await this.JoinAllAsync(day, count, prepare, exit).ConfigureAwait(false);
         await this.CloseAsync(result.Game).ConfigureAwait(false);
         await this.TickAsync(30).ConfigureAwait(false);
         await this.UntilAsync(() => result.Players[0].Views.Lines.Any(x => x.StartsWith("guardian TimeAttack 600", StringComparison.Ordinal))).ConfigureAwait(false);

@@ -142,6 +142,23 @@ internal class RealmHostTests
         Directory.Delete(folder, true);
     }
 
+    /// <summary>An empty type counts as none, so that the stored one is used. Any other unknown text is an error.</summary>
+    /// <param name="type">The type.</param>
+    /// <param name="expected">The code at the end.</param>
+    /// <returns>The task.</returns>
+    [TestCase("x", 1)]
+    [TestCase("", 0)]
+    public async Task TypeOfTheResolverAsync(string type, int expected)
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), $$"""{ "IpResolver": { "Type": "{{type}}" } }""").ConfigureAwait(false);
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var host = new RealmHost(this._extensions) { GetVariable = _ => null, SettingsFolder = folder };
+        Assert.That(await host.RunAsync(["-demo"], end.Token).ConfigureAwait(false), Is.EqualTo(expected));
+        Assert.That(this._extensions.Problems.Count(x => x.Contains("IpResolver", StringComparison.Ordinal)), Is.EqualTo(expected));
+        Directory.Delete(folder, true);
+    }
+
     /// <summary>In the background, the realm only has its connect servers.</summary>
     /// <returns>The task.</returns>
     [Test]

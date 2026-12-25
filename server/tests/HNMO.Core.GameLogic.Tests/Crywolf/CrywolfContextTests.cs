@@ -329,9 +329,25 @@ internal class CrywolfContextTests : CrywolfTestBase
         views.TakeLog();
         await this.StoreAsync(x => x.IsOccupied = true).ConfigureAwait(false);
         await this.GetReadyAsync().ConfigureAwait(false);
-        Assert.That(Effects(views, Merchant), Is.EqualTo(new[] { "NpcHidden True" }));
-        Assert.That(Effects(views, 406), Is.Empty);
+        Assert.That(views.TakeLog().Where(x => x.EndsWith("NpcHidden True", StringComparison.Ordinal)), Is.EqualTo(new[] { $"crywolf effect {Merchant} NpcHidden True" }));
         Assert.That(await this.IsAnsweringAsync(elf).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>A usual monster which would appear during the war goes away at once, and comes back after it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LateMonsterAsync()
+    {
+        this.Spawn(301, SpawnTrigger.Automatic);
+        var area = this.EventMap.MonsterSpawns.Last();
+        this.EventMap.MonsterSpawns.Remove(area);
+        await this.ComeAsync().ConfigureAwait(false);
+        await this.GetReadyAsync().ConfigureAwait(false);
+        await this.Game.MapInitializer.InitializeSpawnAsync(this.Fortress, area, null).ConfigureAwait(false);
+        Assert.That(this.GetInhabitants(), Has.No.Member(301));
+        await this.UpdateAsync(150).ConfigureAwait(false);
+        await this.UpdateAsync(15).ConfigureAwait(false);
+        Assert.That(this.GetInhabitants(), Is.EqualTo(new[] { Merchant, Wolf, Wolf, 301, 406 }));
     }
 
     /// <summary>SMS-23: the death of Balgass counts even if nobody protects an altar any more.</summary>

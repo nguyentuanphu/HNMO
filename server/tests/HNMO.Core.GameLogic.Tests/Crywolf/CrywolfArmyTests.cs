@@ -9,6 +9,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
@@ -72,6 +73,32 @@ internal class CrywolfArmyTests : CrywolfTestBase
         await KillAsync(this.Living(Soldier)[0], elf).ConfigureAwait(false);
         await this.PassAsync(6_000, 60).ConfigureAwait(false);
         Assert.That(this.Living(Soldier).Count, Is.EqualTo(1));
+    }
+
+    /// <summary>The time until the next revival is over at its end already.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReviveIntervalAsync()
+    {
+        this.EventMap.MonsterSpawns.Add(Area(this.Kind(100, Soldier), this.EventMap, new Point(200, 50), 2));
+        this.EventMap.MonsterSpawns.First(x => x.MonsterDefinition!.Number == DarkElf).MonsterDefinition!.MoveDelay = this.Settings.MemberReviveInterval;
+        this.StayAtTheAltar();
+        var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
+        await this.GetReadyAsync().ConfigureAwait(false);
+        await this.ProtectAsync(elf).ConfigureAwait(false);
+        await ((Monster)this.Get(DarkElf)).MoveAsync(new(AltarColumn, AltarRow + 5)).ConfigureAwait(false);
+        foreach (var monster in this.Living(Soldier))
+        {
+            await KillAsync(monster, elf).ConfigureAwait(false);
+        }
+
+        await this.UpdateAsync(145).ConfigureAwait(false);
+        for (var i = 0; i < 2; i++)
+        {
+            await this.UntilWaitingAsync(5_000).ConfigureAwait(false);
+            this.World.Clock.Advance(5_000);
+            await this.UntilAsync(() => this.Living(Soldier).Count == i + 1).ConfigureAwait(false);
+        }
     }
 
     /// <summary>A leader which is stunned or asleep brings nobody back, but its next step does it if the time is over. A frozen one can do it.</summary>
@@ -315,17 +342,20 @@ internal class CrywolfArmyTests : CrywolfTestBase
 
     /// <summary>A skill with a radius hits everybody around the monster, others only the target.</summary>
     /// <param name="radius">The radius.</param>
+    /// <param name="column">The column of the second player. The monster is at 101, the third player at 108.</param>
     /// <param name="expected">Who is hit.</param>
     /// <returns>The task.</returns>
-    [TestCase(0, "Elf")]
-    [TestCase(6, "Elf Second")]
-    public async Task SkillRadiusAsync(int radius, string expected)
+    [TestCase(0, 102, "Elf")]
+    [TestCase(1, 102, "Elf Second")]
+    [TestCase(1, 103, "Elf")]
+    [TestCase(6, 107, "Elf Second")]
+    public async Task SkillRadiusAsync(int radius, byte column, string expected)
     {
         this.Settings.MonsterSkills = [new() { MonsterNumber = Balgass, SkillNumber = 8, Radius = radius }];
         var (elf, _, intelligence) = await this.MeetAsync().ConfigureAwait(false);
         var (second, _) = await this.ComeAsync("Second").ConfigureAwait(false);
         var (third, _) = await this.ComeAsync("Third").ConfigureAwait(false);
-        await GoAsync(second, this.EventMap, AltarColumn + 7).ConfigureAwait(false);
+        await GoAsync(second, this.EventMap, column).ConfigureAwait(false);
         await GoAsync(third, this.EventMap, AltarColumn + 8).ConfigureAwait(false);
         Player[] players = [elf, second, third];
         var health = players.Select(x => x.Attributes![Stats.CurrentHealth]).ToList();
@@ -341,6 +371,10 @@ internal class CrywolfArmyTests : CrywolfTestBase
     [TestCase(50, false)]
     public async Task SkillEffectsAsync(int drawn, bool works)
     {
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumMana)) { Id = Guid.NewGuid() });
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumAbility)) { Id = Guid.NewGuid() });
+        this.World.StoredValues.Add((Stats.CurrentMana, 9));
+        this.World.StoredValues.Add((Stats.CurrentAbility, 6));
         this.Settings.MonsterSkills =
         [
             new() { MonsterNumber = Balgass, SkillNumber = 8, PushChance = 50, StunChance = 50, RemovedMagicEffectNumber = 2, RemoveEffectChance = 50, ManaDecreaseChance = 50, AbilityDecreaseChance = 50 },
@@ -350,6 +384,7 @@ internal class CrywolfArmyTests : CrywolfTestBase
         elf.Attributes![Stats.CurrentMana] = 9;
         elf.Attributes[Stats.CurrentAbility] = 6;
         var (mana, ability) = (elf.Attributes[Stats.CurrentMana], elf.Attributes[Stats.CurrentAbility]);
+        Assert.That((mana, ability), Is.EqualTo((9f, 6f)));
         this._random.Draw = (min, max) => max == 100 ? drawn : min;
         await intelligence.ActAsync().ConfigureAwait(false);
         Assert.That(this.World.Logger.Errors, Is.Empty);
