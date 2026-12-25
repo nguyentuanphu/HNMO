@@ -86,6 +86,11 @@ public sealed class WebsiteServerGuideForwardingTests
         {
             Assert.That(disabledClassicDetails.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
+        using (var gates = await visitor.GetAsync("/website/gates?season=s6").ConfigureAwait(false))
+        {
+            var json = await gates.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(json, Does.Contain("\"host\":\"s6.invalid\",\"path\":\"/api/website/gates\""));
+        }
         using (var disabledArena = await visitor.GetAsync("/website/arena").ConfigureAwait(false))
         {
             Assert.That(disabledArena.StatusCode, Is.EqualTo(HttpStatusCode.OK));

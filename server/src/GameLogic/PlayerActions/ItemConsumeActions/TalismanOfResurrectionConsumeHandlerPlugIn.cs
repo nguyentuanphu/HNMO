@@ -17,7 +17,7 @@ using HNMO.PlugIns;
 [Display(Name = nameof(PlugInResources.TalismanOfResurrectionConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.TalismanOfResurrectionConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class TalismanOfResurrectionConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IAttackableGotKilledPlugIn
 {
-    private readonly ConditionalWeakTable<Player, TalismanPlace> _placesOfDeath = new();
+    private readonly ConditionalWeakTable<HNMO.DataModel.Entities.Character, TalismanPlace> _placesOfDeath = new();
 
     /// <inheritdoc />
     public override ItemIdentifier Key => ItemConstants.TalismanOfResurrection;
@@ -25,9 +25,9 @@ public class TalismanOfResurrectionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     /// <inheritdoc />
     public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is Player player && TalismanPlace.OfPlayer(player) is { } place)
+        if (killed is Player { SelectedCharacter: { } character } player && TalismanPlace.OfPlayer(player) is { } place)
         {
-            this._placesOfDeath.AddOrUpdate(player, place);
+            this._placesOfDeath.AddOrUpdate(character, place);
         }
 
         return ValueTask.CompletedTask;
@@ -36,12 +36,12 @@ public class TalismanOfResurrectionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
-        if (!this.CheckPreconditions(player, item))
+        if (!this.CheckPreconditions(player, item) || player.SelectedCharacter is not { } character)
         {
             return false;
         }
 
-        if (!this._placesOfDeath.TryGetValue(player, out var place))
+        if (!this._placesOfDeath.TryGetValue(character, out var place))
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalismanNoPlaceOfDeath)).ConfigureAwait(false);
             return false;
@@ -60,7 +60,7 @@ public class TalismanOfResurrectionConsumeHandlerPlugIn : BaseConsumeHandlerPlug
         }
 
         await this.ConsumeSourceItemAsync(player, item).ConfigureAwait(false);
-        this._placesOfDeath.Remove(player);
+        this._placesOfDeath.Remove(character);
         await place.ReturnAsync(player, TalismanPlace.ForgetPlaceOfDeath).ConfigureAwait(false);
         return true;
     }

@@ -175,9 +175,10 @@ public class Stats
     public static AttributeDefinition ItemDurabilityProtection { get; } = new(new Guid("7232B55F-9680-41F7-98AC-3172E66FCABE"), "Item Durability Protection", "If it's greater than 0, the equipped items of the player, except pets, don't lose durability. It's set by the Talisman of Item Protection.");
 
     /// <summary>
-    /// Gets the item drop rate bonus attribute definition, e.g. 0.2 for 20 % more item drops by the Worn Horseshoe.
+    /// Gets the bonus item drop rate attribute definition. A value of 0.5 means 50 % more item drops of the monsters
+    /// which the player defeats, e.g. by the Seal of Wealth. It doesn't change the money.
     /// </summary>
-    public static AttributeDefinition ItemDropRateBonus { get; } = new(new Guid("5C1D7E0B-6E0A-4B7B-9A52-3D0B8C1F6A74"), "Item Drop Rate Bonus", "The bonus of the item drops of monsters killed by the player, e.g. 0.2 for 20 % more item drops. It's set by the Worn Horseshoe.");
+    public static AttributeDefinition BonusItemDropRate { get; } = new(new Guid("EEDAFF4A-E9AA-4D28-B07C-A9120434DF97"), "Bonus Item Drop Rate", "The additional rate of item drops of defeated monsters, 0.5 means 50 % more. It's set by some seals, e.g. the Seal of Wealth.");
 
     /// <summary>
     /// Gets the current health attribute definition.

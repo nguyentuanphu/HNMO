@@ -22,7 +22,7 @@ public class TalismanOfMobilityConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
     private const double UnusedDurability = 2;
 
-    private readonly ConditionalWeakTable<Player, TalismanPlace> _savedPlaces = new();
+    private readonly ConditionalWeakTable<HNMO.DataModel.Entities.Character, TalismanPlace> _savedPlaces = new();
 
     /// <inheritdoc />
     public override ItemIdentifier Key => ItemConstants.TalismanOfMobility;
@@ -30,7 +30,7 @@ public class TalismanOfMobilityConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
-        if (!this.CheckPreconditions(player, item))
+        if (!this.CheckPreconditions(player, item) || player.SelectedCharacter is not { } character)
         {
             return false;
         }
@@ -41,7 +41,7 @@ public class TalismanOfMobilityConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
-        this._savedPlaces.TryGetValue(player, out var savedPlace);
+        this._savedPlaces.TryGetValue(character, out var savedPlace);
         if (savedPlace is not null && item.Durability >= UnusedDurability
             && player.Inventory?.Items.Any(other => other != item && other.Durability is > 0 and < UnusedDurability && other.Definition is { Group: 13, Number: 70 }) == true)
         {
@@ -51,7 +51,7 @@ public class TalismanOfMobilityConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         if (savedPlace is null || item.Durability >= UnusedDurability)
         {
-            this._savedPlaces.AddOrUpdate(player, currentPlace);
+            this._savedPlaces.AddOrUpdate(character, currentPlace);
             item.Durability = 1;
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalismanPlaceSaved)).ConfigureAwait(false);
             return true;
@@ -64,7 +64,7 @@ public class TalismanOfMobilityConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         }
 
         await this.ConsumeSourceItemAsync(player, item).ConfigureAwait(false);
-        this._savedPlaces.Remove(player);
+        this._savedPlaces.Remove(character);
         await savedPlace.ReturnAsync(player, TalismanPlace.ForgetSavedPlace).ConfigureAwait(false);
         return true;
     }
