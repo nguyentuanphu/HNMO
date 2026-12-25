@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration.Quests;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
@@ -122,6 +123,7 @@ public class QuestMonsterKillCountAndAvailableQuestsTest
     public async Task DistinctQuestsKeepsFirstEligibleQuestAndDoesNotDedupByTitleAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState>());
         var eligibleClass = player.SelectedCharacter!.CharacterClass!;
         var otherClass = new BasicModel.CharacterClass { Number = (byte)(eligibleClass.Number + 1), Name = "OtherClass" };
 
