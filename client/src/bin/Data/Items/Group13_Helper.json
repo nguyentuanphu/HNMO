@@ -5399,9 +5399,18 @@
       },
       "tags": ["cashShop"],
       "description": [
-        {"text": "@increasesExperienceAndDrops", "color": "blue"},
-        {"text": "@onlyInVulcanus", "color": "blue"},
-        {"text": "@noMasterExperience", "color": "yellow"}
+        {
+          "text": "@increasesExperienceAndDrops",
+          "color": "blue"
+        },
+        {
+          "text": "@onlyInVulcanus",
+          "color": "blue"
+        },
+        {
+          "text": "@noMasterExperience",
+          "color": "yellow"
+        }
       ],
       "tooltipLayout": "noClassLines",
       "width": 1,
@@ -6785,7 +6794,7 @@
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6810,7 +6819,7 @@
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6835,7 +6844,7 @@
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6884,7 +6893,7 @@
       "width": 1,
       "height": 2,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -6933,7 +6942,7 @@
       "width": 1,
       "height": 1,
       "slot": "ring",
-      "durability": 255,
+      "durability": 1,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,

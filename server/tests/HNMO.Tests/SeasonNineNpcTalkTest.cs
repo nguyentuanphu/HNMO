@@ -25,6 +25,27 @@ public class SeasonNineNpcTalkTest
 {
     private const short Acheron = 91;
 
+    private Func<bool> _elementMaster = null!;
+    private Func<bool> _bulletinBoard = null!;
+
+    /// <summary>These NPCs only do something in Season 9.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._elementMaster = ElementMasterTalkPlugIn.IsSeasonNineRealm;
+        this._bulletinBoard = HNMO.GameLogic.PlugIns.S9StoreSearch.BulletinBoardTalkPlugIn.IsSeasonNineRealm;
+        ElementMasterTalkPlugIn.IsSeasonNineRealm = () => true;
+        HNMO.GameLogic.PlugIns.S9StoreSearch.BulletinBoardTalkPlugIn.IsSeasonNineRealm = () => true;
+    }
+
+    /// <summary>Puts the checks of the season back.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        ElementMasterTalkPlugIn.IsSeasonNineRealm = this._elementMaster;
+        HNMO.GameLogic.PlugIns.S9StoreSearch.BulletinBoardTalkPlugIn.IsSeasonNineRealm = this._bulletinBoard;
+    }
+
     /// <summary>Captain Slough brings the player to the village of Acheron.</summary>
     /// <returns>A task.</returns>
     [Test]

@@ -177,7 +177,7 @@ public static class LoginNameStates
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
         "server.rates", "serverRates", "stateRetention", "talismans", "talismans.character", "timetable", "topRaces.owed", "topRaces.seen",
-        "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",
+        "websiteHallOfFame.month", "websiteMail", "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders",
     };
 
     /// <summary>Finds a state.</summary>

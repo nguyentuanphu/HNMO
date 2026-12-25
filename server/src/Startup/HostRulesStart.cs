@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.IO;
 using HNMO.GameLogic;
+using HNMO.Interfaces;
 
 /// <summary>Puts the functions of a host without a linked account in force when the server starts.</summary>
 internal static class HostRulesStart
@@ -31,6 +32,11 @@ internal static class HostRulesStart
     {
         var limit = nowUtc.UtcDateTime - FirstStartTime;
         if (new[] { state.SetupReportedUtc, state.SetupTriedUtc, state.LastWeeklyUtc, state.LastWeeklyTryUtc, state.GraceStartedUtc }.Any(t => t < limit))
+        {
+            return true;
+        }
+
+        if (GrandfatherSealStore.RanBefore(saveDirectory, limit))
         {
             return true;
         }
