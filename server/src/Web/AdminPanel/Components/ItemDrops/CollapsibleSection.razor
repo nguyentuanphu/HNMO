@@ -1,6 +1,10 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
 <div class="card mb-3">
     <div class="card-header d-flex align-items-center collapsible-section__header" role="button"
-         aria-expanded="@this._isExpanded" @onclick="this.Toggle">
+         aria-expanded="@this._isExpanded" @onclick="this.ToggleAsync">
         <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right") me-2" aria-hidden="true"></span>
         <h5 class="mb-0 flex-grow-1">@this.Title</h5>
         @if (this.Badge is not null)
@@ -29,6 +33,12 @@
     /// </summary>
     [Parameter]
     public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional stable key for persisting the collapsed state.
+    /// </summary>
+    [Parameter]
+    public string? StorageKey { get; set; }
 
     /// <summary>
     /// Gets or sets the description which is shown above the content.
@@ -65,8 +75,50 @@
         }
     }
 
-    private void Toggle()
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", this.BuildKey()).ConfigureAwait(true);
+            if (saved == "open" || saved == "closed")
+            {
+                var expanded = saved == "open";
+                if (expanded != this._isExpanded)
+                {
+                    this._isExpanded = expanded;
+                    this.StateHasChanged();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private string BuildKey()
+    {
+        var route = this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri).Split('?', '#')[0];
+        var id = string.IsNullOrWhiteSpace(this.StorageKey) ? this.Title : this.StorageKey;
+        return $"hnmo:fold:{route}:{id}";
+    }
+
+    private async Task ToggleAsync()
     {
         this._isExpanded = !this._isExpanded;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", this.BuildKey(), this._isExpanded ? "open" : "closed").ConfigureAwait(true);
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable.
+        }
     }
 }

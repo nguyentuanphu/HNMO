@@ -18,10 +18,8 @@
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <Authorized>
-<section class="card mb-3" id="dbr-settings">
-    <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <h2 class="h5 mb-0">@L("Log rotation, backup retention & database cleanup", "Xoay vòng log, giữ bản sao lưu & bảo trì CSDL")</h2>
+<CollapsibleSection Title="@L("Log rotation, backup retention & database cleanup", "Xoay vòng log, giữ bản sao lưu & bảo trì CSDL")" StorageKey="dbr-settings" InitiallyExpanded="true">
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-3">
             <span class="badge @(this._bridgeOnline ? "text-bg-success" : "text-bg-secondary")" id="dbr-bridge-status">
                 @(this._bridgeOnline ? L("Launcher online", "Trình khởi chạy đang chạy") : L("Local fallback", "Lưu cục bộ"))
             </span>
@@ -103,8 +101,7 @@
             <button type="button" class="btn btn-outline-warning" id="dbr-purge" disabled="@this._isBusy" @onclick="this.ExportAndPurgeNowAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDownload">@L("Export & purge old DB logs now", "Xuất nén & dọn log cũ ngay")</button>
             <button type="button" class="btn btn-outline-secondary" id="dbr-vacuum" disabled="@this._isBusy" @onclick="this.RunVacuumAsync" title="@L("Ask the launcher to run PostgreSQL VACUUM ANALYZE now", "Yêu cầu trình khởi chạy chạy PostgreSQL VACUUM ANALYZE ngay")">@L("Run PostgreSQL VACUUM ANALYZE", "Chạy PostgreSQL VACUUM ANALYZE")</button>
         </div>
-    </div>
-</section>
+</CollapsibleSection>
 
 <section class="card" id="dbr-archives">
     <div class="card-body">

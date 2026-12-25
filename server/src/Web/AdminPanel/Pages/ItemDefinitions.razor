@@ -97,8 +97,8 @@
     </div>
 }
 
-<div class="card">
-    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+<CollapsibleSection Title="@L("All Groups (0-15)", "Tất Cả Nhóm (0-15)")" StorageKey="item-definitions-list" InitiallyExpanded="true">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
             <input type="text"
                    class="form-control form-control-sm"
@@ -212,7 +212,7 @@
             </button>
         </div>
     }
-</div>
+</CollapsibleSection>
 
 @code {
     private RenderFragment RenderEditFormBody => __builder =>

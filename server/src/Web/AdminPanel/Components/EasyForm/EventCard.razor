@@ -1,8 +1,20 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+
 @* One event: picture, name, one switch, "Start now", the sentence which explains the result, and the settings. *@
 <section class="card event-card @(this.IsOn ? null : "event-card--off")" id="@this.Id" aria-label="@this.Title">
     <div class="card-header event-card__head">
+        <button type="button"
+                class="btn btn-sm btn-link text-body text-decoration-none p-0 me-1 event-card__fold"
+                title="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
+                aria-expanded="@this._isExpanded"
+                aria-label="@(this._isExpanded ? EventText.L("Collapse section", "Thu gọn mục") : EventText.L("Expand section", "Mở rộng mục"))"
+                @onclick="this.ToggleFoldAsync">
+            <span class="oi @(this._isExpanded ? "oi-chevron-bottom" : "oi-chevron-right")" aria-hidden="true"></span>
+        </button>
         @this.Picture
-        <div class="event-card__title">
+        <div class="event-card__title" role="button" @onclick="this.ToggleFoldAsync">
             <h4 class="h6 mb-0">@this.Title</h4>
             @if (!string.IsNullOrEmpty(this.About)) { <small class="text-muted">@this.About</small> }
         </div>
@@ -18,19 +30,24 @@
             </div>
         }
     </div>
-    <div class="card-body">
-        @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
-        {
-            <p class="event-card__summary" aria-live="polite">
-                @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
-                @this.Summary
-            </p>
-        }
-        @this.ChildContent
-    </div>
+    @if (this._isExpanded)
+    {
+        <div class="card-body">
+            @if (!string.IsNullOrEmpty(this.Summary) || !this.IsOn)
+            {
+                <p class="event-card__summary" aria-live="polite">
+                    @if (!this.IsOn) { <strong>@EventText.L("Off.", "Đang tắt.")</strong>@(" ") }
+                    @this.Summary
+                </p>
+            }
+            @this.ChildContent
+        </div>
+    }
 </section>
 
 @code {
+    private bool _isExpanded = true;
+
     /// <summary>Gets or sets the id.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = string.Empty;
@@ -74,6 +91,53 @@
     /// <summary>Gets or sets the settings.</summary>
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await this.JSRuntime.InvokeAsync<string?>("localStorage.getItem", this.BuildFoldKey()).ConfigureAwait(true);
+            if (saved == "open" || saved == "closed")
+            {
+                var expanded = saved == "open";
+                if (expanded != this._isExpanded)
+                {
+                    this._isExpanded = expanded;
+                    this.StateHasChanged();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable (e.g., unit tests).
+        }
+    }
+
+    private string BuildFoldKey()
+    {
+        var route = this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri).Split('?', '#')[0];
+        var id = string.IsNullOrWhiteSpace(this.Id) ? this.Title : this.Id;
+        return $"hnmo:fold:{route}:{id}";
+    }
+
+    private async Task ToggleFoldAsync()
+    {
+        this._isExpanded = !this._isExpanded;
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("localStorage.setItem", this.BuildFoldKey(), this._isExpanded ? "open" : "closed").ConfigureAwait(true);
+        }
+        catch
+        {
+            // Ignore when JS interop or storage is unavailable.
+        }
+    }
 
     private Task SwitchAsync(ChangeEventArgs args) => this.IsOnChanged.InvokeAsync(args.Value is true);
 }
