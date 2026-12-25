@@ -46,6 +46,9 @@ internal enum LaunchPhase
     /// <summary>The game server's own start-up (25-95%), refined by <see cref="ServerMarker"/>.</summary>
     StartingServer,
 
+    /// <summary>The Season 6.3 data gets its own database, only once (35-95%).</summary>
+    MovingData,
+
     /// <summary>The connect server answers; the other programs and ports come up (95-99%).</summary>
     WaitingPorts,
 
@@ -83,6 +86,9 @@ internal enum ServerMarker
 
 internal static class LaunchProgress
 {
+    /// <summary>Where the move of the Season 6.3 data begins; the server's start-up before it ends there.</summary>
+    internal const int MoveFloor = 35;
+
     // A step: where it starts, the bound it never reaches (the next step's start) and how fast it creeps towards it (seconds).
     private readonly record struct Segment(double Floor, double Ceiling, double Tau);
 
@@ -130,6 +136,7 @@ internal static class LaunchProgress
             LaunchPhase.CreatingDatabase => new Segment(5, 20, 45),
             LaunchPhase.StartingDatabase => new Segment(20, 25, 4),
             LaunchPhase.StartingServer => (firstStart ? FirstStart : LaterStart)[marker],
+            LaunchPhase.MovingData => new Segment(MoveFloor, MoveFloor + 1, 1),
             LaunchPhase.WaitingPorts => new Segment(95, 99, 5),
             _ => new Segment(100, 100, 1),
         };
@@ -224,6 +231,8 @@ internal sealed class LaunchProgressReporter : IDisposable
     private int _lastBucket = -1;
     private string? _lastPhaseKey;
     private bool _drawn;
+    private bool _expectsMove;
+    private double _moved;
     private bool _finished;
 
     public LaunchProgressReporter(TextWriter output, bool interactive, Func<DateTime>? now = null, Action<string>? record = null, Func<int>? width = null, bool timer = true)
@@ -276,6 +285,39 @@ internal sealed class LaunchProgressReporter : IDisposable
             this._text = text;
             this._marker = ServerMarker.None;
             this._segmentStart = this._now();
+            this.Render();
+        }
+    }
+
+    /// <summary>The Season 6.3 data is moved at this start: the steps before it get less of the bar.</summary>
+    public void ExpectMove()
+    {
+        lock (this._gate)
+        {
+            this._expectsMove = true;
+        }
+    }
+
+    /// <summary>Shows how far the move of the Season 6.3 data is.</summary>
+    /// <param name="fraction">0 to 1.</param>
+    /// <param name="text">What is going on.</param>
+    public void SetMove(double fraction, string text)
+    {
+        lock (this._gate)
+        {
+            if (this._phase > LaunchPhase.MovingData || this._finished)
+            {
+                return;
+            }
+
+            if (this._phase != LaunchPhase.MovingData)
+            {
+                this._phase = LaunchPhase.MovingData;
+                this._segmentStart = this._now();
+            }
+
+            this._moved = Math.Clamp(fraction, 0, 1);
+            this._text = text;
             this.Render();
         }
     }
@@ -414,7 +456,17 @@ internal sealed class LaunchProgressReporter : IDisposable
     {
         var seconds = (this._now() - this._segmentStart).TotalSeconds;
         // The bar never goes back: a marker from the other table (or a late phase) can only move it on.
-        this._percent = Math.Max(this._percent, LaunchProgress.Percent(this._phase, this._marker, this._firstStart, seconds));
+        var percent = LaunchProgress.Percent(this._phase, this._marker, this._firstStart, seconds);
+        if (this._phase == LaunchPhase.MovingData)
+        {
+            percent = LaunchProgress.MoveFloor + (int)((94 - LaunchProgress.MoveFloor) * this._moved);
+        }
+        else if (this._expectsMove && this._phase == LaunchPhase.StartingServer)
+        {
+            percent = 25 + ((percent - 25) * (LaunchProgress.MoveFloor - 25) / 70);
+        }
+
+        this._percent = Math.Max(this._percent, percent);
         this.Emit(force: false);
     }
 

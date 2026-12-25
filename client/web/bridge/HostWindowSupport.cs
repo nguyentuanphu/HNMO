@@ -105,7 +105,7 @@ internal static class HostWindowSupport
             var proposed = WithSwitch(AdmissionCopy(current), season, !enabled);
             var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, isHubLinked, currentlyBoundPorts: null, checkPorts: false, unknownProbeSeasons: unknown);
             var on = HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Where(s => seasonNineDataAvailable || s != HnmoSeasonInstance.SeasonNine).ToArray();
-            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on, maxConnections) : [];
+            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on, maxConnections, sharedHost: current.StandaloneSharedHostMode) : [];
             list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi, restarts));
         }
 

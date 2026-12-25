@@ -92,6 +92,87 @@ public class SeasonSwitchRestartsTest
         });
     }
 
+    /// <summary>With a Shared Host two seasons keep large pools, the third starts with small ones, and the fourth restarts both large ones.</summary>
+    /// <param name="limit">The server's limit.</param>
+    [TestCase(300)]
+    [TestCase(200)]
+    [TestCase(150)]
+    public void WithASharedHostEveryOrderFits(int limit)
+    {
+        foreach (var order in Orders(Seasons))
+        {
+            var name = string.Join(", ", order);
+            var running = new Dictionary<string, int>();
+            foreach (var season in order)
+            {
+                var on = running.Keys.Append(season).ToArray();
+                var restarts = SeasonSwitchRestarts.Get(running, on, limit, sharedHost: true);
+                if (limit == 300)
+                {
+                    Assert.That(restarts, on.Length < 4 ? Is.Empty : Is.EquivalentTo(running.Where(s => s.Value < 4).Select(s => s.Key)), name);
+                }
+
+                foreach (var restart in restarts)
+                {
+                    running.Remove(restart);
+                }
+
+                foreach (var (key, count) in SeasonSwitchRestarts.PlanStarts(running, [.. restarts, season], limit))
+                {
+                    running[key] = count;
+                }
+
+                AssertFitsWithSharedHost(running, limit, name);
+                if (limit == 300)
+                {
+                    Assert.That(running.Count(s => s.Value >= 4), Is.EqualTo(running.Count switch { < 3 => 0, 3 => 1, _ => 4 }), name);
+                }
+            }
+        }
+    }
+
+    /// <summary>When seasons start together, the small pools go to the Arena first, then Classic, Season 9 and last Season 6.3.</summary>
+    /// <param name="off">The season which stays off.</param>
+    /// <param name="small">The season which gets small pools.</param>
+    [TestCase("s6", "arena")]
+    [TestCase("s9", "arena")]
+    [TestCase("arena", "classic")]
+    [TestCase("classic", "arena")]
+    public void ThreeSeasonsTogetherHaveOneWithSmallPools(string off, string small)
+    {
+        var none = new Dictionary<string, int>();
+        foreach (var starting in Orders(Seasons).Select(o => o.Where(s => s != off).ToArray()))
+        {
+            var plan = SeasonSwitchRestarts.PlanStarts(none, starting, 300);
+            Assert.That(plan.Where(s => s.Value >= 4).Select(s => s.Key), Is.EqualTo(new[] { small }), string.Join(", ", starting));
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SeasonSwitchRestarts.PlanStarts(none, Seasons, 300).Values, Is.All.GreaterThanOrEqualTo(4), "all four are small");
+            Assert.That(SeasonSwitchRestarts.PlanStarts(none, Seasons.Where(s => s != off).ToArray(), null).Values, Is.All.GreaterThanOrEqualTo(4), "limit not known: the safe way");
+            Assert.That(SeasonSwitchRestarts.PlanStarts(none, Seasons.Where(s => s != off).Take(2).ToArray(), 300).Values, Is.All.LessThan(4), "two are large");
+        });
+    }
+
+    /// <summary>The numbers of the Shared Host: 27 connections, 242 with three seasons and 247 with four.</summary>
+    [Test]
+    public void TheConnectionsOfTheSharedHost()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(DatabaseConnectionLimits.SharedHostConnectionsFor(300), Is.EqualTo(27));
+            Assert.That(TotalWithSharedHost(new Dictionary<string, int> { ["s6"] = 3, ["s9"] = 3, ["arena"] = 4 }, 300), Is.EqualTo(242));
+            Assert.That(TotalWithSharedHost(Seasons.ToDictionary(s => s, _ => 5), 300), Is.EqualTo(247));
+        });
+    }
+
+    private static int TotalWithSharedHost(IReadOnlyDictionary<string, int> running, int limit)
+        => DatabaseConnectionLimits.SharedHostConnectionsFor(limit) + running.Values.Sum(count => DatabaseConnectionLimits.ProgramConnectionsFor(primary: false, count, limit));
+
+    private static void AssertFitsWithSharedHost(IReadOnlyDictionary<string, int> running, int limit, string name)
+        => Assert.That(TotalWithSharedHost(running, limit), Is.LessThanOrEqualTo(DatabaseConnectionLimits.ProgramsBudgetFor(limit)), name);
+
     /// <summary>
     /// All 24 orders of switching the seasons on, and after that every season off and on again twice: the programs always
     /// fit, and once one of them is off, switching it on again restarts none at the launcher's own limit.

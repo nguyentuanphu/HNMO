@@ -19,4 +19,11 @@ public sealed record AdminPanelSeason(string Season)
     /// <returns>The season key.</returns>
     public static string Of(IServiceProvider services) =>
         services.GetService<AdminPanelSeason>()?.Season ?? HnmoSeasonInstance.Current;
+
+    /// <summary>Gets which of the <see cref="SeasonPanels"/> this panel is: the Shared Host's own, else its season's.</summary>
+    /// <param name="services">The services.</param>
+    /// <returns><see cref="SeasonPanels.SharedHost"/> or the season key.</returns>
+    public static string PanelOf(IServiceProvider services) =>
+        services.GetService<AdminPanelSeason>()?.Season
+        ?? (HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? SeasonPanels.SharedHost : HnmoSeasonInstance.Current);
 }
