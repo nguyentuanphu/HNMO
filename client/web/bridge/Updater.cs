@@ -1396,7 +1396,7 @@ internal sealed class HnmoUpdater
     private sealed class UserFacingUpdateException(string message) : InvalidOperationException(message);
 
     /// <summary>A downloaded file isn't the one of the signed update.</summary>
-    private sealed class DownloadedFileException(string message) : InvalidDataException(message);
+    private sealed class DownloadedFileException(string message) : Exception(message);
 
     private bool IsBackupRestoreActive() =>
         GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
