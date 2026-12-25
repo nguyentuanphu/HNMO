@@ -1,0 +1,129 @@
+// <copyright file="DatabasePreparation.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using System.Threading;
+using HNMO.Persistence;
+using HNMO.Persistence.Initialization.Updates;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Brings the database of a realm into the state which the servers need.</summary>
+/// <param name="contextProvider">Knows the database.</param>
+/// <param name="realm">The realm.</param>
+/// <param name="options">What the host wants.</param>
+/// <param name="initializations">The versions of the first data.</param>
+/// <param name="updates">Installs updates of the data.</param>
+/// <param name="logger">The logger.</param>
+/// <param name="timeProvider">The clock; by default the one of the system.</param>
+/// <remarks>Missing: accounts for tests in a database which has its first data already.</remarks>
+public sealed class DatabasePreparation(
+    IMigratableDatabaseContextProvider contextProvider,
+    RealmProfile realm,
+    StartupOptions options,
+    IReadOnlyCollection<IDataInitializationPlugIn> initializations,
+    DataUpdateService updates,
+    ILogger<DatabasePreparation> logger,
+    TimeProvider? timeProvider = null)
+{
+    /// <summary>The number of game servers in a new database.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    public const byte NumberOfGameServers = 3;
+
+    private readonly SetupService _setup = new(contextProvider);
+
+    /// <summary>Gets the times between the checks whether the database can be reached.</summary>
+    public static IReadOnlyList<TimeSpan> RetryDelays { get; } = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8)];
+
+    /// <summary>Makes, fills or updates the database, whatever it needs.</summary>
+    /// <param name="cancellationToken">Ends the waiting for the database.</param>
+    /// <returns>The task.</returns>
+    /// <exception cref="StartupCancelledException">The program can't start with this database.</exception>
+    public async Task PrepareAsync(CancellationToken cancellationToken = default)
+    {
+        await this.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        // The data in memory is always new. In a database, it must be clear that there is none before something is written.
+        var exists = await contextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false);
+        var recreate = options.Reinitialize || options.IsDemo;
+        if (exists && !recreate)
+        {
+            await this._setup.InstallUpdatesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var isInstalled = exists && !recreate && await this.IsInstalledAsync(cancellationToken).ConfigureAwait(false);
+        var decision = DatabaseInitializationDecision.Decide(exists, recreate, isInstalled);
+        if (decision.ShouldInitializeData)
+        {
+            await this.InitializeAsync(decision.RecreateSchema).ConfigureAwait(false);
+            return;
+        }
+
+        await this.InstallDataUpdatesAsync().ConfigureAwait(false);
+        await this.MovePortsAsync(realm.PortOffset).ConfigureAwait(false);
+    }
+
+    private async Task WaitForConnectionAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; !await contextProvider.CanConnectToDatabaseAsync(cancellationToken).ConfigureAwait(false); attempt++)
+        {
+            if (attempt == RetryDelays.Count)
+            {
+                throw new StartupCancelledException($"The database can't be reached after {attempt + 1} attempts.");
+            }
+
+            logger.LogWarning("The database can't be reached yet. The next attempt is in {Delay}.", RetryDelays[attempt]);
+            await Task.Delay(RetryDelays[attempt], timeProvider ?? TimeProvider.System, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> IsInstalledAsync(CancellationToken cancellationToken)
+        => await this._setup.GetDataInitializationStateAsync(cancellationToken).ConfigureAwait(false) switch
+        {
+            DataInitializationState.Initialized => true,
+            DataInitializationState.NotInitialized => false,
+            _ => throw new StartupCancelledException("It couldn't be found out whether the database has data. Nothing was changed."),
+        };
+
+    private async Task InitializeAsync(bool recreate)
+    {
+        var version = options.DataVersion ?? realm.DefaultDataVersion;
+        var initialization = initializations.FirstOrDefault(x => string.Equals(x.Key, version, StringComparison.OrdinalIgnoreCase))
+            ?? throw new StartupCancelledException($"There is no version \"{version}\". There are: {string.Join(", ", initializations.Select(x => x.Key))}.");
+        var offset = realm.PortOffset + options.PortOffset;
+        logger.LogInformation("The first data of the version {Version} is written.", initialization.Key);
+        if (recreate)
+        {
+            await this._setup.CreateDatabaseAsync(WriteAsync).ConfigureAwait(false);
+        }
+        else
+        {
+            await WriteAsync().ConfigureAwait(false);
+        }
+
+        async Task WriteAsync()
+        {
+            await initialization.CreateInitialDataAsync(NumberOfGameServers, options.CreateTestAccounts).ConfigureAwait(false);
+            await this.MovePortsAsync(offset).ConfigureAwait(false);
+        }
+    }
+
+    private async Task InstallDataUpdatesAsync()
+    {
+        var pending = await updates.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
+        if (pending.Count > 0)
+        {
+            await updates.ApplyUpdatesAsync(pending, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+            logger.LogInformation("{Count} updates of the data were installed, and {Blocked} couldn't be.", pending.Count - updates.BlockedUpdates.Count, updates.BlockedUpdates.Count);
+        }
+    }
+
+    private async Task MovePortsAsync(int offset)
+    {
+        if (await ServerPorts.MoveOnceAsync(contextProvider, offset).ConfigureAwait(false))
+        {
+            logger.LogInformation("The ports of this realm were moved by {Offset}.", offset);
+        }
+    }
+}

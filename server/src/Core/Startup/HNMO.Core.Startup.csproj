@@ -20,6 +20,7 @@
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
     <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
     <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\Persistence.Initialization\HNMO.Core.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\SmallServers\HNMO.Core.SmallServers.csproj" />
   </ItemGroup>

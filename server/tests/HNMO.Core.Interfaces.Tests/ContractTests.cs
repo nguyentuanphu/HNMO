@@ -17,7 +17,7 @@ internal class ContractTests
     private static readonly Type[] Texts = [typeof(LocalizedString), typeof(LocalizedStringJsonConverter), typeof(LocalizedStringResources), typeof(LocalizedStringResourceExtensions)];
 
     /// <summary>These aren't in the list: they are original parts of HNMO, or stand in for them.</summary>
-    private static readonly string[] Originals = ["DatabaseConnectionLimits", "DatabasePoolProfile", "HnmoSeasonInstance", "HostSettings", "IGameServerAdministration"];
+    private static readonly string[] Originals = ["DatabaseConnectionLimits", "DatabasePoolProfile", "DeveloperHubAddress", "HnmoSeasonInstance", "HostSettings", "IGameServerAdministration"];
 
     private static readonly Dictionary<string, string[]> Expected = Read();
 

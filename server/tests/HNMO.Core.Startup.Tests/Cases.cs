@@ -9,7 +9,7 @@ using System.Text.Json;
 /// <summary>The examples of the specification.</summary>
 internal static class Cases
 {
-    private static readonly JsonElement All = Read();
+    private static readonly JsonElement[] All = [Read("server-containers-and-interfaces.json"), Read("startup-cli-env-and-realms.json")];
 
     public static JsonElement Input(string id) => Find(id).GetProperty("input");
 
@@ -19,11 +19,11 @@ internal static class Cases
 
     public static List<long> Numbers(this JsonElement parent, string name) => [.. parent.GetProperty(name).EnumerateArray().Select(x => x.GetInt64())];
 
-    private static JsonElement Find(string id) => All.GetProperty("vectors").EnumerateArray().Single(x => x.GetProperty("id").GetString() == id);
+    private static JsonElement Find(string id) => All.SelectMany(x => x.GetProperty("vectors").EnumerateArray()).Single(x => x.GetProperty("id").GetString() == id);
 
-    private static JsonElement Read()
+    private static JsonElement Read(string name)
     {
-        using var stream = typeof(Cases).Assembly.GetManifestResourceStream("server-containers-and-interfaces.json")!;
+        using var stream = typeof(Cases).Assembly.GetManifestResourceStream(name)!;
         return JsonDocument.Parse(stream).RootElement;
     }
 }

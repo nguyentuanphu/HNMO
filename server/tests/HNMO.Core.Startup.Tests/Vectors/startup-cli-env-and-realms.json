@@ -1,0 +1,308 @@
+{
+  "area": "analyzer-interfaces-startup",
+  "subarea": "startup-cli-env-and-realms",
+  "specVersion": "1.1",
+  "sourceCommit": "d7d2201c5",
+  "realms": ["s6", "s9", "arena", "classic"],
+  "vectors": [
+    {
+      "id": "SEA-01",
+      "rule": "Unset or whitespace HNMO_SEASON resolves to primary realm s6",
+      "realms": ["s6"],
+      "input": { "HNMO_SEASON": null },
+      "expected": { "season": "s6", "isSecondary": false, "exitCode": null }
+    },
+    {
+      "id": "SEA-02",
+      "rule": "Case-insensitive trimmed HNMO_SEASON=' S9 ' resolves to secondary realm s9",
+      "realms": ["s9"],
+      "input": { "HNMO_SEASON": " S9 " },
+      "expected": { "season": "s9", "isSecondary": true, "exitCode": null }
+    },
+    {
+      "id": "SEA-03",
+      "rule": "HNMO_SEASON='arena' resolves to secondary realm arena",
+      "realms": ["arena"],
+      "input": { "HNMO_SEASON": "arena" },
+      "expected": { "season": "arena", "isSecondary": true, "exitCode": null }
+    },
+    {
+      "id": "SEA-04",
+      "rule": "HNMO_SEASON='classic' resolves to secondary realm classic (Classic 0.97d)",
+      "realms": ["classic"],
+      "input": { "HNMO_SEASON": "classic" },
+      "expected": { "season": "classic", "isSecondary": true, "exitCode": null }
+    },
+    {
+      "id": "SEA-05",
+      "rule": "Unknown non-empty HNMO_SEASON writes bilingual EN+VI error to stderr before type init and exits 1",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": { "HNMO_SEASON": "season12" },
+      "expected": {
+        "exitCode": 1,
+        "writesStderrEnAndVi": true,
+        "containsAllowedValues": ["s6", "s9", "arena", "classic"]
+      }
+    },
+    {
+      "id": "RLM-01",
+      "rule": "Realm s6 (Season 6.3) database, TCP offset, admin port offset, log file, and default data initializer",
+      "realms": ["s6"],
+      "input": { "season": "s6", "baseConnectPort": 44406, "baseChatPort": 45980, "baseAdminPort": 8095 },
+      "expected": {
+        "databaseName": "hnmo",
+        "portOffset": 0,
+        "connectPort": 44406,
+        "chatPort": 45980,
+        "adminPortOffset": 0,
+        "adminPort": 8095,
+        "serilogPath": "logs/log.txt",
+        "defaultDataVersion": "Season6"
+      }
+    },
+    {
+      "id": "RLM-02",
+      "rule": "Realm s9 (Season 9) database, TCP offset +100, admin port offset +1, log file, and default data initializer",
+      "realms": ["s9"],
+      "input": { "season": "s9", "baseConnectPort": 44406, "baseChatPort": 45980, "baseAdminPort": 8095 },
+      "expected": {
+        "databaseName": "hnmo_s9",
+        "portOffset": 100,
+        "connectPort": 44506,
+        "chatPort": 46080,
+        "adminPortOffset": 1,
+        "adminPort": 8096,
+        "serilogPath": "logs/log-s9.txt",
+        "defaultDataVersion": "Season6"
+      }
+    },
+    {
+      "id": "RLM-03",
+      "rule": "Realm arena database, TCP offset +200, admin port offset +2, log file, and default data initializer",
+      "realms": ["arena"],
+      "input": { "season": "arena", "baseConnectPort": 44406, "baseChatPort": 45980, "baseAdminPort": 8095 },
+      "expected": {
+        "databaseName": "hnmo_arena",
+        "portOffset": 200,
+        "connectPort": 44606,
+        "chatPort": 46180,
+        "adminPortOffset": 2,
+        "adminPort": 8097,
+        "serilogPath": "logs/log-arena.txt",
+        "defaultDataVersion": "Season6"
+      }
+    },
+    {
+      "id": "RLM-04",
+      "rule": "Realm classic (Classic 0.97d) database, TCP offset +300, admin port offset +3, log file, and 0.97d data initializer",
+      "realms": ["classic"],
+      "input": { "season": "classic", "baseConnectPort": 44406, "baseChatPort": 45980, "baseAdminPort": 8095 },
+      "expected": {
+        "databaseName": "hnmo_classic",
+        "portOffset": 300,
+        "connectPort": 44706,
+        "chatPort": 46280,
+        "adminPortOffset": 3,
+        "adminPort": 8098,
+        "serilogPath": "logs/log-classic.txt",
+        "defaultDataVersion": "0.97d"
+      }
+    },
+    {
+      "id": "CLI-01",
+      "rule": "StartupDevPreset.NormalizeArgs expands -devfast into -autostart and -resolveIP:loopback while stripping -devfast",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "args": ["-devfast", "-demo"],
+        "env": { "ASPNETCORE_ENVIRONMENT": "Production", "HNMO_DEV_FAST": null, "RESOLVE_IP": null }
+      },
+      "expected": {
+        "normalizedArgs": ["-demo", "-autostart", "-resolveIP:loopback"]
+      }
+    },
+    {
+      "id": "CLI-02",
+      "rule": "StartupDevPreset respects explicit -noautostart when ASPNETCORE_ENVIRONMENT is Development",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "args": ["-noautostart"],
+        "env": { "ASPNETCORE_ENVIRONMENT": "Development", "HNMO_DEV_FAST": null, "RESOLVE_IP": null }
+      },
+      "expected": {
+        "normalizedArgs": ["-noautostart", "-resolveIP:loopback"]
+      }
+    },
+    {
+      "id": "CLI-03",
+      "rule": "StartupDevPreset does not append -resolveIP:loopback when RESOLVE_IP environment variable is already set",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "args": [],
+        "env": { "ASPNETCORE_ENVIRONMENT": "Production", "HNMO_DEV_FAST": "true", "RESOLVE_IP": "public" }
+      },
+      "expected": {
+        "normalizedArgs": ["-autostart"]
+      }
+    },
+    {
+      "id": "PRT-01",
+      "rule": "ConnectServerContainer.ResolveClientListenerPort applies custom hostConnectServerPort + seasonOffset only when storedPort equals 44406 + seasonOffset",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "cases": [
+          { "storedPort": 44406, "hostConnectServerPort": null, "seasonOffset": 0 },
+          { "storedPort": 44506, "hostConnectServerPort": 44410, "seasonOffset": 100 },
+          { "storedPort": 44505, "hostConnectServerPort": 44410, "seasonOffset": 100 },
+          { "storedPort": 44606, "hostConnectServerPort": 44406, "seasonOffset": 200 },
+          { "storedPort": 44706, "hostConnectServerPort": 44410, "seasonOffset": 300 }
+        ]
+      },
+      "expected": {
+        "resolvedPorts": [44406, 44510, 44505, 44606, 44710]
+      }
+    },
+    {
+      "id": "PRT-02",
+      "rule": "MoveSeasonNinePortsAsync shifts S9 ConnectServer 44406->44506 and GameServer 559xx->560xx only when ConnectServer is still at 44406",
+      "realms": ["s9"],
+      "input": {
+        "firstBoot": { "connectPorts": [44406], "gamePorts": [55901, 55902, 55919] },
+        "secondBoot": { "connectPorts": [44506], "gamePorts": [56001, 56002, 56019] }
+      },
+      "expected": {
+        "afterFirstBoot": { "connectPorts": [44506], "gamePorts": [56001, 56002, 56019], "persisted": true },
+        "afterSecondBoot": { "connectPorts": [44506], "gamePorts": [56001, 56002, 56019], "persisted": false }
+      }
+    },
+    {
+      "id": "HUB-01",
+      "rule": "DeveloperHubAddress.Resolve defaults to https://api.muhnmo.com, trims trailing slash, and permits plain http only for localhost/loopback",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "values": [null, "https://hub.muhnmo.com/", "http://localhost:5199/"]
+      },
+      "expected": {
+        "resolved": ["https://api.muhnmo.com", "https://hub.muhnmo.com", "http://localhost:5199"]
+      }
+    },
+    {
+      "id": "HUB-02",
+      "rule": "DeveloperHubAddress.Resolve rejects remote plain HTTP URLs with ArgumentException",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "value": "http://remote-hub.example.invalid:8080"
+      },
+      "expected": {
+        "throws": "ArgumentException"
+      }
+    },
+    {
+      "id": "DB-01",
+      "rule": "DecideDatabaseInitialization matrix and 5-attempt PostgreSQL connection check retry schedule [1, 2, 4, 8]",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "cases": [
+          { "databaseExists": false, "reinit": false, "isInstalled": false },
+          { "databaseExists": true, "reinit": true, "isInstalled": true },
+          { "databaseExists": true, "reinit": false, "isInstalled": false },
+          { "databaseExists": true, "reinit": false, "isInstalled": true }
+        ]
+      },
+      "expected": {
+        "maxConnectionAttempts": 5,
+        "retryDelaysSeconds": [1, 2, 4, 8],
+        "decisions": [
+          { "recreateSchema": true, "shouldInitializeData": true },
+          { "recreateSchema": true, "shouldInitializeData": true },
+          { "recreateSchema": false, "shouldInitializeData": true },
+          { "recreateSchema": false, "shouldInitializeData": false }
+        ]
+      }
+    },
+    {
+      "id": "ADM-01",
+      "rule": "Four-realm SeasonAdmission and S6 background-mode gating across unlinked vs Hub-linked hosts",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "scenarios": [
+          {
+            "name": "S6 background mode with Classic standalone on unlinked host",
+            "isHubLinked": false,
+            "grandfathered": false,
+            "settings": { "seasonSixEnabled": false, "seasonNineEnabled": false, "arenaEnabled": false, "classicEnabled": true }
+          },
+          {
+            "name": "Unlinked host attempting both S6 and S9",
+            "isHubLinked": false,
+            "grandfathered": false,
+            "settings": { "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": false, "classicEnabled": false }
+          },
+          {
+            "name": "Hub-linked host running S6 + S9 + Arena",
+            "isHubLinked": true,
+            "grandfathered": false,
+            "settings": { "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": true, "classicEnabled": false }
+          },
+          {
+            "name": "Hub-linked host requesting Arena with S6 enabled (satisfies S6 || S9 || Classic)",
+            "isHubLinked": true,
+            "grandfathered": false,
+            "settings": { "seasonSixEnabled": true, "seasonNineEnabled": false, "arenaEnabled": true, "classicEnabled": false }
+          },
+          {
+            "name": "Hub-linked host requesting Arena with all other playable seasons disabled",
+            "isHubLinked": true,
+            "grandfathered": false,
+            "settings": { "seasonSixEnabled": false, "seasonNineEnabled": false, "arenaEnabled": true, "classicEnabled": false }
+          }
+        ]
+      },
+      "expected": {
+        "outcomes": [
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": false,
+            "s9Admitted": false,
+            "arenaAdmitted": false,
+            "classicAdmitted": true
+          },
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": true,
+            "s9Admitted": false,
+            "arenaAdmitted": true,
+            "classicAdmitted": false
+          },
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": false,
+            "s9Admitted": false,
+            "arenaAdmitted": false,
+            "classicAdmitted": false
+          },
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": true,
+            "s9Admitted": true,
+            "arenaAdmitted": true,
+            "classicAdmitted": false
+          },
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": true,
+            "s9Admitted": false,
+            "arenaAdmitted": true,
+            "classicAdmitted": false
+          },
+          {
+            "s6ProcessExits": false,
+            "s6StartsGameAndChatServers": false,
+            "s9Admitted": false,
+            "arenaAdmitted": false,
+            "classicAdmitted": false
+          }
+        ]
+      }
+    }
+  ]
+}
