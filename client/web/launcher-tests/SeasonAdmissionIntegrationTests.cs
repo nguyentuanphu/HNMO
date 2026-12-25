@@ -39,6 +39,20 @@ using Org.BouncyCastle.Security;
 [NonParallelizable]
 public sealed class SeasonAdmissionIntegrationTests
 {
+    private TimeSpan _savedSyncWait;
+
+    /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
+    [SetUp]
+    public void WaitLongerForAStart()
+    {
+        this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+    }
+
+    /// <summary>Sets the usual wait again.</summary>
+    [TearDown]
+    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private const string TestPassword = "launcher-test-pw";

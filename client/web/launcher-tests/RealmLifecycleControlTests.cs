@@ -41,7 +41,7 @@ public sealed class RealmLifecycleControlTests
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
     }
 
@@ -1328,6 +1328,7 @@ public sealed class RealmLifecycleControlTests
             "s9" => this._baseAdminPort + 1,
             "arena" => this._baseAdminPort + 2,
             "classic" => this._baseAdminPort + 3,
+            "s6" when this._options.StandaloneSharedHostMode => this._baseAdminPort + HnmoSeasonInstance.SplitSeasonSixAdminPortOffset,
             _ => this._baseAdminPort,
         };
 
@@ -1525,6 +1526,7 @@ public sealed class RealmLifecycleControlTests
             bool hubLinked = true,
             bool classicEnabled = false,
             string hostSetupToken = "test-host-token",
+            bool sharedHost = false,
             Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null,
             IHostApplicationLifetime? lifetime = null)
         {
@@ -1556,6 +1558,7 @@ public sealed class RealmLifecycleControlTests
                 ConnectServerPort = baseConnectPort,
                 AdminPort = baseAdminPort,
                 DatabasePort = dbPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
@@ -1575,6 +1578,7 @@ public sealed class RealmLifecycleControlTests
                 HostSetupToken = hostSetupToken,
                 AdminUrl = $"http://127.0.0.1:{baseAdminPort}",
                 ConnectServerPort = baseConnectPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,

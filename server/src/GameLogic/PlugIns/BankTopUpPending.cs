@@ -74,6 +74,9 @@ public class BankTopUpPending
     /// <summary>Gets or sets the SHA-256 (hex) of the tickets the player's browser holds to follow this top-up.</summary>
     public List<string> TicketHashes { get; set; } = [];
 
+    /// <summary>Gets or sets the season the player looked at when asking; empty for Season 6.3. Its milestones count the payment.</summary>
+    public string Season { get; set; } = string.Empty;
+
     /// <summary>Gets the reference of the coin grant: one top-up, one grant, whoever confirms it.</summary>
     public string Reference => $"topup:pending:{this.Id}";
 

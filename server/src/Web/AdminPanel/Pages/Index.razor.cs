@@ -146,7 +146,7 @@ public partial class Index : IDisposable
         this.LoadChecklist();
 
         // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
-        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && this._guildStatistics is not null ? this.CurrentDraw() : null);
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && (SharedHost || this._guildStatistics is not null) ? this.CurrentDraw() : null);
         var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
         if (restored is not null)
         {
@@ -489,6 +489,9 @@ public partial class Index : IDisposable
         return this._isLoadingStatistics ? "…" : Resources.DashboardNotAvailable;
     }
 
+    /// <summary>Gets a value indicating whether this panel is the Shared Host's, which has accounts but no world.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private string GetGuildDetails()
     {
         var details = new List<string>(2);
@@ -507,8 +510,9 @@ public partial class Index : IDisposable
 
     private async Task LoadStatisticsAsync()
     {
+        // The shared panel has no guilds of its own: each season shows them on its own page.
         var accountsTask = this.ReadAccountStatsSafeAsync();
-        var guildsTask = this.ReadGuildStatsSafeAsync();
+        var guildsTask = SharedHost ? Task.CompletedTask : this.ReadGuildStatsSafeAsync();
         await Task.WhenAll(accountsTask, guildsTask).ConfigureAwait(true);
 
         this._isLoadingStatistics = false;

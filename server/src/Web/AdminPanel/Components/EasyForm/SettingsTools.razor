@@ -21,7 +21,11 @@
         @if (this.DefaultsOf.Count > 0)
         {
             <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-defaults" disabled="@this._isBusy" title="@EventText.L("Shows first what will change", "Cho xem trước những gì sẽ thay đổi")" @onclick="this.AskDefaultsAsync">@EventText.L("Back to default", "Về mặc định")</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-copy" disabled="@this._isBusy" title="@EventText.L("Changes nothing in this season", "Không thay đổi gì ở season này")" @onclick="this.CopyAsync">@EventText.L("Copy to another season", "Chép sang season khác")</button>
+            @if (!HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+            {
+                @* What is set on the Shared Host counts for every season already. *@
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-copy" disabled="@this._isBusy" title="@EventText.L("Changes nothing in this season", "Không thay đổi gì ở season này")" @onclick="this.CopyAsync">@EventText.L("Copy to another season", "Chép sang season khác")</button>
+            }
         }
         @if (this._offered is { } offered)
         {
