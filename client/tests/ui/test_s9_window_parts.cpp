@@ -337,6 +337,8 @@ TEST_CASE("every element theme.ini lays on a Season 9 frame is in its document [
 TEST_CASE("the desktop and the web put the Season 9 windows' elements in the same places [ui][data][season]")
 {
     using GameLogic::SeasonNine::S9FrameLayout;
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
     const SeasonNineTheme theme;
     const auto bundle = Bridge::ActiveS9BundleDir();
     REQUIRE(bundle);
