@@ -108,6 +108,16 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
 )
 
+mu_add_test(
+    NAME server_shop_prices_tests
+    SOURCES
+        test_server_shop_prices.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/ServerShopPrices.cpp
+)
+target_compile_definitions(server_shop_prices_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+)
+
 # The host's banner: what its website answers, the request in the background, and the picture in a document.
 mu_add_test(
     NAME host_banner_tests

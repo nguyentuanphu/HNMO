@@ -210,6 +210,8 @@ public static class FeaturePolicyMap
             [new Guid("B287730A-7743-43EE-82CD-9EC468BF65F2")] = "payments-vip:cashshop", // CashShopPointInfoRequestHandlerPlugIn
             [new Guid("2D189ACC-EA7D-4816-83CD-9B5C04E45D67")] = "payments-vip:cashshop", // CashShopStorageItemConsumeRequestHandlerPlugIn
             [new Guid("F4068073-8FA2-4F02-B80C-2FFF76B384FA")] = "payments-vip:cashshop", // CashShopStorageListRequestHandlerPlugIn
+            [new Guid("6B0D8C52-3E97-4F1A-9C64-D21B7F5A80E3")] = "payments-vip:cashshop", // CashShopPricesShownHandlerPlugIn
+            [new Guid("A94F27E1-58CB-4D36-8B7E-13C60E9D2F75")] = "payments-vip:cashshop", // ShowCashShopPricesExtendedPlugIn
             [new Guid("231D55B0-4861-4D22-AAB9-CDC80A106B85")] = "payments-vip:cashshop", // CashShopViewPlugIn
             [typeof(MarketPlugIn).GUID] = "payments-vip:market",
             [typeof(PlayerShopCurrenciesFeaturePlugIn).GUID] = "payments-vip:market",

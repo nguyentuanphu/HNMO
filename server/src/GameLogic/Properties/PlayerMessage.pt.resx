@@ -1329,6 +1329,15 @@ Extensões de inventário: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>Você não pode usar o talismã aqui.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>O dono do servidor alterou a loja, por isso nada foi comprado. Os novos preços já aparecem: confira e compre novamente.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>O dono do servidor alterou a loja, por isso nada foi comprado. Feche a loja, abra-a novamente e confira o preço.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>Isto custa {0} {1} neste servidor, mais do que o seu jogo mostra, por isso nada foi comprado. Atualize o jogo.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>Você recebeu {0} Goblin Points.</value>
   </data>

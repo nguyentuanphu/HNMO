@@ -105,6 +105,7 @@ void CInGameShopSystem::SetScriptVersion(int iSalesZone, int iYear, int iYearId)
     m_ScriptVerInfo.Zone = iSalesZone;
     m_ScriptVerInfo.year = iYear;
     m_ScriptVerInfo.yearId = iYearId;
+    m_ServerPrices.Clear();
 }
 
 void CInGameShopSystem::SetBannerVersion(int iSalesZone, int iYear, int iYearId)
@@ -518,10 +519,8 @@ bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OU
         }break;
         case IGS_PACKAGE_ATT_TYPE_PRICE:
         {
-            wchar_t szText[MAX_TEXT_LENGTH] = { '\0', };
             iValue = Package.Price;
-            ConvertGold(iValue, szText);
-            mu_swprintf(pszText, L"%ls %ls", szText, Package.PricUnitName);
+            wcscpy(pszText, GetShownPrice(Package).text.c_str());
             return true;
         }break;
         case IGS_PACKAGE_ATT_TYPE_ITEMCODE:
@@ -545,6 +544,32 @@ std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
 {
     const char* locale = I18N::GetCurrentLocale();
     return GameShop::ScriptText(text, locale != nullptr ? locale : "");
+}
+
+CInGameShopSystem::ShownPrice CInGameShopSystem::GetShownPrice(const CShopPackage& package, int priceSeq)
+{
+    int price = package.Price;
+    int cashType = package.CashType;
+    const wchar_t* unit = package.PricUnitName;
+    const int shownSeq = priceSeq != 0 ? priceSeq : package.GetFirstPriceSeq();
+    if (const auto told = m_ServerPrices.Of(package.PackageProductSeq, shownSeq))
+    {
+        price = told->price;
+        if (told->cashType != cashType && GameShop::ServerShopPrices::UnitOf(told->cashType) != nullptr)
+            unit = GameShop::ServerShopPrices::UnitOf(told->cashType);
+        cashType = told->cashType;
+    }
+    else if (priceSeq != 0 && !package.ProductSeqs().empty())
+    {
+        int optionPrice = 0;
+        wchar_t text[MAX_TEXT_LENGTH] = {};
+        if (GetProductInfoFromPriceSeq(package.ProductSeqs().front(), priceSeq, IGS_PRODUCT_ATT_TYPE_PRICE, optionPrice, text))
+            price = optionPrice;
+    }
+
+    wchar_t amount[MAX_TEXT_LENGTH] = {};
+    ConvertGold(price, amount);
+    return {std::wstring(amount) + L" " + ScriptText(unit), cashType};
 }
 
 std::wstring CInGameShopSystem::GetPackagePeriodText(CShopPackage& package)

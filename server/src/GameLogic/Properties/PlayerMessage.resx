@@ -1329,6 +1329,15 @@ Inventory Extensions: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>You can't use the talisman here.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>The server owner changed the shop, so nothing was bought. The new prices are shown now: please check them and buy again.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>The server owner changed the shop, so nothing was bought. Please close the shop, open it again and check the price.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>This costs {0} {1} on this server, more than your game shows, so nothing was bought. Please update your game.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>You received {0} Goblin Points.</value>
   </data>

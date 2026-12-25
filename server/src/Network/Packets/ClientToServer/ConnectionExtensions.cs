@@ -2249,6 +2249,34 @@ public static class ConnectionExtensions
     }
 
     /// <summary>
+    /// Sends a <see cref="CashShopPricesShownExtended" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="listNumber">The number of the list.</param>
+    /// <remarks>
+    /// Is sent by the client when: The client got a whole list of prices (CashShopPricesExtended) and shows it. Windows which still show another price are closed before.
+    /// Causes reaction on server side: From now on, the server takes the prices of this list for a purchase.
+    /// </remarks>
+    public static async ValueTask SendCashShopPricesShownExtendedAsync(this IConnection? connection, uint @listNumber)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = CashShopPricesShownExtendedRef.Length;
+            var packet = new CashShopPricesShownExtendedRef(connection.Output.GetSpan(length)[..length]);
+            packet.ListNumber = @listNumber;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Sends a <see cref="UnlockVault" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>

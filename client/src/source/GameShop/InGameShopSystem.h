@@ -9,6 +9,7 @@
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 
 #include "GameShop/OpenRequest.h"
+#include "GameShop/ServerShopPrices.h"
 #include "GameShop/ShopListManager/ShopListManager.h"
 #include "GameShop/ShopListManager/BannerListManager.h"
 
@@ -118,6 +119,19 @@ public:
 
     bool GetPackageInfo(int iPackageSeq, int iPackageAttrType, OUT int& iValue, OUT wchar_t* pszText);
 
+    // A price as the shop's windows show it ("1,200 W Coin(C)"), with the coin a purchase sends.
+    struct ShownPrice
+    {
+        std::wstring text;
+        int cashType = 0;
+    };
+    // The server's price of a package or of one of its options, or the script's until the server told it.
+    ShownPrice GetShownPrice(const CShopPackage& package, int priceSeq = 0);
+    GameShop::ServerShopPrices& ServerPrices() { return m_ServerPrices; }
+    // Rises with each new list: a confirmation which shows an older price isn't valid any more.
+    int GetPriceListRevision() const { return m_iPriceListRevision; }
+    void PriceListChanged() { ++m_iPriceListRevision; }
+
     // How long a package's item lasts, as its windows show it: "30 Day(s)", or "-" for one without a limit.
     std::wstring GetPackagePeriodText(CShopPackage& package);
     // A text of the shop's script files in the player's language.
@@ -209,6 +223,8 @@ protected:
     bool m_bIsRequestEventPackage;
 
     GameShop::OpenRequest m_OpenRequest;
+    GameShop::ServerShopPrices m_ServerPrices;
+    int m_iPriceListRevision = 0;
 
     bool m_bSelectEventCategory;
     bool m_bAbleRequestEventPackage;

@@ -1081,6 +1081,15 @@ Inventarerweiterungen: {18}</value>
   <data name="TalismanNotUsableHere" xml:space="preserve">
     <value>Du kannst den Talisman hier nicht benutzen.</value>
   </data>
+  <data name="CashShopPricesUpdated" xml:space="preserve">
+    <value>Der Serverbetreiber hat den Shop geändert, daher wurde nichts gekauft. Die neuen Preise werden jetzt angezeigt: Bitte prüfe sie und kaufe erneut.</value>
+  </data>
+  <data name="CashShopOpenAgain" xml:space="preserve">
+    <value>Der Serverbetreiber hat den Shop geändert, daher wurde nichts gekauft. Bitte schließe den Shop, öffne ihn erneut und prüfe den Preis.</value>
+  </data>
+  <data name="CashShopHigherPriceThanShown" xml:space="preserve">
+    <value>Das kostet auf diesem Server {0} {1}, mehr als dein Spiel anzeigt, daher wurde nichts gekauft. Bitte aktualisiere dein Spiel.</value>
+  </data>
   <data name="CashShopGoblinPointsReceived" xml:space="preserve">
     <value>Du hast {0} Goblin-Punkte erhalten.</value>
   </data>

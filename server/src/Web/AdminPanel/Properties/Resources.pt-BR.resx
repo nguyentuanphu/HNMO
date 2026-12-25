@@ -1946,7 +1946,7 @@
     <value>Loja de dinheiro</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>O cliente do jogo mostra os pacotes, nomes, preços e períodos do seu próprio script de cash shop. Aqui você edita o lado do servidor: quais pacotes estão à venda, quais itens são entregues e quais preços são cobrados. Pacotes e produtos são identificados pelos números do script do cliente, portanto mantenha-os iguais ao script da versão configurada; um preço diferente não é mostrado pelo cliente.</value>
+    <value>O cliente do jogo mostra os pacotes, nomes e períodos do seu próprio script de cash shop, com os preços e as moedas que você define aqui. Aqui você edita o lado do servidor: quais pacotes estão à venda, quais itens são entregues e quais preços são cobrados. Pacotes e produtos são identificados pelos números do script do cliente, portanto mantenha-os iguais ao script da versão configurada.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>A loja de dinheiro não está configurada. Instale a atualização de configuração 'Adicionar loja de dinheiro' para adicionar o catálogo do cliente do jogo.</value>

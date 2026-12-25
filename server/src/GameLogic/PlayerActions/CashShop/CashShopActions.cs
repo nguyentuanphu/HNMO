@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.Persistence;
 
@@ -24,10 +25,10 @@ public class CashShopActions
     private static readonly ConditionalWeakTable<Player, HashSet<Guid>> UsedStorageItems = new();
 
     /// <summary>
-    /// The catalog at the moment when the player opened the cash shop, by player. The message handlers have
-    /// separate instances of this class, so it's shared by all of them.
+    /// The prices which the game of a player shows, by player. The message handlers have separate instances of
+    /// this class, so it's shared by all of them.
     /// </summary>
-    private static readonly ConditionalWeakTable<Player, CashShopShownCatalog> ShownCatalogs = new();
+    private static readonly ConditionalWeakTable<Player, CashShopPriceState> PriceStates = new();
 
     /// <summary>
     /// The result of a purchase, which is either a buy or a gift.
@@ -44,6 +45,7 @@ public class CashShopActions
         StorageFull,
         RefusedByPlugIn,
         SaveFailed,
+        HigherPriceThanShown,
     }
 
     /// <summary>
@@ -65,11 +67,31 @@ public class CashShopActions
         var isAllowed = IsAllowedToUse(player);
         if (isAllowed && player.GameContext.Configuration.CashShopConfiguration is { } configuration)
         {
-            ShownCatalogs.AddOrUpdate(player, new CashShopShownCatalog(configuration));
+            PriceStates.GetValue(player, _ => new CashShopPriceState(configuration)).Open(configuration);
+            await SendPricesAsync(player, configuration).ConfigureAwait(false);
         }
 
         player.IsCashShopOpen = isAllowed;
         await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowOpenResultAsync(isAllowed)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Forgets which prices the game shows. When a character enters the world, the game loads its script again.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    public static void ResetPrices(Player player) => PriceStates.Remove(player);
+
+    /// <summary>
+    /// The game confirms that it shows a list of prices. From now on, a purchase is made for these prices.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="listNumber">The number of the list, see <see cref="IShowCashShopPricesPlugIn.ShowPricesAsync"/>.</param>
+    public void ConfirmPrices(Player player, uint listNumber)
+    {
+        if (PriceStates.TryGetValue(player, out var state))
+        {
+            state.Confirm(listNumber);
+        }
     }
 
     /// <summary>
@@ -123,11 +145,13 @@ public class CashShopActions
             return;
         }
 
-        var result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, account.GetId(), null, null).ConfigureAwait(false) switch
+        var purchaseResult = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, account.GetId(), null, null).ConfigureAwait(false);
+        await ExplainRefusalAsync(player, configuration, packageSequence, priceSequence, purchaseResult).ConfigureAwait(false);
+        var result = purchaseResult switch
         {
             PurchaseResult.Success => CashShopBuyResult.Success,
             PurchaseResult.NotEnoughCoins => CashShopBuyResult.NotEnoughCoins,
-            PurchaseResult.NotForSale => CashShopBuyResult.NotForSale,
+            PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown => CashShopBuyResult.NotForSale,
             PurchaseResult.PackageNotFound => CashShopBuyResult.PackageNotFound,
             PurchaseResult.InvalidPriceOption => CashShopBuyResult.InvalidPriceOption,
             PurchaseResult.WrongCoinType => CashShopBuyResult.WrongCoinType,
@@ -195,16 +219,18 @@ public class CashShopActions
         }
         else
         {
-            result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, accountId, recipientName, item =>
+            var purchaseResult = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, accountId, recipientName, item =>
             {
                 item.IsGift = true;
                 item.GiftSenderName = character.Name;
                 item.GiftMessage = message;
-            }).ConfigureAwait(false) switch
+            }).ConfigureAwait(false);
+            await ExplainRefusalAsync(player, configuration, packageSequence, priceSequence, purchaseResult).ConfigureAwait(false);
+            result = purchaseResult switch
             {
                 PurchaseResult.Success => CashShopGiftResult.Success,
                 PurchaseResult.NotEnoughCoins => CashShopGiftResult.NotEnoughCoins,
-                PurchaseResult.NotForSale => CashShopGiftResult.NotForSale,
+                PurchaseResult.NotForSale or PurchaseResult.HigherPriceThanShown => CashShopGiftResult.NotForSale,
                 PurchaseResult.NotGiftable => CashShopGiftResult.NotGiftable,
                 PurchaseResult.PackageNotFound => CashShopGiftResult.PackageNotFound,
                 PurchaseResult.InvalidPriceOption => CashShopGiftResult.InvalidPriceOption,
@@ -402,12 +428,20 @@ public class CashShopActions
             if (!package.IsForSale
                 || (initializeGift is not null && !package.IsGiftable)
                 || !configuration.Packages.Contains(package)
-                || !ShownCatalogs.TryGetValue(player, out var shownCatalog)
-                || !shownCatalog.IsUnchanged(package)
+                || !PriceStates.TryGetValue(player, out var priceState)
+                || !priceState.IsUnchanged(package)
                 || !TryGetProducts(package, priceSequence, out products, out price))
             {
                 player.Logger.LogInformation("Cash shop: the package {packageSequence} was changed after {player} opened the shop, so the purchase is refused.", packageSequence, player);
                 return PurchaseResult.NotForSale;
+            }
+
+            if (!priceState.ShowsServerPrices
+                && CashShopScriptPrices.TryGet(configuration, packageSequence, priceSequence, out var scriptPrice)
+                && price > scriptPrice)
+            {
+                player.Logger.LogInformation("Cash shop: the game of {player} shows {scriptPrice} for the package {packageSequence}, but it costs {price}, so the purchase is refused.", player, scriptPrice, packageSequence, price);
+                return PurchaseResult.HigherPriceThanShown;
             }
 
             var paidCoinType = package.CoinType;
@@ -489,6 +523,64 @@ public class CashShopActions
 
         return result;
     }
+
+    /// <summary>
+    /// Sends the current prices, if the game can show them and doesn't do it yet.
+    /// </summary>
+    /// <returns><c>true</c>, if they were sent.</returns>
+    private static async ValueTask<bool> SendPricesAsync(Player player, CashShopConfiguration configuration)
+    {
+        if (player.ViewPlugIns.GetPlugIn<IShowCashShopPricesPlugIn>() is null
+            || !PriceStates.TryGetValue(player, out var state)
+            || !state.TryBeginList(configuration, out var listNumber))
+        {
+            return false;
+        }
+
+        var prices = CashShopPrice.GetAll(configuration);
+        await player.InvokeViewPlugInAsync<IShowCashShopPricesPlugIn>(p => p.ShowPricesAsync(listNumber, prices)).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Tells the player when a purchase was refused because the game shows another price, and sends the current prices,
+    /// so that the next try works.
+    /// </summary>
+    private static async ValueTask ExplainRefusalAsync(Player player, CashShopConfiguration configuration, int packageSequence, int priceSequence, PurchaseResult result)
+    {
+        if (result is PurchaseResult.Success or PurchaseResult.SaveFailed
+            || !PriceStates.TryGetValue(player, out var state)
+            || configuration.Packages.FirstOrDefault(p => p.PackageSequence == packageSequence) is not { } package)
+        {
+            return;
+        }
+
+        var isChanged = !state.IsUnchanged(package);
+        if (!isChanged && result != PurchaseResult.HigherPriceThanShown)
+        {
+            return;
+        }
+
+        if (await SendPricesAsync(player, configuration).ConfigureAwait(false))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopPricesUpdated)).ConfigureAwait(false);
+        }
+        else if (isChanged)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopOpenAgain)).ConfigureAwait(false);
+        }
+        else if (TryGetProducts(package, priceSequence, out _, out var price))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CashShopHigherPriceThanShown), price, GetCoinName(package.CoinType)).ConfigureAwait(false);
+        }
+    }
+
+    private static string GetCoinName(CashShopCoinType coinType) => coinType switch
+    {
+        CashShopCoinType.WCoinC => "WCoin (C)",
+        CashShopCoinType.WCoinP => "WCoin (P)",
+        _ => "Goblin Points",
+    };
 
     /// <summary>
     /// Determines whether the player is allowed to open and use the cash shop: like the client, which only

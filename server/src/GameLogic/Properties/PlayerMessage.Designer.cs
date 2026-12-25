@@ -3664,6 +3664,33 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The server owner changed the shop, so nothing was bought. The new prices are shown now: please check them and buy again..
+        /// </summary>
+        public static string CashShopPricesUpdated {
+            get {
+                return ResourceManager.GetString("CashShopPricesUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The server owner changed the shop, so nothing was bought. Please close the shop, open it again and check the price..
+        /// </summary>
+        public static string CashShopOpenAgain {
+            get {
+                return ResourceManager.GetString("CashShopOpenAgain", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This costs {0} {1} on this server, more than your game shows, so nothing was bought. Please update your game..
+        /// </summary>
+        public static string CashShopHigherPriceThanShown {
+            get {
+                return ResourceManager.GetString("CashShopHigherPriceThanShown", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to You received {0} Goblin Points..
         /// </summary>
         public static string CashShopGoblinPointsReceived {

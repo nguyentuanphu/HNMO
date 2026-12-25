@@ -1855,7 +1855,7 @@
     <value>Cửa hàng</value>
   </data>
   <data name="CashShopCatalogDescription" xml:space="preserve">
-    <value>Client game hiển thị gói hàng, tên, giá và thời hạn theo script cửa hàng của chính nó. Ở đây bạn sửa phía máy chủ: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình; giá khác sẽ không hiện trên client.</value>
+    <value>Client game hiển thị gói hàng, tên và thời hạn theo script cửa hàng của chính nó, còn giá và loại coin là theo bạn đặt ở đây. Ở đây bạn sửa phía máy chủ: gói nào được bán, vật phẩm nào được giao và giá nào bị trừ. Gói và sản phẩm được nhận diện bằng số trong script của client, nên hãy giữ giống script của phiên bản đã cấu hình.</value>
   </data>
   <data name="CashShopNotConfigured" xml:space="preserve">
     <value>Cửa hàng chưa được cấu hình. Hãy cài bản cập nhật cấu hình 'Add cash shop' để thêm danh mục của client game.</value>
