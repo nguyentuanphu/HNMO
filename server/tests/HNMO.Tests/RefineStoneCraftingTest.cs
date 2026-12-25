@@ -83,10 +83,14 @@ public class RefineStoneCraftingTest
 
         requiredItems.ForEach(settings.RequiredItems.Add);
 
-        var result = new RefineStoneCrafting(settings).TryGetRequiredItems(player, out var links, out _);
+        var handler = new RefineStoneCrafting(settings);
+        var result = handler.TryGetRequiredItems(player, out var links, out var successRate);
 
         Assert.That(result, Is.Null);
         Assert.That(links.Where(l => l.ItemRequirement.Reference == RefineStoneCrafting.HigherRefineStoneReference).Sum(l => l.Items.Count()), Is.EqualTo(excellentItems));
         Assert.That(links.Where(l => l.ItemRequirement.Reference == RefineStoneCrafting.LowerRefineStoneReference).Sum(l => l.Items.Count()), Is.EqualTo(normalItems));
+
+        // Each item has its own chance. The clients show it instead of the 100 percent of the crafting itself.
+        Assert.That(handler.GetShownSuccessRate(links, successRate), Is.EqualTo(normalItems > 0 ? 20 : 50));
     }
 }

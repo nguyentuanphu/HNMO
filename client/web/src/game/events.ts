@@ -14,6 +14,7 @@
 //   C1 F3 40 1    an event NPC's line (ReceiveServerCommand)
 // No DOM here: the windows are ui/eventWindows.ts.
 
+import { currentSeason } from '../dataRoot.js';
 import { gameName } from '../gameName.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from './inventory.js';
@@ -149,42 +150,52 @@ export interface EventHero {
   master: boolean;
 }
 
-// The level bands of CEnterBloodCastle and CEnterDevilSquare: the classes that start higher (Magic
-// Gladiator, Dark Lord, Rage Fighter) have their own.
+// The level bands of CEnterBloodCastle and CEnterDevilSquare, as the server lets players in: the classes
+// that start higher (Magic Gladiator, Dark Lord, Rage Fighter) have their own. Classic 0.97d has six
+// castles and four squares; its last one goes up to level 350. The same numbers: EventLevelBands.h.
 const BLOOD_CASTLE_LEVELS = [
   [[15, 80], [81, 130], [131, 180], [181, 230], [231, 280], [281, 330], [331, 400]],
   [[10, 60], [61, 110], [111, 160], [161, 210], [211, 260], [261, 310], [311, 400]],
 ];
 const DEVIL_SQUARE_LEVELS = [
   [[15, 130], [131, 180], [181, 230], [231, 280], [281, 330], [331, 400]],
-  [[15, 110], [111, 160], [161, 210], [211, 260], [261, 310], [311, 400]],
+  [[10, 110], [111, 160], [161, 210], [211, 260], [261, 310], [311, 400]],
 ];
+const CLASSIC_CASTLES = 6, CLASSIC_SQUARES = 4, CLASSIC_HIGHEST_LEVEL = 350;
+
+function classicBands(bands: number[][], count: number): number[][] {
+  return bands.slice(0, count).map(([low, high], i) => [low, i === count - 1 ? CLASSIC_HIGHEST_LEVEL : high]);
+}
 
 const isSpecialClass = (classIndex: number) => classIndex === 3 || classIndex === 4 || classIndex === 6;
 
 // CheckLimitLV: the band of the hero's level (the first when none), the last button for a master.
 function activeBand(bands: number[][], hero: EventHero): number {
-  if (hero.master) return bands.length;
+  if (hero.master && currentSeason() !== 'classic') return bands.length;
   const index = bands.findIndex(([low, high]) => hero.level >= low && hero.level <= high);
   return index < 0 ? 0 : index;
 }
 
-/** CEnterBloodCastle::OpenningProcess: eight castles, only the hero's enabled. */
+/** CEnterBloodCastle::OpenningProcess: eight castles (Classic: six), only the hero's enabled. */
 export function bloodCastleEntry(hero: EventHero): EntryContent {
-  const bands = BLOOD_CASTLE_LEVELS[isSpecialClass(hero.classIndex) ? 1 : 0];
+  const classic = currentSeason() === 'classic';
+  const all = BLOOD_CASTLE_LEVELS[isSpecialClass(hero.classIndex) ? 1 : 0];
+  const bands = classic ? classicBands(all, CLASSIC_CASTLES) : all;
   const active = activeBand(bands, hero);
   const buttons = bands.map(([low, high], i) => ({ label: format(T.CastleDLevelDD, i + 1, low, high), enabled: false }));
-  buttons.push({ label: format(T.CastleNoDMasterLevel, 8), enabled: false });
+  if (!classic) buttons.push({ label: format(T.CastleNoDMasterLevel, 8), enabled: false });
   buttons[active].enabled = true;
   return { title: T.MessengerOfArchangel, lines: [T.YourWillToHelpTheArchangel], buttons, active };
 }
 
-/** CEnterDevilSquare::OpenningProcess: seven squares, only the hero's enabled. */
+/** CEnterDevilSquare::OpenningProcess: seven squares (Classic: four), only the hero's enabled. */
 export function devilSquareEntry(hero: EventHero): EntryContent {
-  const bands = DEVIL_SQUARE_LEVELS[isSpecialClass(hero.classIndex) ? 1 : 0];
+  const classic = currentSeason() === 'classic';
+  const all = DEVIL_SQUARE_LEVELS[isSpecialClass(hero.classIndex) ? 1 : 0];
+  const bands = classic ? classicBands(all, CLASSIC_SQUARES) : all;
   const active = activeBand(bands, hero);
   const buttons = bands.map(([low, high], i) => ({ label: format(T.TheDSquareDDLevel, i + 1, low, high), enabled: false }));
-  buttons.push({ label: format(T.SquareNoDMasterLevel, 7), enabled: false });
+  if (!classic) buttons.push({ label: format(T.SquareNoDMasterLevel, 7), enabled: false });
   buttons[active].enabled = true;
   return { title: T.DevilSquare, lines: [...T.DevilSquareLines], buttons, active };
 }
