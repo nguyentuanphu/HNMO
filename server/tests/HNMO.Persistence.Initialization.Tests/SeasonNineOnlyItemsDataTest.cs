@@ -85,11 +85,12 @@ internal class SeasonNineOnlyItemsDataTest
     }
 
     /// <summary>
-    /// Verifies that no item is active which the game has no entry for: a player would see neither its name nor its picture.
+    /// Verifies that the game has an entry for every active item (else a player would see neither its name nor its picture),
+    /// that the unfinished items are switched off, and that the glove and the note which makes it are on.
     /// The items stay in the configuration, a second run doesn't undo what the host switched on, and Season 6 is untouched.
     /// </summary>
     [Test]
-    public async Task ItemsWhichTheGameDoesntKnowAreSwitchedOffAsync()
+    public async Task UnfinishedItemsAreSwitchedOffAsync()
     {
         var known = new HashSet<(int Group, int Number)>();
         foreach (var path in Directory.EnumerateFiles(GetItemsFolder(), "Group*.json"))
@@ -104,18 +105,17 @@ internal class SeasonNineOnlyItemsDataTest
         await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
         var count = config.Items.Count;
 
-        await new SeasonNineUnknownItemsUpdatePlugIn(() => false).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await new SeasonNineUnfinishedItemsUpdatePlugIn(() => false).ApplyUpdateAsync(context, config).ConfigureAwait(false);
         Assert.That(config.Items.All(i => i.IsActive), Is.True, "Season 6 changes nothing");
 
-        var update = new SeasonNineUnknownItemsUpdatePlugIn(() => true);
+        var update = new SeasonNineUnfinishedItemsUpdatePlugIn(() => true);
         await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(config.Items.Count, Is.EqualTo(count));
-            Assert.That(
-                config.Items.Where(i => !i.IsActive).Select(i => (i.Group, i.Number)),
-                Is.EquivalentTo(config.Items.Where(i => !known.Contains((i.Group, i.Number))).Select(i => (i.Group, i.Number))));
-            Assert.That(SeasonNineUnknownItemsUpdatePlugIn.UnknownItems.All(u => !FindItem(config, u.Group, u.Number).IsActive), Is.True);
+            Assert.That(config.Items.Where(i => i.IsActive && !known.Contains((i.Group, i.Number))).Select(i => (i.Group, i.Number)), Is.Empty);
+            Assert.That(config.Items.Where(i => !i.IsActive).Select(i => (i.Group, i.Number)), Is.EquivalentTo(SeasonNineUnfinishedItemsUpdatePlugIn.UnfinishedItems));
+            Assert.That(FindItem(config, 0, 38).IsActive && FindItem(config, 14, 203).IsActive, Is.True, "the glove and its note");
         });
         Assert.That(update.CreatedAt, Is.GreaterThan(new SeasonNineOnlyItemsUpdatePlugIn(() => true).CreatedAt), "a new database gets the items first");
     }

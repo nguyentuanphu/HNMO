@@ -481,8 +481,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有名称和图片的物品</value></data>
-  <data name="SeasonNineUnknownItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用14件游戏本身没有数据的物品，例如 Bloody Dragon 套装：怪物不再掉落。玩家已有的物品会保留。您可以重新启用其中任何一件。</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：尚无作用的物品</value></data>
+  <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>停用12件尚未完成的第九季物品：Bloody Dragon 套装和七件没有作用的物品，例如 Magic Backpack。怪物不再掉落。玩家已有的物品会保留。您可以在物品列表中重新启用其中任何一件。</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>第九季：没有功能的NPC</value></data>
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>将德鲁维什（阿卡伦）和艾琳（罗兰市集）从地图上移除，因为目前与他们交谈没有任何功能。您移动或修改过的NPC会保留。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
