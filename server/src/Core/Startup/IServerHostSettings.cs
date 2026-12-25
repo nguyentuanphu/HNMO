@@ -1,0 +1,24 @@
+// <copyright file="IServerHostSettings.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+/// <summary>What the host decides about the servers of this realm. It's asked at each start of a server.</summary>
+public interface IServerHostSettings
+{
+    /// <summary>Gets a value indicating whether the game servers and the chat server of this realm should run.</summary>
+    bool ShouldStartGameServers => true;
+
+    /// <summary>Gets the distance of the ports of this realm to the ones of the first realm.</summary>
+    int PortOffset => 0;
+
+    /// <summary>Gets the port which the host chose for the connect server of the first realm.</summary>
+    int? ConnectServerPort => null;
+
+    /// <summary>Gets the time after which a silent connection ends; without a positive value, the one of the server counts.</summary>
+    TimeSpan? ConnectionIdleTimeout => null;
+
+    /// <summary>Gets the most players which the licence allows; without a positive value, there's no such limit.</summary>
+    int? PlayerLimit => null;
+}

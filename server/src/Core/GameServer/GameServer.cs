@@ -23,7 +23,7 @@ using Microsoft.Extensions.Logging;
 /// Missing: the live administration, the accounts of the website, and the observation of the network; they come with their own parts.
 /// The archive of the network then becomes a parameter between the one for changes of the configuration and the one for maps of other servers.
 /// </remarks>
-public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IConnectionSource, IDisposable, IAsyncDisposable
+public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IConnectionSource, IOfflineSessionHost, IDisposable, IAsyncDisposable
 {
     private const int MaximumItemsInWarning = 10;
 
@@ -126,6 +126,9 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <summary>Gets what the server list shows of this server.</summary>
     /// <returns>The number, the name and the players.</returns>
     public ServerInfo CreateServerInfo() => new(this.Id, this.Description, this.CurrentConnections, this.MaximumConnections);
+
+    /// <inheritdoc />
+    public ValueTask<bool> StopOfflineSessionAsync(string loginName) => this._context.OfflinePlayerManager.StopForLoginOnOtherServerAsync(loginName);
 
     /// <inheritdoc />
     public IEnumerable<ICapturedConnectionInfo> GetConnections() => this._observation.GetConnections();

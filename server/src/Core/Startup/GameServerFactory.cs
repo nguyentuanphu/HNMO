@@ -1,0 +1,80 @@
+// <copyright file="GameServerFactory.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameServer;
+using HNMO.Interfaces;
+using HNMO.Network;
+using HNMO.Network.Analyzer.Archive;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Makes game servers with a listener for each of their ports.</summary>
+/// <param name="guildServer">The guild server.</param>
+/// <param name="eventPublisher">Tells other servers what happens.</param>
+/// <param name="loginServer">The login server.</param>
+/// <param name="friendServer">The friend server.</param>
+/// <param name="persistenceContextProvider">Gives access to the data.</param>
+/// <param name="plugInManager">The plug-ins.</param>
+/// <param name="stateObserver">Gets to know the servers.</param>
+/// <param name="addressResolver">Finds the address for the clients.</param>
+/// <param name="mapHostLocator">Finds maps on other servers.</param>
+/// <param name="hostSettings">What the host decides.</param>
+/// <param name="loggerFactory">Makes loggers.</param>
+/// <param name="realm">The realm.</param>
+/// <param name="changeMediator">Tells about changed settings.</param>
+/// <param name="packetArchive">Keeps the packets of the players.</param>
+public sealed class GameServerFactory(
+    IGuildServer guildServer,
+    IEventPublisher eventPublisher,
+    ILoginServer loginServer,
+    IFriendServer friendServer,
+    IPersistenceContextProvider persistenceContextProvider,
+    PlugInManager plugInManager,
+    IGameServerStateObserver stateObserver,
+    IIpAddressResolver addressResolver,
+    IMapHostLocator mapHostLocator,
+    IServerHostSettings hostSettings,
+    ILoggerFactory loggerFactory,
+    RealmKind realm = RealmKind.SeasonSix,
+    IConfigurationChangeMediator? changeMediator = null,
+    IPacketArchive? packetArchive = null)
+    : IGameServerFactory
+{
+    /// <inheritdoc />
+    public IGameServer Create(GameServerDefinition definition)
+    {
+        var server = new GameServer(
+            definition,
+            guildServer,
+            eventPublisher,
+            loginServer,
+            persistenceContextProvider,
+            friendServer,
+            loggerFactory,
+            plugInManager,
+            changeMediator,
+            mapHostLocator,
+            realm,
+            packetArchive: packetArchive);
+        foreach (var endpoint in definition.Endpoints)
+        {
+            server.AddListener(new DefaultTcpGameServerListener(
+                endpoint,
+                server.CreateServerInfo(),
+                server.Context,
+                stateObserver,
+                addressResolver,
+                loggerFactory,
+                null,
+                hostSettings.ConnectionIdleTimeout));
+        }
+
+        return server;
+    }
+}

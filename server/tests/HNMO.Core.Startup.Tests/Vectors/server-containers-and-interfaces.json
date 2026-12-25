@@ -1,0 +1,283 @@
+{
+  "area": "analyzer-interfaces-startup",
+  "subarea": "server-containers-and-interfaces",
+  "specVersion": "1.1",
+  "sourceCommit": "d7d2201c5",
+  "realms": ["s6", "s9", "arena", "classic"],
+  "vectors": [
+    {
+      "id": "CNT-01",
+      "rule": "ServerContainerBase.RestartAllAsync rejects overlapping concurrent restarts immediately with RestartInProgressException",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "firstRestartInFlight": true,
+        "secondRestartInvokedConcurrently": true
+      },
+      "expected": {
+        "secondCallThrows": "RestartInProgressException",
+        "firstRestartContinues": true
+      }
+    },
+    {
+      "id": "CNT-02",
+      "rule": "GameServerContainer.RestartAllAsync rolls back started sibling servers and throws GameServerRestartException when any server exceeds 15s ReadinessTimeout",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "readinessTimeoutMs": 15000,
+        "servers": [
+          { "serverId": 0, "reachesStartedAtMs": 150 },
+          { "serverId": 1, "stuckInState": "Starting" }
+        ]
+      },
+      "expected": {
+        "throws": "GameServerRestartException",
+        "failedCount": 1,
+        "totalCount": 2,
+        "failedServersCount": 1,
+        "finalStates": [
+          { "serverId": 0, "state": "Stopped" },
+          { "serverId": 1, "state": "Stopped" }
+        ]
+      }
+    },
+    {
+      "id": "CNT-03",
+      "rule": "MulticastConnectionServerStateObserver replays already-registered game servers to late-added ConnectServer observers and propagates unregister",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "sequence": [
+          { "op": "RegisterGameServer", "serverId": 1, "maxPlayers": 100, "port": 55901 },
+          { "op": "CurrentConnectionsChanged", "serverId": 1, "playerCount": 12 },
+          { "op": "AddObserver", "observerId": "connect-late" },
+          { "op": "UnRegisterGameServer", "serverId": 1 }
+        ]
+      },
+      "expected": {
+        "lateObserverReceivedOnAdd": [
+          { "serverId": 1, "port": 55901 }
+        ],
+        "lateObserverRegisteredAfterUnregister": []
+      }
+    },
+    {
+      "id": "CNT-04",
+      "rule": "ChatServerDefinitionExtensions.ConvertToSettings maps ChatServerEndpoint port and ClientVersion (including ClientLanguage) without adding realm offset",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "configuredEndpointPort": 45980,
+        "client": { "season": 6, "episode": 3, "language": "English" }
+      },
+      "expected": {
+        "networkPort": 45980,
+        "clientVersionLanguage": "English"
+      }
+    },
+    {
+      "id": "EVT-01",
+      "rule": "InMemoryEventPublisher.GameEventAsync catches exceptions from a failing IGameEventListener and delivers to remaining listeners",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "listeners": ["listener-ok-1", "listener-throws", "listener-ok-2"],
+        "eventType": "BossKilledEvent"
+      },
+      "expected": {
+        "deliveredTo": ["listener-ok-1", "listener-ok-2"],
+        "publisherThrows": false,
+        "errorLogged": true
+      }
+    },
+    {
+      "id": "EVT-02",
+      "rule": "InMemoryEventPublisher.StopOfflineSessionAsync short-circuits on first game server stopping the account and returns false otherwise",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "foundCaseServerResponses": [false, true, false],
+        "missingCaseServerResponses": [false, false]
+      },
+      "expected": {
+        "foundCaseReturn": true,
+        "foundCaseServersQueried": 2,
+        "missingCaseReturn": false,
+        "missingCaseServersQueried": 2
+      }
+    },
+    {
+      "id": "ACT-01",
+      "rule": "ActorEndpointOptions.TryParse binds IPv4 loopback when HNMO_ACTOR_PORT is valid and HNMO_ACTOR_ADDRESS is unset",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "port": "47100",
+        "address": null
+      },
+      "expected": {
+        "enabled": true,
+        "bindAddress": "<ipv4-loopback>",
+        "bindPort": 47100
+      }
+    },
+    {
+      "id": "ACT-02",
+      "rule": "ActorEndpointOptions.TryParse returns null when port is empty, non-numeric, out of 1..65535, or address is invalid",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "cases": [
+          { "port": null, "address": null },
+          { "port": "0", "address": null },
+          { "port": "65536", "address": null },
+          { "port": "47100", "address": "not-an-ip" }
+        ]
+      },
+      "expected": {
+        "results": [null, null, null, null]
+      }
+    },
+    {
+      "id": "LOC-01",
+      "rule": "LocalizedString.GetTranslation follows neutral -> exact -> parent -> ISO language -> sibling sub-culture -> neutral fallback",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "raw": "Blood Castle||vi-VN=Huyet Lau||@src=MapNames/BloodCastle||@stamp=4bd0f40d",
+        "requestedCultures": ["vi-VN", "vi", "en-US", "fr-FR"]
+      },
+      "expected": {
+        "translations": ["Huyet Lau", "Huyet Lau", "Blood Castle", "Blood Castle"]
+      }
+    },
+    {
+      "id": "LOC-02",
+      "rule": "LocalizedString.ComputeContentHash produces 8-char lowercase SHA-256 prefix over neutral and sorted translations and IsUnchangedSinceSourceStamp detects edits",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "emptyRaw": "",
+        "stampedValue": "Blood Castle||vi=Huyet Lau||@stamp=4bd0f40d",
+        "editedValue": "Lorencia||vi=Huyet Lau||@stamp=4bd0f40d"
+      },
+      "expected": {
+        "emptyHash": "6e340b9c",
+        "stampedContentHash": "4bd0f40d",
+        "editedContentHash": "1c79d59b",
+        "isUnchangedBeforeEdit": true,
+        "isUnchangedAfterEdit": false
+      }
+    },
+    {
+      "id": "LOC-03",
+      "rule": "LocalizedString.GetTranslations excludes neutral text and @src/@stamp metadata entries while preserving translation order",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "raw": "Lorencia||vi=Lorencia||@src=MapNames/Lorencia||@stamp=1c79d59b"
+      },
+      "expected": {
+        "sourceKey": "MapNames/Lorencia",
+        "sourceStamp": "1c79d59b",
+        "getTranslationsKeys": ["vi"]
+      }
+    },
+    {
+      "id": "GLD-01",
+      "rule": "GuildPositionComparer sorts GuildMaster < AssistantMaster < BattleMaster < NormalMember < Undefined, breaking ties case-insensitively by PlayerName with null first",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "entries": [
+          { "playerName": "zara", "position": "NormalMember" },
+          { "playerName": "beta", "position": "BattleMaster" },
+          { "playerName": "Alpha", "position": "BattleMaster" },
+          { "playerName": null, "position": "BattleMaster" },
+          { "playerName": "vice", "position": "AssistantMaster" },
+          { "playerName": "boss", "position": "GuildMaster" },
+          { "playerName": "guest", "position": "Undefined" }
+        ]
+      },
+      "expected": {
+        "sortedOrder": [
+          { "playerName": "boss", "position": "GuildMaster" },
+          { "playerName": "vice", "position": "AssistantMaster" },
+          { "playerName": null, "position": "BattleMaster" },
+          { "playerName": "Alpha", "position": "BattleMaster" },
+          { "playerName": "beta", "position": "BattleMaster" },
+          { "playerName": "zara", "position": "NormalMember" },
+          { "playerName": "guest", "position": "Undefined" }
+        ]
+      }
+    },
+    {
+      "id": "GLD-02",
+      "rule": "GuildRoleLimits.MaxBattleMasterCount(L) = trunc(L / 200) + 1",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "masterTotalLevels": [0, 1, 199, 200, 399, 400, 800]
+      },
+      "expected": {
+        "maxBattleMasters": [1, 1, 1, 2, 2, 3, 5]
+      }
+    },
+    {
+      "id": "GEV-01",
+      "rule": "GameEvent System.Text.Json polymorphic $type discriminator round-trips both derived and HNMO-original event records",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "events": [
+          {
+            "$type": "BossKilledEvent",
+            "ServerId": 1,
+            "TimestampUtc": "2026-12-21T08:00:00Z",
+            "KillerName": "HeroOne",
+            "MonsterName": "Kundun",
+            "MapName": "Kalima 7"
+          },
+          {
+            "$type": "WorldBossAnnouncedEvent",
+            "ServerId": 1,
+            "TimestampUtc": "2026-12-21T08:05:00Z",
+            "BossName": "Selupan",
+            "MapName": "Raklion",
+            "SpawnX": 140,
+            "SpawnY": 25,
+            "Spawned": true,
+            "SpawnAtUtc": null
+          },
+          {
+            "$type": "CommunityHighlightEvent",
+            "ServerId": 0,
+            "TimestampUtc": "2026-12-21T08:10:00Z",
+            "Category": "CastleSiegeWinner",
+            "HeadlineEn": "Alliance Valor won Castle Siege",
+            "HeadlineVi": "Lien minh Valor chien thang Cong Thanh Chien",
+            "SubjectName": "Valor",
+            "Detail": null
+          }
+        ]
+      },
+      "expected": {
+        "deserializedClrTypeNames": [
+          "BossKilledEvent",
+          "WorldBossAnnouncedEvent",
+          "CommunityHighlightEvent"
+        ]
+      }
+    },
+    {
+      "id": "LNG-01",
+      "rule": "HNMO.Network.PlugIns.ClientLanguage defines wire/plugin client languages 0..7 while HNMO.Interfaces.IGameClientVersion omits Language",
+      "realms": ["s6", "s9", "arena", "classic"],
+      "input": {
+        "enumNamespace": "HNMO.Network.PlugIns",
+        "enumName": "ClientLanguage",
+        "interfaceName": "IGameClientVersion"
+      },
+      "expected": {
+        "enumValues": {
+          "Invariant": 0,
+          "English": 1,
+          "Japanese": 2,
+          "Vietnamese": 3,
+          "Filipino": 4,
+          "Chinese": 5,
+          "Korean": 6,
+          "Thai": 7
+        },
+        "iGameClientVersionProperties": ["Description", "Season", "Episode", "Version", "Serial"]
+      }
+    }
+  ]
+}

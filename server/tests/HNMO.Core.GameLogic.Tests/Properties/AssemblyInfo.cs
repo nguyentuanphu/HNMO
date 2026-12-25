@@ -5,3 +5,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("HNMO.Core.GameServer.Tests")]
+[assembly: InternalsVisibleTo("HNMO.Core.Startup.Tests")]
