@@ -38,17 +38,14 @@ const files = {
 };
 
 for (const [file, texts] of Object.entries(files)) {
-  test(`${file} has the server's Vietnamese skill names`, () => {
+  test(`${file} has all of the server's Vietnamese skill names`, () => {
     const own = texts(JSON.parse(fs.readFileSync(path.join(WEB_ROOT, file), 'utf8')));
-    let compared = 0;
     const wrong = [];
     for (const [english, vietnamese] of serverNames()) {
-      if (!(english in own)) continue;
-      compared++;
       if (!vietnamese.has(own[english])) wrong.push(`${english}: "${own[english]}" instead of "${[...vietnamese].join('" or "')}"`);
     }
 
-    assert.ok(compared > 250, `only ${compared} skill names were found`);
+    assert.ok(serverNames().size > 300, 'the skill names of the server were not found');
     assert.deepEqual(wrong, []);
   });
 }
