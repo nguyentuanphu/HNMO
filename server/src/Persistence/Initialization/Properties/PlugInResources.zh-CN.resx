@@ -545,4 +545,6 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>越南语技能名称</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>将机器翻译的越南语技能名称替换为修正后的名称。主机修改过的名称保持不变。</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>机器人可穿戴+15以内的装备</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>机器人可穿戴+15以内的装备，因此也会将装备从+10强化到+15。主机设置的其他等级保持不变。</value></data>
 </root>

@@ -946,4 +946,6 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Tên kỹ năng tiếng Việt</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Thay các tên kỹ năng tiếng Việt do máy dịch bằng tên đã sửa. Tên chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Name" xml:space="preserve"><value>Bot mặc đồ tới +15</value></data>
+  <data name="BotGearLevelUpdatePlugIn_Description" xml:space="preserve"><value>Bot mặc đồ tới +15, nhờ vậy bot cũng ép đồ từ +10 đến +15. Mức khác do chủ máy đặt được giữ nguyên.</value></data>
 </root>

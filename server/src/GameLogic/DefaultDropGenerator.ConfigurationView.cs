@@ -74,7 +74,7 @@ public partial class DefaultDropGenerator
             var items = group.PossibleItems.AsEnumerable();
             if (!monster.DropItemGroups.Contains(group))
             {
-                items = items.Where(item => CanDropAtMonsterLevel(item, level));
+                items = items.Where(item => CanDropFromGroup(group, item, level));
             }
 
             return group.ItemType == SpecialItemType.Excellent ? items.Where(item => item.MaximumSockets == 0) : items;

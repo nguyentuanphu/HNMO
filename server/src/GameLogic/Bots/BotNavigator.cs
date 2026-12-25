@@ -304,6 +304,9 @@ internal sealed class BotNavigator : AsyncDisposable
     private DateTimeOffset _lastWarpUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastHumanYieldUtc = DateTimeOffset.MinValue;
+
+    /// <summary>Whether the bot is on its way from the ground of a human hunter to another one.</summary>
+    private bool _isGivingWay;
     private Point _lastPosition;
     private DateTime _lastMoveUtc = DateTime.MinValue;
     private DateTime _nextEquipCheckUtc = DateTime.MinValue;
@@ -677,6 +680,10 @@ internal sealed class BotNavigator : AsyncDisposable
             candidates.Add((monster, monster.GetDistanceTo(position)));
         }
 
+        // The monsters around a human hunter are left to them. Else, a bot which just gave way comes back.
+        var humanSpots = HuntingSpotOccupancy.GetHumanSpots(this._player, attackables.OfType<Player>(), map.Definition.Number);
+        candidates.RemoveAll(c => HuntingSpotOccupancy.IsSpotOccupied(c.Monster.Position, humanSpots));
+
         if (candidates.Count == 0)
         {
             return false;
@@ -952,7 +959,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
     }
 
-    private async ValueTask EvaluateAsync(CancellationToken cancellationToken)
+    internal async ValueTask EvaluateAsync(CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested
             || this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
@@ -1029,10 +1036,11 @@ internal sealed class BotNavigator : AsyncDisposable
         // handler only ever picks targets near him - this holds continuously, not just on idle ticks.
         // While inside the safezone we aim it at the destination, so the combat handler does NOT
         // make the bot stand in town swinging at monsters just outside (which it can't damage from a safezone) -
-        // it should simply walk out of town instead.
+        // it should simply walk out of town instead. The same goes for a bot which gives way to a human hunter: it
+        // leaves the monsters on its way alone, and only fights back when one attacks it.
         this._player.HuntingOrigin = isTetheredToLeader
             ? leaderToFollow!.Position
-            : inSafezone && this._hasDestination ? this._destination : this._player.Position;
+            : (inSafezone || this._isGivingWay) && this._hasDestination ? this._destination : this._player.Position;
 
         // Watchdog bookkeeping: remember when the bot last actually changed position.
         if (this._player.Position != this._lastPosition)
@@ -1163,6 +1171,16 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
+        if (this._isGivingWay)
+        {
+            if (await this.TryContinueGivingWayAsync(map, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            this._isGivingWay = false;
+        }
+
         if (!inSafezone && BotFairnessRules.ShouldYieldHuntingSpotsToHumans(this._player.GameContext))
         {
             var nearbyPlayers = map.GetAttackablesInRange(this._player.Position, HuntingSpotOccupancy.SpotRange).OfType<Player>();
@@ -1175,6 +1193,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._player.HuntingSpot = null;
                 this._hasDestination = false;
                 await this.PickGroundAndTravelAsync(map, cancellationToken).ConfigureAwait(false);
+                this._isGivingWay = this._hasDestination;
                 return;
             }
         }
@@ -1248,6 +1267,33 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         await this.PickGroundAndTravelAsync(map, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Lets the bot walk on to its new hunting ground, past the monsters around the human hunter it gives way to.
+    /// It ends when no hunter is near anymore, when the bot arrived, or when there is no route.
+    /// </summary>
+    /// <returns>True, if the bot is still on its way.</returns>
+    private async ValueTask<bool> TryContinueGivingWayAsync(GameMap map, CancellationToken cancellationToken)
+    {
+        if (!this._hasDestination || this._player.GetDistanceTo(this._destination) <= HuntingRange)
+        {
+            return false;
+        }
+
+        var nearbyPlayers = map.GetAttackablesInRange(this._player.Position, HuntingSpotOccupancy.SpotRange).OfType<Player>();
+        if (!HuntingSpotOccupancy.HasNearbyHumanHunter(this._player, nearbyPlayers))
+        {
+            return false;
+        }
+
+        if (await this.TravelTowardAsync(map, this._destination, cancellationToken).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        this._hasDestination = false;
+        return false;
     }
 
     /// <summary>

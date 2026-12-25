@@ -45,7 +45,7 @@ equipping, jewels, resets, master points — is queued into the AI tick, so it
 never runs while the combat handler is working on the same character.
 
 **Bots act through the regular player actions.** Moving an item, talking to a
-merchant, consuming a jewel, entering an event: a bot goes through the same
+merchant, consuming a jewel, taking a warp: a bot goes through the same
 actions with the same validations a client's packet would trigger. It cannot do
 anything a player could not do, and rule changes apply to bots for free.
 
@@ -91,8 +91,7 @@ The *Bots* feature plugin, in the "Feature Plugins" section of the
   server's drop rates: on high rates a small stock keeps the backpack free, on
   low rates a larger one is never reached anyway.
 - **`Maps forbidden for bots`** — maps bots never warp to, picked from the
-  configured maps: they don't hunt there, don't follow a party leader there and
-  don't enter events held there, and a bot which logs in on one leaves it.
+  configured maps: they don't hunt there and don't follow a party leader there, and a bot which logs in on one leaves it.
   Players are not affected. Empty by default; servers use it for maps where bots
   get in the players' way, like the Arena or Crywolf.
 - **`Potion stock charges`** — how many charges of healing and of mana potions a
@@ -247,7 +246,9 @@ the only way it could have earned the money. It picks the merchant which sells w
 map whose merchants sell no potions while it needs some, it warps home to a real
 town instead. While the shop dialog visibly occupies it, the bot sells its junk,
 repairs its gear — which is what earns the NPC's discount — and buys potions and,
-where a shop offers them, jewels.
+where a shop offers them, jewels. It buys the smallest potion which suits its
+level and its health or mana, and keeps the Zen for the highest warp fare its
+level allows.
 
 Only Jewels of Bless, Soul, Life and Chaos are collected, and only up to the
 configured stock — Chaos only by a bot which wears a lucky piece it can still
@@ -280,22 +281,10 @@ pair is destroyed rather than dropped.
 
 ### Mini game events
 
-A bot never enters Blood Castle, Devil Square or Chaos Castle on its own — it
-has no ticket and does not farm for one. It enters when a player who leads a
-party with bots enters with their own ticket: the leader's entry legitimizes the
-visit for the whole group.
-
-Each bot is checked against the entry restrictions a player faces (the level
-bracket, including the separate one for the special characters, the master-class
-requirement, the player-killer rule). A bot which does not qualify leaves the
-party and goes back to its own life instead of blocking the entry.
-
-Inside, its open-world routine is suspended: no shopping, no map changes, no
-grudges. It fights what the event throws at it and keeps up with the
-leader. Chaos Castle is a free-for-all, so there the other participants are
-targets like everyone else — and a fight inside leaves no grudge outside. A bot
-which dies respawns in the safezone like a player, which takes it out of the
-event; the survivors are warped out when the event ends.
+Bots don't take part in Blood Castle, Devil Square, Chaos Castle or any other
+mini game event: neither on their own, nor with a player whose party they are in.
+The places, the monsters and the rankings of the events belong to the players. When
+the leader of its party enters an event, a bot stays outside and goes on hunting.
 
 ### Company and rhythm
 
@@ -328,8 +317,9 @@ bot walks back to its killer — waiting for a legal opening rather than taking
 one.
 
 Over the day, the presence rotation logs bots in and out: fewest in the early
-morning, most in the evening, and never more than one at a time, so the
-population ebbs and flows instead of appearing and vanishing in blocks.
+morning, most in the evening, one at a time and at irregular intervals, so the
+population ebbs and flows instead of appearing and vanishing in blocks. A bot which is in a
+party with a player is never logged out by it.
 
 ### Keeping itself alive
 

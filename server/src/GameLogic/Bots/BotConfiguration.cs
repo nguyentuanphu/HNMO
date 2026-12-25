@@ -152,7 +152,7 @@ public class BotConfiguration
     /// </summary>
     [Range(0, 15)]
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public int MaxWearItemLevel { get; set; } = 9;
+    public int MaxWearItemLevel { get; set; } = 15;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots are allowed to equip excellent gear.

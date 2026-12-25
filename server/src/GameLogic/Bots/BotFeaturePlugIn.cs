@@ -32,6 +32,12 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     private static readonly TimeSpan PartyReformInterval = TimeSpan.FromMinutes(60);
 
     /// <summary>
+    /// The chance per maintenance pass that a bot leaves although as many bots are online as should be. Another one
+    /// takes its place on a later pass, so bots come and go at different times and not just when the curve moves.
+    /// </summary>
+    private const double PresenceSwapChance = 0.1;
+
+    /// <summary>
     /// The typical activity of a player base by local hour (0..1): quietest in the early morning,
     /// busiest in the evening. Scales between <see cref="BotConfiguration.MinOnlineSharePercent"/>
     /// and 100% of the bot population.
@@ -372,6 +378,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         }
 
         logger.LogInformation("Bot feature started {Started} of {Total} bots.", started, total);
+        state.HasLateStartupBots = !state.PendingRespawns.IsEmpty;
+        state.LateStartupBotsArrived = false;
 
         try
         {
@@ -430,7 +438,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType().Name);
         try
         {
-            state.NextMaintenanceUtc = DateTime.UtcNow + MaintenanceInterval;
+            // Not at the same second of every minute, because each pass lets a bot come or go.
+            state.NextMaintenanceUtc = DateTime.UtcNow + (MaintenanceInterval * (0.5 + Rand.NextDouble()));
 
             var configuration = this.Configuration;
             if (configuration?.Enabled != true)
@@ -438,7 +447,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 return;
             }
 
-            await this.RespawnPendingAsync(gameContext, state).ConfigureAwait(false);
+            var hasRespawned = await this.RespawnPendingAsync(gameContext, state).ConfigureAwait(false);
             await this.RestartFaultedBotsAsync(gameContext, state, logger).ConfigureAwait(false);
             await this.EvolveDueMastersAsync(gameContext, state, logger).ConfigureAwait(false);
 
@@ -447,8 +456,13 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 await this.RotatePresenceAsync(gameContext, state, configuration, logger).ConfigureAwait(false);
             }
 
-            if (DateTime.UtcNow >= state.NextPartyReformUtc)
+            // On a new population, only the generating server has bots at its startup. The bots of the other servers come
+            // here later, so their first parties are due when all of them arrived, or when no more come.
+            state.LateStartupBotsArrived |= hasRespawned;
+            var isLateStartupDone = state.HasLateStartupBots && state.LateStartupBotsArrived && (state.PendingRespawns.IsEmpty || !hasRespawned);
+            if (isLateStartupDone || DateTime.UtcNow >= state.NextPartyReformUtc)
             {
+                state.HasLateStartupBots &= !isLateStartupDone;
                 state.NextPartyReformUtc = DateTime.UtcNow + PartyReformInterval;
                 await state.Manager.FormPartiesAsync(gameContext).ConfigureAwait(false);
             }
@@ -576,7 +590,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     /// <summary>
     /// Retries bringing back bots whose respawn after the master evolution failed.
     /// </summary>
-    private async ValueTask RespawnPendingAsync(GameContext gameContext, ServerState state)
+    /// <returns><c>True</c>, if at least one of them came online.</returns>
+    private async ValueTask<bool> RespawnPendingAsync(GameContext gameContext, ServerState state)
     {
         var failedDisconnected = new List<(string Login, byte Slot)>();
         await state.Manager.RespawnDisconnectedAsync(gameContext, failedDisconnected).ConfigureAwait(false);
@@ -585,6 +600,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             state.PendingRespawns.Enqueue(entry);
         }
 
+        var hasRespawned = false;
         var count = state.PendingRespawns.Count;
         for (var i = 0; i < count && state.PendingRespawns.TryDequeue(out var entry); i++)
         {
@@ -593,20 +609,43 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 continue;
             }
 
-            if (!await state.Manager.SpawnBotAsync(gameContext, entry.Login, entry.Slot).ConfigureAwait(false))
+            if (await state.Manager.SpawnBotAsync(gameContext, entry.Login, entry.Slot).ConfigureAwait(false))
+            {
+                hasRespawned = true;
+            }
+            else
             {
                 state.PendingRespawns.Enqueue(entry);
             }
         }
+
+        return hasRespawned;
     }
 
     /// <summary>
     /// Resolves the host-timezone hour for presence rotation from <paramref name="utcNow"/>.
     /// </summary>
-    internal static int ResolvePresenceHour(IGameContext gameContext, DateTime utcNow)
+    internal static int ResolvePresenceHour(IGameContext gameContext, DateTime utcNow) => ResolvePresenceTime(gameContext, utcNow).Hour;
+
+    /// <summary>
+    /// Gets the activity (0..1) of the player base at the given time. It moves evenly from one hour to the next, so the
+    /// bots of an hour don't all leave in its first minutes.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="utcNow">The current time in UTC.</param>
+    /// <returns>The activity.</returns>
+    internal static double GetPresenceActivity(IGameContext gameContext, DateTime utcNow)
+    {
+        var time = ResolvePresenceTime(gameContext, utcNow);
+        var current = ActivityByHour[time.Hour];
+        var next = ActivityByHour[(time.Hour + 1) % ActivityByHour.Length];
+        return current + ((next - current) * (time.TimeOfDay.TotalHours - time.Hour));
+    }
+
+    private static DateTime ResolvePresenceTime(IGameContext gameContext, DateTime utcNow)
     {
         var utc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        return TimeZoneInfo.ConvertTimeFromUtc(utc, gameContext.ServerTimeZone).Hour;
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, gameContext.ServerTimeZone);
     }
 
     /// <summary>
@@ -629,7 +668,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
 
         var minShare = Math.Clamp(configuration.MinOnlineSharePercent, 0, 100) / 100.0;
 
-        var activity = ActivityByHour[ResolvePresenceHour(gameContext, DateTime.UtcNow)];
+        var activity = GetPresenceActivity(gameContext, DateTime.UtcNow);
         var targetOnline = (int)Math.Round(totalPopulation * (minShare + ((1.0 - minShare) * activity)));
         var online = state.Manager.Bots.Count;
 
@@ -655,7 +694,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 logger.LogDebug("Bot presence rotation: +1 (online {Online}/{Target} of {Total}).", online + 1, targetOnline, totalPopulation);
             }
         }
-        else if (online > targetOnline)
+        else if (online > targetOnline || (online > 0 && Rand.NextDouble() < PresenceSwapChance))
         {
             var stopped = await state.Manager.StopRandomBotAsync().ConfigureAwait(false);
             if (stopped is not null)
@@ -724,6 +763,17 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// Retried on the following maintenance passes.
         /// </summary>
         public ConcurrentQueue<(string Login, byte Slot)> PendingRespawns { get; } = new();
+
+        /// <summary>
+        /// Gets or sets a value indicating whether bots of this server were still missing at its startup pass, so its
+        /// parties aren't formed yet.
+        /// </summary>
+        public bool HasLateStartupBots { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether some of the bots which were missing at the startup pass came online.
+        /// </summary>
+        public bool LateStartupBotsArrived { get; set; }
 
         /// <summary>
         /// Gets or sets the share of the bot population which this server animates.

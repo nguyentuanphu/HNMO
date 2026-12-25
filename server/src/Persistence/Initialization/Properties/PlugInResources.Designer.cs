@@ -1308,5 +1308,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized SkillNamesUpdatePlugIn_Description text.</summary>
         public static string SkillNamesUpdatePlugIn_Description => ResourceManager.GetString("SkillNamesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotGearLevelUpdatePlugIn_Name text.</summary>
+        public static string BotGearLevelUpdatePlugIn_Name => ResourceManager.GetString("BotGearLevelUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotGearLevelUpdatePlugIn_Description text.</summary>
+        public static string BotGearLevelUpdatePlugIn_Description => ResourceManager.GetString("BotGearLevelUpdatePlugIn_Description", resourceCulture)!;
     }
 }

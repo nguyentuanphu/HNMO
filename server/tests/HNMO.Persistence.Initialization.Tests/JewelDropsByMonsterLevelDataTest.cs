@@ -102,4 +102,20 @@ internal class JewelDropsByMonsterLevelDataTest
             Assert.That(ChanceFor(gameConfiguration, 14, 13, 15), Is.EqualTo(0));
         });
     }
+
+    /// <summary>
+    /// Every jewel drops at every monster level of its groups. The range of the item kept the Jewels of Life and Chaos from
+    /// it below level 150, and the Jewel of Bless from level 20 to 24.
+    /// </summary>
+    [Test]
+    public async Task EveryGroupDropsItsJewelAsync()
+    {
+        var (_, gameConfiguration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        foreach (var (minimum, maximum, group, number, _) in JewelDropsByMonsterLevelUpdatePlugIn.Bands)
+        {
+            var jewel = gameConfiguration.Items.Single(i => i.Group == group && i.Number == number);
+            var dropGroup = gameConfiguration.DropItemGroups.Single(g => g.ItemType == SpecialItemType.Jewel && g.MinimumMonsterLevel == minimum && g.MaximumMonsterLevel == maximum && g.PossibleItems.Contains(jewel));
+            Assert.That(Enumerable.Range(minimum, maximum - minimum + 1).All(level => HNMO.GameLogic.DefaultDropGenerator.CanDropFromGroup(dropGroup, jewel, level)), Is.True, $"{group}:{number} from {minimum}");
+        }
+    }
 }
