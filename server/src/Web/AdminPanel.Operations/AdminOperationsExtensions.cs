@@ -26,6 +26,8 @@ public static class AdminOperationsExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IServerProvider>(sp => new FallbackServerProvider(sp.GetService<IList<IManageableServer>>()));
         services.TryAddSingleton<AdminChangeConfirmation>();
+        services.TryAddSingleton<PanelSaveHistory>();
+        services.TryAddSingleton(_ => new SettingsCopyFile());
         services.AddScoped<ConfigurationWriteOperations>();
         services.AddScoped<ShopEditorOperations>();
         services.AddScoped<PluginWriteOperations>();

@@ -17,6 +17,7 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -39,6 +40,7 @@ public sealed class S6EventsPlugIn :
     IPeriodicTaskPlugIn,
     IPlayerTalkToNpcPlugIn,
     IAttackableGotKilledPlugIn,
+    IExtraKillDrop,
     IPlayerStateChangedPlugIn,
     ISupportCustomConfiguration<S6EventsConfiguration>,
     ISupportDefaultCustomConfiguration,
@@ -246,6 +248,15 @@ public sealed class S6EventsPlugIn :
     }
 
     /// <inheritdoc />
+    /// <remarks>A MuRummy card piece, with the chance of the settings.</remarks>
+    public Item? RollExtraDrop(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
+        => this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
+           && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
+           && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef
+            ? new TemporaryItem { Definition = cardPieceDef, Durability = 1 }
+            : null;
+
+    /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
         if (this.Configuration is not { Enabled: true } cfg)
@@ -253,15 +264,11 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (cfg.MuRummyEnabled
-            && killed is Monster killedMonster
+        if (killed is Monster killedMonster
             && killedMonster.CurrentMap is { } map
             && killer is Player monsterKiller
-            && cfg.MuRummyCardPieceDropRatePer10k > 0
-            && Rand.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
-            && monsterKiller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef)
+            && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } droppedCard)
         {
-            var droppedCard = new TemporaryItem { Definition = cardPieceDef, Durability = 1 };
             ItemTraceHelper.RecordFloorDrop(droppedCard, HNMO.Interfaces.ItemOriginKinds.Event, "MuRummy card piece", map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
             var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(droppedCard, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
@@ -432,7 +439,7 @@ public sealed class S6EventsPlugIn :
             $"Lịch Loren Deep ({cfg.TimeZone}): {next}.").ConfigureAwait(false);
     }
 
-    /// <summary>Handles <c>/mine [small|medium|large] [stage]</c> and <c>/mine repair</c>.</summary>
+    /// <summary>Handles <c>/mine repair</c>; without it, tells the player to talk to a mine.</summary>
     /// <param name="player">Player.</param>
     /// <param name="command">Raw command text.</param>
     /// <returns>True if handled.</returns>
@@ -450,25 +457,12 @@ public sealed class S6EventsPlugIn :
             return await this.RepairPandoraPickAsync(player, cfg).ConfigureAwait(false);
         }
 
-        var twinkle = MiningTwinkleType.Small;
-        var stage = 1;
-        for (var i = 1; i < tokens.Length; i++)
-        {
-            if (string.Equals(tokens[i], "medium", StringComparison.OrdinalIgnoreCase))
-            {
-                twinkle = MiningTwinkleType.Medium;
-            }
-            else if (string.Equals(tokens[i], "large", StringComparison.OrdinalIgnoreCase))
-            {
-                twinkle = MiningTwinkleType.Large;
-            }
-            else if (int.TryParse(tokens[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStage))
-            {
-                stage = Math.Clamp(parsedStage, 1, 5);
-            }
-        }
-
-        return await this.PerformMiningAttemptAsync(player, cfg, twinkle, stage).ConfigureAwait(false);
+        // The size and the stage belong to the mine, so mining itself only starts by talking to it.
+        await this.SendLocalizedBlueAsync(
+            player,
+            "Talk to a mine to dig. Use /mine repair to repair the Pandora Pick.",
+            "Hãy nói chuyện với mỏ để đào. Dùng /mine repair để sửa Cuốc Pandora.").ConfigureAwait(false);
+        return false;
     }
 
     /// <summary>Returns whether the player's UI culture is Vietnamese.</summary>
@@ -649,9 +643,10 @@ public sealed class S6EventsPlugIn :
         {
             case "combine":
             {
-                var pieces = S6EventsEngine.CountStackedItems(player.Inventory, 14, 215);
+                var pieces = S6EventsEngine.CountUsableStackedItems(player, 14, 215);
                 if (pieces < cfg.MuRummyRequiredPieces)
                 {
+                    await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { Group: 14, Number: 215 }).ConfigureAwait(false);
                     return (
                         false,
                         false,
@@ -1101,10 +1096,11 @@ public sealed class S6EventsPlugIn :
         var number = isCherryBlossom ? cfg.CherryBlossomItemNumber : cfg.LuckyCoinItemNumber;
         var tiers = isCherryBlossom ? cfg.CherryBlossomTiers : cfg.LuckyCoinTiers;
 
-        var available = S6EventsEngine.CountStackedItems(player.Inventory, group, number);
+        var available = S6EventsEngine.CountUsableStackedItems(player, group, number);
         var tier = S6EventsEngine.SelectAffordableTier(tiers, available, requestedCount);
         if (tier is null)
         {
+            await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { } definition && definition.Group == group && definition.Number == number).ConfigureAwait(false);
             var requiredHints = tiers.Count == 0
                 ? "-"
                 : string.Join("/", tiers.Select(t => t.RequiredCount).OrderBy(x => x));
@@ -1462,7 +1458,7 @@ public sealed class S6EventsPlugIn :
             }
 
             var amount = MiningSystemEngine.GetRepairAmount(candidate.Definition.Group, candidate.Definition.Number, candidate.Level);
-            if (amount <= 0)
+            if (amount <= 0 || PlayerActions.Items.ItemCosts.IsLocked(player, candidate))
             {
                 continue;
             }
@@ -1484,6 +1480,7 @@ public sealed class S6EventsPlugIn :
             return true;
         }
 
+        await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { } definition && MiningSystemEngine.GetRepairAmount(definition.Group, definition.Number, i.Level) > 0).ConfigureAwait(false);
         await this.SendLocalizedBlueAsync(player, "Need Jewel of Bless or Bless Bundle in inventory to repair.", "Cần Ngọc Ước Nguyện hoặc Cụm Ngọc trong túi để sửa Cuốc Pandora.").ConfigureAwait(false);
         return false;
     }

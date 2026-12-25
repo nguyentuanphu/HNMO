@@ -325,21 +325,21 @@ public class NameRulesWebTests
         cut.Find("#bw-preview-btn").Click();
         Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("fuck").IgnoreCase);
 
-        // Name preview shows matched rule AND match mode for both WholeOrPrefix and Substring.
+        // Name preview shows matched rule AND how the word was found, in plain words.
         cut.Find("#bw-preview-name").Change(true);
         cut.Find("#bw-preview-input").Change("HostHN");
         cut.Find("#bw-preview-btn").Click();
         var hostPreview = cut.Find("#bw-preview-result").TextContent;
-        Assert.That(hostPreview, Does.Contain("host").IgnoreCase.And.Contain("WholeOrPrefix").IgnoreCase);
+        Assert.That(hostPreview, Does.Contain("host").IgnoreCase.And.Contain("as a word"));
 
         cut.Find("#bw-preview-input").Change("MyHnmo");
         cut.Find("#bw-preview-btn").Click();
         var hnmoPreview = cut.Find("#bw-preview-result").TextContent;
-        Assert.That(hnmoPreview, Does.Contain("hnmo").IgnoreCase.And.Contain("Substring").IgnoreCase);
+        Assert.That(hnmoPreview, Does.Contain("hnmo").IgnoreCase.And.Contain("anywhere"));
 
         cut.Find("#bw-preview-input").Change("admin");
         cut.Find("#bw-preview-btn").Click();
-        Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("admin").IgnoreCase.And.Contain("WholeOrPrefix").IgnoreCase);
+        Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("admin").IgnoreCase.And.Contain("as a word"));
 
         // Save preserves Migrated=true and separates EnglishWords from ReservedEnglishWords/ReservedVietnameseWords.
         cut.Find("#bw-save").Click();

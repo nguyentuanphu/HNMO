@@ -728,6 +728,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         await this.ForEachPlayerAsync(player => player.ShowLocalizedGoldenMessageAsync(messageKey, args).AsTask()).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Gets the time which the game goes on after its <see cref="MiniGameDefinition.GameDuration"/> is over.
+    /// </summary>
+    protected virtual TimeSpan RemainingExtraDuration => TimeSpan.Zero;
+
     private async ValueTask RunGameAsync(CancellationToken cancellationToken)
     {
         this.Logger.LogDebug("{context}: Running the game ...", this);
@@ -785,6 +790,10 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             try
             {
                 await Task.Delay(gameDuration, cancellationToken).ConfigureAwait(false);
+                while (this.RemainingExtraDuration is var extraDuration && extraDuration > TimeSpan.Zero)
+                {
+                    await Task.Delay(extraDuration, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {

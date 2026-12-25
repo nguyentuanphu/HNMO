@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { currentLanguage, onLanguageChange } from './i18n.js';
 import { websiteServerName } from './websiteServerName.js';
 import { websiteEventTime } from './websiteEventTime.js';
@@ -97,7 +98,7 @@ function fact(parent: HTMLElement, key: keyof typeof copy, value: string): void 
   if (value) parent.append(node('p', `${text(key)} · ${value}`));
 }
 function currencies(value: Currency): string {
-  return [value.zen ? `${number(value.zen)} Zen` : '', value.coins ? `${number(value.coins)} ${value.coinType}` : ''].filter(Boolean).join(' + ');
+  return [value.zen ? `${number(value.zen)} Zen` : '', value.coins ? `${number(value.coins)} ${coinName(value.coinType)}` : ''].filter(Boolean).join(' + ');
 }
 function levels(from: number, to: number): string {
   if (from > 0 && to > 0) return from === to ? number(from) : `${number(from)}–${number(to)}`;

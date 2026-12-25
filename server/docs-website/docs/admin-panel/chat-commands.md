@@ -29,10 +29,10 @@ Above the list you can filter by command text and by minimum character status â€
 filtering by `GameMaster` gives you the list of admin commands your game masters
 have available.
 
-## Activating and deactivating
+## Turning commands on and off
 
-Use **Deactivate** to remove a command from your server, and **Activate** to
-bring it back. This is the place to switch off a command which does not fit your
+Each command has a switch which shows its present state: **On** or **Off**. Turn
+it off to remove a command from your server, and on to bring it back. This is the place to switch off a command which does not fit your
 server's rules.
 
 ## Who is a game master?

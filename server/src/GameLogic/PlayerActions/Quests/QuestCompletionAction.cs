@@ -8,9 +8,11 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.Persistence;
 
@@ -19,6 +21,8 @@ using HNMO.Persistence;
 /// </summary>
 public class QuestCompletionAction
 {
+    private readonly LogoutAction _logoutAction = new();
+
     /// <summary>
     /// Tries to completes the quest of the given group and number for the specified player.
     /// </summary>
@@ -44,17 +48,19 @@ public class QuestCompletionAction
             return;
         }
 
+        // Stacks count by their pieces. Worn and locked items aren't handed in.
+        var requiredPieces = new List<ItemCostPieces>();
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
-            var itemCount = player.Inventory.GetMatchingItems(requiredItem).Count();
-
-            if (requiredItem.MinimumNumber <= itemCount)
+            if (ItemCosts.Pick(player.Inventory?.Items ?? [], requiredItem.MatchesItem, requiredItem.MinimumNumber, item => ItemCosts.IsLocked(player, item), requiredPieces) is { } pieces)
             {
+                requiredPieces.AddRange(pieces);
                 continue;
             }
 
             var requiredLevel = requiredItem.GetRequiredItemLevel() ?? 0;
             player.Logger.LogDebug("Failed, required item not found: {0}", requiredItem.Item!.GetNameForLevel(requiredLevel));
+            await ItemCosts.TellLockedAsync(player, requiredItem.MatchesItem).ConfigureAwait(false);
             return;
         }
 
@@ -89,22 +95,10 @@ public class QuestCompletionAction
         }
 
         questState!.LastFinishedQuest = activeQuest;
-        var handedIn = new List<Item>();
-        foreach (var requiredItem in activeQuest.RequiredItems)
-        {
-            var items = player.Inventory.GetMatchingItems(requiredItem)
-                .Take(requiredItem.MinimumNumber)
-                .ToList();
-
-            foreach (var item in items)
-            {
-                handedIn.Add(item);
-                await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-            }
-        }
+        await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
 
         // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
-        var boundSource = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(handedIn);
+        var boundSource = BoundItemInheritance.FindBound(requiredPieces.Select(p => p.Item));
         foreach (var reward in activeQuest.Rewards)
         {
             await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);
@@ -112,6 +106,13 @@ public class QuestCompletionAction
 
         await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
+
+        // The attributes are built for the class when the character enters the game. Without entering again,
+        // the new master class gets no master experience.
+        if (activeQuest.Rewards.Any(r => r.RewardType == QuestRewardType.CharacterEvolutionSecondToThird))
+        {
+            await this._logoutAction.LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
+        }
     }
 
     private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest, HNMO.Interfaces.GiftItemTag? boundSource)
@@ -147,6 +148,7 @@ public class QuestCompletionAction
                 item.AssignValues(reward.ItemReward ?? throw new InvalidOperationException($"Reward {reward.GetId()} is defined as item reward, but has no item assigned"));
                 // The definition is a reusable template. Each reward delivery is a separate item.
                 item.Serial = null;
+                item.SetFullDurability();
                 item.EnsureSerial();
                 HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundSource, [item], "QuestReward");
                 var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);

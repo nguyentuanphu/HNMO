@@ -90,6 +90,24 @@ public class PvmOnlyDamageBonusTests
         });
     }
 
+    /// <summary>
+    /// Tests that an invincible monster (Selupan) takes no damage, also not by the bonuses which are added at the end.
+    /// </summary>
+    [Test]
+    public async Task AnInvincibleMonsterTakesNoDamageAsync()
+    {
+        var (attacker, monster, _) = await this.CreateAsync().ConfigureAwait(false);
+        attacker.Attributes!.AddElement(new ConstantElement(70), Stats.FinalDamageBonus);
+        Assert.That(await HitAsync(attacker, monster).ConfigureAwait(false), Is.GreaterThan(70));
+
+        monster.Attributes.AddElement(new SimpleElement(0, AggregateType.Multiplicate), Stats.DamageReceiveDecrement);
+        for (var i = 0; i < 50; i++)
+        {
+            var hit = await attacker.CalculateDamageAsync(monster, null, false).ConfigureAwait(false);
+            Assert.That(hit.HealthDamage + hit.ShieldDamage, Is.Zero);
+        }
+    }
+
     // The total damage of a hit which lands (a missed hit is tried again).
     private static async Task<long> HitAsync(Player attacker, IAttackable defender)
     {

@@ -70,6 +70,49 @@ public class QuestCompletionAtNpcTest
         });
     }
 
+    /// <summary>
+    /// A new master class goes back to the character selection, because the attributes for the master experience
+    /// are only built when the character enters the game.
+    /// </summary>
+    [Test]
+    public async Task EvolutionToMasterClassLeadsToTheCharacterSelectionAsync()
+    {
+        var (player, quest, _, questNpc) = await CreatePlayerWithActiveQuestAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        var masterClass = new BasicModel.CharacterClass { IsMasterClass = true };
+        character.CharacterClass = new BasicModel.CharacterClass { NextGenerationClass = masterClass };
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.CharacterEvolutionSecondToThird, Value = 1 });
+        player.OpenedNpc = questNpc;
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, Group, Number).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(character.CharacterClass, Is.SameAs(masterClass));
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Authenticated));
+        });
+    }
+
+    /// <summary>A jewel which a quest gives has one piece, even if the saved reward has none.</summary>
+    [Test]
+    public async Task ItemRewardWithoutPiecesArrivesWithOneAsync()
+    {
+        var (player, quest, _, questNpc) = await CreatePlayerWithActiveQuestAsync().ConfigureAwait(false);
+        var jewel = new BasicModel.ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
+        quest.Rewards.Add(new BasicModel.QuestReward
+        {
+            RewardType = QuestRewardType.Item,
+            Value = 1,
+            ItemReward = new BasicModel.Item { Definition = jewel, Durability = 0 },
+        });
+        player.OpenedNpc = questNpc;
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, Group, Number).ConfigureAwait(false);
+
+        var item = player.Inventory!.Items.Single(i => i.Definition!.Number == 13);
+        Assert.That(item.Durability, Is.EqualTo(1));
+    }
+
     private static async Task<(Player Player, BasicModel.QuestDefinition Quest, BasicModel.CharacterQuestState State, NonPlayerCharacter QuestNpc)> CreatePlayerWithActiveQuestAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);

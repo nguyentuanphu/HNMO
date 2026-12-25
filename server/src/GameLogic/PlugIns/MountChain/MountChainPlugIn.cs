@@ -12,6 +12,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -57,6 +58,9 @@ public sealed class MountChainPlugIn :
 
     /// <inheritdoc />
     public MountChainConfiguration? Configuration { get; set; }
+
+    /// <summary>Gets or sets a replacement of the database commit (tests).</summary>
+    internal Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitHook { get; set; }
 
     /// <summary>Gets the active <see cref="MountChainPlugIn"/> for <paramref name="gameContext"/>, or <c>null</c>.</summary>
     /// <param name="gameContext">Game context.</param>
@@ -149,7 +153,10 @@ public sealed class MountChainPlugIn :
     /// <param name="player">Player.</param>
     /// <param name="tierId">Target tier ID.</param>
     /// <returns>A task.</returns>
-    public async ValueTask CraftTierAsync(Player player, string tierId)
+    public ValueTask CraftTierAsync(Player player, string tierId)
+        => player.RunPersistenceExclusiveAsync(() => this.CraftTierLockedAsync(player, tierId));
+
+    private async ValueTask CraftTierLockedAsync(Player player, string tierId)
     {
         if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null)
         {
@@ -159,6 +166,11 @@ public sealed class MountChainPlugIn :
         if (IsArenaProgram)
         {
             await this.RefuseInArenaAsync(player).ConfigureAwait(false);
+            return;
+        }
+
+        if (await this.RefuseBusyAsync(player).ConfigureAwait(false))
+        {
             return;
         }
 
@@ -175,45 +187,22 @@ public sealed class MountChainPlugIn :
         }
 
         var tier = engine.Configuration.Tiers.First(t => string.Equals(t.Id, tierId.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (tier.ZenCost > 0)
-        {
-            if (!player.TryRemoveMoney(tier.ZenCost))
-            {
-                var (en, vi) = DescribeFailure(MountActionResult.NotEnoughZen);
-                await player.ShowBlueMessageAsync(IsVietnamese(player) ? vi : en).ConfigureAwait(false);
-                await this.SendStateAsync(player, requested: true, ("error", en, vi)).ConfigureAwait(false);
-                return;
-            }
-
-            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-        }
 
         // K3: bound mounts that go in, or bound shards (from salvaging bound mounts) that the craft spends, make the new
         // mount bound. Only the bound part binds: free mounts are picked first (ReadPlayerBag), and bound shards are
         // spent first, so a craft is bound only while bound shards are left.
         var shardKey = BoundShardsKey(player);
         var boundSource = BoundItemInheritance.FindBound(consumedSlots.Distinct().Select(s => player.Inventory.GetItem(s)).OfType<Item>().ToList());
-        var shardMarker = BoundItemInheritance.FindBound(shardKey);
-
-        await RemoveBagSlotsAsync(player, consumedSlots).ConfigureAwait(false);
-
-        // What the craft really spent decides: the count of bound shards it took, from the same update that took them.
-        var boundSpent = engine.CompleteCraft(login, tier, DateTime.UtcNow);
-        if (boundSpent > 0)
+        if (engine.CountBoundShardsOfCraft(login, tier) > 0)
         {
             // Bound shards never make a free mount, even if their marker was lost.
-            shardMarker ??= new HNMO.Interfaces.GiftItemTag(shardKey, IsGift: true, IsBound: true, Guid.NewGuid(), "MountSalvage", "system", "Bound mount shards", DateTimeOffset.UtcNow);
+            var shardMarker = BoundItemInheritance.FindBound(shardKey)
+                ?? new HNMO.Interfaces.GiftItemTag(shardKey, IsGift: true, IsBound: true, Guid.NewGuid(), "MountSalvage", "system", "Bound mount shards", DateTimeOffset.UtcNow);
             boundSource = BoundItemInheritance.Newest(boundSource, shardMarker);
         }
 
         // The reward may wait for room (owed), and the shard marker may be closed below: it keeps a copy of its own.
         boundSource = BoundItemInheritance.Keep(boundSource, "MountCraft");
-        if (boundSpent > 0 && engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.BoundShards : 0) <= 0)
-        {
-            // The bound shards are spent; the marker is closed (its trace stays).
-            BoundItemInheritance.TakePending(shardKey);
-        }
-
         var reward = new GiftCodeOwedReward
         {
             Reference = $"mount-craft:{tier.Id}:{Guid.NewGuid():N}",
@@ -223,23 +212,29 @@ public sealed class MountChainPlugIn :
             Items = [new GiftCodeItem { Group = tier.ItemGroup, Number = tier.ItemNumber, Level = tier.ItemLevel }],
             BoundSourceSerial = boundSource?.Serial,
         };
-
-        var delivered = await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false);
-        if (!delivered)
+        var characterId = player.SelectedCharacter.GetId().ToString();
+        var operation = new MountPendingOperation
         {
-            var charId = player.SelectedCharacter.GetId().ToString();
-            engine.Store.Update(d =>
-            {
-                if (!d.Owed.TryGetValue(charId, out var list))
-                {
-                    list = [];
-                    d.Owed[charId] = list;
-                }
-
-                list.Add(reward);
-            });
+            OperationId = Guid.NewGuid(),
+            TierId = tier.Id,
+            ShardsTaken = tier.ShardsRequired,
+            CharacterId = characterId,
+            Reward = reward,
+            StartedAtUtc = DateTime.UtcNow,
+        };
+        if (!await this.CommitBagChangeAsync(player, operation, consumedSlots, tier.ZenCost).ConfigureAwait(false))
+        {
+            return;
         }
 
+        if (engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.BoundShards : 0) <= 0)
+        {
+            // The bound shards are spent; the marker is closed (its trace stays).
+            BoundItemInheritance.TakePending(shardKey);
+        }
+
+        await this.DeliverOwedLockedAsync(player).ConfigureAwait(false);
+        var delivered = !engine.Store.Read(d => d.Owed.TryGetValue(characterId, out var owed) && owed.Any(o => o.Reference == reward.Reference));
         await this.ApplyActiveBuffAsync(player).ConfigureAwait(false);
 
         var msgEn = delivered
@@ -292,9 +287,12 @@ public sealed class MountChainPlugIn :
     /// <param name="player">Player.</param>
     /// <param name="tierId">Tier ID.</param>
     /// <returns>A task.</returns>
-    public async ValueTask SalvageDuplicateAsync(Player player, string tierId)
+    public ValueTask SalvageDuplicateAsync(Player player, string tierId)
+        => player.RunPersistenceExclusiveAsync(() => this.SalvageDuplicateLockedAsync(player, tierId));
+
+    private async ValueTask SalvageDuplicateLockedAsync(Player player, string tierId)
     {
-        if (player.Account is null)
+        if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null)
         {
             return;
         }
@@ -305,6 +303,12 @@ public sealed class MountChainPlugIn :
             return;
         }
 
+        if (await this.RefuseBusyAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var login = player.Account.LoginName;
         var engine = this.GetEngine();
         var bag = this.ReadPlayerBag(player);
         var check = engine.PlanSalvage(tierId, bag, out var slot);
@@ -320,11 +324,24 @@ public sealed class MountChainPlugIn :
 
         // K3: shards from a bound mount are counted as bound shards, and its tag is kept in a saved per-account marker for
         // the trace; a mount crafted with bound shards is bound.
-        var boundSalvaged = player.Inventory?.GetItem(slot) is { } salvaged ? BoundItemInheritance.FindBound([salvaged]) : null;
+        var boundSalvaged = player.Inventory.GetItem(slot) is { } salvaged ? BoundItemInheritance.FindBound([salvaged]) : null;
         BoundItemInheritance.AddPending(BoundShardsKey(player), boundSalvaged, "MountSalvage");
 
-        await RemoveBagSlotsAsync(player, [slot]).ConfigureAwait(false);
-        var total = engine.AwardShards(player.Account.LoginName, tier.ShardsOnSalvage, bound: boundSalvaged is not null);
+        var operation = new MountPendingOperation
+        {
+            OperationId = Guid.NewGuid(),
+            TierId = tier.Id,
+            ShardsGiven = Math.Max(0, tier.ShardsOnSalvage),
+            BoundShards = boundSalvaged is not null,
+            CharacterId = player.SelectedCharacter.GetId().ToString(),
+            StartedAtUtc = DateTime.UtcNow,
+        };
+        if (!await this.CommitBagChangeAsync(player, operation, [slot], zen: 0).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var total = engine.Store.Read(d => d.Accounts.TryGetValue(login, out var a) ? a.Shards : 0);
         var msgEn = $"Salvaged duplicate {tier.NameEn} for +{tier.ShardsOnSalvage} Shards (Total: {total}).";
         var msgVi = $"Đã tách {tier.NameVi} trùng nhận +{tier.ShardsOnSalvage} Mảnh (Tổng: {total}).";
         await player.ShowBlueMessageAsync(IsVietnamese(player) ? msgVi : msgEn).ConfigureAwait(false);
@@ -355,26 +372,142 @@ public sealed class MountChainPlugIn :
     private static Guid BoundShardsKey(Player player)
         => BoundItemInheritance.PendingKey("MountShards", player.Account?.GetId() ?? Guid.Empty);
 
-    private static async ValueTask RemoveBagSlotsAsync(Player player, IReadOnlyList<byte> slots)
+    // True when the player has to finish something else first (it is told so): the bag may have a backup which would
+    // come back, or the outcome of the last action isn't known yet.
+    private async ValueTask<bool> RefuseBusyAsync(Player player)
     {
-        if (player.Inventory is not { } inv)
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
         {
-            return;
+            await this.SendErrorAsync(player, "Finish trading, NPC dialog, or duel before using the Mount Chain.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Chuỗi thú cưỡi.").ConfigureAwait(false);
+            return true;
         }
 
+        if (player.SavesDisabled
+            || AssetOperationCommitter.IsUncertain(player.Account!.GetId(), player.Logger)
+            || !await this.SettlePendingAsync(player).ConfigureAwait(false))
+        {
+            await this.SendErrorAsync(player, "Your last action is still being checked; please try again in a moment.", "Thao tác trước đang được kiểm tra; vui lòng thử lại sau ít phút.").ConfigureAwait(false);
+            return true;
+        }
+
+        return false;
+    }
+
+    private async ValueTask SendErrorAsync(Player player, string en, string vi)
+    {
+        await player.ShowBlueMessageAsync(IsVietnamese(player) ? vi : en).ConfigureAwait(false);
+        await this.SendStateAsync(player, requested: true, ("error", en, vi)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Takes the mounts and the Zen and writes them with a receipt; the shards follow only when that is in the database.
+    /// Nothing is taken when it can't be written, and the player is told.
+    /// </summary>
+    private async ValueTask<bool> CommitBagChangeAsync(Player player, MountPendingOperation operation, IReadOnlyList<byte> slots, int zen)
+    {
+        if (zen > 0)
+        {
+            if (!player.TryRemoveMoney(zen))
+            {
+                var (en, vi) = DescribeFailure(MountActionResult.NotEnoughZen);
+                await this.SendErrorAsync(player, en, vi).ConfigureAwait(false);
+                return false;
+            }
+
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        var engine = this.GetEngine();
+        var login = player.Account!.LoginName;
+        engine.BeginOperation(login, operation);
+
+        var inventory = player.Inventory!;
+        var taken = new List<(Item Item, byte Slot)>();
         foreach (var slot in slots)
         {
-            var item = inv.GetItem(slot);
-            if (item is null)
+            if (inventory.GetItem(slot) is not { } item)
             {
                 continue;
             }
 
-            await inv.RemoveItemAsync(item).ConfigureAwait(false);
+            taken.Add((item, slot));
+            await inventory.RemoveItemAsync(item).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
         }
+
+        var request = new AssetOperationRequest(
+            operation.OperationId,
+            player.Account.GetId(),
+            operation.Reward is null ? "mount-salvage" : "mount-craft",
+            PayloadHashOf(operation),
+            "game",
+            PayloadOf(operation),
+            []);
+        var status = this.CommitHook is { } hook
+            ? await hook(player, request).ConfigureAwait(false)
+            : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+        if (status == AssetCommitStatus.Committed)
+        {
+            engine.EndOperation(login, operation.OperationId, committed: true, DateTime.UtcNow);
+            return true;
+        }
+
+        if (status is null)
+        {
+            // Nobody knows yet: the player is disconnected without a save, and the next login settles the note.
+            return false;
+        }
+
+        // Nothing was written: everything goes back, so that the running game matches the database again.
+        engine.EndOperation(login, operation.OperationId, committed: false, DateTime.UtcNow);
+        foreach (var (item, slot) in taken)
+        {
+            player.PersistenceContext.RestoreDeleted(item);
+            if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+            {
+                player.Logger.LogError("Mount Chain: the item {Item} of {Player} couldn't be put back into slot {Slot}.", item, player.Name, slot);
+                continue;
+            }
+
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+        }
+
+        if (zen > 0)
+        {
+            player.TryAddMoney(zen);
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        await this.SendErrorAsync(player, "It couldn't be saved; nothing was taken. Please try again.", "Không lưu được, chưa lấy gì cả. Vui lòng thử lại.").ConfigureAwait(false);
+        return false;
     }
+
+    // An operation which a stop or a lost answer left open: its receipt in the database decides. False = can't tell yet.
+    private async ValueTask<bool> SettlePendingAsync(Player player)
+    {
+        var engine = this.GetEngine();
+        if (player.Account?.LoginName is not { Length: > 0 } login || engine.GetPendingOperation(login) is not { } operation)
+        {
+            return true;
+        }
+
+        var (read, receipt) = await AssetOperationCommitter.TryReadReceiptAsync(player, operation.OperationId).ConfigureAwait(false);
+        if (!read)
+        {
+            return false;
+        }
+
+        var committed = receipt is not null && receipt.PayloadHash == PayloadHashOf(operation);
+        engine.EndOperation(login, operation.OperationId, committed, DateTime.UtcNow);
+        player.Logger.LogWarning("Mount Chain: the open operation {Operation} of {Player} is settled (written: {Committed}).", operation.OperationId, player.Name, committed);
+        return true;
+    }
+
+    private static string PayloadOf(MountPendingOperation operation) =>
+        $"mount|{operation.TierId}|+{operation.ShardsGiven}|-{operation.ShardsTaken}|{operation.CharacterId}";
+
+    private static string PayloadHashOf(MountPendingOperation operation) => AssetOperationCommitter.PayloadHash(PayloadOf(operation));
 
     private static bool IsVietnamese(Player player) =>
         player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -439,41 +572,45 @@ public sealed class MountChainPlugIn :
 
     private async ValueTask TryDeliverOwedAsync(Player player)
     {
-        if (player.SelectedCharacter is null)
+        // While the bag has a backup (a trade which is just being closed), a delivery would be replaced by that backup.
+        if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null
+            || !MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: false))
         {
             return;
         }
 
-        var charId = player.SelectedCharacter.GetId().ToString();
-        var engine = this.GetEngine();
-        List<GiftCodeOwedReward> owed = [];
-        engine.Store.Update(d =>
+        await player.RunPersistenceExclusiveAsync(async () =>
         {
-            if (d.Owed.Remove(charId, out var list))
+            if (await this.SettlePendingAsync(player).ConfigureAwait(false))
             {
-                owed = list;
+                await this.DeliverOwedLockedAsync(player).ConfigureAwait(false);
             }
-        });
+        }).ConfigureAwait(false);
+    }
 
-        if (owed.Count == 0)
-        {
-            return;
-        }
-
-        var remaining = new List<GiftCodeOwedReward>();
+    // A crafted mount leaves the file only after it is in the saved bag; its receipt keeps it from being given twice.
+    private async ValueTask DeliverOwedLockedAsync(Player player)
+    {
+        var characterId = player.SelectedCharacter!.GetId().ToString();
+        var engine = this.GetEngine();
+        var owed = engine.Store.Read(d => d.Owed.TryGetValue(characterId, out var list) ? list.ToList() : []);
         foreach (var reward in owed)
         {
-            if (!await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false))
+            if (await GiftCodeRewards.GiveGoodsOnceAsync(player, reward).ConfigureAwait(false) != GiveOutcome.Given)
             {
-                remaining.Add(reward);
+                continue;
             }
-        }
 
-        if (remaining.Count > 0)
-        {
             engine.Store.Update(d =>
             {
-                d.Owed[charId] = remaining;
+                if (d.Owed.TryGetValue(characterId, out var list))
+                {
+                    list.RemoveAll(o => o.Reference == reward.Reference);
+                    if (list.Count == 0)
+                    {
+                        d.Owed.Remove(characterId);
+                    }
+                }
             });
         }
     }

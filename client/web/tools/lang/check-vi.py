@@ -8,7 +8,7 @@ from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[2]
 REPOSITORY = WEB.parents[1]
-PRINTF = re.compile(r'%(?:I64d|lld|[-+ #0]*\d*(?:\.\d+)?[dsfuxXlc%])')
+PRINTF = re.compile(r'%(?:%|[-+#0]*\d*(?:\.\d+)?(?:I64|ll|l|h)?[dsfuxXc])')
 INDEXED = re.compile(r'\{\d+[^{}]*\}')
 
 

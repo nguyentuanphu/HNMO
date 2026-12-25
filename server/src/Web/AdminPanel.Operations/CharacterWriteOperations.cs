@@ -290,6 +290,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         item.Definition = definition;
                         item.Level = level;
                         item.Durability = definition.Durability;
+                        item.SetFullDurability();
                         item.ItemSlot = freeSlot;
                         var serial = item.EnsureSerial();
 

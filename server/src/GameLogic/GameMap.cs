@@ -199,7 +199,12 @@ public class GameMap
     public async ValueTask RemoveAsync(ILocateable locateable)
     {
         await this._areaOfInterestManager.RemoveObjectAsync(locateable).ConfigureAwait(false);
-        if (this._objectsInMap.Remove(locateable.Id) && locateable.Id != 0)
+
+        // The first drop of a map has the id 0, and a player gets the id 0 when leaving. So the object itself is compared:
+        // a player who is removed twice must not remove that drop, and the drop has to be removed like any other.
+        if (this._objectsInMap.TryGetValue(locateable.Id, out var existing)
+            && ReferenceEquals(existing, locateable)
+            && this._objectsInMap.Remove(locateable.Id))
         {
             if (locateable is DroppedItem
                 || locateable is DroppedMoney)

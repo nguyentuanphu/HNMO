@@ -10724,7 +10724,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to 0 is full; for potions and arrows it's how many are in a stack..
+        ///   Looks up a localized string similar to 0 is full, and the number is the number of pieces. If it's set for potions or jewels, it's the size of a stack, and the number is the number of stacks..
         /// </summary>
         public static string OnboardingKitDurabilityHint {
             get {
@@ -10884,7 +10884,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces..
+        ///   Looks up a localized string similar to Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces..
         /// </summary>
         public static string OnboardingErrorKitItem {
             get {
@@ -13099,7 +13099,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Items by group and number (e.g. 14 13 is a Jewel of Bless). Durability 0 is full (for potions the stack size). Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up..
+        ///   Looks up a localized string similar to Items by group and number (e.g. 14 13 is a Jewel of Bless). The count is the number of pieces: 5 potions are 5 potions. Leave the durability at 0 (full). If a durability is set for potions or jewels, it is the size of a stack and the count is the number of stacks. Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up..
         /// </summary>
         public static string GiftCodesItemsHint {
             get {

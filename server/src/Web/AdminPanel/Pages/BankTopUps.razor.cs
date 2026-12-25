@@ -14,6 +14,7 @@ using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -33,6 +34,7 @@ public partial class BankTopUps
     private BankTopUpConfiguration? _config;
     private List<BankTopUpPending> _topUps = [];
     private List<BankTopUpParkedTransfer> _parked = [];
+    private PlugInSettingsEdit? _edit;
     private bool _active;
     private bool _loading = true;
     private bool _saving;
@@ -72,6 +74,9 @@ public partial class BankTopUps
     private ILogger<BankTopUps> Logger { get; set; } = null!;
 
     [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
     private static string HelpText => L(
@@ -92,7 +97,15 @@ public partial class BankTopUps
     protected override async Task OnInitializedAsync()
     {
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
+        await this.LoadSettingsAsync().ConfigureAwait(true);
+        this.Reload();
+        this._loading = false;
+    }
+
+    private async Task LoadSettingsAsync()
+    {
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
+        this._edit = PlugInSettingsEdit.Of(typeof(BankTopUpPlugIn), saved, active);
         this._config = saved ?? new BankTopUpConfiguration();
         this._hasCassoToken = !string.IsNullOrWhiteSpace(this._config.CassoSecureToken);
         this._hasSepayKey = !string.IsNullOrWhiteSpace(this._config.SepayApiKey);
@@ -105,9 +118,23 @@ public partial class BankTopUps
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
-        this.Reload();
-        this._loading = false;
     }
+
+    /// <summary>Gets the text which says why a waiting top-up wasn't credited.</summary>
+    /// <param name="result">The result of the confirmation.</param>
+    /// <returns>The text in the language of the page.</returns>
+    internal static string ConfirmFailureText(BankTopUpResult result) => result switch
+    {
+        BankTopUpResult.ReferenceConflict => L(
+            "Not credited: the reference of this top-up was already used for a different credit. Check the coin history of the account; reject this top-up if it is a duplicate.",
+            "Không cộng được: mã của lệnh nạp này đã dùng cho một lần cộng coin khác. Kiểm tra lịch sử coin của tài khoản; từ chối lệnh này nếu bị trùng."),
+        BankTopUpResult.BelowMinimum => L(
+            "Not credited: the amount of this top-up is worth less than 1 coin.",
+            "Không cộng được: số tiền của lệnh nạp này chưa đủ 1 coin."),
+        BankTopUpResult.NotFound => L("Not credited: this top-up no longer exists.", "Không cộng được: lệnh nạp này không còn."),
+        BankTopUpResult.AccountNotFound => L("Not credited: the account no longer exists.", "Không cộng được: tài khoản không còn."),
+        _ => L("Not credited: the top-up couldn't be confirmed. Nothing was added.", "Không cộng được: không xác nhận được lệnh nạp. Chưa cộng coin nào."),
+    };
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -263,9 +290,9 @@ public partial class BankTopUps
         }
 
         this._saving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         try
         {
-            var id = typeof(BankTopUpPlugIn).GUID;
             var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
             var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
@@ -279,14 +306,7 @@ public partial class BankTopUps
                 : (this._removeSepayKey
                     ? string.Empty
                     : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector));
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(toStore, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, toStore, this._active).ConfigureAwait(true);
 
             this._hasCassoToken = !string.IsNullOrWhiteSpace(toStore.CassoSecureToken);
             this._hasSepayKey = !string.IsNullOrWhiteSpace(toStore.SepayApiKey);
@@ -295,18 +315,16 @@ public partial class BankTopUps
             this._removeCassoToken = false;
             this._removeSepayKey = false;
 
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
-            if (active != this._active)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._active, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._active, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
             this.UpdatePreview();
             this.ToastService.ShowSuccess(L("Saved.", "Đã lưu."));
+            if (hasOtherChanges)
+            {
+                await this.LoadSettingsAsync().ConfigureAwait(true);
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Add(ex.Message);
         }
         catch (Exception ex)
         {
@@ -362,7 +380,7 @@ public partial class BankTopUps
                     this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
                     break;
                 default:
-                    this.ToastService.ShowError(L("Not credited: the account or the top-up no longer exists.", "Không cộng được: tài khoản hoặc lệnh nạp không còn."));
+                    this.ToastService.ShowError(ConfirmFailureText(result));
                     break;
             }
         }

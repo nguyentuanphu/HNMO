@@ -93,13 +93,8 @@ else if (this._configuration is { } cfg)
                 </div>
             </div>
 
-            <div class="mt-3 d-flex flex-wrap gap-2">
-                <button type="button" class="btn btn-primary btn-sm"
-                        disabled="@this._isSaving"
-                        title="@L("Save Event Alerts settings.", "Lưu cài đặt Thông Báo Sự Kiện.")"
-                        @onclick="this.SaveAsync">
-                    @L("Save Settings", "Lưu Cài Đặt")
-                </button>
+            <div class="mt-3">
+                <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.EventAlerts.EventAlertsPlugIn)]" Id="event-alerts-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
             </div>
         </div>
     </div>

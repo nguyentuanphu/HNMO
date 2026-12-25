@@ -11,6 +11,7 @@
 #include "App/Control/ControlServer.h"
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/StartupErrorText.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
 #include "Core/Text/Utf8.h"
 #include "Core/Text/Utf8Path.h"
@@ -2078,6 +2079,12 @@ static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
     return result;
 }
 
+// The player's language before the game reads its settings: the first call of GetInstance loads config.ini.
+std::string StartupLocale()
+{
+    return GameConfigValidation::NormalizeDesktopUiLocale(GameConfig::GetInstance().GetUILocale()) == L"vi" ? "vi" : "en";
+}
+
 // Everything up to the first frame, as SDL_AppInit calls it; false when the client can't start. Each step that
 // succeeds pushes how to undo it, so ShutdownClient undoes a failed startup and a normal quit the same way.
 bool StartClient(char* szCmdLine)
@@ -2096,7 +2103,8 @@ bool StartClient(char* szCmdLine)
             (cwdResult.resolvedDir.empty() ? std::string{} : " '" + cwdResult.resolvedDir.string() + "'") + ": " +
             cwdResult.error.message() + " (" + std::to_string(cwdResult.error.value()) +
             "). Please run Repair files or reinstall HNMO.";
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", detail.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                 App::ClientFolderFailedText(StartupLocale(), detail).c_str(), nullptr);
         return false;
     }
 
@@ -2134,7 +2142,8 @@ bool StartClient(char* szCmdLine)
         if (!Data::SeasonData::InitializePak(pakError, L"Data", requirePak))
         {
             g_ErrorReport.Write(L"> Data pak verification failed: %hs\r\n", pakError.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", pakError.c_str(), nullptr);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                     App::DataCheckFailedText(StartupLocale(), pakError).c_str(), nullptr);
             return false;
         }
     }

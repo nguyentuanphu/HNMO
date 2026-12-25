@@ -63,6 +63,26 @@ public class CombiningLeftoversEngineTest
         Assert.That(engine.PlanCombine("box-2-to-3", bag, 2_000_000, seasonCapOverride: 3, out _), Is.EqualTo(LeftoversCheckResult.MissingIngredients));
     }
 
+    /// <summary>The desktop window's tests read this answer: a recipe which works, locked and incomplete ones, two offers.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task TheDesktopGameReadsThisAnswer()
+    {
+        var configuration = new CombiningLeftoversConfiguration { MaxBoxLevel = 4 };
+        configuration.ExchangeOffers.RemoveRange(2, configuration.ExchangeOffers.Count - 2);
+        var engine = new CombiningLeftoversEngine(configuration, CombiningLeftoversStore.Open(Path.Combine(this._tempDir, "state.json")), enabled: true);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "alice", VaultPassword = string.Empty };
+        player.Money = 2_000_000;
+        var offer = configuration.ExchangeOffers[0];
+        List<BagItemDescriptor> bag =
+        [
+            new(13, 14, 11, 9), new(14, 14, 11, 9), new(15, 14, 16, 0), new(16, 14, 22, 0),
+            new(17, offer.InputGroup, offer.InputNumber, (byte)Math.Max(0, offer.InputLevel), false, offer.InputCount),
+        ];
+        DesktopAnswerFiles.Check("leftovers", CombiningLeftoversStateWriter.WriteForPlayer(engine, player, bag, 3, ("ok", "Combined.", "Đã ghép.")));
+    }
+
     /// <summary>Exchange selects surplus items and owed reward queue round-trips cleanly.</summary>
     [Test]
     public void PlanExchangeAndOwedRoundTrip()

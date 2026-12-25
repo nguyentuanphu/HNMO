@@ -1,0 +1,113 @@
+@* Coins for certain levels, days or ranks as pairs of fields; the settings keep their "100:20, 200:30" text. *@
+@using HNMO.GameLogic.PlugIns.Missions
+<div class="coin-steps" id="@this.Id">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    @if (this._pairs is not { } pairs)
+    {
+        <input class="form-control form-control-sm is-invalid" value="@this.Value" @onchange="args => this.ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)" aria-label="@this.Label" />
+        <small class="text-danger">@EventText.L("This text can't be read. Correct or empty it.", "Không đọc được nội dung này. Hãy sửa hoặc xóa.")</small>
+    }
+    else
+    {
+        <div class="coin-steps__list">
+            @for (var i = 0; i < pairs.Count; i++)
+            {
+                var index = i;
+                <span class="coin-steps__item">
+                    <span>@this.Unit</span>
+                    <input type="number" class="form-control form-control-sm coin-steps__number" min="1" max="@this.Maximum" value="@pairs[index].Number" @onchange="args => this.ChangeAsync(index, args, true)" aria-label="@this.Unit" />
+                    <span aria-hidden="true">→</span>
+                    <input type="number" class="form-control form-control-sm coin-steps__coins" min="0" max="1000000" value="@pairs[index].Coins" @onchange="args => this.ChangeAsync(index, args, false)" aria-label="@EventText.L("Coins", "Coin")" />
+                    <button type="button" class="btn btn-sm btn-link coin-steps__remove" title="@EventText.L("Remove this line", "Bỏ dòng này")" aria-label="@EventText.L("Remove this line", "Bỏ dòng này")" @onclick="() => this.RemoveAsync(index)">&times;</button>
+                </span>
+            }
+            @if (pairs.Count < this.Maximum)
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary coin-steps__add" title="@EventText.L("Add one more line", "Thêm một dòng")" @onclick="this.AddAsync">+ @EventText.L("Add", "Thêm")</button>
+            }
+        </div>
+        @if (this._isTwice) { <small class="text-danger">@EventText.L("This number is in the list already, so it stayed as it was.", "Số này đã có trong danh sách nên được giữ như cũ.")</small> }
+    }
+</div>
+
+@code {
+    private List<(int Number, int Coins)>? _pairs = [];
+    private bool _isTwice;
+
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets what the number is, for example "Level".</summary>
+    [Parameter]
+    public string Unit { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the largest number.</summary>
+    [Parameter]
+    public int Maximum { get; set; } = 1000;
+
+    /// <summary>Gets or sets the step between two added numbers.</summary>
+    [Parameter]
+    public int Step { get; set; } = 1;
+
+    /// <summary>Gets or sets the stored text.</summary>
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the callback for a new text.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() =>
+        this._pairs = MissionConfigurationText.TryParsePairs(this.Value, this.Maximum, out var pairs) ? pairs : null;
+
+    private Task ChangeAsync(int index, ChangeEventArgs args, bool isNumber)
+    {
+        this._isTwice = false;
+        var pairs = this._pairs!.ToList();
+        if (!int.TryParse(args.Value?.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value))
+        {
+            return Task.CompletedTask;
+        }
+
+        value = isNumber ? Math.Clamp(value, 1, this.Maximum) : Math.Clamp(value, 0, 1_000_000);
+        this._isTwice = isNumber && pairs.Where((_, other) => other != index).Any(pair => pair.Number == value);
+        if (this._isTwice)
+        {
+            return Task.CompletedTask;
+        }
+
+        pairs[index] = isNumber ? (value, pairs[index].Coins) : (pairs[index].Number, value);
+        return this.StoreAsync(pairs);
+    }
+
+    private Task RemoveAsync(int index) => this.StoreAsync(this._pairs!.Where((_, other) => other != index));
+
+    private Task AddAsync()
+    {
+        var used = this._pairs!.Select(pair => pair.Number).ToHashSet();
+        var next = Math.Min(this.Maximum, (used.Count == 0 ? 0 : used.Max()) + this.Step);
+        while (used.Contains(next) && next > 1)
+        {
+            next--;
+        }
+
+        return this.StoreAsync(this._pairs!.Append((next, this._pairs!.LastOrDefault().Coins)));
+    }
+
+    private Task StoreAsync(IEnumerable<(int Number, int Coins)> pairs)
+    {
+        this.Value = MissionConfigurationText.FormatPairs(pairs);
+        this.OnParametersSet();
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+}

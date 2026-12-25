@@ -82,7 +82,6 @@ public sealed class EscrowTradeCreditEngine
     /// <param name="bankAccountNumber">Account number.</param>
     /// <param name="bankAccountName">Account holder name.</param>
     /// <param name="utcNow">Current UTC timestamp.</param>
-    /// <param name="adminOverride">True allows admin overwrite if previously locked.</param>
     /// <returns>Error code (<c>Ok</c>, <c>BankAlreadyLocked</c>, <c>MissingBankDetails</c>).</returns>
     public string RegisterVerifiedBankOnce(
         string login,
@@ -90,8 +89,7 @@ public sealed class EscrowTradeCreditEngine
         string bankName,
         string bankAccountNumber,
         string bankAccountName,
-        DateTime utcNow,
-        bool adminOverride = false)
+        DateTime utcNow)
     {
         if (!IsCompliantAndEnabled(this._cfg))
         {
@@ -106,18 +104,63 @@ public sealed class EscrowTradeCreditEngine
         return this._store.Mutate(data =>
         {
             var acct = GetOrCreateAccountLocked(data, login);
-            if (acct.BankLocked && !adminOverride)
+            if (acct.BankLocked)
             {
                 return (false, "BankAlreadyLocked");
             }
 
-            acct.VerifiedBankBin = bankBin.Trim();
-            acct.VerifiedBankName = string.IsNullOrWhiteSpace(bankName) ? "Bank" : bankName.Trim();
-            acct.VerifiedBankAccountNumber = bankAccountNumber.Trim();
-            acct.VerifiedBankAccountName = bankAccountName.Trim();
-            acct.BankLocked = true;
-            acct.BankVerifiedAtUtc = utcNow;
+            SetBank(acct, bankBin, bankName, bankAccountNumber, bankAccountName, utcNow);
             return (true, "Ok");
+        });
+    }
+
+    /// <summary>
+    /// The host corrects the bank account of a player. Requests which aren't paid yet go to the new account, too.
+    /// </summary>
+    /// <param name="login">Account login.</param>
+    /// <param name="bankBin">6-digit NAPAS BIN.</param>
+    /// <param name="bankName">Bank name.</param>
+    /// <param name="bankAccountNumber">Account number.</param>
+    /// <param name="bankAccountName">Account holder name.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>Error code (<c>Ok</c>, <c>MissingBankDetails</c>, <c>NoBankYet</c>) and the number of waiting requests which were changed.</returns>
+    public (string Error, int ChangedRequests) ChangeBankAccount(
+        string login,
+        string bankBin,
+        string bankName,
+        string bankAccountNumber,
+        string bankAccountName,
+        DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(bankBin) || string.IsNullOrWhiteSpace(bankAccountNumber) || string.IsNullOrWhiteSpace(bankAccountName))
+        {
+            return ("MissingBankDetails", 0);
+        }
+
+        return this._store.Mutate(data =>
+        {
+            // The host types the name, so the exact one first and then whatever the upper and lower case.
+            var name = login.Trim();
+            var acct = data.TradeCreditAccounts.GetValueOrDefault(name)
+                ?? data.TradeCreditAccounts.Values.FirstOrDefault(a => string.Equals(a.LoginName, name, StringComparison.OrdinalIgnoreCase));
+            if (acct is not { BankLocked: true })
+            {
+                return (false, ("NoBankYet", 0));
+            }
+
+            SetBank(acct, bankBin, bankName, bankAccountNumber, bankAccountName, utcNow);
+            var waiting = data.TradeCreditCashOuts
+                .Where(r => r.Status == "Queued" && string.Equals(r.AccountLogin, acct.LoginName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            foreach (var request in waiting)
+            {
+                request.BankBin = acct.VerifiedBankBin;
+                request.BankName = acct.VerifiedBankName;
+                request.BankAccountNumber = acct.VerifiedBankAccountNumber;
+                request.BankAccountName = acct.VerifiedBankAccountName;
+            }
+
+            return (true, ("Ok", waiting.Count));
         });
     }
 
@@ -441,7 +484,7 @@ public sealed class EscrowTradeCreditEngine
                 return (false, ("NoMaturedProceeds", (TradeCreditCashOutRequest?)null));
             }
 
-            var myRequests = data.TradeCreditCashOuts.Where(r => string.Equals(r.AccountLogin, login, StringComparison.OrdinalIgnoreCase)).ToList();
+            var myRequests = data.TradeCreditCashOuts.Where(r => r.Status != "Refused" && string.Equals(r.AccountLogin, login, StringComparison.OrdinalIgnoreCase)).ToList();
             if (this._cfg.TradeCreditCashOutDailyLimitUnits > 0)
             {
                 var usedToday = myRequests
@@ -549,6 +592,56 @@ public sealed class EscrowTradeCreditEngine
         });
     }
 
+    /// <summary>The host refuses a waiting cash-out request: the player gets all units back, the fee included, and may ask again at once.</summary>
+    /// <param name="requestId">Cash-out request identifier.</param>
+    /// <param name="reason">The reason, which the player reads in the ledger.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>Error code and updated request.</returns>
+    public (string Error, TradeCreditCashOutRequest? Request) RefuseCashOut(string requestId, string reason, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return ("ReasonRequired", null);
+        }
+
+        return this._store.Mutate(data =>
+        {
+            var req = data.TradeCreditCashOuts.FirstOrDefault(r => string.Equals(r.RequestId, requestId, StringComparison.OrdinalIgnoreCase));
+            if (req is null)
+            {
+                return (false, ("NotFound", (TradeCreditCashOutRequest?)null));
+            }
+
+            if (req.Status != "Queued")
+            {
+                return (false, ("AlreadyProcessed", (TradeCreditCashOutRequest?)req));
+            }
+
+            var acct = GetOrCreateAccountLocked(data, req.AccountLogin);
+            acct.LockedCashOutUnits = Math.Max(0, acct.LockedCashOutUnits - req.NetUnits);
+            acct.ProceedLots.Add(new TradeCreditProceedLot
+            {
+                ContractId = req.RequestId,
+                OriginalUnits = req.GrossUnits,
+                RemainingUnits = req.GrossUnits,
+                EarnedAtUtc = req.CreatedAtUtc,
+                EligibleAtUtc = req.CreatedAtUtc, // They had passed the holding time when they were requested.
+            });
+            req.Status = "Refused";
+            req.RefusedAtUtc = utcNow;
+
+            var rate = req.NetUnits > 0 ? req.NetVnd / req.NetUnits : 1;
+            AddLedgerLocked(data, req.AccountLogin, "CashOutRefused", req.NetUnits, req.NetVnd, req.RequestId, reason.Trim(), utcNow);
+            if (req.FeeUnits > 0)
+            {
+                AddLedgerLocked(data, "HOST", "Fee", -req.FeeUnits, -req.FeeUnits * rate, req.RequestId, "Cash-out fee given back", utcNow);
+                EscrowEngine.RemoveFeeLedgerLocked(data, req.RequestId);
+            }
+
+            return (true, ("Ok", (TradeCreditCashOutRequest?)req));
+        });
+    }
+
     /// <summary>Reconciles actual circulating balances + pending cash-outs against double-entry ledger totals.</summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>Computed and saved reconciliation report.</returns>
@@ -621,6 +714,16 @@ public sealed class EscrowTradeCreditEngine
         }
 
         return acct;
+    }
+
+    private static void SetBank(TradeCreditAccountState acct, string bankBin, string bankName, string bankAccountNumber, string bankAccountName, DateTime utcNow)
+    {
+        acct.VerifiedBankBin = bankBin.Trim();
+        acct.VerifiedBankName = string.IsNullOrWhiteSpace(bankName) ? "Bank" : bankName.Trim();
+        acct.VerifiedBankAccountNumber = bankAccountNumber.Trim();
+        acct.VerifiedBankAccountName = bankAccountName.Trim();
+        acct.BankLocked = true;
+        acct.BankVerifiedAtUtc = utcNow;
     }
 
     private static void DebitSpendableLocked(TradeCreditAccountState acct, long amount)

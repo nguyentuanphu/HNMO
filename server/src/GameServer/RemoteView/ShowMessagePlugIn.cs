@@ -33,31 +33,19 @@ public class ShowMessagePlugIn : IShowMessagePlugIn
             return;
         }
 
-        const int maxMessageLength = 241;
-
-        if (Encoding.UTF8.GetByteCount(message) > maxMessageLength)
+        messageType = MessageDisplay.ShownAs(messageType, this._player.ClientVersion.Season);
+        foreach (var part in MessageDisplay.Split(message))
         {
-            var rest = message;
-            while (rest.Length > 0)
-            {
-                var partSize = Encoding.UTF8.GetCharacterCountOfMaxByteCount(rest, maxMessageLength);
-                await this.ShowMessageAsync(rest.Substring(0, partSize), messageType).ConfigureAwait(false);
-                rest = rest.Length > partSize ? rest.Substring(startIndex: partSize) : string.Empty;
-            }
-
-            return;
+            await this.ShowPartAsync(part, messageType).ConfigureAwait(false);
         }
+    }
 
+    private async ValueTask ShowPartAsync(string message, HNMO.Interfaces.MessageType messageType)
+    {
         if (messageType == Interfaces.MessageType.SlideNotice)
         {
-            if (this._player.ClientVersion.Season > 0)
-            {
-                await this.SendSlideNoticeAsync(message).ConfigureAwait(false);
-                return;
-            }
-
-            // Clients before season 1 don't know the slide notice.
-            messageType = Interfaces.MessageType.GoldenCenter;
+            await this.SendSlideNoticeAsync(message).ConfigureAwait(false);
+            return;
         }
 
         const string messagePrefix = "000000000";

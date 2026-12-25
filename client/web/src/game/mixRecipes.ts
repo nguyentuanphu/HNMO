@@ -150,6 +150,8 @@ export const loadedMixRecipes = (): Recipe[][] | null => recipes;
 export interface MixItem {
   type: number; level: number; option: number; durability: number; special: number; count: number; testCount: number;
   mixLuck: boolean; isEquipment: boolean; canStack: boolean; isWing: boolean; isUpgradedWing: boolean; is3rdUpgradedWing: boolean;
+  /** The pieces of stacked items beyond one per item, and their value: a mix takes only the ones it needs. */
+  morePieces: number; morePiecesValue: number;
   mixValue: number; isCharm: boolean; isChaosCharm: boolean; isJewel: boolean; added380: boolean; fenrirAdded: boolean;
   harmony: number; socketCount: number; sockets: number[];
 }
@@ -158,6 +160,10 @@ const STACKING = new Set<number>([T.LARGE_HEALING_POTION, T.SMALL_COMPLEX_POTION
   T.WHITE_CHERRY, T.RED_CHERRY, T.GOLDEN_CHERRY, T.LUCKY_COIN]);
 const JEWELS = new Set<number>([T.JEWEL_OF_CHAOS, T.PACKED_BLESS, T.PACKED_SOUL, T.JEWEL_OF_BLESS, T.JEWEL_OF_SOUL, T.JEWEL_OF_LIFE,
   T.JEWEL_OF_CREATION, T.JEWEL_OF_GUARDIAN, T.JEWEL_OF_HARMONY]);
+
+// The jewels and materials of the recipes which stack by the server's rules. (A packed jewel's pieces are its level.)
+const STACKS_BY_SERVER = new Set<number>([T.JEWEL_OF_CHAOS, T.JEWEL_OF_BLESS, T.JEWEL_OF_SOUL, T.JEWEL_OF_LIFE, T.JEWEL_OF_CREATION,
+  T.JEWEL_OF_GUARDIAN, T.JEWEL_OF_HARMONY, HELPER + 32, HELPER + 33, HELPER + 34, HELPER + 35, HELPER + 36]);
 
 function requiredLevelOf(item: Item): number {
   try { return itemRequiredLevel(item); } catch { return 0; }
@@ -178,13 +184,15 @@ export function mixItemOf(item: Item, mixValue: number): MixItem {
   const isWing = tier === 'first', isUpgradedWing = tier === 'second', is3rdUpgradedWing = tier === 'third';
   if ((isWing || isUpgradedWing || is3rdUpgradedWing) && (special & SP.EXCELLENT)) special ^= SP.EXCELLENT;
   const canStack = STACKING.has(type);
+  // The durability of these items is the size of the stack.
+  const morePieces = !canStack && STACKS_BY_SERVER.has(type) ? Math.max(0, item.durability - 1) : 0;
   return {
     type, level: item.level,
     // The extra option's value (SpecialValue: four per level; life regeneration counts four times its percent).
     option: item.optionLevel * 4,
     durability: item.durability, special, count: canStack ? item.durability : 1, testCount: 0,
     mixLuck: item.luck, isEquipment: type >= 0 && type <= BOOTS + MAX_ITEM_INDEX - 1, canStack,
-    isWing, isUpgradedWing, is3rdUpgradedWing, mixValue,
+    isWing, isUpgradedWing, is3rdUpgradedWing, mixValue, morePieces, morePiecesValue: morePieces * mixValue,
     isCharm: type === T.TALISMAN_OF_LUCK, isChaosCharm: type === T.TALISMAN_OF_CHAOS_ASSEMBLY, isJewel: JEWELS.has(type),
     added380: item.guardian, fenrirAdded: type === T.HORN_OF_FENRIR && item.excellent !== 0,
     harmony: item.harmony, socketCount, sockets: [...item.sockets],
@@ -217,10 +225,20 @@ export function mixItemsOf(items: Iterable<Item>): MixItem[] {
     if (same) {
       same.mixValue += value;
       same.count += same.canStack ? item.durability : 1;
+      same.morePieces += mixItem.morePieces;
+      same.morePiecesValue += mixItem.morePiecesValue;
     } else result.push(mixItem);
   }
   return result;
 }
+
+// The server's RestoreItemCrafting.PricePerOptLvl; levels above the list cost as much as its last one.
+const RESTORE_PRICES = [100_000, 110_000, 120_000, 130_000, 140_000, 150_000, 200_000, 220_000, 240_000, 280_000, 320_000, 360_000,
+  400_000, 500_000];
+
+/** The zen for restoring a harmony option of this level. */
+export const restorePrice = (optionLevel: number): number =>
+  RESTORE_PRICES[Math.min(Math.max(optionLevel, 0), RESTORE_PRICES.length - 1)];
 
 const SEED_SPHERE_TAG = 'socketSeedSphere';
 const hasTag = (type: number, tag: string): boolean =>
@@ -256,7 +274,7 @@ const isOptionItem = (source: RecipeItem): boolean => source.countMin === 0;
 
 function checkItem(r: RecipeItem, s: MixItem): boolean {
   return r.typeMin <= s.type && r.typeMax >= s.type && r.levelMin <= s.level && r.levelMax >= s.level
-    && r.durabilityMin <= s.durability && r.durabilityMax >= s.durability && r.optionMin <= s.option && r.optionMax >= s.option
+    && r.durabilityMin <= s.durability && (r.durabilityMax >= s.durability || s.morePieces > 0) && r.optionMin <= s.option && r.optionMax >= s.option
     && [SP.EXCELLENT, SP.ADD380ITEM, SP.SETITEM, SP.HARMONY, SP.SOCKETITEM].every((bit) => (r.special & bit) <= (s.special & bit));
 }
 
@@ -280,6 +298,9 @@ function itemNameAt(type: number, level: number): string {
   };
   try { return itemNameText(item); } catch { return ''; }
 }
+
+/** The server's answer to the items in the grid (ItemCraftingPreviewExtended): the rate with every bonus, the price without the tax. */
+export interface MixPreview { mixId: number; successRate: number; price: number }
 
 /** CMixRecipes for one mix type: the recipe check of the items in the grid. */
 export class MixRecipes {
@@ -383,6 +404,9 @@ export class MixRecipes {
           }
         }
       }
+      if (found && source.countMin > test[j]) {
+        for (const item of items) if (item.morePieces > 0 && checkItem(source, item)) test[j] += item.morePieces;
+      }
       if (!found || source.countMin > test[j]) return false;
     }
     for (const item of items) {
@@ -434,6 +458,7 @@ export class MixRecipes {
           if (item.testCount > 0 && this.mixSourceTest[j] > 0) {
             this.mixSourceTest[j] -= item.testCount;
             item.testCount -= source.countMax;
+            this.mixSourceTest[j] = Math.max(Math.min(this.mixSourceTest[j], 0), this.mixSourceTest[j] - item.morePieces);
           }
         }
       }
@@ -454,7 +479,8 @@ export class MixRecipes {
       if (item.isWing) this.wingValue += item.mixValue;
       if (item.special & SP.SETITEM) this.setValue += item.mixValue;
       if (!item.isJewel) this.nonJewelValue += item.mixValue;
-      this.totalValue += item.mixValue;
+      // Further pieces of a stack raise a rate which is made of the value of all items, up to its highest value.
+      this.totalValue += item.mixValue + item.morePiecesValue;
     }
     // DWORD sums
     this.totalValue >>>= 0; this.excellentValue >>>= 0; this.equipmentValue >>>= 0; this.wingValue >>>= 0; this.setValue >>>= 0; this.nonJewelValue >>>= 0;
@@ -480,6 +506,14 @@ export class MixRecipes {
     if (this.successRate > recipe.successRate) this.successRate = recipe.successRate;
     if (recipe.charmOption === 'A') this.successRate += this.totalCharmBonus;
     if (this.successRate > 100) this.successRate = 100;
+  }
+
+  /** Takes the rate and the price the server calculated, when it means the same mix. */
+  useServerPreview(preview: MixPreview | null): boolean {
+    if (!preview || !this.current || preview.mixId !== this.currentMixId) return false;
+    this.successRate = preview.successRate;
+    this.requiredZen = preview.price;
+    return true;
   }
 
   private atEnd(): boolean { return this.rateAt >= this.rates.length || this.rates[this.rateAt].op === OP.RP; }
@@ -536,8 +570,9 @@ export class MixRecipes {
     switch (recipe.zenType) {
       case 'A': case 'C': this.requiredZen = recipe.zen; break;
       case 'B': this.requiredZen = (this.successRate * recipe.zen) >>> 0; break;
-      // 'D' (restoring a harmony option) reads the harmony option's price table, not loaded on the web yet.
-      default: void items; break;
+      // 'D': restoring a harmony option costs by the option's level.
+      case 'D': this.requiredZen = restorePrice((items[0]?.harmony ?? 0) & 0x0f); break;
+      default: break;
     }
   }
 

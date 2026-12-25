@@ -358,7 +358,6 @@ public sealed class SharedHostBankTopUpTests
 
         SetProgram("shared");
         Assert.That(EscrowHostVndEngine.ExtractHnmoReference("CT HNMO-ABCD2345 tu A"), Is.EqualTo("HNMO-ABCD2345"));
-        Assert.That(EscrowHostPayments.TryHandOver("CT HNMO-ABCD2345 tu A", 80_000, "sepay:1", DateTime.UtcNow, this._shared), Is.False, "too little: the host looks at it");
         Assert.That(EscrowHostPayments.TryHandOver("CT HNMO-ZZZZ2345 tu A", 90_000, "sepay:2", DateTime.UtcNow, this._shared), Is.False, "nobody waits for it");
         Assert.That(EscrowHostPayments.TryHandOver("CT HNMO-ABCD2345 tu A", 90_000, "sepay:3", DateTime.UtcNow, this._shared), Is.True);
         Assert.That(EscrowHostPayments.TryHandOver("CT HNMO-ABCD2345 tu A", 90_000, "sepay:3", DateTime.UtcNow, this._shared), Is.True, "reported again");
@@ -385,8 +384,66 @@ public sealed class SharedHostBankTopUpTests
             Assert.That(first, Has.Count.EqualTo(1));
             Assert.That(second, Is.Empty);
             Assert.That(contract.Status, Is.EqualTo(cancelled ? EscrowContractStatus.Cancelled : EscrowContractStatus.Completed));
-            Assert.That(contract.HostVnd!.PayoutStatus == "RefundOwed", Is.EqualTo(cancelled));
+            Assert.That(contract.LatePayments.Select(p => (p.PaymentReference, p.AmountVnd, p.TxId)), Is.EqualTo(cancelled ? new[] { ("HNMO-ABCD2345", 90_000L, "sepay:3") } : []), "owed back, once");
         });
+    }
+
+    /// <summary>
+    /// Money which doesn't pay an open contract (too little, or with the code of a buyer whose time ran out) is owed back.
+    /// The contract stays open and unpaid, so its buyer can still pay.
+    /// </summary>
+    /// <param name="code">The code of the transfer.</param>
+    /// <param name="amount">The amount of the transfer.</param>
+    [TestCase("HNMO-ABCD2345", 80_000)]
+    [TestCase("HNMO-WXYZ2345", 80_000)]
+    [TestCase("HNMO-WXYZ2345", 90_000)]
+    public void EscrowPaymentWhichDoesntFitLeavesTheContractOpen(string code, long amount)
+    {
+        SetProgram("realm");
+        var file = this.SeasonFile("s9");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var store = EscrowStore.Open(file);
+        store.Mutate(data =>
+        {
+            data.Contracts.Add(new EscrowContract
+            {
+                ContractId = "C1",
+                Status = EscrowContractStatus.ReservedForPayment,
+                SellerLogin = "seller",
+                AcceptedByLogin = "buyer",
+                PriceAmount = 90_000,
+                HostVnd = new EscrowHostVndDetails { PaymentReference = "HNMO-ABCD2345", SupersededPaymentReferences = ["HNMO-WXYZ2345"] },
+            });
+            return (true, true);
+        });
+        var payoutBefore = store.Read(static data => data.Contracts[0].HostVnd!.PayoutStatus);
+
+        SetProgram("shared");
+        Assert.That(EscrowHostPayments.TryHandOver($"CT {code} tu A", amount, "sepay:1", DateTime.UtcNow, this._shared), Is.True);
+
+        SetProgram("realm");
+        var engine = new EscrowHostVndEngine(new EscrowConfiguration { Enabled = true, HostVndEnabled = true, HostVndComplianceAcknowledged = true }, store);
+        for (var i = 0; i < 2; i++)
+        {
+            EscrowHostPayments.CarryOut(engine, store, BankTopUpOutbox.For(HnmoStateOwnership.PaidEscrowSection, "s9", this._shared), DateTime.UtcNow);
+        }
+
+        var contract = store.Read(static data => data.Contracts[0]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.LatePayments.Select(p => (p.PaymentReference, p.AmountVnd, p.TxId)), Is.EqualTo(new[] { (code, amount, "sepay:1") }));
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.ReservedForPayment));
+            Assert.That(contract.HostVnd!.PaidAtUtc, Is.Null);
+            Assert.That(contract.HostVnd.PaymentTxId, Is.Null.Or.Empty);
+            Assert.That(contract.HostVnd.PayoutStatus, Is.EqualTo(payoutBefore));
+        });
+
+        // The buyer pays the full price: the sale is completed.
+        SetProgram("shared");
+        Assert.That(EscrowHostPayments.TryHandOver("CT HNMO-ABCD2345 tu A", 90_000, "sepay:9", DateTime.UtcNow, this._shared), Is.True);
+        SetProgram("realm");
+        EscrowHostPayments.CarryOut(engine, store, BankTopUpOutbox.For(HnmoStateOwnership.PaidEscrowSection, "s9", this._shared), DateTime.UtcNow);
+        Assert.That(store.Read(static data => data.Contracts[0].Status), Is.EqualTo(EscrowContractStatus.Completed));
     }
 
     private static void SetProgram(string? hostMode, bool splitSeasonSix = false)

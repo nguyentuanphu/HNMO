@@ -185,6 +185,12 @@ public sealed class SharedHostSplitPagesTests
 
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(game);
+        if (panel == SeasonPanels.SharedHost)
+        {
+            // The Shared Host has no world.
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ThrowsAsync(new OwnerNotFoundException(typeof(GameConfiguration), Guid.Empty));
+        }
+
         var executor = AdminOperationTestServices.CreateExecutor();
         var confirmation = new AdminChangeConfirmation(TimeProvider.System);
         var writeSettings = new AdminWriteSettings { ReadOnly = false };

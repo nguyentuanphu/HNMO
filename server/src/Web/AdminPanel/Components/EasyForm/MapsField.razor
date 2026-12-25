@@ -1,0 +1,62 @@
+@* Several maps with their names; the settings keep the numbers. *@
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence
+@inject IDataSource<GameConfiguration> ConfigurationSource
+<div class="maps-field">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    <div class="maps-field__list">
+        @foreach (var number in this.Maps.ToList())
+        {
+            var name = this.Name(number);
+            <span class="maps-field__map" title="@string.Format(EventText.L("Map number {0}", "Bản đồ số {0}"), number)">
+                <GamePicture Kind="GamePictureKind.Map" Number="number" Size="36" />
+                <span class="@(name is null ? "text-warning-emphasis" : null)">@(name ?? EventText.L("Unknown in this season", "Không có trong mùa này"))</span>
+                <button type="button" class="btn btn-sm btn-link maps-field__remove" title="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name)" aria-label="@string.Format(EventText.L("Remove {0}", "Bỏ {0}"), name)" @onclick="() => this.RemoveAsync(number)">&times;</button>
+            </span>
+        }
+        <LookupNumberField Kind="GamePictureKind.Map" Number="-1" NumberChanged="this.AddAsync" ButtonText="@("+ " + EventText.L("Add a map", "Thêm bản đồ"))" />
+    </div>
+</div>
+
+@code {
+    private GameConfiguration? _configuration;
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the numbers of the maps; the list itself is changed.</summary>
+    [Parameter, EditorRequired]
+    public List<short> Maps { get; set; } = [];
+
+    /// <summary>Gets or sets the callback after a change.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync() => this._configuration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+
+    private string? Name(short number) => this._configuration is null
+        ? string.Empty
+        : GameObjectChoice.Find(this._configuration, GamePictureKind.Map, 0, number)?.DisplayName;
+
+    private Task RemoveAsync(short number)
+    {
+        this.Maps.Remove(number);
+        return this.Changed.InvokeAsync();
+    }
+
+    private Task AddAsync(int number)
+    {
+        if (!this.Maps.Contains((short)number))
+        {
+            this.Maps.Add((short)number);
+        }
+
+        return this.Changed.InvokeAsync();
+    }
+}

@@ -672,7 +672,7 @@ public class HostUpdateI301Al2Tests
                 """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":false,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":true}""");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8098)));
 
-            // 4b) Classic + Arena honors HasArenaDependencies while S9-only + Arena suppresses Arena.
+            // 4b) The Arena counts with any one other season, as in HasArenaDependencies, and not alone.
             File.WriteAllText(
                 Path.Combine(dir, "save", "hnmo-settings.json"),
                 """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":true,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":true,"ClassicEnabled":true}""");
@@ -682,8 +682,19 @@ public class HostUpdateI301Al2Tests
             File.WriteAllText(
                 Path.Combine(dir, "save", "hnmo-settings.json"),
                 """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":true,"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true,"ClassicEnabled":false}""");
-            var s9InvalidArenaTopo = TrayState.ReadHostTopology(dir, standaloneSharedHostOverride: true);
-            Assert.That(s9InvalidArenaTopo.EnabledPlayableSeasons, Is.EqualTo(new[] { "s9" }));
+            var s9ArenaTopo = TrayState.ReadHostTopology(dir, standaloneSharedHostOverride: true);
+            Assert.That(s9ArenaTopo.EnabledPlayableSeasons, Is.EqualTo(new[] { "s9", "arena" }));
+
+            foreach (var (s6, s9, classic) in from a in new[] { false, true } from b in new[] { false, true } from c in new[] { false, true } select (a, b, c))
+            {
+                File.WriteAllText(
+                    Path.Combine(dir, "save", "hnmo-settings.json"),
+                    JsonSerializer.Serialize(new { WebPort = 8080, AdminPort = 8095, StandaloneSharedHostMode = true, SeasonSixEnabled = s6, SeasonNineEnabled = s9, ArenaEnabled = true, ClassicEnabled = classic }));
+                Assert.That(
+                    TrayState.ReadHostTopology(dir, standaloneSharedHostOverride: true).EnabledPlayableSeasons.Contains("arena"),
+                    Is.EqualTo(HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic)),
+                    $"Season 6.3 {s6}, Season 9 {s9}, Classic {classic}");
+            }
 
             // 5) EN and VI 0-season Shared Host status/labels/actions.
             var en = CultureInfo.InvariantCulture;

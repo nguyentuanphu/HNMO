@@ -9,10 +9,11 @@ import { sampleHeight, sampleModelLight } from '../terrain.js';
 import { BODY_PART_SLOTS as BODY_PART_SLOT_NAMES, describeMonster, isSkeletonSkin, MonsterAction } from './monsterData.js';
 import { itemDefinition, itemModel, partModel, ItemGroup } from './items.js';
 import { addItemGlow, reflectionMaterial, setCloaked, setItemGlowState, updateReflections } from './itemGlow.js';
+import { glowLevelOf } from './itemVariants.js';
 import { performanceFlags } from '../render/quality.js';
 import { createCompanions, isDarkRaven } from './pets.js';
 import type { Companion, CompanionOwner } from './pets.js';
-import { isRunning, playerActionSpeed, playerMoveSpeed, playerStopAction, playerWalkAction, WALK_MOVE_SPEED, type MonsterAttacksData, type Mount, type MoveSpeedInput } from './combatLook.js';
+import { chaosCastleWeapons, inChaosCastle, isRunning, playerActionSpeed, playerMoveSpeed, playerStopAction, playerWalkAction, WALK_MOVE_SPEED, type MonsterAttacksData, type Mount, type MoveSpeedInput } from './combatLook.js';
 import type { BMDModel, Vec3 } from '../formats.js';
 import type { GeometryPart, ModelPart } from '../bmd.js';
 import type { DescribeOptions, MonsterLook, MonsterSetupData } from './monsterData.js';
@@ -132,7 +133,11 @@ export async function createBodyModel(skeletonFile: { dir: string; fileName: str
   return animated;
 }
 
-export async function createPlayerModel(bodySet: number, equipment?: EquipmentAppearance | null): Promise<AnimatedModel> {
+/** Everybody's body in Chaos Castle (RenderCharacter: MODEL_ANGEL on the player's skeleton). */
+const CHAOS_CASTLE_BODY: BodyPartSource = { dir: 'Player', fileName: 'Angel.bmd', textureDir: 'NPC' };
+
+export async function createPlayerModel(bodySet: number, equipment?: EquipmentAppearance | null, chaosCastle = false): Promise<AnimatedModel> {
+  if (chaosCastle) return createBodyModel(PLAYER_SKELETON, [CHAOS_CASTLE_BODY], PlayerAction.STOP);
   return createBodyModel(PLAYER_SKELETON, BODY_PARTS.map((part) => bodyPartSource(part, bodySet, equipment)), PlayerAction.STOP);
 }
 
@@ -166,12 +171,17 @@ function lookTexture(path: string): { dir: string; name: string } {
 
 // A mesh as one drawing of its look draws it (game/itemLooks.ts).
 async function drawMaterial(textureDir: string[], textureName: string, draw: MeshDraw): Promise<THREE.MeshBasicMaterial> {
+  if (draw.flat) return new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const texture = draw.texture ? lookTexture(draw.texture) : null;
   const material = await createMaterial(texture ? [texture.dir] : textureDir, texture ? texture.name : textureName, { glow: draw.additive });
   // An additive drawing keeps its light as its colour (setLight leaves additive materials alone).
   if (draw.additive) material.color.setRGB(...draw.light);
+  if (draw.under) material.transparent = false; // drawn with the solid meshes (it still adds its colour), before what covers it
   return material;
 }
+
+/** When a drawing comes among a mesh's own: the covered glow after the scene's solid meshes, then what covers it. */
+const drawOrder = (draw: MeshDraw, all: readonly MeshDraw[]): number => (draw.under ? 1 : !draw.additive && all.some((other) => other.under) ? 2 : 0);
 
 /**
  * An item's model as its look draws it: each mesh with its first drawing, further drawings of a mesh as
@@ -179,7 +189,7 @@ async function drawMaterial(textureDir: string[], textureName: string, draw: Mes
  * `place`: worn by a character, in a window, or on the ground (some looks differ).
  */
 export async function createItemModel(item: AppearanceItem, place: ItemPlace = 'worn'): Promise<AnimatedModel | null> {
-  const source = itemModel(item.group, item.number, item.glowLevel ?? 0);
+  const source = itemModel(item.group, item.number, item.glowLevel ?? 0, place);
   return source ? createSourceModel(source, item, place) : null;
 }
 
@@ -188,8 +198,9 @@ async function createSourceModel(source: ItemModelSource, item: AppearanceItem, 
   const model = await loadModel(source.dir, source.fileName);
   // Worn by a character it shares its model's geometry, skinned on the GPU; a window or the ground poses its own.
   const skinned = place === 'worn';
-  const parts = skinned ? sharedGeometries(model) : buildGeometries(model, computeBoneMatrices(model, 0, 0));
-  const draws = meshDraws({ ...source.look, level: item.glowLevel ?? 0 }, {
+  const skeleton = source.onCharacterSkeleton ? await loadModel(PLAYER_SKELETON.dir, PLAYER_SKELETON.fileName) : model;
+  const parts = skinned ? sharedGeometries(model) : buildGeometries(model, computeBoneMatrices(skeleton, 0, 0));
+  const draws = meshDraws({ ...source.look, level: glowLevelOf(source.glow, item.glowLevel ?? 0) }, {
     meshTextures: model.meshes.map((mesh) => mesh.texture),
     hiddenByTexture: (mesh) => isHiddenTexture(model.meshes[mesh]?.textureName ?? ''),
   }, place);
@@ -208,7 +219,7 @@ async function createSourceModel(source: ItemModelSource, item: AppearanceItem, 
     const first = base(part);
     return first ? drawMaterial(source.textureDir, part.textureName, first) : Promise.resolve(hidden());
   }));
-  const animated = new AnimatedModel(model, parts, materials, { skinned });
+  const animated = new AnimatedModel(skeleton, parts, materials, { skinned });
   /** The drawings whose light or scroll moves with the clock, and what they move. */
   const moving: { material: THREE.MeshBasicMaterial; draw: MeshDraw; part: ModelPart | null }[] = [];
   const keepMoving = (material: THREE.MeshBasicMaterial, draw: MeshDraw, part: ModelPart | null): void => {
@@ -226,20 +237,26 @@ async function createSourceModel(source: ItemModelSource, item: AppearanceItem, 
     const first = base(part);
     if (first && !first.additive && first.light.some((channel) => channel !== 1)) part.tint = new THREE.Color(...first.light);
     if (first) keepMoving(part.mesh.material, first, first.additive ? null : part);
+    if (first) part.mesh.renderOrder = drawOrder(first, draws[part.meshIndex]);
   }
   const extra: THREE.Mesh[] = [];
   for (const part of animated.parts) {
     const all = draws[part.meshIndex] ?? [];
     for (const draw of all.slice(base(part) ? 1 : 0)) {
       if (draw.reflection) {
-        const material = await reflectionMaterial(draw.reflection.motion, draw.reflection.texture, draw.light, place === 'inventory');
-        if (material) extra.push(animated.overlay(part.geometry, material));
+        const material = await reflectionMaterial(draw.reflection.motion, draw.reflection.texture, draw.light, place === 'inventory', draw.under);
+        if (!material) continue;
+        const mesh = animated.overlay(part.geometry, material);
+        mesh.renderOrder = drawOrder(draw, all);
+        extra.push(mesh);
         continue;
       }
       const material = await drawMaterial(source.textureDir, part.textureName, draw);
       if (!draw.additive) material.color.setRGB(...draw.light);
       keepMoving(material, draw, null);
-      extra.push(animated.overlay(part.geometry, material));
+      const mesh = animated.overlay(part.geometry, material);
+      mesh.renderOrder = drawOrder(draw, all);
+      extra.push(mesh);
     }
   }
   if (extra.length || moving.length) {
@@ -430,6 +447,8 @@ export class Character {
   classIndex: number | null = null;
   /** A monster or NPC of the player model (o->Type == MODEL_PLAYER): it stands, walks, attacks and is hit as a player. */
   playerShaped = false;
+  /** Drawn as Chaos Castle draws everybody (createPlayerCharacter). */
+  chaosCastle = false;
   /** A player-shaped skeleton (SubType MODEL_SKELETON1-3): it sounds as a monster and bursts into bones when it dies. */
   skeletonShape = false;
   /** The model slot a monster is drawn with (its map or random variant's), for its sound set. */
@@ -671,7 +690,7 @@ export class Character {
     const hand = (item: AppearanceItem | null | undefined) => (item ? { group: item.group, number: item.number } : null);
     const input = {
       classIndex: this.classIndex, rightHand: hand(this.equipment.rightHand), leftHand: hand(this.equipment.leftHand),
-      mount: mountOfPet(this.equipment.pet), wings: Boolean(this.equipment.wings),
+      mount: mountOfPet(this.equipment.pet), wings: Boolean(this.equipment.wings), inChaosCastle: inChaosCastle(world.mapNumber ?? -1),
       safeZone: (world.flags[this.cell.y * TERRAIN_SIZE + this.cell.x] & TerrainFlag.SAFEZONE) !== 0,
     };
     const move = this.moveInput(world);
@@ -723,7 +742,7 @@ export class Character {
     // Players carry their weapons on the back in a safe zone (AreWeaponsOnBack), never in Blood Castle and Chaos
     // Castle; a monster model shows no weapons there at all (only the player model has a back for them).
     const mapNumber = world.mapNumber ?? -1;
-    const castle = (mapNumber >= 11 && mapNumber <= 23) || mapNumber === 52 || mapNumber === 53;
+    const castle = (mapNumber >= 11 && mapNumber <= 17) || mapNumber === 52 || inChaosCastle(mapNumber);
     this.weaponsOnBack = !this.holdWeapons && !castle && (world.flags[this.cell.y * TERRAIN_SIZE + this.cell.x] & TerrainFlag.SAFEZONE) !== 0;
     const backs = this.classIndex !== null;
     for (const attachment of this.attachments) {
@@ -735,7 +754,7 @@ export class Character {
       const ornament = attachment.slot === 'ornament';
       const onBack = !ornament && (this.weaponsOnBack || attachment.ammunition);
       // The +15 armour's decorations: not in Chaos Castle (DrawsNextGradeObjects).
-      const shown = ornament ? !(perf.reducedEffects || (mapNumber >= 18 && mapNumber <= 23) || mapNumber === 53) : attachment.slot === 'wings' || backs || !onBack;
+      const shown = ornament ? !(perf.reducedEffects || inChaosCastle(mapNumber)) : attachment.slot === 'wings' || backs || !onBack;
       attachment.model.group.visible = shown;
       if (!shown) continue;
       attachment.place(this.model.matrices, onBack, this.clock);
@@ -805,6 +824,27 @@ export interface PlayerCharacterOptions {
   bodySet: number;
   equipment?: EquipmentAppearance | null;
   kind?: string;
+  /** The map it stands on: in Chaos Castle everybody looks the same. */
+  mapNumber?: number | null;
+  /** The player's own character, which shines in Chaos Castle so that the player finds it. */
+  hero?: boolean;
+}
+
+/** What everybody wears in Chaos Castle: the class's weapons, no armour, wings or pet (ClearChaosCastleHelper). */
+function chaosCastleEquipment(classIndex: number): EquipmentAppearance {
+  const { rightHand, leftHand } = chaosCastleWeapons(classIndex);
+  const plain = (item: { group: number; number: number }): AppearanceItem => ({ group: item.group, number: item.number, glowLevel: 0, excellent: false, ancient: false });
+  return { rightHand: plain(rightHand), leftHand: leftHand ? plain(leftHand) : null };
+}
+
+/** The shine of the player's own angel in Chaos Castle (RenderPartObjectBody: MODEL_ANGEL with RENDER_CHROME). */
+async function addAngelShine(model: AnimatedModel): Promise<void> {
+  const materials = await Promise.all([
+    reflectionMaterial('swirl', undefined, [0.75, 0.55, 0.5], false), reflectionMaterial('slowDrift', undefined, [1, 1, 1], false),
+  ]);
+  const meshes = materials.flatMap((material) => (material
+    ? model.parts.filter((part) => part.meshIndex === 0).map((part) => model.overlay(part.geometry, material)) : []));
+  if (meshes.length) model.addGlow({ meshes, update: updateReflections });
 }
 
 // The decorations of +15 armour (ForEachNextGradeObject): per slot the part models and the bones they hang from,
@@ -834,10 +874,13 @@ async function createOrnaments(equipment?: EquipmentAppearance | null): Promise<
   return (await Promise.all(made)).filter((attachment): attachment is Attachment => attachment !== null);
 }
 
-export async function createPlayerCharacter({ id, name, bodySet, equipment, kind = 'player' }: PlayerCharacterOptions): Promise<Character> {
+export async function createPlayerCharacter({ id, name, bodySet, equipment: worn, kind = 'player', mapNumber, hero = false }: PlayerCharacterOptions): Promise<Character> {
+  const chaosCastle = kind === 'player' && inChaosCastle(mapNumber ?? -1);
+  const equipment = chaosCastle ? chaosCastleEquipment(bodySet - 1) : worn;
   const [model, held, ornaments, companions] = await Promise.all([
-    createPlayerModel(bodySet, equipment), createAttachments(equipment), createOrnaments(equipment), kind === 'player' ? createCompanions(equipment) : Promise.resolve([]),
+    createPlayerModel(bodySet, equipment, chaosCastle), createAttachments(equipment), createOrnaments(equipment), kind === 'player' ? createCompanions(equipment) : Promise.resolve([]),
   ]);
+  if (chaosCastle && hero) await addAngelShine(model);
   const attachments = [...held, ...ornaments];
   const character = new Character({
     id, name, kind, model,
@@ -848,6 +891,7 @@ export async function createPlayerCharacter({ id, name, bodySet, equipment, kind
   character.setCompanions(companions);
   if (kind === 'player') character.classIndex = Math.max(0, bodySet - 1);
   character.equipment = equipment ?? {};
+  character.chaosCastle = chaosCastle;
   character.pickBoxMax.fromArray(PLAYER_PICK_BOX_MAX);
   return character;
 }

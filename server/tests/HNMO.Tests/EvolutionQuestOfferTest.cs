@@ -69,12 +69,66 @@ public class EvolutionQuestOfferTest
     }
 
     /// <summary>
+    /// The quest NPC speaks the language of the player.
+    /// </summary>
+    /// <param name="culture">The language of the player.</param>
+    /// <param name="minimumLevel">The level which the quests need.</param>
+    /// <param name="hasQuests">If set to <c>true</c>, the NPC has quests.</param>
+    /// <param name="expected">The expected text.</param>
+    [TestCase("en", 0, false, "I have no quests for you.")]
+    [TestCase("vi", 0, false, "Ta không có nhiệm vụ nào cho ngươi.")]
+    [TestCase("en", 401, true, "I have nothing to do for you. Come back with more power.")]
+    [TestCase("vi", 401, true, "Ta chưa có việc gì cho ngươi. Hãy quay lại khi mạnh hơn.")]
+    public async ValueTask QuestNpcSpeaksTheLanguageOfThePlayerAsync(string culture, int minimumLevel, bool hasQuests, string expected)
+    {
+        var (player, npc) = await CreatePlayerAsync(false, null).ConfigureAwait(false);
+        player.Culture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        if (hasQuests)
+        {
+            foreach (var quest in npc.Definition.Quests)
+            {
+                quest.MinimumCharacterLevel = minimumLevel;
+            }
+        }
+        else
+        {
+            npc.Definition.Quests.Clear();
+        }
+
+        await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessageOfObjectPlugIn>()!)
+            .Verify(p => p.ShowMessageOfObjectAsync(expected, npc), Times.Once);
+    }
+
+    /// <summary>
+    /// The guild master speaks the language of the player.
+    /// </summary>
+    /// <param name="culture">The language of the player.</param>
+    /// <param name="expected">The beginning of the expected text.</param>
+    [TestCase("en", "Your level should be at least level ")]
+    [TestCase("vi", "Cấp độ của ngươi phải từ ")]
+    public async ValueTask GuildMasterSpeaksTheLanguageOfThePlayerAsync(string culture, string expected)
+    {
+        var (player, npc) = await CreatePlayerAsync(false, null).ConfigureAwait(false);
+        player.Culture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        player.Attributes![Stats.Level] = 1;
+        npc.Definition.NpcWindow = NpcWindow.GuildMaster;
+
+        await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessageOfObjectPlugIn>()!)
+            .Verify(p => p.ShowMessageOfObjectAsync(It.Is<string>(text => text.StartsWith(expected, StringComparison.Ordinal)), npc), Times.Once);
+    }
+
+    /// <summary>
     /// A character which got its last class by the quests still hears that it solved all of them.
     /// </summary>
     [Test]
     public async ValueTask FinishedEvolutionQuestsStaySolvedAsync()
     {
         var (player, npc) = await CreatePlayerAsync(true, null).ConfigureAwait(false);
+        player.Culture = System.Globalization.CultureInfo.GetCultureInfo("en");
         player.SelectedCharacter!.QuestStates.Add(new BasicModel.CharacterQuestState { Group = EvolutionGroup, LastFinishedQuest = npc.Definition.Quests.Single(q => q.Number == 6) });
 
         await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);

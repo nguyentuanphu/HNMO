@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.EventAlerts;
 
 using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Configuration;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Configuration for <see cref="EventAlertsPlugIn"/> (OFF by default via <see cref="IDisabledByDefault"/>):
@@ -34,6 +35,8 @@ public sealed class EventAlertsConfiguration
     public string VapidSubject { get; set; } = "mailto:admin@hnmo.local";
 
     /// <summary>Gets or sets the auto-generated URL-safe Base64 ECDSA P-256 uncompressed VAPID public key.</summary>
+    /// <remarks>It isn't secret, but it only works with its private key: marked like this, both stay together when the settings go back to default or come from another season.</remarks>
+    [Secret]
     [Display(Name = "VAPID Public Key")]
     public string VapidPublicKey { get; set; } = string.Empty;
 

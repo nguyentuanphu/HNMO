@@ -34,6 +34,9 @@ public:
         MENU_S9_MATCHING,
         MENU_S9_STORE_SEARCH,
         MENU_S9_EVENT_INVENTORY,
+
+        // The HNMO windows: this number plus the window's place in HnmoWindows().
+        MENU_HNMO_FIRST = 200,
     };
 
 public:
