@@ -127,6 +127,32 @@ public class GladiatorsHonorTest
         Assert.That(configuration.Items.SelectMany(i => i.DropItems).Where(group => group.PossibleItems.Contains(item)), Is.Empty);
     }
 
+    /// <summary>
+    /// Season 6.3, Season 9 and the Arena create their data from the same version, so all three have the item, its
+    /// effect and its package. Classic is created from the same data, but the item and Vulcanus are switched off there, and
+    /// the package is removed.
+    /// </summary>
+    [Test]
+    public async Task ClassicCannotUseItAsync()
+    {
+        var (context, configuration) = await CreateConfigurationAsync().ConfigureAwait(false);
+        using var first = context;
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var second = contextProvider.CreateNewContext();
+        var classic = (await second.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        Assert.That(Describe(configuration), Is.EqualTo((1, 1, true)));
+        Assert.That(Describe(classic), Is.EqualTo((0, 0, false)));
+        Assert.That(configuration.MagicEffects.Count(effect => effect.Number == EffectNumber), Is.EqualTo(1));
+        Assert.That(new AddGladiatorsHonorUpdatePlugIn().DataInitializationKey, Is.Not.EqualTo(HNMO.Persistence.Initialization.Version097d.DataInitialization.Id));
+
+        static (int ActiveItems, int Packages, bool IsVulcanusActive) Describe(GameConfiguration data) => (
+            data.Items.Count(item => item.IsActive && IsGladiatorsHonor(item)),
+            data.CashShopConfiguration?.Packages.Count(package => package.PackageSequence == PackageNumber) ?? 0,
+            data.Maps.Any(map => map.IsActive && map.Number == Vulcanus));
+    }
+
     private static bool IsGladiatorsHonor(HNMO.DataModel.Configuration.Items.ItemDefinition item) => item is { Group: 13, Number: 95 };
 
     private static bool IsElixirOfStrength(HNMO.DataModel.Configuration.Items.ItemDefinition item) => item is { Group: 14, Number: 78 };

@@ -8698,5 +8698,11 @@
   "%d Hour %d Minute": "%d Giờ %d Phút",
   "%d Minute": "%d Phút",
   "Master Seal of wealth(7 days)+Chaos card Gold(3EA)": "Ấn Thịnh Vượng Bậc Thầy (7 ngày) + Thẻ Hỗn Nguyên Vàng (3 cái)",
-  "Normal Seal of wealth(7 days)+Chaos card Gold(3EA)": "Ấn Thịnh Vượng thường (7 ngày) + Thẻ Hỗn Nguyên Vàng (3 cái)"
+  "Normal Seal of wealth(7 days)+Chaos card Gold(3EA)": "Ấn Thịnh Vượng thường (7 ngày) + Thẻ Hỗn Nguyên Vàng (3 cái)",
+  "*Increases experience and item drops by 20% for one hour.": "*Tăng 20% kinh nghiệm và tỉ lệ rơi vật phẩm trong một giờ.",
+  "*Doesn't increase the master experience.": "*Không tăng kinh nghiệm Master.",
+  "Doesn't increase the master experience.": "Không tăng kinh nghiệm Master.",
+  "*Only in Vulcanus.": "*Chỉ có tác dụng ở Vulcanus.",
+  "Gladiator's Honor": "Vinh Quang Đấu Sĩ",
+  "Only in Vulcanus.": "Chỉ có tác dụng ở Vulcanus."
 }
