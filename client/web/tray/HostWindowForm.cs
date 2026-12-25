@@ -116,6 +116,7 @@ internal sealed class HostWindowForm : Form
 
     // Players
     private readonly TextBox _playersSearchBox;
+    private readonly Label _playersSearchPlaceholder;
     private readonly VStack _playersRowsPanel;
     private readonly Label _playersCountLabel;
 
@@ -550,17 +551,57 @@ internal sealed class HostWindowForm : Form
         var playersTools = NewFlow();
         this._playersSearchBox = new TextBox
         {
-            Width = 260,
+            Dock = DockStyle.Fill,
             BackColor = BgCardInner,
             ForeColor = TextLight,
-            BorderStyle = BorderStyle.FixedSingle,
+            BorderStyle = BorderStyle.None,
             PlaceholderText = this.T("Search player…", "Tìm người chơi…"),
+        };
+        this._playersSearchPlaceholder = new Label
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgCardInner,
+            ForeColor = TextMuted,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = this.T("Search player…", "Tìm người chơi…"),
+            Cursor = Cursors.IBeam,
+            UseMnemonic = false,
+        };
+        void syncSearchPlaceholder()
+        {
+            var showCue = string.IsNullOrEmpty(this._playersSearchBox.Text) && !this._playersSearchBox.Focused;
+            this._playersSearchPlaceholder.Visible = showCue;
+            this._playersSearchBox.Visible = !showCue;
+        }
+        this._playersSearchPlaceholder.Click += (_, _) =>
+        {
+            this._playersSearchPlaceholder.Visible = false;
+            this._playersSearchBox.Visible = true;
+            this._playersSearchBox.Focus();
+        };
+        this._playersSearchBox.TextChanged += (_, _) => { syncSearchPlaceholder(); this.RenderPlayers(); };
+        this._playersSearchBox.GotFocus += (_, _) => syncSearchPlaceholder();
+        this._playersSearchBox.LostFocus += (_, _) => syncSearchPlaceholder();
+        syncSearchPlaceholder();
+        var searchWrap = new Panel
+        {
+            Width = 260,
+            Height = 30,
+            BackColor = BgCardInner,
+            Padding = new Padding(8, 5, 8, 5),
             Margin = new Padding(0, 4, 8, 6),
         };
-        this._playersSearchBox.TextChanged += (_, _) => this.RenderPlayers();
+        searchWrap.Paint += (_, e) =>
+        {
+            using var pen = new Pen(BorderLine, 1f);
+            e.Graphics.DrawRectangle(pen, 0, 0, searchWrap.Width - 1, searchWrap.Height - 1);
+        };
+        searchWrap.Controls.Add(this._playersSearchPlaceholder);
+        searchWrap.Controls.Add(this._playersSearchBox);
+        this._playersSearchPlaceholder.BringToFront();
         var msgAllBtn = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Primary);
         msgAllBtn.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
-        playersTools.Controls.AddRange([this._playersSearchBox, msgAllBtn]);
+        playersTools.Controls.AddRange([searchWrap, msgAllBtn]);
         playersCard.AddRow(playersTools);
         this._playersRowsPanel = new VStack();
         playersCard.AddRow(this._playersRowsPanel);
@@ -872,7 +913,6 @@ internal sealed class HostWindowForm : Form
         this._navPanel.MinimumSize = new Size(navW + this._navPanel.Padding.Horizontal, 0);
     }
 
-
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
     internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
     {
@@ -912,7 +952,6 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
-
     protected override void OnDpiChangedAfterParent(EventArgs e)
     {
         base.OnDpiChangedAfterParent(e);
@@ -920,7 +959,6 @@ internal sealed class HostWindowForm : Form
         this.SizeNavButtons();
         this.RefitSections();
     }
-
 
     public void ApplyHubLinkStatus(bool isLinked, string? maskedEmail)
     {
@@ -1299,6 +1337,7 @@ internal sealed class HostWindowForm : Form
         this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
         this._creditFooterLabel.Text = this.FooterText();
         this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
         this.SizeNavButtons();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
@@ -1684,7 +1723,6 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
-
     private void RenderRecent()
     {
         var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
@@ -1699,7 +1737,6 @@ internal sealed class HostWindowForm : Form
         this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
         this.RefitSections();
     }
-
 
     // The status is read every 1.5 s. Rows are only built anew when they differ; building them each time made the window flicker.
     private bool RowsChanged(string list, string content)
@@ -1793,7 +1830,6 @@ internal sealed class HostWindowForm : Form
         target.ResumeLayout(true);
         this.RefitSections();
     }
-
 
     private string RealmDisplayName(string season) => season.ToLowerInvariant() switch
     {
@@ -1913,24 +1949,53 @@ internal sealed class HostWindowForm : Form
 
             shown++;
             var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
-            var flow = NewFlow();
+            var grid = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var info = new Label
             {
                 AutoSize = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = TextLight,
                 BackColor = Color.Transparent,
                 Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}",
                 UseMnemonic = false,
-                Margin = new Padding(0, 7, 14, 0),
+                Margin = new Padding(0, 4, 12, 4),
             };
             var playerName = name;
             var playerSeason = season;
+            var btnFlow = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(0),
+                Padding = new Padding(0),
+            };
             var msgBtn = this.ActionButton($"player-message:{season}:{name}", "Message", "Nhắn", ButtonKind.Normal, localize: false);
+            msgBtn.Margin = new Padding(0, 0, 6, 0);
             msgBtn.Click += async (_, _) => await this.MessagePlayerAsync(playerSeason, playerName).ConfigureAwait(true);
             var kickBtn = this.ActionButton($"player-kick:{season}:{name}", "✕ Kick", "✕ Đá khỏi game", ButtonKind.Danger, localize: false);
+            kickBtn.Margin = new Padding(0);
             kickBtn.Click += async (_, _) => await this.KickPlayerAsync(playerSeason, playerName).ConfigureAwait(true);
-            flow.Controls.AddRange([info, msgBtn, kickBtn]);
-            row.AddRow(flow);
+            btnFlow.Controls.AddRange([msgBtn, kickBtn]);
+            grid.Controls.Add(info, 0, 0);
+            grid.Controls.Add(btnFlow, 1, 0);
+            row.AddRow(grid);
             AddRow(panel, row, bottomGap: 6);
         }
 
@@ -1944,6 +2009,7 @@ internal sealed class HostWindowForm : Form
 
         this._playersCountLabel.Text = this.T($"{this._players.Count} online now", $"{this._players.Count} người đang online");
         this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        this._playersSearchPlaceholder.Text = this.T("Search player…", "Tìm người chơi…");
         panel.ResumeLayout(true);
         this.RefitSections();
         this.UpdateButtonStates();
@@ -3728,6 +3794,7 @@ internal sealed class HostWindowForm : Form
         ForeColor = color,
         BackColor = Color.Transparent,
         UseMnemonic = false,
+        UseCompatibleTextRendering = true,
         Margin = new Padding(0, 2, 0, 4),
     };
 
