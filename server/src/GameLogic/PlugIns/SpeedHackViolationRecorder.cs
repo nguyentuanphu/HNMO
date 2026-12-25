@@ -8,6 +8,7 @@ using System;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Seasons;
+using HNMO.Integrity;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -85,7 +86,7 @@ internal sealed class SpeedHackViolationRecorder
             }
 
             player.Logger.LogWarning("Speedhack warning issued for player {0}. Total warnings in last hour: {1}", player.Name, state.AlertTimes.Count);
-            sanction = ViolationPolicy.DecideSanction(config, state.AlertTimes.Count, CanPunish(player), player.Account is not null);
+            sanction = ViolationPolicy.DecideSanction(config, state.AlertTimes.Count, CanPunish(player), player.Account is not null, HostFeatureSource.IsAllowed(HostFeatureKeys.AdvancedAntiCheat));
             if (sanction.BanAccount && player.Account is { } account)
             {
                 player.Logger.LogError("Player {0} exceeded speedhack warning limit. Banning account {1} and disconnecting.", player.Name, account.LoginName);

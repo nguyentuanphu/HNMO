@@ -152,7 +152,7 @@ public class BotConfiguration
     /// </summary>
     [Range(0, 15)]
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public int MaxWearItemLevel { get; set; } = 9;
+    public int MaxWearItemLevel { get; set; } = 15;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots are allowed to equip excellent gear.
@@ -177,6 +177,60 @@ public class BotConfiguration
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public bool IncludeBotsInLoadIndicators { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots answer private messages and requests for a trade, a duel or a
+    /// friendship with a short private message (see <see cref="BotReplies"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AnswerPlayers_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AnswerPlayers_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool AnswerPlayers { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a player gets more answers from the same bot in a row
+    /// (see <see cref="BotReplies.MaximumAnswersOfLongConversations"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_LongConversations_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_LongConversations_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool LongConversations { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a bot in the party of a player fights the same monster as the player and
+    /// waits for the player after a death (see <see cref="BotTeamPlay"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_TeamPlay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_TeamPlay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool TeamPlay { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots step back when they are nearly dead, and avoid places and maps where
+    /// monsters killed them repeatedly (see <see cref="BotCaution"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_CarefulFighting_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_CarefulFighting_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool CarefulFighting { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each bot has its own usual hours to play and leans to training, fighting or
+    /// talking (see <see cref="BotNature"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_OwnNature_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_OwnNature_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool OwnNature { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots sell simple gear which they found in a personal store (see <see cref="BotStore"/>).
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool PersonalStores { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of items which an account can buy from bots in a day.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public int MaximumPurchasesPerDay { get; set; } = 5;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots found small guilds of their own and join them
+    /// (see <see cref="BotGuildHandler"/>). Guilds which exist already stay when it's switched off.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BotGuilds_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BotGuilds_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool BotGuilds { get; set; } = true;
 
     /// <summary>
     /// Returns the effective maximum item upgrade level allowed for bots, clamped to <c>0..15</c>.

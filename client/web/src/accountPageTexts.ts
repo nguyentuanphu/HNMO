@@ -1,5 +1,8 @@
+import { CREDENTIAL_ASCII_MESSAGE } from './credentialInput.js';
+
 /** Dashboard texts live together so feature branches do not edit the shared language dictionaries. */
 export const accountPageTexts = {
+  credentialRule: [CREDENTIAL_ASCII_MESSAGE.en, CREDENTIAL_ASCII_MESSAGE.vi],
   account: ['My account', 'Tài khoản của tôi'],
   signIn: ['Sign in to my account', 'Đăng nhập tài khoản'],
   accountName: ['Account name', 'Tên tài khoản'],

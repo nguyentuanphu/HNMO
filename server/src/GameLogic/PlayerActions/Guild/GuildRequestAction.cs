@@ -52,6 +52,13 @@ public class GuildRequestAction
             return; // targeted player not in a guild or not the guild master
         }
 
+        if (Bots.BotFairnessRules.IsBot(guildMaster))
+        {
+            await player.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.Refused)).ConfigureAwait(false);
+            _ = Bots.BotReplies.DeclineAsync(player, guildMaster, Bots.BotReplies.Topic.Guild);
+            return;
+        }
+
         if (await IsGuildJoinDeniedAsync(player, guildMaster).ConfigureAwait(false))
         {
             return;

@@ -95,6 +95,9 @@ public class BankTopUpService
     /// <summary>The largest amount one top-up may ask for, in VND.</summary>
     public const long MaximumVnd = 100_000_000;
 
+    /// <summary>For so long after a top-up ran out, a slow bank transfer still gives the coins which were shown.</summary>
+    private static readonly TimeSpan SlowTransferTime = TimeSpan.FromHours(24);
+
     /// <summary>Serializes all credit/confirm/resolve operations per state file so pending-vs-direct and dual-provider races cannot double-credit.</summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> StoreGates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -380,13 +383,15 @@ public class BankTopUpService
                 return BankTopUpResult.WrongRecipientOrCurrency;
             }
 
-            var coins = CoinsFor(parked.AmountVnd, configuration.VndPerCoin);
+            var written = (targetLogin ?? string.Empty).Trim();
+            var requested = string.IsNullOrWhiteSpace(parked.PendingId) ? null : this.Pending.Find(parked.PendingId);
+            var isForRequester = string.Equals(requested?.Login, written, StringComparison.OrdinalIgnoreCase);
+            var coins = CoinsOf(isForRequester ? requested : null, parked.AmountVnd, configuration, parked.CreatedUtc);
             if (coins < 1)
             {
                 return BankTopUpResult.BelowMinimum;
             }
 
-            var written = (targetLogin ?? string.Empty).Trim();
             if (written.Length is < 3 or > 10)
             {
                 return BankTopUpResult.AccountNotFound;
@@ -510,6 +515,17 @@ public class BankTopUpService
         }
     }
 
+    /// <summary>
+    /// The coins of a transfer: the number the player was shown, when the transfer pays a waiting top-up with exactly its
+    /// amount, whatever the rate is by now. It holds until <see cref="SlowTransferTime"/> after the top-up ran out. Any other
+    /// transfer, also a second one with the code of a credited top-up, is counted with today's rate.
+    /// </summary>
+    private static int CoinsOf(BankTopUpPending? requested, long amountVnd, BankTopUpConfiguration configuration, DateTime arrivedUtc)
+        => requested is not null && requested.Status != BankTopUpPendingStatus.Credited && requested.AmountVnd == amountVnd
+            && arrivedUtc < requested.ExpiresUtc + SlowTransferTime
+            ? requested.Coins
+            : CoinsFor(amountVnd, configuration.VndPerCoin);
+
     private static string ProviderReferenceOf(BankTransfer transfer) =>
         !string.IsNullOrWhiteSpace(transfer.ProviderId)
             ? $"topup:{transfer.Provider.Trim().ToLowerInvariant()}:{transfer.ProviderId.Trim()}"
@@ -527,6 +543,12 @@ public class BankTopUpService
             Details = $"Bank top-up confirmed via {source}: {amountVnd:N0} VND -> {coins:N0} {coinType} (ref {reference}).{(chosenSeason is null ? null : $" It names no season: HNMO chose {chosenSeason} by itself, the only one which is on.")}",
         });
     }
+
+    /// <summary>The top-up whose code is in the message of a transfer; none when two seasons gave the same code, then the host chooses.</summary>
+    private BankTopUpPending? FindRequested(BankTransfer transfer, BankTopUpConfiguration configuration)
+        => BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix)
+            .Select(this.Pending.FindByCode)
+            .FirstOrDefault(p => p.Count > 0) is [var only] ? only : null;
 
     private async ValueTask<BankTopUpResult> CreditLockedAsync(BankTransfer transfer, BankTopUpConfiguration configuration, CancellationToken cancellationToken)
     {
@@ -555,11 +577,19 @@ public class BankTopUpService
 
         if (transfer.AmountVnd < configuration.MinimumVnd)
         {
-            this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; not turned into coins.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
+            if (this.Pending.FindReceipt(reference, providerReference) is not null)
+            {
+                // Reported again after the host raised the minimum: it has its coins.
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
+            var requested = this.FindRequested(transfer, configuration);
+            this.ParkTransfer(transfer, reference, BankTopUpResult.BelowMinimum, requested, requested?.Login ?? FindAccountName(transfer.Message, configuration.TransferPrefix));
             return BankTopUpResult.BelowMinimum;
         }
 
-        var coins = CoinsFor(transfer.AmountVnd, configuration.VndPerCoin);
+        var coins = CoinsOf(this.FindRequested(transfer, configuration), transfer.AmountVnd, configuration, DateTime.UtcNow);
         if (coins < 1)
         {
             this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND yields {Coins} coins at rate {Rate}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.VndPerCoin);

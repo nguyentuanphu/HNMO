@@ -46,6 +46,17 @@ const PET_OF_NUMBER: Record<number, CompanionKind> = {
 
 const FENRIR_OF_VARIANT: CompanionKind[] = ['fenrirRed', 'fenrirBlack', 'fenrirBlue', 'fenrirGold'];
 
+/**
+ * BodyLight for a mount or a pet: the ground's light and its own (o->Light), each channel kept within 0 and 1. Mounts
+ * (CreateMountSub) and pets (PetObject::Init) have 3, so they are bright on every ground; the Dark Raven (CSPetSystem)
+ * has 0.5, and the Demon's goes from 0 to 1 and back in ten seconds (PetActionDemon::Model).
+ */
+export function companionLight(kind: CompanionKind, ground: THREE.Color, timeMs: number): THREE.Color {
+  const own = kind === 'darkRaven' ? 0.5 : kind === 'demon' ? Math.sin(Math.PI * (timeMs % 10000) / 10000) : 3;
+  const add = (channel: number) => Math.min(1, Math.max(0, channel + own));
+  return ground.setRGB(add(ground.r), add(ground.g), add(ground.b));
+}
+
 /** Whether an item is the Dark Raven (a Dark Lord's left hand): drawn flying, not in the hand. */
 export function isDarkRaven(item: AppearanceItem | null | undefined): boolean {
   return Boolean(item && item.group === HELPER_GROUP && item.number === Helper.DARK_RAVEN);
@@ -122,9 +133,10 @@ const ITEM_OF_KIND: Partial<Record<CompanionKind, number>> = {
   rudolph: Helper.RUDOLPH, panda: Helper.PANDA, unicorn: Helper.UNICORN, skeleton: Helper.SKELETON,
 };
 
-function modelSource(kind: CompanionKind, petInfo: PetInfo | undefined): ModelSource | null {
+export function modelSource(kind: CompanionKind, petInfo: PetInfo | undefined): ModelSource | null {
   const skill = SKILL_MODELS[kind];
-  if (skill) return { dir: 'Skill', fileName: skill, textureDir: ['Skill'], blendMesh: -1 };
+  // The Uniria's textures are in the Item folder (the Horn of Uniria has the same ones).
+  if (skill) return { dir: 'Skill', fileName: skill, textureDir: ['Skill', 'Item'], blendMesh: -1 };
   const number = ITEM_OF_KIND[kind];
   const source = number === undefined ? null : itemModel(HELPER_GROUP, number);
   if (!source) return null;
@@ -295,7 +307,8 @@ export abstract class Companion {
     this.group.visible = this.visible;
     if (!this.visible) return;
     this.model.pose(this.action, this.frame);
-    this.model.setLight(sampleModelLight(light, this.position.x, this.position.y, this.light), this.time / 1000);
+    const ground = sampleModelLight(light, this.position.x, this.position.y, this.light);
+    this.model.setLight(companionLight(this.kind, ground, this.time), this.time / 1000);
     keepEffectTask();
   }
 

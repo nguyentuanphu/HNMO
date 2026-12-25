@@ -22,7 +22,7 @@
     <value>Tên đăng nhập</value>
   </data>
   <data name="Account_PasswordHash_Caption" xml:space="preserve">
-    <value>Mã băm mật khẩu</value>
+    <value>Mật khẩu đăng nhập (đã mã hóa)</value>
   </data>
   <data name="Account_SecurityCode_Caption" xml:space="preserve">
     <value>Mã bảo mật</value>
@@ -31,7 +31,7 @@
     <value>E-mail</value>
   </data>
   <data name="Account_LanguageIsoCode_Caption" xml:space="preserve">
-    <value>Mã ngôn ngữ ISO</value>
+    <value>Ngôn ngữ</value>
   </data>
   <data name="Account_ChatBanUntil_Caption" xml:space="preserve">
     <value>Cấm chat đến</value>
@@ -46,7 +46,7 @@
     <value>Trạng thái</value>
   </data>
   <data name="Account_TimeZone_Caption" xml:space="preserve">
-    <value>Múi giờ</value>
+    <value>Chênh lệch múi giờ (giờ UTC)</value>
   </data>
   <data name="Account_VaultPassword_Caption" xml:space="preserve">
     <value>Mật khẩu kho đồ</value>
@@ -76,7 +76,7 @@
     <value>Số Goblin Point hiện có trong cửa hàng tiền mặt.</value>
   </data>
   <data name="Account_IsTemplate_Caption" xml:space="preserve">
-    <value>Tài khoản mẫu</value>
+    <value>Tài khoản mẫu thử nghiệm</value>
   </data>
   <data name="Account_IsTemplate_Description" xml:space="preserve">
     <value>Tài khoản mẫu có thể đăng nhập nhiều lần để thử nghiệm và chỉ được đọc.</value>
@@ -3564,6 +3564,33 @@
   <data name="CastleSiegeData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Công Thành Chiến</value></data>
   <data name="CrywolfData_TypeCaption" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
   <data name="CrywolfData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
+  <data name="Account_IsBot_Caption" xml:space="preserve">
+    <value>Tài khoản bot</value>
+  </data>
+  <data name="Account_IsNetworkObservationActive_Caption" xml:space="preserve">
+    <value>Ghi nhật ký gói tin mạng</value>
+  </data>
+  <data name="Account_AttributeGrants_Caption" xml:space="preserve">
+    <value>Chỉ số cộng thêm</value>
+  </data>
+  <data name="Character_TimedEffects_Caption" xml:space="preserve">
+    <value>Hiệu ứng đang có thời hạn</value>
+  </data>
+  <data name="Item_StorePriceItemDefinition_Caption" xml:space="preserve">
+    <value>Vật phẩm dùng để trả giá</value>
+  </data>
+  <data name="Item_StorePriceCoinType_Caption" xml:space="preserve">
+    <value>Loại xu trả giá</value>
+  </data>
+  <data name="Item_Serial_Caption" xml:space="preserve">
+    <value>Số sê-ri vật phẩm</value>
+  </data>
+  <data name="Item_PentagramElement_Caption" xml:space="preserve">
+    <value>Thuộc tính ngũ hành</value>
+  </data>
+  <data name="Item_PentagramErrtels_Caption" xml:space="preserve">
+    <value>Ngọc Errtel đã khảm</value>
+  </data>
   <data name="ItemCrafting_IntroducedIn_Caption" xml:space="preserve">
     <value>Có từ phiên bản</value>
   </data>

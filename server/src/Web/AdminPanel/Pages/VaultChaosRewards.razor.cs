@@ -31,6 +31,7 @@ public partial class VaultChaosRewards : ComponentBase
     private IReadOnlyList<(Guid Id, MiniGameType Type, byte Level, string Name)> _definitions = [];
     private List<MiniGameRewardEntryDto> _allRewards = [];
     private readonly Dictionary<Guid, List<MiniGameRewardEntryDto>> _rewardsByLevel = [];
+    private readonly Dictionary<Guid, HashSet<Guid>> _knownRewardIdsByLevel = [];
     private List<MiniGameRewardEntryDto> _editableRewards = [];
     private IReadOnlyList<(Guid Id, string Label)> _dropGroups = [];
     private Guid _selectedDefinitionId;
@@ -318,6 +319,7 @@ public partial class VaultChaosRewards : ComponentBase
         {
             rewards = this._allRewards.Where(r => r.MiniGameDefinitionId == this._selectedDefinitionId).ToList();
             this._rewardsByLevel.Add(this._selectedDefinitionId, rewards);
+            this._knownRewardIdsByLevel[this._selectedDefinitionId] = rewards.Select(r => r.RewardId).Where(id => id != Guid.Empty).ToHashSet();
         }
 
         this._editableRewards = rewards;
@@ -371,8 +373,13 @@ public partial class VaultChaosRewards : ComponentBase
         this._isSaving = true;
         try
         {
-            await this.RewardsOperations.SaveRewardsForDefinitionAsync(this._selectedDefinitionId, this._editableRewards, default).ConfigureAwait(true);
+            await this.RewardsOperations.SaveRewardsForDefinitionAsync(
+                this._selectedDefinitionId,
+                this._editableRewards,
+                default,
+                this._knownRewardIdsByLevel.GetValueOrDefault(this._selectedDefinitionId)).ConfigureAwait(true);
             this._rewardsByLevel.Remove(this._selectedDefinitionId);
+            this._knownRewardIdsByLevel.Remove(this._selectedDefinitionId);
             this.ToastService.ShowSuccess(L("Saved event level rewards.", "Đã lưu phần thưởng cấp sự kiện."));
             await this.LoadRewardsAsync().ConfigureAwait(true);
         }

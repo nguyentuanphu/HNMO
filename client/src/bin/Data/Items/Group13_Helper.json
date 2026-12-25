@@ -6619,7 +6619,6 @@
       "height": 1,
       "durability": 10,
       "tradable": false,
-      "droppable": false,
       "sellable": false,
       "personalShopSellable": false,
       "repairable": false,
@@ -7386,7 +7385,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7408,7 +7406,6 @@
       "width": 1,
       "height": 1,
       "durability": 255,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7430,7 +7427,6 @@
       "width": 1,
       "height": 1,
       "durability": 1,
-      "droppable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7975,7 +7971,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 122
       },
@@ -8002,7 +7997,6 @@
       "slot": "pendant",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 110
       },
@@ -8029,7 +8023,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 98
       },
@@ -8056,7 +8049,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 86
       },
@@ -8083,7 +8075,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 74
       },
@@ -8110,7 +8101,6 @@
       "slot": "ring",
       "statProfile": "helper",
       "durability": 60,
-      "droppable": false,
       "requirements": {
         "level": 62
       },

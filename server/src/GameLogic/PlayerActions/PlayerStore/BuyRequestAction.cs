@@ -34,6 +34,13 @@ public class BuyRequestAction
             return;
         }
 
+        if (TestModeGameSpeed.MustNotExchangeGoods(player, requestedPlayer))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (ReferenceEquals(player, requestedPlayer)
             || (player.Account is { } buyerAccount
                 && requestedPlayer.Account is { } sellerAccount
@@ -99,6 +106,14 @@ public class BuyRequestAction
         if (PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety
             && await safety.RefuseLockedItemAsync(requestedPlayer, item).ConfigureAwait(false))
         {
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
+        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player);
+        if (botPurchase is { IsAllowed: false })
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
             return;
         }
@@ -172,6 +187,13 @@ public class BuyRequestAction
                 return;
             }
 
+            if (botPurchase?.IsPriceAllowed(item, currentPrice) is false)
+            {
+                player.Logger.LogDebug("The merchants pay more for the item in slot {0} by now.", slot);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.NameMismatchOrPriceMissing, null)).ConfigureAwait(false);
+                return;
+            }
+
             // K3: bound status is checked again under the lock, right before the payment: the item may have been bound
             // since the check above (the account editor binds existing items).
             if (item.IsBoundToOwner())
@@ -240,6 +262,8 @@ public class BuyRequestAction
                     return;
                 }
 
+                // Right after the save, before any message: the sale is done, also when a message fails.
+                botPurchase?.Complete(price);
                 if (price.Kind == ShopPriceKind.AccountCoin)
                 {
                     PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);
@@ -300,6 +324,7 @@ public class BuyRequestAction
             {
                 if (!hasRemaining && offTrader.OffTradeStopWhenSoldOut && offTrader.AccountLoginName is { } offLogin)
                 {
+                    offTrader.LiveSessionTracker.StopReason = LiveStopReason.SoldOut;
                     await requestedPlayer.GameContext.OfflinePlayerManager.StopAsync(offLogin).ConfigureAwait(false);
                 }
                 else

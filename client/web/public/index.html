@@ -57,7 +57,7 @@
       #login:not([hidden]) ~ #loading { display: none; }
     }
     /* The game's touch buttons only in the world, not over the login and character choice. */
-    #login:not([hidden]) ~ #touchBar, #login:not([hidden]) ~ #touchFight, #login:not([hidden]) ~ #touchMore, #login:not([hidden]) ~ #touchRotate, #login:not([hidden]) ~ #mobileHud, #login:not([hidden]) ~ #mobileHudSheet { display: none !important; }
+    #login:not([hidden]) ~ #touchBar, #login:not([hidden]) ~ #touchFight, #login:not([hidden]) ~ #touchMore, #login:not([hidden]) ~ #mobileHud, #login:not([hidden]) ~ #mobileHudSheet { display: none !important; }
     .saved-accounts { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(201, 162, 74, .28); background: rgba(255, 255, 255, .03); }
     .saved-accounts-head { font-size: 11px; color: var(--gold); text-transform: uppercase; letter-spacing: .06em; }
     .saved-accounts-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -245,8 +245,8 @@
     .hnmo-guide-button[hidden] { display: none; }
     .hnmo-guide-button-flash { animation: hnmo-guide-flash 1.2s ease-in-out 3; }
     @keyframes hnmo-guide-flash { 50% { box-shadow: 0 0 12px 3px var(--gold); background: #3a2f12; } }
-    /* With the touch HUD: below the hero card on the left, clear of the expanded card and windows; 36 px to tap. */
-    body.hnmo-modern-hud .hnmo-guide-button { top: max(84px, calc(env(safe-area-inset-top, 0px) + 84px)); height: 36px; min-width: 36px; z-index: 25; }
+    /* With the touch HUD: below the hero card on the left, clear of the expanded card and windows; 44 px to tap. */
+    body.hnmo-modern-hud .hnmo-guide-button { top: max(84px, calc(env(safe-area-inset-top, 0px) + 84px)); height: 44px; min-width: 44px; z-index: 25; }
     body.hnmo-modern-hud:has(.mh-hero.mh-expanded) .hnmo-guide-button { top: max(156px, calc(env(safe-area-inset-top, 0px) + 156px)); }
     #guide { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 12px; }
     #guide .frame { position: relative; width: min(900px, 100%); height: min(88vh, 100%); background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }

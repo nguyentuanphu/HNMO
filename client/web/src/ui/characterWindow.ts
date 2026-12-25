@@ -5,7 +5,7 @@
 // (IncreaseCharacterStatPoint; game/stats.ts follows the server's answer), the hints of the damage and critical
 // damage rate lines, and the close buttons.
 
-import { openDocument, prepareDocument } from './rml.js';
+import { addWebStyle, openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
@@ -15,9 +15,18 @@ import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/ite
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { translate } from '../i18n.js';
+import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
+const TEXT_MARGIN = 16;     // the frame's art at each side, which no text runs onto
+const SUMMARY_MARGIN = 21;  // the same for the box with the level and experience
+const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
+/** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
+const WEB_CSS = `
+.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
+.level-text.counter-scaled { top: 56px; }
+`;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
 const REFRESH_MS = 100;  // the desktop syncs every frame; the class/server crossfade needs a steady tick
 
@@ -35,8 +44,8 @@ const CLASS_NAMES: string[][] = [
 // The desktop's texts (Localization/Game.en.resx), by their accessor names.
 const T = {
   STR: 'STR', AGI: 'AGI', STA: 'STA', ENG: 'ENG', Command: 'Command',
-  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP:%d / %d', PointD: 'Point: %d', DD1907: '[+]:%d%%|[-]:%d%%',
-  StatPointsAdded: 'Added', StatPointsRemoved: 'Removed',
+  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP:%d / %d', PointD: 'Point: %d', FruitChance: 'Fruit chance: +%d%% | -%d%%',
+  StatPointsDDDD: 'Added %d/%d | Removed %d/%d',
   DmgRateDDD: 'Dmg(rate): %d~%d (%d)', DmgDD: 'Dmg: %d~%d', AttackRateDD: 'Attack rate: %d (+%d)', AttackRateD: 'Attack rate: %d',
   DefenseRateDDD: 'Defense (rate):%d (%d +%d)', DefenseRateDD: 'Defense (rate):%d (%d)', DefenseDD: 'Defense: %d (+%d)',
   DefenseD: 'Defense: %d', AttackSpeedD: 'Attack speed: %d', DefenseRateDD2110: 'Defense rate: %d (+%d)',
@@ -212,6 +221,7 @@ export class CharacterWindow {
     this.refresh(false);
     const doc = await openDocument('character_info', this.model, { parent: this.parent, scale });
     this.doc = doc;
+    addWebStyle(doc, WEB_CSS);
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;
@@ -261,8 +271,36 @@ export class CharacterWindow {
       transformOrigin: 'left top',
     });
     this.doc.setScale(scale);
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     this.doc.update();
+    this.fitTexts();
+  }
+
+  /**
+   * Every text stays inside the frame, in each language and at each size of the window: one that would run onto the
+   * frame, or a stat's name onto its value, is drawn smaller. The modern theme sizes its own texts.
+   */
+  private fitTexts(): void {
+    const panel = this.panel;
+    if (!panel) return;
+    const frame = panel.getBoundingClientRect();
+    const scale = frame.width / PANEL_WIDTH;
+    if (scale <= 0) return;
+    const fit = (selector: string, room: (element: HTMLElement) => number): void => {
+      for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
+        const text = element.textContent ?? '';
+        if (!text || element.getClientRects().length === 0) continue;
+        const bold = Number(getComputedStyle(element).fontWeight) >= 600;
+        const size = this.model.text_px;
+        const wide = measureText(translate(text) ?? text, size, bold) * textScale();
+        element.style.fontSize = `calc(${(size * Math.min(1, room(element) / wide)).toFixed(2)}px * var(--hnmo-text-scale, 1))`;
+      }
+    };
+    const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
+    fit('.counter-scaled:is(.level-text, .exp-text, .point-probability-text, .point-text)', toRight(SUMMARY_MARGIN));
+    fit('.counter-scaled.attr-lines > span', toRight(TEXT_MARGIN));
+    fit('.levelup-point-text.counter-scaled', (element) => element.getBoundingClientRect().right - frame.left - TEXT_MARGIN * scale);
+    fit('.attr-label.counter-scaled', () => LABEL_WIDTH * scale);
   }
 
   // RmlClickIncreaseStat: one point to a stat (the Dark Lord's command too), while there are points to spend.
@@ -315,10 +353,11 @@ export class CharacterWindow {
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
     model.classname_text = `(${names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1]})`;
     if (this.options.serverName) {
-      // RenderSubjectTexts' sine-wave blend of the class name and the server name.
-      const alpha = Math.sin(performance.now() * 0.001) + 1;
-      model.classname_opacity = (127 * (2 - alpha)) / 255;
-      model.servername_opacity = (127 * alpha) / 255;
+      // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
+      // comes: blended, the two names lay on each other and neither could be read.
+      const wave = Math.sin(performance.now() * 0.001);
+      model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
+      model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
     }
 
     // BuildTableTexts.
@@ -329,12 +368,11 @@ export class CharacterWindow {
     if (hasFruitActivity) {
       const addPct = fruitChance(stats.usedFruitPoints, stats.maxFruitPoints);
       const remPct = fruitChance(stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints);
-      model.point_probability_text = `Fruit +${addPct}% / -${remPct}%`;
+      model.point_probability_text = format(T.FruitChance, addPct, remPct);
       const fruits = stats.level > 9
-        ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints === 0 ? 0 : -stats.usedNegativeFruitPoints,
-          -stats.maxNegativeFruitPoints]
+        ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints]
         : [0, 0, 0, 0];
-      model.point_text = `Fruit +${fruits[0]}/${fruits[1]} | -${Math.abs(fruits[2])}/${Math.abs(fruits[3])}`;
+      model.point_text = format(T.StatPointsDDDD, ...fruits);
     } else {
       model.point_probability_text = '';
       model.point_text = '';
@@ -398,6 +436,7 @@ export class CharacterWindow {
 
     if (update && this.doc) {
       this.doc.update();
+      this.fitTexts();
       if (this.hovered !== NO_HINT) this.showHint();
     }
   }

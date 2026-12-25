@@ -4,7 +4,7 @@
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { realmFeatures } from '../game/seasonNineClient.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, offeredWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
-import { fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
+import { fittedPanelScale, panelTextPx, uiScale } from './nativeText.js';
 
 interface Row { index: number; strife_text: string; map_name: string; req_level: string; req_zen: string; can_move: boolean; level_unmet: boolean; zen_unmet: boolean }
 interface MoveModel extends RmlModel {
@@ -15,7 +15,10 @@ interface MoveModel extends RmlModel {
 const MOVE_FIX_CSS = `
 #list_box { overflow: hidden !important; bottom: 32px !important; }
 #close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
-#close_label { position: static !important; left: auto !important; top: auto !important; transform: none !important; }
+/* In the middle of its bar: the theme's label is 2000px wide with a margin to match, which here pushed it out of the window. */
+#close_label { position: static !important; width: auto !important; margin: 0 !important; transform-origin: center !important; transform: scale(calc(1 / var(--root-scale, 1))) !important; }
+/* The first heading ends before the second one at each size of the window. */
+#head .col-strife { --fit-w: 38px; }
 @media (pointer: coarse) {
   .mc-row { min-height: calc(32px * var(--root-scale, 1)) !important; display: flex !important; align-items: center !important; }
   .mc-row .col { top: auto !important; }
@@ -68,7 +71,7 @@ export class MoveWindow {
     if (!this.doc) return;
     const scale = fittedPanelScale(230, 431, uiScale());
     this.doc.setScale(scale);
-    this.model.text_px = nativeTextPx();
+    this.model.text_px = panelTextPx(scale, this.doc.root);
     const panel = this.doc.$('#panel');
     if (panel) {
       const width = (panel.offsetWidth || 230) * scale;

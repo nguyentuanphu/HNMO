@@ -627,6 +627,11 @@ public static class ItemTraceRegistry
 
     private static void Enqueue(object record)
     {
+        if (TestWorldScope.Current is not null)
+        {
+            return;
+        }
+
         try
         {
             var pipeline = _pipeline;
@@ -753,7 +758,7 @@ public static class ItemTraceRegistry
 
     private static void AddAdminMade(Guid serial)
     {
-        if (serial == Guid.Empty || !AdminMadeSerials.TryAdd(serial, 0))
+        if (serial == Guid.Empty || TestWorldScope.Current is not null || !AdminMadeSerials.TryAdd(serial, 0))
         {
             return;
         }

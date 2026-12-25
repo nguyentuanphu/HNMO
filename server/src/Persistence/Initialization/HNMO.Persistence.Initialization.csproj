@@ -102,6 +102,27 @@
     <None Remove="Resources\S9_Terrain12.att" />
     <None Remove="Resources\S9_Terrain19.att" />
     <None Remove="Resources\S9_Terrain80.att" />
+    <None Remove="Resources\S9_Terrain1.att" />
+    <None Remove="Resources\S9_Terrain2.att" />
+    <None Remove="Resources\S9_Terrain3.att" />
+    <None Remove="Resources\S9_Terrain4.att" />
+    <None Remove="Resources\S9_Terrain5.att" />
+    <None Remove="Resources\S9_Terrain7.att" />
+    <None Remove="Resources\S9_Terrain8.att" />
+    <None Remove="Resources\S9_Terrain9.att" />
+    <None Remove="Resources\S9_Terrain25.att" />
+    <None Remove="Resources\S9_Terrain32.att" />
+    <None Remove="Resources\S9_Terrain34.att" />
+    <None Remove="Resources\S9_Terrain38.att" />
+    <None Remove="Resources\S9_Terrain39.att" />
+    <None Remove="Resources\S9_Terrain41.att" />
+    <None Remove="Resources\S9_Terrain42.att" />
+    <None Remove="Resources\S9_Terrain43.att" />
+    <None Remove="Resources\S9_Terrain52.att" />
+    <None Remove="Resources\S9_Terrain57.att" />
+    <None Remove="Resources\S9_Terrain58.att" />
+    <None Remove="Resources\S9_Terrain59.att" />
+    <None Remove="Resources\S9_Terrain64.att" />
   </ItemGroup>
 
   <ItemGroup>
@@ -192,6 +213,27 @@
     <EmbeddedResource Include="Resources\S9_Terrain12.att" />
     <EmbeddedResource Include="Resources\S9_Terrain19.att" />
     <EmbeddedResource Include="Resources\S9_Terrain80.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain1.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain2.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain3.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain4.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain5.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain7.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain8.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain9.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain25.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain32.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain34.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain38.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain39.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain41.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain42.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain43.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain52.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain57.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain58.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain59.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain64.att" />
   </ItemGroup>
 
   <ItemGroup>

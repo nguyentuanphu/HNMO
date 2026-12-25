@@ -15,6 +15,9 @@ using HNMO.Interfaces;
 /// </summary>
 public static class HostAccountLinkStore
 {
+    /// <summary>The <see cref="HostHubLinkStatus.Reason"/> of a state which couldn't be read, which says nothing about the link.</summary>
+    public const string UnreadableReason = "Unable to read host-link state.";
+
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountLink</c>.</summary>
     public const string LinkPropertyName = "HostAccountLink";
 
@@ -349,7 +352,7 @@ public static class HostAccountLinkStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new HostHubLinkStatus(false, null, null, [], null, "Unable to read host-link state.");
+            return new HostHubLinkStatus(false, null, null, [], null, UnreadableReason);
         }
     }
 
@@ -535,7 +538,7 @@ public static class HostAccountLinkStore
 
             root[MinRevisionPropertyName] = nextMinRevision;
             root[ClockHighWaterPropertyName] = nextClockHighWaterUtc;
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -563,7 +566,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -598,7 +601,7 @@ public static class HostAccountLinkStore
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
             root.Remove(RefusedPropertyName);
-            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
+            SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions), restrictOwnerOnly: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -1298,7 +1298,7 @@ public sealed class LicencePageTests
             var page = this._context.Render<Licence>();
             await page.Find("#license-request-check").ClickAsync(new());
             page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain(used ? "in use: up to 80" : "so it stays")));
-            this._settingsMock.Verify(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()), used ? Times.Once() : Times.Never());
+            this._settingsMock.Verify(s => s.SaveLicenseAsync(It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()), used ? Times.Once() : Times.Never());
         }
         finally
         {
@@ -1321,7 +1321,7 @@ public sealed class LicencePageTests
         this._settingsMock.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = path });
         this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "No license.", "m", path, false));
         this._settingsMock.Setup(s => s.CheckLicense(It.IsAny<byte[]>())).Returns(new LicenseStatusInfo(50, "Valid", "m", path, true, true, "Host"));
-        this._settingsMock.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
+        this._settingsMock.Setup(s => s.SaveLicenseAsync(It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
             .ThrowsAsync(new IOException($"Access to the path '{path}' is denied."));
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;

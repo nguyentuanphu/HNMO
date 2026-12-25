@@ -381,6 +381,12 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             return AssetCommitStatus.Refused;
         }
 
+        if (request.TransactionalAction is { } transactionalAction
+            && !await transactionalAction(null, null, cancellationToken).ConfigureAwait(false))
+        {
+            return AssetCommitStatus.Refused;
+        }
+
         foreach (var delta in request.JewelDeltas)
         {
             if (balances.FirstOrDefault(balance => balance.JewelKey == delta.JewelKey) is { } balance)

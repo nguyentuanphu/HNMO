@@ -19,7 +19,10 @@ internal sealed class CastleSiegeInitializer : InitializerBase
     private const short GateMonsterNumber = 277;
     private const short LifeStoneMonsterNumber = 278;
     private const short StatueMonsterNumber = 283;
-    private const int LifeStoneMaximumHealth = 10_000;
+    private const float LifeStoneLevel = 2f;
+    private const int LifeStoneMaximumHealth = 250_000;
+    private const float LifeStoneDefenseBase = 70f;
+    private const float LifeStoneDefenseRatePvm = 30f;
     private const byte SignOfLordItemGroup = 14;
     private const short SignOfLordItemNumber = 21;
     private const byte SignOfLordItemLevel = 3;
@@ -145,6 +148,11 @@ internal sealed class CastleSiegeInitializer : InitializerBase
         }
 
         var missingAttributes = new Dictionary<AttributeDefinition, float>();
+        if (!lifeStone.Attributes.Any(attribute => attribute.AttributeDefinition?.Id == Stats.Level.Id))
+        {
+            missingAttributes.Add(Stats.Level, LifeStoneLevel);
+        }
+
         if (!lifeStone.Attributes.Any(attribute => attribute.AttributeDefinition?.Id == Stats.MaximumHealth.Id))
         {
             missingAttributes.Add(Stats.MaximumHealth, LifeStoneMaximumHealth);
@@ -152,7 +160,12 @@ internal sealed class CastleSiegeInitializer : InitializerBase
 
         if (!lifeStone.Attributes.Any(attribute => attribute.AttributeDefinition?.Id == Stats.DefenseBase.Id))
         {
-            missingAttributes.Add(Stats.DefenseBase, 0);
+            missingAttributes.Add(Stats.DefenseBase, LifeStoneDefenseBase);
+        }
+
+        if (!lifeStone.Attributes.Any(attribute => attribute.AttributeDefinition?.Id == Stats.DefenseRatePvm.Id))
+        {
+            missingAttributes.Add(Stats.DefenseRatePvm, LifeStoneDefenseRatePvm);
         }
 
         if (missingAttributes.Count > 0)

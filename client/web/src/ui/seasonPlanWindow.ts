@@ -144,14 +144,13 @@ export class SeasonPlanWindow {
     for (const st of s.stages) {
       const card = document.createElement('div');
       card.className = 'hnmo-card';
-      card.style.borderColor = st.unlocked ? '#5fa354' : '#5a492e';
 
       const left = document.createElement('div');
       const title = document.createElement('strong');
       title.textContent = (isVi() ? st.nameVi : st.nameEn) || st.nameEn;
 
       const badge = document.createElement('span');
-      badge.className = 'hnmo-badge';
+      badge.className = st.unlocked ? 'hnmo-ok' : 'hnmo-muted';
       badge.style.marginLeft = '8px';
       badge.textContent = st.unlocked
         ? tx('OPEN', 'ĐÃ MỞ')

@@ -29,7 +29,7 @@
     <value></value>
   </data>
   <data name="Account_PasswordHash_Caption" xml:space="preserve">
-    <value>Password Hash</value>
+    <value>Login password (hashed)</value>
   </data>
   <data name="Account_PasswordHash_Description" xml:space="preserve">
     <value></value>
@@ -47,7 +47,7 @@
     <value></value>
   </data>
   <data name="Account_LanguageIsoCode_Caption" xml:space="preserve">
-    <value>Language Iso Code</value>
+    <value>Preferred language</value>
   </data>
   <data name="Account_LanguageIsoCode_Description" xml:space="preserve">
     <value></value>
@@ -77,7 +77,7 @@
     <value></value>
   </data>
   <data name="Account_TimeZone_Caption" xml:space="preserve">
-    <value>Time Zone</value>
+    <value>Time zone offset (UTC hours)</value>
   </data>
   <data name="Account_TimeZone_Description" xml:space="preserve">
     <value></value>
@@ -119,7 +119,7 @@
     <value>The available Goblin Points of the cash shop.</value>
   </data>
   <data name="Account_IsTemplate_Caption" xml:space="preserve">
-    <value>Is template account</value>
+    <value>Test template account</value>
   </data>
   <data name="Account_IsTemplate_Description" xml:space="preserve">
     <value>A template account can log in multiple times for test purposes and is read-only.</value>
@@ -6564,6 +6564,33 @@
   </data>
   <data name="CrywolfData_TypeCaptionPlural" xml:space="preserve">
     <value>Crywolf Data</value>
+  </data>
+  <data name="Account_IsBot_Caption" xml:space="preserve">
+    <value>Bot account</value>
+  </data>
+  <data name="Account_IsNetworkObservationActive_Caption" xml:space="preserve">
+    <value>Record network packets</value>
+  </data>
+  <data name="Account_AttributeGrants_Caption" xml:space="preserve">
+    <value>Bonus stat grants</value>
+  </data>
+  <data name="Character_TimedEffects_Caption" xml:space="preserve">
+    <value>Active timed effects</value>
+  </data>
+  <data name="Item_StorePriceItemDefinition_Caption" xml:space="preserve">
+    <value>Shop price item</value>
+  </data>
+  <data name="Item_StorePriceCoinType_Caption" xml:space="preserve">
+    <value>Shop price coin type</value>
+  </data>
+  <data name="Item_Serial_Caption" xml:space="preserve">
+    <value>Item serial number</value>
+  </data>
+  <data name="Item_PentagramElement_Caption" xml:space="preserve">
+    <value>Pentagram element</value>
+  </data>
+  <data name="Item_PentagramErrtels_Caption" xml:space="preserve">
+    <value>Socketed errtels</value>
   </data>
   <data name="ItemCrafting_IntroducedIn_Caption" xml:space="preserve">
     <value>Introduced In</value>

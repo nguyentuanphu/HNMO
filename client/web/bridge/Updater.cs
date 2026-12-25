@@ -348,6 +348,9 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>Gets or sets whether the emergency lock holds (set by the launcher).</summary>
+    internal Func<bool>? IsHostLocked { get; set; }
+
     /// <summary>Starts the update in the background (download, backup, then the copy installs it).</summary>
     /// <param name="stopHnmo">Stops HNMO (the game, the database, this program) once the copy waits for it.</param>
     /// <returns>Whether it started, and why not.</returns>
@@ -374,6 +377,17 @@ internal sealed class HnmoUpdater
             if (HostSettingsStore.IsUnreadable(this.SettingsFile))
             {
                 return (false, HostSettingsUnreadableException.Both);
+            }
+
+            if (ControlOperations.IsBackupInProgress)
+            {
+                return (false, "Cannot start an update while a backup is in progress. Try again once the backup completes. / Không thể cập nhật trong khi đang sao lưu.");
+            }
+
+            if (this.IsHostLocked?.Invoke() ?? false)
+            {
+                // The new version counts as good once its games run, which the lock prevents: it would only be taken back.
+                return (false, "HNMO is locked (emergency lock). Unlock it with Start, then update. / HNMO đang bị khóa khẩn cấp. Hãy mở khóa bằng nút Bật rồi cập nhật.");
             }
 
             if (!IsNewer(this._latest, this.CurrentVersion)
@@ -580,24 +594,14 @@ internal sealed class HnmoUpdater
         var serverDir = Path.Combine(this._root, "server");
         var settingsPath = HostSettingsStore.ResolveDefaultPath(Directory.Exists(serverDir) ? serverDir : this._root);
         var hostSettings = HostSettingsStore.TryLoad(settingsPath);
-        var configured = hostSettings?.LicenseFilePath;
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configured))
+        if (Path.GetDirectoryName(settingsPath) is { } saveDir
+            && FolderLicenceFiles.ReadStored(Path.Combine(saveDir, HubFolderLimits.StateFileName)) is { } stored)
         {
-            if (Path.IsPathRooted(configured))
-            {
-                candidates.Add(configured);
-            }
-            else
-            {
-                candidates.Add(Path.Combine(this._root, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
-            }
+            return stored;
         }
 
-        candidates.Add(Path.Combine(this._root, "license.hnmo"));
-        candidates.Add(Path.Combine(serverDir, "license.hnmo"));
-        var found = candidates.FirstOrDefault(File.Exists);
+        // The server program hasn't taken the file of an earlier version over yet.
+        var found = FolderLicenceFiles.OldFiles(this._root, serverDir, hostSettings?.LicenseFilePath).FirstOrDefault(File.Exists);
         return found is null ? null : File.ReadAllText(found);
     }
 
@@ -1072,14 +1076,15 @@ internal sealed class HnmoUpdater
         }
         catch (Exception ex)
         {
+            const string safeDownloadFailure = "The update download failed; nothing was changed.";
             this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeDownloadFailure;
             }
 
-            return (false, ex.Message);
+            return (false, safeDownloadFailure);
         }
     }
 
@@ -1291,12 +1296,12 @@ internal sealed class HnmoUpdater
             var runner = Path.Combine(this._saveDir, "updates", "runner");
             if (UpdateApplier.IsRunnerInUse(plan.Root))
             {
-                throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
+                throw new UserFacingUpdateException("The installer of the last update is still finishing: try again in a minute.");
             }
 
             if (this.IsBackupRestoreActive())
             {
-                throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
+                throw new UserFacingUpdateException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
@@ -1335,10 +1340,13 @@ internal sealed class HnmoUpdater
         {
             this._logger.LogError(ex, "HNMO update failed before installing; nothing was changed.");
             UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
+            var safeMessage = ex is UserFacingUpdateException
+                ? ex.Message
+                : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeMessage;
             }
         }
     }
@@ -1353,7 +1361,8 @@ internal sealed class HnmoUpdater
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException($"The save game couldn't be backed up: {text}");
+                this._logger.LogWarning("Pre-update backup failed with HTTP {StatusCode}: {Body}", (int)response.StatusCode, text);
+                throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.");
             }
 
             // SF1: without a backup holding the database (pg_dump failed, or the database didn't answer) nothing is installed:
@@ -1362,24 +1371,27 @@ internal sealed class HnmoUpdater
             var name = document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var n) ? n.GetString() : null;
             if (string.IsNullOrEmpty(name))
             {
-                throw new InvalidOperationException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
+                throw new UserFacingUpdateException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
             }
 
             if (!document.RootElement.TryGetProperty("databaseDump", out var dump) || dump.ValueKind != JsonValueKind.True)
             {
-                throw new InvalidOperationException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
+                throw new UserFacingUpdateException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
             }
 
             return name;
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"The save game couldn't be backed up: {ex.Message}", ex);
+            this._logger.LogWarning(ex, "Pre-update backup HTTP request failed.");
+            throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.");
         }
     }
 
+    private sealed class UserFacingUpdateException(string message) : InvalidOperationException(message);
+
     private bool IsBackupRestoreActive() =>
-        GameLauncher.IsAnyRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
+        GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
 
     /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
     /// <param name="path">The file.</param>
@@ -4079,8 +4091,9 @@ internal static class UpdateApplier
                 return false;
             }
 
-            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start", null).ConfigureAwait(false);
-            return start.IsSuccessStatusCode;
+            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start?{ControlEndpoints.KeepLockQueryName}=1", null).ConfigureAwait(false);
+            return start.IsSuccessStatusCode
+                || (await start.Content.ReadAsStringAsync().ConfigureAwait(false)).Contains($"\"{GameLauncher.HostLockedMessageKey}\"", StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

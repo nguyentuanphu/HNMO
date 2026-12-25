@@ -361,6 +361,36 @@ internal class Version097dDataInitializationTests
     }
 
     /// <summary>
+    /// An existing Classic database keeps its settings with empty reference markers. The update reads them; an exception
+    /// would keep the server from starting. Settings which it can't read stay as they are.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassicDailyEventUpdateReadsSavedSettingsWithMarkersAsync()
+    {
+        using var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+        var missionsPlugIn = context.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+        missionsPlugIn.TypeId = typeof(HNMO.GameLogic.PlugIns.Missions.MissionsPlugIn).GUID;
+        config.PlugInConfigurations.Add(missionsPlugIn);
+        var defaults = new HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration { Missions = HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration.CreateDefaultMissions() };
+        HNMO.PlugIns.PlugInConfigurationExtensions.SetConfiguration(missionsPlugIn, defaults, System.Text.Json.Serialization.ReferenceHandler.Preserve);
+        missionsPlugIn.CustomConfiguration = System.Text.RegularExpressions.Regex.Replace(missionsPlugIn.CustomConfiguration!, "\"\\$id\": \"\\d+\"", "\"$id\": \"\"");
+        Assert.That(missionsPlugIn.CustomConfiguration, Does.Contain("\"$id\": \"\"").And.Contain("\"$values\""));
+        var update = new HNMO.Persistence.Initialization.Updates.ClassicMissionsDailyEventUpdatePlugIn();
+
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        var updated = HNMO.PlugIns.PlugInConfigurationExtensions.GetConfiguration<HNMO.GameLogic.PlugIns.Missions.MissionsConfiguration>(missionsPlugIn, null)!;
+        Assert.That(updated.Missions, Has.Count.EqualTo(defaults.Missions.Count));
+        Assert.That(updated.Missions.Single(m => m.Id == "daily-event").TitleEn, Does.Contain("Blood Castle").And.Not.Contain("Chaos Castle"));
+
+        missionsPlugIn.CustomConfiguration = "{ not readable";
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(missionsPlugIn.CustomConfiguration, Is.EqualTo("{ not readable"));
+    }
+
+    /// <summary>
     /// Classic 0.97d test accounts do not receive Dark Lord or any other class inactive in Classic 0.97d.
     /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>

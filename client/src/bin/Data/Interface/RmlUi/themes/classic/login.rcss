@@ -174,3 +174,13 @@ body {
 	color: #b8b0a0;
 	white-space: nowrap;
 }
+
+#classic_box .credential-warning {
+	position: absolute;
+	left: calc(-20 * var(--px));
+	right: calc(-20 * var(--px));
+	top: calc(176 * var(--px));
+	text-align: center;
+	font-size: calc(8 * var(--px));
+	color: #ff9b7a;
+}

@@ -10,6 +10,7 @@
   <data name="MiniGameEnterFailed" xml:space="preserve"><value>无法进入此活动。</value></data>
   <data name="MiniGameEntranceFeeRequiredFormat" xml:space="preserve"><value>参加此活动需要支付 {0} 金币。</value></data>
   <data name="MiniGameNotConfigured" xml:space="preserve"><value>此服务器尚未配置该活动，无法开启。</value></data>
+  <data name="GuildWarIsOff" xml:space="preserve"><value>本服务器已关闭战盟战争。</value></data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve"><value>战盟战争期间无法参加此活动。</value></data>
   <data name="MiniGameNotOpenFormat" xml:space="preserve"><value>{0} 当前尚未开放。</value></data>
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve"><value>红名玩家无法进入！</value></data>
@@ -68,6 +69,9 @@
   </data>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>另一个移动护身符正在使用中。</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>该卖家今天不再卖给你了（每天最多 {0} 件）。</value>
   </data>
   <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
     <value>此物品无法在此地图使用。</value>

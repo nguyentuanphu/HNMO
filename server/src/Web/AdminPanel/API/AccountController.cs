@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.API;
 
 using System.Text.Json.Nodes;
 using System.Threading;
+using HNMO.DataModel.Entities;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
@@ -116,17 +117,23 @@ public class AccountController : ControllerBase
             return this.BadRequest(new { error = "An e-mail address is needed." });
         }
 
-        var page = await operations.SearchAsync(email, null, 0, 100, cancellationToken).ConfigureAwait(false);
-        var matches = (page["items"]?.AsArray() ?? [])
-            .Where(item => string.Equals(item?["EMail"]?.GetValue<string>() ?? item?["eMail"]?.GetValue<string>(), email, StringComparison.OrdinalIgnoreCase))
-            .Select(item => item?["LoginName"]?.GetValue<string>() ?? item?["loginName"]?.GetValue<string>())
-            .Where(name => !string.IsNullOrEmpty(name))
-            .ToList();
-        return matches.Count switch
+        var matches = await operations.FindByExactEmailAsync(email, cancellationToken).ConfigureAwait(false);
+        if (matches.Count == 0)
         {
-            0 => this.NotFound(new { error = "No account has this address." }),
-            1 => this.Ok(new { loginName = matches[0] }),
-            _ => this.Conflict(new { error = "Several accounts have this address." }),
-        };
+            return this.NotFound(new { error = "No account has this address." });
+        }
+
+        if (matches.Count > 1)
+        {
+            return this.Conflict(new { error = "Several accounts have this address." });
+        }
+
+        var match = matches[0];
+        if (match.IsBot || match.State is AccountState.Banned or AccountState.TemporarilyBanned)
+        {
+            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = "blocked" });
+        }
+
+        return this.Ok(new { loginName = match.LoginName });
     }
 }

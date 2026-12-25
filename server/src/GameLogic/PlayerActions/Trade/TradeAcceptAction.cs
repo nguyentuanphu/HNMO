@@ -48,6 +48,13 @@ public class TradeAcceptAction : BaseTradeAction
         }
 
         var tradePartner = session.Requester;
+        if (accept && TestModeGameSpeed.MustNotExchangeGoods(tradeAccepter as Player, tradePartner as Player))
+        {
+            // i230: the speed-up was used after the request.
+            await TestModeGameSpeed.ShowExchangeRefusedAsync((Player)tradeAccepter).ConfigureAwait(false);
+            accept = false;
+        }
+
         if (accept)
         {
             if (!session.TryBeginAccept(tradeAccepter))

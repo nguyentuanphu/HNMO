@@ -27,6 +27,7 @@ public partial class FixedOptions : ComponentBase
 {
     private FixedItemOptionsConfiguration? _configuration;
     private bool _isActive;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private int _saves;
@@ -185,6 +186,7 @@ public partial class FixedOptions : ComponentBase
                 typeof(FixedItemOptionsPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._edit = PlugInSettingsEdit.Of(typeof(FixedItemOptionsPlugIn), saved, this._isActive);
             this._gameConfiguration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             this._words = new GameWords(this._gameConfiguration);
             var cfg = saved ?? new FixedItemOptionsConfiguration();
@@ -226,29 +228,7 @@ public partial class FixedOptions : ComponentBase
                 r.ExcellentBitsBeforeUpdate = null;
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(FixedItemOptionsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<FixedItemOptionsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(FixedItemOptionsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Fixed item options saved.", "Đã lưu cài đặt cố định dòng trang bị."));
             this._saves++;

@@ -75,7 +75,7 @@ else if (this._draft is { } draft && this._context is { } context)
         <div><h2 class="h4 mb-0">@this._selected.Name</h2><small>@this._selected.Locations</small></div>
         <button type="button" class="btn btn-outline-secondary ms-auto shop-reload" disabled="@this._busy" @onclick="this.ReloadAsync" title="@Resources.ShopEditorReload">@Resources.ShopEditorReload</button>
     </div>
-    <ShopWorkspace @key="draft" Draft="draft" Definitions="this._definitions" Classes="this._classes" LookupContext="context" Busy="this._busy" Changed="this.StateHasChanged" />
+    <ShopWorkspace @key="draft" Draft="draft" Definitions="this._definitions" Classes="this._classes" LookupContext="context" MaximumInventoryMoney="this._maximumInventoryMoney" Busy="this._busy" Changed="this.StateHasChanged" />
     <div class="shop-save-bar mt-3 p-3 border rounded">
         <strong class="shop-summary" aria-live="polite">@SummaryText(draft.Summary)</strong>
         <div class="d-flex gap-2 mt-2">

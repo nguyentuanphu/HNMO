@@ -209,6 +209,46 @@ public sealed class MoneyAuditReproTests
         Assert.That(status, Is.Not.EqualTo(EscrowContractStatus.Completed), "escrow settled although EscrowContractsPlugIn.IsActive == false");
     }
 
+    /// <summary>A transfer for a contract on hold belongs to the contract: it's noted there and isn't kept as an unknown top-up.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATransferForAHeldContractIsNotedAtTheContractAsync()
+    {
+        var file = Path.Combine(this._dir.FullName, "escrow-held.json");
+        var escrowCfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            HostVndEnabled = true,
+            HostVndComplianceAcknowledged = true,
+            HostVndBankAccountNumber = "8888",
+            FileName = file,
+            HostVndFeePercent = 0,
+        };
+        var store = EscrowStore.Open(file);
+        var host = new EscrowHostVndEngine(escrowCfg, store);
+        var now = DateTime.UtcNow;
+        var created = host.CreateHostVndContract("seller1", "CharS", string.Empty, [new EscrowItemSnapshot { Group = 7, Number = 22, Level = 1, NameEn = "Helm" }], 0, null, 50_000, "970407", "Tcb", "1909001122", "SELLER", 24, true, now).Contract!;
+        var reserved = host.ReserveForHostPayment("buyer1", "CharB", created.ContractId, now).Contract!;
+        Assert.That(new EscrowEngine(escrowCfg, store).SetFrozen(created.ContractId, freeze: true, "check"), Is.True);
+
+        var controller = this.CreateController(active: true, this._config, escrow: (true, escrowCfg));
+        var body = JsonDocument.Parse($$"""{"error":0,"data":[{"id":6,"tid":"FTH1","description":"{{reserved.HostVnd!.PaymentReference}}","amount":50000}]}""").RootElement;
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.That(await controller.CassoAsync(body).ConfigureAwait(false), Is.TypeOf<OkObjectResult>());
+        }
+
+        var contract = store.Read(d => d.Contracts.Single());
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Frozen));
+            Assert.That(contract.HostVnd!.PayoutStatus, Is.EqualTo(EscrowHostVndEngine.PaidOnHoldStatus));
+            Assert.That(contract.HostVnd!.PaidOnHoldVnd, Is.EqualTo(50_000));
+            Assert.That(contract.LatePayments, Is.Empty);
+            Assert.That(this._store.Parked(), Is.Empty);
+        });
+    }
+
     /// <summary>Admin confirm followed by webhook for the same pending top-up must credit once (unified reference).</summary>
     /// <returns>The task.</returns>
     [Test]

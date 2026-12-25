@@ -481,7 +481,7 @@ public class LoginAction
     /// <returns><c>true</c>, when the player holds the registration of the account now.</returns>
     private async ValueTask<bool> StopOfflineSessionAndReserveAsync(Player player, IGameServerContext gameServerContext, string username)
     {
-        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopAsync(username).AsTask()).ConfigureAwait(false))
+        if (!await this.WaitForOfflineSessionStopAsync(player, username, () => gameServerContext.OfflinePlayerManager.StopForOwnerAsync(username).AsTask()).ConfigureAwait(false))
         {
             return false;
         }
@@ -943,7 +943,7 @@ public class LoginAction
 
         try
         {
-            await player.GameContext.OfflinePlayerManager.StopAsync(username).ConfigureAwait(false);
+            await player.GameContext.OfflinePlayerManager.StopForOwnerAsync(username).ConfigureAwait(false);
             var account = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
             if (account is null)
             {

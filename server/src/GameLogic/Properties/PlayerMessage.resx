@@ -561,6 +561,9 @@
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Killers can't enter!</value>
   </data>
+  <data name="GuildWarIsOff" xml:space="preserve">
+    <value>Guild war is off on this server.</value>
+  </data>
   <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
     <value>You can't enter this event during a guild war.</value>
   </data>
@@ -1334,6 +1337,9 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Another Talisman of Mobility is already in use.</value>
+  </data>
+  <data name="StoreSellsNoMoreToday" xml:space="preserve">
+    <value>This seller has nothing more for you today (at most {0} items a day).</value>
   </data>
   <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
     <value>This item can't be used on this map.</value>
