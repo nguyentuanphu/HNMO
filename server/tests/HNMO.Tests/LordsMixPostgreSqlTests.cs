@@ -14,6 +14,7 @@ using HNMO.Persistence.EntityFramework;
 
 /// <summary>
 /// Tests the Lord's Mix and its limit against a real PostgreSQL database, which several game servers share.
+/// Needs <c>HNMO_TEST_POSTGRES</c> (see <see cref="PlayerPostgreSqlTestBase"/>).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
