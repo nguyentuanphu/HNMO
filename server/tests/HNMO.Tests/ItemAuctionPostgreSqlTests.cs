@@ -387,6 +387,108 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(await store.PeekDeliveriesAsync(buyer.Account!.LoginName).ConfigureAwait(false), Has.Count.EqualTo(2));
     }
 
+    [Test]
+    public async Task EndToEnd_BidOutbidSettleAndClaimOnce_SurvivesRestartInPostgresAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var storeBeforeRestart = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await storeBeforeRestart.EnsureSchemaAsync().ConfigureAwait(false);
+        var plugInBeforeRestart = new ItemAuctionPlugIn
+        {
+            StoreOverride = storeBeforeRestart,
+            Configuration = new AuctionConfiguration
+            {
+                SafeZoneOnly = false,
+                ListingZenFee = 500,
+                FeePercent = 10,
+                GremoryExpiryDays = 7,
+            },
+        };
+
+        var seller = await this.LoadAsync("test0").ConfigureAwait(false);
+        var bidder1 = await this.LoadAsync("test1").ConfigureAwait(false);
+        var bidder2 = await this.LoadAsync("test2").ConfigureAwait(false);
+        var sellerStartMoney = seller.Money;
+        var bidder1StartMoney = bidder1.Money;
+        var bidder2StartMoney = bidder2.Money;
+
+        var item = this.CreateItemWithOption(seller);
+        item.ItemSlot = HNMO.DataModel.InventoryConstants.EquippableSlotsCount;
+        await seller.Inventory!.AddItemAsync(item.ItemSlot, item).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // 1. Create auction, bid, and outbid.
+        Assert.That(await plugInBeforeRestart.CreateAuctionAsync(seller, item.ItemSlot, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false), Is.True);
+        var active = (await storeBeforeRestart.ListActiveAuctionsAsync().ConfigureAwait(false))
+            .Single(a => a.SellerLogin == seller.Account!.LoginName);
+
+        Assert.That(await plugInBeforeRestart.PlaceBidAsync(bidder1, active.Id, 1000).ConfigureAwait(false), Is.True);
+        Assert.That(await plugInBeforeRestart.PlaceBidAsync(bidder2, active.Id, 1500).ConfigureAwait(false), Is.True);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await bidder1.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await bidder2.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // 2. Simulate server restart after outbid: bidder1 claims outbid refund once.
+        var storeAfterBidRestart = new PostgresItemAuctionStore(this.DatabaseConnection);
+        var plugInAfterBidRestart = new ItemAuctionPlugIn
+        {
+            StoreOverride = storeAfterBidRestart,
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
+        };
+
+        var bidder1Reloaded = await this.LoadAsync("test1").ConfigureAwait(false);
+        await plugInAfterBidRestart.ClaimAsync(bidder1Reloaded).ConfigureAwait(false);
+        await plugInAfterBidRestart.ClaimAsync(bidder1Reloaded).ConfigureAwait(false);
+        Assert.That(await bidder1Reloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var bidder1Verify = await this.LoadAccountAsync("test1").ConfigureAwait(false);
+        await bidder1Verify.SetSelectedCharacterAsync(bidder1Verify.Account!.Characters.First(c => c.Name == bidder1.SelectedCharacter!.Name)).ConfigureAwait(false);
+        Assert.That(bidder1Verify.Money, Is.EqualTo(bidder1StartMoney));
+
+        // 3. Auction ends, then simulate another server restart before seller & winner claim.
+        await storeAfterBidRestart.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
+
+        var storeAfterSettleRestart = new PostgresItemAuctionStore(this.DatabaseConnection);
+        var plugInAfterSettleRestart = new ItemAuctionPlugIn
+        {
+            StoreOverride = storeAfterSettleRestart,
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500, FeePercent = 10, GremoryExpiryDays = 7 },
+        };
+
+        var sellerReloaded = await this.LoadAsync("test0").ConfigureAwait(false);
+        await plugInAfterSettleRestart.ClaimAsync(sellerReloaded).ConfigureAwait(false);
+        await plugInAfterSettleRestart.ClaimAsync(sellerReloaded).ConfigureAwait(false);
+        Assert.That(await sellerReloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var bidder2Reloaded = await this.LoadAsync("test2").ConfigureAwait(false);
+        await plugInAfterSettleRestart.ClaimAsync(bidder2Reloaded).ConfigureAwait(false);
+        await plugInAfterSettleRestart.ClaimAsync(bidder2Reloaded).ConfigureAwait(false);
+        Assert.That(await bidder2Reloaded.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // 4. Fresh reload from PostgreSQL verifies Zen, item, and zero remaining exposure.
+        var sellerVerify = await this.LoadAccountAsync("test0").ConfigureAwait(false);
+        await sellerVerify.SetSelectedCharacterAsync(sellerVerify.Account!.Characters.First(c => c.Name == seller.SelectedCharacter!.Name)).ConfigureAwait(false);
+        Assert.That(sellerVerify.Money, Is.EqualTo(sellerStartMoney - 500 + 1350));
+        Assert.That(sellerVerify.SelectedCharacter!.Inventory!.Items.Count, Is.Zero);
+
+        var bidder2Verify = await this.LoadAccountAsync("test2").ConfigureAwait(false);
+        await bidder2Verify.SetSelectedCharacterAsync(bidder2Verify.Account!.Characters.First(c => c.Name == bidder2.SelectedCharacter!.Name)).ConfigureAwait(false);
+        Assert.That(bidder2Verify.Money, Is.EqualTo(bidder2StartMoney - 1500));
+        Assert.That(bidder2Verify.SelectedCharacter!.Inventory!.Items.Count, Is.EqualTo(1));
+
+        foreach (var login in new[] { "test0", "test1", "test2" })
+        {
+            Assert.That(await storeAfterSettleRestart.PeekDeliveriesAsync(login).ConfigureAwait(false), Is.Empty);
+            Assert.That(await storeAfterSettleRestart.PeekPayoutsAsync(login).ConfigureAwait(false), Is.Empty);
+            Assert.That(await storeAfterSettleRestart.HasOpenExposureForAccountAsync(login).ConfigureAwait(false), Is.False);
+        }
+    }
+
     private sealed class SerialHookAuctionStore(IAuctionStore inner, Func<Task> onHasActiveSerial) : IAuctionStore
     {
         public Task EnsureSchemaAsync(System.Threading.CancellationToken cancellationToken = default)
