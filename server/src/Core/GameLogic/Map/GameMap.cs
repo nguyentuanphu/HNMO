@@ -46,6 +46,9 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <summary>Gets or sets who is told about the deaths of monsters, if the map belongs to an event.</summary>
     internal IDeathObserver? DeathObserver { get; set; }
 
+    /// <summary>Gets or sets those who are always there, if they follow changes of the configuration.</summary>
+    internal IDisposable? Population { get; set; }
+
     /// <summary>Gets or sets the running game to which it belongs.</summary>
     internal IGameContext? GameContext { get; set; }
 
@@ -131,6 +134,7 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <summary>Ends everything on the map. One which can't end doesn't keep the others.</summary>
     internal void Clear()
     {
+        this.Population?.Dispose();
         foreach (var item in this.GetObjects())
         {
             try

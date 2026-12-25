@@ -49,7 +49,17 @@ public sealed class MapInitializer : IMapInitializer
     }
 
     /// <inheritdoc />
-    public ValueTask InitializeAsync(GameMap map) => this.SpawnAsync(map, null, x => x.SpawnTrigger == SpawnTrigger.Automatic);
+    public ValueTask InitializeAsync(GameMap map)
+    {
+        if (this._gameContext.ConfigurationChangeMediator is not { } mediator)
+        {
+            return this.SpawnAsync(map, null, x => x.SpawnTrigger == SpawnTrigger.Automatic);
+        }
+
+        var population = new MapPopulation(map, this._gameContext, mediator, (area, npcs) => this.InitializeSpawnAsync(map, area, null, npcs.Add));
+        map.Population = population;
+        return population.StartAsync();
+    }
 
     /// <inheritdoc />
     public ValueTask InitializeNpcsOnEventStartAsync(GameMap map, IEventStateProvider eventState)

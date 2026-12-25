@@ -204,6 +204,20 @@ internal sealed class GameServerContainerTests : IGameServerFactory
         Assert.That(this._gameServers.Keys, Is.EquivalentTo(new[] { 0, 5 }));
     }
 
+    /// <summary>The configuration of the game is known when the servers are made.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ConfigurationOfTheGameAsync()
+    {
+        using var context = this._storage.CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+        (await context.GetAsync<GameServerDefinition>().ConfigureAwait(false)).Single(x => x.ServerID == 1).GameConfiguration = configuration;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(this._container.GameConfiguration, Is.Null);
+        await this._container.StartAsync(default).ConfigureAwait(false);
+        Assert.That(this._container.GameConfiguration, Is.SameAs(configuration));
+    }
+
     private async Task StoreAsync(byte id)
     {
         using var context = this._storage.CreateNewContext();

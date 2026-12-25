@@ -37,6 +37,9 @@ public sealed class GameServerContainer(
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private IContext? _context;
 
+    /// <summary>Gets the configuration with which the game servers run; <c>null</c> before they are made.</summary>
+    public GameConfiguration? GameConfiguration { get; private set; }
+
     /// <inheritdoc />
     public async ValueTask RestartAllAsync(bool onDatabaseInit) => await this.RestartAllAsync(onDatabaseInit, CancellationToken.None).ConfigureAwait(false);
 
@@ -128,7 +131,9 @@ public sealed class GameServerContainer(
     {
         // The servers use the objects of this context as long as they run.
         this._context ??= persistenceContextProvider.CreateNewConfigurationContext();
-        return await this._context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false);
+        List<GameServerDefinition> definitions = [.. await this._context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false)];
+        this.GameConfiguration = definitions.Find(x => x.GameConfiguration is not null)?.GameConfiguration;
+        return definitions;
     }
 
     private void AddServer(GameServerDefinition definition)
