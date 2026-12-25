@@ -207,6 +207,7 @@ public class ClientUpdaterHardeningTests
                 missingSigHttp, "https://srv.test", null, dir, "en", null, false, null, new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(execMissing.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
             Assert.That(execMissing.Message, Does.Contain("failed verification"));
+            Assert.That(execMissing.DiagnosticReason, Does.Contain("signature").Or.Contain("404").Or.Contain("missing"));
 
             // 3. Negative control: forged / wrong-key .sig and tampered manifest -> both rejected.
             using var badSigHttp = new HttpClient(new StubHandler(req => req.RequestUri!.AbsolutePath switch
@@ -798,6 +799,7 @@ public class ClientUpdaterHardeningTests
                 trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(noHubMissingSigRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
             Assert.That(noHubMissingSigRes.Message, Does.Contain("failed verification"));
+            Assert.That(noHubMissingSigRes.DiagnosticReason, Does.Contain("signature").Or.Contain("404"));
 
             // UpToDate short-circuit when already on 1.0.9
             File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.9");
@@ -813,7 +815,8 @@ public class ClientUpdaterHardeningTests
                 var forgedServerRes = await PakRepairAndUpdater.ExecuteUpdateAsync(
                     http, "https://down-srv.test", "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
                 Assert.That(forgedServerRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed), $"Mode {badSigMode}");
-            Assert.That(forgedServerRes.Message, Does.Contain("failed verification"));
+                Assert.That(forgedServerRes.Message, Does.Contain("failed verification"));
+                Assert.That(forgedServerRes.DiagnosticReason, Is.Not.Null.And.Not.Empty);
             }
 
             // 4. Negative hub controls: missing domain prefix, forged archive .sig, corrupt zip hash, ZipSlip
@@ -835,6 +838,7 @@ public class ClientUpdaterHardeningTests
                 http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(badHashRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
             Assert.That(badHashRes.Message, Does.Contain("failed verification"));
+            Assert.That(badHashRes.DiagnosticReason, Does.Contain("hash").Or.Contain("SHA-256").Or.Contain("match"));
 
             serveCorruptZipByte = false;
             serveZipSlip = true;
@@ -842,6 +846,7 @@ public class ClientUpdaterHardeningTests
                 http, null, "https://hub.test/latest.json", clientDir, "en", trustedPublicKeysPem: new[] { _pubKeyPem }).ConfigureAwait(false);
             Assert.That(slipRes.Outcome, Is.EqualTo(ClientUpdateOutcome.Failed));
             Assert.That(slipRes.Message, Does.Contain("failed verification"));
+            Assert.That(slipRes.DiagnosticReason, Does.Contain("escapes").Or.Contain("Zip").Or.Contain("path").Or.Contain("Unsafe"));
 
             // 5. Content-addressed per-file hub fallback downloads from <hubRoot>/files/<sha256> cleanly.
             serveZipSlip = false;
