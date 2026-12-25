@@ -13,6 +13,8 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
@@ -179,6 +181,7 @@ public class SeasonNineEventsTests
                 FileName = path,
                 ArcaBattleWinnerZen = 3_000_000,
                 ArcaBattleWinnerCoins = 0,
+                ArcaBattleMinGuildMembers = 1,
             };
             var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [92, 96]).ConfigureAwait(false);
 
@@ -235,6 +238,7 @@ public class SeasonNineEventsTests
 
             var outsider = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
             outsider.Account!.IsBot = false;
+            outsider.Account.LoginName = "s9_edge";
             outsider.SelectedCharacter!.Name = "EdgeVictim";
             await context.AddPlayerAsync(outsider).ConfigureAwait(false);
 
@@ -293,6 +297,9 @@ public class SeasonNineEventsTests
                 TormentedSquareRoundsCount = 3,
                 TormentedSquareWinnerZen = 5_000_000,
                 TormentedSquareWinnerCoins = 0,
+                TormentedSquareMinPlayers = 1,
+                TormentedSquareMinPartyUsers = 1,
+                TormentedSquareMinTeams = 1,
             };
             var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [102]).ConfigureAwait(false);
             var map102 = context.Configuration.Maps.First(m => m.Number == 102);
@@ -324,6 +331,110 @@ public class SeasonNineEventsTests
             {
                 File.Delete(path);
             }
+        }
+    }
+
+    /// <summary>A player who is alone in an event which needs more players gets no prize; with enough players there is one.</summary>
+    /// <param name="eventKey">The event.</param>
+    /// <param name="mapNumber">The map of the event.</param>
+    /// <param name="isEnough">If set to <c>true</c>, enough players take part.</param>
+    /// <returns>The task.</returns>
+    [TestCase("ccs", 97, false)]
+    [TestCase("ccs", 97, true)]
+    [TestCase("tsquare", 102, false)]
+    [TestCase("tsquare", 102, true)]
+    public async Task AnEventWithTooFewPlayersPaysNoPrizeAsync(string eventKey, short mapNumber, bool isEnough)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-few-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                FileName = path,
+                ChaosCastleSurvivalDailyTimes = [],
+                ChaosCastleSurvivalWinnerZen = 1_000_000,
+                ChaosCastleSurvivalWinnerCoins = 0,
+                TormentedSquareDailyTimes = [],
+                TormentedSquareRoundsCount = 1,
+                TormentedSquareWinnerZen = 1_000_000,
+                TormentedSquareWinnerCoins = 0,
+            };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [mapNumber]).ConfigureAwait(false);
+            var players = new List<Player> { hero };
+            var needed = eventKey == "ccs" ? cfg.ChaosCastleSurvivalMinPlayers : cfg.TormentedSquareMinPlayers;
+            while (players.Count < (isEnough ? needed : needed - 1))
+            {
+                var other = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+                other.Account!.LoginName = $"s9_other_{players.Count}";
+                other.Account.IsBot = false;
+                other.SelectedCharacter!.Name = $"Other{players.Count}";
+                await context.AddPlayerAsync(other).ConfigureAwait(false);
+                players.Add(other);
+            }
+
+            for (var i = 0; i + 1 < players.Count; i += 2)
+            {
+                var party = new Party(new PartyManager(5, new NullLogger<Party>()), 5, new NullLogger<Party>());
+                await party.AddAsync(players[i]).ConfigureAwait(false);
+                await party.AddAsync(players[i + 1]).ConfigureAwait(false);
+            }
+
+            var map = context.Configuration.Maps.First(m => m.Number == mapNumber);
+            foreach (var player in players)
+            {
+                await player.WarpToAsync(new ExitGate { Map = map, X1 = 33, X2 = 33, Y1 = 91, Y2 = 91 }).ConfigureAwait(false);
+                await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            }
+
+            Assert.That(await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], eventKey).ConfigureAwait(false), Is.EqualTo("Ok"));
+            foreach (var other in players.Skip(1).Where(_ => eventKey == "ccs"))
+            {
+                await plugIn.AttackableGotKilledAsync(other, hero).ConfigureAwait(false);
+            }
+
+            foreach (var mob in CollectMonsters(context, [mapNumber]))
+            {
+                await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+            }
+
+            Assert.That(plugIn.IsEventLive(eventKey), Is.False);
+            Assert.That(hero.Money, Is.EqualTo(isEnough ? 1_000_000 : 0));
+            Assert.That(SeasonNineEventsStore.Open(path).Snapshot().History.Any(h => h.EventKey == eventKey && h.Summary.StartsWith("No prize")), Is.EqualTo(!isEnough));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Only a guild with the number of members which the host asks for wins the Arca Battle.</summary>
+    /// <param name="members">The number of members.</param>
+    /// <returns>The task.</returns>
+    [TestCase(9)]
+    [TestCase(10)]
+    public async Task ArcaBattleNeedsAGuildWithEnoughMembersAsync(int members)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-guild-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new SeasonNineEventsConfiguration { Enabled = true, FileName = path, ArcaBattleWinnerZen = 3_000_000, ArcaBattleWinnerCoins = 0 };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [92, 96]).ConfigureAwait(false);
+            plugIn.GuildMemberCountAsync = (_, guildId) => ValueTask.FromResult(guildId == 7 ? members : 0);
+            hero.GuildStatus = new GuildMemberStatus(7, GuildPosition.GuildMaster);
+            Assert.That(await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], "arca").ConfigureAwait(false), Is.EqualTo("Ok"));
+
+            foreach (var mob in CollectMonsters(context, [92, 96]))
+            {
+                await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+            }
+
+            Assert.That(plugIn.IsEventLive("arca"), Is.False);
+            Assert.That(hero.Money, Is.EqualTo(members == 10 ? 3_000_000 : 0));
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

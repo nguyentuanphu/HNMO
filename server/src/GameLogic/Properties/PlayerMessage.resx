@@ -1299,4 +1299,7 @@ Inventory Extensions: {18}</value>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Usage: {0} [your message]</value>
   </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Your account has reached the maximum number of characters.</value>
+  </data>
 </root>
