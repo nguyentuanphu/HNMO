@@ -57,6 +57,29 @@ else
         </ChildContent>
     </EventCard>
 
+    @if (this._boundDeliveries.Count > 0)
+    {
+        <div class="card mt-3 border-warning">
+            <div class="card-header fw-semibold text-warning-emphasis">
+                @L("Bound / blocked item deliveries", "Vật phẩm giao dịch bị khóa (đang giữ)") (@this._boundDeliveries.Count)
+            </div>
+            <div class="card-body">
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var d in this._boundDeliveries)
+                    {
+                        <div class="border rounded p-2 small d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <strong>@d.Id</strong> — @(IsVi ? d.Item.NameVi : d.Item.NameEn)
+                                <span class="text-muted">(@L("Auction", "Phiên"): @d.AuctionId, @L("Recipient", "Người nhận"): @d.RecipientLogin)</span>
+                            </div>
+                            <span class="badge bg-warning text-dark">@L("Bound", "Đã khóa")</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
     <div class="card mt-3">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span class="fw-semibold">@L("Recent auctions", "Các phiên đấu giá gần đây") (@this._recent.Count)</span>

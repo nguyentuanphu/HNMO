@@ -26,6 +26,7 @@ public partial class Auction : ComponentBase
     private bool _isSaving;
     private string _bannedText = string.Empty;
     private List<AuctionRecord> _recent = [];
+    private List<AuctionDeliveryRecord> _boundDeliveries = [];
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -73,6 +74,10 @@ public partial class Auction : ComponentBase
         if (AuctionStoreRegistry.Current is { } store)
         {
             this._recent = (await store.ListRecentAuctionsAsync(50).ConfigureAwait(true)).ToList();
+            var pending = await store.ListPendingDeliveriesAsync(100).ConfigureAwait(true);
+            this._boundDeliveries = pending
+                .Where(d => d.Item.Serial != Guid.Empty && GiftItemRegistry.IsBound(d.Item.Serial))
+                .ToList();
         }
     }
 

@@ -405,6 +405,13 @@ public interface IAuctionStore
     /// <returns>Pending deliveries.</returns>
     Task<IReadOnlyList<AuctionDeliveryRecord>> PeekDeliveriesAsync(string recipientLogin, CancellationToken cancellationToken = default);
 
+    /// <summary>Lists pending item deliveries across all accounts for admin inspection.</summary>
+    /// <param name="limit">Maximum rows.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Pending deliveries.</returns>
+    Task<IReadOnlyList<AuctionDeliveryRecord>> ListPendingDeliveriesAsync(int limit = 100, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<AuctionDeliveryRecord>>([]);
+
     /// <summary>Records that an item give attempt has started for crash-safe idempotency.</summary>
     /// <param name="deliveryId">Delivery id.</param>
     /// <param name="utcNow">Current UTC time.</param>

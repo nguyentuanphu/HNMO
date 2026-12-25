@@ -691,6 +691,40 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<AuctionDeliveryRecord>> ListPendingDeliveriesAsync(int limit = 100, CancellationToken cancellationToken = default)
+    {
+        await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT id, auction_id, recipient_login, item_json, reason, created_at_utc, give_attempted_at_utc
+            FROM hnmo.item_auction_deliveries
+            ORDER BY created_at_utc DESC
+            LIMIT $1;
+            """,
+            conn);
+        cmd.Parameters.AddWithValue(Math.Max(1, limit));
+        var list = new List<AuctionDeliveryRecord>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            list.Add(new AuctionDeliveryRecord
+            {
+                Id = reader.GetString(0),
+                AuctionId = reader.GetString(1),
+                RecipientLogin = reader.GetString(2),
+                Item = JsonSerializer.Deserialize<AuctionItemDto>(reader.GetString(3), JsonOptions) ?? new(),
+                Reason = reader.GetString(4),
+                CreatedAtUtc = reader.GetDateTime(5),
+                GiveAttemptedAtUtc = await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(6),
+            });
+        }
+
+        return list;
+    }
+
+    /// <inheritdoc />
     public async Task MarkDeliveryAttemptAsync(string deliveryId, DateTime utcNow, CancellationToken cancellationToken = default)
     {
         await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);

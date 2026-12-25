@@ -149,7 +149,7 @@ public sealed class ItemAuctionPlugIn :
 
         if (currency != AuctionCurrency.Zen && !IsCashShopCurrencyAllowed(player))
         {
-            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Máy chủ này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
+            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Kênh chơi này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
             return false;
         }
 
@@ -332,6 +332,12 @@ public sealed class ItemAuctionPlugIn :
     /// <returns>True if bid succeeded.</returns>
     public async ValueTask<bool> PlaceBidAsync(Player player, string auctionId, int amount)
     {
+        if (amount <= 0)
+        {
+            await NotifyPlayerAsync(player, "Bid amount must be greater than 0.", "Giá đặt phải lớn hơn 0.").ConfigureAwait(false);
+            return false;
+        }
+
         if (!MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: true))
         {
             await NotifyPlayerAsync(player, "Close open windows before bidding.", "Hãy đóng cửa sổ đang mở trước khi đặt giá.").ConfigureAwait(false);
@@ -365,7 +371,7 @@ public sealed class ItemAuctionPlugIn :
 
         if (existing.Currency != AuctionCurrency.Zen && !IsCashShopCurrencyAllowed(player))
         {
-            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Máy chủ này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
+            await NotifyPlayerAsync(player, "Only Zen auctions are allowed on this realm.", "Kênh chơi này chỉ cho phép đấu giá bằng Zen.").ConfigureAwait(false);
             return false;
         }
 
@@ -540,6 +546,9 @@ public sealed class ItemAuctionPlugIn :
         var itemsClaimed = 0;
         var gremoryClaimed = 0;
         var zenClaimed = 0L;
+        var wCoinCClaimed = 0L;
+        var wCoinPClaimed = 0L;
+        var goblinClaimed = 0L;
         var accountId = HNMO.Persistence.ObjectExtensions.GetId(account);
 
         await player.RunPersistenceExclusiveAsync(async () =>
@@ -557,6 +566,14 @@ public sealed class ItemAuctionPlugIn :
                 if (giveResult == HeldItems.GiveResult.Given || giveResult == HeldItems.GiveResult.Gone)
                 {
                     itemsClaimed++;
+                }
+                else if (giveResult == HeldItems.GiveResult.Bound)
+                {
+                    player.Logger.LogWarning("ItemAuction: delivery {DeliveryId} (auction {AuctionId}) is bound and blocked from delivery to {Login}.", d.Id, d.AuctionId, login);
+                    await NotifyPlayerAsync(
+                        player,
+                        $"Delivery {d.Id} is bound and held for admin review.",
+                        $"Vật phẩm giao dịch {d.Id} đã bị khóa và đang được giữ để kiểm tra.").ConfigureAwait(false);
                 }
                 else if (giveResult == HeldItems.GiveResult.NoRoom)
                 {
@@ -643,7 +660,16 @@ public sealed class ItemAuctionPlugIn :
                         [],
                         TransactionalAction: (conn, tx, ct) => new ValueTask<bool>(store.CompletePayoutInTxAsync(conn, tx, p.Id, login, ct)));
                     var payStatus = await this.CommitOperationAsync(player, payReq).ConfigureAwait(false);
-                    if (payStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                    if (payStatus is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+                    {
+                        switch (p.Currency)
+                        {
+                            case AuctionCurrency.WCoinC: wCoinCClaimed += p.Amount; break;
+                            case AuctionCurrency.WCoinP: wCoinPClaimed += p.Amount; break;
+                            case AuctionCurrency.GoblinPoints: goblinClaimed += p.Amount; break;
+                        }
+                    }
+                    else
                     {
                         if (payStatus is not null)
                         {
@@ -659,12 +685,20 @@ public sealed class ItemAuctionPlugIn :
             }
         }).ConfigureAwait(false);
 
-        if (itemsClaimed > 0 || gremoryClaimed > 0 || zenClaimed > 0)
+        if (itemsClaimed > 0 || gremoryClaimed > 0 || zenClaimed > 0 || wCoinCClaimed > 0 || wCoinPClaimed > 0 || goblinClaimed > 0)
         {
+            var enParts = new List<string>();
+            var viParts = new List<string>();
+            if (itemsClaimed > 0) { enParts.Add($"{itemsClaimed} bag item(s)"); viParts.Add($"{itemsClaimed} vật phẩm vào túi"); }
+            if (gremoryClaimed > 0) { enParts.Add($"{gremoryClaimed} Gremory Case item(s)"); viParts.Add($"{gremoryClaimed} vào Gremory Case"); }
+            if (zenClaimed > 0) { enParts.Add($"{zenClaimed:N0} Zen"); viParts.Add($"{zenClaimed:N0} Zen"); }
+            if (wCoinCClaimed > 0) { enParts.Add($"{wCoinCClaimed:N0} WCoinC"); viParts.Add($"{wCoinCClaimed:N0} WCoinC"); }
+            if (wCoinPClaimed > 0) { enParts.Add($"{wCoinPClaimed:N0} WCoinP"); viParts.Add($"{wCoinPClaimed:N0} WCoinP"); }
+            if (goblinClaimed > 0) { enParts.Add($"{goblinClaimed:N0} Goblin Points"); viParts.Add($"{goblinClaimed:N0} Điểm Goblin"); }
             await NotifyPlayerAsync(
                 player,
-                $"Claimed {itemsClaimed} bag item(s), {gremoryClaimed} Gremory Case item(s), {zenClaimed:N0} Zen.",
-                $"Đã nhận {itemsClaimed} vật phẩm vào túi, {gremoryClaimed} vào Gremory Case, {zenClaimed:N0} Zen.").ConfigureAwait(false);
+                $"Claimed {string.Join(", ", enParts)}.",
+                $"Đã nhận {string.Join(", ", viParts)}.").ConfigureAwait(false);
         }
     }
 
@@ -717,8 +751,6 @@ public sealed class ItemAuctionPlugIn :
             return HeldItems.GiveResult.NoRoom;
         }
 
-        await player.PersistenceContext.DeleteAsync(storage).ConfigureAwait(false);
-
         var req = new AssetOperationRequest(
             Guid.NewGuid(),
             accountId,
@@ -731,6 +763,16 @@ public sealed class ItemAuctionPlugIn :
         var status = await this.CommitOperationAsync(player, req).ConfigureAwait(false);
         if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
         {
+            try
+            {
+                await player.PersistenceContext.DeleteAsync(storage).ConfigureAwait(false);
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "ItemAuction: could not remove empty held storage {StorageId}.", delivery.Item.StorageId);
+            }
+
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
             return HeldItems.GiveResult.Given;
         }
@@ -767,19 +809,17 @@ public sealed class ItemAuctionPlugIn :
                 return false;
             }
 
-            var rewardId = GremoryCaseStore.StageCharacterRewardInContext(player, itemToStore, GremoryCaseSource.Other, expiryDays, out var boundTag);
-            if (rewardId is not { } stagedId)
+            var staged = GremoryCaseStore.StageCharacterRewardInContext(player, itemToStore, GremoryCaseSource.Other, expiryDays, out var boundTag);
+            if (staged is not { } s)
             {
                 return false;
             }
-
-            await player.PersistenceContext.DeleteAsync(heldStorage).ConfigureAwait(false);
 
             var request = new AssetOperationRequest(
                 Guid.NewGuid(),
                 accountId,
                 "auction-claim-gremory",
-                AssetOperationCommitter.PayloadHash($"auction-claim-gremory|{delivery.Id}|{stagedId:N}|{login}"),
+                AssetOperationCommitter.PayloadHash($"auction-claim-gremory|{delivery.Id}|{s.Id:N}|{login}"),
                 "game",
                 delivery.Id,
                 [],
@@ -787,12 +827,27 @@ public sealed class ItemAuctionPlugIn :
             var status = await this.CommitOperationAsync(player, request).ConfigureAwait(false);
             if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
             {
+                try
+                {
+                    await player.PersistenceContext.DeleteAsync(heldStorage).ConfigureAwait(false);
+                    await player.SaveProgressAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "ItemAuction: could not remove held storage {StorageId} after Gremory Case move.", delivery.Item.StorageId);
+                }
+
                 if (boundTag is not null)
                 {
-                    HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(GremoryCaseService.BoundOriginKey(stagedId), boundTag, "GremoryCase");
+                    HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.AddPending(GremoryCaseService.BoundOriginKey(s.Id), boundTag, "GremoryCase");
                 }
 
                 return true;
+            }
+
+            if (status is not null)
+            {
+                await player.PersistenceContext.DeleteAsync(s.Operation).ConfigureAwait(false);
             }
 
             return false;
@@ -856,25 +911,6 @@ public sealed class ItemAuctionPlugIn :
         Serial = s.Serial ?? Guid.Empty,
         HeldByAccountId = s.HeldByAccountId,
         HeldByLogin = s.HeldByLogin,
-    };
-
-    private static GiftCodeOwedReward ToOwedReward(AuctionItemDto s) => new()
-    {
-        Items =
-        [
-            new GiftCodeItem
-            {
-                Group = s.Group,
-                Number = s.Number,
-                Level = s.Level,
-                Durability = s.Durability,
-                Count = 1,
-                Skill = s.Skill,
-                Luck = s.Luck,
-                OptionLevel = s.OptionLevel,
-                ExcellentOptions = s.ExcellentOptions,
-            },
-        ],
     };
 
     private static async ValueTask NotifyPlayerAsync(Player player, string en, string vi)

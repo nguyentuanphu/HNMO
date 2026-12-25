@@ -329,9 +329,43 @@ internal class ItemAuctionTests
         Assert.That(seller.Money, Is.EqualTo(4_500));
         Assert.That(await store.PeekPayoutsAsync("fail_seller").ConfigureAwait(false), Has.Count.EqualTo(1));
 
-        // Fail item claim -> delivery stays pending, item not in buyer bag.
+        // Bid <= 0 must be refused before any store or money access.
+        Assert.That(await plugIn.PlaceBidAsync(buyer, "nonexistent", 0).ConfigureAwait(false), Is.False);
+        Assert.That(await plugIn.PlaceBidAsync(buyer, "nonexistent", -50).ConfigureAwait(false), Is.False);
+        Assert.That(buyer.Money, Is.EqualTo(4_000));
+
+        // Fail item claim -> delivery stays pending, item not in buyer bag, storage NOT deleted on SaveProgressAsync.
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        var pendingDel = await store.PeekDeliveriesAsync("fail_buyer").ConfigureAwait(false);
+        Assert.That(pendingDel, Has.Count.EqualTo(1));
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var storageAfterRefusal = await buyer.PersistenceContext.GetByIdAsync<ItemStorage>(pendingDel[0].Item.StorageId).ConfigureAwait(false);
+        Assert.That(storageAfterRefusal?.Items, Has.Count.EqualTo(1));
+
+        // Fail Gremory Case claim (fill buyer's bag) -> SaveProgressAsync must NOT write Gremory reward or delete storage.
+        for (byte slot = BagStart; slot < InventoryConstants.FirstStoreItemSlotIndex; slot++)
+        {
+            if (buyer.Inventory!.GetItem(slot) is null)
+            {
+                var filler = buyer.PersistenceContext.CreateNew<Item>();
+                filler.Definition = jewel;
+                filler.ItemSlot = slot;
+                await buyer.Inventory.AddItemAsync(slot, filler).ConfigureAwait(false);
+            }
+        }
+
         await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
         Assert.That(await store.PeekDeliveriesAsync("fail_buyer").ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var gremoryAfterRefusal = await GremoryCaseStore.ListAsync(
+            buyer.GameContext.PersistenceContextProvider,
+            buyer.GameContext.Configuration,
+            HNMO.Persistence.ObjectExtensions.GetId(buyer.Account!),
+            HNMO.Persistence.ObjectExtensions.GetId(buyer.SelectedCharacter!),
+            NullLogger.Instance).ConfigureAwait(false);
+        Assert.That(gremoryAfterRefusal, Is.Empty);
+        var storageAfterGremoryRefusal = await buyer.PersistenceContext.GetByIdAsync<ItemStorage>(pendingDel[0].Item.StorageId).ConfigureAwait(false);
+        Assert.That(storageAfterGremoryRefusal?.Items, Has.Count.EqualTo(1));
 
         // Lost outcome on claim -> AssetOperationCommitter disconnects without save (SavesDisabled).
         plugIn.CommitForTests = (p, req) =>

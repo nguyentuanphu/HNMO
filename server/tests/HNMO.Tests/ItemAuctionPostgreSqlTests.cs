@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework;
 
@@ -194,5 +195,91 @@ internal class ItemAuctionPostgreSqlTests : PlayerPostgreSqlTestBase
         }
 
         Assert.That(await store.GetAuctionAsync(rollbackId).ConfigureAwait(false), Is.Null);
+    }
+
+    [Test]
+    public async Task RefusedCommits_FollowedByNormalSave_PreserveItemsAndMoneyInPostgresAsync()
+    {
+        if (!this.HasDatabase)
+        {
+            Assert.Ignore("PostgreSQL test database is not configured.");
+            return;
+        }
+
+        var store = new PostgresItemAuctionStore(this.DatabaseConnection);
+        await store.EnsureSchemaAsync().ConfigureAwait(false);
+
+        var plugIn = new ItemAuctionPlugIn
+        {
+            StoreOverride = store,
+            Configuration = new AuctionConfiguration
+            {
+                SafeZoneOnly = false,
+                ListingZenFee = 500,
+                FeePercent = 10,
+                GremoryExpiryDays = 7,
+            },
+            CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Refused),
+        };
+
+        var seller = await this.LoadAsync("test1").ConfigureAwait(false);
+        var buyer = await this.LoadAsync("test2").ConfigureAwait(false);
+        var sellerStartMoney = seller.Money;
+        var buyerStartMoney = buyer.Money;
+
+        var item = this.CreateItemWithOption(seller);
+        item.ItemSlot = HNMO.DataModel.InventoryConstants.EquippableSlotsCount;
+        await seller.Inventory!.AddItemAsync(item.ItemSlot, item).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        // 1. Refused create -> normal save -> fresh reload: item still in bag, money unchanged.
+        Assert.That(await plugIn.CreateAuctionAsync(seller, item.ItemSlot, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false), Is.False);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var sellerReloaded = await this.LoadAccountAsync("test1").ConfigureAwait(false);
+        await sellerReloaded.SetSelectedCharacterAsync(sellerReloaded.Account!.Characters.First(c => c.Name == seller.SelectedCharacter!.Name)).ConfigureAwait(false);
+        Assert.That(sellerReloaded.Money, Is.EqualTo(sellerStartMoney));
+        Assert.That(sellerReloaded.SelectedCharacter!.Inventory!.Items.Count, Is.EqualTo(1));
+
+        // Allow create, then test refused bid -> normal save -> fresh reload.
+        plugIn.CommitForTests = null;
+        seller = await this.LoadAsync("test1").ConfigureAwait(false);
+        var sItem = this.CreateItemWithOption(seller);
+        sItem.ItemSlot = HNMO.DataModel.InventoryConstants.EquippableSlotsCount;
+        await seller.Inventory!.AddItemAsync(sItem.ItemSlot, sItem).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await plugIn.CreateAuctionAsync(seller, sItem.ItemSlot, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false), Is.True);
+        var active = (await store.ListActiveAuctionsAsync().ConfigureAwait(false)).First(a => a.SellerLogin == seller.Account!.LoginName);
+
+        plugIn.CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Refused);
+        Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.False);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var buyerReloaded = await this.LoadAccountAsync("test2").ConfigureAwait(false);
+        await buyerReloaded.SetSelectedCharacterAsync(buyerReloaded.Account!.Characters.First(c => c.Name == buyer.SelectedCharacter!.Name)).ConfigureAwait(false);
+        Assert.That(buyerReloaded.Money, Is.EqualTo(buyerStartMoney));
+
+        // Allow bid and settle offline, then test refused Zen claim, bag claim, and Gremory Case claim.
+        plugIn.CommitForTests = null;
+        Assert.That(await plugIn.PlaceBidAsync(buyer, active.Id, 1000).ConfigureAwait(false), Is.True);
+        await store.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
+
+        plugIn.CommitForTests = (_, _) => ValueTask.FromResult<HNMO.Persistence.AssetCommitStatus?>(HNMO.Persistence.AssetCommitStatus.Refused);
+        await plugIn.ClaimAsync(seller).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await store.PeekPayoutsAsync(seller.Account!.LoginName).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var buyerDeliveries = await store.PeekDeliveriesAsync(buyer.Account!.LoginName).ConfigureAwait(false);
+        Assert.That(buyerDeliveries, Has.Count.EqualTo(1));
+        using (var verifyCtx = this.ContextProvider.CreateNewPlayerContext(this.Configuration))
+        {
+            var held = await verifyCtx.GetByIdAsync<HNMO.DataModel.Entities.ItemStorage>(buyerDeliveries[0].Item.StorageId).ConfigureAwait(false);
+            Assert.That(held?.Items.Count, Is.EqualTo(1));
+        }
+
+        // Now allow claim -> item moves to bag and delivery is cleared.
+        plugIn.CommitForTests = null;
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        Assert.That(await store.PeekDeliveriesAsync(buyer.Account!.LoginName).ConfigureAwait(false), Is.Empty);
     }
 }

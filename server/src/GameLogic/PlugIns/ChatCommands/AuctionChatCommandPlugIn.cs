@@ -49,9 +49,10 @@ public sealed class AuctionChatCommandPlugIn : ChatCommandPlugInBase<AuctionChat
                     return;
                 }
 
+                var cfg = plugIn.Configuration ?? new AuctionConfiguration();
                 foreach (var a in active)
                 {
-                    var minNext = AuctionMath.ComputeRequiredMinimumBid(a, 1, 1);
+                    var minNext = AuctionMath.ComputeRequiredMinimumBid(a, cfg.MinBidStepAbsolute, cfg.MinBidStepPercent);
                     var remaining = a.EndsAtUtc - DateTime.UtcNow;
                     var mins = Math.Max(0, (int)remaining.TotalMinutes);
                     var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);

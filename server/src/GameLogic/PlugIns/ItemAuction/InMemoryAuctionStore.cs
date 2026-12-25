@@ -294,6 +294,19 @@ public sealed class InMemoryAuctionStore : IAuctionStore
     }
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<AuctionDeliveryRecord>> ListPendingDeliveriesAsync(int limit = 100, CancellationToken cancellationToken = default)
+    {
+        lock (this._gate)
+        {
+            IReadOnlyList<AuctionDeliveryRecord> list = this._deliveries.Values
+                .OrderByDescending(d => d.CreatedAtUtc)
+                .Take(Math.Max(1, limit))
+                .ToList();
+            return Task.FromResult(list);
+        }
+    }
+
+    /// <inheritdoc />
     public Task MarkDeliveryAttemptAsync(string deliveryId, DateTime utcNow, CancellationToken cancellationToken = default)
     {
         lock (this._gate)

@@ -393,8 +393,8 @@ public static class GremoryCaseStore
     /// <param name="source">The source.</param>
     /// <param name="expiresInDays">Days until expiry (0 = never).</param>
     /// <param name="boundTag">Bound tag if the item is bound.</param>
-    /// <returns>The staged reward id, or <see langword="null"/> if invalid.</returns>
-    internal static Guid? StageCharacterRewardInContext(
+    /// <returns>The staged reward id and operation entity, or <see langword="null"/> if invalid.</returns>
+    internal static (Guid Id, AssetOperation Operation)? StageCharacterRewardInContext(
         Player player,
         Item item,
         GremoryCaseSource source,
@@ -446,7 +446,7 @@ public static class GremoryCaseStore
         op.PendingKey = CharacterKey(characterId);
         op.PendingCount = 1;
         op.CreatedAt = now;
-        return id;
+        return (id, op);
     }
 
     /// <summary>
