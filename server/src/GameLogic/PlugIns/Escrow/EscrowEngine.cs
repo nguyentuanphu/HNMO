@@ -579,8 +579,22 @@ public sealed class EscrowEngine
     }
 
     /// <summary>
+    /// Whether the hold of a contract can be ended with "unfreeze". One whose money has to go back to the buyer
+    /// (<see cref="EscrowHostVndEngine.IsClosedByPayment"/>) would be for sale again; it ends with a cancel.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <returns><c>true</c>, if it's held and may go on.</returns>
+    public static bool CanUnfreeze(EscrowContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return (contract.Status == EscrowContractStatus.Frozen || contract.FrozenByAdmin)
+            && !(StatusAfterHold(contract) is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment
+                && EscrowHostVndEngine.IsClosedByPayment(contract));
+    }
+
+    /// <summary>
     /// Freezes or unfreezes a contract by admin action. The time of a frozen contract stands still: when it's unfrozen,
-    /// its deadlines move by the length of the hold.
+    /// its deadlines move by the length of the hold. Some can't be unfrozen, see <see cref="CanUnfreeze"/>.
     /// </summary>
     /// <param name="contractId">Contract identifier.</param>
     /// <param name="freeze">True to freeze, false to unfreeze.</param>
@@ -611,14 +625,15 @@ public sealed class EscrowEngine
             }
             else
             {
-                if (contract.Status == EscrowContractStatus.Frozen)
-                {
-                    contract.Status = contract.StatusBeforeFreeze ?? EscrowContractStatus.Open;
-                }
-                else if (!contract.FrozenByAdmin)
+                if (!CanUnfreeze(contract))
                 {
                     // Not frozen (any more): a second click mustn't put a reserved contract back on sale.
                     return (false, false);
+                }
+
+                if (contract.Status == EscrowContractStatus.Frozen)
+                {
+                    contract.Status = StatusAfterHold(contract);
                 }
 
                 contract.FrozenByAdmin = false;
@@ -1232,6 +1247,9 @@ public sealed class EscrowEngine
             ItemTradeCooldownUntilUtc = cooldownUntil,
         });
     }
+
+    private static EscrowContractStatus StatusAfterHold(EscrowContract contract)
+        => contract.Status == EscrowContractStatus.Frozen ? contract.StatusBeforeFreeze ?? EscrowContractStatus.Open : contract.Status;
 
     /// <summary>Moves the deadlines of a contract by the length of its hold, so nobody loses time by it.</summary>
     private static void MoveDeadlinesByHoldLocked(EscrowContract contract, DateTime utcNow)

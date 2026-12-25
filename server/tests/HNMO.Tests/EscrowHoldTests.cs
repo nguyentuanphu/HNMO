@@ -250,6 +250,62 @@ public class EscrowHoldTests
         Assert.That(this.Get(id).LatePayments.Select(p => p.TxId), Is.EqualTo(new[] { "casso:1", "casso:3" }));
     }
 
+    /// <summary>
+    /// A contract which was put back by an older version though its money is owed back: it isn't sold again, and money of
+    /// the next buyer is noted to send back, whether the bank or the host reports it.
+    /// </summary>
+    /// <param name="byHand">Whether the host enters the money of the next buyer by hand.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AnOldContractWithMoneyToSendBackIsHeldAgain(bool byHand)
+    {
+        var id = this._host.CreateHostVndContract("s1", "S1", string.Empty, CreateItems(), 0, null, 200_000, "970436", "VCB", "123", "S1", 24, true, Now).Contract!.ContractId;
+        var reference = this._host.ReserveForHostPayment("b2", "B2", id, Now.AddMinutes(60)).Contract!.HostVnd!.PaymentReference;
+        this._store.Mutate(data =>
+        {
+            var host = data.Contracts.Single().HostVnd!;
+            host.PaidAtUtc = Now.AddMinutes(5);
+            host.PaymentTxId = "ADM-1";
+            host.PayoutStatus = "RefundOwed";
+            return (true, true);
+        });
+
+        var paid = Now.AddMinutes(70);
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, byHand ? "ADM-2" : "casso:2", paid, byHand).Error, Is.EqualTo("LatePaymentRefundOwed"));
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, byHand ? "ADM-3" : "casso:2", paid, byHand).Error, Is.EqualTo("AlreadyProcessed"));
+        this._host.ProcessHostTimeouts(Now.AddHours(30));
+
+        var contract = this.Get(id);
+        var owed = contract.LatePayments.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Frozen));
+            Assert.That(contract.FrozenByAdmin, Is.True);
+            Assert.That(contract.HostVnd!.PayoutStatus, Is.EqualTo("RefundOwed"));
+            Assert.That(owed.BuyerLogin, Is.EqualTo("b2"));
+            Assert.That(owed.AmountVnd, Is.EqualTo(200_000));
+            Assert.That(this._engine.PeekOwedDeliveries("s1"), Is.Empty);
+            Assert.That(this._engine.SetFrozen(id, freeze: false, "ok"), Is.False);
+            Assert.That(this._engine.CancelContract("admin", id, isAdmin: true, "settled", Now.AddHours(31)).Error, Is.EqualTo("Ok"));
+            Assert.That(this._engine.PeekOwedDeliveries("s1"), Has.Count.EqualTo(1));
+        });
+    }
+
+    /// <summary>One which is on sale again can't be reserved.</summary>
+    [Test]
+    public void AnOpenContractWithMoneyToSendBackCantBeReserved()
+    {
+        var id = this._host.CreateHostVndContract("s1", "S1", string.Empty, CreateItems(), 0, null, 200_000, "970436", "VCB", "123", "S1", 24, true, Now).Contract!.ContractId;
+        this._store.Mutate(data =>
+        {
+            data.Contracts.Single().HostVnd!.PaidAtUtc = Now;
+            data.Contracts.Single().HostVnd!.PayoutStatus = "RefundOwed";
+            return (true, true);
+        });
+
+        Assert.That(this._host.ReserveForHostPayment("b2", "B2", id, Now.AddMinutes(1)).Error, Is.EqualTo("AlreadyClosed"));
+    }
+
     private static EscrowItemSnapshot[] CreateItems() => [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Sword" }];
 
     private string CreateReservedDirect(int deadlineHours)

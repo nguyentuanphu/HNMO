@@ -110,6 +110,17 @@ public class EscrowPageTests
                     BuyerTotalDebit = 205_000,
                     NetSellerProceeds = 195_000,
                 });
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-FRZ3",
+                    Mode = "HostVnd",
+                    Status = EscrowContractStatus.Frozen,
+                    StatusBeforeFreeze = EscrowContractStatus.ReservedForPayment,
+                    FrozenByAdmin = true,
+                    SellerLogin = "seller3",
+                    AcceptedByLogin = "buyer3",
+                    HostVnd = new EscrowHostVndDetails { PaidAtUtc = DateTime.UtcNow, PayoutStatus = "RefundOwed" },
+                });
                 data.FeeLedger.Add(new EscrowFeeLedgerEntry
                 {
                     ContractId = "C-FRZ1",
@@ -159,6 +170,9 @@ public class EscrowPageTests
             var page = context.Render<EscrowContracts>();
             page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-contracts-table"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
 
+            Assert.That(page.FindAll("#escrow-unfreeze-C-FRZ1"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#escrow-unfreeze-C-FRZ3"), Is.Empty, "its money is owed back: it isn't sold any more");
+            Assert.That(page.FindAll("#escrow-cancel-C-FRZ3"), Has.Count.EqualTo(1));
             Assert.That(page.FindAll("#escrow-cancel-C-FRZ1"), Has.Count.EqualTo(1));
             Assert.That(page.FindAll("#escrow-cancel-C-FRZ2"), Has.Count.EqualTo(1));
             Assert.That(page.Find("#escrow-fee-currency-totals").TextContent, Does.Contain("WCoinC: 5,000"));

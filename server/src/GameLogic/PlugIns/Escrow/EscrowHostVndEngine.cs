@@ -340,7 +340,7 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("Frozen", (EscrowContract?)null));
             }
 
-            if (c.Status != EscrowContractStatus.Open)
+            if (c.Status != EscrowContractStatus.Open || IsClosedByPayment(c))
             {
                 return (false, ("AlreadyClosed", (EscrowContract?)null));
             }
@@ -429,8 +429,14 @@ public sealed partial class EscrowHostVndEngine
                 return (false, ("AlreadyProcessed", (EscrowContract?)c));
             }
 
-            if (c.HostVnd.PaidAtUtc is not null)
+            if (c.HostVnd.PaidAtUtc is { } paidAt)
             {
+                if (c.HostVnd.ReservedAtUtc > paidAt)
+                {
+                    // The noted payment is the one of an earlier buyer; this money comes from the next one.
+                    return NoteLatePaymentLocked(data, c, reference, amountVnd, normalizedTxId, confirmedByHand, utcNow, "LatePaymentRefundOwed");
+                }
+
                 if (c.PaymentConfirmedByHand && normalizedTxId.Length > 0 && !confirmedByHand)
                 {
                     // The provider's message about the money which the host had confirmed already; the next one is another transfer.
@@ -696,7 +702,24 @@ public sealed partial class EscrowHostVndEngine
         });
     }
 
-    /// <summary>Releases unpaid expired Host VND reservations back to Open or Expired.</summary>
+    /// <summary>
+    /// Whether money for the contract was received which the host has to send back, or sent back already: it isn't for sale
+    /// any more, so it never goes back to open or reserved. An admin ends it with a cancel, which returns the goods.
+    /// </summary>
+    /// <param name="contract">The contract.</param>
+    /// <returns><c>true</c>, if it can't be sold any more.</returns>
+    public static bool IsClosedByPayment(EscrowContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return contract.HostVnd is { } host
+            && host.PayoutStatus != PaidOnHoldStatus
+            && (host.PaidAtUtc is not null || host.PayoutStatus == "RefundOwed");
+    }
+
+    /// <summary>
+    /// Releases unpaid expired Host VND reservations back to Open or Expired. One with received money
+    /// (<see cref="IsClosedByPayment"/>) is held for an admin instead.
+    /// </summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>Number of updated contracts.</returns>
     public int ProcessHostTimeouts(DateTime utcNow)
@@ -708,7 +731,15 @@ public sealed partial class EscrowHostVndEngine
             {
                 if (c.HostVnd!.PaymentDeadlineUtc is { } dl && utcNow >= dl)
                 {
-                    if (utcNow >= c.ExpiresAtUtc)
+                    if (IsClosedByPayment(c))
+                    {
+                        c.StatusBeforeFreeze = c.Status;
+                        c.Status = EscrowContractStatus.Frozen;
+                        c.FrozenAtUtc = utcNow;
+                        c.FrozenByAdmin = true;
+                        c.AdminReason = $"Money for this contract was received and is owed back; it isn't put on sale again ({EscrowEngine.ToSydneyText(utcNow)}).";
+                    }
+                    else if (utcNow >= c.ExpiresAtUtc)
                     {
                         c.Status = EscrowContractStatus.Expired;
                         c.ClosedAtUtc = utcNow;
