@@ -514,6 +514,8 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Moves the Arena Herald of an older save from NPC 595 to 900, so the web game shows it again.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Fix Recovery and Power Slash energy requirements</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Sets the energy requirement of Recovery to 168 (matching the Season 6 and Season 9 server suites and the Crystal of Recovery) and of Power Slash to 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Energy of eight skills and the harmony option for the shield</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Eight skills ask for the energy which the clients show, and the harmony option which lowers the shield's share counts as percent. Values which the host changed stay.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Horn of Fenrir: second class and up</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Restricts Horn of Fenrir (13, 37) to second class and up (removes Dark Wizard, Dark Knight, Fairy Elf, and Summoner when all four are still assigned), matching the Season 6 and Season 9 server suites.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Align Swell Life duration with the Season 6 suite</value></data>

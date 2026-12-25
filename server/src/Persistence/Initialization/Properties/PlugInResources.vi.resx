@@ -928,6 +928,8 @@
   <data name="RenumberArenaHeraldUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển Sứ giả Đấu trường của bản lưu cũ từ NPC 595 sang 900 để web game hiện lại.</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Name" xml:space="preserve"><value>Sửa yêu cầu năng lượng của Recovery và Power Slash</value></data>
   <data name="SkillEnergyRequirementsUpdatePlugIn_Description" xml:space="preserve"><value>Đặt yêu cầu năng lượng của Recovery thành 168 (khớp bộ máy chủ Season 6/9 và Crystal of Recovery) và của Power Slash thành 100.</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Name" xml:space="preserve"><value>Năng lượng của tám kỹ năng và option Harmony giảm SD</value></data>
+  <data name="SkillEnergyAndShieldDecreaseUpdatePlugIn_Description" xml:space="preserve"><value>Tám kỹ năng đòi đúng mức năng lượng mà game hiển thị, và option Harmony giảm SD được tính theo phần trăm. Số do host tự đổi được giữ nguyên.</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Name" xml:space="preserve"><value>Sừng Sói Tinh: từ lớp nhân vật cấp 2 trở lên</value></data>
   <data name="FenrirSecondClassUpdatePlugIn_Description" xml:space="preserve"><value>Giới hạn Sừng Sói Tinh (13, 37) cho nhân vật từ cấp 2 trở lên (gỡ Dark Wizard, Dark Knight, Fairy Elf và Summoner nếu cả bốn còn được gán), khớp bộ máy chủ Season 6 và Season 9.</value></data>
   <data name="SwellLifeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Chỉnh thời gian Swell Life theo bộ máy chủ Season 6</value></data>
