@@ -86,8 +86,8 @@ internal static class StartFailure
 
             if (IsAccessDenied(ex))
             {
-                return ($"HNMO may not write to its folder {folder}. Move the whole HNMO folder to a folder of your own (for example D:\\Games, not Program Files), then start HNMO again. Your data stays in the folder.",
-                    $"HNMO không có quyền ghi vào thư mục {folder}. Hãy chuyển cả thư mục HNMO sang một thư mục của bạn (ví dụ D:\\Games, không phải Program Files) rồi mở lại HNMO. Dữ liệu vẫn nằm trong thư mục đó.");
+                return ($"HNMO may not write to its folder {folder}. Move the whole HNMO folder to a folder of your own (for example on drive D, not in Program Files), then start HNMO again. Your data stays in the folder.",
+                    $"HNMO không có quyền ghi vào thư mục {folder}. Hãy chuyển cả thư mục HNMO sang một thư mục của bạn (ví dụ ở ổ D, không phải trong Program Files) rồi mở lại HNMO. Dữ liệu vẫn nằm trong thư mục đó.");
             }
         }
 
