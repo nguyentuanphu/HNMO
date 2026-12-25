@@ -7332,8 +7332,8 @@
 "Uncapped": "Không giới hạn",
 "FPS limit": "Giới hạn khung hình",
 "UI size": "Cỡ giao diện",
-"Battery saver (30 FPS)": "Tiết kiệm pin (30 khung hình/giây)",
-"Keep screen awake": "Giữ sáng màn hình",
+"Battery saver (30 FPS)": "Tiết kiệm pin (30 FPS)",
+"Keep screen awake": "Giữ màn hình luôn sáng",
 "The size of the windows and the HUD; never larger than the window fits": "Cỡ của các cửa sổ và thanh giao diện; không bao giờ lớn hơn cửa sổ trò chơi",
 "Unequip has failed. The Errtel was destroyed.": "Hủy trang bị đã thất bại. Errtel đã bị phá hủy.",
 "Unfortunately, you have failed the quest.": "Thật không may, bạn đã thất bại trong nhiệm vụ.",
@@ -8775,8 +8775,6 @@
 "Attack Target": "Tấn công mục tiêu",
 "This quest is managed through its quest NPC.": "Nhiệm vụ này được quản lý ở NPC giao nhiệm vụ.",
 "Select a quest from the list first.": "Hãy chọn một nhiệm vụ trong danh sách trước.",
-"Battery saver (30 FPS)": "Tiết kiệm pin (30 FPS)",
-"Keep screen awake": "Giữ màn hình luôn sáng",
 "Event & boss timetable": "Lịch sự kiện & boss",
 "Marriage": "Kết hôn",
 "Jewel bank": "Ngân hàng ngọc",
@@ -8804,7 +8802,6 @@
 "Stop": "Dừng",
 "Town": "Về thành",
 "or type /party <player name> in chat": "hoặc gõ /party <tên người chơi> trong khung chat",
-"to invite them into your party.": "để mời họ vào nhóm.",
-"The size of the windows and the HUD; never larger than the window fits": "Cỡ của các cửa sổ và thanh HUD; không bao giờ lớn hơn khung hình"
+"to invite them into your party.": "để mời họ vào nhóm."
 }
 }
