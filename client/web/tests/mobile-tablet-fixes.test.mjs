@@ -428,7 +428,7 @@ test('Must-Fix #5 (behavioral DOM): openDocument & syncOpenPanelState ignore sie
   }
 });
 
-test('touchControls runtime DOM & data-panel-open CSS + right-fight AABB geometry', async () => {
+test('touchControls runtime DOM & data-panel-open CSS', async () => {
   const env = installDomEnv(844, 390);
   try {
     const { installTouchControls } = await import('../public/js/ui/touchControls.js');
@@ -489,31 +489,6 @@ test('touchControls runtime DOM & data-panel-open CSS + right-fight AABB geometr
     assert.match(styleEl, /body\[data-panel-open="true"\]\s+#touchFight/);
   } finally {
     env.restore();
-  }
-
-  // Right fight cluster skill/potion/outer-arc AABB non-overlap verification
-  const boxes = [
-    { name: 'fight', r: 10, b: 10, s: 64 },
-    { name: 's1', r: 128, b: 4, s: 40 },
-    { name: 's2', r: 120, b: 48, s: 40 },
-    { name: 's3', r: 92, b: 92, s: 40 },
-    { name: 's4', r: 48, b: 120, s: 40 },
-    { name: 's5', r: 4, b: 128, s: 40 },
-    { name: 'p6', r: 174, b: 10, s: 36 },
-    { name: 'p7', r: 170, b: 58, s: 36 },
-    { name: 'p8', r: 174, b: 100, s: 36 },
-    { name: 'pick', r: 138, b: 138, s: 36 },
-    { name: 'target', r: 76, b: 168, s: 36 },
-    { name: 'page', r: 12, b: 174, s: 36 },
-  ];
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i];
-      const b = boxes[j];
-      const overlapX = Math.min(a.r + a.s, b.r + b.s) - Math.max(a.r, b.r);
-      const overlapY = Math.min(a.b + a.s, b.b + b.s) - Math.max(a.b, b.b);
-      assert.ok(overlapX <= 0 || overlapY <= 0, `${a.name} overlaps ${b.name} (${overlapX}x${overlapY})`);
-    }
   }
 });
 
@@ -617,49 +592,6 @@ test('Public portal pages keep viewport-fit=cover, [hidden] display guard, and #
   assert.match(indexHtml, /body\.stage-dialog #hnmoCommunityCorner/);
   const shellCss = fs.readFileSync(path.join(webRoot, 'public/website-shell.css'), 'utf8');
   assert.match(shellCss, /body:has\(#guide:not\(\[hidden\]\)\)>\.website-back-home/);
-});
-
-test('Top HUD corridor math bounds .mh-targetbar cleanly across phone/tablet widths @ 1.0x and 1.18x scales', () => {
-  const top = 6;
-  const height = 40;
-  for (const scenario of [
-    { name: '640x360@1.0', width: 640, scale: 1.0, heroExpanded: false },
-    { name: '640x360@1.18', width: 640, scale: 1.18, heroExpanded: false },
-    { name: '844x390@1.18', width: 844, scale: 1.18, heroExpanded: false },
-    { name: '844x390@1.18-expanded', width: 844, scale: 1.18, heroExpanded: true },
-  ]) {
-    const cssWidth = scenario.width / scenario.scale;
-    const heroW = scenario.heroExpanded ? 204 : 174;
-    const heroLeft = 8;
-    const targetLeft = 8 + (scenario.heroExpanded ? 210 : 180);
-    const targetMaxRight = cssWidth - (8 + 264);
-    const touchBarLeft = cssWidth - (8 + 124 + 128);
-    const autoLeft = cssWidth - (8 + 44 + 74);
-    const radarLeft = cssWidth - (8 + 40);
-
-    assert.ok(targetMaxRight > targetLeft, `${scenario.name}: target corridor collapsed (${targetLeft}..${targetMaxRight})`);
-    const targetW = Math.min(210, targetMaxRight - targetLeft);
-    const corridorCenter = (targetLeft + targetMaxRight) / 2;
-    const tbLeft = corridorCenter - targetW / 2;
-    const tbRight = corridorCenter + targetW / 2;
-
-    const topBoxes = [
-      { name: 'hero', x: heroLeft, y: top, w: heroW, h: height },
-      { name: 'targetbar', x: tbLeft, y: top, w: tbRight - tbLeft, h: height },
-      { name: 'touchBar', x: touchBarLeft, y: top, w: 128, h: height },
-      { name: 'auto', x: autoLeft, y: top, w: 74, h: height },
-      { name: 'radar', x: radarLeft, y: top, w: 40, h: height },
-    ];
-    for (let i = 0; i < topBoxes.length; i++) {
-      for (let j = i + 1; j < topBoxes.length; j++) {
-        const a = topBoxes[i];
-        const b = topBoxes[j];
-        const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-        const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-        assert.ok(overlapX <= 0 || overlapY <= 0, `${scenario.name}: ${a.name} overlaps ${b.name} (${overlapX}x${overlapY})`);
-      }
-    }
-  }
 });
 
 test('ItemWindows reserves secondary width only for open docked windows and PersonalShop aborts stale async opens after closeAll', () => {

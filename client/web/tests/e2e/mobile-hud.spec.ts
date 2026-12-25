@@ -5,6 +5,7 @@
 //   virtual thumbstick drag vector, swipeable tabbed chat + 5 editable macros, bottom-sheet QoL,
 //   Battery Saver (30 FPS) / 120 FPS cap / Wake Lock settings, and EN/VI live switching.
 import { test, expect } from '@playwright/test';
+import { openTopRow } from './mobileHudHelpers.js';
 
 test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
 
@@ -157,14 +158,15 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
   await expect(page.locator('#mobileHeroCard')).toContainText('DKKySi');
   await expect(page.locator('#mobileHeroCard')).toContainText('Safe Zone');
 
-  // 0. Compact by default: chat and mini map closed, and no HUD part over the centre 40% of the screen.
+  // 0. Compact by default: the chat closed, the map small, no HUD part over the centre 40% of the screen.
   await expect(page.locator('#mobileChatBox')).toBeHidden();
-  await expect(page.locator('#mobileMiniMapCanvas')).toBeHidden();
+  await expect(page.locator('#mobileMiniMap')).toHaveClass(/mh-map-closed/);
   const overCentre = await page.evaluate(() => {
     const w = innerWidth, h = innerHeight;
     const box = { left: w * 0.3, right: w * 0.7, top: h * 0.3, bottom: h * 0.7 };
     const parts = [...document.querySelectorAll('#mobileHud *, #touchFight button, #touchBar button')] as HTMLElement[];
     return parts.filter((el) => {
+      if (el.id === 'mobileRightTools') return false; // only the layer which holds the buttons
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') return false;
       return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
@@ -174,6 +176,7 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
 
   // 1. One top row: auto play on / off and the menu; the mini map opens from its round button.
   await expect(page.locator('#mobileAutoToggle')).toContainText('Auto ON');
+  await openTopRow(page);
   // The menu: the HUD's button, or the key bar's when the touch key bar shows on this page.
   const menuButton = page.locator('#mobileMenuBtn:visible, #touchBar button.more:visible');
   await expect(menuButton).toHaveCount(1);
@@ -197,7 +200,7 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
   // 3. Minimap tap-to-walk calculates non-center target cell
   const mapCanvas = page.locator('#mobileMiniMapCanvas');
   const mBox = (await mapCanvas.boundingBox())!;
-  await page.mouse.click(mBox.x + mBox.width * 0.85, mBox.y + mBox.height * 0.2);
+  await page.mouse.click(mBox.x + mBox.width * 0.85, mBox.y + mBox.height * 0.7);
   const walks = await page.evaluate(() => (window as unknown as { __mhTest: { walkedTo: { x: number; y: number }[] } }).__mhTest.walkedTo);
   expect(walks.length).toBeGreaterThanOrEqual(1);
   expect(walks[0].x).toBeGreaterThanOrEqual(0);
@@ -337,10 +340,10 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
   await page.setViewportSize({ width: 844, height: 390 });
   await page.evaluate(() => {
     const api = (window as unknown as { __mhTest: { hud: { cycleScale: () => void } } }).__mhTest;
-    api.hud.cycleScale(); // 1.0 -> 1.18 (Large)
+    api.hud.cycleScale(); // Normal -> Large, as large as every part still has its own place on this page
   });
-  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mh-scale').trim())).toBe('1.18');
-  await checkTopBarOverlap('844x390@1.18x');
+  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mh-scale').trim())).toBe('1.04');
+  await checkTopBarOverlap('844x390@large');
 
   expect(errors).toEqual([]);
 });
@@ -578,7 +581,7 @@ test('Should-Fix #2: OnboardingWindow clears doc.root pointer-events:none and to
   expect(after.scrollOverflowY).toBe('');
 });
 
-test('MobileHud <=600px specificity: expanded .mh-hero keeps #mobileTargetBar centered horizontally', async ({ page }) => {
+test('a very small phone: the target bar stays clear of the open hero card and on the screen', async ({ page }) => {
   await page.setViewportSize({ width: 540, height: 390 });
   await page.goto('/index.html?devlogin=1');
 
@@ -617,6 +620,7 @@ test('MobileHud <=600px specificity: expanded .mh-hero keeps #mobileTargetBar ce
     });
     const login = document.getElementById('login');
     if (login) login.hidden = true;
+    document.body.classList.add('in-world');
     hud.setMode('modern');
     hud.setInWorld(true);
     hud.update({
@@ -661,16 +665,16 @@ test('MobileHud <=600px specificity: expanded .mh-hero keeps #mobileTargetBar ce
     return {
       viewportWidth: window.innerWidth,
       left: rect.left,
-      center: rect.left + rect.width / 2,
+      card: document.getElementById('mobileHeroCard')!.getBoundingClientRect().right,
       right: rect.right,
     };
   });
 
-  expect(Math.abs(metrics.center - metrics.viewportWidth / 2)).toBeLessThanOrEqual(2);
+  expect(metrics.left).toBeGreaterThanOrEqual(metrics.card);
   expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth - 8);
 });
 
-test('no touch control covers another one on a phone held sideways, with everything shown', async ({ page }) => {
+test('both button layouts: no touch control covers another one, and each is big enough for a finger', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('hnmo.language', 'vi'));
   await page.goto('/index.html?devlogin=1');
   await page.evaluate(async () => {
@@ -696,7 +700,7 @@ test('no touch control covers another one on a phone held sideways, with everyth
       mp: 3200, maxMp: 3393, ag: 800, maxAg: 900, expFraction: 0.4, expPercentText: '40.00%', mapNumber: 0, mapName: 'Lorencia',
       cell: { x: 130, y: 63 }, buffs: [{ buff: 5, label: 'Greater', secondsLeft: 45 }, { label: 'VIP', secondsLeft: 0 }], partyDots: [],
       targetName: 'Golden Dragon', targetIsBoss: true, targetHealth: 0.7, quest: { title: 'Săn 5 Nhện', detail: '1/5' },
-      skillHotkeys: ['1', '2', '3', '4', '5'].map((hotkey) => ({ hotkey, selected: false, cooldown: 0, usable: true })),
+      skillHotkeys: ['1', '2', '3', '4', '5'].map((hotkey, at) => ({ hotkey, selected: false, cooldown: 0, usable: true, skillId: 41 + at })),
       potionCounts: [245, 198, 3, 99],
     });
     refresh();
@@ -704,8 +708,8 @@ test('no touch control covers another one on a phone held sideways, with everyth
   });
   const problems = () => page.evaluate(() => {
     (window as unknown as { __boxes: { refresh(): void } }).__boxes.refresh();
-    const controls = ['#mobileHeroCard', '.mh-buffs', '#mobileTargetBar', '#touchBar button', '#mobileAutoToggle', '.mh-map-btn', '.mh-minimap-body',
-      '.mh-quest-tracker', '#mobileChatToggle', '#mobileSoundQuick', '.mh-stick', '.mh-chat-ticker', '.mh-chat', '#touchFight button', '.mh-arc'];
+    const controls = ['#mobileHeroCard', '.mh-buffs', '#mobileTargetBar', '#touchBar button', '#mobileAutoToggle', '.mh-minimap-body',
+      '.mh-quest-tracker', '#mobileChatToggle', '#mobileSoundQuick', '#mobileMenuBtn', '#mobileRowFold', '#mobileHideAll', '.mh-stick', '.mh-chat', '#touchFight button', '.mh-arc'];
     const boxes = controls.flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]
       .map((element, at) => ({ name: `${selector}[${at}]`, element, box: element.getBoundingClientRect() })))
       .filter(({ element, box }) => box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true }));
@@ -722,26 +726,106 @@ test('no touch control covers another one on a phone held sideways, with everyth
     if (chat.width) for (const part of document.querySelectorAll('.mh-chat-tab, .mh-chat-input-row > *')) {
       if (part.getBoundingClientRect().right > chat.right + 0.5) found.push(`${part.textContent || part.tagName} sticks out of the chat box`);
     }
-    return { count: boxes.length, found };
+    for (const button of document.querySelectorAll<HTMLElement>('#mobileHud button, #touchBar button, #touchFight button')) {
+      const box = button.getBoundingClientRect();
+      if (!box.width || !button.checkVisibility({ visibilityProperty: true })) continue;
+      if (box.width < 43.5 || box.height < 43.5) found.push(`${button.id || button.className || button.textContent} is only ${box.width.toFixed(1)} x ${box.height.toFixed(1)}`);
+    }
+    return { shown: boxes.map(({ name }) => name), found };
   });
+  const look = (layout: number, state: string) => page.evaluate(([wanted, name]) => {
+    type Hud = { layout: number; cycleLayout(): void; setFold(part: string, value: boolean): void; mapOpen: boolean; applyMapOpen(): void };
+    const { hud } = (window as unknown as { __boxes: { hud: Hud } }).__boxes;
+    if (hud.layout !== wanted) hud.cycleLayout();
+    const open = name !== 'start';
+    for (const part of ['questCollapsed', 'rowFolded']) hud.setFold(part, !open);
+    hud.setFold('heroOpen', name === 'open, hero card');
+    hud.setFold('chatOpen', name === 'open, chat');
+    hud.mapOpen = open;
+    hud.applyMapOpen();
+    hud.setFold('clean', name === 'hidden');
+  }, [layout, state] as const);
   for (const [width, height] of [[844, 390], [667, 375]]) {
     await page.setViewportSize({ width, height });
-    for (const map of ['open', 'closed']) {
-      for (const card of ['small', 'expanded']) {
-        for (const chat of ['closed', 'open']) {
-          await page.evaluate(([mapState, cardState, chatState]) => {
-            document.getElementById('mobileMiniMap')!.classList.toggle('mh-map-closed', mapState === 'closed');
-            document.getElementById('mobileHeroCard')!.classList.toggle('mh-expanded', cardState === 'expanded');
-            document.querySelector('.mh-chat')!.classList.toggle('mh-collapsed', chatState === 'closed');
-          }, [map, card, chat]);
-          await page.waitForTimeout(200); // the quest box moves in 0.14 s
-          const { count, found } = await problems();
-          expect(count).toBeGreaterThan(20);
-          expect(found, `${width} x ${height}, map ${map}, card ${card}, chat ${chat}`).toEqual([]);
-        }
+    for (const [layout, name] of [[0, 'row'], [1, 'arc']] as const) {
+      for (const state of ['start', 'open, hero card', 'open, chat', 'hidden']) {
+        await look(layout, state);
+        const { shown, found } = await problems();
+        expect(found, `${width} x ${height}, ${name}, ${state}`).toEqual([]);
+        // 5 skills, 3 potions, the attack; hidden: besides them only the stick, the 3 small buttons, the hero card and "Show".
+        expect(shown.filter((control) => control.startsWith('#touchFight')).length).toBe(9);
+        if (state === 'hidden') expect(shown.length).toBe(15);
       }
     }
   }
+  // The row is the start; the choice is remembered.
+  expect(await page.evaluate(() => localStorage.getItem('hnmo.mobileButtonLayout'))).toBe('1');
+});
+
+test.describe('a phone held sideways', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+
+  test('starts with little on the screen; folding, the layout and setting the places work with taps and are remembered', async ({ page }) => {
+    const open = async () => {
+      await page.goto('/index.html?devlogin=1');
+      await page.evaluate(async () => {
+        const jsBase = '/js';
+        const { Chat } = await import(`${jsBase}/game/chat.js`);
+        const { MobileHud } = await import(`${jsBase}/ui/mobileHud.js`);
+        document.getElementById('login')!.hidden = true;
+        document.body.classList.add('in-world');
+        const chat = new Chat();
+        chat.enable(() => undefined, false);
+        const hud = new MobileHud(new Proxy({ chat }, { get: (target, key) => (key === 'chat' ? target.chat : () => null) }));
+        hud.setMode('modern');
+        hud.setInWorld(true);
+        document.getElementById('touchBar')!.classList.add('shown');
+        document.getElementById('touchFight')!.classList.add('shown');
+        const asked: string[] = [];
+        for (const kind of ['skill', 'potion']) {
+          window.addEventListener(`hnmo-assign-${kind}`, (event) => asked.push(`${kind} ${(event as CustomEvent<{ slot: number }>).detail.slot}`));
+        }
+        hud.update({
+          heroName: 'A', className: 'Dark Knight', classIndex: 1, level: 1, resets: 0, safeZone: true, hp: 1, maxHp: 1, sd: 0, maxSd: 0, mp: 1, maxMp: 1, ag: 1, maxAg: 1,
+          expFraction: 0, expPercentText: '0%', mapNumber: 0, mapName: 'Lorencia', cell: { x: 130, y: 63 }, buffs: [], partyDots: [], targetName: '',
+          skillHotkeys: ['1', '2', '3', '4', '5'].map((hotkey, at) => ({ hotkey, selected: false, cooldown: 0, usable: true, skillId: at === 0 ? 41 : 0 })),
+          potionCounts: [0, 0, 0, 0],
+        });
+        (window as unknown as Record<string, unknown>).__asked = asked;
+      });
+    };
+    const fight = page.locator('#touchFight button:visible');
+    await open();
+    await expect(page.locator('#mobileChatBox')).toBeHidden();
+    await expect(page.locator('.mh-quest-open')).toBeHidden();
+    await expect(page.locator('#touchBar')).toBeHidden();
+    // The one skill, one "+" because no potion is set, and the attack.
+    await expect(fight).toHaveCount(3);
+    await page.locator('#mobileRowFold').tap();
+    await expect(page.locator('#touchBar')).toBeVisible();
+    await page.locator('#touchBar button.more').tap();
+    await page.locator('.mh-menu-group[data-group="settings"]').tap();
+    const layout = page.locator('.mh-menu-item', { hasText: 'Button layout' });
+    await expect(layout).toContainText('One row');
+    await layout.tap();
+    await expect(layout).toContainText('Arc');
+    await expect(page.locator('body')).toHaveClass(/hnmo-buttons-arc/);
+    await page.locator('.mh-menu-item', { hasText: 'Set skills' }).tap();
+    await expect(fight).toHaveCount(9);
+    await fight.nth(2).tap();
+    await fight.nth(6).tap();
+    expect(await page.evaluate(() => (window as unknown as { __asked: string[] }).__asked)).toEqual(['skill 2', 'potion 1']);
+    await page.locator('.mh-assign-hint button').tap();
+    await expect(fight).toHaveCount(3);
+    await page.locator('#mobileHideAll').tap();
+    await expect(page.locator('#touchBar')).toBeHidden();
+    await expect(page.locator('#mobileMiniMap')).toBeHidden();
+    await open();
+    await expect(page.locator('#mobileMiniMap')).toBeHidden();
+    await expect(page.locator('body')).toHaveClass(/hnmo-buttons-arc/);
+    await page.locator('#mobileHideAll').tap();
+    await expect(page.locator('#touchBar')).toBeVisible();
+  });
 });
 
 test.describe('a phone held upright', () => {

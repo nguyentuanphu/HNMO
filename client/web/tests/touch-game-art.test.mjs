@@ -46,9 +46,9 @@ test('every picture of the touch controls is in the game data', () => {
 test('the touch areas keep their sizes', () => {
   const hud = source('mobileHud.ts');
   const sizes = {
-    '.mh-top-btn, .mh-round-btn': 40, '.mh-round-btn': 36, '.mh-circle-btn': 36, '.mh-power': 36, '.mh-map-btn': 40,
-    'body.hnmo-modern-hud #touchBar button': 40, 'body.hnmo-modern-hud #touchFight button:not(.potion):not(.fight)': 40,
-    'body.hnmo-modern-hud #touchFight button.potion': 36, '.mh-right-tools .mh-arc': 36, 'body.hnmo-modern-hud #touchFight button.fight': 64,
+    '.mh-top-btn, .mh-round-btn': 44, '.mh-circle-btn': 44, '.mh-power': 44, 'body.hnmo-modern-hud #touchBar button': 44,
+    'body.hnmo-modern-hud #touchFight button, .mh-right-tools .mh-arc': 44,
+    'body.hnmo-modern-hud #touchFight button:not(.potion):not(.fight)': 46, 'body.hnmo-modern-hud #touchFight button.fight': 76,
   };
   for (const [selector, size] of Object.entries(sizes)) {
     const rule = hud.split('\n' + selector + ' {')[1]?.split('}')[0] ?? '';

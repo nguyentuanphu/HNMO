@@ -15,6 +15,7 @@ import { drawItem } from './itemIcons.js';
 import { iconDecorator } from './buffStrip.js';
 import { applyDecorator, loadImage, syncOpenPanelState } from './rml.js';
 import { ensureTouchArt, touchIcon, windowIcon, type TouchIcon } from './touchArt.js';
+import { isTouchPhone } from './touchControls.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -189,6 +190,17 @@ interface Labels {
   on: string;
   off: string;
   hudSize: string;
+  hideAll: string;
+  showAll: string;
+  hideShort: string;
+  showShort: string;
+  unfoldRow: string;
+  questFold: string;
+  layout: string;
+  layouts: string[];
+  assignHint: string;
+  done: string;
+  moreMacros: string;
   sizes: [string, string, string];
   groups: { character: string; social: string; trade: string; activities: string; settings: string; help: string; switchChar: string };
   block: string;
@@ -278,6 +290,17 @@ function labels(): Labels {
     soundMute: vi ? 'Bật / Tắt âm thanh' : 'Mute / Unmute sound',
     soundShort: vi ? 'Loa' : 'Sound',
     editShort: vi ? 'Sửa' : 'Edit',
+    hideAll: vi ? 'Ẩn hết' : 'Hide all',
+    showAll: vi ? 'Hiện lại' : 'Show again',
+    hideShort: vi ? 'Ẩn' : 'Hide',
+    showShort: vi ? 'Hiện' : 'Show',
+    unfoldRow: vi ? 'Mở / thu gọn hàng nút' : 'Open / fold the row of buttons',
+    questFold: vi ? 'Mở / thu gọn nhiệm vụ' : 'Open / fold the quest',
+    layout: vi ? 'Sắp xếp nút' : 'Button layout',
+    layouts: vi ? ['Một hàng', 'Vòng cung'] : ['One row', 'Arc'],
+    assignHint: vi ? 'Chạm một ô để đặt kỹ năng hoặc bình máu' : 'Tap a place to set its skill or potion',
+    done: vi ? 'Xong' : 'Done',
+    moreMacros: vi ? 'Xem thêm câu mẫu' : 'More quick messages',
     fullMap: vi ? 'Bản đồ lớn' : 'Full map',
   };
 }
@@ -286,7 +309,14 @@ const HUD_SCALE_KEY = 'hnmo.mobileHudScale';
 const HUD_SCALES = [0.85, 1, 1.18] as const;
 const SKILL_PAGE_KEY = 'hnmo.mobileSkillPage';
 const MAP_OPEN_KEY = 'hnmo.mobileMiniMapOpen';
-const QUEST_COLLAPSED_KEY = 'hnmo.mobileQuestCollapsed';
+const QUEST_COLLAPSED_KEY = 'hnmo.mobileQuestFolded';
+const ROW_FOLDED_KEY = 'hnmo.mobileRowFolded';
+const LAYOUT_KEY = 'hnmo.mobileButtonLayout';
+const HERO_OPEN_KEY = 'hnmo.mobileHeroOpen';
+const CHAT_OPEN_KEY = 'hnmo.mobileChatOpen';
+const CLEAN_KEY = 'hnmo.mobileHudClean';
+/** The smallest page on which every part of the HUD has its own place; a smaller page makes all parts smaller. */
+const HUD_PAGE = { width: 667, height: 375 } as const;
 
 function readNumber(key: string, fallback: number): number {
   try { const v = Number(localStorage.getItem(key)); return Number.isFinite(v) && localStorage.getItem(key) !== null ? v : fallback; } catch { return fallback; }
@@ -296,7 +326,7 @@ function writeValue(key: string, value: string): void {
 }
 
 /** The grouped menu (left: groups, right: buttons); keys and window events as the desktop's keys open them. */
-interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void }
+interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void; /** The present choice; the entry stays open and shows the next one. */ state?: (hud: MobileHud) => string }
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
     { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
@@ -342,7 +372,9 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   ] },
   { id: 'settings', entries: [
     { icon: 'O', en: 'Settings', vi: 'Cài đặt', key: 'o' },
-    { icon: 'SZ', en: 'HUD size', vi: 'Cỡ giao diện', run: (hud) => hud.cycleScale() },
+    { icon: 'SZ', en: 'HUD size', vi: 'Cỡ giao diện', art: 'maximize', run: (hud) => hud.cycleScale(), state: (hud) => hud.sizeName() },
+    { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
+    { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
   ] },
   { id: 'help', entries: [
@@ -415,39 +447,44 @@ body.hnmo-modern-hud #loading #track { display: none; }
 #mobileHud[hidden] { display: none !important; }
 #mobileHud button, #mobileHud input, #mobileHud .mh-interactive { pointer-events: auto; }
 
-/* The top row's and the thumbs' buttons, at least 36 px; their pictures come from touchArt.ts */
+/* The top row's and the thumbs' buttons, 44 px for a finger; their pictures come from touchArt.ts */
 .mh-top-btn, .mh-round-btn {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
-  min-width: 40px;
-  height: 40px;
+  position: relative;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  background: rgba(12, 11, 9, 0.8);
   color: #f3e4bc;
-  font-size: 16px;
+  font-size: 11.5px;
   font-weight: 700;
   line-height: 1;
+  text-shadow: 0 1px 2px #000;
   touch-action: manipulation;
 }
-.mh-round-btn { min-width: 36px; height: 36px; font-size: 11px; }
 .mh-auto-toggle .touch-icon { width: 14px; height: 14px; }
+/* Folded parts, and "Hide all": only the stick, the fight buttons, the potions and the life and mana bars stay. */
+#mobileHud.mh-row-folded :is(.mh-auto-toggle, #mobileMenuBtn, .mh-sound-btn),
+body:has(#mobileHud.mh-row-folded).hnmo-modern-hud #touchBar,
+#mobileHud.mh-clean :is(.mh-minimap, .mh-quest-tracker, .mh-buffs, .mh-targetbar, .mh-chat, .mh-left-top, .mh-topright > :not(.mh-hide-all)),
+body:has(#mobileHud.mh-clean).hnmo-modern-hud #touchBar { display: none !important; }
 
 /* 1. Hero card V2, top left (compact 174 px): crest badge, name/Lv/RS, Safe Zone pill, HP/MP + mini SD/AG; tap toggles full status/power-save */
 .mh-hero {
   position: fixed;
   top: max(6px, env(safe-area-inset-top, 0px));
   left: max(8px, env(safe-area-inset-left, 0px));
-  width: 174px;
+  width: 158px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 34px 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   align-items: start;
-  padding: 5px 7px 5px 5px;
+  padding: 5px 7px;
   background: rgba(12, 11, 9, 0.8);
 }
 .mh-avatar {
@@ -468,7 +505,7 @@ body.hnmo-modern-hud #loading #track { display: none; }
 .mh-hero-lv { font-size: 9px; color: #c7cde0; flex: 0 0 auto; }
 .mh-bars { display: grid; gap: 2px; }
 .mh-bars-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.mh-bar { position: relative; height: 8.5px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
+.mh-bar { position: relative; height: 10px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
 .mh-bars-mini .mh-bar { height: 6.5px; }
 .mh-bar.sd[hidden] { display: none; }
 .mh-bar-fill { position: absolute; inset: 0 auto 0 0; width: 0%; transition: width 0.15s; }
@@ -477,7 +514,8 @@ body.hnmo-modern-hud #loading #track { display: none; }
 .mh-hero-badges { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: 1px; }
 .mh-hero-more { display: none; gap: 3px; font-size: 9.5px; color: #b8bfd2; margin-top: 2px; }
 .mh-hero.mh-expanded .mh-hero-more { display: grid; }
-.mh-hero.mh-expanded { width: 204px; }
+.mh-hero:not(.mh-expanded) :is(.mh-avatar, .mh-bars-mini, .mh-hero-badges) { display: none; }
+.mh-hero.mh-expanded { width: 190px; grid-template-columns: 34px minmax(0, 1fr); padding-left: 5px; }
 .mh-zone { justify-self: start; padding: 1px 5px; font-size: 8.5px; font-weight: 700; background: rgba(72, 185, 110, 0.22); color: #86efac; line-height: 1.15; }
 .mh-zone.combat { background: rgba(235, 136, 72, 0.22); color: #fdba74; }
 .mh-telemetry { font-size: 9px; color: #a5acc0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -486,16 +524,15 @@ body.hnmo-modern-hud #loading #track { display: none; }
   all: unset;
   cursor: pointer;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   font-size: 11px;
-  background: rgba(12, 11, 9, 0.9);
 }
 .mh-buffs {
   position: fixed;
-  top: max(78px, calc(env(safe-area-inset-top, 0px) + 78px));
+  top: calc(max(6px, env(safe-area-inset-top, 0px)) + 54px);
   left: max(8px, env(safe-area-inset-left, 0px));
   display: flex;
   gap: 3px;
@@ -515,19 +552,24 @@ body.hnmo-modern-hud #loading #track { display: none; }
   color: #ffe8ad;
 }
 
-/* 2. Top right, one RPG row: [Bag Alt Menu] [Auto] [Radar] */
+/* 2. Top right, one row left of the small map: [Bag Alt Menu] [Auto] [fold] [hide all] */
+body.hnmo-modern-hud { --mh-map: 92px; --mh-map-height: 60px; }
+body.hnmo-modern-hud:has(#mobileMiniMap:not(.mh-map-closed)) { --mh-map: 124px; --mh-map-height: 94px; }
+body.hnmo-modern-hud { --mh-top: max(6px, env(safe-area-inset-top, 0px)); --mh-right: max(8px, env(safe-area-inset-right, 0px)); }
 .mh-topright {
   position: fixed;
-  top: max(6px, env(safe-area-inset-top, 0px));
-  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 44px);
+  top: var(--mh-top);
+  right: calc(var(--mh-right) + var(--mh-map) + 6px);
   display: flex;
   gap: 4px;
 }
-.mh-auto-toggle { width: 74px; min-width: 74px; padding: 0 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mobileHud.mh-clean .mh-topright { right: var(--mh-right); }
+.mh-auto-toggle { width: 84px; padding: 0 4px; font-size: 11px; white-space: nowrap; overflow: hidden; }
 body.hnmo-modern-hud:has(#touchBar.shown) #mobileMenuBtn { display: none; }
 body.hnmo-modern-hud #touchBar {
-  top: max(6px, env(safe-area-inset-top, 0px)) !important;
-  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 124px) !important;
+  top: var(--mh-top) !important;
+  /* The auto play button, fold and hide all stand right of it. */
+  right: calc(var(--mh-right) + var(--mh-map, 92px) + 190px) !important;
   left: auto !important;
   bottom: auto !important;
   transform: none !important;
@@ -538,16 +580,9 @@ body.hnmo-modern-hud #touchBar {
   border: 0;
   z-index: 30;
 }
+body.hnmo-modern-hud.hnmo-no-mu-helper #touchBar { right: calc(var(--mh-right) + var(--mh-map, 92px) + 102px) !important; }
 body.hnmo-modern-hud #touchBar button:not([data-key="i"]):not(.names):not(.more) { display: none; }
-body.hnmo-modern-hud #touchBar button {
-  min-width: 40px;
-  min-height: 40px;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  font-size: 11px;
-  background: rgba(12, 11, 9, 0.8);
-}
+body.hnmo-modern-hud #touchBar button { width: 44px; height: 44px; padding: 0; font-size: 11.5px; }
 /* The key list lives in the menu sheet while the modern HUD shows. */
 body.hnmo-modern-hud > #touchMore { display: none !important; }
 #mobileHudSheet #touchMore {
@@ -570,34 +605,25 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   box-sizing: border-box;
   cursor: pointer;
   position: fixed;
-  top: max(6px, env(safe-area-inset-top, 0px));
-  left: calc(max(8px, env(safe-area-inset-left, 0px)) + 180px);
-  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 264px);
+  top: var(--mh-top);
+  left: calc(max(8px, env(safe-area-inset-left, 0px)) + 164px);
+  right: calc(var(--mh-right) + var(--mh-map) + 104px);
   width: auto;
-  max-width: 210px;
+  max-width: 190px;
   min-width: 0;
   margin-inline: auto;
   display: grid;
-  gap: 2px;
+  align-content: center;
+  gap: 3px;
+  height: 44px;
   padding: 3px 9px 4px;
   background: rgba(12, 11, 9, 0.8);
   text-align: center;
   touch-action: manipulation;
 }
-@media (min-width: 601px) {
-  #mobileHud:has(.mh-hero.mh-expanded) .mh-targetbar {
-    left: calc(max(8px, env(safe-area-inset-left, 0px)) + 210px);
-  }
-}
-@media (max-width: 600px) {
-  .mh-targetbar {
-    top: max(50px, calc(env(safe-area-inset-top, 0px) + 50px));
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    width: min(210px, 46vw);
-  }
-}
+#mobileHud:has(.mh-hero.mh-expanded) .mh-targetbar { left: calc(max(8px, env(safe-area-inset-left, 0px)) + 196px); }
+/* With the row open the bar stands under it. */
+#mobileHud:not(.mh-row-folded) .mh-targetbar { top: calc(var(--mh-top) + 50px); right: calc(var(--mh-right) + var(--mh-map) + 6px); }
 .mh-targetbar[hidden] { display: none; }
 .mh-targetbar-row { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
 .mh-targetbar-icon[hidden] { display: none; }
@@ -607,53 +633,40 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-targetbar-fill { height: 100%; width: 100%; background: rgba(12, 11, 9, 0.8); transition: width 0.15s; }
 .mh-targetbar.unknown .mh-targetbar-fill { opacity: 0.48; }
 
-/* 3. Radar Mini map + Collapsible 2-line Quest Tracker on Top Right */
-.mh-minimap {
-  position: fixed;
-  top: max(6px, env(safe-area-inset-top, 0px));
-  right: max(8px, env(safe-area-inset-right, 0px));
-}
-.mh-fullmap-btn .touch-icon, .mh-quest-collapse .touch-icon, .mh-targetbar-icon .touch-icon { width: 12px; height: 12px; }
-.mh-map-btn { width: 40px; height: 40px; padding: 0; overflow: hidden; }
-.mh-minimap-body {
-  position: absolute;
-  top: 44px;
-  right: 0;
-  width: 118px;
-  background: rgba(12, 11, 9, 0.84);
-  overflow: hidden;
-}
-.mh-minimap.mh-map-closed .mh-minimap-body { display: none; }
-.mh-minimap-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 5px; font-size: 9px; font-weight: 600; color: #ffe8ad; white-space: nowrap; background: rgba(12, 11, 9, 0.9); }
-.mh-minimap-head > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mh-fullmap-btn { all: unset; cursor: pointer; font-size: 9px; padding: 1px 4px; background: rgba(201, 162, 74, 0.25); color: #fff3c4; flex: 0 0 auto; }
-.mh-minimap canvas { display: block; width: 118px; height: 74px; touch-action: none; cursor: crosshair; }
-.mh-mini-btn { all: unset; cursor: pointer; }
+/* 3. The map in the corner: small (a tap opens it), or larger with the full map's button. Under it the quest. */
+.mh-minimap { position: fixed; top: var(--mh-top); right: var(--mh-right); width: var(--mh-map); }
+.mh-targetbar-icon .touch-icon { width: 12px; height: 12px; }
+.mh-minimap-body { position: relative; width: var(--mh-map); height: var(--mh-map-height); overflow: hidden; }
+.mh-minimap canvas { display: block; width: 100%; height: 80px; touch-action: none; cursor: crosshair; }
+.mh-minimap.mh-map-closed canvas { height: 100%; }
+.mh-minimap-head { box-sizing: border-box; height: 14px; padding: 0 6px 2px; font-size: 9px; line-height: 12px; font-weight: 600; text-align: center; color: #ffe8ad; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(12, 11, 9, 0.7); }
+.mh-minimap.mh-map-closed :is(.mh-minimap-head, .mh-fullmap-btn) { display: none; }
+/* On the open map its two buttons are small marks in the upper corners with room for a finger around them. */
+.mh-minimap .mh-map-btn, .mh-fullmap-btn { all: unset; box-sizing: border-box; cursor: pointer; position: absolute; z-index: 1; top: 0; right: 0; width: 44px; height: 44px; padding: 4px; display: flex; justify-content: end; align-items: start; }
+.mh-minimap .mh-fullmap-btn { right: auto; left: 0; justify-content: start; }
+.mh-minimap.mh-map-closed .mh-map-btn { width: 100%; height: 100%; }
+.mh-minimap.mh-map-closed .mh-map-btn .touch-icon { display: none; }
+.mh-minimap .mh-map-btn .touch-icon, .mh-fullmap-btn .touch-icon { width: 15px; height: 15px; }
 .mh-quest-tracker {
   position: fixed;
-  top: max(52px, calc(env(safe-area-inset-top, 0px) + 52px));
-  right: max(8px, env(safe-area-inset-right, 0px));
-  width: 152px;
+  top: calc(var(--mh-top) + var(--mh-map-height) + 3px);
+  right: var(--mh-right);
+  width: 170px;
+  height: 44px;
   box-sizing: border-box;
-  background: rgba(12, 11, 9, 0.78);
-  padding: 3px 6px;
-  display: grid;
-  gap: 1px;
-  transition: top 0.14s ease;
+  padding: 0 0 0 8px;
 }
-#mobileMiniMap:not(.mh-map-closed) ~ .mh-quest-tracker {
-  /* Left of the open map: under it there is no room above the target and page buttons. */
-  right: calc(max(8px, env(safe-area-inset-right, 0px)) + 124px);
-  width: 140px;
-}
-.mh-quest-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.mh-quest-open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; }
-.mh-quest-title { font-size: 9.5px; font-weight: 700; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
-.mh-quest-detail { font-size: 8.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
-.mh-quest-collapse { all: unset; cursor: pointer; font-size: 9px; color: #d4b25c; width: 18px; height: 18px; display: grid; place-items: center; flex: 0 0 auto; }
-.mh-quest-tracker.collapsed .mh-quest-detail { display: none; }
+.mh-quest-head { display: flex; align-items: center; height: 100%; }
+.mh-quest-open { all: unset; cursor: pointer; flex: 1; min-width: 0; height: 100%; display: grid; align-content: center; gap: 1px; text-align: left; }
+.mh-quest-title { font-size: 10px; font-weight: 700; color: #fde68a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.mh-quest-detail { font-size: 9px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
+.mh-quest-collapse { all: unset; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; flex: 0 0 auto; }
+.mh-quest-collapse .touch-icon { width: 14px; height: 14px; }
+.mh-quest-tracker.collapsed { width: 44px; padding: 0; }
+.mh-quest-tracker.collapsed .mh-quest-open { display: none; }
+.mh-quest-tracker.collapsed .mh-quest-collapse .touch-icon { width: 24px; height: 24px; }
 
-/* 4. Bottom left: chat + mute over the joystick, plus compact 2-line chat ticker low beside the joystick */
+/* 4. Bottom left: chat + mute over the joystick */
 .mh-left-cluster {
   position: fixed;
   left: max(12px, env(safe-area-inset-left, 0px));
@@ -680,65 +693,33 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   margin-top: -20px;
   pointer-events: none;
 }
-.mh-chat-ticker {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  position: fixed;
-  left: max(116px, calc(env(safe-area-inset-left, 0px) + 114px));
-  bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 4px));
-  width: min(176px, 24vw);
-  height: 34px;
-  padding: 3px 7px;
-  background: rgba(12, 11, 9, 0.58);
-  display: grid;
-  align-content: center;
-  gap: 1px;
-  overflow: hidden;
-  touch-action: manipulation;
-}
-.mh-ticker-line { font-size: 9.5px; line-height: 1.25; color: #dfe4f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #000; }
-.mh-ticker-line.system { color: #9de2a8; }
-.mh-ticker-line.whisper { color: #f6b2ef; }
-.mh-ticker-line.party { color: #8ad2ff; }
-.mh-ticker-line.guild { color: #ffd484; }
-
-/* 5. Chat: closed until its button or the ticker is tapped; open, a small see-through panel low on the left, clear of the centre */
+/* 5. Chat: closed until its button is tapped (gold when something new came); open, a see-through panel between the stick and the skills, above the potions and the keyboard */
 .mh-chat {
   position: fixed;
-  left: max(12px, env(safe-area-inset-left, 0px));
-  bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 156px));
-  width: min(210px, 28vw);
-  min-width: 170px;
-  max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  left: calc(max(12px, env(safe-area-inset-left, 0px)) + 106px);
+  bottom: calc(max(68px, var(--hnmo-keyboard-inset, 0px) / var(--mh-scale, 1) + 4px) + env(safe-area-inset-bottom, 0px));
+  width: 250px;
+  max-width: calc(100vw / var(--mh-scale, 1) - 118px - 266px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   box-sizing: border-box;
   background: rgba(12, 11, 9, 0.45);
-  padding: 4px 16px 4px 6px;
+  padding: 5px 7px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
 }
-/* On landscape mobile / short viewports, dock the open chat panel beside the joystick and above the ticker so it stays clear of the top-left hero card (HP/MP bars & Safe Zone badge). */
-@media (min-width: 520px) and (max-height: 520px) {
-  .mh-chat {
-    left: max(116px, calc(env(safe-area-inset-left, 0px) + 114px));
-    bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 44px));
-  }
-}
 .mh-chat-resize {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 14px;
-  height: 14px;
+  top: -30px;
+  right: -16px;
+  width: 44px;
+  height: 44px;
   cursor: nesw-resize;
   touch-action: none;
-  background: rgba(12, 11, 9, 0.8);
 }
 .mh-chat.mh-collapsed { display: none; }
 .mh-chat-tabs { display: flex; gap: 2px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-height: 28px; padding: 2px 4px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
-.mh-chat-lines { height: 46px; overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
+.mh-chat-tab { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 9.5px; min-width: 44px; height: 44px; box-sizing: border-box; padding: 2px; color: #a6aec2; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.mh-chat-lines { height: 46px; max-height: calc(100vh / var(--mh-scale, 1) - 300px); overflow-y: auto; font-size: 10.5px; line-height: 1.3; color: #dfe4f0; touch-action: pan-y; text-shadow: 0 1px 1px #000; }
 .mh-chat-line.system { color: #9de2a8; }
 .mh-chat-line.error { color: #ff8e80; }
 .mh-chat-line.whisper { color: #f6b2ef; }
@@ -746,13 +727,13 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-chat-line.guild { color: #ffd484; }
 .mh-chat-line[data-sender] { cursor: context-menu; }
 .mh-chat-input-row { display: flex; gap: 4px; }
-.mh-chat-input-row input { flex: 1; min-width: 0; font-size: 11px; padding: 3px 6px; background: rgba(12, 11, 9, 0.8); color: #fff; }
+.mh-chat-input-row input { flex: 1; min-width: 0; height: 44px; box-sizing: border-box; font-size: 11px; padding: 3px 6px; background: rgba(12, 11, 9, 0.8); color: #fff; }
 .mh-circle-btn {
   all: unset;
   box-sizing: border-box;
   cursor: pointer;
-  min-width: 36px;
-  height: 36px;
+  min-width: 44px;
+  height: 44px;
   padding: 0 8px;
   background: rgba(12, 11, 9, 0.92);
   color: #e9ecf4;
@@ -762,8 +743,11 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   align-items: center;
   justify-content: center;
 }
-.mh-macros { display: flex; gap: 3px; align-items: center; overflow-x: auto; scrollbar-width: none; }
-.mh-macro-btn { all: unset; cursor: pointer; min-height: 32px; padding: 2px 8px; background: rgba(12, 11, 9, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; display: inline-flex; align-items: center; }
+.mh-macro-strip { display: flex; gap: 3px; }
+.mh-macro-more { padding: 0; }
+.mh-macro-more .touch-icon { width: 14px; height: 14px; rotate: -90deg; }
+.mh-macros { flex: 1; min-width: 0; display: flex; gap: 3px; align-items: center; overflow-x: auto; scrollbar-width: none; }
+.mh-macro-btn { all: unset; cursor: pointer; box-sizing: border-box; flex: 0 0 auto; min-width: 44px; height: 44px; justify-content: center; padding: 2px 8px; background: rgba(12, 11, 9, 0.8); font-size: 9.5px; color: #d6dcf0; white-space: nowrap; display: inline-flex; align-items: center; }
 
 /* 6. Exp: a 10-pip ARPG bar along the very bottom */
 .mh-exp { position: fixed; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(0, 0, 0, 0.62); overflow: hidden; }
@@ -773,13 +757,19 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
 .mh-exp-ticks span:last-child { border-right: 0; }
 .mh-exp-label { display: none; }
 
-/* 7. Bottom right: the attack button, five skills with their icons and cooldowns, 3D potions Q/W/E + outer arc tools. */
+#hnmoTouchAssign { position: fixed; top: 10px; left: 50%; translate: -50% 0; z-index: 60; box-sizing: border-box; width: min(300px, 90vw); max-height: calc(100vh - 100px); overflow-y: auto; padding: 10px; display: grid; gap: 4px; font: 600 12px system-ui, sans-serif; color: #f3e2bd; }
+#hnmoTouchAssign .head { display: flex; justify-content: space-between; align-items: center; }
+#hnmoTouchAssign button { all: unset; box-sizing: border-box; min-height: 44px; padding: 4px 14px; display: flex; align-items: center; cursor: pointer; }
+.mh-assign-hint { position: fixed; top: 76px; left: 50%; translate: -50% 0; z-index: 27; display: none; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12px; color: #f3e2bd; }
+body.hnmo-assigning .mh-assign-hint { display: flex; }
+
+/* 7. Bottom right: the attack button in the corner. One set of buttons, two sets of places: one straight row with the
+   potions left of the skills, or (body.hnmo-buttons-arc) the skills on an arc and the potions at the bottom centre. */
 body.hnmo-modern-hud #touchFight, .mh-right-tools {
   position: fixed;
-  right: max(8px, env(safe-area-inset-right, 0px)) !important;
-  bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
-  width: 220px;
-  height: 220px;
+  inset: 0 max(0px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
+  width: auto;
+  height: auto;
   pointer-events: none;
 }
 body.hnmo-modern-hud #touchFight { display: block !important; z-index: 25; }
@@ -788,63 +778,64 @@ body.hnmo-modern-hud #touchFight button, .mh-right-tools .mh-arc {
   position: absolute;
   pointer-events: auto;
   box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
   display: grid;
   place-items: center;
   padding: 0;
-  background: rgba(12, 11, 9, 0.8);
   color: #f6e7c1;
   font-weight: 700;
   touch-action: manipulation;
-  overflow: visible;
 }
-body.hnmo-modern-hud #touchFight button:not(.potion):not(.fight) { width: 40px; height: 40px; min-width: 40px; min-height: 40px; font-size: 13px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(1) { right: 128px; bottom: 4px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(2) { right: 120px; bottom: 48px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(3) { right: 92px; bottom: 92px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(4) { right: 48px; bottom: 120px; }
-body.hnmo-modern-hud #touchFight button:nth-of-type(5) { right: 4px; bottom: 128px; }
+body.hnmo-modern-hud #touchFight button:not(.potion):not(.fight) { width: 46px; height: 46px; }
+body.hnmo-modern-hud #touchFight button.fight { width: 76px; height: 76px; right: 16px; bottom: 20px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(1) { right: 303px; bottom: 12px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(2) { right: 252px; bottom: 12px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(3) { right: 201px; bottom: 12px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(4) { right: 150px; bottom: 12px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(5) { right: 99px; bottom: 12px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(6) { right: 458px; bottom: 13px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(7) { right: 409px; bottom: 13px; }
+body.hnmo-modern-hud #touchFight button:nth-of-type(8) { right: 360px; bottom: 13px; }
+.mh-right-tools .mh-arc.target { right: 134px; bottom: 110px; }
+.mh-right-tools .mh-arc.pick { right: 83px; bottom: 110px; }
+.mh-right-tools .mh-arc.page { right: 32px; bottom: 110px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(1) { right: 157px; bottom: 11px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(2) { right: 154px; bottom: 72px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(3) { right: 122px; bottom: 125px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(4) { right: 70px; bottom: 157px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(5) { right: 9px; bottom: 161px; }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(6) { right: auto; left: calc(50% - 72px); }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(7) { right: auto; left: calc(50% - 22px); }
+body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(8) { right: auto; left: calc(50% + 28px); }
+body.hnmo-buttons-arc .mh-right-tools .mh-arc.target { right: 193px; bottom: 129px; }
+body.hnmo-buttons-arc .mh-right-tools .mh-arc.pick { right: 147px; bottom: 183px; }
+body.hnmo-buttons-arc .mh-right-tools .mh-arc.page { right: 216px; bottom: 62px; }
+/* No keyboard, no key names. An empty place shows only while the player sets the places; with no skill (or potion) set
+   at all the first one shows, so there is something to tap. */
+body.hnmo-modern-hud #touchFight button.potion:nth-of-type(9),
+body.hnmo-modern-hud #touchFight :is(.tc-key, .tc-fight-label),
+body.hnmo-modern-hud:not(.hnmo-assigning) #touchFight button.mh-empty:not(.mh-first) { display: none; }
+body.hnmo-modern-hud #touchFight button.mh-empty::after { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 20px; }
 /* The icon keeps the game's 20 x 28 shape; the red wipe over it empties as the skill cools down, as in the game's bar. */
-body.hnmo-modern-hud #touchFight button .mh-skill-icon { position: absolute; inset: 4px 8px; pointer-events: none; }
-body.hnmo-modern-hud #touchFight button .mh-cd-wipe { position: absolute; left: 8px; right: 8px; bottom: 4px; max-height: 32px; height: 0; background: rgba(255, 128, 128, 0.5); pointer-events: none; }
-body.hnmo-modern-hud #touchFight button .mh-cd-sec { position: relative; z-index: 2; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
-body.hnmo-modern-hud #touchFight button .tc-key { position: absolute; bottom: -3px; left: -3px; z-index: 3; min-width: 13px; height: 13px; padding: 0 2px; background: rgba(12, 11, 9, 0.92); color: #f3e4bc; font-size: 8px; line-height: 11px; text-align: center; pointer-events: none; }
-body.hnmo-modern-hud #touchFight button.has-sprite .tc-key { opacity: 0.92; }
-body.hnmo-modern-hud #touchFight button.potion { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 11px; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(6) { right: 174px; bottom: 10px; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(7) { right: 170px; bottom: 58px; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(8) { right: 174px; bottom: 100px; display: grid !important; }
-body.hnmo-modern-hud #touchFight button.potion:nth-of-type(9) { display: none; }
-body.hnmo-modern-hud #touchFight button.potion .mh-potion-canvas { width: 24px; height: 24px; pointer-events: none; z-index: 1; }
-body.hnmo-modern-hud #touchFight button.potion .tc-key { top: -3px; left: -3px; bottom: auto; }
-body.hnmo-modern-hud #touchFight button.potion[data-count]:not([data-count=""])::after {
+body.hnmo-modern-hud #touchFight button .mh-skill-icon { position: absolute; inset: 4px 9px; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button .mh-cd-wipe { position: absolute; left: 9px; right: 9px; bottom: 4px; max-height: 38px; height: 0; background: rgba(255, 128, 128, 0.5); pointer-events: none; }
+body.hnmo-modern-hud #touchFight button .mh-cd-sec { position: relative; z-index: 2; font-size: 13px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button.potion .mh-potion-canvas { width: 30px; height: 30px; pointer-events: none; }
+body.hnmo-modern-hud #touchFight button.potion[data-count]:not([data-count=""], .mh-empty)::after {
   content: attr(data-count);
   position: absolute;
-  bottom: -4px;
-  right: -5px;
+  bottom: 3px;
+  right: 5px;
   z-index: 3;
-  min-width: 14px;
-  padding: 0 3px;
-  background: rgba(12, 11, 9, 0.92);
-  color: #ffe9a8;
-  font-size: 8.5px;
-  line-height: 12px;
-  text-align: center;
-}
-.mh-right-tools .mh-arc { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 13px; }
-.mh-right-tools .mh-arc.pick { right: 138px; bottom: 138px; }
-.mh-right-tools .mh-arc.target { right: 76px; bottom: 168px; }
-.mh-right-tools .mh-arc.page { right: 12px; bottom: 174px; font-size: 11px; }
-body.hnmo-modern-hud #touchFight button.fight {
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  right: 10px;
-  bottom: 10px;
+  color: #fff;
   font-size: 10px;
-  background: rgba(12, 11, 9, 0.8);
-  color: #fff2c4;
+  line-height: 12px;
+  text-shadow: 0 0 2px #000, 0 1px 2px #000, 1px 0 2px #000;
+  pointer-events: none;
 }
-body.hnmo-modern-hud #touchFight button.fight .tc-fight-label { position: absolute; bottom: 5px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.4px; color: #fde68a; pointer-events: none; }
 
 body.hnmo-no-mu-helper #mobileAutoToggle { display: none !important; }
 body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
@@ -916,7 +907,6 @@ body[data-panel-open="true"] #mobileHud .mh-targetbar,
 body[data-panel-open="true"] #mobileHud .mh-buffs,
 body[data-panel-open="true"] #mobileHud .mh-hero,
 body[data-panel-open="true"] #mobileQuestTracker,
-body[data-panel-open="true"] #mobileChatTicker,
 body[data-panel-open="true"] #mobileChatBox,
 body[data-panel-open="true"] .hnmo-guide-button,
 body[data-panel-open="true"] .rml-hnmo_onboarding {
@@ -1032,7 +1022,12 @@ export class MobileHud {
   private questCollapseBtn!: HTMLButtonElement;
   private chatToggleEl!: HTMLButtonElement;
   private soundBtnEl!: HTMLButtonElement;
-  private chatTickerEl!: HTMLButtonElement;
+  private rowFoldEl!: HTMLButtonElement;
+  private rowFoldIcon!: HTMLSpanElement;
+  private hideAllEl!: HTMLButtonElement;
+  private questFoldIcon!: HTMLSpanElement;
+  private heroCardEl!: HTMLDivElement;
+  private newestLine = '';
   private targetBarEl!: HTMLButtonElement;
   private targetIconEl!: HTMLSpanElement;
   private targetNameEl!: HTMLSpanElement;
@@ -1044,7 +1039,15 @@ export class MobileHud {
   private scale = readNumber(HUD_SCALE_KEY, 1);
   private skillPage = readNumber(SKILL_PAGE_KEY, 0) === 1 ? 1 : 0;
   private mapOpen = readNumber(MAP_OPEN_KEY, 0) === 1;
-  private questCollapsed = readNumber(QUEST_COLLAPSED_KEY, 0) === 1;
+  /** What is folded (remembered); a phone starts with the quest, the chat and the top row folded. */
+  private questCollapsed = readNumber(QUEST_COLLAPSED_KEY, isTouchPhone() ? 1 : 0) === 1;
+  private rowFolded = readNumber(ROW_FOLDED_KEY, isTouchPhone() ? 1 : 0) === 1;
+  private heroOpen = readNumber(HERO_OPEN_KEY, 0) === 1;
+  private chatOpen = readNumber(CHAT_OPEN_KEY, 0) === 1;
+  private clean = readNumber(CLEAN_KEY, 0) === 1;
+  private layout = readNumber(LAYOUT_KEY, 0);
+  private assignHintEl!: HTMLSpanElement;
+  private macroMoreEl!: HTMLButtonElement;
 
   constructor(private readonly actions: MobileHudActions) {
     const style = document.createElement('style');
@@ -1063,7 +1066,9 @@ export class MobileHud {
 
     this.buildDom();
     document.body.append(this.root, this.sheet);
+    this.applyLayout();
     this.applyScale();
+    window.addEventListener('resize', () => this.applyScale());
     this.applySkillPage();
     // The battery's level for the status line, where the browser tells it.
     const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; addEventListener(t: string, f: () => void): void }> };
@@ -1118,7 +1123,10 @@ export class MobileHud {
   /** The HUD's size (S / M / L), on the HUD and the fight buttons. */
   private applyScale(): void {
     const scale = HUD_SCALES.includes(this.scale as typeof HUD_SCALES[number]) ? this.scale : 1;
-    document.documentElement.style.setProperty('--mh-scale', String(scale));
+    // Typing: the keyboard makes the page low, the buttons keep their size.
+    if (document.activeElement === this.chatInputEl) return;
+    const fits = Math.min(window.innerWidth / HUD_PAGE.width, window.innerHeight / HUD_PAGE.height);
+    document.documentElement.style.setProperty('--mh-scale', String(Math.min(scale, Math.round(fits * 1000) / 1000)));
   }
 
   /** The next size: S, M, L, S, … (remembered). */
@@ -1129,7 +1137,33 @@ export class MobileHud {
     this.applyScale();
   }
 
-  private sizeName(): string {
+  /** One set of buttons, two sets of places (CSS): 0 = one straight row, 1 = an arc around the attack button. */
+  private applyLayout(): void {
+    document.body.classList.toggle('hnmo-buttons-arc', this.layout === 1);
+  }
+
+  cycleLayout(): void {
+    this.layout = this.layout === 1 ? 0 : 1;
+    writeValue(LAYOUT_KEY, String(this.layout));
+    this.applyLayout();
+  }
+
+  layoutName(): string {
+    return labels().layouts[this.layout === 1 ? 1 : 0];
+  }
+
+  /** Shows the empty places too, until "Done": a tap on a place then fills it (touchControls.ts). */
+  startAssigning(): void {
+    this.closeSheet();
+    document.body.classList.add('hnmo-assigning');
+  }
+
+  private stopAssigning(): void {
+    document.body.classList.remove('hnmo-assigning');
+    document.getElementById('hnmoTouchAssign')?.remove();
+  }
+
+  sizeName(): string {
     const at = Math.max(0, HUD_SCALES.indexOf(this.scale as typeof HUD_SCALES[number]));
     return labels().sizes[at];
   }
@@ -1145,8 +1179,41 @@ export class MobileHud {
 
   private applyMapOpen(): void {
     this.mapCardEl.classList.toggle('mh-map-closed', !this.mapOpen);
-    this.mapToggleEl.classList.toggle('on', this.mapOpen);
     this.mapToggleEl.setAttribute('aria-expanded', String(this.mapOpen));
+  }
+
+  /** Folds or opens the parts as remembered. The open hero card and the open chat need the same place: one at a time. */
+  private applyFolds(): void {
+    const l = labels();
+    this.root.classList.toggle('mh-row-folded', this.rowFolded);
+    this.root.classList.toggle('mh-clean', this.clean);
+    this.rowFoldIcon.dataset.icon = this.rowFolded ? 'down' : 'up';
+    this.rowFoldEl.title = l.unfoldRow;
+    this.rowFoldEl.setAttribute('aria-label', l.unfoldRow);
+    this.rowFoldEl.setAttribute('aria-expanded', String(!this.rowFolded));
+    this.hideAllEl.textContent = this.clean ? l.showShort : l.hideShort;
+    this.hideAllEl.title = this.clean ? l.showAll : l.hideAll;
+    this.hideAllEl.setAttribute('aria-label', this.hideAllEl.title);
+    this.questTrackerEl.classList.toggle('collapsed', this.questCollapsed);
+    this.questFoldIcon.dataset.icon = this.questCollapsed ? 'quest' : 'up';
+    this.questCollapseBtn.title = l.questFold;
+    this.questCollapseBtn.setAttribute('aria-label', l.questFold);
+    this.questCollapseBtn.setAttribute('aria-expanded', String(!this.questCollapsed));
+    this.heroCardEl.classList.toggle('mh-expanded', this.heroOpen);
+    this.chatCardEl.classList.toggle('mh-collapsed', !this.chatOpen);
+    this.chatToggleEl.classList.toggle('on', this.chatOpen);
+    this.chatToggleEl.title = l.chatToggle;
+    this.chatToggleEl.setAttribute('aria-label', l.chatToggle);
+    this.chatToggleEl.setAttribute('aria-expanded', String(this.chatOpen));
+  }
+
+  private setFold(part: 'questCollapsed' | 'rowFolded' | 'heroOpen' | 'chatOpen' | 'clean', value: boolean): void {
+    this[part] = value;
+    if (value && part === 'chatOpen') this.heroOpen = false;
+    if (value && part === 'heroOpen') this.chatOpen = false;
+    const keys = { questCollapsed: QUEST_COLLAPSED_KEY, rowFolded: ROW_FOLDED_KEY, heroOpen: HERO_OPEN_KEY, chatOpen: CHAT_OPEN_KEY, clean: CLEAN_KEY } as const;
+    for (const [name, key] of Object.entries(keys) as [keyof typeof keys, string][]) writeValue(key, this[name] ? '1' : '0');
+    this.applyFolds();
   }
 
   private applyMutedState(muted: boolean): void {
@@ -1187,8 +1254,8 @@ export class MobileHud {
       if (!b || b.querySelector('.mh-potion-canvas')) continue;
       const canvas = document.createElement('canvas');
       canvas.className = 'mh-potion-canvas';
-      canvas.width = 24;
-      canvas.height = 24;
+      canvas.width = 30;
+      canvas.height = 30;
       b.prepend(canvas);
     }
     const fightBtn = btns[9];
@@ -1362,8 +1429,10 @@ export class MobileHud {
     heroCard.append(this.avatarEl, meta);
     heroCard.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('button')) return;
-      heroCard.classList.toggle('mh-expanded');
+      this.setFold('heroOpen', !this.heroOpen);
     });
+
+    this.heroCardEl = heroCard;
 
     this.buffsEl = document.createElement('div');
     this.buffsEl.id = 'mobileBuffRow';
@@ -1382,7 +1451,12 @@ export class MobileHud {
     this.autoToggleEl.append(this.autoTextEl);
     const menuBtn = round('mobileMenuBtn', 'Menu', 'mh-top-btn', () => this.toggleMenu());
     menuBtn.setAttribute('aria-label', 'Menu');
-    topRight.append(this.autoToggleEl, menuBtn);
+    this.rowFoldEl = round('mobileRowFold', '', 'mh-top-btn', () => this.setFold('rowFolded', !this.rowFolded));
+    this.rowFoldIcon = touchIcon('down');
+    this.rowFoldEl.append(this.rowFoldIcon);
+    this.hideAllEl = round('mobileHideAll', '', 'mh-top-btn mh-hide-all', () => this.setFold('clean', !this.clean));
+    this.hideAllEl.dataset.noI18n = ''; // said in both languages here
+    topRight.append(this.autoToggleEl, menuBtn, this.rowFoldEl, this.hideAllEl);
 
     // The interactive target/boss HP bar, top centre, while locked onto a target (tap to cycle).
     this.targetBarEl = round('mobileTargetBar', '', 'mh-targetbar mh-interactive', () => {
@@ -1406,17 +1480,17 @@ export class MobileHud {
     targetTrack.append(this.targetFillEl);
     this.targetBarEl.append(targetRow, targetTrack);
 
-    // 3. The radar mini map: a square radar button; open, a compact card under the top row (remembered).
+    // 3. The mini map in the corner: small, a tap opens it larger (remembered).
     const mapCard = document.createElement('div');
     mapCard.id = 'mobileMiniMap';
     mapCard.className = 'mh-minimap mh-interactive';
     stop(mapCard);
-    this.mapToggleEl = round('mobileMiniMapToggle', '', 'mh-top-btn mh-map-btn', () => {
+    this.mapToggleEl = round('mobileMiniMapToggle', '', 'mh-map-btn', () => {
       this.mapOpen = !this.mapOpen;
       writeValue(MAP_OPEN_KEY, this.mapOpen ? '1' : '0');
       this.applyMapOpen();
     });
-    this.mapToggleEl.append(touchIcon('map'));
+    this.mapToggleEl.append(touchIcon('down'));
     const mapBody = document.createElement('div');
     mapBody.className = 'mh-minimap-body';
     const mapHead = document.createElement('div');
@@ -1425,24 +1499,24 @@ export class MobileHud {
     this.mapTitleEl.textContent = '-';
     this.fullMapBtnEl = round('mobileFullMapBtn', '', 'mh-fullmap-btn', () => this.actions.openFullMap());
     this.fullMapBtnEl.append(touchIcon('maximize'));
-    mapHead.append(this.mapTitleEl, this.fullMapBtnEl);
+    mapHead.append(this.mapTitleEl);
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.id = 'mobileMiniMapCanvas';
     this.mapCanvas.width = 118;
-    this.mapCanvas.height = 74;
+    this.mapCanvas.height = 80;
     this.loadMapMarks();
     this.wireMiniMapGestures();
     this.hidePlayersBtn = document.createElement('button');
     this.hidePlayersBtn.type = 'button';
     this.hidePlayersBtn.id = 'mobileHidePlayersBtn';
-    mapBody.append(mapHead, this.mapCanvas);
-    mapCard.append(this.mapToggleEl, mapBody);
+    mapBody.append(this.mapCanvas, mapHead);
+    mapCard.append(mapBody, this.mapToggleEl, this.fullMapBtnEl);
     this.mapCardEl = mapCard;
 
     // Collapsible 2-line Quest Tracker under top-right / minimap
     this.questTrackerEl = document.createElement('div');
     this.questTrackerEl.id = 'mobileQuestTracker';
-    this.questTrackerEl.className = `mh-quest-tracker mh-interactive${this.questCollapsed ? ' collapsed' : ''}`;
+    this.questTrackerEl.className = 'mh-quest-tracker mh-interactive';
     stop(this.questTrackerEl);
     const questHead = document.createElement('div');
     questHead.className = 'mh-quest-head';
@@ -1459,18 +1533,13 @@ export class MobileHud {
       if (this.actions.openQuest) this.actions.openQuest();
       else pressKey('t');
     });
-    const collapseIcon = touchIcon(this.questCollapsed ? 'down' : 'up');
-    this.questCollapseBtn = round('mobileQuestCollapse', '', 'mh-quest-collapse', () => {
-      this.questCollapsed = !this.questCollapsed;
-      writeValue(QUEST_COLLAPSED_KEY, this.questCollapsed ? '1' : '0');
-      this.questTrackerEl.classList.toggle('collapsed', this.questCollapsed);
-      collapseIcon.dataset.icon = this.questCollapsed ? 'down' : 'up';
-    });
-    this.questCollapseBtn.append(collapseIcon);
+    this.questFoldIcon = touchIcon('quest');
+    this.questCollapseBtn = round('mobileQuestCollapse', '', 'mh-quest-collapse', () => this.setFold('questCollapsed', !this.questCollapsed));
+    this.questCollapseBtn.append(this.questFoldIcon);
     questHead.append(questOpen, this.questCollapseBtn);
     this.questTrackerEl.append(questHead);
 
-    // 4. Bottom left: chat + mute over the joystick, plus compact 2-line chat ticker
+    // 4. Bottom left: chat + mute over the joystick
     const leftCluster = document.createElement('div');
     leftCluster.className = 'mh-left-cluster';
     const leftTop = document.createElement('div');
@@ -1485,8 +1554,8 @@ export class MobileHud {
     this.stickEl.append(this.knobEl);
     this.wireThumbstick();
     this.chatToggleEl = round('mobileChatToggle', '', 'mh-round-btn mh-chat-bubble', () => {
-      const closed = this.chatCardEl.classList.toggle('mh-collapsed');
-      this.chatToggleEl.classList.toggle('on', !closed);
+      this.setFold('chatOpen', !this.chatOpen);
+      this.renderChat();
     });
     this.chatToggleEl.append(touchIcon('chat'));
     this.soundBtnEl = round('mobileSoundQuick', '', 'mh-round-btn mh-sound-btn', () => {
@@ -1496,11 +1565,6 @@ export class MobileHud {
     this.applyMutedState(this.actions.isMuted?.() ?? false);
     leftTop.append(this.chatToggleEl, this.soundBtnEl);
     leftCluster.append(leftTop, this.stickEl);
-
-    this.chatTickerEl = round('mobileChatTicker', '', 'mh-chat-ticker mh-interactive', () => {
-      const closed = this.chatCardEl.classList.toggle('mh-collapsed');
-      this.chatToggleEl.classList.toggle('on', !closed);
-    });
 
     // 5. Chat: closed until its button; open, a small see-through panel low on the left (the macros inside it).
     const chatCard = document.createElement('div');
@@ -1525,6 +1589,16 @@ export class MobileHud {
     this.macroBarEl = document.createElement('div');
     this.macroBarEl.id = 'mobileMacroBar';
     this.macroBarEl.className = 'mh-macros';
+    // The row slides; its last button says so and slides it, back to the start at its end.
+    const macroStrip = document.createElement('div');
+    macroStrip.className = 'mh-macro-strip';
+    this.macroMoreEl = round('mobileMacroMore', '', 'mh-macro-btn mh-macro-more', () => {
+      const bar = this.macroBarEl;
+      const atEnd = bar.scrollLeft + bar.clientWidth >= bar.scrollWidth - 2;
+      bar.scrollTo({ left: atEnd ? 0 : bar.scrollLeft + bar.clientWidth * 0.8, behavior: 'smooth' });
+    });
+    this.macroMoreEl.append(touchIcon('down'));
+    macroStrip.append(this.macroBarEl, this.macroMoreEl);
     const drawerBounds: BoxWindowBounds = { minW: 170, maxW: 560, minH: 46, maxH: 360 };
     const savedDrawer = loadWindowSize('mobile_chat', drawerBounds);
     if (savedDrawer) {
@@ -1558,7 +1632,7 @@ export class MobileHud {
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
     });
-    chatCard.append(resizeCorner, this.chatTabsWrap, this.chatLinesEl, inputRow, this.macroBarEl);
+    chatCard.append(resizeCorner, this.chatTabsWrap, this.chatLinesEl, inputRow, macroStrip);
     this.chatCardEl = chatCard;
 
     // 6. Exp: a 10-pip ARPG bar along the very bottom.
@@ -1592,9 +1666,15 @@ export class MobileHud {
     pickBtn.append(touchIcon('pick'));
     rightTools.append(this.skillPageEl, this.targetPill, pickBtn);
 
-    this.root.append(heroCard, this.buffsEl, topRight, this.targetBarEl, mapCard, this.questTrackerEl, leftCluster, this.chatTickerEl, chatCard, expWrap, rightTools);
+    const assignCard = document.createElement('div');
+    assignCard.className = 'mh-assign-hint mh-interactive';
+    this.assignHintEl = document.createElement('span');
+    assignCard.append(this.assignHintEl, this.btn((l) => l.done, () => this.stopAssigning(), 'mh-circle-btn'));
+
+    this.root.append(assignCard, heroCard, this.buffsEl, topRight, this.targetBarEl, mapCard, this.questTrackerEl, leftCluster, chatCard, expWrap, rightTools);
     this.enhanceTouchFight();
     this.applyMapOpen();
+    this.applyFolds();
     this.refreshLabels();
     this.renderChat();
   }
@@ -1633,6 +1713,10 @@ export class MobileHud {
   private refreshLabels(): void {
     const l = labels();
     for (const entry of this.actionLabels) entry.btn.textContent = entry.read(l);
+    this.macroMoreEl.title = l.moreMacros;
+    this.macroMoreEl.setAttribute('aria-label', l.moreMacros);
+    this.assignHintEl.textContent = l.assignHint;
+    this.applyFolds();
     this.chatInputEl.placeholder = l.chatPlaceholder;
     if (!this.latest?.targetName) this.showTargetLock(null);
     if (!this.latest) this.autoTextEl.textContent = `${l.autoShort} ${l.off}`;
@@ -1704,15 +1788,12 @@ export class MobileHud {
       this.chatLinesEl.append(line);
     }
     this.chatLinesEl.scrollTop = this.chatLinesEl.scrollHeight;
-    this.chatTickerEl.replaceChildren();
-    const recent = lines.slice(-2);
-    for (const msg of recent) {
-      const tl = document.createElement('div');
-      tl.className = `mh-ticker-line ${msg.kind as ChatKind}`;
-      tl.textContent = `${msg.id ? `${msg.id}: ` : ''}${msg.text}${msg.count > 1 ? ` (x${msg.count})` : ''}`;
-      this.chatTickerEl.append(tl);
-    }
-    this.chatTickerEl.hidden = recent.length === 0;
+    // Folded, the chat's button turns gold when a player wrote something new.
+    const last = this.actions.chat.getMessages(0).filter((msg) => msg.id && msg.id !== this.latest?.heroName).at(-1);
+    const newest = last ? `${last.id}: ${last.text} ${last.count}` : '';
+    if (newest !== this.newestLine) this.chatToggleEl.classList.toggle('mh-new', !this.chatOpen && newest !== '');
+    if (this.chatOpen) this.chatToggleEl.classList.remove('mh-new');
+    this.newestLine = newest;
   }
 
   /** Holding a player's line for half a second opens Block / Report for that player. */
@@ -2077,10 +2158,11 @@ export class MobileHud {
         if (picture) icon.append(touchIcon(picture));
         else icon.textContent = entry.icon;
         const name = document.createElement('span');
-        name.textContent = vi ? entry.vi : entry.en;
+        const text = () => `${vi ? entry.vi : entry.en}${entry.state ? `: ${entry.state(this)}` : ''}`;
+        name.textContent = text();
         b.append(icon, name);
         b.addEventListener('click', () => {
-          if (entry.run) { entry.run(this); return; }
+          if (entry.run) { entry.run(this); if (entry.state) name.textContent = text(); return; }
           this.closeSheet();
           if (entry.event) window.dispatchEvent(new Event(entry.event));
           else if (entry.key) pressKey(entry.key);
@@ -2205,10 +2287,11 @@ export class MobileHud {
         if (!b || !info) continue;
         b.classList.toggle('hnmo-skill-selected', info.selected);
         b.classList.toggle('on-cd', info.cooldown > 0);
+        b.classList.toggle('mh-empty', !info.skillId);
         const ico = b.querySelector<HTMLSpanElement>('.mh-skill-icon');
         if (ico) syncTouchSkillIcon(b, ico, info.skillId, info.usable);
         const wipe = b.querySelector<HTMLSpanElement>('.mh-cd-wipe');
-        if (wipe) wipe.style.height = `${(32 * Math.max(0, Math.min(1, info.cooldown))).toFixed(1)}px`;
+        if (wipe) wipe.style.height = `${(38 * Math.max(0, Math.min(1, info.cooldown))).toFixed(1)}px`;
         const secEl = b.querySelector<HTMLSpanElement>('.mh-cd-sec');
         if (secEl) {
           const left = info.cooldownRemainingSec ?? 0;
@@ -2219,8 +2302,9 @@ export class MobileHud {
         const b = btns[5 + p];
         if (!b) continue;
         const count = snap.potionCounts[p] ?? 0;
-        b.dataset.count = count > 0 ? String(count) : '+';
+        b.dataset.count = count > 0 ? String(count) : '0';
         const item = snap.potionItems?.[p] ?? null;
+        b.classList.toggle('mh-empty', !item && count === 0);
         const canvas = b.querySelector<HTMLCanvasElement>('.mh-potion-canvas');
         const pSig = item ? `${item.group}:${item.number}:${item.level}` : '';
         if (canvas && b.dataset.mhPotionSig !== pSig) {
@@ -2232,6 +2316,11 @@ export class MobileHud {
           }
         }
       }
+    }
+
+    if (fightEl) {
+      const all = [...fightEl.querySelectorAll('button')];
+      for (const places of [all.slice(0, 5), all.slice(5, 8)]) places[0]?.classList.toggle('mh-first', places.every((b) => b.classList.contains('mh-empty')));
     }
 
     this.drawMiniMap();

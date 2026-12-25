@@ -166,7 +166,7 @@ export function isUprightPhone(): boolean {
 }
 
 /** Its first pointer is a finger, and its screen's short side is a phone's. */
-function isTouchPhone(): boolean {
+export function isTouchPhone(): boolean {
   return (window.matchMedia?.('(pointer: coarse)').matches ?? false) && Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0) <= 600;
 }
 
@@ -273,11 +273,15 @@ export function installTouchControls(actions: TouchActions): HTMLElement {
     el.addEventListener('pointercancel', clear);
     el.addEventListener('pointerleave', clear);
     el.addEventListener('click', (e) => {
-      if (held) {
+      // An empty place, and every place while the player sets them (mobileHud.ts), is filled by a tap.
+      const body = document.body.classList;
+      const fill = !held && body.contains('hnmo-modern-hud') && (el.classList.contains('mh-empty') || body.contains('hnmo-assigning'));
+      if (held || fill) {
         held = false;
         e.preventDefault();
         e.stopImmediatePropagation();
       }
+      if (fill) onHold();
     }, true);
   };
   let skillKeys = SKILL_KEYS;

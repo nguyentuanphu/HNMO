@@ -66,14 +66,9 @@ export function touchIcon(name: TouchIcon): HTMLSpanElement {
 
 const PICTURES = `
 ${Object.entries(ICONS).map(([name, [file, cut]]) => `@spritesheet touch-${name}-sheet { src: "../../../${file}"; touch-${name}: ${cut}; }`).join('\n')}
-@spritesheet touch-cell-sheet
-{
-  src: "../../../newui_menu_Bt01.tga";
-  touch-cell: 0px 0px 38px 42px; touch-cell-in: 10px 10px 18px 22px;
-  touch-cell-on: 0px 42px 38px 42px; touch-cell-on-in: 10px 52px 18px 22px;
-}
-@spritesheet touch-slot-sheet { src: "../../../newui_skillbox.jpg"; touch-slot: 0px 0px 32px 38px; touch-slot-in: 7px 7px 18px 24px; }
-@spritesheet touch-slot-on-sheet { src: "../../../newui_skillbox2.jpg"; touch-slot-on: 0px 0px 32px 38px; touch-slot-on-in: 7px 7px 18px 24px; }
+/* The skill slot without its black outer line: one thin frame for every button. */
+@spritesheet touch-slot-sheet { src: "../../../newui_skillbox.jpg"; touch-slot: 1px 1px 30px 36px; touch-slot-in: 7px 7px 18px 24px; }
+@spritesheet touch-slot-on-sheet { src: "../../../newui_skillbox2.jpg"; touch-slot-on: 1px 1px 30px 36px; touch-slot-on-in: 7px 7px 18px 24px; }
 @spritesheet touch-card-sheet { src: "../../../newui_item_add_table.tga"; touch-card: 0px 0px 173px 87px; touch-card-in: 8px 8px 154px 68px; }
 @spritesheet touch-stone-sheet { src: "../../../lo_back_01.jpg"; touch-stone: 0px 0px 512px 380px; }
 @spritesheet touch-gauge-sheet { src: "../../../MacroUI/MacroUI_Gauge_Frame.tga"; touch-gauge: 0px 0px 156px 8px; touch-gauge-in: 4px 3px 148px 2px; }
@@ -84,26 +79,26 @@ ${Object.entries(ICONS).map(([name, [file, cut]]) => `@spritesheet touch-${name}
 @spritesheet touch-exp-sheet { src: "../../../newui_Exbar.jpg"; touch-exp: 0px 0px 6px 4px; }
 `;
 
-const cell = (state: '' | '-on' = '') => `decorator: ninepatch(touch-cell${state}, touch-cell${state}-in); border-image-width: 10px; border-width: 0;`;
-const slot = (state: '' | '-on' = '') => `decorator: ninepatch(touch-slot${state}, touch-slot${state}-in); border-image-width: 7px; border-width: 0;`;
+const slot = (state: '' | '-on' = '') => `decorator: ninepatch(touch-slot${state}, touch-slot${state}-in); border-image-width: 6px; border-width: 0;`;
 
-/** The buttons with the game's stone cell; a skill or potion is a slot instead. */
-const CELLS = `:is(
+const BUTTONS = `:is(
   .mh-top-btn, .mh-round-btn, .mh-circle-btn, .mh-power, .mh-macro-btn, .mh-chat-tab, .mh-sheet-btn, .mh-menu-group, .mh-menu-item,
-  #touchBar button, #touchMore button, #touchRotate button, #touchInstall button, #touchFight .fight
+  #touchBar button, #touchMore button, #touchRotate button, #touchInstall button, #touchFight button, #hnmoTouchAssign button, .mh-quest-tracker.collapsed .mh-quest-collapse
 )`;
+const PRESSED = ':is(:active, .on, .active, .mh-new, .hnmo-skill-selected, [aria-pressed="true"])';
 
 const LOOK = `
-/* html:root:root outweighs the places' rules of both files, whichever style comes first. */
-html:root:root ${CELLS} { background: none; border-radius: 0; box-shadow: none; color: token(text-primary); ${cell()} }
-html:root:root ${CELLS}:is(:active, .on, .active, [aria-pressed="true"]) { color: token(accent-gold); ${cell('-on')} }
-html:root:root #touchFight button:not(.fight) { background: none; border-radius: 0; box-shadow: none; color: token(text-primary); ${slot()} }
-html:root:root #touchFight button:not(.fight):is(:active, .hnmo-skill-selected) { ${slot('-on')} }
-html:root:root :is(.mh-hero, .mh-targetbar, .mh-quest-tracker, .mh-chat, .mh-chat-ticker, #mobileHudSheet, #touchInstall, #touchRotate .card), html:root:root .mh-minimap-body::after {
+/* html:root:root outweighs the places' rules of both files, whichever style comes first. The frame lies behind the
+   icon and is a little see-through; the icon and the words are not. */
+html:root:root ${BUTTONS} { background: none; border: 0; border-radius: 0; box-shadow: none; color: token(text-primary); isolation: isolate; }
+html:root:root ${BUTTONS}:is(:active, .on, .active, [aria-pressed="true"]) { color: token(accent-gold); }
+html:root:root ${BUTTONS}::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.75; pointer-events: none; ${slot()} }
+html:root:root ${BUTTONS}${PRESSED}::before { opacity: 0.9; ${slot('-on')} }
+html:root:root :is(.mh-assign-hint, #hnmoTouchAssign, .mh-hero, .mh-targetbar, .mh-quest-tracker:not(.collapsed), .mh-chat, #mobileHudSheet, #touchInstall, #touchRotate .card), html:root:root .mh-minimap-body::after {
   border-radius: 0; box-shadow: none; decorator: ninepatch(touch-card, touch-card-in); border-image-width: 8px; border-width: 0;
 }
 html:root:root #touchRotate { decorator: image(touch-stone cover center center); }
-html:root:root .mh-chat-resize { background: none; decorator: image(touch-maximize); }
+html:root:root .mh-chat-resize { background: none; decorator: image(touch-maximize no-repeat center center); }
 html:root:root .mh-avatar { background: none; border-radius: 0; box-shadow: none; ${slot()} }
 html:root:root :is(.mh-bar, .mh-targetbar-track) { background: none; border-radius: 0; decorator: ninepatch(touch-gauge, touch-gauge-in); border-image-width: 3px 4px; border-width: 0; }
 html:root:root :is(.mh-bar.hp .mh-bar-fill, .mh-targetbar-fill) { decorator: image(touch-hp); }
@@ -119,11 +114,13 @@ html:root:root .touch-icon { background-size: contain; }
 const LAYOUT = `
 /* The mini map fills its frame: the frame lies over it. */
 .mh-minimap-body::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+/* The frame of a button is a layer in it (LOOK), so the button must be what the layer is measured by. */
+html:root :is(.mh-circle-btn, .mh-power, .mh-macro-btn, .mh-chat-tab, .mh-sheet-btn, .mh-menu-group, .mh-menu-item, .mh-quest-collapse, #touchBar button, #touchMore button, #touchRotate button, #touchInstall button, #hnmoTouchAssign button) { position: relative; }
 .touch-icon { display: block; flex: 0 0 auto; width: 24px; height: 24px; pointer-events: none; }
 /* The stick: the light pictures of the game's aim marks, white on nothing. */
 .mh-stick { background: var(--touch-stick-arrows) center / 92% no-repeat, var(--touch-stick-ring) center / 100% 100% no-repeat; }
 .mh-stick-knob { background: var(--touch-stick-knob) center / contain no-repeat; }
-#touchFight .fight .touch-icon { width: 34px; height: 30px; }
+#touchFight .fight .touch-icon { width: 46px; height: 40px; }
 .touch-target-mark { display: block; width: 28px; height: 28px; background: var(--touch-target-mark) center / contain no-repeat; pointer-events: none; }
 `;
 

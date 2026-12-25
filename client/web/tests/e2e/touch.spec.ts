@@ -1,6 +1,7 @@
 // Playing on a touch screen (HNMO extra): the button bar shows, its buttons open what the keys open,
 // a tap walks, two fingers pinch to zoom and turn the camera.
 import { test, expect } from '@playwright/test';
+import { openTopRow } from './mobileHudHelpers.js';
 import { enterWorld, expectNoPageErrors, walkableTapPoint } from './helpers.js';
 
 interface TouchGame { view: { yaw: number; distance: number }; online: { hero: { isWalking: boolean; cell: { x: number; y: number } } } }
@@ -77,6 +78,7 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await enterWorld(page, 'test6');
+  await openTopRow(page);
   const bar = page.locator('#touchBar');
   await expect(bar).toBeVisible();
   // The I button opens the inventory, again closes it.
@@ -136,6 +138,9 @@ test('touch: the button bar, a tap walks, two fingers zoom and turn', async ({ p
 // Phones (HNMO): the fight button attacks the nearest monster, the more button opens the other
 // windows (here the command window), the manifest lets the game go on the home screen, and a phone
 // held upright is asked to turn.
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+
 test('touch: fight, more windows, home screen manifest, turn hint', async ({ page, request }) => {
   test.setTimeout(5 * 60_000);
   const errors: string[] = [];
@@ -147,6 +152,7 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await enterWorld(page, 'test5');
   await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
   await page.waitForTimeout(3000);
+  await openTopRow(page);
   await page.locator('#touchBar button.more').tap();
   const modernMenu = page.locator('#mobileMenuGroups');
   if (await modernMenu.isVisible()) {
@@ -186,4 +192,5 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeHidden();
   await expectNoPageErrors(errors);
+});
 });
