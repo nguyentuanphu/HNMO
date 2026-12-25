@@ -232,6 +232,12 @@ internal sealed class BotNavigator : AsyncDisposable
     private static readonly TimeSpan WarpCooldown = TimeSpan.FromMinutes(3);
 
     /// <summary>
+    /// How long a bot waits after it found no better map, on average. The searches of the bots are spread by a quarter
+    /// around it, so they don't come all at once.
+    /// </summary>
+    private static readonly TimeSpan MapSearchPause = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// How long a bot may go without landing a single hit before it treats its map as barren and steps
     /// down (see <see cref="TryPickEasierMap"/>). Long enough that a walk across a map, a merchant trip
     /// or a quiet stretch between spawns does not count as one.
@@ -302,6 +308,8 @@ internal sealed class BotNavigator : AsyncDisposable
     private Point _destination;
     private bool _hasDestination;
     private DateTimeOffset _lastWarpUtc = DateTimeOffset.MinValue;
+    private DateTimeOffset _nextMapSearchUtc = DateTimeOffset.MinValue;
+    private FruitlessMapSearch _fruitlessMapSearch;
     private DateTimeOffset _nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastHumanYieldUtc = DateTimeOffset.MinValue;
 
@@ -660,6 +668,7 @@ internal sealed class BotNavigator : AsyncDisposable
         var position = this._player.Position;
         var attackables = map.GetAttackablesInRange(position, MonsterSeekRadius);
         var candidates = new List<(Monster Monster, double Distance)>();
+        var judge = new SafeTargetJudge(this._player);
         foreach (var attackable in attackables)
         {
             if (attackable is not Monster { SummonedBy: null } monster
@@ -669,7 +678,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 continue;
             }
 
-            if (!CombatHandler.IsSafeTarget(this._player, monster.Definition)
+            if (!judge.IsSafe(monster.Definition)
                 || !BotFairnessRules.IsTargetAllowedForBot(this._player, monster.Definition, monster))
             {
                 // Too dangerous (judged by its real damage, not its level) - leave it and let the warp /
@@ -786,12 +795,13 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
+        var judge = new SafeTargetJudge(this._player);
         var monsterNearLeader = map.GetAttackablesInRange(leader.Position, HuntingRange)
             .OfType<Monster>()
             .Any(m => m.IsAlive
                       && !m.IsAtSafezone()
                       && m.SummonedBy is null
-                      && CombatHandler.IsSafeTarget(this._player, m.Definition)
+                      && judge.IsSafe(m.Definition)
                       && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
         if (monsterNearLeader && distanceToLeader <= FollowerLeashDistance)
         {
@@ -862,9 +872,6 @@ internal sealed class BotNavigator : AsyncDisposable
 
         return pool;
     }
-
-    private static int GetMonsterLevel(MonsterDefinition definition)
-        => (int)(definition.Attributes.FirstOrDefault(a => a.AttributeDefinition == Stats.Level)?.Value ?? 0f);
 
     /// <summary>Manhattan distance between the center of the spawn area and the given point.</summary>
     /// <summary>
@@ -1052,12 +1059,13 @@ internal sealed class BotNavigator : AsyncDisposable
         // Only monsters the bot would actually fight count (the combat AI ignores ones failing its
         // damage-based safety check), so a too-strong monster next to the bot neither stops its travel
         // nor suppresses the stuck watchdog.
+        var judge = new SafeTargetJudge(this._player);
         var monstersNearby = map.GetAttackablesInRange(this._player.Position, TravelStopRange)
             .OfType<Monster>()
             .Count(m => m.IsAlive
                         && !m.IsAtSafezone()
                         && m.SummonedBy is null
-                        && CombatHandler.IsSafeTarget(this._player, m.Definition)
+                        && judge.IsSafe(m.Definition)
                         && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
 
         // The bot counts as stuck when it has been frozen on the spot: quickly when there is nothing to
@@ -1261,7 +1269,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         this._emptyGroundSince = null;
 
-        if (leaderToFollow is null && await this.TryWarpToBetterMapAsync().ConfigureAwait(false))
+        if (leaderToFollow is null && await this.TryWarpToBetterMapAsync(isGroundEmpty: !inSafezone).ConfigureAwait(false))
         {
             return;
         }
@@ -1353,7 +1361,7 @@ internal sealed class BotNavigator : AsyncDisposable
             // starve the bot's logistics for as long as it stays - no potion restock, no selling, a
             // slowly silting backpack. Like a player pulling a town scroll, it warps to its class
             // hometown and shops there; the better-map logic takes it back hunting afterward.
-            if (this.TryGetHomeEscapeGate(out var homeGate, out var homeMap, out _))
+            if (this.TryGetHomeEscapeGate(new SafeTargetJudge(this._player), out var homeGate, out var homeMap, out _))
             {
                 this._travelPath = null;
                 this._hasDestination = false;
@@ -1458,7 +1466,7 @@ internal sealed class BotNavigator : AsyncDisposable
             // No buff NPC lives on this map at all. Like a player pulling a town scroll, the bot warps
             // to its class hometown, where the buff is offered; the better-map logic takes it back
             // hunting afterward.
-            if (this.TryGetHomeEscapeGate(out var homeGate, out var homeMap, out _))
+            if (this.TryGetHomeEscapeGate(new SafeTargetJudge(this._player), out var homeGate, out var homeMap, out _))
             {
                 this._travelPath = null;
                 this._hasDestination = false;
@@ -1854,17 +1862,21 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <summary>
     /// Warps to the map that offers the strongest monsters this bot can still safely handle, so it
     /// earns the best experience without being slaughtered. It arrives at the destination safezone
-    /// and walks out to a hunting ground like a real player.
+    /// and walks out to a hunting ground like a real player. After a search without a result it waits for
+    /// <see cref="MapSearchPause"/>, unless something changed or the bot has a reason to leave.
     /// </summary>
+    /// <param name="isGroundEmpty">Whether the bot found nothing to fight here.</param>
     /// <returns>True, if a warp was performed.</returns>
-    private async ValueTask<bool> TryWarpToBetterMapAsync()
+    private async ValueTask<bool> TryWarpToBetterMapAsync(bool isGroundEmpty = false)
     {
         if (this._player.PlayerState.CurrentState != PlayerState.EnteredWorld
-            || this._player.SelectedCharacter is null)
+            || this._player.SelectedCharacter is null
+            || this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
         {
             return false;
         }
 
+        var judge = new SafeTargetJudge(this._player);
         var botLevel = this.GetBotLevel();
         var plainLevel = (int)(this._player.Attributes?[Stats.Level] ?? 1);
 
@@ -1875,7 +1887,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // there, so neither may the bot (e.g. a veteran stranded on a high map after its reset).
         var currentMap = this._player.CurrentMap?.Definition;
         var isCurrentMapForbidden = BotFeaturePlugIn.GetConfiguration(this._player.GameContext)?.IsMapForbidden(currentMap) == true;
-        var mapIsHostile = currentMap is not null && this.BestSafeLevel(currentMap) == 0;
+        var mapIsHostile = currentMap is not null && BestSafeLevel(judge, currentMap) == 0;
         var mapIsIllegal = currentMap is not null
                            && (isCurrentMapForbidden
                                || (!this.TryGetLegalWarp(currentMap, out _)
@@ -1888,8 +1900,16 @@ internal sealed class BotNavigator : AsyncDisposable
         // ground to earn its way back up, instead of walking between hunting grounds forever.
         var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BarrenMapDuration;
 
-        if ((plainLevel < this.GetMinWarpLevel() && !mustEscape && !mapIsBarren)
-            || this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
+        if (plainLevel < this.GetMinWarpLevel() && !mustEscape && !mapIsBarren)
+        {
+            return false;
+        }
+
+        if (!mustEscape
+            && !mapIsBarren
+            && !isGroundEmpty
+            && this._timeProvider.GetUtcNow() < this._nextMapSearchUtc
+            && this._fruitlessMapSearch == FruitlessMapSearch.Of(this._player))
         {
             return false;
         }
@@ -1903,19 +1923,21 @@ internal sealed class BotNavigator : AsyncDisposable
         ExitGate targetGate;
         GameMapDefinition? targetMap;
         int targetLevel;
-        if ((mapIsBarren && this.TryPickEasierMap(out var easierWarp, out targetMap, out targetLevel))
-            || this.TryPickBetterMap(mustEscape, out easierWarp, out targetMap, out targetLevel))
+        if ((mapIsBarren && this.TryPickEasierMap(judge, out var easierWarp, out targetMap, out targetLevel))
+            || this.TryPickBetterMap(judge, mustEscape, out easierWarp, out targetMap, out targetLevel))
         {
             fare = easierWarp;
             targetGate = easierWarp.Gate!;
         }
         else if ((mustEscape || mapIsBarren)
-                 && this.TryGetHomeEscapeGate(out var homeGate, out targetMap, out targetLevel))
+                 && this.TryGetHomeEscapeGate(judge, out var homeGate, out targetMap, out targetLevel))
         {
             targetGate = homeGate;
         }
         else
         {
+            this._fruitlessMapSearch = FruitlessMapSearch.Of(this._player);
+            this._nextMapSearchUtc = this._timeProvider.GetUtcNow() + (MapSearchPause * (0.75 + (Rand.NextDouble() / 2)));
             return false;
         }
 
@@ -2453,7 +2475,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="mapDefinition">The home map.</param>
     /// <param name="monsterLevel">The level of the strongest safe monster there (informational).</param>
     /// <returns>True, if the bot has a home map it is not already on.</returns>
-    private bool TryGetHomeEscapeGate([MaybeNullWhen(false)] out ExitGate gate, [MaybeNullWhen(false)] out GameMapDefinition mapDefinition, out int monsterLevel)
+    private bool TryGetHomeEscapeGate(SafeTargetJudge judge, [MaybeNullWhen(false)] out ExitGate gate, [MaybeNullWhen(false)] out GameMapDefinition mapDefinition, out int monsterLevel)
     {
         gate = null;
         mapDefinition = null;
@@ -2470,7 +2492,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         gate = safezoneGate;
         mapDefinition = homeMap;
-        monsterLevel = this.BestSafeLevel(homeMap);
+        monsterLevel = BestSafeLevel(judge, homeMap);
         return true;
     }
 
@@ -2503,39 +2525,26 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <paramref name="minimumLevel"/> are not counted at all, which lets a mastered bot judge a map by
     /// what it actually earns there (see <see cref="MasterExperienceFloor"/>).
     /// </summary>
+    /// <param name="judge">The judge of this decision, which knows the values of the bot.</param>
     /// <param name="mapDefinition">The map to judge.</param>
     /// <param name="minimumLevel">The lowest monster level worth counting.</param>
-    private int BestSafeLevel(GameMapDefinition mapDefinition, int minimumLevel = 0)
+    internal static int BestSafeLevel(SafeTargetJudge judge, GameMapDefinition mapDefinition, int minimumLevel = 0)
     {
-        var best = 0;
-        foreach (var area in mapDefinition.MonsterSpawns)
+        // The strongest kind comes first, so the first safe one is the best.
+        foreach (var (monster, level) in HuntableMonsters.Of(mapDefinition))
         {
-            if (!this.IsPermanentMonsterSpawn(area))
+            if (level < minimumLevel)
             {
-                continue;
+                break;
             }
 
-            var level = GetMonsterLevel(area.MonsterDefinition!);
-            if (level >= minimumLevel && level > best && CombatHandler.IsSafeTarget(this._player, area.MonsterDefinition!))
+            if (judge.IsSafe(monster))
             {
-                best = level;
+                return level;
             }
         }
 
-        return best;
-    }
-
-    /// <summary>
-    /// Whether the spawn area holds monsters which actually stand on the map at all times. The event
-    /// spawns (golden monsters, the invasion and wave areas) are configured on the regular maps too, but
-    /// only exist while their event runs - a bot judging a map by them would travel to hunting grounds
-    /// which are empty most of the day, and would think its current map holds far stronger monsters than
-    /// it can find there. Same class of mistake as walking to a merchant that is only spawned now and
-    /// then, see <see cref="BotShoppingHandler.FindMerchantPosition"/>.
-    /// </summary>
-    private bool IsPermanentMonsterSpawn(MonsterSpawnArea area)
-    {
-        return area is { Quantity: > 0, SpawnTrigger: SpawnTrigger.Automatic, MonsterDefinition.ObjectKind: NpcObjectKind.Monster };
+        return 0;
     }
 
     /// <summary>
@@ -2548,7 +2557,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="warp">The warp info of the chosen map.</param>
     /// <param name="mapDefinition">The chosen map.</param>
     /// <param name="monsterLevel">The level of the strongest safe monster there.</param>
-    private bool TryPickEasierMap(out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
+    private bool TryPickEasierMap(SafeTargetJudge judge, out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
     {
         warp = default!;
         mapDefinition = default!;
@@ -2558,7 +2567,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // With nothing safe here at all, every huntable map is a step down - the comparison must not
         // rule them all out.
-        var currentLevel = current is null ? int.MaxValue : this.BestSafeLevel(current);
+        var currentLevel = current is null ? int.MaxValue : BestSafeLevel(judge, current);
         if (currentLevel <= 0)
         {
             currentLevel = int.MaxValue;
@@ -2571,7 +2580,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 continue;
             }
 
-            var best = this.BestSafeLevel(candidate);
+            var best = BestSafeLevel(judge, candidate);
             if (best <= 0 || best >= currentLevel || best <= monsterLevel)
             {
                 continue;
@@ -2597,52 +2606,28 @@ internal sealed class BotNavigator : AsyncDisposable
     /// In escape mode (fleeing a hostile or illegal map) any legal map with something safe to hunt counts,
     /// no matter how it compares to the current one.
     /// </summary>
-    private bool TryPickBetterMap(bool escape, out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
+    private bool TryPickBetterMap(SafeTargetJudge judge, bool escape, out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
     {
         // A mastered bot earns nothing below the master-experience floor, so it first looks for a map
         // which pays at all. Only when no map within its reach offers monsters above the floor that it
         // can safely fight does it fall back to hunting by safety alone: standing on a map it cannot
         // survive would not earn it master experience either, and its gear still improves meanwhile.
         var floor = this.MasterExperienceFloor();
-        return (floor > 0 && this.TryPickBetterMapCore(escape, floor, out warp, out mapDefinition, out monsterLevel))
-               || this.TryPickBetterMapCore(escape, 0, out warp, out mapDefinition, out monsterLevel);
+        return (floor > 0 && this.TryPickBetterMapCore(judge, escape, floor, out warp, out mapDefinition, out monsterLevel))
+               || this.TryPickBetterMapCore(judge, escape, 0, out warp, out mapDefinition, out monsterLevel);
     }
 
     /// <summary>
     /// Picks the best map (see <see cref="TryPickBetterMap"/>), counting only monsters of at least
     /// <paramref name="minimumMonsterLevel"/>.
     /// </summary>
-    private bool TryPickBetterMapCore(bool escape, int minimumMonsterLevel, out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
+    private bool TryPickBetterMapCore(SafeTargetJudge judge, bool escape, int minimumMonsterLevel, out WarpInfo warp, out GameMapDefinition mapDefinition, out int monsterLevel)
     {
         warp = default!;
         mapDefinition = default!;
         monsterLevel = 0;
 
-        var current = this._player.CurrentMap?.Definition;
-        var threshold = escape ? 1 : (current is null ? 0 : this.BestSafeLevel(current, minimumMonsterLevel)) + WarpImprovementMargin;
-
-        var candidates = new List<(WarpInfo Warp, GameMapDefinition Map, int Level)>();
-        foreach (var candidate in this._player.GameContext.Configuration.Maps)
-        {
-            if (ReferenceEquals(candidate, current))
-            {
-                continue;
-            }
-
-            var best = this.BestSafeLevel(candidate, minimumMonsterLevel);
-            if (best < threshold || candidate.TryGetRequirementError(this._player, out _))
-            {
-                continue;
-            }
-
-            if (this.TryGetLegalWarp(candidate, out var candidateWarp)
-                && this.CanAffordWarp(candidateWarp)
-                && HasWalkableSpawnGate(candidate))
-            {
-                candidates.Add((candidateWarp, candidate, best));
-            }
-        }
-
+        var candidates = this.GetBetterMaps(judge, escape, minimumMonsterLevel);
         if (candidates.Count == 0)
         {
             return false;
@@ -2661,6 +2646,37 @@ internal sealed class BotNavigator : AsyncDisposable
         return true;
     }
 
+    /// <summary>Gets the maps among which <see cref="TryPickBetterMapCore"/> picks, in the order of the configuration.</summary>
+    private List<(WarpInfo Warp, GameMapDefinition Map, int Level)> GetBetterMaps(SafeTargetJudge judge, bool escape, int minimumMonsterLevel)
+    {
+        var current = this._player.CurrentMap?.Definition;
+        var threshold = escape ? 1 : (current is null ? 0 : BestSafeLevel(judge, current, minimumMonsterLevel)) + WarpImprovementMargin;
+
+        var candidates = new List<(WarpInfo Warp, GameMapDefinition Map, int Level)>();
+        foreach (var candidate in this._player.GameContext.Configuration.Maps)
+        {
+            if (ReferenceEquals(candidate, current))
+            {
+                continue;
+            }
+
+            var best = BestSafeLevel(judge, candidate, minimumMonsterLevel);
+            if (best < threshold || candidate.TryGetRequirementError(this._player, out _))
+            {
+                continue;
+            }
+
+            if (this.TryGetLegalWarp(candidate, out var candidateWarp)
+                && this.CanAffordWarp(candidateWarp)
+                && HasWalkableSpawnGate(candidate))
+            {
+                candidates.Add((candidateWarp, candidate, best));
+            }
+        }
+
+        return candidates;
+    }
+
     /// <summary>
     /// Picks a hunting ground point from the map's monster spawn areas, preferring the strongest monsters
     /// the bot can safely fight (see <see cref="CombatHandler.IsSafeTarget"/>) - best experience without
@@ -2673,8 +2689,8 @@ internal sealed class BotNavigator : AsyncDisposable
         groundLevel = 0;
 
         var candidates = map.Definition.MonsterSpawns
-            .Where(this.IsPermanentMonsterSpawn)
-            .Select(a => (Area: a, Level: GetMonsterLevel(a.MonsterDefinition!)))
+            .Where(HuntableMonsters.IsPermanent)
+            .Select(a => (Area: a, Level: HuntableMonsters.LevelOf(a.MonsterDefinition!)))
             .Where(x => x.Level > 0)
             .ToList();
         if (candidates.Count == 0)
@@ -2684,7 +2700,8 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // Prefer the strongest monsters the bot can safely handle (best experience); if none on this map
         // pass the safety check, fall back to the weakest available (the bot should warp away anyway).
-        var safe = candidates.Where(x => CombatHandler.IsSafeTarget(this._player, x.Area.MonsterDefinition!)).ToList();
+        var judge = new SafeTargetJudge(this._player);
+        var safe = candidates.Where(x => judge.IsSafe(x.Area.MonsterDefinition!)).ToList();
 
         // A mastered bot only earns master experience above the floor (see MasterExperienceFloor), so as
         // long as this map holds such monsters, it hunts them - the weaker grounds would pay it nothing.
