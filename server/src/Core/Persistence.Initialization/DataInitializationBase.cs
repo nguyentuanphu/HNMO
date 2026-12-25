@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.Initialization;
 
 using System.Security.Cryptography;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -33,6 +34,9 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
 
     /// <summary>Gets or sets what belongs to <see cref="IpResolver"/>, such as a fixed address.</summary>
     public string? IpResolverParameter { get; set; }
+
+    /// <summary>Gets the plug-ins of the server, which get settings. Without them, all plug-ins in the loaded assemblies are taken.</summary>
+    public PlugInManager? PlugIns { get; init; }
 
     /// <summary>Gets the clients which can connect.</summary>
     protected abstract IReadOnlyList<GameClientProfile> Clients { get; }
@@ -84,7 +88,7 @@ public abstract class DataInitializationBase(IPersistenceContextProvider context
             }
         }
 
-        var updates = new PlugInSettings(context, configuration, loggerFactory).Create(this.ChangePlugIn);
+        var updates = new PlugInSettings(context, configuration, loggerFactory, this.PlugIns).Create(this.ChangePlugIn);
         await NewDatabaseUpdates.InstallAsync(context, configuration, [.. updates.Where(x => string.Equals(x.DataInitializationKey, this.Key, StringComparison.OrdinalIgnoreCase))]).ConfigureAwait(false);
         content.SetPlugIns(context, configuration);
         context.CreateNew<ConfigurationUpdateState>().InitializationKey = this.Key;

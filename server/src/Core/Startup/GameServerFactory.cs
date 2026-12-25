@@ -64,6 +64,12 @@ public sealed class GameServerFactory(
             packetArchive: packetArchive);
         foreach (var endpoint in definition.Endpoints)
         {
+            // Without this, every client would count as the default version after its login.
+            if (endpoint.Client is { Version: { Length: > 0 } version } client)
+            {
+                ClientVersionResolver.Register(version, new(client.Season, client.Episode, client.Language));
+            }
+
             server.AddListener(new DefaultTcpGameServerListener(
                 endpoint,
                 server.CreateServerInfo(),

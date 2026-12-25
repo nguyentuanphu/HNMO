@@ -268,7 +268,7 @@ public sealed class SmallServersEdgeAndConcurrencyTests
             .Callback(() => kickedOn2++)
             .Returns(ValueTask.CompletedTask);
 
-        var publisher = new GuildChangeToGameServerPublisher(new Dictionary<byte, IGameServer>
+        var publisher = new GuildChangeToGameServerPublisher(new Dictionary<int, IGameServer>
         {
             [1] = gs1.Object,
             [2] = gs2.Object,

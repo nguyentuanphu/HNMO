@@ -57,6 +57,7 @@ public sealed class ConnectServerRulesTests
     /// <param name="isConnected">Whether the client stays.</param>
     [TestCase("00 04 05 01", true, false, false, TestName = "No header")]
     [TestCase("C1", true, false, false, TestName = "Single byte")]
+    [TestCase("C1 02", false, true, false, TestName = "Only a header")]
     [TestCase("C1 04 05 01", false, true, false, TestName = "Version too short")]
     [TestCase("C1 06 05 01 03 2B", false, false, true, TestName = "Version")]
     [TestCase("C2 00 04 F4", true, true, false, TestName = "No sub code, disconnect")]

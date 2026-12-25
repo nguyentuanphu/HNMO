@@ -11,13 +11,13 @@ using HNMO.Interfaces;
 /// </summary>
 public class GuildChangeToGameServerPublisher : IGuildChangePublisher
 {
-    private readonly IDictionary<byte, IGameServer> _realmGameNodes;
+    private readonly IDictionary<int, IGameServer> _realmGameNodes;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GuildChangeToGameServerPublisher"/> class.
     /// </summary>
     /// <param name="gameServers">The dictionary of active game servers keyed by server identifier.</param>
-    public GuildChangeToGameServerPublisher(IDictionary<byte, IGameServer> gameServers)
+    public GuildChangeToGameServerPublisher(IDictionary<int, IGameServer> gameServers)
     {
         ArgumentNullException.ThrowIfNull(gameServers);
         this._realmGameNodes = gameServers;

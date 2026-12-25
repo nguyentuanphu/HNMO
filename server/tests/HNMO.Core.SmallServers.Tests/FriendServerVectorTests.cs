@@ -285,7 +285,7 @@ public sealed class FriendServerVectorTests
     public async Task Vector_FsForwardLetterBroadcastsAllGameServers()
     {
         var delivered = new List<byte>();
-        var gameServers = new Dictionary<byte, IGameServer>();
+        var gameServers = new Dictionary<int, IGameServer>();
         foreach (byte serverId in new byte[] { 0, 1, 2 })
         {
             var captured = serverId;

@@ -19,7 +19,7 @@ public sealed class FriendServerRulesTests
     public async Task OnlyServerOfPlayerIsToldAsync()
     {
         var servers = new Dictionary<byte, Mock<IGameServer>> { [0] = new(), [3] = new(), [255] = new() };
-        var notifier = new FriendNotifierToGameServer(servers.ToDictionary(x => x.Key, x => x.Value.Object));
+        var notifier = new FriendNotifierToGameServer(servers.ToDictionary(x => (int)x.Key, x => x.Value.Object));
         var data = new MessengerInitializationData("Ann", [], []);
         var room = new ChatServerAuthenticationInfo(1, 2, "Ann", "127.0.0.1", "3");
         foreach (var id in new[] { 3, 4, 256 + 3, -1 })

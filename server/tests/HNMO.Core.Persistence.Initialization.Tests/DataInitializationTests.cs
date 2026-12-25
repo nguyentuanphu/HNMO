@@ -74,6 +74,18 @@ public class DataInitializationTests
         Assert.That(this._content.Calls, Is.EqualTo(expected.Where(x => accounts || !x.StartsWith("accounts", StringComparison.Ordinal))));
     }
 
+    /// <summary>The accounts for tests of guilds come only together with the other ones, and only if they are wanted.</summary>
+    /// <param name="accounts">Whether there are the other ones.</param>
+    /// <param name="social">Whether these are wanted.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SocialTestAccountsAsync([Values] bool accounts, [Values] bool social)
+    {
+        var content = new TestContent();
+        await new SeasonSix(this._provider, content, NullLoggerFactory.Instance) { CreateSocialTestAccounts = social }.CreateInitialDataAsync(1, accounts).ConfigureAwait(false);
+        Assert.That(content.Calls.Where(x => x.Contains("accounts", StringComparison.Ordinal)), Is.EqualTo(!accounts ? [] : social ? ["accounts plugins=0", "social accounts"] : new[] { "accounts plugins=0" }));
+    }
+
     /// <summary>Classic switches off what is newer or unknown, but not in a content which is finished.</summary>
     /// <param name="isFinished">Whether the content is finished.</param>
     /// <returns>The task.</returns>

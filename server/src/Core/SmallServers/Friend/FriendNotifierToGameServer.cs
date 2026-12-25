@@ -11,13 +11,13 @@ using HNMO.Interfaces;
 /// </summary>
 public class FriendNotifierToGameServer : IFriendNotifier
 {
-    private readonly IDictionary<byte, IGameServer> _realmGameNodes;
+    private readonly IDictionary<int, IGameServer> _realmGameNodes;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FriendNotifierToGameServer"/> class.
     /// </summary>
     /// <param name="gameServers">The dictionary of active game servers keyed by server identifier.</param>
-    public FriendNotifierToGameServer(IDictionary<byte, IGameServer> gameServers)
+    public FriendNotifierToGameServer(IDictionary<int, IGameServer> gameServers)
     {
         ArgumentNullException.ThrowIfNull(gameServers);
         this._realmGameNodes = gameServers;
@@ -70,7 +70,7 @@ public class FriendNotifierToGameServer : IFriendNotifier
 
     private bool TryResolveTargetNode(int serverId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IGameServer? gameServer)
     {
-        if (serverId is >= byte.MinValue and <= byte.MaxValue && this._realmGameNodes.TryGetValue((byte)serverId, out var resolved))
+        if (this._realmGameNodes.TryGetValue(serverId, out var resolved))
         {
             gameServer = resolved;
             return true;

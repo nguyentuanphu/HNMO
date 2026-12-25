@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="hostSettings">What the host decides.</param>
 /// <param name="logger">The logger.</param>
 /// <param name="timeProvider">The clock; by default the one of the system.</param>
+/// <param name="onReload">Reads what else depends on the stored configuration again.</param>
 public sealed class GameServerContainer(
     ServerList servers,
     ConcurrentDictionary<int, IGameServer> gameServers,
@@ -26,7 +27,8 @@ public sealed class GameServerContainer(
     IGameServerFactory factory,
     IServerHostSettings hostSettings,
     ILogger<GameServerContainer> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    Func<CancellationToken, Task>? onReload = null)
     : ServerContainerBase(logger), IGameServerInstanceManager
 {
     /// <summary>The time in which all servers have to be ready.</summary>
@@ -111,7 +113,7 @@ public sealed class GameServerContainer(
     {
         this._context?.Dispose();
         this._context = null;
-        return Task.CompletedTask;
+        return onReload?.Invoke(cancellationToken) ?? Task.CompletedTask;
     }
 
     /// <inheritdoc />

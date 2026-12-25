@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\SharedTestUsings.cs" Link="SharedTestUsings.cs" />
+    <Compile Include="..\HNMO.Core.Persistence.Initialization.Tests\TestContent.cs" Link="TestContent.cs" />
   </ItemGroup>
 
 </Project>

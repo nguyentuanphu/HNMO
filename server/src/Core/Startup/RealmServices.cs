@@ -1,0 +1,145 @@
+// <copyright file="RealmServices.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using System.Collections.Concurrent;
+using System.Threading;
+using HNMO.ChatServer;
+using HNMO.ConnectServer;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.FriendServer;
+using HNMO.GameLogic;
+using HNMO.GameServer;
+using HNMO.GuildServer;
+using HNMO.Interfaces;
+using HNMO.LoginServer;
+using HNMO.Network;
+using HNMO.Network.Analyzer.Archive;
+using HNMO.Persistence;
+using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Updates;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Connects the servers of a realm with each other.</summary>
+public static class RealmServices
+{
+    /// <summary>Adds everything a realm needs, except its database.</summary>
+    /// <param name="services">The services. The provider of the database has to be in them, too.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="args">The arguments of the program.</param>
+    /// <param name="options">What the arguments say.</param>
+    /// <param name="configuration">The settings of the program.</param>
+    /// <param name="extensions">What HNMO adds.</param>
+    /// <returns>The services.</returns>
+    public static IServiceCollection AddRealm(this IServiceCollection services, RealmProfile realm, string[] args, StartupOptions options, IConfiguration configuration, HostExtensions extensions)
+    {
+        services.AddSingleton(realm).AddSingleton(options).AddSingleton(extensions.GetServerSettings(realm));
+        services.AddSingleton(x => IpAddressResolverFactory.CreateIpResolver(args, ReadResolver(configuration), x.GetRequiredService<ILoggerFactory>()));
+        services.AddSingleton<IIpAddressResolver>(x => x.GetRequiredService<ConfigurableIpResolver>());
+        services.AddNetworkObservation(configuration);
+        AddPersistence(services, realm, args, configuration, extensions);
+        AddSmallServers(services);
+        AddGameServers(services, realm);
+
+        // They start in this order and end in the opposite one, so that the game servers can still tell the others that players leave.
+        AddContainer<ConnectServerContainer>(services);
+        AddContainer<ChatServerContainer>(services);
+        AddContainer<GameServerContainer>(services);
+        services.AddSingleton<IConnectServerInstanceManager>(x => x.GetRequiredService<ConnectServerContainer>());
+        services.AddSingleton<IGameServerInstanceManager>(x => x.GetRequiredService<GameServerContainer>());
+        extensions.AddServices(services);
+        return services;
+    }
+
+    private static void AddPersistence(IServiceCollection services, RealmProfile realm, string[] args, IConfiguration configuration, HostExtensions extensions)
+    {
+        services.AddSingleton<IPersistenceContextProvider>(x => x.GetRequiredService<IMigratableDatabaseContextProvider>());
+        services.AddSingleton<ConfigurationChangeSwitch>();
+        services.AddSingleton<ConfigurationChangeHandler>();
+        services.AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>();
+        services.AddSingleton(x => PlugInLoader.CreateManager(x, x.GetRequiredService<IDataSource<GameConfiguration>>(), x.GetRequiredService<ILoggerFactory>(), extensions));
+        services.AddSingleton<PlugInLoader>();
+        services.AddSingleton<DataUpdateService>();
+
+        // The versions are plug-ins, too. There they have the content of this realm; here each has its own, because an argument can choose another version.
+        services.AddSingleton(_ => extensions.GetContent(realm.Season, configuration));
+        services.AddSingleton<IReadOnlyCollection<IDataInitializationPlugIn>>(x =>
+        {
+            var provider = x.GetRequiredService<IPersistenceContextProvider>();
+            var loggerFactory = x.GetRequiredService<ILoggerFactory>();
+            var plugIns = x.GetRequiredService<PlugInManager>();
+            var (type, parameter, _) = IpAddressResolverFactory.DetermineBestFittingResolver(args, ReadResolver(configuration));
+            var season = realm.Kind == RealmKind.Classic ? new RealmProfile(null).Season : realm.Season;
+            return
+            [
+                new SeasonSixDataInitialization(provider, extensions.GetContent(season, configuration), loggerFactory) { Realm = season, PlugIns = plugIns, IpResolver = type, IpResolverParameter = parameter },
+                new ClassicDataInitialization(provider, extensions.GetContent("classic", configuration), loggerFactory) { PlugIns = plugIns, IpResolver = type, IpResolverParameter = parameter },
+            ];
+        });
+        services.AddSingleton<DatabasePreparation>();
+    }
+
+    private static void AddSmallServers(IServiceCollection services)
+    {
+        services.AddSingleton<ILoginServer>(_ => new LoginServer());
+        services.AddSingleton<IFriendNotifier, FriendNotifierToGameServer>();
+        services.AddSingleton<IFriendServer, FriendServer>();
+        services.AddSingleton<IGuildChangePublisher, GuildChangeToGameServerPublisher>();
+        services.AddSingleton<IGuildServer, GuildServer>();
+        services.AddSingleton(x => new ChatServer(x.GetRequiredService<IIpAddressResolver>(), x.GetRequiredService<ILoggerFactory>(), x.GetRequiredService<PlugInManager>()));
+        services.AddSingleton<IChatServer>(x => x.GetRequiredService<ChatServer>());
+        services.AddSingleton<Action<ChatServerSettings>>(x => x.GetRequiredService<ChatServer>().Initialize);
+        services.AddSingleton<Func<IConnectServerSettings, IConnectServer>>(x => settings =>
+        {
+            var host = x.GetRequiredService<IServerHostSettings>();
+            var version = new ClientVersion(settings.Client.Season, settings.Client.Episode, ClientLanguage.Invariant);
+            var result = new ConnectServer(settings, version, x.GetRequiredService<ILoggerFactory>(), host.PreAuthGate);
+            if (host.PlayerLimit is > 0)
+            {
+                result.EffectiveMaximumConnectionsProvider = () => host.PlayerLimit is > 0 and var limit ? limit : int.MaxValue;
+            }
+
+            return result;
+        });
+    }
+
+    private static void AddGameServers(IServiceCollection services, RealmProfile realm)
+    {
+        services.AddSingleton<ServerList>();
+        services.AddSingleton<IServerProvider>(x => x.GetRequiredService<ServerList>());
+        services.AddSingleton<ConcurrentDictionary<int, IGameServer>>();
+        services.AddSingleton<IDictionary<int, IGameServer>>(x => x.GetRequiredService<ConcurrentDictionary<int, IGameServer>>());
+        services.AddSingleton<MulticastConnectionServerStateObserver>();
+        services.AddSingleton<IGameServerStateObserver>(x => x.GetRequiredService<MulticastConnectionServerStateObserver>());
+        services.AddSingleton<IEventPublisher, InMemoryEventPublisher>();
+        services.AddSingleton<IMapHostLocator, InProcessMapHostLocator>();
+
+        // The configuration belongs to the servers, which need this object themselves. So it's only looked up when something changes.
+        services.AddSingleton(x => new ConfigurationChangeMediator(() => x.GetRequiredService<GameServerContainer>().GameConfiguration, x.GetRequiredService<ILogger<ConfigurationChangeMediator>>()));
+        services.AddSingleton<IConfigurationChangeMediator>(x => x.GetRequiredService<ConfigurationChangeMediator>());
+        services.AddSingleton<IConfigurationChangeMediatorListener>(x => x.GetRequiredService<ConfigurationChangeMediator>());
+        services.AddSingleton<IGameServerFactory>(x => ActivatorUtilities.CreateInstance<GameServerFactory>(x, realm.Kind));
+        services.AddSingleton<Func<CancellationToken, Task>>(x => x.GetRequiredService<PlugInLoader>().LoadAsync);
+    }
+
+    private static void AddContainer<T>(IServiceCollection services)
+        where T : ServerContainerBase
+    {
+        services.AddSingleton<T>();
+        services.AddSingleton<IHostedService>(x => x.GetRequiredService<T>());
+    }
+
+    private static (IpResolverType Type, string? Parameter)? ReadResolver(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("IpResolver");
+        return section["Type"] is { Length: > 0 } text
+            ? (Enum.TryParse<IpResolverType>(text, true, out var type) && Enum.IsDefined(type) ? type : throw new StartupCancelledException($"There is no IpResolver of the type \"{text}\"."), section["CustomIp"])
+            : null;
+    }
+}

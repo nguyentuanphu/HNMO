@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
     <RootNamespace>HNMO.Startup</RootNamespace>
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
@@ -9,8 +10,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Settings.Configuration" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +28,8 @@
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
     <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
     <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\Persistence.EntityFramework\HNMO.Core.Persistence.EntityFramework.csproj" />
+    <ProjectReference Include="..\Persistence.InMemory\HNMO.Core.Persistence.InMemory.csproj" />
     <ProjectReference Include="..\Persistence.Initialization\HNMO.Core.Persistence.Initialization.csproj" />
     <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\SmallServers\HNMO.Core.SmallServers.csproj" />

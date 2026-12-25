@@ -207,7 +207,7 @@ public sealed class GuildServerRulesTests
     public async Task EveryServerHearsOfChangesAsync()
     {
         var servers = new Dictionary<byte, Mock<IGameServer>> { [0] = new(), [3] = new() };
-        var publisher = new GuildChangeToGameServerPublisher(servers.ToDictionary(x => x.Key, x => x.Value.Object));
+        var publisher = new GuildChangeToGameServerPublisher(servers.ToDictionary(x => (int)x.Key, x => x.Value.Object));
         var status = new GuildMemberStatus(1, GuildPosition.NormalMember);
         uint[] groupA = [1, 2];
         uint[] groupB = [3];

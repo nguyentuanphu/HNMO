@@ -20,7 +20,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="context">The context which makes the objects.</param>
 /// <param name="configuration">The configuration.</param>
 /// <param name="loggerFactory">The logger factory.</param>
-public class PlugInSettings(IContext context, GameConfiguration configuration, ILoggerFactory loggerFactory)
+/// <param name="plugInManager">Has the plug-ins of the server. Without it, all plug-ins in the loaded assemblies are taken.</param>
+public class PlugInSettings(IContext context, GameConfiguration configuration, ILoggerFactory loggerFactory, PlugInManager? plugInManager = null)
 {
     /// <summary>Adds the settings.</summary>
     /// <param name="change">Changes the settings of a plug-in for a version of the game.</param>
@@ -28,11 +29,7 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
     public IReadOnlyCollection<IConfigurationUpdatePlugIn> Create(Action<Entry> change)
     {
         using var services = new ServiceCollection().AddSingleton(loggerFactory).AddSingleton(typeof(ILogger<>), typeof(Logger<>)).BuildServiceProvider();
-        var manager = new PlugInManager(null, loggerFactory, services, null);
-
-        // Names a class of the project, so that its plug-ins are there, too.
-        manager.DiscoverAndRegisterPlugIns(typeof(CharacterMoveBaseHandlerPlugIn).Assembly);
-        manager.DiscoverAndRegisterPlugIns();
+        var manager = plugInManager ?? DiscoverPlugIns(services, loggerFactory);
 
         foreach (var type in manager.KnownPlugInTypes.OrderBy(x => x.GUID))
         {
@@ -51,6 +48,16 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
         }
 
         return [.. manager.GetStrategyProvider<Guid, IConfigurationUpdatePlugIn>()?.AvailableStrategies ?? []];
+    }
+
+    private static PlugInManager DiscoverPlugIns(IServiceProvider services, ILoggerFactory loggerFactory)
+    {
+        var result = new PlugInManager(null, loggerFactory, services, null);
+
+        // Names a class of the project, so that its plug-ins are there, too.
+        result.DiscoverAndRegisterPlugIns(typeof(CharacterMoveBaseHandlerPlugIn).Assembly);
+        result.DiscoverAndRegisterPlugIns();
+        return result;
     }
 
     private object? CreateCustomConfiguration(Type type, IServiceProvider services)

@@ -905,6 +905,11 @@ public class GuildServer : IGuildServer
         }
     }
 
+    /// <summary>Loads all guilds of an alliance.</summary>
+    /// <remarks>
+    /// A guild already brings its whole alliance when it's loaded. So the calls before a list is made, a guild leaves or an alliance ends
+    /// usually find nothing to do, and a test can't notice when one of them is missing.
+    /// </remarks>
     private async ValueTask EnsureAllianceMembersLoadedUnlockedAsync(Guid masterGuid, IGuildServerContext queryStore)
     {
         if (!this._loadedAllianceMasters.Add(masterGuid))

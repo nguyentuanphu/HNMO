@@ -86,4 +86,11 @@ internal sealed class TestContent : IGameContent
         this.Calls.Add($"accounts plugins={configuration.PlugInConfigurations.Count}");
         return ValueTask.CompletedTask;
     }
+
+    /// <inheritdoc />
+    public ValueTask AddSocialTestAccountsAsync(IContext context, GameConfiguration configuration)
+    {
+        this.Calls.Add("social accounts");
+        return ValueTask.CompletedTask;
+    }
 }
