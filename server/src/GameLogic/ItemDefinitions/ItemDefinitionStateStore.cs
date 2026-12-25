@@ -14,6 +14,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.ItemFormulas;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -149,6 +150,7 @@ public static class ItemDefinitionStateStore
             ModelSourceGroup = existing?.ModelSourceGroup,
             ModelSourceNumber = existing?.ModelSourceNumber,
             UpdatedAtUtc = existing?.UpdatedAtUtc ?? DateTime.UtcNow,
+            Original = existing?.Original,
         };
 
         foreach (var (primary, valueStat, _, setter) in RequirementBindings)
@@ -262,6 +264,50 @@ public static class ItemDefinitionStateStore
 
         metadata.BuyPrice = ItemOwnPrice.Get(definition);
         metadata.HasOwnPrice = ItemOwnPrice.HasOwnPrice(definition);
+    }
+
+    /// <summary>
+    /// Gets what a character really needs to wear the item at +0: the stat requirements grow with the drop level.
+    /// </summary>
+    /// <param name="definition">The item definition as it is saved.</param>
+    /// <param name="stat">The stat, e.g. <see cref="Stats.TotalStrength"/>.</param>
+    /// <param name="value">The typed value.</param>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The needed points of the stat.</returns>
+    public static int GetNeededPoints(ItemDefinition definition, AttributeDefinition stat, int value, GameConfiguration gameConfiguration)
+    {
+        if (!ResolvedItemStatProfile.HasDefaultProfile(gameConfiguration))
+        {
+            // The updates of the server are still pending: the formulas are missing.
+            return value;
+        }
+
+        var valueStat = RequirementBindings.First(binding => binding.Primary == stat).ValueStat ?? stat;
+        var requirement = new AttributeRequirement { Attribute = valueStat, MinimumValue = value };
+        return new TemporaryItem { Definition = definition, Durability = 1 }.GetRequirement(requirement, gameConfiguration).Value;
+    }
+
+    /// <summary>
+    /// Gives an item the values back which it had before its first change on the page.
+    /// </summary>
+    /// <param name="definition">The item definition.</param>
+    /// <param name="original">The former values, see <see cref="ItemClientMetadata.Original"/>.</param>
+    /// <param name="gameConfiguration">The owning game configuration.</param>
+    /// <param name="context">The persistence context used to allocate new requirements when needed.</param>
+    public static void RestoreDefinition(ItemDefinition definition, ItemClientMetadata original, GameConfiguration gameConfiguration, IContext context)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+
+        // The price comes last: with the former drop level, the automatic price is right again by itself.
+        var price = original.BuyPrice;
+        original.BuyPrice = 0;
+        ApplyToDefinition(definition, original, gameConfiguration, context);
+        if (price > 0 && ItemOwnPrice.Get(definition) != price)
+        {
+            ItemOwnPrice.Set(definition, price, gameConfiguration, context);
+        }
+
+        original.BuyPrice = price;
     }
 
     private static HnmoStateStore OpenStore()

@@ -132,6 +132,12 @@ public sealed class ItemClientMetadata
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 
     /// <summary>
+    /// Gets or sets the values which the item had before its first change on the page; <c>null</c> for an item which was created
+    /// there, and for changes which were saved before these values were kept.
+    /// </summary>
+    public ItemClientMetadata? Original { get; set; }
+
+    /// <summary>
     /// Gets the canonical key (<c>group:number</c>).
     /// </summary>
     public string Key => FormatKey(this.Group, this.Number);

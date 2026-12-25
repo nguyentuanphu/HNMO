@@ -11,6 +11,7 @@ using System.Text.Json.Nodes;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.ItemDefinitions;
 using HNMO.Interfaces;
@@ -265,6 +266,63 @@ public class ItemDefinitionsTests
             Assert.That(item.PriceDefinition, Is.SameAs(own));
             Assert.That(own!.BasePriceFormula, Is.EqualTo("floor((floor(value^2 * 10 / 12) * (level + 1)) * 6600 / 333)"));
             Assert.That(config.ItemPriceDefinitions, Has.Count.EqualTo(2));
+        });
+    }
+
+    /// <summary>The page shows the points which the game asks for, not only the base value.</summary>
+    [Test]
+    public void NeededPointsAreThoseOfTheGame()
+    {
+        var (context, config, item) = CreateItem(0, 0, 40, null);
+        item.ItemSlot = context.CreateNew<ItemSlotType>();
+        item.ItemSlot.ItemSlots.Add(0);
+        var requirement = context.CreateNew<AttributeRequirement>();
+        requirement.Attribute = Stats.TotalStrengthRequirementValue;
+        requirement.MinimumValue = 80;
+        item.Requirements.Add(requirement);
+        Assert.That(ItemDefinitionStateStore.GetNeededPoints(item, Stats.TotalStrength, 80, config), Is.EqualTo(80), "without the formulas the page shows the base value");
+        var profile = context.CreateNew<ItemStatProfile>();
+        profile.Name = ItemStatProfile.DefaultName;
+        HNMO.Persistence.Initialization.Items.BuiltInItemStatProfiles.Fill(profile, () => context.CreateNew<ItemStatTerms>(), () => context.CreateNew<ItemRequirementFormula>(), _ => null, attribute => attribute);
+        config.ItemStatProfiles.Add(profile);
+        var asked = new TemporaryItem { Definition = item, Durability = 1 }.GetRequirements(config).Single().Value;
+
+        Assert.That(ItemDefinitionStateStore.GetNeededPoints(item, Stats.TotalStrength, 80, config), Is.EqualTo(asked));
+        Assert.That(asked, Is.Not.EqualTo(80), "the requirement grows with the drop level");
+        Assert.That(ItemDefinitionStateStore.GetNeededPoints(item, Stats.Level, 80, config), Is.EqualTo(80));
+    }
+
+    /// <summary>Undoing the changes gives the server the values back which the item had before the first change.</summary>
+    [Test]
+    public void UndoRestoresTheFirstValues()
+    {
+        var (context, config, item) = CreateItem(0, 0, 40, null);
+        var strength = context.CreateNew<AttributeRequirement>();
+        strength.Attribute = Stats.TotalStrengthRequirementValue;
+        strength.MinimumValue = 80;
+        item.Requirements.Add(strength);
+        var price = PriceOf(item, 0, 40);
+
+        var edit = ItemDefinitionStateStore.FromDefinition(item);
+        edit.Original = ItemDefinitionStateStore.FromDefinition(item);
+        (edit.NameEn, edit.DropLevel, edit.Durability, edit.StrengthRequirement, edit.EnergyRequirement, edit.BuyPrice) = ("Other", 90, 200, 0, 50, price * 3);
+        ItemDefinitionStateStore.ApplyToDefinition(item, edit, config, context);
+        ItemDefinitionStateStore.Upsert(edit);
+
+        // A second change keeps the first values.
+        edit = ItemDefinitionStateStore.FromDefinition(item, ItemDefinitionStateStore.GetAll().Single());
+        edit.DropLevel = 100;
+        ItemDefinitionStateStore.ApplyToDefinition(item, edit, config, context);
+        ItemDefinitionStateStore.Upsert(edit);
+
+        ItemDefinitionStateStore.RestoreDefinition(item, ItemDefinitionStateStore.GetAll().Single().Original!, config, context);
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.Name.ValueInNeutralLanguage, Is.EqualTo("Test item"));
+            Assert.That(item.DropLevel, Is.EqualTo(40));
+            Assert.That(item.Durability, Is.EqualTo(40));
+            Assert.That(item.Requirements.Select(r => (r.Attribute!.Id, r.MinimumValue)), Is.EqualTo(new[] { (Stats.TotalStrengthRequirementValue.Id, 80) }));
+            Assert.That(PriceOf(item, 0, 40), Is.EqualTo(price));
         });
     }
 

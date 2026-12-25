@@ -1,6 +1,7 @@
 @page "/item-definitions"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.Attributes
 @using Microsoft.AspNetCore.Authorization
 @using HNMO.GameLogic.ItemDefinitions
 @using HNMO.Web.AdminPanel.Auth
@@ -170,7 +171,7 @@
                                     <span class="badge bg-dark">@meta.GlowColor</span>
                                 }
                             </td>
-                            <td class="small text-truncate" style="max-width: 180px;">@(string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn)</td>
+                            <td class="small text-break" style="min-width: 180px;">@(string.IsNullOrWhiteSpace(meta.TooltipTextEn) ? meta.TooltipTextVi : meta.TooltipTextEn)</td>
                             <td class="text-end" @onclick:stopPropagation="true">
                                 @if (isEditingRow)
                                 {
@@ -244,6 +245,34 @@
                 <input type="text" class="form-control form-control-sm" maxlength="100" @bind="this._editing.NameVi" />
             </div>
 
+            @if (this._isNewItem && this._gameConfiguration is { } configuration)
+            {
+                <div class="col-md-4">
+                    <label class="form-label" for="item-slot">@L("Worn on", "Vị trí mặc")</label>
+                    <select class="form-select form-select-sm" id="item-slot" @onchange="@(args => this._newItemSlot = int.TryParse(args.Value?.ToString(), out var index) ? configuration.ItemSlotTypes.ElementAtOrDefault(index) : null)">
+                        <option value="">@L("Not worn (potion, jewel, ...)", "Không mặc (bình máu, ngọc...)")</option>
+                        @foreach (var (index, slot) in configuration.ItemSlotTypes.Index())
+                        {
+                            <option value="@index">@slot.Description</option>
+                        }
+                    </select>
+                </div>
+                @if (this._newItemSlot is not null)
+                {
+                    <fieldset class="col-md-8" id="item-classes">
+                        <legend class="form-label fs-6">@L("Classes which can wear it", "Class mặc được")</legend>
+                        @foreach (var characterClass in configuration.CharacterClasses.OrderBy(c => c.Number))
+                        {
+                            var id = $"item-class-{characterClass.Number}";
+                            <div class="form-check form-check-inline" @key="characterClass">
+                                <input type="checkbox" class="form-check-input" id="@id" checked="@this._newItemClasses.Contains(characterClass)" @onchange="@(args => this.ToggleClass(characterClass, args.Value is true))" />
+                                <label class="form-check-label" for="@id">@characterClass.Name</label>
+                            </div>
+                        }
+                    </fieldset>
+                }
+            }
+
             <div class="col-md-2">
                 <label class="form-label" title="@L("Inventory grid width in cells (1-8).", "Chiều rộng ô túi đồ (1-8).")">@L("Width", "Rộng")</label>
                 <input type="number" class="form-control form-control-sm" min="1" max="8" @bind="this._editing.Width" />
@@ -274,24 +303,29 @@
                 <input type="number" class="form-control form-control-sm" min="0" max="1000" @bind="this._editing.LevelRequirement" />
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Required Strength stat at +0.", "Sức mạnh yêu cầu ở +0.")">@L("Req Strength", "YC Sức Mạnh")</label>
+                <label class="form-label" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Strength (base)", "Sức Mạnh (gốc)")</label>
                 <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.StrengthRequirement" />
+                @this.NeededPoints(Stats.TotalStrength, this._editing.StrengthRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Required Agility (Dexterity) stat at +0.", "Nhanh nhẹn yêu cầu ở +0.")">@L("Req Agility", "YC Nhanh Nhẹn")</label>
+                <label class="form-label" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Agility (base)", "Nhanh Nhẹn (gốc)")</label>
                 <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.AgilityRequirement" />
+                @this.NeededPoints(Stats.TotalAgility, this._editing.AgilityRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Required Vitality stat at +0.", "Thể lực yêu cầu ở +0.")">@L("Req Vitality", "YC Thể Lực")</label>
+                <label class="form-label" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Vitality (base)", "Thể Lực (gốc)")</label>
                 <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.VitalityRequirement" />
+                @this.NeededPoints(Stats.TotalVitality, this._editing.VitalityRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Required Energy stat at +0.", "Năng lượng yêu cầu ở +0.")">@L("Req Energy", "YC Năng Lượng")</label>
+                <label class="form-label" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Energy (base)", "Năng Lượng (gốc)")</label>
                 <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.EnergyRequirement" />
+                @this.NeededPoints(Stats.TotalEnergy, this._editing.EnergyRequirement)
             </div>
             <div class="col-md-2">
-                <label class="form-label" title="@L("Required Leadership/Command stat at +0.", "Mệnh lệnh yêu cầu ở +0.")">@L("Req Leadership", "YC Mệnh Lệnh")</label>
+                <label class="form-label" title="@L("The base value. What a character needs grows from it with the item's drop level, level and options.", "Giá trị gốc. Số điểm nhân vật cần sẽ tăng theo cấp rơi, cấp cường hóa và option của món đồ.")">@L("Leadership (base)", "Mệnh Lệnh (gốc)")</label>
                 <input type="number" class="form-control form-control-sm" min="0" max="65000" @bind="this._editing.LeadershipRequirement" />
+                @this.NeededPoints(Stats.TotalLeadership, this._editing.LeadershipRequirement)
             </div>
 
             <div class="col-md-4">
@@ -347,13 +381,22 @@
             </button>
             @if (!this._isNewItem && this.HasOverride(this._editing.Group, this._editing.Number))
             {
-                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@this._isSaving" @onclick="this.ResetOverride" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">
-                    @L("Clear Client Override", "Xóa Tùy Biến Client")
+                <button type="button" class="btn btn-outline-danger btn-sm" disabled="@this._isSaving" id="item-reset" @onclick="this.ResetOverrideAsync" title="@L("Gives the item the values it had before its first change on this page.", "Trả vật phẩm về các giá trị trước lần sửa đầu tiên trên trang này.")">
+                    @L("Undo all changes", "Bỏ mọi thay đổi")
                 </button>
             }
             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@this._isSaving" @onclick="this.CancelEdit" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintCancel">
                 @L("Cancel", "Hủy")
             </button>
         </div>
+    };
+
+    private RenderFragment NeededPoints(HNMO.AttributeSystem.AttributeDefinition stat, int value) => __builder =>
+    {
+        if (value > 0 && this.SavedItem is { } item && this._gameConfiguration is { } configuration)
+        {
+            var needed = ItemDefinitionStateStore.GetNeededPoints(item, stat, value, configuration);
+            <small class="form-text text-muted d-block needed-points">@L($"+0 needs {needed}", $"+0 cần {needed}")</small>
+        }
     };
 }
