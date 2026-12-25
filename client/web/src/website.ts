@@ -960,6 +960,30 @@ const copy = {
   },
 };
 type CopyKey = keyof typeof copy.en;
+const arenaCopy: Record<Language, Partial<Record<CopyKey, string>>> = {
+  en: {
+    eyebrow: "Cross-server PvP Arena",
+    hero: "Equal gear.\nPure skill.",
+    intro:
+      "Step into the HNMO Arena with standardized characters of your class: ranked 1v1 duels, 5v5 team battles, battle royale, and weekend guild wars.",
+    explore: "View Arena rankings",
+    worldTitle: "Arena battlegrounds.",
+    maps: "Arena maps",
+    adventure: "Step into the Arena",
+    startTitle: "Join the fight in minutes.",
+  },
+  vi: {
+    eyebrow: "Đấu trường PvP liên máy chủ",
+    hero: "Cùng trang bị.\nĐọ kỹ năng.",
+    intro:
+      "Bước vào Đấu trường HNMO với nhân vật chuẩn hóa theo từng class: đấu hạng 1v1, đấu đội 5v5, sinh tồn và bang chiến cuối tuần.",
+    explore: "Xem bảng xếp hạng Đấu trường",
+    worldTitle: "Chiến trường Đấu trường.",
+    maps: "Bản đồ Đấu trường",
+    adventure: "Bước vào Đấu trường",
+    startTitle: "Vào trận chỉ trong vài phút.",
+  },
+};
 interface Named {
   name: string | null;
 }
@@ -1067,6 +1091,10 @@ function refreshSeasonFeeds(): void {
 }
 const REFRESH_MS = 30000;
 function t(key: CopyKey): string {
+  if (activeSeason() === "arena") {
+    const arenaText = arenaCopy[language][key];
+    if (arenaText !== undefined) return arenaText;
+  }
   return copy[language][key];
 }
 function element(id: string): HTMLElement {
@@ -1135,7 +1163,8 @@ function empty(id: string): void {
 }
 function renderStats(realm: Realm): void {
   const stats = clear("stats");
-  const isClassic = (realm.season ?? activeSeason()) === "classic";
+  const season = realm.season ?? activeSeason();
+  const hideMaster = season === "classic" || season === "arena";
   const accessLabel = realm.vipOnly ? `🔒 ${t("vipOnlyBadge")}` : t("openAccessBadge");
   const pvpLabel = realm.pvpEnabled === false ? "Non-PvP" : "PvP";
   const fields: [string, string][] = [
@@ -1146,7 +1175,7 @@ function renderStats(realm: Realm): void {
     [`${pvpLabel} · ${accessLabel}`, t("pvpAccessLabel")],
     [String(realm.maximumLevel), t("maxLevel")],
     [String(realm.maximumPartySize), t("party")],
-    ...(isClassic ? [] as [string, string][] : [
+    ...(hideMaster ? [] as [string, string][] : [
       [`${realm.masterExperienceRate}×`, t("master")] as [string, string],
       [String(realm.maximumMasterLevel), t("maxMaster")] as [string, string],
     ]),
@@ -1574,9 +1603,9 @@ function renderDetails(): void {
   for (const event of events ?? []) upcomingTarget.append(renderUpcomingEvent(event));
   // Character ranking.
   const characters = details?.characters;
-  const isClassicDetails = activeSeason() === "classic";
+  const hideMasterDetails = activeSeason() === "classic" || activeSeason() === "arena";
   if (characters === null || characters === undefined) table("ranking", [], [], details ? t("partUnavailable") : "");
-  else if (isClassicDetails) {
+  else if (hideMasterDetails) {
     table("ranking", [[t("rank"), false], [t("character"), false], [t("className"), false], [t("level"), true], [t("resets"), true]],
       characters.map((c) => [c.rank, c.name ?? "—", localized(c.className), c.level, c.resets]), t("noRanking"));
   } else {
