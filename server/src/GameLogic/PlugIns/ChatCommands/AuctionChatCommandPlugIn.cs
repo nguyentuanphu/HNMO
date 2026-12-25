@@ -15,6 +15,7 @@ using HNMO.PlugIns;
 /// Chat command <c>/auction</c> for listing, selling, bidding, cancelling, and claiming item auctions.
 /// </summary>
 [PlugIn]
+[Display(Name = "Auction chat command (/auction)", Description = "Chat command /auction to list, bid, cancel, and claim item auctions.")]
 [Guid("42B5E810-3B7A-4F62-9A91-C1D42C7A2201")]
 [ChatCommandHelp(Command, typeof(AuctionChatCommandArgs), CharacterStatus.Normal)]
 public sealed class AuctionChatCommandPlugIn : ChatCommandPlugInBase<AuctionChatCommandArgs>, IDisabledByDefault

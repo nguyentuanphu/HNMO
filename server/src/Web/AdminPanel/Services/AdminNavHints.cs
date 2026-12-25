@@ -40,6 +40,7 @@ public static class AdminNavHints
         ["cash-shop-catalog"] = ("X shop items and prices", "Gói Cash Shop và giá"),
         ["market"] = ("F6 market rules, listings", "Luật chợ F6, tin đăng"),
         ["escrow-contracts"] = ("Shift+F6 safe trades", "Giao dịch an toàn Shift+F6"),
+        ["auction"] = ("Timed item bids", "Đấu giá vật phẩm"),
         ["jewel-bank"] = ("F7 jewel storage, fees", "Kho ngọc F7, phí"),
         ["off-trade"] = ("Shops while offline", "Bán hàng khi offline"),
         ["vip"] = ("VIP tiers and boosts", "Gói VIP và ưu đãi"),
