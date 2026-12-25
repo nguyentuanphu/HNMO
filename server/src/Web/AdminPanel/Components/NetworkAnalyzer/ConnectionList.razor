@@ -39,12 +39,12 @@
                                         class="list-group-item list-group-item-action py-1 @(this.SelectedConnectionId == connection.Id ? "active" : string.Empty)"
                                         @onclick="() => this.OnSelect.InvokeAsync(connection)">
                                     <div class="d-flex justify-content-between align-items-center">
-                                        <span class="text-truncate">@connection.DisplayName</span>
+                                        <span class="text-break min-w-0">@connection.DisplayName</span>
                                         <span class="oi oi-account-logout ms-1" role="button" title="@Resources.Disconnect"
                                               @onclick:stopPropagation="true"
                                               @onclick="() => this.OnDisconnect.InvokeAsync(connection)"></span>
                                     </div>
-                                    <small class="text-truncate d-block @(this.SelectedConnectionId == connection.Id ? string.Empty : "text-muted")">
+                                    <small class="text-break min-w-0 d-block @(this.SelectedConnectionId == connection.Id ? string.Empty : "text-muted")">
                                         @connection.RemoteEndPoint
                                     </small>
                                 </button>

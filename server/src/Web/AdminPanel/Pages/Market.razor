@@ -193,9 +193,9 @@ else
                             {
                                 <tr data-market-stuck="@stuck.Id">
                                     <td><GamePicture Kind="GamePictureKind.Item" Group="stuck.Item.Group" Number="stuck.Item.Number" Size="36" /> @ItemName(stuck.Item)</td>
-                                    <td>@stuck.Id</td>
+                                    <td class="text-break"><code>@stuck.Id</code></td>
                                     <td>@StuckReasonText(stuck.Reason)</td>
-                                    <td>@stuck.Item.HeldByAccountId</td>
+                                    <td class="text-break">@this.HolderLabel(stuck.Item.HeldByAccountId)</td>
                                     <td>
                                         <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the item back to the account which put it in; it claims it in the Market (F6).", "Trả vật phẩm về tài khoản đã đăng; tài khoản nhận ở Chợ (F6).")" disabled="@(stuck.Item.HeldByAccountId == Guid.Empty)" @onclick="() => this.ReturnStuckAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     </td>

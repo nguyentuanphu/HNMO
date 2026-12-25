@@ -166,7 +166,7 @@ else
                     @foreach (var entry in this.GetEditableWordModes())
                     {
                         <div class="d-flex align-items-center justify-content-between gap-2 py-1 border-bottom">
-                            <code class="text-truncate">@entry.Word</code>
+                            <code class="text-break min-w-0">@entry.Word</code>
                             <select class="form-select form-select-sm w-auto bw-entry-mode"
                                     data-word="@entry.Word"
                                     value="@entry.Mode"

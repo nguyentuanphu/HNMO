@@ -1,0 +1,109 @@
+<rml>
+<head>
+	<title>Pentagram</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="docked_panel_frame.rcss"/>
+	<link type="text/rcss" href="pentagram_window.rcss"/>
+</head>
+<body>
+	<!-- Season 9 theme's own layout of ../../pentagram_window.rml: the disc with its five places, on S9's Pentagram frame.
+	     The places, their lights and the places' pictures stand where the frame's own script puts them (s9_windows.rcss).
+	     Keep the data model's and the event callbacks' names in sync with the shared document. -->
+	<div id="panel" data-model="pentagram_window">
+		<span class="s9-title">{{title}}</span>
+
+		<div class="pg-part pg-open-0" data-if="places[0].open"></div>
+		<div class="pg-part pg-open-1" data-if="places[1].open"></div>
+		<div class="pg-part pg-open-2" data-if="places[2].open"></div>
+		<div class="pg-part pg-open-3" data-if="places[3].open"></div>
+		<div class="pg-part pg-open-4" data-if="places[4].open"></div>
+
+		<!-- The items of the disc, drawn in one picture (CPentagramWindow::DrawItems) at the boxes named here. -->
+		<div id="pg_middle_item" class="pg-part"></div>
+		<div id="pg_item_0" class="pg-part pg-item"></div>
+		<div id="pg_item_1" class="pg-part pg-item"></div>
+		<div id="pg_item_2" class="pg-part pg-item"></div>
+		<div id="pg_item_3" class="pg-part pg-item"></div>
+		<div id="pg_item_4" class="pg-part pg-item"></div>
+		<img id="pg_items" class="pg-part"/>
+
+		<div class="pg-part pg-light pg-light-0 pg-light-0-0" data-if="places[0].rank &gt; 0"></div>
+		<div class="pg-part pg-light pg-light-0 pg-light-0-1" data-if="places[0].rank &gt; 1"></div>
+		<div class="pg-part pg-light pg-light-0 pg-light-0-2" data-if="places[0].rank &gt; 2"></div>
+		<div class="pg-part pg-light pg-light-0 pg-light-0-3" data-if="places[0].rank &gt; 3"></div>
+		<div class="pg-part pg-light pg-light-0 pg-light-0-4" data-if="places[0].rank &gt; 4"></div>
+		<div class="pg-part pg-light pg-light-1 pg-light-1-0" data-if="places[1].rank &gt; 0"></div>
+		<div class="pg-part pg-light pg-light-1 pg-light-1-1" data-if="places[1].rank &gt; 1"></div>
+		<div class="pg-part pg-light pg-light-1 pg-light-1-2" data-if="places[1].rank &gt; 2"></div>
+		<div class="pg-part pg-light pg-light-1 pg-light-1-3" data-if="places[1].rank &gt; 3"></div>
+		<div class="pg-part pg-light pg-light-1 pg-light-1-4" data-if="places[1].rank &gt; 4"></div>
+		<div class="pg-part pg-light pg-light-2 pg-light-2-0" data-if="places[2].rank &gt; 0"></div>
+		<div class="pg-part pg-light pg-light-2 pg-light-2-1" data-if="places[2].rank &gt; 1"></div>
+		<div class="pg-part pg-light pg-light-2 pg-light-2-2" data-if="places[2].rank &gt; 2"></div>
+		<div class="pg-part pg-light pg-light-2 pg-light-2-3" data-if="places[2].rank &gt; 3"></div>
+		<div class="pg-part pg-light pg-light-2 pg-light-2-4" data-if="places[2].rank &gt; 4"></div>
+		<div class="pg-part pg-light pg-light-3 pg-light-3-0" data-if="places[3].rank &gt; 0"></div>
+		<div class="pg-part pg-light pg-light-3 pg-light-3-1" data-if="places[3].rank &gt; 1"></div>
+		<div class="pg-part pg-light pg-light-3 pg-light-3-2" data-if="places[3].rank &gt; 2"></div>
+		<div class="pg-part pg-light pg-light-3 pg-light-3-3" data-if="places[3].rank &gt; 3"></div>
+		<div class="pg-part pg-light pg-light-3 pg-light-3-4" data-if="places[3].rank &gt; 4"></div>
+		<div class="pg-part pg-light pg-light-4 pg-light-4-0" data-if="places[4].rank &gt; 0"></div>
+		<div class="pg-part pg-light pg-light-4 pg-light-4-1" data-if="places[4].rank &gt; 1"></div>
+		<div class="pg-part pg-light pg-light-4 pg-light-4-2" data-if="places[4].rank &gt; 2"></div>
+		<div class="pg-part pg-light pg-light-4 pg-light-4-3" data-if="places[4].rank &gt; 3"></div>
+		<div class="pg-part pg-light pg-light-4 pg-light-4-4" data-if="places[4].rank &gt; 4"></div>
+
+		<div id="pg_middle" class="pg-hit" data-if="ready" data-event-click="pentagram_middle" data-attr-data-hint="middle_hint"></div>
+		<div class="pg-hit pg-place pg-place-0" data-if="places[0].open" data-class-fits="places[0].fits" data-class-refuses="places[0].refuses"
+		     data-event-click="pentagram_place(0)" data-event-mouseover="pentagram_hover(0)" data-event-mouseout="pentagram_hover(-1)" data-attr-data-hint="places[0].hint"></div>
+		<div class="pg-hit pg-place pg-place-1" data-if="places[1].open" data-class-fits="places[1].fits" data-class-refuses="places[1].refuses"
+		     data-event-click="pentagram_place(1)" data-event-mouseover="pentagram_hover(1)" data-event-mouseout="pentagram_hover(-1)" data-attr-data-hint="places[1].hint"></div>
+		<div class="pg-hit pg-place pg-place-2" data-if="places[2].open" data-class-fits="places[2].fits" data-class-refuses="places[2].refuses"
+		     data-event-click="pentagram_place(2)" data-event-mouseover="pentagram_hover(2)" data-event-mouseout="pentagram_hover(-1)" data-attr-data-hint="places[2].hint"></div>
+		<div class="pg-hit pg-place pg-place-3" data-if="places[3].open" data-class-fits="places[3].fits" data-class-refuses="places[3].refuses"
+		     data-event-click="pentagram_place(3)" data-event-mouseover="pentagram_hover(3)" data-event-mouseout="pentagram_hover(-1)" data-attr-data-hint="places[3].hint"></div>
+		<div class="pg-hit pg-place pg-place-4" data-if="places[4].open" data-class-fits="places[4].fits" data-class-refuses="places[4].refuses"
+		     data-event-click="pentagram_place(4)" data-event-mouseover="pentagram_hover(4)" data-event-mouseout="pentagram_hover(-1)" data-attr-data-hint="places[4].hint"></div>
+
+		<div class="pg-part pg-line" data-if="ready"></div>
+		<div class="pg-tab pg-tab-0" data-if="ready" data-class-selected="tab == 0" data-event-click="pentagram_tab(0)">{{effects_label}}</div>
+		<div class="pg-tab pg-tab-1" data-if="ready" data-class-selected="tab == 1" data-event-click="pentagram_tab(1)">{{elements_label}}</div>
+		<div class="pg-tab pg-tab-2" data-if="has_mixes" data-class-selected="tab == 2" data-event-click="pentagram_tab(2)">{{mixes_label}}</div>
+
+		<div class="pg-page pg-note" data-if="status_note != ''">{{status_note}}</div>
+
+		<div class="pg-page scroll-pane" data-if="ready &amp;&amp; tab == 0">
+			<div class="pg-text" data-for="l : lines">{{l}}</div>
+		</div>
+
+		<div class="pg-page pg-note" data-if="ready &amp;&amp; tab == 1 &amp;&amp; !has_worn">{{worn_summary}}</div>
+		<div class="pg-elements" data-if="ready &amp;&amp; tab == 1 &amp;&amp; has_worn">
+			<span class="pg-weak">{{weak_label}}</span>
+			<span class="pg-own">{{own_label}}</span>
+			<span class="pg-strong">{{strong_label}}</span>
+			<div class="pg-part pg-colorbar"></div>
+			<div class="pg-part pg-attack"></div>
+			<div class="pg-part pg-defense"></div>
+			<div class="pg-columns">
+				<div class="pg-column" data-for="e : elements">
+					<div class="pg-element-name">{{e.name}}</div>
+					<div class="pg-element" data-class-fire="e.element == 1" data-class-water="e.element == 2" data-class-earth="e.element == 3"
+					     data-class-wind="e.element == 4" data-class-darkness="e.element == 5"></div>
+					<div class="pg-element-attack">{{e.attack}}</div>
+					<div class="pg-element-defense">{{e.defense}}</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="pg-page scroll-pane" data-if="ready &amp;&amp; tab == 2">
+			<div class="pg-mix" data-for="m : mixes">
+				<span class="pg-mix-label">{{m.label}}</span>
+				<div class="s9-btn" data-event-click="pentagram_mix(m.kind, m.slot, m.index)"><span class="s9-btn-label">{{choose_label}}</span></div>
+			</div>
+		</div>
+
+		<div id="btn_exit" data-event-click="pentagram_exit" data-attr-data-hint="exit_tooltip"></div>
+		<div id="frame_corner_close" data-event-click="pentagram_exit"></div>
+	</div>
+</body>
+</rml>

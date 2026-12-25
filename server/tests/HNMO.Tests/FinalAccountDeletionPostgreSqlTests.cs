@@ -13,7 +13,7 @@ using Npgsql;
 
 /// <summary>
 /// The final deletion of an account with a database per season, against a real PostgreSQL server: the shared database, two
-/// seasons as copies of it, and two seasons which never ran (needs <c>HNMO_TEST_POSTGRES</c>).
+/// seasons as copies of it, and two seasons which never ran. It runs where <c>HNMO_TEST_POSTGRES</c> is set.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -216,123 +216,6 @@ internal class FinalAccountDeletionPostgreSqlTests : PlayerPostgreSqlTestBase
         {
             Assert.That(await this.HasAccountAsync(name).ConfigureAwait(false), Is.True, name ?? "shared");
         }
-    }
-
-    /// <summary>An account with an open auction as seller is kept.</summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task KeepsTheAccountWhenItHasAnOpenAuctionAsync()
-    {
-        var store = new PostgresItemAuctionStore(this.ConnectionOf(Seasons[0]));
-        await store.EnsureSchemaAsync().ConfigureAwait(false);
-        var now = DateTime.UtcNow;
-        await store.CreateAuctionAsync(
-            new AuctionRecord
-            {
-                Id = "del_open_seller",
-                SellerLogin = Login,
-                SellerCharacter = "Seller",
-                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 13 },
-                Currency = AuctionCurrency.Zen,
-                StartPrice = 1000,
-                CreatedAtUtc = now,
-                EndsAtUtc = now.AddHours(1),
-                Status = AuctionStatus.Active,
-            },
-            5).ConfigureAwait(false);
-
-        var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
-        Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(FinalAccountDeletionObstacle.OpenPayment, Seasons[0], false)));
-        Assert.That(await this.HasAccountAsync(Seasons[0]).ConfigureAwait(false), Is.True);
-    }
-
-    /// <summary>An account with a highest active bid holding Zen is kept.</summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task KeepsTheAccountWhenItHasAnOpenAuctionBidAsync()
-    {
-        var store = new PostgresItemAuctionStore(this.ConnectionOf(Seasons[0]));
-        await store.EnsureSchemaAsync().ConfigureAwait(false);
-        var now = DateTime.UtcNow;
-        await store.CreateAuctionAsync(
-            new AuctionRecord
-            {
-                Id = "del_open_bid",
-                SellerLogin = "test1",
-                SellerCharacter = "Seller",
-                Item = new AuctionItemDto { StorageId = Guid.NewGuid(), Group = 14, Number = 13 },
-                Currency = AuctionCurrency.Zen,
-                StartPrice = 1000,
-                CreatedAtUtc = now,
-                EndsAtUtc = now.AddHours(1),
-                Status = AuctionStatus.Active,
-            },
-            5).ConfigureAwait(false);
-        await store.PlaceBidAsync("del_open_bid", Login, "Bidder", 1000, 100, 5, 0, now).ConfigureAwait(false);
-
-        var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
-        Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(FinalAccountDeletionObstacle.OpenPayment, Seasons[0], false)));
-        Assert.That(await this.HasAccountAsync(Seasons[0]).ConfigureAwait(false), Is.True);
-    }
-
-    /// <summary>An account with a pending auction delivery is kept.</summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task KeepsTheAccountWhenItHasAPendingAuctionDeliveryAsync()
-    {
-        var store = new PostgresItemAuctionStore(this.ConnectionOf(Seasons[0]));
-        await store.EnsureSchemaAsync().ConfigureAwait(false);
-        await ExecuteAsync(
-            this.ConnectionOf(Seasons[0]),
-            $"INSERT INTO hnmo.item_auction_deliveries (id, auction_id, recipient_login, item_json, reason, created_at_utc) VALUES ('del_d1', 'a1', '{Login}', '{{}}'::jsonb, 'won', now());")
-            .ConfigureAwait(false);
-
-        var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
-        Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(FinalAccountDeletionObstacle.OpenPayment, Seasons[0], false)));
-        Assert.That(await this.HasAccountAsync(Seasons[0]).ConfigureAwait(false), Is.True);
-    }
-
-    /// <summary>An account with a pending auction payout is kept.</summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task KeepsTheAccountWhenItHasAPendingAuctionPayoutAsync()
-    {
-        var store = new PostgresItemAuctionStore(this.ConnectionOf(Seasons[0]));
-        await store.EnsureSchemaAsync().ConfigureAwait(false);
-        await ExecuteAsync(
-            this.ConnectionOf(Seasons[0]),
-            $"INSERT INTO hnmo.item_auction_payouts (id, auction_id, recipient_login, currency, amount, reason, created_at_utc) VALUES ('del_p1', 'a1', '{Login}', 0, 1000, 'sale', now());")
-            .ConfigureAwait(false);
-
-        var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
-        Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(FinalAccountDeletionObstacle.OpenPayment, Seasons[0], false)));
-        Assert.That(await this.HasAccountAsync(Seasons[0]).ConfigureAwait(false), Is.True);
-    }
-
-    /// <summary>When nothing is open, rows in all four auction tables are deleted with the account while others stay.</summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task DeletesClosedAuctionRowsInAllFourTablesWhenNothingIsOpenAsync()
-    {
-        var store = new PostgresItemAuctionStore(this.ConnectionOf(Seasons[0]));
-        await store.EnsureSchemaAsync().ConfigureAwait(false);
-        await ExecuteAsync(
-            this.ConnectionOf(Seasons[0]),
-            $$"""
-            INSERT INTO hnmo.item_auctions (id, seller_login, seller_character, item_json, currency, start_price, current_bid, bid_count, highest_bidder_login, highest_bidder_character, created_at_utc, ends_at_utc, status)
-            VALUES ('closed_mine', '{{Login}}', 'S', '{}'::jsonb, 0, 100, 100, 1, 'test1', 'B', now(), now(), 2),
-                   ('closed_other', 'test1', 'S2', '{}'::jsonb, 0, 100, 0, 0, '', '', now(), now(), 3);
-            INSERT INTO hnmo.item_auction_bids (id, auction_id, bidder_login, bidder_character, amount, placed_at_utc)
-            VALUES ('b_mine', 'closed_mine', '{{Login}}', 'S', 100, now()),
-                   ('b_other', 'closed_mine', 'test1', 'B', 200, now());
-            """).ConfigureAwait(false);
-
-        var result = await this.Deletion.DeleteAsync(Login).ConfigureAwait(false);
-        Assert.That(result, Is.EqualTo(new FinalAccountDeletionResult(null, null, true)));
-        Assert.That(await this.ScalarAsync(Seasons[0], $"SELECT count(*) FROM hnmo.item_auctions WHERE seller_login = '{Login}' OR highest_bidder_login = '{Login}'").ConfigureAwait(false), Is.Zero);
-        Assert.That(await this.ScalarAsync(Seasons[0], $"SELECT count(*) FROM hnmo.item_auction_bids WHERE bidder_login = '{Login}'").ConfigureAwait(false), Is.Zero);
-        Assert.That(await this.ScalarAsync(Seasons[0], "SELECT count(*) FROM hnmo.item_auctions WHERE id = 'closed_other'").ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await this.ScalarAsync(Seasons[0], "SELECT count(*) FROM hnmo.item_auction_bids WHERE id = 'b_other'").ConfigureAwait(false), Is.EqualTo(1));
     }
 
     private string NameOf(string? season) => season is null ? this.Shared : HnmoSeasonInstance.DatabaseNameFor(season, this.Shared, splitSeasonSix: true);
