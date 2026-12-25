@@ -76,6 +76,29 @@ public class StoredClassTests
         Assert.That((requirement.RawAttribute, requirement.AttributeId, requirement.Attribute), Is.EqualTo(((Model.AttributeDefinition?)null, (Guid?)plain.Id, plain)));
     }
 
+    /// <summary>Also a constructor gives a reference the identifier of its object. Without it, the stats of a new character would be stored without their names.</summary>
+    [Test]
+    public void ConstructorsKeepTheIdentifiers()
+    {
+        var checkedTypes = new HashSet<string>();
+        foreach (var constructor in StoredTypes.SelectMany(x => x.GetConstructors()))
+        {
+            var parameters = constructor.GetParameters();
+            var values = parameters.Select(x => StoredTypes.SingleOrDefault(type => type.Name == x.ParameterType.Name && type.IsAssignableTo(x.ParameterType)) is { } stored ? Activator.CreateInstance(stored)
+                : x.ParameterType.IsValueType ? Activator.CreateInstance(x.ParameterType) : null).ToArray();
+            Array.ForEach(values, x => (x as IIdentifiable)?.Id = Guid.NewGuid());
+            var owner = constructor.Invoke(values);
+            foreach (var (parameter, value) in parameters.Zip(values).Where(x => x.Second is IIdentifiable))
+            {
+                var id = constructor.DeclaringType!.GetProperties().Single(x => string.Equals(x.Name, parameter.Name + "Id", StringComparison.OrdinalIgnoreCase));
+                Assert.That(id.GetValue(owner), Is.EqualTo(((IIdentifiable)value!).Id), $"{constructor}: {parameter.Name}");
+                checkedTypes.Add(constructor.DeclaringType.Name);
+            }
+        }
+
+        Assert.That(checkedTypes, Is.EquivalentTo(new[] { "AttributeRelationship", "ConstValueAttribute", "StatAttribute", "StatAttributeDefinition" }));
+    }
+
     /// <summary>What is put into a collection is stored, and a new object has all its collections.</summary>
     [Test]
     public void CollectionsAreNeverMissing()

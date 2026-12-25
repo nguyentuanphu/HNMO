@@ -11,7 +11,6 @@ using HNMO.Persistence.Initialization.Tables;
 
 /// <summary>Has the content of new databases in files, which aren't part of this repository.</summary>
 /// <param name="path">The folder. It has a folder for each realm, and the folder <c>clients</c> with the serials of the clients.</param>
-/// <remarks>Unconfirmed: where the host has these files.</remarks>
 public sealed class GameContentFolder(string path)
 {
     /// <summary>Gets the content of a realm. The files are read when the first data is written.</summary>

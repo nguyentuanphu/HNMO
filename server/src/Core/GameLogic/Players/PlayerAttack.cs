@@ -25,7 +25,7 @@ internal sealed class PlayerAttack : IDisposable
     private readonly PlayerFight _fight;
     private readonly IRandomizer _random;
     private readonly SkillEffects _effects;
-    private readonly SimpleElement _ammunition = new();
+    private readonly GivenAttribute _ammunition;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerAttack"/> class.</summary>
     /// <param name="player">The player.</param>
@@ -41,7 +41,7 @@ internal sealed class PlayerAttack : IDisposable
         this._random = random;
         this._effects = new(attributes, player.GameContext.Clock, random);
         inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
-        attributes.AddElement(this._ammunition, Stats.AmmunitionAmount);
+        this._ammunition = new(attributes, Stats.AmmunitionAmount);
         this.CountAmmunition();
     }
 

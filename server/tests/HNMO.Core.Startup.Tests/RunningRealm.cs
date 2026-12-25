@@ -16,7 +16,7 @@ internal sealed class RunningRealm : IAsyncDisposable
     private readonly CancellationTokenSource _end = new();
     private readonly TaskCompletionSource<IServiceProvider> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private RunningRealm(string season, TestExtensions extensions, int portOffset, string? connectionSettings, TextReader? input, string[] args)
+    private RunningRealm(string season, TestExtensions extensions, int portOffset, string? connectionSettings, TextReader? input, string? settingsFolder, string resolver, string[] args)
     {
         this.PortOffset = portOffset + new RealmProfile(season).PortOffset;
         this.Host = new(extensions)
@@ -25,16 +25,17 @@ internal sealed class RunningRealm : IAsyncDisposable
             {
                 "HNMO_SEASON" => season,
                 "HNMO_PORT_OFFSET" => $"{portOffset}",
+                "HNMO_TEST_ACCOUNTS" => "1",
                 _ => null,
             },
             ConnectionSettingsPath = connectionSettings,
             Input = input,
 
             // There are no settings, so nothing is written into files.
-            SettingsFolder = TestContext.CurrentContext.WorkDirectory,
+            SettingsFolder = settingsFolder ?? TestContext.CurrentContext.WorkDirectory,
             Started = this._started.SetResult,
         };
-        this.Completion = Task.Run(() => this.Host.RunAsync([.. args, "-resolveIP:loopback"], this._end.Token));
+        this.Completion = Task.Run(() => this.Host.RunAsync(resolver.Length == 0 ? args : [.. args, resolver], this._end.Token));
     }
 
     /// <summary>Gets the host.</summary>
@@ -72,11 +73,13 @@ internal sealed class RunningRealm : IAsyncDisposable
     /// <param name="portOffset">The value of HNMO_PORT_OFFSET.</param>
     /// <param name="connectionSettings">The file with the logins of the database.</param>
     /// <param name="input">The commands.</param>
-    /// <param name="args">The arguments.</param>
+    /// <param name="settingsFolder">The folder with the settings of the program. By default there are none.</param>
+    /// <param name="resolver">The argument for the own address; empty without one.</param>
+    /// <param name="args">The other arguments.</param>
     /// <returns>The realm.</returns>
-    public static async Task<RunningRealm> StartAsync(string season, TestExtensions extensions, int portOffset, string? connectionSettings = null, TextReader? input = null, params string[] args)
+    public static async Task<RunningRealm> StartAsync(string season, TestExtensions extensions, int portOffset, string? connectionSettings = null, TextReader? input = null, string? settingsFolder = null, string resolver = "-resolveIP:loopback", params string[] args)
     {
-        var result = new RunningRealm(season, extensions, portOffset, connectionSettings, input, args);
+        var result = new RunningRealm(season, extensions, portOffset, connectionSettings, input, settingsFolder, resolver, args);
         await Task.WhenAny(result._started.Task, result.Completion).ConfigureAwait(false);
         if (!result._started.Task.IsCompleted)
         {

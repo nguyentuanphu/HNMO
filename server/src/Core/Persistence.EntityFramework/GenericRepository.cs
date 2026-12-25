@@ -61,6 +61,7 @@ public class GenericRepository<T>(NonCachingRepositoryProvider provider, JsonObj
         var result = await this.ReadAsync(context, graph, id, cancellationToken).ConfigureAwait(false);
         await graph.AttachAsync(result, cancellationToken).ConfigureAwait(false);
         await this.CompleteAsync(result, cancellationToken).ConfigureAwait(false);
+        await graph.ReadMentionedAsync(result, cancellationToken).ConfigureAwait(false);
         return result;
     }
 }

@@ -118,6 +118,15 @@ public class PersistenceContextProviderTests
             Assert.That(chat.Endpoints.Single().GetId(), Is.EqualTo(new Guid("00000009-0000-0000-0000-000000000000")));
             Assert.That(chat.Endpoints.Single().Client!.Season, Is.EqualTo(classic ? 106 : 6));
         });
+
+        // The servers read their settings with a context which only reads. There, the clients are only mentioned, too.
+        using var reading = new PersistenceContextProvider(NullLoggerFactory.Instance).CreateNewConfigurationContext();
+        var clients = (await reading.GetAsync<Configuration.GameServerDefinition>().ConfigureAwait(false)).SelectMany(x => x.Endpoints).Select(x => x.Client!)
+            .Concat((await reading.GetAsync<Configuration.ConnectServerDefinition>().ConfigureAwait(false)).Select(x => x.Client!))
+            .Concat((await reading.GetAsync<Configuration.ChatServerDefinition>().ConfigureAwait(false)).SelectMany(x => x.Endpoints).Select(x => x.Client!)).ToList();
+        Assert.That(clients.Select(x => (x.Season, x.Episode, x.Language, System.Text.Encoding.ASCII.GetString(x.Version!))).Distinct(), Is.EquivalentTo(new[] { classic ? ((byte)0, (byte)97, ClientLanguage.English, "09704") : (6, 3, ClientLanguage.English, "10404"), (106, 3, ClientLanguage.English, "20404") }));
+        Assert.That(clients.Select(x => x.Serial), Is.All.EqualTo(TestContent.Serial));
+        Assert.That(clients, Has.Count.EqualTo(7));
         Assert.That(await this.GetTextAsync("SELECT \"InitializationKey\" FROM config.\"ConfigurationUpdateState\"").ConfigureAwait(false), Is.EqualTo(initialization.Key));
         Assert.That(await this.GetTextAsync("SELECT count(*) FROM config.\"SystemConfiguration\" WHERE \"AutoStart\" AND \"AutoUpdateSchema\"").ConfigureAwait(false), Is.EqualTo("1"));
     }

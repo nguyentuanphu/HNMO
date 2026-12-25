@@ -16,7 +16,7 @@ public partial class AttributeRelationship
     /// <param name="inputOperand">The number.</param>
     /// <param name="inputAttribute">The attribute whose value is used.</param>
     public AttributeRelationship(Definition targetAttribute, float inputOperand, Definition inputAttribute)
-        : base(targetAttribute, inputOperand, inputAttribute)
+        : this(targetAttribute, inputOperand, inputAttribute, default(InputOperator), default(AggregateType))
     {
     }
 
@@ -26,7 +26,7 @@ public partial class AttributeRelationship
     /// <param name="inputAttribute">The attribute whose value is used.</param>
     /// <param name="inputOperator">The calculation.</param>
     public AttributeRelationship(Definition targetAttribute, float inputOperand, Definition inputAttribute, InputOperator inputOperator)
-        : base(targetAttribute, inputOperand, inputAttribute, inputOperator)
+        : this(targetAttribute, inputOperand, inputAttribute, inputOperator, default(AggregateType))
     {
     }
 
@@ -35,7 +35,7 @@ public partial class AttributeRelationship
     /// <param name="operandAttribute">The second attribute.</param>
     /// <param name="inputAttribute">The attribute whose value is used.</param>
     public AttributeRelationship(Definition targetAttribute, Definition operandAttribute, Definition inputAttribute)
-        : base(targetAttribute, operandAttribute, inputAttribute)
+        : this(targetAttribute, operandAttribute, inputAttribute, default(InputOperator), default(AggregateType))
     {
     }
 
@@ -45,7 +45,7 @@ public partial class AttributeRelationship
     /// <param name="inputAttribute">The attribute whose value is used.</param>
     /// <param name="inputOperator">The calculation.</param>
     public AttributeRelationship(Definition targetAttribute, Definition operandAttribute, Definition inputAttribute, InputOperator inputOperator)
-        : base(targetAttribute, operandAttribute, inputAttribute, inputOperator)
+        : this(targetAttribute, operandAttribute, inputAttribute, inputOperator, default(AggregateType))
     {
     }
 
@@ -53,7 +53,7 @@ public partial class AttributeRelationship
     /// <param name="inputAttribute">The attribute whose value is used.</param>
     /// <param name="inputOperand">The number.</param>
     public AttributeRelationship(Definition inputAttribute, float inputOperand)
-        : base(inputAttribute, inputOperand)
+        : this(inputAttribute, inputOperand, default(InputOperator), default(AggregateType))
     {
     }
 
@@ -62,7 +62,7 @@ public partial class AttributeRelationship
     /// <param name="inputOperand">The number.</param>
     /// <param name="inputOperator">The calculation.</param>
     public AttributeRelationship(Definition inputAttribute, float inputOperand, InputOperator inputOperator)
-        : base(inputAttribute, inputOperand, inputOperator)
+        : this(inputAttribute, inputOperand, inputOperator, default(AggregateType))
     {
     }
 }

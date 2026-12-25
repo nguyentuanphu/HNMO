@@ -16,7 +16,8 @@ internal static class ClassParts
     /// <summary>Adds the constructors of the type, and an empty one, if the type has one for its heirs.</summary>
     /// <param name="members">The members.</param>
     /// <param name="type">The type of the data model.</param>
-    public static void AddConstructors(this List<string> members, Type type)
+    /// <param name="getStatement">Gets what a constructor has to do with a parameter, if there is something.</param>
+    public static void AddConstructors(this List<string> members, Type type, Func<ParameterInfo, string?>? getStatement = null)
     {
         var constructors = type.GetConstructors().Where(x => x.GetParameters().Length > 0).ToList();
         if (constructors.Count > 0 && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes) is not null)
@@ -28,12 +29,11 @@ internal static class ClassParts
                 """);
         }
 
-        members.AddRange(constructors.Select(x => $$"""
-            public {{type.Name}}({{x.Parameters()}})
-                : base({{string.Join(", ", x.GetParameters().Select(parameter => $"@{parameter.Name}"))}})
-            {
-            }
-            """));
+        members.AddRange(constructors.Select(x =>
+        {
+            var statements = string.Concat(x.GetParameters().Select(parameter => getStatement?.Invoke(parameter) is { } statement ? $"\n    {statement}" : string.Empty));
+            return $"public {type.Name}({x.Parameters()})\n    : base({string.Join(", ", x.GetParameters().Select(parameter => $"@{parameter.Name}"))})\n{{{statements}\n}}";
+        }));
     }
 
     /// <summary>Adds the two methods for a copy, if the type can be copied.</summary>

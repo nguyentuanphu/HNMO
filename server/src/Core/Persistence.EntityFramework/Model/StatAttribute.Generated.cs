@@ -20,6 +20,7 @@ public partial class StatAttribute : global::HNMO.AttributeSystem.StatAttribute,
     public StatAttribute(global::HNMO.AttributeSystem.AttributeDefinition @definition, global::System.Single @baseValue)
         : base(@definition, @baseValue)
     {
+        this.DefinitionId = @definition.GetStoredId();
     }
 
     public Guid Id { get; set; }

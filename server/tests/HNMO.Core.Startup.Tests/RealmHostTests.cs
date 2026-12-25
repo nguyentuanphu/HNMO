@@ -35,6 +35,7 @@ internal class RealmHostTests
         this._extensions.ShouldStartGameServers = true;
         this._extensions.Refusal = null;
         this._extensions.DatabasePortOffset = 0;
+        this._extensions.PlayerLimit = null;
     }
 
     /// <summary>A realm in memory starts by itself, takes clients, and ends all its servers.</summary>
@@ -57,6 +58,7 @@ internal class RealmHostTests
         Assert.That(welcomes.Select(x => Convert.ToHexString(x.AsSpan(0, 5))), Is.All.EqualTo("C10CF10001"));
         Assert.That(welcomes.Select(x => System.Text.Encoding.ASCII.GetString(x, 7, 5)), Is.EquivalentTo(new[] { kind == RealmKind.Classic ? "09704" : "10404", "20404" }), "Each client gets to know its version.");
         Assert.That(servers.OfType<HNMO.ConnectServer.ConnectServer>().Select(x => x.GameServerEntries.Count), Is.All.EqualTo(3));
+        Assert.That(servers.OfType<HNMO.ConnectServer.ConnectServer>().Select(x => x.EffectiveMaximumConnectionsProvider), Is.All.Null, "There is no licence with a limit.");
         Assert.That(realm.Services.GetRequiredService<RealmProfile>().Kind, Is.EqualTo(kind));
 
         Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
@@ -84,7 +86,7 @@ internal class RealmHostTests
         await using var realm = await RunningRealm.StartAsync(season, extensions, RunningRealm.FindPortOffset(), args: "-demo").ConfigureAwait(false);
         Assert.That(realm.Services.GetRequiredService<IServerProvider>().Servers.Select(x => x.ServerState), Is.All.EqualTo(ServerState.Started), string.Join(Environment.NewLine, extensions.Problems));
         Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
-        Assert.That(extensions.Problems.Where(x => !x.StartsWith("Unknown plug-in identifier", StringComparison.Ordinal)), Is.Empty, "The rows also have plug-ins which aren't in Core.");
+        Assert.That(extensions.Problems.Single(), Does.Contain("stored plug-ins aren't in this program: 271 updates"), "The rows also have plug-ins which aren't in Core.");
     }
 
     /// <summary>The first start makes the database, and the second one uses it: same ports, and changes reach the servers.</summary>
@@ -92,51 +94,51 @@ internal class RealmHostTests
     [Test]
     public async Task DatabaseAsync()
     {
-        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") is not { Length: > 0 } server)
-        {
-            Assert.Ignore("HNMO_TEST_POSTGRES isn't set.");
-            return;
-        }
-
-        var suffix = Guid.NewGuid().ToString("N");
-        var owner = new NpgsqlConnectionStringBuilder(server) { Database = $"hnmo_test_{suffix}", Pooling = false };
-        var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"{suffix}.xml");
-        await File.WriteAllTextAsync(file, CreateConnectionSettings(owner, suffix)).ConfigureAwait(false);
+        await using var database = await TestRealmDatabase.CreateAsync("s9").ConfigureAwait(false);
         var offset = RunningRealm.FindPortOffset();
         this._extensions.DatabasePortOffset = offset;
-        try
+        for (var start = 1; start <= 2; start++)
         {
-            for (var start = 1; start <= 2; start++)
+            await using var realm = await RunningRealm.StartAsync("s9", this._extensions, offset, database.ConnectionSettings, args: "-autostart").ConfigureAwait(false);
+            Assert.That(realm.Services.GetRequiredService<IServerProvider>().Servers.Select(x => x.ServerState), Is.All.EqualTo(ServerState.Started), $"Start {start}: {string.Join(Environment.NewLine, this._extensions.Problems)}");
+            Assert.That(await realm.ConnectAsync(44406, 4).ConfigureAwait(false), Is.EqualTo(Hello));
+            await CheckChangeAsync(realm.Services, $"Start {start}").ConfigureAwait(false);
+            await StoreResolverAsync(realm.Services).ConfigureAwait(false);
+            Assert.That(await GetAddressAsync(realm).ConfigureAwait(false), Is.EqualTo("127.0.0.1"), "The argument wins.");
+            Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
+        }
+
+        Assert.That(this._extensions.Problems.Count(x => x.Contains("HNMO_PORT_OFFSET is ignored", StringComparison.Ordinal)), Is.EqualTo(2), "Once for each start.");
+        Assert.That(this._extensions.Log.Count(x => x.RenderMessage(null).Contains("first data", StringComparison.Ordinal)), Is.EqualTo(1));
+
+        this._extensions.ShouldStartGameServers = false;
+        foreach (var (type, expected) in new[] { ("Auto", "127.0.0.7"), ("Custom", "127.0.0.8") })
+        {
+            var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
+            await File.WriteAllTextAsync(Path.Combine(folder, "appsettings.json"), $$$"""{"IpResolver":{"Type":"{{{type}}}","CustomIp":"127.0.0.8"}}""").ConfigureAwait(false);
+            await using (var realm = await RunningRealm.StartAsync("s9", this._extensions, offset, database.ConnectionSettings, settingsFolder: folder, resolver: string.Empty).ConfigureAwait(false))
             {
-                await using var realm = await RunningRealm.StartAsync("s9", this._extensions, offset, file, args: "-autostart").ConfigureAwait(false);
-                Assert.That(realm.Services.GetRequiredService<IServerProvider>().Servers.Select(x => x.ServerState), Is.All.EqualTo(ServerState.Started), $"Start {start}: {string.Join(Environment.NewLine, this._extensions.Problems)}");
-                Assert.That(await realm.ConnectAsync(44406, 4).ConfigureAwait(false), Is.EqualTo(Hello));
-                await CheckChangeAsync(realm.Services, $"Start {start}").ConfigureAwait(false);
-                Assert.That(await realm.EndAsync().ConfigureAwait(false), Is.Zero);
+                Assert.That(await GetAddressAsync(realm).ConfigureAwait(false), Is.EqualTo(expected), $"The settings have {type}.");
             }
 
-            Assert.That(this._extensions.Problems.Count(x => x.Contains("HNMO_PORT_OFFSET is ignored", StringComparison.Ordinal)), Is.EqualTo(2), "Once for each start.");
-            Assert.That(this._extensions.Log.Count(x => x.RenderMessage(null).Contains("first data", StringComparison.Ordinal)), Is.EqualTo(1));
+            Directory.Delete(folder, true);
         }
-        finally
-        {
-            File.Delete(file);
-            foreach (var name in new[] { $"{owner.Database}_s9", owner.Database })
-            {
-                owner.Database = name;
-                await PostgresBootstrap.DeleteDatabaseAsync(owner.ConnectionString, CancellationToken.None).ConfigureAwait(false);
-            }
+    }
 
-            await using var connection = new NpgsqlConnection(server);
-            await connection.OpenAsync().ConfigureAwait(false);
-            foreach (var role in new[] { "account", "config", "guild", "friend" })
-            {
-#pragma warning disable CA2100 // The name comes from the test.
-                await using var command = new NpgsqlCommand($"DROP ROLE IF EXISTS {role}_{suffix}", connection);
-#pragma warning restore CA2100
-                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-            }
-        }
+    /// <summary>The file with the settings of the environment is used, too. A wrong value ends the start.</summary>
+    /// <param name="environment">The value of the variable.</param>
+    /// <param name="file">The file which has the wrong value.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null, "appsettings.Production.json")]
+    [TestCase("", "appsettings.Production.json")]
+    [TestCase("Test", "appsettings.Test.json")]
+    public async Task SettingsOfTheEnvironmentAsync(string? environment, string file)
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo").FullName;
+        await File.WriteAllTextAsync(Path.Combine(folder, file), """{"IpResolver":{"Type":"Nowhere"}}""").ConfigureAwait(false);
+        Assert.That(await new RealmHost(this._extensions) { GetVariable = x => x == "ASPNETCORE_ENVIRONMENT" ? environment : null, SettingsFolder = folder }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(this._extensions.Problems, Has.One.Contains("Nowhere"));
+        Directory.Delete(folder, true);
     }
 
     /// <summary>In the background, the realm only has its connect servers.</summary>
@@ -145,10 +147,14 @@ internal class RealmHostTests
     public async Task BackgroundAsync()
     {
         this._extensions.ShouldStartGameServers = false;
+        this._extensions.PlayerLimit = 7;
         await using var realm = await RunningRealm.StartAsync("s6", this._extensions, RunningRealm.FindPortOffset(), args: "-demo").ConfigureAwait(false);
         Assert.That(
             realm.Services.GetRequiredService<IServerProvider>().Servers.Where(x => x.ServerState == ServerState.Started).Select(x => x.Type),
             Is.EqualTo(new[] { ServerType.ConnectServer, ServerType.ConnectServer }));
+        var connectServers = realm.Services.GetRequiredService<IServerProvider>().Servers.OfType<HNMO.ConnectServer.ConnectServer>().ToList();
+        Assert.That(connectServers.Select(x => x.EffectiveMaximumConnectionsProvider?.Invoke()), Is.EqualTo(new int?[] { 7, 7 }));
+        this._extensions.PlayerLimit = null;
     }
 
     [TestCase("shutdown")]
@@ -174,7 +180,7 @@ internal class RealmHostTests
     {
         using var error = new StringWriter();
         Assert.That(await new RealmHost(this._extensions) { Error = error, GetVariable = _ => "s7" }.RunAsync(["-demo"]).ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(error.ToString(), Does.Contain("s7"));
+        Assert.That(error.ToString(), Does.Contain("s7").And.Not.Contain("   at "), "Who runs the server can't do anything with the places in the code.");
         Assert.That(this._extensions.Log, Is.Empty);
     }
 
@@ -203,6 +209,16 @@ internal class RealmHostTests
         }
     }
 
+    private static async Task StoreResolverAsync(IServiceProvider services)
+    {
+        using var context = services.GetRequiredService<IPersistenceContextProvider>().CreateNewContext();
+        var stored = (await context.GetAsync<HNMO.DataModel.Configuration.SystemConfiguration>().ConfigureAwait(false)).Single();
+        (stored.IpResolver, stored.IpResolverParameter) = (IpResolverType.Custom, "127.0.0.7");
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<string> GetAddressAsync(RunningRealm realm) => (await realm.Services.GetRequiredService<IIpAddressResolver>().ResolveIPv4Async().ConfigureAwait(false)).ToString();
+
     private static async Task CheckChangeAsync(IServiceProvider services, string name)
     {
         var plugIns = services.GetRequiredService<PlugInManager>();
@@ -212,20 +228,6 @@ internal class RealmHostTests
         configuration.IsActive = !configuration.IsActive;
         Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
         Assert.That(plugIns.IsPlugInActive(configuration.TypeId), Is.EqualTo(configuration.IsActive), $"{name}, after the change");
-    }
-
-    private static string CreateConnectionSettings(NpgsqlConnectionStringBuilder owner, string suffix)
-    {
-        var connections = new[]
-        {
-            ("EntityDataContext", null), ("AdminAuth.AdminPanelContext", null), ("TypedContext", null), ("ConfigurationContext", "config"),
-            ("AccountContext", "account"), ("TradeContext", "account"), ("GuildContext", "guild"), ("FriendContext", "friend"),
-        }.Select(x =>
-        {
-            var login = x.Item2 is null ? owner : new NpgsqlConnectionStringBuilder(owner.ConnectionString) { Username = $"{x.Item2}_{suffix}", Password = suffix };
-            return $"<ConnectionSetting><ContextTypeName>HNMO.Persistence.EntityFramework.{x.Item1}</ContextTypeName><ConnectionString>{System.Security.SecurityElement.Escape(login.ConnectionString)}</ConnectionString><DatabaseEngine>Npgsql</DatabaseEngine></ConnectionSetting>";
-        });
-        return $"<ConnectionSettings xmlns=\"urn:hnmo:connection-settings\"><Connections>{string.Concat(connections)}</Connections></ConnectionSettings>";
     }
 
     private Task<int> RunAsync() => new RealmHost(this._extensions) { GetVariable = _ => null, SettingsFolder = TestContext.CurrentContext.WorkDirectory }.RunAsync(["-demo"]);

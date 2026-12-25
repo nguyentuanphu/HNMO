@@ -6,10 +6,17 @@ namespace HNMO.Startup.Tests;
 
 using System.IO;
 using System.Security.Cryptography;
+using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Tests for the small parts of the host.</summary>
 [TestFixture]
@@ -66,6 +73,58 @@ internal class HostPartsTests
         Assert.That(exception!.Message, Does.Contain(Path.Combine(this._folder, "s9")));
     }
 
+    /// <summary>The files are read, and it's told which one is missing.</summary>
+    [Test]
+    public void TablesComeFromTheFolder()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(this._folder, "s6")).FullName;
+        var content = new GameContentFolder(this._folder).GetContent("s6");
+        using var context = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+        Assert.That(GetMistakes(), Does.Contain("GameConfiguration.json is missing").And.Contain("Skill.json is missing"));
+        File.WriteAllText(Path.Combine(folder, "Skill.json"), "nonsense");
+        Assert.That(GetMistakes(), Does.Contain("GameConfiguration.json is missing").And.Not.Contain("Skill.json is missing"));
+
+        string GetMistakes() => Assert.CatchAsync(() => content.AddToAsync(context, configuration, false).AsTask())!.Message;
+    }
+
+    /// <summary>The newest settings are used. There is one line about the unknown plug-ins, but the ones with their own code are named.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnknownPlugInsAreCountedAsync()
+    {
+        var update = IncludedUpdates.All.First();
+        var source = new Source();
+        var loggers = new TestLoggers();
+        var manager = new PlugInManager(null, loggers, new ServiceCollection().BuildServiceProvider(), null);
+        manager.DiscoverAndRegisterPlugIns(typeof(WeatherUpdatePlugIn).Assembly);
+        var loader = new PlugInLoader(manager, source, new Logger<PlugInLoader>(loggers));
+        await loader.LoadAsync().ConfigureAwait(false);
+        Assert.That((source.Discards, loggers.Lines), Is.EqualTo((1, Array.Empty<string>())));
+
+        source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = typeof(WeatherUpdatePlugIn).GUID });
+        source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = update, IsActive = true });
+        await loader.LoadAsync().ConfigureAwait(false);
+        Assert.That(manager.IsPlugInActive(typeof(WeatherUpdatePlugIn)), Is.False);
+        Assert.That(source.Discards, Is.EqualTo(2));
+        Assert.That(loggers.Lines, Is.EqualTo(new[]
+        {
+            "Information: 1 stored plug-ins aren't in this program: 1 updates which the data has already, 0 other active ones and 0 other inactive ones.",
+            $"Debug: The stored plug-in {update} isn't in this program. Update: True, active: True.",
+        }));
+
+        loggers.Lines.Clear();
+        var others = Enumerable.Range(0, 3).Select(i => new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), IsActive = i > 0 }).ToList();
+        others.ForEach(source.Owner.PlugInConfigurations.Add);
+        source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), CustomPlugInSource = "class A;" });
+        source.Owner.PlugInConfigurations.Add(new HNMO.Persistence.BasicModel.PlugInConfiguration { TypeId = Guid.NewGuid(), ExternalAssemblyName = "A.dll" });
+        await loader.LoadAsync().ConfigureAwait(false);
+        Assert.That(loggers.Lines[0], Is.EqualTo("Warning: 4 stored plug-ins aren't in this program: 1 updates which the data has already, 2 other active ones and 1 other inactive ones."));
+        Assert.That(loggers.Lines.Where(x => x.StartsWith("Warning", StringComparison.Ordinal)).Skip(1).Count(x => x.Contains("disabled in Core", StringComparison.Ordinal)), Is.EqualTo(2));
+        Assert.That(others.Select(x => loggers.Lines.Count(y => y.Contains(x.TypeId.ToString(), StringComparison.Ordinal))), Is.All.EqualTo(1));
+        Assert.That(IncludedUpdates.All, Has.Count.EqualTo(271));
+    }
+
     [Test]
     public async Task ChangesArePassedOnWhileConnectedAsync()
     {
@@ -85,6 +144,63 @@ internal class HostPartsTests
             await publisher.ConfigurationAddedAsync(typeof(int), Guid.Empty, 1).ConfigureAwait(false);
             await publisher.ConfigurationChangedAsync(typeof(int), Guid.Empty, 1).ConfigureAwait(false);
             await publisher.ConfigurationRemovedAsync(typeof(int), Guid.Empty).ConfigureAwait(false);
+        }
+    }
+
+    private sealed class Source : IDataSource<GameConfiguration>
+    {
+        public GameConfiguration Owner { get; } = new HNMO.Persistence.BasicModel.GameConfiguration();
+
+        public int Discards { get; private set; }
+
+        public ValueTask<GameConfiguration> GetOwnerAsync(Guid ownerId = default, CancellationToken cancellationToken = default) => new(this.Owner);
+
+        async ValueTask<object> IDataSource.GetOwnerAsync(Guid ownerId, CancellationToken cancellationToken) => await this.GetOwnerAsync(ownerId, cancellationToken).ConfigureAwait(false);
+
+        public ValueTask<IContext> GetContextAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public bool IsSupporting(Type type) => false;
+
+        public System.Collections.IEnumerable GetAll(Type type) => Array.Empty<object>();
+
+        public IEnumerable<T> GetAll<T>() => [];
+
+        public object? Get(Guid id) => null;
+
+        public ValueTask DiscardChangesAsync(CancellationToken cancellationToken = default) => default;
+
+        public ValueTask InvalidateAsync(CancellationToken cancellationToken = default) => default;
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask ForceDiscardChangesAsync(CancellationToken cancellationToken = default)
+        {
+            this.Discards++;
+            return default;
+        }
+    }
+
+    private sealed class TestLoggers : ILoggerFactory, ILogger
+    {
+        public List<string> Lines { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => this.Lines.Add($"{logLevel}: {formatter(state, exception)}");
+
+        public void Dispose()
+        {
         }
     }
 

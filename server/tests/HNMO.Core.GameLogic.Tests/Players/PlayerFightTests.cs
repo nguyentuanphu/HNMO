@@ -145,6 +145,36 @@ internal class PlayerFightTests
         Assert.That(this._views.TakeLog(), Has.None.StartsWith("durability"));
     }
 
+    /// <summary>The class of a character can have the values which the game gives as stats of its own. They work in the same way, and what was stored doesn't count.</summary>
+    /// <param name="areStats">Whether they are stats.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ValuesOfTheGameAsync(bool areStats)
+    {
+        AttributeDefinition[] values = [Stats.IsInSafezone, Stats.NearbyPartyMemberCount, Stats.ShieldRecoveryHiatus, Stats.AmmunitionAmount];
+        if (areStats)
+        {
+            this._world.StoredValues.AddRange(values.Select(x => (x, 9f)));
+        }
+
+        var character = this.CreateCharacter();
+        var item = ModelBuilder.Item(ModelBuilder.Definition(1));
+        item.Definition!.IsAmmunition = true;
+        (item.Durability, item.ItemSlot) = (50, 1);
+        character.Inventory!.Items.Add(item);
+        await this.EnterAsync(character).ConfigureAwait(false);
+        Assert.That(character.Attributes.Count(x => values.Contains(x.Definition)), Is.EqualTo(areStats ? 4 : 0));
+        Assert.That(GetValues(), Is.EqualTo(new[] { this._player.IsInSafezone ? 1f : 0f, 0f, 0f, 50f }));
+
+        this.Wait(3);
+        Assert.That(GetValues()[2], Is.EqualTo(3).Within(0.01));
+        await this._player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        Assert.That(GetValues()[3], Is.Zero);
+
+        float[] GetValues() => [.. values.Select(x => this._player.Attributes![x])];
+    }
+
     /// <summary>The durability never goes below 0.</summary>
     [Test]
     public async Task WornOutAsync()

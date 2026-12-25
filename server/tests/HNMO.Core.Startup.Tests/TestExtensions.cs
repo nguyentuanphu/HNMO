@@ -34,6 +34,9 @@ internal sealed class TestExtensions(Func<string, IGameContent> createContent) :
     /// <summary>Gets or sets how far the ports of a new database are moved. It ignores HNMO_PORT_OFFSET, but the usual ports could be used by somebody else.</summary>
     public int DatabasePortOffset { get; set; }
 
+    /// <summary>Gets or sets the most players which the licence allows.</summary>
+    public int? PlayerLimit { get; set; }
+
     /// <summary>Gets or sets the reason not to start.</summary>
     public string? Refusal { get; set; }
 
@@ -42,7 +45,7 @@ internal sealed class TestExtensions(Func<string, IGameContent> createContent) :
 
     /// <inheritdoc />
     public override IServerHostSettings GetServerSettings(RealmProfile realm)
-        => this.Refusal is null ? new Settings(realm.PortOffset, this.ShouldStartGameServers) : throw new StartupCancelledException(this.Refusal);
+        => this.Refusal is null ? new Settings(realm.PortOffset, this.ShouldStartGameServers, this.PlayerLimit) : throw new StartupCancelledException(this.Refusal);
 
     /// <inheritdoc />
     /// <remarks>Other tests have plug-ins of their own, which don't belong into a realm.</remarks>
@@ -96,7 +99,7 @@ internal sealed class TestExtensions(Func<string, IGameContent> createContent) :
     /// <inheritdoc />
     public void Emit(LogEvent logEvent) => this.Log.Enqueue(logEvent);
 
-    private sealed record Settings(int PortOffset, bool ShouldStartGameServers) : IServerHostSettings;
+    private sealed record Settings(int PortOffset, bool ShouldStartGameServers, int? PlayerLimit) : IServerHostSettings;
 
     private sealed class SeasonSixForTests(IPersistenceContextProvider provider, IGameContent content, ILoggerFactory loggerFactory) : SeasonSixDataInitialization(provider, content, loggerFactory)
     {

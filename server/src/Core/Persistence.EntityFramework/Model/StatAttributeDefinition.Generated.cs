@@ -20,6 +20,7 @@ public partial class StatAttributeDefinition : global::HNMO.DataModel.Configurat
     public StatAttributeDefinition(global::HNMO.AttributeSystem.AttributeDefinition @attribute, global::System.Single @baseValue, global::System.Boolean @increasableByPlayer)
         : base(@attribute, @baseValue, @increasableByPlayer)
     {
+        this.AttributeId = @attribute.GetStoredId();
     }
 
     public Guid Id { get; set; }

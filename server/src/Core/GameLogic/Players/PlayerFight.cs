@@ -49,9 +49,9 @@ internal sealed class PlayerFight : IDisposable
     private readonly MapPresence _presence;
     private readonly RegenerationTimer _timer;
     private readonly ShieldRecoveryCounter _shieldRecovery;
-    private readonly SimpleElement _hiatus = new();
-    private readonly SimpleElement _isInSafezone = new();
-    private readonly SimpleElement _nearbyMembers = new();
+    private readonly GivenAttribute _hiatus;
+    private readonly GivenAttribute _isInSafezone;
+    private readonly GivenAttribute _nearbyMembers;
     private volatile DeathInformation? _lastDeath;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerFight"/> class.</summary>
@@ -71,9 +71,9 @@ internal sealed class PlayerFight : IDisposable
         this._timer = new(clock);
         this.CombatAttributes = new RealmAttributes(player.GameContext.Realm, new CombatAttributes(attributes));
         this.MagicEffects = new(player, attributes, clock, player.Logger);
-        attributes.AddElement(this._isInSafezone, Stats.IsInSafezone);
-        attributes.AddElement(this._nearbyMembers, Stats.NearbyPartyMemberCount);
-        attributes.AddElement(this._hiatus, Stats.ShieldRecoveryHiatus);
+        this._isInSafezone = new(attributes, Stats.IsInSafezone);
+        this._nearbyMembers = new(attributes, Stats.NearbyPartyMemberCount);
+        this._hiatus = new(attributes, Stats.ShieldRecoveryHiatus);
         this._shieldRecovery = new(clock, this.CombatAttributes[CombatAttribute.MaximumShield]);
 
         foreach (var attribute in ShownLimits)

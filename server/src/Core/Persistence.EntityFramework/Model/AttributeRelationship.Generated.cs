@@ -20,16 +20,22 @@ public partial class AttributeRelationship : global::HNMO.AttributeSystem.Attrib
     public AttributeRelationship(global::HNMO.AttributeSystem.AttributeDefinition @targetAttribute, global::System.Single @inputOperand, global::HNMO.AttributeSystem.AttributeDefinition @inputAttribute, global::HNMO.AttributeSystem.InputOperator @inputOperator = (global::HNMO.AttributeSystem.InputOperator)0, global::HNMO.AttributeSystem.AggregateType @aggregateType = (global::HNMO.AttributeSystem.AggregateType)0)
         : base(@targetAttribute, @inputOperand, @inputAttribute, @inputOperator, @aggregateType)
     {
+        this.TargetAttributeId = @targetAttribute.GetStoredId();
+        this.InputAttributeId = @inputAttribute.GetStoredId();
     }
 
     public AttributeRelationship(global::HNMO.AttributeSystem.AttributeDefinition @targetAttribute, global::HNMO.AttributeSystem.AttributeDefinition @operandAttribute, global::HNMO.AttributeSystem.AttributeDefinition @inputAttribute, global::HNMO.AttributeSystem.InputOperator @inputOperator = (global::HNMO.AttributeSystem.InputOperator)0, global::HNMO.AttributeSystem.AggregateType @aggregateType = (global::HNMO.AttributeSystem.AggregateType)0)
         : base(@targetAttribute, @operandAttribute, @inputAttribute, @inputOperator, @aggregateType)
     {
+        this.TargetAttributeId = @targetAttribute.GetStoredId();
+        this.OperandAttributeId = @operandAttribute.GetStoredId();
+        this.InputAttributeId = @inputAttribute.GetStoredId();
     }
 
     public AttributeRelationship(global::HNMO.AttributeSystem.AttributeDefinition @inputAttribute, global::System.Single @inputOperand, global::HNMO.AttributeSystem.InputOperator @inputOperator = (global::HNMO.AttributeSystem.InputOperator)0, global::HNMO.AttributeSystem.AggregateType @aggregateType = (global::HNMO.AttributeSystem.AggregateType)0)
         : base(@inputAttribute, @inputOperand, @inputOperator, @aggregateType)
     {
+        this.InputAttributeId = @inputAttribute.GetStoredId();
     }
 
     public Guid Id { get; set; }

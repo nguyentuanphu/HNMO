@@ -31,7 +31,10 @@ public class EntityModelGenerator : IUnboundSourceGenerator
     private static string Generate(Type type)
     {
         var members = new List<string>();
-        members.AddConstructors(type);
+
+        // The constructor of the data model doesn't use the property, so the column would stay empty.
+        var references = type.GetNavigations().Where(x => !x.PropertyType.IsGenericType).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+        members.AddConstructors(type, x => references.TryGetValue(x.Name!, out var reference) ? $"this.{reference.Name}Id = @{x.Name}.GetStoredId();" : null);
         if (type.GetProperty("Id") is null)
         {
             members.Add("public Guid Id { get; set; }");

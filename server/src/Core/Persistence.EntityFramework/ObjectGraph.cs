@@ -103,6 +103,28 @@ internal sealed class ObjectGraph : ReferenceHandler, IIdReferenceHandler
         }
     }
 
+    /// <summary>Reads the values of objects which are only mentioned, if the context doesn't get the loaded ones. Otherwise that's done already.</summary>
+    /// <param name="roots">The loaded objects. What was replaced in them isn't read.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask ReadMentionedAsync(IReadOnlyList<object> roots, CancellationToken cancellationToken)
+    {
+        if (this._isTracking || !this._resolver.HasNew || roots.Count == 0 || this._context.Model.FindEntityType(roots[0].GetType()) is null)
+        {
+            return;
+        }
+
+        var parts = this.GetParts(roots);
+        foreach (var mentioned in parts.SelectMany(x => this.GetTargets(x, false)).Where(x => !parts.Contains(x) && this._resolver.IsNew(x)).Distinct(ReferenceEqualityComparer.Instance).ToList())
+        {
+            var entry = this._context.Entry(mentioned!);
+            if (await entry.GetDatabaseValuesAsync(cancellationToken).ConfigureAwait(false) is { } values)
+            {
+                entry.CurrentValues.SetValues(values);
+            }
+        }
+    }
+
     private static Dictionary<Guid, EntityEntry> GetTracked(DbContext context)
         => context.ChangeTracker.Entries().Where(x => x.Entity is IIdentifiable).DistinctBy(x => ((IIdentifiable)x.Entity).Id).ToDictionary(x => ((IIdentifiable)x.Entity).Id);
 
@@ -188,7 +210,9 @@ internal sealed class ObjectGraph : ReferenceHandler, IIdReferenceHandler
 
         public Dictionary<Guid, EntityEntry> Tracked { get; } = tracked;
 
-        public bool IsNew(object item) => item is IIdentifiable identifiable && this._objects.ContainsKey(identifiable.Id);
+        public bool HasNew => this._objects.Count > 0;
+
+        public bool IsNew(object item) => item is IIdentifiable identifiable && this._objects.TryGetValue(identifiable.Id, out var known) && ReferenceEquals(known, item);
 
         public override void AddReference(string referenceId, object value) => this._objects[Guid.Parse(referenceId)] = value;
 

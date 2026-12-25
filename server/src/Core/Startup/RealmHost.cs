@@ -129,7 +129,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
         catch (GameServerRestartException exception)
         {
-            // Unconfirmed: the rest goes on, so that the host can change the settings and start the game servers again.
+            // The rest goes on, so that the host can change the settings and start the game servers again.
             logger.LogError(exception, "The game servers don't run.");
         }
     }

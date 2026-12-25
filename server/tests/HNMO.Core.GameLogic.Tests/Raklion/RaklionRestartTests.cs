@@ -60,6 +60,21 @@ internal class RaklionRestartTests : RaklionTestBase
         Assert.That((await this.GetStoredAsync().ConfigureAwait(false)).ToJsonString(), Is.EqualTo("""{"IronKnightStabChance":5,"HatcheryClosedUntilUtc":null}"""));
     }
 
+    /// <summary>It's only told when the time couldn't be stored. The event goes on.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FailureIsToldAsync()
+    {
+        this.World.Logger.Messages.Clear();
+        await RaklionContext.SaveClosedTimeAsync(this.World, this.Settings, this.Now).ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages, Is.Empty);
+
+        this._known.TypeId = Guid.NewGuid();
+        await RaklionContext.SaveClosedTimeAsync(this.World, this.Settings, null).ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Single(), Does.Contain("hatchery of Raklion"));
+        Assert.That(this.Settings.HatcheryClosedUntilUtc, Is.Null);
+    }
+
     /// <summary>Without stored settings, the ones of the running event are stored together with the time.</summary>
     /// <returns>The task.</returns>
     [Test]
