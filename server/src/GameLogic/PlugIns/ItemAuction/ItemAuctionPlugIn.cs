@@ -240,6 +240,20 @@ public sealed class ItemAuctionPlugIn :
         var createStatus = AuctionCreateStatus.InvalidInput;
         var committed = await player.RunPersistenceExclusiveAsync(async () =>
         {
+            if (!MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: true)
+                || player.SavesDisabled
+                || !ReferenceEquals(player.Inventory?.GetItem(slot), item))
+            {
+                createStatus = AuctionCreateStatus.InvalidItem;
+                return false;
+            }
+
+            if (fee > 0 && player.Money < fee)
+            {
+                await NotifyPlayerAsync(player, $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí mở đấu giá.").ConfigureAwait(false);
+                return false;
+            }
+
             var held = await HeldItems.HoldAsync(player, item).ConfigureAwait(false);
             if (held is null || held.Id == Guid.Empty)
             {
@@ -380,10 +394,15 @@ public sealed class ItemAuctionPlugIn :
         AuctionBidResult? bidResult = null;
         var committed = await player.RunPersistenceExclusiveAsync(async () =>
         {
+            if (!MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: true) || player.SavesDisabled)
+            {
+                return false;
+            }
+
             CashShopCoinGrant? coinReceipt = null;
             if (existing.Currency == AuctionCurrency.Zen)
             {
-                if (player.SavesDisabled || !player.TryRemoveMoney(amount))
+                if (!player.TryRemoveMoney(amount))
                 {
                     await NotifyPlayerAsync(player, $"Not enough Zen ({amount:N0} required).", $"Không đủ Zen (cần {amount:N0}).").ConfigureAwait(false);
                     return false;
@@ -531,18 +550,7 @@ public sealed class ItemAuctionPlugIn :
         var store = this.GetStore();
         await store.SettleDueAuctionsAsync(this.TimeProvider.GetUtcNow().UtcDateTime, cfg.FeePercent).ConfigureAwait(false);
 
-        var deliveries = await store.PeekDeliveriesAsync(login).ConfigureAwait(false);
-        var payouts = await store.PeekPayoutsAsync(login).ConfigureAwait(false);
-        if (deliveries.Count == 0 && payouts.Count == 0)
-        {
-            if (notifyIfEmpty)
-            {
-                await NotifyPlayerAsync(player, "You have no pending auction items or payouts.", "Bạn không có vật phẩm hoặc tiền đấu giá chờ nhận.").ConfigureAwait(false);
-            }
-
-            return;
-        }
-
+        var nothingPending = false;
         var itemsClaimed = 0;
         var gremoryClaimed = 0;
         var zenClaimed = 0L;
@@ -553,6 +561,19 @@ public sealed class ItemAuctionPlugIn :
 
         await player.RunPersistenceExclusiveAsync(async () =>
         {
+            if (!MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: false) || player.SavesDisabled)
+            {
+                return;
+            }
+
+            var deliveries = await store.PeekDeliveriesAsync(login).ConfigureAwait(false);
+            var payouts = await store.PeekPayoutsAsync(login).ConfigureAwait(false);
+            if (deliveries.Count == 0 && payouts.Count == 0)
+            {
+                nothingPending = true;
+                return;
+            }
+
             foreach (var d in deliveries)
             {
                 if (d.Item.StorageId == Guid.Empty)
@@ -581,6 +602,14 @@ public sealed class ItemAuctionPlugIn :
                     {
                         gremoryClaimed++;
                     }
+                    else
+                    {
+                        break;
+                    }
+                }
+                else if (giveResult == HeldItems.GiveResult.Failed)
+                {
+                    break;
                 }
             }
 
@@ -684,6 +713,16 @@ public sealed class ItemAuctionPlugIn :
                 }
             }
         }).ConfigureAwait(false);
+
+        if (nothingPending)
+        {
+            if (notifyIfEmpty)
+            {
+                await NotifyPlayerAsync(player, "You have no pending auction items or payouts.", "Bạn không có vật phẩm hoặc tiền đấu giá chờ nhận.").ConfigureAwait(false);
+            }
+
+            return;
+        }
 
         if (itemsClaimed > 0 || gremoryClaimed > 0 || zenClaimed > 0 || wCoinCClaimed > 0 || wCoinPClaimed > 0 || goblinClaimed > 0)
         {

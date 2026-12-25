@@ -385,44 +385,6 @@ public sealed class InMemoryAuctionStore : IAuctionStore
     }
 
     /// <inheritdoc />
-    public Task<bool> BeginPayoutClaimAsync(string payoutId, string claimId, CancellationToken cancellationToken = default)
-    {
-        lock (this._gate)
-        {
-            if (!this._payouts.TryGetValue(payoutId, out var p) || !string.IsNullOrEmpty(p.ClaimId))
-            {
-                return Task.FromResult(false);
-            }
-
-            p.ClaimId = claimId;
-            return Task.FromResult(true);
-        }
-    }
-
-    /// <inheritdoc />
-    public Task EndPayoutClaimAsync(string payoutId, string claimId, bool succeeded, CancellationToken cancellationToken = default)
-    {
-        lock (this._gate)
-        {
-            if (!this._payouts.TryGetValue(payoutId, out var p) || !string.Equals(p.ClaimId, claimId, StringComparison.Ordinal))
-            {
-                return Task.CompletedTask;
-            }
-
-            if (succeeded)
-            {
-                this._payouts.Remove(payoutId);
-            }
-            else
-            {
-                p.ClaimId = string.Empty;
-            }
-        }
-
-        return Task.CompletedTask;
-    }
-
-    /// <inheritdoc />
     public Task<bool> HasOpenExposureForAccountAsync(string loginName, CancellationToken cancellationToken = default)
     {
         lock (this._gate)

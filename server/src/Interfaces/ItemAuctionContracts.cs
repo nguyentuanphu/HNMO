@@ -431,21 +431,6 @@ public interface IAuctionStore
     /// <returns>Pending payouts.</returns>
     Task<IReadOnlyList<AuctionPayoutRecord>> PeekPayoutsAsync(string recipientLogin, CancellationToken cancellationToken = default);
 
-    /// <summary>Marks a payout as being claimed by <paramref name="claimId"/>.</summary>
-    /// <param name="payoutId">Payout id.</param>
-    /// <param name="claimId">Claim token.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><see langword="true"/> if claimed exclusively.</returns>
-    Task<bool> BeginPayoutClaimAsync(string payoutId, string claimId, CancellationToken cancellationToken = default);
-
-    /// <summary>Finishes a payout claim: removes it on <paramref name="succeeded"/>, or releases the lock.</summary>
-    /// <param name="payoutId">Payout id.</param>
-    /// <param name="claimId">Claim token.</param>
-    /// <param name="succeeded">Whether payout succeeded.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task.</returns>
-    Task EndPayoutClaimAsync(string payoutId, string claimId, bool succeeded, CancellationToken cancellationToken = default);
-
     /// <summary>Checks whether <paramref name="loginName"/> has active auctions, winning bids, or unclaimed deliveries/payouts (#935).</summary>
     /// <param name="loginName">Account login.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

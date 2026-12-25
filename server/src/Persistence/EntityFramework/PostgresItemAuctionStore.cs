@@ -782,8 +782,15 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
     {
         if (connection is not NpgsqlConnection npgsqlConn || transaction is not NpgsqlTransaction npgsqlTx)
         {
-            await this.EndPayoutClaimAsync(payoutId, string.Empty, true, cancellationToken).ConfigureAwait(false);
-            return true;
+            await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+            await using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var directCmd = new NpgsqlCommand(
+                "DELETE FROM hnmo.item_auction_payouts WHERE id = $1 AND lower(recipient_login) = lower($2);",
+                conn);
+            directCmd.Parameters.AddWithValue(payoutId);
+            directCmd.Parameters.AddWithValue(recipientLogin);
+            return await directCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
         }
 
         await using var cmd = new NpgsqlCommand(
@@ -828,34 +835,6 @@ public sealed class PostgresItemAuctionStore(string connectionString) : IAuction
         }
 
         return list;
-    }
-
-    /// <inheritdoc />
-    public async Task<bool> BeginPayoutClaimAsync(string payoutId, string claimId, CancellationToken cancellationToken = default)
-    {
-        await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(
-            "UPDATE hnmo.item_auction_payouts SET claim_id = $2 WHERE id = $1 AND claim_id = '';",
-            conn);
-        cmd.Parameters.AddWithValue(payoutId);
-        cmd.Parameters.AddWithValue(claimId);
-        return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 1;
-    }
-
-    /// <inheritdoc />
-    public async Task EndPayoutClaimAsync(string payoutId, string claimId, bool succeeded, CancellationToken cancellationToken = default)
-    {
-        await this.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var conn = new NpgsqlConnection(connectionString);
-        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var cmd = succeeded
-            ? new NpgsqlCommand("DELETE FROM hnmo.item_auction_payouts WHERE id = $1 AND claim_id = $2;", conn)
-            : new NpgsqlCommand("UPDATE hnmo.item_auction_payouts SET claim_id = '' WHERE id = $1 AND claim_id = $2;", conn);
-        cmd.Parameters.AddWithValue(payoutId);
-        cmd.Parameters.AddWithValue(claimId);
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

@@ -377,4 +377,182 @@ internal class ItemAuctionTests
         Assert.That(seller.SavesDisabled, Is.True);
         Assert.That(await store.PeekPayoutsAsync("fail_seller").ConfigureAwait(false), Has.Count.EqualTo(1));
     }
+
+    [Test]
+    public async Task CreateAuction_RefusesWhenItemRemovedFromSlotBeforeSaveAsync()
+    {
+        var innerStore = new InMemoryAuctionStore();
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        seller.IsAlive = true;
+        seller.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "hook_seller" };
+        seller.SelectedCharacter!.Name = "HookSeller";
+        seller.TryAddMoney(5_000);
+        var startMoney = seller.Money;
+
+        var jewel = gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 13);
+        if (jewel is null)
+        {
+            jewel = seller.PersistenceContext.CreateNew<ItemDefinition>();
+            jewel.Group = 14;
+            jewel.Number = 13;
+            jewel.Name = "Jewel of Bless";
+            jewel.Width = 1;
+            jewel.Height = 1;
+            gameContext.Configuration.Items.Add(jewel);
+        }
+
+        var item = seller.PersistenceContext.CreateNew<Item>();
+        item.Definition = jewel;
+        item.ItemSlot = BagStart;
+        await seller.Inventory!.AddItemAsync(BagStart, item).ConfigureAwait(false);
+
+        var hookStore = new SerialHookAuctionStore(
+            innerStore,
+            async () => await seller.Inventory.RemoveItemAsync(item).ConfigureAwait(false));
+        var plugIn = new ItemAuctionPlugIn
+        {
+            StoreOverride = hookStore,
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 500 },
+        };
+
+        var created = await plugIn.CreateAuctionAsync(seller, BagStart, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false);
+        Assert.That(created, Is.False);
+        Assert.That(seller.Money, Is.EqualTo(startMoney));
+        Assert.That(await innerStore.ListActiveAuctionsAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    [Test]
+    public async Task ClaimAsync_StopsAtFailedDeliveryAndDoesNotAttemptSecondDeliveryAsync()
+    {
+        var store = new InMemoryAuctionStore();
+        var plugIn = new ItemAuctionPlugIn
+        {
+            StoreOverride = store,
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 },
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext, Guid.NewGuid()).ConfigureAwait(false);
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        seller.IsAlive = true;
+        buyer.IsAlive = true;
+        seller.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "stop_seller" };
+        buyer.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "stop_buyer" };
+        seller.SelectedCharacter!.Name = "StopSeller";
+        buyer.SelectedCharacter!.Name = "StopBuyer";
+        seller.TryAddMoney(5_000);
+        buyer.TryAddMoney(10_000);
+
+        var jewel = gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 13);
+        if (jewel is null)
+        {
+            jewel = seller.PersistenceContext.CreateNew<ItemDefinition>();
+            jewel.Group = 14;
+            jewel.Number = 13;
+            jewel.Name = "Jewel of Bless";
+            jewel.Width = 1;
+            jewel.Height = 1;
+            gameContext.Configuration.Items.Add(jewel);
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            var item = seller.PersistenceContext.CreateNew<Item>();
+            item.Definition = jewel;
+            item.ItemSlot = (byte)(BagStart + i);
+            await seller.Inventory!.AddItemAsync(item.ItemSlot, item).ConfigureAwait(false);
+            Assert.That(await plugIn.CreateAuctionAsync(seller, item.ItemSlot, AuctionCurrency.Zen, 1000, 1).ConfigureAwait(false), Is.True);
+        }
+
+        var active = await store.ListActiveAuctionsAsync().ConfigureAwait(false);
+        Assert.That(active, Has.Count.EqualTo(2));
+        foreach (var auction in active)
+        {
+            Assert.That(await plugIn.PlaceBidAsync(buyer, auction.Id, 1000).ConfigureAwait(false), Is.True);
+        }
+
+        await store.SettleDueAuctionsAsync(DateTime.UtcNow.AddDays(10), 10).ConfigureAwait(false);
+        Assert.That(await store.PeekDeliveriesAsync("stop_buyer").ConfigureAwait(false), Has.Count.EqualTo(2));
+
+        var commitCalls = 0;
+        plugIn.CommitForTests = (_, _) =>
+        {
+            commitCalls++;
+            return commitCalls == 1
+                ? ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused)
+                : ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Committed);
+        };
+
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        Assert.That(commitCalls, Is.EqualTo(1));
+        Assert.That(await store.PeekDeliveriesAsync("stop_buyer").ConfigureAwait(false), Has.Count.EqualTo(2));
+    }
+
+    private sealed class SerialHookAuctionStore(IAuctionStore inner, Func<Task> onHasActiveSerial) : IAuctionStore
+    {
+        public Task EnsureSchemaAsync(System.Threading.CancellationToken cancellationToken = default)
+            => inner.EnsureSchemaAsync(cancellationToken);
+
+        public Task<AuctionCreateStatus> CreateAuctionInTxAsync(System.Data.Common.DbConnection? connection, System.Data.Common.DbTransaction? transaction, AuctionRecord auction, int maxPerAccount, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CreateAuctionInTxAsync(connection, transaction, auction, maxPerAccount, cancellationToken);
+
+        public async Task<bool> HasActiveAuctionWithSerialAsync(Guid serial, System.Threading.CancellationToken cancellationToken = default)
+        {
+            var exists = await inner.HasActiveAuctionWithSerialAsync(serial, cancellationToken).ConfigureAwait(false);
+            await onHasActiveSerial().ConfigureAwait(false);
+            return exists;
+        }
+
+        public Task<AuctionCreateStatus> CreateAuctionAsync(AuctionRecord auction, int maxPerAccount, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CreateAuctionAsync(auction, maxPerAccount, cancellationToken);
+
+        public Task<AuctionRecord?> GetAuctionAsync(string auctionId, System.Threading.CancellationToken cancellationToken = default)
+            => inner.GetAuctionAsync(auctionId, cancellationToken);
+
+        public Task<IReadOnlyList<AuctionRecord>> ListActiveAuctionsAsync(int limit = 50, System.Threading.CancellationToken cancellationToken = default)
+            => inner.ListActiveAuctionsAsync(limit, cancellationToken);
+
+        public Task<IReadOnlyList<AuctionRecord>> ListRecentAuctionsAsync(int limit = 100, System.Threading.CancellationToken cancellationToken = default)
+            => inner.ListRecentAuctionsAsync(limit, cancellationToken);
+
+        public Task<AuctionBidResult> PlaceBidAsync(string auctionId, string bidderLogin, string bidderCharacter, int amount, int minStepAbsolute, int minStepPercent, int extensionSeconds, DateTime utcNow, System.Threading.CancellationToken cancellationToken = default)
+            => inner.PlaceBidAsync(auctionId, bidderLogin, bidderCharacter, amount, minStepAbsolute, minStepPercent, extensionSeconds, utcNow, cancellationToken);
+
+        public Task<AuctionBidResult> PlaceBidInTxAsync(System.Data.Common.DbConnection? connection, System.Data.Common.DbTransaction? transaction, string auctionId, string bidderLogin, string bidderCharacter, int amount, int minStepAbsolute, int minStepPercent, int extensionSeconds, DateTime utcNow, System.Threading.CancellationToken cancellationToken = default)
+            => inner.PlaceBidInTxAsync(connection, transaction, auctionId, bidderLogin, bidderCharacter, amount, minStepAbsolute, minStepPercent, extensionSeconds, utcNow, cancellationToken);
+
+        public Task<AuctionCancelStatus> CancelAuctionAsync(string auctionId, string sellerLogin, DateTime utcNow, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CancelAuctionAsync(auctionId, sellerLogin, utcNow, cancellationToken);
+
+        public Task<int> SettleDueAuctionsAsync(DateTime utcNow, double feePercent, System.Threading.CancellationToken cancellationToken = default)
+            => inner.SettleDueAuctionsAsync(utcNow, feePercent, cancellationToken);
+
+        public Task<IReadOnlyList<AuctionDeliveryRecord>> PeekDeliveriesAsync(string recipientLogin, System.Threading.CancellationToken cancellationToken = default)
+            => inner.PeekDeliveriesAsync(recipientLogin, cancellationToken);
+
+        public Task<IReadOnlyList<AuctionDeliveryRecord>> ListPendingDeliveriesAsync(int limit = 100, System.Threading.CancellationToken cancellationToken = default)
+            => inner.ListPendingDeliveriesAsync(limit, cancellationToken);
+
+        public Task MarkDeliveryAttemptAsync(string deliveryId, DateTime utcNow, System.Threading.CancellationToken cancellationToken = default)
+            => inner.MarkDeliveryAttemptAsync(deliveryId, utcNow, cancellationToken);
+
+        public Task CompleteDeliveryAsync(string deliveryId, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CompleteDeliveryAsync(deliveryId, cancellationToken);
+
+        public Task<bool> CompleteDeliveryInTxAsync(System.Data.Common.DbConnection? connection, System.Data.Common.DbTransaction? transaction, string deliveryId, string recipientLogin, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CompleteDeliveryInTxAsync(connection, transaction, deliveryId, recipientLogin, cancellationToken);
+
+        public Task<IReadOnlyList<AuctionPayoutRecord>> PeekPayoutsAsync(string recipientLogin, System.Threading.CancellationToken cancellationToken = default)
+            => inner.PeekPayoutsAsync(recipientLogin, cancellationToken);
+
+        public Task<bool> CompletePayoutInTxAsync(System.Data.Common.DbConnection? connection, System.Data.Common.DbTransaction? transaction, string payoutId, string recipientLogin, System.Threading.CancellationToken cancellationToken = default)
+            => inner.CompletePayoutInTxAsync(connection, transaction, payoutId, recipientLogin, cancellationToken);
+
+        public Task<bool> HasOpenExposureForAccountAsync(string loginName, System.Threading.CancellationToken cancellationToken = default)
+            => inner.HasOpenExposureForAccountAsync(loginName, cancellationToken);
+    }
 }
