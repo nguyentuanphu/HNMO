@@ -67,7 +67,10 @@ else if (this._guild is { } guild)
                         <th>@Resources.Account</th>
                         <th>@Resources.CharacterClass</th>
                         <th>@Resources.Level</th>
-                        <th>@Resources.MasterLevel</th>
+                        @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+                        {
+                            <th>@Resources.MasterLevel</th>
+                        }
                         <th>@Resources.Position</th>
                     </tr>
                 </thead>
@@ -88,7 +91,10 @@ else if (this._guild is { } guild)
                             <td>@(member.AccountLoginName ?? Resources.EmptyValue)</td>
                             <td>@(member.CharacterClass ?? Resources.EmptyValue)</td>
                             <td>@member.Level</td>
-                            <td>@member.MasterLevel</td>
+                            @if (!HNMO.Interfaces.HnmoSeasonInstance.IsClassic)
+                            {
+                                <td>@member.MasterLevel</td>
+                            }
                             <td>@member.Position.GetEnumCaption()</td>
                         </tr>
                     }

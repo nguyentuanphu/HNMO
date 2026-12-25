@@ -29,6 +29,9 @@ public enum PentagramElement
 
     /// <summary>Darkness element.</summary>
     Darkness = 5,
+
+    /// <summary>Random element (1-5) rolled each time a monster spawns.</summary>
+    Random = 6,
 }
 
 /// <summary>
@@ -281,6 +284,13 @@ public static class SeasonNineSystemsEngine
 
         return baseMultiplier;
     }
+
+    /// <summary>Whether an element has the advantage over another one.</summary>
+    /// <param name="attacker">Attacker element.</param>
+    /// <param name="defender">Defender element.</param>
+    /// <returns><c>true</c> when the attacker's element is the stronger one.</returns>
+    public static bool IsStrongAgainst(PentagramElement attacker, PentagramElement defender)
+        => defender != PentagramElement.Undefined && StrongAgainst(attacker) == defender;
 
     private static PentagramElement StrongAgainst(PentagramElement element) => element switch
     {

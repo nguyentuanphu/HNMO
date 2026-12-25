@@ -225,7 +225,7 @@ TEST_CASE("Every item's tooltip is as recorded [data][items][tooltip]")
                     changedTooltips.emplace_back(key, text);
                 }
             });
-        CHECK(tooltips == 1255 * 25 * 16);
+        CHECK(tooltips == 1275 * 25 * 16);
     }
     SetItemTooltipTextMeasure(nullptr);
 

@@ -18,6 +18,7 @@ import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
 import { currentLanguage } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 import { realmFeatures } from './seasonNineClient.js';
 import { loadSkillData, skillInfo } from './skills.js';
@@ -249,6 +250,8 @@ interface ItemStats {
 }
 
 interface AncientSet { name: string; optionCount: number }
+/** The sets, and the sets of an item type (group * ITEMS_PER_GROUP + number) by its ancient kind. */
+interface AncientSets { types: ArrayLike<ArrayLike<number> | undefined>; sets: ArrayLike<AncientSet | undefined> }
 interface HarmonyOption { name: string; levels: number[] }
 interface SocketOption { id: number; category: number; name: string; type: number; values: number[] }
 interface AddOption { option1: number; value1: number; option2: number; value2: number; time: number }
@@ -259,7 +262,10 @@ interface TooltipData {
   optionTexts: Record<string, LocalizedText>;
   stats: ItemStats;
   options: Map<string, OptionDefinitionData>;
-  sets: { types: Uint8Array[]; sets: AncientSet[] } | null;
+  /** Season 6.3's sets. */
+  sets: AncientSets | null;
+  /** What a Season 9 world has of its own: more sets, and other values of some socket options. */
+  seasonNine: { sets: AncientSets; socketValues: Map<number, number[]> } | null;
   harmony: HarmonyOption[] | null;
   /** The socket options, the mix set bonus options and the equipment set bonus options. */
   sockets: SocketOption[][] | null;
@@ -300,7 +306,7 @@ export function loadTooltipData(): Promise<TooltipData> {
 
 async function load(): Promise<TooltipData> {
   const [, tooltip, optionTexts, stats, excellent, luck, option, setTypes, setOptions, harmony, sockets, addOptions,
-    monsters] = await Promise.all([
+    monsters, , seasonNine] = await Promise.all([
     loadItemCatalog(),
     fetchJson<TooltipFile>('/data/Items/Tooltips/Tooltip.json'),
     fetchJson<OptionTextsFile>('/data/Items/Tooltips/OptionTexts.json'),
@@ -315,6 +321,7 @@ async function load(): Promise<TooltipData> {
     fetchBytes('/data/Local/ItemAddOption.bmd'),
     loadMonsterCatalog().catch(() => null),
     loadSkillData().catch(() => null),
+    fetchJson<SeasonNineTooltipFile>('/data/Season9/item-tooltips.json').catch(() => null),
   ]);
   data = {
     texts: tooltip.texts,
@@ -323,6 +330,7 @@ async function load(): Promise<TooltipData> {
     stats: readItemStats(stats),
     options: new Map([...excellent.definitions, ...luck.definitions, ...option.definitions].map((d) => [d.name, d])),
     sets: readItemSets(setTypes, setOptions),
+    seasonNine: seasonNine && readSeasonNine(seasonNine),
     harmony: readHarmonyOptions(harmony),
     sockets: readSocketOptions(sockets),
     addOptions: readAddOptions(addOptions),
@@ -388,6 +396,24 @@ function readItemSets(types: Uint8Array | null, options: Uint8Array | null): Too
   if (!types || !options) return null;
   const sets = records(options, 110, 64).map((entry) => ({ name: cString(entry, 0, 64), optionCount: entry[92] ?? 0 }));
   return { types: records(types, 4, 16 * ITEMS_PER_GROUP), sets };
+}
+
+// Season9/item-tooltips.json: the Season 9 game's own tables have another layout, so what differs is in this file.
+interface SeasonNineTooltipFile {
+  sets: Record<string, AncientSet>;
+  items: Record<string, number[]>;
+  socketValues: Record<string, number[]>;
+}
+
+function readSeasonNine(json: SeasonNineTooltipFile): TooltipData['seasonNine'] {
+  const sets: AncientSet[] = [];
+  for (const [number, set] of Object.entries(json.sets)) sets[Number(number)] = set;
+  const types: number[][] = [];
+  for (const [key, numbers] of Object.entries(json.items)) {
+    const [group, number] = key.split(':').map(Number);
+    types[group * ITEMS_PER_GROUP + number] = numbers;
+  }
+  return { sets: { types, sets }, socketValues: new Map(Object.entries(json.socketValues).map(([id, values]) => [Number(id), values])) };
 }
 
 // JewelOfHarmonyOption_Eng.bmd: 3 item kinds of 10 options, each a name and its value at the 14 levels.
@@ -818,6 +844,14 @@ const isSocketItem = (item: Item) => (SOCKET_ITEMS[item.group]?.includes(item.nu
 
 interface Socket { seed: number; sphereLevel: number }
 
+/** A seed's option with the values of the world being played. */
+function socketOption(seed: number): SocketOption | undefined {
+  const { sockets, seasonNine } = loaded();
+  const option = sockets?.[0]?.[seed];
+  const values = currentSeason() === 's9' ? seasonNine?.socketValues.get(seed) : undefined;
+  return option && values ? { ...option, values } : option;
+}
+
 function socketsOf(item: Item): (Socket | null)[] {
   return socketBytes(item.sockets).slice(0, MAX_SOCKETS).map((byte) => (byte === SOCKET_EMPTY ? null
     : { seed: byte % MAX_SOCKET_OPTION, sphereLevel: Math.floor(byte / MAX_SOCKET_OPTION) + 1 }));
@@ -835,15 +869,22 @@ const socketValueText = (type: number, value: number, character: TooltipCharacte
   `+${socketOptionValue(type, value, character)}${type === 2 ? '%' : ''}`;
 
 function socketReduction(socket: Socket, character: TooltipCharacter | null): number {
-  const info = loaded().sockets?.[0]?.[socket.seed];
+  const info = socketOption(socket.seed);
   return info ? socketOptionValue(info.type, info.values[socket.sphereLevel - 1] ?? 0, character) : 0;
 }
 
 // ---------- ancient sets ----------
 
+// The sets of the world being played: Season 9 has more than Season 6.3, Classic has none.
+function setsOfSeason(): AncientSets | null {
+  const season = currentSeason();
+  if (season === 'classic') return null;
+  return season === 's9' ? loaded().seasonNine?.sets ?? loaded().sets : loaded().sets;
+}
+
 // The ancient set at `index` of the item's set record; reads past its two kinds into the record as the client does.
 function setOf(item: Item, index: number): AncientSet | null {
-  const sets = loaded().sets;
+  const sets = setsOfSeason();
   const number = sets?.types[item.group * ITEMS_PER_GROUP + item.number]?.[index];
   if (!sets || number === undefined || number === 0 || number === 255) return null;
   return sets.sets[number] ?? null;
@@ -1399,7 +1440,7 @@ function setLines(item: Item, lines: TooltipLine[]): void {
 /** A socket's option as the lists show it (CreateSocketOptionText), "No item application" for an empty one. */
 export function socketOptionText(byte: number, character: TooltipCharacter | null): string {
   if (byte === SOCKET_EMPTY) return T.noItemApplication;
-  const info = loaded().sockets?.[0]?.[byte % MAX_SOCKET_OPTION];
+  const info = socketOption(byte % MAX_SOCKET_OPTION);
   if (!info) return T.noItemApplication;
   const value = socketValueText(info.type, info.values[Math.floor(byte / MAX_SOCKET_OPTION)] ?? 0, character);
   return `${T.socketCategories[info.category] ?? ''}(${info.name} ${value})`;
@@ -1412,7 +1453,7 @@ function socketLines(item: Item, character: TooltipCharacter | null, lines: Tool
   if (list.length === 0 || !options) return;
   lines.push(spacer(), line(T.socketItemOptionInfo, 'purple'), spacer());
   list.forEach((socket, index) => {
-    const info = socket ? options[0]?.[socket.seed] : undefined;
+    const info = socket ? socketOption(socket.seed) : undefined;
     if (!socket || !info) {
       lines.push(line(T.socket(index + 1, T.noItemApplication), 'gray'));
       return;

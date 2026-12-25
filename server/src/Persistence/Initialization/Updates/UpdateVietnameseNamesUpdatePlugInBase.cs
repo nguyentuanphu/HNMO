@@ -31,6 +31,7 @@ public abstract class UpdateVietnameseNamesUpdatePlugInBase : UpdatePlugInBase
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
         ConfigurationNameSources.Register();
+        LevelBehindStamp.Remove(gameConfiguration); // first, so that these descriptions count as unchanged
         ConfigurationCaptions.UpdateUnchangedCaptions(gameConfiguration, CultureInfo.GetCultureInfo("vi"));
         return ValueTask.CompletedTask;
     }

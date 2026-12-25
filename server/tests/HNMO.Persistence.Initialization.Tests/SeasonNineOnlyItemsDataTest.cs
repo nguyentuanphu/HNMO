@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Collections;
 using System.Globalization;
+using System.IO;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
@@ -84,6 +85,42 @@ internal class SeasonNineOnlyItemsDataTest
     }
 
     /// <summary>
+    /// Verifies that the game has an entry for every active item (else a player would see neither its name nor its picture),
+    /// that the unfinished items are switched off, and that the glove and the note which makes it are on.
+    /// The items stay in the configuration, a second run doesn't undo what the host switched on, and Season 6 is untouched.
+    /// </summary>
+    [Test]
+    public async Task UnfinishedItemsAreSwitchedOffAsync()
+    {
+        var known = new HashSet<(int Group, int Number)>();
+        foreach (var path in Directory.EnumerateFiles(GetItemsFolder(), "Group*.json"))
+        {
+            var group = int.Parse(Path.GetFileName(path).AsSpan("Group".Length, 2), CultureInfo.InvariantCulture);
+            using var document = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false));
+            var items = document.RootElement.EnumerateObject().First(p => p.Value.ValueKind == System.Text.Json.JsonValueKind.Array).Value;
+            known.UnionWith(items.EnumerateArray().Select(i => (group, i.GetProperty("number").GetInt32())));
+        }
+
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        var count = config.Items.Count;
+
+        await new SeasonNineUnfinishedItemsUpdatePlugIn(() => false).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(config.Items.All(i => i.IsActive), Is.True, "Season 6 changes nothing");
+
+        var update = new SeasonNineUnfinishedItemsUpdatePlugIn(() => true);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.Items.Count, Is.EqualTo(count));
+            Assert.That(config.Items.Where(i => i.IsActive && !known.Contains((i.Group, i.Number))).Select(i => (i.Group, i.Number)), Is.Empty);
+            Assert.That(config.Items.Where(i => !i.IsActive).Select(i => (i.Group, i.Number)), Is.EquivalentTo(SeasonNineUnfinishedItemsUpdatePlugIn.UnfinishedItems));
+            Assert.That(FindItem(config, 0, 38).IsActive && FindItem(config, 14, 203).IsActive, Is.True, "the glove and its note");
+        });
+        Assert.That(update.CreatedAt, Is.GreaterThan(new SeasonNineOnlyItemsUpdatePlugIn(() => true).CreatedAt), "a new database gets the items first");
+    }
+
+    /// <summary>
     /// Verifies Season 6 mode does not add Season 9-only items and marks the update installed.
     /// </summary>
     [Test]
@@ -123,6 +160,9 @@ internal class SeasonNineOnlyItemsDataTest
             }
         }
     }
+
+    private static string GetItemsFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "..", "client", "src", "bin", "Data", "Items"));
 
     private static ItemDefinition FindItem(GameConfiguration config, byte group, short number) =>
         config.Items.First(i => i.Group == group && i.Number == number);

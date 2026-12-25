@@ -144,7 +144,14 @@
                                     <td>@rec.DeletedAtUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>@rec.PurgeAfterUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                                     <td>
-                                        <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                        @if (rec.FinalDeletionStartedAtUtc is null)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-success me-1" disabled="@this._busy" @onclick="() => this.RestoreAsync(rec.LoginName)">@L("Restore", "Khôi phục")</button>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark me-1">@L("Partly deleted", "Đã xóa một phần")</span>
+                                        }
                                         @if (DateTime.UtcNow < rec.PurgeAfterUtc)
                                         {
                                             <span class="badge bg-secondary">@L($"Eligible in {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))}d", $"Chờ {Math.Max(1, (int)Math.Ceiling((rec.PurgeAfterUtc - DateTime.UtcNow).TotalDays))} ngày")</span>
@@ -269,7 +276,7 @@
 
     private bool TellWhenNothingIsDeletedForGood()
     {
-        if (AccountWriteOperations.CanDeleteForGood())
+        if (this._accountWriteOps.CanDeleteForGood())
         {
             return false;
         }
@@ -343,6 +350,11 @@
                 this._toastService.ShowWarning(L(
                     $"The clean-up marked these accounts, but they may still own characters, so they were not deleted. Please restore them: {names}",
                     $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
+            }
+
+            foreach (var postponed in result["postponed"] as System.Text.Json.Nodes.JsonArray ?? [])
+            {
+                this._toastService.ShowWarning(postponed!.ToString());
             }
 
             if (result["purged"] is System.Text.Json.Nodes.JsonArray { Count: > 0 })

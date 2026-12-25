@@ -6,7 +6,6 @@ namespace HNMO.GameLogic.GuildWar;
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Threading;
 
 /// <summary>
 /// The score of a guild war.
@@ -14,9 +13,13 @@ using System.Threading;
 /// <seealso cref="System.ComponentModel.INotifyPropertyChanged" />
 public class GuildWarScore : INotifyPropertyChanged
 {
+    private readonly object _syncRoot = new();
+
     private uint _firstGuildScore;
 
     private uint _secondGuildScore;
+
+    private bool _isCancelled;
 
     /// <summary>
     /// Occurs when a property value changes.
@@ -46,7 +49,7 @@ public class GuildWarScore : INotifyPropertyChanged
     /// <summary>
     /// Gets a value indicating whether the guild war has ended.
     /// </summary>
-    public bool HasEnded => this._firstGuildScore >= this.MaximumScore || this._secondGuildScore >= this.MaximumScore;
+    public bool HasEnded => this._isCancelled || this._firstGuildScore >= this.MaximumScore || this._secondGuildScore >= this.MaximumScore;
 
     /// <summary>
     /// Gets the maximum score.
@@ -54,7 +57,7 @@ public class GuildWarScore : INotifyPropertyChanged
     public byte MaximumScore { get; init; }
 
     /// <summary>
-    /// Gets the winners of the guild war.
+    /// Gets the winners of the guild war. It's <c>null</c> when the war ended without winners, see <see cref="Cancel"/>.
     /// </summary>
     public GuildWarTeam? Winners { get; private set; }
 
@@ -64,36 +67,75 @@ public class GuildWarScore : INotifyPropertyChanged
     /// <param name="value">The value.</param>
     public void IncreaseFirstGuildScore(byte value = 1)
     {
-        if (!this.HasEnded)
-        {
-            Interlocked.Add(ref this._firstGuildScore, value);
-            this.RaisePropertyChanged(nameof(this.FirstGuildScore));
-            if (this.HasEnded)
-            {
-                this.Winners = GuildWarTeam.First;
-                this.RaisePropertyChanged(nameof(this.HasEnded));
-                this.PropertyChanged = null;
-            }
-        }
+        this.IncreaseScore(GuildWarTeam.First, value);
     }
 
     /// <summary>
-    /// Increases the score of the first guild.
+    /// Increases the score of the second guild.
     /// </summary>
     /// <param name="value">The value.</param>
     public void IncreaseSecondGuildScore(byte value = 1)
     {
-        if (!this.HasEnded)
+        this.IncreaseScore(GuildWarTeam.Second, value);
+    }
+
+    /// <summary>
+    /// Ends the war without winners, e.g. because nobody of both guilds is left on the battle field.
+    /// </summary>
+    public void Cancel()
+    {
+        lock (this._syncRoot)
         {
-            Interlocked.Add(ref this._secondGuildScore, value);
-            this.RaisePropertyChanged(nameof(this.SecondGuildScore));
             if (this.HasEnded)
             {
-                this.Winners = GuildWarTeam.Second;
-                this.RaisePropertyChanged(nameof(this.HasEnded));
-                this.PropertyChanged = null;
+                return;
+            }
+
+            this._isCancelled = true;
+        }
+
+        this.RaiseEnded();
+    }
+
+    private void IncreaseScore(GuildWarTeam team, byte value)
+    {
+        bool hasEnded;
+
+        // Two kills can come at the same time: only one of them may end the war and set its winners.
+        lock (this._syncRoot)
+        {
+            if (this.HasEnded)
+            {
+                return;
+            }
+
+            if (team == GuildWarTeam.First)
+            {
+                this._firstGuildScore += value;
+            }
+            else
+            {
+                this._secondGuildScore += value;
+            }
+
+            hasEnded = this.HasEnded;
+            if (hasEnded)
+            {
+                this.Winners = team;
             }
         }
+
+        this.RaisePropertyChanged(team == GuildWarTeam.First ? nameof(this.FirstGuildScore) : nameof(this.SecondGuildScore));
+        if (hasEnded)
+        {
+            this.RaiseEnded();
+        }
+    }
+
+    private void RaiseEnded()
+    {
+        this.RaisePropertyChanged(nameof(this.HasEnded));
+        this.PropertyChanged = null;
     }
 
     private void RaisePropertyChanged([CallerMemberName] string propertyName = "")

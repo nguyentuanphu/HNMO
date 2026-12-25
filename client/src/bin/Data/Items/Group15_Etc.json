@@ -645,7 +645,25 @@
       }
     },
     {
-      "number": 25
+      "number": 25,
+      "name": {
+        "en": "Blind Parchment",
+        "de": "Blindheits-Pergament",
+        "vi": "Giấy Da Mù Lòa",
+        "zh-CN": "致盲羊皮纸"
+      },
+      "width": 1,
+      "height": 2,
+      "statProfile": "scroll",
+      "level": 93,
+      "buyPrice": 345000,
+      "repairable": false,
+      "requirements": {
+        "energy": 223
+      },
+      "classRequirements": {
+        "summoner": 2
+      }
     },
     {
       "number": 26,
@@ -925,6 +943,94 @@
       },
       "classRequirements": {
         "rageFighter": 1
+      }
+    },
+    {
+      "number": 37,
+      "name": {
+        "en": "Scroll of Protection",
+        "de": "Schriftrolle des Schutzes",
+        "vi": "Sách Phép Bảo Hộ",
+        "zh-CN": "守护术卷轴"
+      },
+      "width": 1,
+      "height": 2,
+      "level": 95,
+      "buyPrice": 350000,
+      "repairable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1
+      }
+    },
+    {
+      "number": 38,
+      "name": {
+        "en": "Scroll of Restriction",
+        "de": "Schriftrolle des Banns",
+        "vi": "Sách Phép Trói Buộc",
+        "zh-CN": "束缚术卷轴"
+      },
+      "width": 1,
+      "height": 2,
+      "level": 95,
+      "buyPrice": 350000,
+      "repairable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1
+      }
+    },
+    {
+      "number": 39,
+      "name": {
+        "en": "Scroll of Pursuit",
+        "de": "Schriftrolle der Verfolgung",
+        "vi": "Sách Phép Truy Đuổi",
+        "zh-CN": "追击术卷轴"
+      },
+      "width": 1,
+      "height": 2,
+      "level": 95,
+      "buyPrice": 350000,
+      "repairable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1
+      }
+    },
+    {
+      "number": 40,
+      "name": {
+        "en": "Scroll of Shield-Burn",
+        "de": "Schriftrolle des Schildbrands",
+        "vi": "Sách Thiêu Đốt Khiên SD",
+        "zh-CN": "护盾焚烧卷轴"
+      },
+      "width": 1,
+      "height": 2,
+      "level": 95,
+      "buyPrice": 350000,
+      "repairable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1
       }
     }
   ]
