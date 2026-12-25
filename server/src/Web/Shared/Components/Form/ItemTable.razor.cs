@@ -307,7 +307,10 @@ public partial class ItemTable<TItem>
             return;
         }
 
-        await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        if (!await this.PersistenceContext.SaveChangesAsync().ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Could not save changes to the database.");
+        }
     }
 
     private object? GetOwnerFromValueExpression()

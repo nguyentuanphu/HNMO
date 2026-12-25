@@ -697,6 +697,28 @@ public partial class RepoHygieneGuardTests
         new($@"(?<![A-Za-z0-9]){HandleName}/HNMO", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled),
     ];
 
+    /// <summary>
+    /// The PostgreSQL job of the server tests takes the files which name the variable HNMO_TEST_POSTGRES, and runs the class
+    /// of the file's name. A class which only derives from the base with a database would never run there.
+    /// </summary>
+    [Test]
+    public void EveryPlayerDatabaseTestIsRunByThePostgreSqlJob()
+    {
+        const string Variable = "HNMO_TEST_POSTGRES";
+        var tests = Path.Combine(FindRepoRoot(), "server", "tests");
+        var classes = Directory.EnumerateFiles(tests, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !Path.GetRelativePath(tests, file).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .Select(file => (File: file, Text: File.ReadAllText(file)))
+            .SelectMany(entry => Regex.Matches(entry.Text, @"\bclass\s+(\w+)\s*:\s*PlayerPostgreSqlTestBase\b").Select(match => (entry.File, entry.Text, Class: match.Groups[1].Value)))
+            .ToList();
+        var missing = classes
+            .Where(entry => !entry.Text.Contains(Variable, StringComparison.Ordinal) || Path.GetFileNameWithoutExtension(entry.File) != entry.Class)
+            .Select(entry => entry.Class);
+
+        Assert.That(classes, Is.Not.Empty);
+        Assert.That(missing, Is.Empty, $"Name {Variable} in the comment of these classes, and give the file the name of the class; otherwise the PostgreSQL job skips them.");
+    }
+
     /// <summary>Scans all tracked/repo non-binary text files, binary printable runs, and filenames for banned vendor sequence regressions.</summary>
     [Test]
     public void NoBannedVendorSequenceInTextFilesOrPaths()

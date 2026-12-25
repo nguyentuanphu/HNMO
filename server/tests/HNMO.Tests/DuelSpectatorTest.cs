@@ -86,6 +86,29 @@ public class DuelSpectatorTest
         Assert.That(HnmoWarpGuard.Refusal(room.Requester, map)?.En, Does.Contain("duel"));
     }
 
+    /// <summary>
+    /// A spectator who leaves the duel map leaves the room and gets visible again, without being placed on the map
+    /// it just left - otherwise the players there would keep seeing it.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeavingSpectatorIsNotPlacedOnTheDuelMapAgainAsync()
+    {
+        var (room, spectator) = await CreateRoomWithSpectatorAsync().ConfigureAwait(false);
+        var duelMap = spectator.CurrentMap!;
+        await duelMap.RemoveAsync(spectator).ConfigureAwait(false);
+
+        await new EndDuelWhenLeavingDuelMapPlugIn().ObjectRemovedFromMapAsync(duelMap, spectator).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(room.Spectators, Does.Not.Contain(spectator));
+            Assert.That(spectator.DuelRoom, Is.Null);
+            Assert.That(spectator.Attributes![Stats.IsInvisible], Is.Zero);
+            Assert.That(duelMap.GetAttackablesInRange(spectator.Position, 5), Does.Not.Contain(spectator));
+        });
+    }
+
     private static async Task<(DuelRoom Room, Player Spectator)> CreateRoomWithSpectatorAsync()
     {
         var context = GameContextTestHelper.CreateGameContext();

@@ -30,7 +30,7 @@ public class QuestMonsterKillCountPlugIn : IAttackableGotKilledPlugIn, ISupportC
     {
         var configuration = this.Configuration ??= CreateDefaultConfiguration();
 
-        if (killer is not Player killerPlayer || killed is not Monster monster)
+        if (killer.GetResponsiblePlayer() is not { } killerPlayer || killed is not Monster monster)
         {
             return;
         }

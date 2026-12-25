@@ -436,6 +436,30 @@ public class PentagramMaterialsTests
         Assert.That(await PentagramActions.MixAsync(player, 7, Slot + 2, terms).ConfigureAwait(false), Is.EqualTo(PentagramActionResult.Ok));
     }
 
+    /// <summary>The desktop game's window reads this answer: a worn pentagram, errtels with their upgrades, and the mixes.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheDesktopWindowReadsTheStateAsync()
+    {
+        var (player, _) = await CreateAsync().ConfigureAwait(false);
+        AddNpc(player, 582);
+        foreach (var (group, number, name) in new[] { (14, 13, "Jewel of Bless"), (14, 14, "Jewel of Soul"), (14, 42, "Jewel of Harmony"), (12, 15, "Jewel of Chaos"), (12, 150, "Elemental Rune"), (12, 203, "Frozen Pentagram") })
+        {
+            player.GameContext.Configuration.Items.First(d => d.Group == group && d.Number == number).Name = name;
+        }
+
+        ErrtelInfo Errtel(short number, params int[] levels) => new(number, PentagramElement.Fire, levels.Select((level, rank) => (rank == 0 ? 0 : 14, (byte)level)).ToList());
+        var worn = new BasicModel.Item { Definition = new BasicModel.ItemDefinition { Group = 12, Number = 208 }, ItemSlot = InventoryConstants.PentagramSlot, Durability = 1, PentagramElement = (byte)PentagramElement.Fire };
+        Pentagram.WriteSlots(worn, [Errtel(221, 3, 2), null]);
+        player.SelectedCharacter!.Inventory!.Items.Add(worn);
+        await AddErrtelAsync(player, 0).ConfigureAwait(false);
+        await AddAsync(player, 14, 13, 7).ConfigureAwait(false);
+        await AddAsync(player, 12, 150, 23).ConfigureAwait(false);
+        Pentagram.WriteSlots(await AddAsync(player, 12, 203, 2).ConfigureAwait(false), [Errtel(221, 0)]);
+
+        DesktopAnswerFiles.Check("pentagram", PentagramStateWriter.Write(player, PentagramActionResult.TermsChanged, openWindow: true));
+    }
+
     private static int Count(Player player, byte group, short number)
         => player.Inventory!.Items.Where(i => i.Definition!.Group == group && i.Definition.Number == number).Sum(i => (int)i.Durability);
 

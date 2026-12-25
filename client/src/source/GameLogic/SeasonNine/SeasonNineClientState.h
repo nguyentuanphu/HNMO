@@ -3,6 +3,7 @@
 #include "stdafx.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,64 @@ struct ErrtelEntry
     std::vector<ErrtelOptionEntry> options;
 };
 
+// What a mix or an extraction costs and how likely it is. The confirmation sends `terms` back: the server refuses the
+// action when anything differs from what the player saw.
+struct PentagramTerms
+{
+    std::int64_t zen = 0;
+    int successRate = 0; // out of 10,000
+    std::uint32_t terms = 0;
+};
+
+// An item which an action takes from the bag: how many it needs and how many the player has.
+struct PentagramMaterial
+{
+    int group = 0;
+    int number = 0;
+    std::string name;
+    int need = 0;
+    int have = 0;
+};
+
+// The level up or the rank up of an errtel of the bag.
+struct PentagramUpgrade : PentagramTerms
+{
+    int to = 0;          // the level or the rank which a success gives
+    int partnerSlot = 0; // the second errtel, used up; only while the materials are off
+    std::vector<PentagramMaterial> materials;
+};
+
+// One of the mixes at the mix NPC.
+struct PentagramMixEntry : PentagramTerms
+{
+    struct Result
+    {
+        std::string name;
+        int share = 0;
+    };
+    int mix = 0;
+    int slot = 0; // the bag slot of the pentagram which is used up; 0 for a mix without one
+    std::vector<PentagramMaterial> materials;
+    std::vector<Result> results;
+    bool usesPentagram = false;
+    std::string pentagramName;
+    int pentagramElement = 0;
+    bool hasErrtels = false;
+};
+
+struct PentagramSetOption
+{
+    struct Need
+    {
+        int number = 0;
+        int rank = 0;
+        int level = 0;
+    };
+    int option = 0;
+    bool active = false;
+    std::vector<Need> needs;
+};
+
 struct PentagramWornEntry
 {
     int number = 0;
@@ -75,6 +134,8 @@ struct PentagramWornEntry
     int usable = 5;
     std::vector<bool> hasErrtel;
     std::vector<ErrtelEntry> errtels;
+    std::vector<std::optional<PentagramTerms>> extract; // by errtel slot
+    std::vector<PentagramSetOption> set;
 };
 
 struct PentagramBagEntry
@@ -85,6 +146,8 @@ struct PentagramBagEntry
     bool isPentagram = false;
     int usable = 0;
     ErrtelEntry errtel;
+    std::optional<PentagramUpgrade> levelUp;
+    std::optional<PentagramUpgrade> rankUp;
 };
 
 struct PentagramStateData
@@ -93,11 +156,14 @@ struct PentagramStateData
     bool enabled = false;
     bool hasWorn = false;
     PentagramWornEntry worn;
+    // Whether the server sends the terms of the mixes and the extraction.
+    bool hasTerms = false;
+    // Set when the player talked to the mix NPC: the window opens at its mixes.
+    bool open = false;
     std::vector<PentagramBagEntry> items;
-    int levelUpZenPerLevel = 100000;
-    int rankUpZen = 1000000;
-    int extractZen = 100000;
+    std::vector<PentagramMixEntry> mixes;
     int mixNpc = 0;
+    std::string mixNpcName;
     std::string result;
     std::string lastMessage;
     uint64_t generation = 0;
@@ -133,8 +199,6 @@ public:
     const PentagramStateData& Pentagram() const { return m_pentagram; }
 
     static bool IsSeasonNineOnlyWorld(int worldIndex);
-    static const char* ElementName(int element);
-    static std::string FormatErrtelSummary(const ErrtelEntry& errtel);
 
 private:
     SeasonNineClientState() = default;
