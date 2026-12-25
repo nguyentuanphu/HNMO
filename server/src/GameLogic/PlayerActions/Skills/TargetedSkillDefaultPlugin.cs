@@ -273,6 +273,12 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 
         foreach (var target in targets)
         {
+            if (AttackActionValidator.IsRefusedByPvpSwitch(player, target, skill))
+            {
+                // The skill also reaches others next to its target.
+                continue;
+            }
+
             if (this.IsDirectHitSkill(skill))
             {
                 if (!target.IsAtSafezone() && !player.IsAtSafezone() && target != player)
