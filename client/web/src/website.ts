@@ -2591,7 +2591,7 @@ function renderLuckyNumber(): void {
   const notice = element("lucky-notice");
   const summary = element("lucky-summary");
   const drawTime = element("lucky-draw-time");
-  if (!luckyData || !luckyData.enabled) {
+  if (!luckyData || !luckyData.enabled || !luckyData.prizes?.exact || !luckyData.odds) {
     notice.textContent = t("luckyOffline");
     summary.textContent = "";
     drawTime.textContent = "";
@@ -2648,7 +2648,7 @@ let marriageData: PublicMarriage | null = null;
 function renderMarriage(): void {
   const notice = element("marriage-notice");
   const rulesEl = element("marriage-rules");
-  if (!marriageData || !marriageData.enabled) {
+  if (!marriageData || !marriageData.enabled || !marriageData.rules) {
     notice.textContent = t("marriageOffline");
     rulesEl.textContent = "";
     table("marriage-couples", [], [], "");

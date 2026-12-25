@@ -306,7 +306,21 @@ function activeSeasonParam(): string {
   const raw = document.getElementById('calc-season') instanceof HTMLSelectElement
     ? (document.getElementById('calc-season') as HTMLSelectElement).value.trim().toLowerCase()
     : 's6';
-  return raw === 's9' || raw === 'classic' ? raw : 's6';
+  return raw === 's9' || raw === 'arena' || raw === 'classic' ? raw : 's6';
+}
+
+function applySeasonFieldVisibility(): void {
+  const isClassic = activeSeasonParam() === 'classic';
+  const mlevelEl = document.getElementById('calc-mlevel') as HTMLInputElement | null;
+  if (mlevelEl?.parentElement) {
+    mlevelEl.parentElement.hidden = isClassic;
+    if (isClassic) mlevelEl.value = '0';
+  }
+  const cmdEl = document.getElementById('calc-cmd') as HTMLInputElement | null;
+  if (cmdEl?.parentElement) {
+    cmdEl.parentElement.hidden = isClassic;
+    if (isClassic) cmdEl.value = '0';
+  }
 }
 
 function calculatorEndpoint(): string {
@@ -359,8 +373,10 @@ async function init(): Promise<void> {
   }
 
   const seasonSel = el<HTMLSelectElement>('calc-season');
-  const urlSeason = params.get('season')?.trim().toLowerCase() ?? params.get('s')?.trim().toLowerCase();
-  if (urlSeason === 's6' || urlSeason === 's9' || urlSeason === 'classic') {
+  const urlSeason = params.get('realm')?.trim().toLowerCase()
+    ?? params.get('season')?.trim().toLowerCase()
+    ?? params.get('s')?.trim().toLowerCase();
+  if (urlSeason === 's6' || urlSeason === 's9' || urlSeason === 'arena' || urlSeason === 'classic') {
     seasonSel.value = urlSeason;
   }
 
@@ -398,6 +414,7 @@ async function init(): Promise<void> {
   if (params.has('cmd')) el<HTMLInputElement>('calc-cmd').value = params.get('cmd') ?? '0';
 
   applyStaticLabels();
+  applySeasonFieldVisibility();
 
   el<HTMLSelectElement>('calc-class').addEventListener('change', () => {
     renderSlots();
@@ -405,6 +422,7 @@ async function init(): Promise<void> {
   });
   seasonSel.addEventListener('change', () => {
     slotStates.clear();
+    applySeasonFieldVisibility();
     void loadMetadata();
   });
 
@@ -413,7 +431,7 @@ async function init(): Promise<void> {
     if (infoRes.ok) {
       const info = (await infoRes.json()) as { seasons?: Array<{ id?: string; name?: string }> };
       const available = Array.isArray(info?.seasons)
-        ? info.seasons.filter((s) => s?.id === 's6' || s?.id === 's9' || s?.id === 'classic')
+        ? info.seasons.filter((s) => s?.id === 's6' || s?.id === 's9' || s?.id === 'arena' || s?.id === 'classic')
         : [];
       if (available.length > 0) {
         const previous = seasonSel.value;
@@ -421,10 +439,11 @@ async function init(): Promise<void> {
         for (const entry of available) {
           const opt = document.createElement('option');
           opt.value = entry.id ?? 's6';
-          opt.textContent = entry.name || (entry.id === 'classic' ? 'Classic 0.97d' : entry.id === 's9' ? 'Season 9' : 'Season 6.3');
+          opt.textContent = entry.name || (entry.id === 'classic' ? 'Classic 0.97d' : entry.id === 's9' ? 'Season 9' : entry.id === 'arena' ? 'Arena' : 'Season 6.3');
           seasonSel.append(opt);
         }
         seasonSel.value = available.some((s) => s.id === previous) ? previous : (available[0].id ?? 's6');
+        applySeasonFieldVisibility();
       }
     }
   } catch {
