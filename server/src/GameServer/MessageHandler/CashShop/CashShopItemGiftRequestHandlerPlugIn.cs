@@ -30,6 +30,12 @@ internal class CashShopItemGiftRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 38)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         CashShopItemGiftRequest message = packet;
         await this._cashShopActions.GiftAsync(
             player,
@@ -37,6 +43,7 @@ internal class CashShopItemGiftRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             (int)message.ProductMainIndex,
             message.CoinIndex.ToCashShopCoinType(),
             message.GiftReceiverName,
-            message.GiftText).ConfigureAwait(false);
+            message.GiftText,
+            message.ItemIndex.ToShownItemCode()).ConfigureAwait(false);
     }
 }

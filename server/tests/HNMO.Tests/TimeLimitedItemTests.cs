@@ -90,18 +90,23 @@ public class TimeLimitedItemTests
         Assert.That(player.Inventory!.Items, Is.EqualTo(new[] { valid }));
     }
 
-    /// <summary>An item which ends during a trade doesn't come back from the backup when the trade is cancelled.</summary>
+    /// <summary>An item which ends during a trade doesn't come back when the trade is cancelled.</summary>
     [Test]
     public async Task EndedItemDoesNotComeBackFromTheBackupAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var item = await AddItemAsync(player, BagSlot, DateTime.UtcNow.AddSeconds(-1)).ConfigureAwait(false);
-        player.BackupInventory = new BackupItemStorage(player.Inventory!.ItemStorage);
-        Assert.That(player.BackupInventory.Items, Does.Contain(item));
+        var backup = new BackupItemStorage(player.Inventory!.ItemStorage);
+        Assert.That(backup.Items, Does.Contain(item));
+        var offer = new Storage(32, new BasicModel.ItemStorage());
+        var offered = await AddItemAsync(player, BagSlot + 1, null).ConfigureAwait(false);
+        await player.Inventory.RemoveItemAsync(offered).ConfigureAwait(false);
+        Assert.That(await offer.AddItemAsync(0, offered).ConfigureAwait(false), Is.True);
 
         await ItemExpiration.RemoveExpiredItemsAsync(player, DateTime.UtcNow, true).ConfigureAwait(false);
+        await BackupItemStorage.ReturnOfferAsync(player.Inventory, offer, backup, player.Logger, "owner").ConfigureAwait(false);
 
-        Assert.That(player.BackupInventory.Items, Is.Empty);
+        Assert.That(player.Inventory.Items, Is.EqualTo(new[] { offered }));
     }
 
     /// <summary>A copy of the item (a drop, a trade, the Gremory Case) keeps the end.</summary>
@@ -132,6 +137,21 @@ public class TimeLimitedItemTests
         Assert.That(await S6EventsEngine.TryConsumeStackedItemsAsync(player, 13, 0, 2).ConfigureAwait(false), Is.False);
         Assert.That(player.Inventory!.Items, Does.Contain(timed));
         Assert.That(timed.IsStackable(), Is.False);
+    }
+
+    /// <summary>Pieces without an end are never put on a time-limited item, because they would vanish with it.</summary>
+    [Test]
+    public void PermanentPiecesDoNotStackOnATimeLimitedItem()
+    {
+        var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 10 };
+        var permanent = new BasicModel.Item { Definition = definition, Durability = 2 };
+        var other = new BasicModel.Item { Definition = definition, Durability = 3 };
+        Assert.That((permanent.CanCompletelyStackOn(other), permanent.CanPartiallyStackOn(other)), Is.EqualTo((true, true)));
+
+        other.ExpiresAtUtc = DateTime.UtcNow.AddDays(7);
+
+        Assert.That((permanent.CanCompletelyStackOn(other), permanent.CanPartiallyStackOn(other)), Is.EqualTo((false, false)));
+        Assert.That((other.CanCompletelyStackOn(permanent), other.CanPartiallyStackOn(permanent)), Is.EqualTo((false, false)));
     }
 
     /// <summary>A time-limited item can be moved in the bag, but neither into the vault, a trade nor the store.</summary>

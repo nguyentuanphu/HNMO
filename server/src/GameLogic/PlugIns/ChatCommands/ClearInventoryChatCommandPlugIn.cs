@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -91,10 +93,14 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         }
 
         var itemsToRemove = targetPlayer.Inventory.Items
-            .Where(item => item is not null &&
-                (item.ItemSlot < InventoryConstants.FirstEquippableItemSlotIndex ||
-                item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex))
+            .Where(item => item is not null && ItemCosts.IsInBag(item))
             .ToList();
+        var keptItems = itemsToRemove.RemoveAll(item => IsKept(targetPlayer, item, isGameMaster));
+        if (keptItems > 0)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ProtectedItemsKept), keptItems).ConfigureAwait(false);
+        }
+
         if (itemsToRemove.Count == 0)
         {
             return;
@@ -119,6 +125,26 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         {
             await player.ShowBlueMessageAsync(clearedMessage).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Determines whether an item stays in the inventory, because its owner is protected from losing it: locked, bound and time-limited items,
+    /// and valuable ones as long as the player didn't enter the second password which protects them.
+    /// </summary>
+    private static bool IsKept(Player owner, Item item, bool isGameMaster)
+    {
+        if (ItemCosts.IsLocked(owner, item)
+            || item.IsBoundToOwner()
+            || item.Definition?.IsBoundToCharacter is true)
+        {
+            return true;
+        }
+
+        return !isGameMaster
+               && AccountSafetyPlugIn.Get(owner.GameContext) is { } safety
+               && safety.IsValuable(item)
+               && safety.GetEngine().IsRequired(SafetyAction.ValuableItem)
+               && !safety.IsEntered(owner);
     }
 
     /// <summary>

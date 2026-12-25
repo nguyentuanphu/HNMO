@@ -162,6 +162,9 @@
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>Couldn't add reward money, inventory is full.</value>
   </data>
+  <data name="PrizeOnTheGround" xml:space="preserve">
+    <value>Your bag is full. Your prize lies on the ground next to you: pick it up before you leave.</value>
+  </data>
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>The trade was cancelled: a trader would carry more zen than the inventory can hold.</value>
   </data>
@@ -599,6 +602,9 @@
   </data>
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item Unknown</value>
+  </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Not enough free places for the result and the rest of the stacks. Make room in your inventory first.</value>
   </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Inventory is full</value>
@@ -1066,6 +1072,9 @@ Inventory Extensions: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>The battle of the Crywolf Fortress takes place on another server.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>The Castle Siege battle takes place on game server {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>The crywolf event runs on the game server {0}.</value>
   </data>
@@ -1192,6 +1201,12 @@ Inventory Extensions: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>This map is not available.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>The pentagram system is disabled on this server.</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>Errtels are mixed here. The pentagram window also opens with Ctrl+P.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Moss the Merchant is currently closed.</value>
   </data>
@@ -1200,6 +1215,12 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="SkillLearned" xml:space="preserve">
     <value>You have learned {0}.</value>
+  </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them.</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it.</value>
   </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} is offline: your message will be delivered when they log in.</value>
@@ -1223,6 +1244,66 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
+  </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>This item can't get an option from this jewel. The jewel was not used up.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>{0} protected item(s) were kept (locked, held back as a possible duplicate, bound or protected by the second password).</value>
+  </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>You don't have the required item in your inventory.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>You have reached the maximum inventory money limit.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>Registered {0}/{1} items.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>Registered {0}/{0} items! Reward claimed.</value>
+  </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Total items registered all-time: {0}.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>Registration for this NPC is not available yet.</value>
+  </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>Castle Siege starts in {0} minute(s).</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>Castle Siege guild registration is open.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>Castle Siege mark registration is open.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Castle Siege preparations are in progress.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>Castle Siege is in progress.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>I have no quests for you.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>I have nothing to do for you. Come back with more power.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>I have nothing to do for you. You solved all my quests already.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Your level should be at least level {0}</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>You already belong to a guild</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Usage: {0} [your message]</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Your account has reached the maximum number of characters.</value>
   </data>
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>Your {0} has expired.</value>

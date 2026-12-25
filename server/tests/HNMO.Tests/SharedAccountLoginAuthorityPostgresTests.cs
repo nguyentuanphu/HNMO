@@ -15,6 +15,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
@@ -273,6 +274,31 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this.AssertLoginOutcome(s9BannedTicket, LoginResult.AccountBlocked, expectAuthenticated: false);
     }
 
+    /// <summary>A mute in one season is written to the shared account list, so that the next login doesn't take it back.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AMuteStaysAfterTheNextLoginAsync()
+    {
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_mute").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var login = "mute" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, "secret-1", AccountState.Normal).ConfigureAwait(false);
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        await LogOffPlayerAsync(server, await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false), login).ConfigureAwait(false);
+        await SeedCharacterAndVaultItemAsync(s9Db.ConnectionString, login, "MuteHero").ConfigureAwait(false);
+
+        var until = await ChatMute.MuteAsync(server.PersistenceContextProvider, s9Db.Config, "MuteHero", TimeSpan.FromHours(2)).ConfigureAwait(false);
+        Assert.That(until, Is.Not.Null);
+        Assert.That(await ReadAccountAsync(sharedDb, login, static account => account.ChatBanUntil).ConfigureAwait(false), Is.EqualTo(until).Within(TimeSpan.FromSeconds(1)));
+
+        SeasonSharedAccounts.Reset();
+        var player = await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false);
+        this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(player.Account!.ChatBanUntil, Is.EqualTo(until).Within(TimeSpan.FromSeconds(1)));
+        await LogOffPlayerAsync(server, player, login).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Verifies Owner decision 7815347054 #3 and fail-closed outage behavior on Classic and S9: missing canonical
     /// accounts refuse password and ticket login with <see cref="LoginResult.InvalidPassword"/> without reporting a
@@ -407,8 +433,14 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
     private void AssertLoginOutcome(Player player, LoginResult expected, bool expectAuthenticated)
     {
+        string logs;
+        lock (this._capturedLogs)
+        {
+            logs = string.Join('\n', this._capturedLogs); // the servers still write while the test reads
+        }
+
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
-            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{string.Join('\n', this._capturedLogs)}");
+            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{logs}");
         if (expectAuthenticated)
         {
             Assert.That(player.Account, Is.Not.Null);
@@ -471,6 +503,12 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         mapInitializer.PlugInManager = gameServer.PlugInManager;
         mapInitializer.PathFinderPool = gameServer.PathFinderPool;
         return gameServer;
+    }
+
+    private static async Task<T> ReadAccountAsync<T>(RealmDb database, string login, Func<Account, T> read)
+    {
+        using var context = new PostgresSharedAccountStore(database.ConnectionString, NullLoggerFactory.Instance).CreateNewPlayerContext(database.Config);
+        return read((await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!);
     }
 
     private static IContext OpenDatabaseContext(string connectionString, out IDisposable configuratorScope)

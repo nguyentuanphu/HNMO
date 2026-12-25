@@ -112,6 +112,8 @@ public sealed class TimetableEngineTest
         Assert.That(snapshot.Entries[0].EndsAtUtc, Is.EqualTo(new DateTime(2026, 11, 16, 9, 50, 0, DateTimeKind.Utc)));
         Assert.That(snapshot.Entries[1].IsActive, Is.False);
         Assert.That(snapshot.Entries[1].NextStartUtc, Is.EqualTo(new DateTime(2026, 11, 16, 10, 0, 0, DateTimeKind.Utc)));
+        DesktopAnswerFiles.Check("timetable", TimetableStateWriter.Write(snapshot));
+        DesktopAnswerFiles.Check("timetable-off", TimetableStateWriter.Write(TimetableEngine.BuildSnapshot(config, enabled: false, utcNow, sources, [])));
     }
 
     /// <summary>Find-the-GM winners persist through <see cref="HnmoStateStore"/> and cap at 20 entries.</summary>

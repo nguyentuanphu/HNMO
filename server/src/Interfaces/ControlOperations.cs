@@ -165,6 +165,7 @@ public static class ControlOperations
 
         var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
         IReadOnlyList<string> databases = [];
+        var separateSeasonSix = ReadSeparateSeasonSix(() => File.OpenRead(Path.Combine(fullSaveDir, HostSettingsStore.FileName)));
         var checksums = new Dictionary<string, string>(StringComparer.Ordinal);
         var isEncrypted = false;
         byte[]? plaintext = null;
@@ -179,7 +180,7 @@ public static class ControlOperations
                 using var memory = new MemoryStream();
                 try
                 {
-                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
+                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     plaintext = memory.ToArray();
                     encrypted = BackupCrypto.Encrypt(plaintext, effectiveKey, BackupCrypto.BackupZipContext);
                     using var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None);
@@ -200,7 +201,7 @@ public static class ControlOperations
             {
                 using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
+                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, separateSeasonSix, out databases, checksums);
                     fs.Flush(flushToDisk: true);
                 }
             }
@@ -245,7 +246,8 @@ public static class ControlOperations
             databases,
             IsEncrypted: isEncrypted,
             HasChecksums: true,
-            IsLegacyFormat: false);
+            IsLegacyFormat: false,
+            SeparateSeasonSix: separateSeasonSix);
         BackupDumpCache[Path.GetFullPath(zipPath)] = new CachedBackupInfo(info.Length, info.LastWriteTimeUtc.Ticks, keyFingerprint, backupInfo);
         return backupInfo;
     }
@@ -267,7 +269,8 @@ public static class ControlOperations
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
     /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
     /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
-    /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
+    /// over a held one stopped half-way), unfinished files and the copies kept of damaged ones
+    /// (<see cref="SharedStateFile.DamagedCopyExtension"/>; the hub state's belongs to its own server only). The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
     /// holds secrets and has to be kept private.
     /// </summary>
@@ -298,7 +301,8 @@ public static class ControlOperations
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
-            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
+            || rel.EndsWith(SharedStateFile.DamagedCopyExtension, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -457,6 +461,36 @@ public static class ControlOperations
     {
         using var zip = OpenBackupArchive(zipPath, out _, encryptionKey);
         return ReadBackupContents(zip);
+    }
+
+    /// <summary>
+    /// The mode a backup was made in (see <see cref="BackupInfo"/>), from its <see cref="BackupContentsEntryName"/>, or from
+    /// the settings file inside for a backup of an older HNMO.
+    /// </summary>
+    /// <param name="zipPath">The backup archive.</param>
+    /// <returns>Whether Season 6.3 had its own database, or null when the backup doesn't say it.</returns>
+    public static bool? ReadBackupSeparateSeasonSix(string zipPath)
+        => InspectBackupFileInfo(new FileInfo(zipPath), encryptionKey: null).SeparateSeasonSix;
+
+    private static bool? ReadSeparateSeasonSix(ZipArchive zip, BackupContents? contents)
+        => contents?.SeparateSeasonSix
+            ?? (zip.GetEntry($"save/{HostSettingsStore.FileName}") is { Length: <= 1024 * 1024 } settings ? ReadSeparateSeasonSix(settings.Open) : null);
+
+    // Reads only this one setting: loading the settings file properly could migrate and rewrite it.
+    private static bool? ReadSeparateSeasonSix(Func<Stream> openSettings)
+    {
+        try
+        {
+            using var stream = openSettings();
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                ? document.RootElement.TryGetProperty(nameof(HostSettings.StandaloneSharedHostMode), out var value) && value.ValueKind == JsonValueKind.True
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -1094,6 +1128,18 @@ public static class ControlOperations
                 continue;
             }
 
+            if (PathComparer.Equals(rel, HostAgreementLog.FileName))
+            {
+                // The evidence of the host agreement: a restore adds to it and never replaces it. Another folder's
+                // evidence comes only together with that folder's identity.
+                if (takeIdentity)
+                {
+                    AddHostAgreements(fullSaveDir, entry);
+                }
+
+                continue;
+            }
+
             if (IdentityFileNames.Contains(rel, PathComparer))
             {
                 // Written last, below, together (or not at all when the host keeps this folder's identity).
@@ -1521,6 +1567,20 @@ public static class ControlOperations
         return memory.ToArray();
     }
 
+    /// <summary>Adds the host agreement's acceptances of a backup to the ones here.</summary>
+    private static void AddHostAgreements(string fullSaveDir, ZipArchiveEntry entry)
+    {
+        EnsureNoReparsePointAlongPath(fullSaveDir, HostAgreementLog.PathIn(fullSaveDir));
+        try
+        {
+            HostAgreementLog.AddMissing(fullSaveDir, ReadAll(entry));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // What is here stays as it is, and the host is asked again if nothing is: no reason to stop a restore half-way.
+        }
+    }
+
     /// <summary>Writes a file whole: a temporary file beside it, flushed to the disk, then renamed over it.</summary>
     private static void WriteWhole(string path, byte[] bytes, Action<string>? restrictFile = null)
     {
@@ -1571,6 +1631,7 @@ public static class ControlOperations
         string? databaseDumpSqlPath,
         bool hasDatabaseDump,
         bool isManual,
+        bool? separateSeasonSix,
         out IReadOnlyList<string> databases,
         Dictionary<string, string> checksums)
     {
@@ -1652,7 +1713,7 @@ public static class ControlOperations
         {
             JsonSerializer.Serialize(
                 stream,
-                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums, isManual));
+                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums, isManual, separateSeasonSix));
         }
     }
 
@@ -1777,11 +1838,9 @@ public static class ControlOperations
 
     private static byte[] MergePreservedLiveCredentials(byte[] restoredBytes, string liveSettingsPath)
     {
-        if (!File.Exists(liveSettingsPath))
-        {
-            return restoredBytes;
-        }
-
+        // The credentials are the live file's. When it is damaged or gone, HNMO still knows the ones it last read.
+        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+        var hasLiveFile = File.Exists(liveSettingsPath);
         JsonObject restoredObj;
         try
         {
@@ -1793,32 +1852,59 @@ public static class ControlOperations
             throw new InvalidDataException("Backup hnmo-settings.json is malformed JSON; refusing to overwrite live settings.", ex);
         }
 
-        byte[] liveBytes;
+        if (!HostSettingsStore.IsReadable(Encoding.UTF8.GetString(restoredBytes)))
+        {
+            throw new InvalidDataException("The settings in this backup (hnmo-settings.json) are damaged; refusing to overwrite live settings. Choose another backup. / Cài đặt trong bản sao lưu này (hnmo-settings.json) bị hỏng nên không ghi đè cài đặt hiện tại. Hãy chọn bản sao lưu khác.");
+        }
+
+        if (!hasLiveFile && lastRead is null)
+        {
+            return restoredBytes;
+        }
+
+        byte[] liveBytes = [];
         try
         {
-            liveBytes = File.ReadAllBytes(liveSettingsPath);
+            if (hasLiveFile)
+            {
+                liveBytes = File.ReadAllBytes(liveSettingsPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new InvalidDataException("Could not read live hnmo-settings.json to preserve credentials; refusing to overwrite live settings.", ex);
         }
 
-        JsonObject liveObj;
+        JsonObject? liveObj = null;
+        JsonException? damage = null;
         try
         {
-            liveObj = JsonNode.Parse(liveBytes) as JsonObject
-                ?? throw new InvalidDataException("Live hnmo-settings.json is not a valid JSON object; refusing to overwrite live credentials.");
+            liveObj = hasLiveFile ? JsonNode.Parse(liveBytes) as JsonObject : null;
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Live hnmo-settings.json is malformed JSON; refusing to overwrite live credentials.", ex);
+            damage = ex;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(liveBytes);
         }
 
-        if (RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false))
+        // A damaged file is what the host repairs with this restore. It can also be a JSON object in which a value has the
+        // wrong type: what it still tells counts, the rest comes from what HNMO last read.
+        var liveIsReadable = liveObj is not null && !HostSettingsStore.IsUnreadable(liveSettingsPath);
+        if (!liveIsReadable && lastRead is null)
+        {
+            throw new InvalidDataException("Live hnmo-settings.json is damaged; refusing to overwrite live credentials.", damage);
+        }
+
+        var changed = liveObj is not null && RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false);
+        if (!liveIsReadable)
+        {
+            changed |= RestoreEmptyCredentials(restoredObj, lastRead!, insideConnectionStrings: false);
+        }
+
+        if (changed)
         {
             return Encoding.UTF8.GetBytes(restoredObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -2347,7 +2433,8 @@ public static class ControlOperations
                 contents?.Databases,
                 IsEncrypted: isEncrypted,
                 HasChecksums: hasChecksums,
-                IsLegacyFormat: isLegacy);
+                IsLegacyFormat: isLegacy,
+                SeparateSeasonSix: ReadSeparateSeasonSix(zip, contents));
             BackupDumpCache[fullPath] = new CachedBackupInfo(file.Length, file.LastWriteTimeUtc.Ticks, keyFingerprint, result);
             return result;
         }

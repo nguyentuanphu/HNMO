@@ -1288,6 +1288,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<bool>("ClientActionPerformed")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("FinishedQuestNumbers")
+                        .HasColumnType("text");
+
                     b.Property<short>("Group")
                         .HasColumnType("smallint");
 

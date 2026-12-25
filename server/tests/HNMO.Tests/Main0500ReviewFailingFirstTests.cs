@@ -268,7 +268,14 @@ public class Main0500ReviewFailingFirstTests
         }
         finally
         {
-            tempDir.Delete(true);
+            try
+            {
+                tempDir.Delete(true);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // A loaded library stays loaded until the process ends, and Windows keeps its file as long.
+            }
         }
     }
 

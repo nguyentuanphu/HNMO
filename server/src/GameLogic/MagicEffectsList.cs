@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic;
 
-using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using HNMO.AttributeSystem;
@@ -16,7 +15,6 @@ using HNMO.GameLogic.Views.World;
 public class MagicEffectsList : AsyncDisposable
 {
     private const byte InvisibleEffectStartIndex = 200;
-    private readonly BitArray _contains = new(0x100);
     private readonly IAttackable _owner;
     private readonly Lock _sync = new();
     private readonly SortedList<short, MagicEffect> _activeEffects = new(6);
@@ -31,7 +29,8 @@ public class MagicEffectsList : AsyncDisposable
     }
 
     /// <summary>
-    /// Gets the active visible effect ids.
+    /// Gets the active visible effects. The packets have one byte for the number of an effect, so an effect with
+    /// another number, which a host can choose, is active but not shown.
     /// </summary>
     public IList<MagicEffect> VisibleEffects
     {
@@ -39,7 +38,7 @@ public class MagicEffectsList : AsyncDisposable
         {
             lock (this._sync)
             {
-                return this._activeEffects.Values.Where(me => me.Definition.InformObservers).ToList();
+                return this._activeEffects.Values.Where(me => me.Definition.InformObservers && me.Id is >= 0 and <= byte.MaxValue).ToList();
             }
         }
     }
@@ -170,7 +169,7 @@ public class MagicEffectsList : AsyncDisposable
                 return;
             }
 
-            if (this._contains[effect.Id])
+            if (this._activeEffects.ContainsKey(effect.Id))
             {
                 added = this.UpdateEffect(effect);
             }
@@ -228,7 +227,6 @@ public class MagicEffectsList : AsyncDisposable
                 if (this._activeEffects.Count > 0 && ReferenceEquals(this._activeEffects.Values[0], first))
                 {
                     this._activeEffects.RemoveAt(0);
-                    this._contains[first.Id] = false;
                     orphanedPowerUps = first.PowerUpElements.ToList();
                 }
             }
@@ -327,7 +325,6 @@ public class MagicEffectsList : AsyncDisposable
             }
 
             this._activeEffects.Remove(effect.Id);
-            this._contains[effect.Id] = false;
         }
 
         foreach (var powerUp in effect.PowerUpElements)
@@ -359,7 +356,6 @@ public class MagicEffectsList : AsyncDisposable
     private void AddFreshEffect(MagicEffect effect)
     {
         this._activeEffects.Add(effect.Id, effect);
-        this._contains[effect.Id] = true;
 
         // Subscribe while still holding the lock, so a concurrently
         // firing expiry timer blocks on _sync until the add is fully
@@ -393,7 +389,6 @@ public class MagicEffectsList : AsyncDisposable
             // bookkeeping and track the fresh effect instead of calling
             // ResetTimer() on a dead timer, which would throw.
             this._activeEffects.Remove(magicEffect.Id);
-            this._contains[magicEffect.Id] = false;
             foreach (var powerUp in magicEffect.PowerUpElements)
             {
                 this._owner.Attributes.RemoveElement(powerUp.Element, powerUp.Target);
@@ -422,7 +417,6 @@ public class MagicEffectsList : AsyncDisposable
         if (!magicEffect.TryResetTimer())
         {
             this._activeEffects.Remove(magicEffect.Id);
-            this._contains[magicEffect.Id] = false;
             foreach (var powerUp in magicEffect.PowerUpElements)
             {
                 this._owner.Attributes.RemoveElement(powerUp.Element, powerUp.Target);

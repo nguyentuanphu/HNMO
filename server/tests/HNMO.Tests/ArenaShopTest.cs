@@ -54,6 +54,7 @@ public sealed class ArenaShopTest
         Assert.That(player.Inventory.Items.Single().Definition!.Number, Is.EqualTo(13));
 
         Assert.That(shop.StateOf(player), Is.Not.Null);
+        DesktopAnswerFiles.Check("arena-home", HNMO.GameServer.MessageHandler.HnmoArenaTravelRequestHandlerPlugIn.WriteState(false, "buyer", string.Empty, null, null, null, null, null, shop.StateOf(player)));
         Assert.That((await shop.BuyAsync(player, 999).ConfigureAwait(false)).En, Does.Contain("isn't in the shop"));
     }
 

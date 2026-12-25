@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { coinRewardsShown } from './ui/coinRewards.js';
 
@@ -345,7 +346,7 @@ export class AccountTransactionHistory {
         const level = item?.Level ?? item?.level ?? 0;
         const name = (this.vi ? nameVi || nameEn : nameEn || nameVi) || l.id;
         const lvl = level > 0 ? ` +${level}` : '';
-        row.append(this.node('span', `${name}${lvl} — ${this.fmtNumber(l.price)} ${l.currency ?? 'Zen'} · ${this.fmtTime(l.expiresAt)}`));
+        row.append(this.node('span', `${name}${lvl} — ${this.fmtNumber(l.price)} ${coinName(l.currency ?? 'Zen')} · ${this.fmtTime(l.expiresAt)}`));
         const cancelBtn = this.node('button', this.t('Cancel', 'Hủy'), 'secondary');
         cancelBtn.type = 'button';
         cancelBtn.addEventListener('click', () => { void this.cancelListing(l.id); });
@@ -361,7 +362,7 @@ export class AccountTransactionHistory {
         c.balanceChange!.action === 'MarketPurchase' ? this.t('Coin purchase', 'Mua bằng Coin')
           : c.balanceChange!.action === 'MarketSale' ? this.t('Coin sale', 'Bán nhận Coin')
             : this.t('Market access fee', 'Phí mở quyền chợ'),
-        `${c.amount > 0 ? '+' : ''}${this.fmtNumber(c.amount)} ${c.coinType}`,
+        `${c.amount > 0 ? '+' : ''}${this.fmtNumber(c.amount)} ${coinName(c.coinType)}`,
         c.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
       ]);
 
@@ -416,7 +417,7 @@ export class AccountTransactionHistory {
       .map((c) => [
         this.fmtTime(c.createdAt),
         this.t('Clear master skill points', 'Tẩy điểm Master'),
-        `${this.fmtNumber(Math.abs(c.amount))} ${c.coinType}`,
+        `${this.fmtNumber(Math.abs(c.amount))} ${coinName(c.coinType)}`,
         c.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
       ]);
 
@@ -484,7 +485,7 @@ export class AccountTransactionHistory {
       const rows = ledger.map((entry) => [
         this.fmtTime(entry.createdAt),
         this.describeLedgerEntry(entry),
-        `${entry.amount > 0 ? '+' : ''}${this.fmtNumber(entry.amount)} ${entry.coinType}`,
+        `${entry.amount > 0 ? '+' : ''}${this.fmtNumber(entry.amount)} ${coinName(entry.coinType)}`,
         entry.pending ? this.t('Pending', 'Đang chờ') : this.t('Recorded', 'Đã ghi nhận'),
       ]);
       panel.append(this.renderTable([

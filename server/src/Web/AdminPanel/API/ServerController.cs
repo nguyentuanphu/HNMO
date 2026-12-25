@@ -42,7 +42,7 @@ namespace HNMO.Web.AdminPanel.API
         }
 
         /// <summary>Verifies that the caller's API key has at least Operator role and returns its granted roles.</summary>
-        /// <returns>The role list for website key readiness probes.</returns>
+        /// <returns>The role list for website key readiness probes, and what a new account gets as welcome coins.</returns>
         [HttpGet("website/key-check")]
         [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.Operator)]
         public IActionResult WebsiteKeyCheck()
@@ -51,7 +51,7 @@ namespace HNMO.Web.AdminPanel.API
                 .Select(c => c.Value)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
-            return this.Ok(new { ok = true, roles });
+            return this.Ok(new { ok = true, roles, welcomeCoins = HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer()?.ToString() ?? string.Empty });
         }
 
         /// <summary>

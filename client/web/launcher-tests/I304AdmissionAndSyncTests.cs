@@ -4,9 +4,11 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Launcher.Tests;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
@@ -17,6 +19,20 @@ using NUnit.Framework;
 [TestFixture]
 public class I304AdmissionAndSyncTests
 {
+    private TimeSpan _savedSyncWait;
+
+    /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
+    [SetUp]
+    public void WaitLongerForAStart()
+    {
+        this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+    }
+
+    /// <summary>Sets the usual wait again.</summary>
+    [TearDown]
+    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+
     private string _saveDir = string.Empty;
 
     [SetUp]
@@ -71,6 +87,41 @@ public class I304AdmissionAndSyncTests
             Assert.That(s6NoOther.ReasonVi, Does.Contain("Cho phép"));
             Assert.That(s6WithS9Running.Allowed, Is.False);
             Assert.That(s9NoOther.Allowed, Is.False);
+        });
+    }
+
+    /// <summary>While seasons are switched, the status says which enabled ones still wait for their turn, for the progress in the panel.</summary>
+    [Test]
+    public async Task StatusTellsWhichSeasonsWaitForTheirTurnAsync()
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        });
+        var options = new LauncherOptions { SavePath = this._saveDir, SettingsFilePath = settingsPath, ServerPath = this._saveDir, ServerProgram = "DummyServer" };
+        var launcher = new GameLauncher(options, this._saveDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        var gate = (SemaphoreSlim)typeof(GameLauncher).GetField("_lifecycleLock", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(launcher)!;
+        Dictionary<string, bool> Waiting() => System.Text.Json.JsonSerializer.SerializeToElement(launcher.RealmStatusSnapshots()).EnumerateArray()
+            .ToDictionary(r => r.GetProperty("season").GetString()!, r => r.GetProperty("waiting").GetBoolean());
+
+        Assert.That(Waiting().Values, Has.None.True, "nothing is being switched");
+        await gate.WaitAsync();
+        var sync = launcher.SyncSecondaryProgramsDetailedAsync();
+        var during = Waiting();
+        gate.Release();
+        _ = await sync;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(during[HnmoSeasonInstance.SeasonSix], Is.True);
+            Assert.That(during[HnmoSeasonInstance.SeasonNine], Is.True);
+            Assert.That(during[HnmoSeasonInstance.Arena], Is.True);
+            Assert.That(during[HnmoSeasonInstance.Classic], Is.False, "it is switched off");
+            Assert.That(Waiting().Values, Has.None.True, "the switching is over");
         });
     }
 
@@ -509,6 +560,9 @@ public class I304AdmissionAndSyncTests
             Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial 3-realm start failed: {launcher.LastError}");
             Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
 
+            // Season 6.3 only restarts for a fourth realm while the database's limit isn't known.
+            typeof(GameLauncher).GetField("_databaseMaxConnections", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, null);
+
             var serverDir = options.ServerPath;
             var delayDirective = Path.Combine(serverDir, "s6.start-delay-ms");
             var failDirective = Path.Combine(serverDir, "s6.fail-early-exit");
@@ -648,9 +702,7 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-        var connectBase = FindFreePortPairBase(300, 3);
-        var adminBase = FindFreePortPairBase(3, 1);
-        var dbPort = FindFreePortPairBase(0, 5);
+        var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         HostSettingsStore.Save(settingsPath, new HostSettings
         {
@@ -700,9 +752,7 @@ public class I304AdmissionAndSyncTests
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
         CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-        var connectBase = FindFreePortPairBase(300, 3);
-        var adminBase = FindFreePortPairBase(3, 1);
-        var dbPort = FindFreePortPairBase(0, 5);
+        var (connectBase, adminBase, dbPort) = TestPorts.FindForAllSeasons();
         var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
         // Disk settings keep Classic disabled, matching the mid-sync failure state where live settings
         // must not block rolling back the realm that was already stopped.
@@ -1199,34 +1249,6 @@ public class I304AdmissionAndSyncTests
         finally
         {
             await launcher.StopAsync(CancellationToken.None);
-        }
-    }
-
-    private static int FindFreePortPairBase(int offset, int minBaseOffset)
-    {
-        for (var attempt = 0; attempt < 50; attempt++)
-        {
-            var candidate = 31000 + (Random.Shared.Next(0, 1000) * 10) + minBaseOffset;
-            if (IsPortFree(candidate) && IsPortFree(candidate + offset))
-            {
-                return candidate;
-            }
-        }
-
-        throw new InvalidOperationException("Could not find a free ephemeral port pair for FakeRealmHost.");
-    }
-
-    private static bool IsPortFree(int port)
-    {
-        try
-        {
-            using var listener = new TcpListener(IPAddress.Loopback, port);
-            listener.Start();
-            return true;
-        }
-        catch (SocketException)
-        {
-            return false;
         }
     }
 

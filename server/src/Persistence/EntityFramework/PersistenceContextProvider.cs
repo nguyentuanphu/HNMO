@@ -13,6 +13,27 @@ using Nito.Disposables;
 using Npgsql;
 
 /// <summary>
+/// Reports the provisioning and seeding state of a realm's database.
+/// </summary>
+public enum WorldDatabaseSeedStatus
+{
+    /// <summary>
+    /// The database cannot be reached or has not been created yet.
+    /// </summary>
+    DatabaseMissing,
+
+    /// <summary>
+    /// The database exists (with or without schema tables) but has no seeded <see cref="GameConfiguration"/>.
+    /// </summary>
+    Empty,
+
+    /// <summary>
+    /// The database exists with applied migrations and contains a <see cref="GameConfiguration"/>.
+    /// </summary>
+    Seeded,
+}
+
+/// <summary>
 /// The persistence context provider for the persistence implemented with entity framework core.
 /// </summary>
 public class PersistenceContextProvider : IMigratableDatabaseContextProvider
@@ -271,6 +292,48 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     }
 
     /// <summary>
+    /// Classifies a realm's database state from its existence, emptiness, and configuration probes.
+    /// </summary>
+    /// <param name="databaseExistsAsync">Probe indicating whether EF migrations are present.</param>
+    /// <param name="isExistingDatabaseEmptyAsync">Probe indicating whether the database exists with no tables.</param>
+    /// <param name="configurationExistsAsync">Probe indicating whether a <see cref="GameConfiguration"/> exists.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The classified <see cref="WorldDatabaseSeedStatus"/>.</returns>
+    public static async Task<WorldDatabaseSeedStatus> CheckWorldSeededAsync(
+        Func<CancellationToken, Task<bool>> databaseExistsAsync,
+        Func<CancellationToken, Task<bool>> isExistingDatabaseEmptyAsync,
+        Func<CancellationToken, Task<bool>> configurationExistsAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(databaseExistsAsync);
+        ArgumentNullException.ThrowIfNull(isExistingDatabaseEmptyAsync);
+        ArgumentNullException.ThrowIfNull(configurationExistsAsync);
+
+        if (!await databaseExistsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return await isExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false)
+                ? WorldDatabaseSeedStatus.Empty
+                : WorldDatabaseSeedStatus.DatabaseMissing;
+        }
+
+        return await configurationExistsAsync(cancellationToken).ConfigureAwait(false)
+            ? WorldDatabaseSeedStatus.Seeded
+            : WorldDatabaseSeedStatus.Empty;
+    }
+
+    /// <summary>
+    /// Checks whether the configured database is missing, empty/unseeded, or seeded with a <see cref="GameConfiguration"/>.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The current <see cref="WorldDatabaseSeedStatus"/>.</returns>
+    public Task<WorldDatabaseSeedStatus> CheckWorldSeededAsync(CancellationToken cancellationToken = default)
+        => CheckWorldSeededAsync(
+            this.DatabaseExistsAsync,
+            this.IsExistingDatabaseEmptyAsync,
+            this.ConfigurationExistsAsync,
+            cancellationToken);
+
+    /// <summary>
     /// Decides if the first-time initialization has to drop the database before it builds it again.
     /// It returns <c>true</c> only when <paramref name="reinit"/> is requested, or when a successful
     /// connection and query proves the database exists, contains tables, and has no applied EF migrations
@@ -509,6 +572,11 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
             // After a deliberate drop, a leftover copy of an earlier snapshot restore must not come back as the new database.
             await this.ApplyAllPendingUpdatesAsync(recoverInterruptedSwap: !dropExistingDatabase).ConfigureAwait(false);
+            if (dropExistingDatabase)
+            {
+                await using var newDatabase = new EntityDataContext();
+                await PostgresMissedWelcomeCoins.SkipOnNewDatabaseAsync(newDatabase.Database.GetConnectionString()!).ConfigureAwait(false);
+            }
 
             // We create a new repository provider so that the previously loaded data is not effective anymore.
             this.ResetCache();

@@ -199,6 +199,14 @@ public class CastleSiegeRegistrationTests
         Assert.That(fixture.Player.Inventory.GetItem(itemSlot), Is.SameAs(item));
 
         item.Level = fixture.CastleSiegeConfiguration.SignOfLordItemLevel;
+
+        // Not while the bag has a backup (an open trade or crafting dialog).
+        fixture.Player.BackupInventory = new BackupItemStorage(fixture.Player.Inventory.ItemStorage);
+        await action.RegisterMarkAsync(fixture.Player, fixture.Context, itemSlot).ConfigureAwait(false);
+        Assert.That(fixture.Player.Inventory.GetItem(itemSlot), Is.SameAs(item));
+        Assert.That(fixture.Context.RegisteredGuilds[fixture.PersistentGuildId].Marks, Is.Zero);
+        fixture.Player.BackupInventory = null;
+
         await action.RegisterMarkAsync(fixture.Player, fixture.Context, itemSlot).ConfigureAwait(false);
         Mock.Get(markView).Verify(
             plugIn => plugIn.ShowMarkRegistrationResultAsync(CastleSiegeMarkRegistrationResult.Success, GuildName, 1),
@@ -223,6 +231,35 @@ public class CastleSiegeRegistrationTests
                 false,
                 1),
             Times.Once);
+    }
+
+    /// <summary>
+    /// Verifies that a mark costs one piece of a stack, down to the last one.
+    /// </summary>
+    [Test]
+    public async ValueTask MarkRegistrationTakesOnePieceOfAStackAsync()
+    {
+        const byte itemSlot = 20;
+        var fixture = await CreateRegisteredFixtureAsync().ConfigureAwait(false);
+        fixture.Context.SetPeriod(fixture.Context.Schedule.GetCurrentPeriod(new DateTime(2026, 8, 4, 12, 0, 0, DateTimeKind.Utc)));
+        var item = fixture.Player.PersistenceContext.CreateNew<Item>();
+        item.Definition = fixture.CastleSiegeConfiguration.SignOfLordItemDefinition;
+        item.Definition!.Durability = 10;
+        item.Level = fixture.CastleSiegeConfiguration.SignOfLordItemLevel;
+        item.Durability = 3;
+        await fixture.Player.Inventory!.AddItemAsync(itemSlot, item).ConfigureAwait(false);
+
+        for (var marks = 1; marks <= 3; marks++)
+        {
+            await new CastleSiegeRegisterMarkAction().RegisterMarkAsync(fixture.Player, fixture.Context, itemSlot).ConfigureAwait(false);
+
+            Assert.That(fixture.Context.RegisteredGuilds[fixture.PersistentGuildId].Marks, Is.EqualTo(marks));
+            Assert.That(fixture.Player.Inventory.GetItem(itemSlot), marks < 3 ? Is.SameAs(item) : Is.Null);
+            if (marks < 3)
+            {
+                Assert.That(item.Durability, Is.EqualTo(3 - marks));
+            }
+        }
     }
 
     /// <summary>

@@ -21,6 +21,11 @@ using HNMO.DataModel.Configuration;
 /// <param name="TributeMoney">The accumulated tribute.</param>
 /// <param name="Registrations">The registered guilds.</param>
 /// <param name="Npcs">The configured Castle Siege NPCs.</param>
+/// <param name="RewardItemGroup">The item group of the participation reward item, if configured.</param>
+/// <param name="RewardItemNumber">The item number of the participation reward item, if configured.</param>
+/// <param name="GuildScoreCastleSiege">The guild score awarded to the winning guild.</param>
+/// <param name="GuildScoreCastleSiegeMembers">The guild score awarded to winning alliance member guilds.</param>
+/// <param name="ParticipantRewardMinSeconds">The minimum participation time in seconds for the item reward.</param>
 public sealed record CastleSiegeAdministrationSnapshot(
     CastleSiegeState State,
     DateTime StateStartTimeUtc,
@@ -33,4 +38,9 @@ public sealed record CastleSiegeAdministrationSnapshot(
     int HuntTax,
     long TributeMoney,
     IReadOnlyList<CastleSiegeRegistrationSnapshot> Registrations,
-    IReadOnlyList<CastleSiegeNpcAdministrationSnapshot> Npcs);
+    IReadOnlyList<CastleSiegeNpcAdministrationSnapshot> Npcs,
+    byte? RewardItemGroup = null,
+    short? RewardItemNumber = null,
+    int GuildScoreCastleSiege = 0,
+    int GuildScoreCastleSiegeMembers = 0,
+    int ParticipantRewardMinSeconds = 0);

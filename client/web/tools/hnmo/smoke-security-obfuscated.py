@@ -2,14 +2,14 @@
 """Repeatable #10b smoke harness for obfuscated + Ed25519-signed 3-realm HNMO builds.
 
 Verifies end-to-end under isolated temporary ports and directories (auto-cleaned on exit):
-  1. Isolated HNMO.Integrity build embedding disposable Ed25519 public keys (repo .pem & bin untouched).
+  1. Isolated HNMO.Integrity and HNMO.Security.Core builds embedding disposable Ed25519 public keys (repo .pem & bin untouched).
   2. Obfuscar obfuscation of server assemblies (obfuscar.xml.in) + web bridge (obfuscar-bridge.xml.in).
   3. Signed package assembly & verification via write-update-manifest.py + package-signing.py (v1.0.6).
   4. Real MachineId probe + no-license 10-player cap on obfuscated S6.
   5. Simultaneous obfuscated + signed 3-realm boot (S6 + S9 + Arena) with valid signed v2 license (120 players).
   6. Tampered license signature & wrong-season ("classic"-only) license rejection on obfuscated S6.
   7. Tampered obfuscated binary (#10a: --Integrity:OnMismatch=refuse keeps S6 online capped at 10 + EN/VI warning)
-     and tampered HNMO.integrity.sig (fail-closed refusal).
+     and tampered HNMO.integrity.sig (the same; refused with HNMO_REQUIRE_SIGNED=1).
   8. Live obfuscated HNMO.exe update check & policy sync:
        - Tampered manifest signature refused.
        - Valid signed v1.0.9 manifest + signed featurePolicy persisted to save/developer-hub.json.
@@ -47,6 +47,7 @@ HNMO_TOOLS_DIR = TOOLS_DIR / "hnmo"
 SERVER_STARTUP_PROJ = REPO_ROOT / "server" / "src" / "Startup" / "HNMO.Startup.csproj"
 WEB_BRIDGE_PROJ = REPO_ROOT / "client" / "web" / "bridge" / "HNMO.Web.csproj"
 INTEGRITY_SRC_DIR = REPO_ROOT / "server" / "src" / "Integrity"
+SECURITY_CORE_SRC_DIR = REPO_ROOT / "server" / "src" / "Security" / "HNMO.Security.Core"
 PROJECT_ID_FILE = REPO_ROOT / "PROJECT_ID.txt"
 FORBIDDEN_PORTS = {56530, 20530}
 
@@ -308,6 +309,86 @@ def copy_runtime_folder(src: Path, dst: Path) -> None:
             shutil.copy2(Path(root) / name, target_dir / name)
 
 
+def write_version_source(proj_dir: Path, hnmo_version: str, packaged_build: bool) -> Path:
+    packaged_flag = "true" if packaged_build else "false"
+    version_g_cs = proj_dir / "HnmoVersion.g.cs"
+    version_g_cs.write_text(
+        f'[assembly: System.Reflection.AssemblyVersion("{hnmo_version}.0")]\n'
+        f'[assembly: System.Reflection.AssemblyFileVersion("{hnmo_version}.0")]\n'
+        f'[assembly: System.Reflection.AssemblyInformationalVersion("{hnmo_version}")]\n'
+        f'[assembly: System.Reflection.AssemblyMetadata("HNMO.PackagedBuild", "{packaged_flag}")]\n',
+        encoding="utf-8",
+    )
+    return version_g_cs
+
+
+def build_isolated_security_core_dll(work_dir: Path, integrity_pub: Path, licence_pub: Path, hnmo_version: str,
+                                     *, packaged_build: bool = False) -> Path:
+    """The security library checks every licence a second time with keys of its own, so it needs the disposable keys too."""
+    proj_dir = work_dir / "core-build"
+    out_dir = work_dir / "core-out"
+    proj_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cs_files = sorted(
+        p for p in SECURITY_CORE_SRC_DIR.rglob("*.cs")
+        if "obj" not in p.parts and "bin" not in p.parts
+    )
+    if not cs_files:
+        raise RuntimeError(f"No .cs files in {SECURITY_CORE_SRC_DIR}")
+
+    # No native library belongs to this build: a native one always has the release keys.
+    native_g_cs = proj_dir / "NativeRequirement.g.cs"
+    native_g_cs.write_text(
+        'namespace HNMO.Security.Core;\ninternal static class NativeRequirementList { internal const string Rids = ""; }\n',
+        encoding="utf-8",
+    )
+    cs_files.extend([
+        REPO_ROOT / "server" / "src" / "SharedAssemblyInfo.cs",
+        REPO_ROOT / "server" / "src" / "SharedGlobalUsings.cs",
+        write_version_source(proj_dir, hnmo_version, packaged_build),
+        native_g_cs,
+    ])
+
+    compile_items = "\n    ".join(f'<Compile Include="{p}" />' for p in cs_files)
+    csproj = f"""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.Security.Core</AssemblyName>
+    <RootNamespace>HNMO.Security.Core</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <RunAnalyzers>false</RunAnalyzers>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    {compile_items}
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="{integrity_pub}" LogicalName="HNMO.Security.Core.integrity-pub.pem" />
+    <EmbeddedResource Include="{licence_pub}" LogicalName="HNMO.Security.Core.licence-pub.pem" />
+    <EmbeddedResource Include="{HNMO_TOOLS_DIR / 'legacy-build-pub.pem'}" LogicalName="HNMO.Security.Core.legacy-build-pub.pem" />
+  </ItemGroup>
+</Project>
+"""
+    csproj_path = proj_dir / "HNMO.Security.Core.csproj"
+    csproj_path.write_text(csproj, encoding="utf-8")
+    res = run_cmd([
+        "dotnet", "build", str(csproj_path), "-c", "Release",
+        "-p:ci=true", "-nodeReuse:false", "-o", str(out_dir), "-v", "quiet",
+    ], capture=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"Isolated HNMO.Security.Core build failed:\n{res.stdout}\n{res.stderr}")
+    dll_path = out_dir / "HNMO.Security.Core.dll"
+    if not dll_path.is_file():
+        raise RuntimeError("Isolated build did not produce HNMO.Security.Core.dll")
+    return dll_path
+
+
 def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
                                  integrity_pub: Path, licence_pub: Path, hub_link_pub: Path, hnmo_version: str,
                                  *, packaged_build: bool = False) -> Path:
@@ -323,19 +404,10 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     if not cs_files:
         raise RuntimeError(f"No .cs files in {INTEGRITY_SRC_DIR}")
 
-    packaged_flag = "true" if packaged_build else "false"
-    version_g_cs = proj_dir / "HnmoVersion.g.cs"
-    version_g_cs.write_text(
-        f'[assembly: System.Reflection.AssemblyVersion("{hnmo_version}.0")]\n'
-        f'[assembly: System.Reflection.AssemblyFileVersion("{hnmo_version}.0")]\n'
-        f'[assembly: System.Reflection.AssemblyInformationalVersion("{hnmo_version}")]\n'
-        f'[assembly: System.Reflection.AssemblyMetadata("HNMO.PackagedBuild", "{packaged_flag}")]\n',
-        encoding="utf-8",
-    )
     cs_files.extend([
         REPO_ROOT / "server" / "src" / "SharedAssemblyInfo.cs",
         REPO_ROOT / "server" / "src" / "SharedGlobalUsings.cs",
-        version_g_cs,
+        write_version_source(proj_dir, hnmo_version, packaged_build),
     ])
 
     compile_items = "\n    ".join(f'<Compile Include="{p}" />' for p in cs_files)
@@ -782,7 +854,6 @@ def find_tool(names: list[str], extra_paths: list[Path]) -> str:
 
 STATIC_OBF_SERVER_MODULES = (
     "HNMO.Persistence.dll",
-    "HNMO.Security.Core.dll",
     "HNMO.Network.dll",
     "HNMO.Startup.dll",
     "HNMO.GameLogic.dll",
@@ -822,7 +893,7 @@ def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_b
     with timed_phase(timings, "obfuscate-server") as ph:
         ph["note"] = "cached" if srv_cached else "cold"
         if srv_cached:
-            log(f"Reusing cached obfuscated server DLLs ({srv_cache.name}); live-obfuscating fresh HNMO.Integrity.dll...")
+            log(f"Reusing cached obfuscated server DLLs ({srv_cache.name}); live-obfuscating the DLLs with fresh keys...")
             for m in STATIC_OBF_SERVER_MODULES:
                 shutil.copy2(srv_cache / m, server_dir / m)
             int_tpl = tmp_root / "obfuscar-integrity.xml.in"
@@ -844,6 +915,10 @@ def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_b
                 "__SEARCH_PATHS__\n"
                 '  <Module file="$(InPath)/HNMO.Integrity.dll">\n'
                 '    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />\n'
+                "  </Module>\n"
+                '  <Module file="$(InPath)/HNMO.Security.Core.dll">\n'
+                '    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />\n'
+                '    <SkipType name="*NativeMethods*" skipMethods="true" skipProperties="true" skipFields="true" />\n'
                 "  </Module>\n</Obfuscator>\n",
                 encoding="utf-8",
             )
@@ -852,7 +927,7 @@ def obfuscate_assemblies(tmp_root: Path, server_dir: Path, web_dir: Path, node_b
                 env=obf_env,
                 prefix="  [obfuscar-int] ",
             )
-            assert "Obfuscated HNMO.Integrity.dll" in obf_int_out, obf_int_out
+            assert "Obfuscated HNMO.Integrity.dll" in obf_int_out and "Obfuscated HNMO.Security.Core.dll" in obf_int_out, obf_int_out
         else:
             log("Running full Obfuscar on 8 server assemblies (cold server cache)...")
             obf_srv_out = run_cmd_streaming(
@@ -930,7 +1005,7 @@ def run_smoke(args: argparse.Namespace) -> None:
         save_dir = pkg_dir / "save"
         save_dir.mkdir(parents=True, exist_ok=True)
         (pkg_dir / "Data").mkdir(parents=True, exist_ok=True)
-        (pkg_dir / "Data_S9").mkdir(parents=True, exist_ok=True)
+        (pkg_dir / "Data" / "packs" / "s9").mkdir(parents=True, exist_ok=True)
 
         with timed_phase(timings, "integrity-build"):
             keys_dir = tmp_root / "keys"
@@ -942,23 +1017,18 @@ def run_smoke(args: argparse.Namespace) -> None:
             copy_runtime_folder(server_src_bin, server_dir)
             copy_runtime_folder(web_src_bin, web_dir)
 
-            native_name = "HNMO.Security.Native.dll" if os.name == "nt" else (
-                "libHNMO.Security.Native.dylib" if sys.platform == "darwin" else "libHNMO.Security.Native.so"
-            )
-            prebuilt_native = REPO_ROOT / "server" / "bin" / "Release" / "Native" / target / "publish" / native_name
-            if prebuilt_native.is_file():
-                shutil.copy2(prebuilt_native, server_dir / native_name)
-                log(f"Bundled prebuilt native core: {native_name}")
-
             hnmo_version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip() or "1.0.6"
             packaged_mode = os.environ.get("HNMO_SMOKE_PACKAGED", "1").strip() != "0"
+            custom_core = build_isolated_security_core_dll(tmp_root, int_pub, lic_pub, hnmo_version, packaged_build=packaged_mode)
+            shutil.copy2(custom_core, server_dir / "HNMO.Security.Core.dll")
+            shutil.copy2(custom_core, web_dir / "HNMO.Security.Core.dll")
             # Build isolated HNMO.Integrity.dll embedding disposable keys without touching repo outputs.
             custom_integrity = build_isolated_integrity_dll(
                 tmp_root, server_dir, int_pub, lic_pub, hub_pub, hnmo_version, packaged_build=packaged_mode,
             )
             shutil.copy2(custom_integrity, server_dir / "HNMO.Integrity.dll")
             shutil.copy2(custom_integrity, web_dir / "HNMO.Integrity.dll")
-            log("Isolated HNMO.Integrity.dll compiled.")
+            log("Isolated HNMO.Security.Core.dll and HNMO.Integrity.dll compiled.")
 
         # Obfuscate server assemblies and web bridge (reuses input-hashed cache unless --no-cache).
         obfuscate_assemblies(tmp_root, server_dir, web_dir, node_bin, args.no_cache, timings)
@@ -1123,7 +1193,28 @@ def run_smoke(args: argparse.Namespace) -> None:
 
         # Step 2b: Live obfuscated HNMO.exe policy sync & signed update manifest/asset checks.
         with timed_phase(timings, "phase2b-policy-update"):
-            log("Phase 2b: Running live signed policy & signed update tamper/download smoke on obfuscated HNMO.exe...")
+            log("Phase 2b: Running live signed policy, Data_S9 conflict cache, & signed update tamper/download smoke on obfuscated HNMO.exe...")
+            s9_packs_dir = pkg_dir / "Data" / "packs" / "s9"
+            s9_packs_dir.mkdir(parents=True, exist_ok=True)
+            legacy_s9_dir = pkg_dir / "Data_S9"
+            (legacy_s9_dir / "packs").mkdir(parents=True, exist_ok=True)
+            smoke_pack_src_root = tmp_root / "s9-conflict-smoke-src"
+            v2_src = smoke_pack_src_root / "v2"
+            v1_src = smoke_pack_src_root / "v1"
+            (v2_src / "World92").mkdir(parents=True, exist_ok=True)
+            (v1_src / "World92").mkdir(parents=True, exist_ok=True)
+            (v2_src / "World92" / "conflict.bmd").write_bytes(b"shipped-pack-v2-payload-data")
+            (v1_src / "World92" / "conflict.bmd").write_bytes(b"legacy-pack-v1-different-payload")
+            run_cmd(web_command(web_dir) + ["--pack", str(v2_src), str(s9_packs_dir)], cwd=web_dir, capture=True)
+            run_cmd(web_command(web_dir) + ["--pack", str(v1_src), str(legacy_s9_dir / "packs")], cwd=web_dir, capture=True)
+            shutil.rmtree(smoke_pack_src_root, ignore_errors=True)
+            conflict_dst = s9_packs_dir / "world92.hpk"
+            conflict_src = legacy_s9_dir / "packs" / "world92.hpk"
+            conflict_dst_bytes = conflict_dst.read_bytes()
+            conflict_src_bytes = conflict_src.read_bytes()
+            assert conflict_dst_bytes != conflict_src_bytes
+            (legacy_s9_dir / "custom-smoke.txt").write_bytes(b"custom-loose-smoke")
+
             policy = build_signed_feature_policy(openssl_bin, lic_priv, machine_id, revision=1, global_disable=["scale-bots"])
             hub_state = MockHubState(pkg_109_dir, manifest_109_bytes, manifest_109_sig_bytes, manifest_109["files"], policy, build_meta, next_version)
             hub_server, _ = start_mock_hub(hub_port, hub_state)
@@ -1149,6 +1240,17 @@ def run_smoke(args: argparse.Namespace) -> None:
                 time.sleep(0.2)
             else:
                 raise AssertionError(f"Obfuscated HNMO.exe did not answer /health:\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
+
+            conflict_cache_file = pkg_dir / "save" / "updates" / "data-layout-conflicts.json"
+            assert conflict_cache_file.is_file(), "Expected obfuscated Data_S9 PartialConflict to persist data-layout-conflicts.json"
+            conflict_cache = json.loads(conflict_cache_file.read_text(encoding="utf-8"))
+            assert any(
+                (entry.get("relPath") or entry.get("RelPath")) == "packs/world92.hpk"
+                for entry in (conflict_cache.get("conflicts") or conflict_cache.get("Conflicts") or [])
+            ), f"Unexpected conflict cache payload: {conflict_cache}"
+            assert conflict_src.is_file() and conflict_src.read_bytes() == conflict_src_bytes
+            assert conflict_dst.is_file() and conflict_dst.read_bytes() == conflict_dst_bytes
+            assert (pkg_dir / "Data" / "s9" / "custom-smoke.txt").is_file()
 
             host_token = (save_dir / "host-setup.token").read_text(encoding="utf-8").strip()
             host_headers = {"X-HNMO-Host-Token": host_token}
@@ -1219,6 +1321,11 @@ def run_smoke(args: argparse.Namespace) -> None:
                 web_proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 tracker.stop(web_proc)
+            # Only now: on Windows the running web program keeps the packs of both folders open.
+            shutil.rmtree(legacy_s9_dir)
+            shutil.rmtree(pkg_dir / "Data" / "s9")
+            conflict_dst.unlink()
+            conflict_cache_file.unlink(missing_ok=True)
             log("Live signed featurePolicy, tampered manifest/asset refusals, and valid download staging confirmed.")
 
         # Step 3: Tampered license signature + wrong-season ("classic") license rejection in parallel on obfuscated S6.
@@ -1259,7 +1366,7 @@ def run_smoke(args: argparse.Namespace) -> None:
 
         # Step 4: Tampered binary (#10a keep online capped at 10 even with --Integrity:OnMismatch=refuse) + tampered manifest.
         with timed_phase(timings, "phase4-tamper-bin-sig"):
-            log("Phase 4: Verifying tampered obfuscated binary (#10a cap+warn) & tampered integrity manifest (fail closed)...")
+            log("Phase 4: Verifying tampered obfuscated binary (#10a cap+warn) & tampered integrity signature (cap+warn, refused with RequireSigned)...")
             net_dll = server_dir / "HNMO.Network.dll"
             net_orig = net_dll.read_bytes()
             net_dll.write_bytes(net_orig + b"\x00")
@@ -1392,16 +1499,22 @@ def run_smoke(args: argparse.Namespace) -> None:
             sig_file = server_dir / "HNMO.integrity.sig"
             sig_orig = sig_file.read_bytes()
             sig_file.write_text(base64.b64encode(b"\x00" * 64).decode("ascii"), encoding="utf-8")
+            tamp_sig_env = {"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"}
+            # Since 1.0.9 a wrong signature means the free server, like a changed program (PROTECTION.md).
             tamp_sig_log = tmp_root / "logs" / "tampered-sig.log"
-            tamp_sig_proc = tracker.spawn(
-                startup_cmd, cwd=server_dir,
-                env={"HNMO_SEASON": "s6", "HNMO_PORT_OFFSET": str(port_offset), "HNMO_SETTINGS_FILE": str(settings_path), "HNMO_DEVELOPER_HUB": "off", "ASPNETCORE_URLS": f"http://127.0.0.1:{s6_admin}"},
-                log_path=tamp_sig_log,
-            )
-            rc = tamp_sig_proc.wait(timeout=40)
-            assert rc != 0, f"Expected tampered integrity signature to fail closed, exited {rc}"
+            tamp_sig_proc = tracker.spawn(startup_cmd, cwd=server_dir, env=tamp_sig_env, log_path=tamp_sig_log)
+            txt = wait_log_match(tamp_sig_log, r"Admin Panel bound to urls:", tamp_sig_proc, 90)
+            assert "the manifest signature is INVALID" in txt and "Keeping the server online with players capped at 10" in txt, (
+                f"Expected the warning and the 10-player cap for a wrong signature:\n{txt[:2000]}")
+            tracker.stop(tamp_sig_proc)
+
+            # A host who wants signed builds only is refused one.
+            refused_log = tmp_root / "logs" / "tampered-sig-required.log"
+            refused_proc = tracker.spawn(startup_cmd, cwd=server_dir, env={**tamp_sig_env, "HNMO_REQUIRE_SIGNED": "1"}, log_path=refused_log)
+            rc = refused_proc.wait(timeout=60)
+            assert rc != 0, f"Expected RequireSigned to refuse a wrong signature, exited {rc}"
             sig_file.write_bytes(sig_orig)
-            log("Tampered binary (#10a) & tampered integrity manifest (fail-closed) verified.")
+            log("Tampered binary (#10a) & tampered integrity signature verified.")
 
         # Step 5: Apply signed update via obfuscated --apply-update runner + final verify!
         with timed_phase(timings, "phase5-apply-update"):

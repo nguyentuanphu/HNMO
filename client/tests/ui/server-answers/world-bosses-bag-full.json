@@ -1,0 +1,95 @@
+{
+  "v": 1,
+  "now": 1794733260000,
+  "bosses": [
+    {
+      "id": "ice-queen",
+      "nameEn": "Ice Queen",
+      "nameVi": "N\u1EEF Ho\u00E0ng B\u0103ng Gi\u00E1",
+      "map": 2,
+      "mapName": "Map 2",
+      "nextSpawn": 1794740400000
+    },
+    {
+      "id": "red-dragon",
+      "nameEn": "Red Dragon",
+      "nameVi": "R\u1ED3ng \u0110\u1ECF",
+      "map": 0,
+      "mapName": "Map 0",
+      "nextSpawn": 1794790800000,
+      "alive": {
+        "x": 120,
+        "y": 45,
+        "spawnedAt": 1794733200000,
+        "despawnAt": 1794735000000,
+        "maximumHealth": 50000,
+        "totalDamage": 40000,
+        "fighters": 2,
+        "myDamage": 12000,
+        "myRank": 2,
+        "top": [
+          {
+            "rank": 1,
+            "name": "B",
+            "damage": 28000,
+            "share": 70
+          },
+          {
+            "rank": 2,
+            "name": "A",
+            "damage": 12000,
+            "share": 30
+          }
+        ]
+      }
+    },
+    {
+      "id": "dark-phoenix",
+      "nameEn": "Dark Phoenix",
+      "nameVi": "Ph\u01B0\u1EE3ng Ho\u00E0ng B\u00F3ng T\u1ED1i",
+      "map": 10,
+      "mapName": "Map 10",
+      "nextSpawn": 1794736800000
+    }
+  ],
+  "owed": [
+    {
+      "bossEn": "Ice Queen",
+      "bossVi": "N\u1EEF Ho\u00E0ng B\u0103ng Gi\u00E1",
+      "tier": "top1",
+      "reward": {
+        "zen": 2000000,
+        "coins": 30,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 14,
+            "number": 13,
+            "level": 0,
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "bossEn": "Ice Queen",
+      "bossVi": "N\u1EEF Ho\u00E0ng B\u0103ng Gi\u00E1",
+      "tier": "lasthit",
+      "reward": {
+        "zen": 0,
+        "coins": 10,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    }
+  ],
+  "huntPoints": 10,
+  "huntRank": 1,
+  "weekEnds": 1794747600000,
+  "event": {
+    "type": "claim",
+    "result": "BagFull",
+    "count": 0,
+    "inGame": false
+  }
+}

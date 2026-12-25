@@ -12,15 +12,16 @@ using System.Linq;
 using System.Net;
 using System.Net.Mail;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
-using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.Initialization.Updates;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -40,6 +41,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -48,9 +50,9 @@ using Moq;
 using Index = HNMO.Web.AdminPanel.Pages.Index;
 
 /// <summary>
-/// Targeted bUnit and service tests for the post-login <see cref="FinishSetup"/> wizard
+/// Targeted bUnit and service tests for the 5-step <see cref="FinishSetup"/> wizard
 /// (<c>/finish-setup</c>), bilingual EN/VI localization, Hub-link &amp; 4-season rules,
-/// adapter seams, and Dashboard <see cref="Index"/> checklist synchronization.
+/// adapter seams, auto-open + skip, and Dashboard <see cref="Index"/> checklist synchronization.
 /// </summary>
 [TestFixture]
 public sealed class FinishSetupWizardTests : IDisposable
@@ -100,10 +102,11 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     /// <summary>
     /// Verifies EN and VI localization across all 5 steps, presence of <c>PageHelp</c>,
-    /// explicit <c>title</c> attributes on every button, and zero forbidden licence words.
+    /// explicit <c>title</c> attributes on every button, zero Payments/VietQR/VIP fields,
+    /// and zero forbidden licence words.
     /// </summary>
     [Test]
-    public void BilingualLocalizationPageHelpAndButtonTitleGuardsPassOnAllSteps()
+    public void BilingualLocalizationPageHelpAndButtonTitleGuardsPassOnAllFiveSteps()
     {
         var host = this.CreateHarness(hubLinked: true);
 
@@ -118,17 +121,22 @@ public sealed class FinishSetupWizardTests : IDisposable
             var cut = context.Render<FinishSetup>();
 
             Assert.That(cut.Find("h1").TextContent, Does.Contain(expectedHeadingFragment));
-            Assert.That(cut.FindAll("#wizard-stepper button"), Has.Count.EqualTo(3));
+            Assert.That(cut.FindAll("#wizard-stepper button"), Has.Count.EqualTo(5));
             Assert.That(cut.Markup, Does.Contain("role=\"note\"").Or.Contain("page-help").Or.Contain("PageHelp").Or.Contain("data-bs-toggle"));
 
-            for (var step = 1; step <= 3; step++)
+            for (var step = 1; step <= 5; step++)
             {
                 cut.Find($"#wizard-step-tab-{step}").Click();
                 cut.WaitForElement($"#wizard-step-{step}");
 
-                if (step == 2 && cut.FindAll("#wizard-player-google-enable-btn").Count > 0)
+                if (step == 3 && cut.FindAll("#wizard-smtp-enabled").Count > 0)
                 {
-                    Assert.That(cut.Find("#wizard-step-2-title").TextContent, Does.Contain(cultureName == "vi-VN" ? "Ai có thể chơi" : "Who can play"));
+                    Assert.That(cut.FindAll("#wizard-email-body"), Is.Empty);
+                }
+
+                if (step == 4 && cut.FindAll("#wizard-player-google-enable-btn").Count > 0)
+                {
+                    Assert.That(cut.Find("#wizard-step-4-title").TextContent, Does.Contain(cultureName == "vi-VN" ? "Google" : "Google"));
                     cut.Find("#wizard-player-google-enable-btn").Click();
                     cut.WaitForElement("#wizard-player-google-config");
                 }
@@ -144,6 +152,9 @@ public sealed class FinishSetupWizardTests : IDisposable
                 Assert.That(cut.Markup, Does.Not.Contain("licence").IgnoreCase);
                 Assert.That(cut.Markup, Does.Not.Contain("license").IgnoreCase);
                 Assert.That(cut.Markup, Does.Not.Contain("giấy phép").IgnoreCase);
+                Assert.That(cut.Markup, Does.Not.Contain("VietQR").IgnoreCase);
+                Assert.That(cut.Markup, Does.Not.Contain("bank-topups").IgnoreCase);
+                Assert.That(cut.Markup, Does.Not.Contain("wizard-vip").IgnoreCase);
             }
         }
     }
@@ -159,8 +170,8 @@ public sealed class FinishSetupWizardTests : IDisposable
         var wizardNav = dashboardGroup.Entries.FirstOrDefault(i => i.Route == "finish-setup");
         Assert.That(wizardNav, Is.Not.Null);
         Assert.That(wizardNav!.Scope, Is.EqualTo(AdminNavScope.Shared));
-        Assert.That(wizardNav.DescriptionEn, Does.Contain("3-step"));
-        Assert.That(wizardNav.DescriptionVi, Does.Contain("3 bước"));
+        Assert.That(wizardNav.DescriptionEn, Does.Contain("5-step"));
+        Assert.That(wizardNav.DescriptionVi, Does.Contain("5 bước"));
 
         Assert.That(AdminNavHints.All.TryGetValue("finish-setup", out var hint), Is.True);
         Assert.That(hint.En.Length, Is.InRange(1, 30));
@@ -176,44 +187,297 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Step 1 brand validation, saving to <see cref="GameNamePlugIn"/>, linking to <c>host-profile</c>
-    /// (not broken <c>game-name</c>), advancing to Step 2, and updating checklist <c>GameName</c>.
+    /// Verifies Step 1 Free unlinked hosts are capped at 1 active season, linking via the PKCE Hub seam
+    /// unlocks all 4 seasons including Classic 0.97d, unlinking clears the badge, and remote callers are blocked.
     /// </summary>
     [Test]
-    public void Step1BrandValidatesSavesLinksToHostProfileAndSyncsChecklist()
+    public void Step1EnforcesFreeSeasonLimitLinksHubUnlocksAllFourSeasonsAndSupportsUnlink()
+    {
+        var hubAdapter = new FakeHubLinkAdapter();
+        var host = this.CreateHarness(hubAdapter: hubAdapter);
+        using var context = this.CreateWizardContext(host);
+        var cut = context.Render<FinishSetup>();
+
+        cut.WaitForElement("#wizard-step-1");
+        Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked"));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-hub-tier-linked"), Is.Empty);
+        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
+
+        // Selecting Classic 0.97d alongside Season 6.3 before Hub linking triggers limit explanation.
+        cut.Find("#wizard-season-classic").Change(true);
+        cut.Find("#wizard-save-step-1").Click();
+        cut.WaitForElement("#wizard-errors");
+        Assert.That(cut.Find("#wizard-errors").TextContent, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredMessageEn));
+        Assert.That(host.WizardService.LoadChecklist().Seasons, Is.False);
+
+        // Start PKCE Hub link, verify sign-in link appears, poll completes link & unlocks all 4 seasons.
+        cut.Find("#wizard-hub-link-start").Click();
+        cut.WaitForElement("#wizard-hub-open-url");
+        Assert.That(cut.Find("#wizard-hub-open-url").GetAttribute("href"), Does.Contain("hub.example.invalid"));
+
+        hubAdapter.CompleteOnNextPoll = true;
+        cut.Find("#wizard-hub-link-poll").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Linked")));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Is.Empty, "a linked host is not told to link");
+        Assert.That(cut.Find("#wizard-hub-tier-linked").TextContent, Does.Contain("Season 6.3, Season 9, Arena, and Classic 0.97d"));
+
+        Assert.That(cut.Find("#wizard-hub-email").TextContent, Is.EqualTo("h***@example.invalid"));
+        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("2 / 4"));
+
+        // Enable Season 9 and Arena alongside Season 6.3 and Classic 0.97d -> all 4 save cleanly and advance to Step 2.
+        cut.Find("#wizard-season-s9").Change(true);
+        cut.Find("#wizard-season-arena").Change(true);
+        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("4 / 4"));
+
+        cut.Find("#wizard-next-1").Click();
+        cut.WaitForElement("#wizard-step-2");
+
+        Assert.That(host.HostSettingsService.SavedSettings, Is.Not.Null);
+        Assert.That(host.HostSettingsService.SavedSettings!.SeasonNineEnabled, Is.True);
+        Assert.That(host.HostSettingsService.SavedSettings.ArenaEnabled, Is.True);
+        var checklist = host.WizardService.LoadChecklist();
+        Assert.That(checklist.Seasons, Is.True);
+        Assert.That(checklist.ClassicSelected, Is.True);
+        Assert.That(checklist.CurrentStep, Is.EqualTo(2));
+
+        // Return to Step 1 and unlink Hub account.
+        cut.Find("#wizard-step-tab-1").Click();
+        cut.WaitForElement("#wizard-hub-unlink");
+        cut.Find("#wizard-hub-unlink").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked")));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-hub-tier-linked"), Is.Empty);
+
+        // Remote caller sees host-computer restriction, cannot mutate active seasons, and remote Save refreshes Hub status.
+        var remoteHost = this.CreateHarness(isHostComputer: false, hubAdapter: hubAdapter);
+        using var remoteContext = this.CreateWizardContext(remoteHost);
+        var remoteCut = remoteContext.Render<FinishSetup>();
+        Assert.That(remoteCut.FindAll("#wizard-hub-link-start"), Is.Empty);
+        Assert.That(remoteCut.Find("#wizard-hub-host-only").TextContent, Does.Contain("host computer"));
+        var statusCallsBeforeRemoteSave = hubAdapter.GetStatusCalls;
+        remoteCut.Find("#wizard-save-step-1").Click();
+        remoteCut.WaitForAssertion(() =>
+        {
+            Assert.That(hubAdapter.GetStatusCalls, Is.GreaterThan(statusCallsBeforeRemoteSave));
+            Assert.That(remoteCut.Find("#wizard-status").TextContent, Is.EqualTo("Hub link status refreshed."));
+        });
+    }
+
+    /// <summary>
+    /// Verifies non-HTTP(S) Hub sign-in URLs (such as <c>javascript:</c>) are rejected before rendering
+    /// <c>#wizard-hub-open-url</c> and <see cref="HostHubLinkService"/> never forwards raw exception text to callers.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public async Task Step1RejectsUnsafeHubStartUrlAndHubServiceHidesRawExceptionMessageAsync()
+    {
+        var unsafeAdapter = new FakeHubLinkAdapter
+        {
+            NextStartUrl = "javascript:alert(1)",
+        };
+        var host = this.CreateHarness(hubAdapter: unsafeAdapter);
+        using (var context = this.CreateWizardContext(host))
+        {
+            var cut = context.Render<FinishSetup>();
+            cut.Find("#wizard-hub-link-start").Click();
+            cut.WaitForElement("#wizard-hub-message");
+            Assert.That(cut.FindAll("#wizard-hub-open-url"), Is.Empty);
+            Assert.That(cut.Find("#wizard-hub-message").TextContent, Does.Contain("Could not start Hub account linking."));
+        }
+
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        var prevToken = Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN");
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, "1");
+            Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "test-token");
+            var service = new HostHubLinkService();
+            var start = await service.StartLinkAsync().ConfigureAwait(false);
+            Assert.That(start.Ok, Is.False);
+            Assert.That(start.Error, Is.EqualTo("Could not reach HNMO Hub sign-in service. Please try again."));
+
+            var poll = await service.PollLinkAsync("sess-1").ConfigureAwait(false);
+            Assert.That(poll.Status, Is.EqualTo("error"));
+            Assert.That(poll.Error, Is.EqualTo("Could not check HNMO Hub sign-in status. Please try again."));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", prevToken);
+        }
+    }
+
+    /// <summary>Each step shows its number once, beside its name.</summary>
+    /// <param name="culture">The language of the panel.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void StepsShowTheirNumberOnce(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var context = this.CreateWizardContext(this.CreateHarness());
+            var cut = context.Render<FinishSetup>();
+            for (var step = 1; step <= 5; step++)
+            {
+                var tab = cut.Find($"#wizard-step-tab-{step}");
+                Assert.That(tab.TextContent.Count(char.IsDigit), Is.EqualTo(1), tab.TextContent);
+                Assert.That(tab.GetAttribute("title"), Does.StartWith($"{step}. "));
+            }
+
+            Assert.That(HNMO.Web.AdminPanel.Properties.Resources.SharedSettingsButtonHint, Does.StartWith(culture == "vi" ? "Tất cả season:" : "All seasons:"), "there are four seasons, not two");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Verifies paid plans never bypass Hub linking for multi-season admission and that the wizard's
+    /// Arena dependency rule matches <see cref="SeasonAdmissionService"/> (any one other season on:
+    /// <c>Season 6.3</c>, <c>Season 9</c>, or <c>Classic</c>), showing the inline warning only while Arena is checked alone.
+    /// </summary>
+    [Test]
+    public void Step1PaidPlanNeverBypassesHubLinkAndMatchesArenaDependencyRule()
+    {
+        Assert.That(typeof(SetupWizardSeasonsDraft).GetProperty("HasPaidPlan"), Is.Null);
+
+        // Even with a valid paid license, unlinked hosts remain limited to 1 season and still see the warning.
+        var unlinkedPaidHost = this.CreateHarness(paidLicense: true);
+        using (var context = this.CreateWizardContext(unlinkedPaidHost))
+        {
+            var cut = context.Render<FinishSetup>();
+
+            Assert.That(cut.Find("#wizard-seasons-limit-warning").TextContent, Does.Contain("Link your free Hub account").And.Not.Contain("paid"), "a new host has no plan yet, so the limit is explained without one");
+            Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
+
+            cut.Find("#wizard-season-classic").Change(true);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-errors");
+            Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
+        }
+
+        // Hub-linked host: warning only appears when Arena is checked without Classic or (S6.3 + S9).
+        var linkedHost = this.CreateHarness(hubLinked: true);
+        using (var context = this.CreateWizardContext(linkedHost))
+        {
+            var cut = context.Render<FinishSetup>();
+
+            // All off (Arena off) -> warning stays hidden.
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-s9").Change(false);
+            cut.Find("#wizard-season-classic").Change(false);
+            cut.Find("#wizard-season-arena").Change(false);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+
+            // Arena alone -> inline warning shown and save refused.
+            cut.Find("#wizard-season-arena").Change(true);
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic 0.97d"));
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-errors");
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic"));
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+
+            // Arena + Season 6.3 only -> allowed (matches SeasonAdmissionService).
+            cut.Find("#wizard-season-s6").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonSixEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
+
+            // Arena + Season 9 only -> allowed (matches SeasonAdmissionService).
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-s9").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonNineEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
+
+            // Arena + Season 6.3 + Season 9 -> allowed.
+            cut.Find("#wizard-season-s6").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonSixEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonNineEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
+
+            // Arena + Classic -> allowed.
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-s9").Change(false);
+            cut.Find("#wizard-season-classic").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ClassicEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
+        }
+    }
+
+    /// <summary>
+    /// Verifies Step 1 delegates load and save to <see cref="ISetupWizardSeasonsAdapter"/>
+    /// when Classic 0.97d host support enables independent Season 6.3 toggling.
+    /// </summary>
+    [Test]
+    public void Step1SeasonsAdapterSeamSupportsStandaloneClassicSelection()
+    {
+        var seasonsAdapter = new FakeSeasonsAdapter();
+        var host = this.CreateHarness(seasonsAdapter: seasonsAdapter);
+        using var context = this.CreateWizardContext(host);
+        var cut = context.Render<FinishSetup>();
+
+        var s6Input = cut.Find("#wizard-season-s6");
+        Assert.That(s6Input.HasAttribute("disabled"), Is.False);
+
+        s6Input.Change(false);
+        cut.Find("#wizard-season-classic").Change(true);
+        cut.Find("#wizard-save-step-1").Click();
+        cut.WaitForElement("#wizard-status");
+
+        Assert.That(seasonsAdapter.LastSavedDraft, Is.Not.Null);
+        Assert.That(seasonsAdapter.LastSavedDraft!.SeasonSixEnabled, Is.False);
+        Assert.That(seasonsAdapter.LastSavedDraft.ClassicEnabled, Is.True);
+        Assert.That(host.WizardService.LoadChecklist().ClassicSelected, Is.True);
+    }
+
+    /// <summary>
+    /// Verifies Step 2 brand validation, saving to <see cref="GameNamePlugIn"/>, linking to <c>host-profile</c>
+    /// (not broken <c>game-name</c>), advancing to Step 3, and updating checklist <c>GameName</c>.
+    /// </summary>
+    [Test]
+    public void Step2BrandValidatesSavesLinksToHostProfileAndSyncsChecklist()
     {
         var host = this.CreateHarness();
         using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
         var cut = context.Render<FinishSetup>();
 
         var brandLink = cut.Find("#wizard-brand-link");
         Assert.That(brandLink.GetAttribute("href"), Is.EqualTo("host-profile"));
 
-        // Optional email starts OFF and collapsed by default.
-        Assert.That(cut.FindAll("#wizard-email-body"), Is.Empty);
-
-        // Single public address field replaces separate WebPort / GameAddress inputs.
-        Assert.That(cut.Find("#wizard-public-address"), Is.Not.Null);
-        Assert.That(cut.FindAll("#wizard-web-port"), Is.Empty);
-        Assert.That(cut.FindAll("#wizard-game-address"), Is.Empty);
-
         // Invalid '<' rejected and checklist stays false.
         cut.Find("#wizard-brand-name").Input("Bad<Name>");
-        cut.Find("#wizard-save-step-1").Click();
+        cut.Find("#wizard-save-step-2").Click();
         cut.WaitForElement("#wizard-errors");
         Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
 
-        // Valid name and description save and advance to Step 2.
+        // Valid name and description save and advance to Step 3.
         cut.Find("#wizard-brand-name").Input("Phoenix MU");
         cut.Find("#wizard-brand-description").Input("Classic & modern community server.");
-        cut.Find("#wizard-next-1").Click();
-        cut.WaitForElement("#wizard-step-2");
+        cut.Find("#wizard-next-2").Click();
+        cut.WaitForElement("#wizard-step-3");
 
         var checklist = host.WizardService.LoadChecklist();
         Assert.That(checklist.GameName, Is.True);
-        Assert.That(checklist.WebAddress, Is.True);
-        Assert.That(checklist.Email, Is.False);
-        Assert.That(checklist.CurrentStep, Is.EqualTo(2));
+        Assert.That(checklist.CurrentStep, Is.EqualTo(3));
 
         var (exists, active, saved) = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(
             host.Persistence,
@@ -226,22 +490,23 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Step 1 delegates loading and saving when a unified <c>u4</c>
+    /// Verifies Step 2 delegates loading and saving when a unified <c>u4</c>
     /// <see cref="ISetupWizardBrandAdapter"/> is registered in DI.
     /// </summary>
     [Test]
-    public void Step1BrandAdapterSeamDelegatesLoadAndSaveToUnifiedHostBrandAdapter()
+    public void Step2BrandAdapterSeamDelegatesLoadAndSaveToUnifiedHostBrandAdapter()
     {
         var adapter = new FakeBrandAdapter();
         var host = this.CreateHarness(brandAdapter: adapter);
         using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
 
         var cut = context.Render<FinishSetup>();
         Assert.That(cut.Find("#wizard-brand-name").GetAttribute("value"), Is.EqualTo("Initial Adapter Brand"));
 
         cut.Find("#wizard-brand-name").Input("Unified Host Brand");
         cut.Find("#wizard-brand-description").Input("Shared logo and theme.");
-        cut.Find("#wizard-save-step-1").Click();
+        cut.Find("#wizard-save-step-2").Click();
         cut.WaitForElement("#wizard-status");
 
         Assert.That(adapter.SaveCalls, Is.EqualTo(1));
@@ -250,19 +515,23 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Step 1 single public address Check button, SSRF rejection of private/metadata IPs,
+    /// Verifies Step 3 single public address Check button, SSRF rejection of private/metadata IPs,
     /// collapsed-by-default Email with Gmail/Outlook/Other picker, password clearing after save,
     /// SMTP test feedback, and host-computer guard.
     /// </summary>
     [Test]
-    public async Task Step1AddressCheckEmailPresetsAndHostComputerGuardWorkAsync()
+    public async Task Step3AddressCheckEmailPresetsAndHostComputerGuardWorkAsync()
     {
         var prober = new FakeReachabilityProber();
         var host = this.CreateHarness(reachabilityProber: prober);
         using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=3");
         var cut = context.Render<FinishSetup>();
 
-        cut.Find("#wizard-brand-name").Input("Phoenix MU");
+        // Optional email starts OFF and collapsed by default.
+        Assert.That(cut.FindAll("#wizard-email-body"), Is.Empty);
+        Assert.That(cut.Find("#wizard-public-address"), Is.Not.Null);
+
         cut.Find("#wizard-public-address").Change("play.phoenix.invalid");
 
         // Check button probes website + enabled season ports.
@@ -292,7 +561,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         // Save Gmail preset -> auto-fills smtp.gmail.com:587 and clears password after save.
         cut.Find("#wizard-smtp-from").Change("host@gmail.com");
         cut.Find("#wizard-smtp-password").Change("app-pass-1234");
-        cut.Find("#wizard-save-step-1").Click();
+        cut.Find("#wizard-save-step-3").Click();
         cut.WaitForElement("#wizard-status");
 
         var gmailSaved = host.MailStore.Read();
@@ -306,7 +575,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         // Switch to Outlook preset -> auto-fills smtp.office365.com:587.
         cut.Find("#wizard-smtp-provider").Change(SetupWizardSmtpProviders.Outlook);
         cut.Find("#wizard-smtp-from").Change("host@outlook.com");
-        cut.Find("#wizard-save-step-1").Click();
+        cut.Find("#wizard-save-step-3").Click();
         cut.WaitForElement("#wizard-status");
         Assert.That(host.MailStore.Read().Host, Is.EqualTo("smtp.office365.com"));
 
@@ -318,7 +587,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.Find("#wizard-smtp-from").Change("noreply@phoenix.invalid");
         cut.Find("#wizard-smtp-user").Change("mailer");
         cut.Find("#wizard-smtp-password").Change("s3cr3t-pass");
-        cut.Find("#wizard-save-step-1").Click();
+        cut.Find("#wizard-save-step-3").Click();
         cut.WaitForElement("#wizard-status");
 
         Assert.That(host.HostSettingsService.SavedSettings, Is.Not.Null);
@@ -350,18 +619,18 @@ public sealed class FinishSetupWizardTests : IDisposable
         // Remote browser (!IsHostComputer) cannot edit public address, yet SMTP remains editable.
         var remoteHost = this.CreateHarness(isHostComputer: false);
         using var remoteContext = this.CreateWizardContext(remoteHost);
+        remoteContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=3");
         var remoteCut = remoteContext.Render<FinishSetup>();
 
         Assert.That(remoteCut.Find("#wizard-network-host-only").TextContent, Does.Contain("host computer"));
         Assert.That(remoteCut.Find("#wizard-public-address").HasAttribute("disabled"), Is.True);
-        remoteCut.Find("#wizard-brand-name").Input("Remote MU");
         remoteCut.Find("#wizard-smtp-enabled").Change(true);
         remoteCut.WaitForElement("#wizard-email-body");
         remoteCut.Find("#wizard-smtp-provider").Change(SetupWizardSmtpProviders.Other);
         remoteCut.WaitForElement("#wizard-smtp-host");
         remoteCut.Find("#wizard-smtp-host").Change("mail.remote.invalid");
         remoteCut.Find("#wizard-smtp-from").Change("admin@remote.invalid");
-        remoteCut.Find("#wizard-save-step-1").Click();
+        remoteCut.Find("#wizard-save-step-3").Click();
         remoteCut.WaitForElement("#wizard-status");
 
         Assert.That(remoteHost.HostSettingsService.SaveCount, Is.EqualTo(0));
@@ -369,163 +638,174 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Free unlinked hosts are capped at 1 active season, linking via the PKCE Hub seam
-    /// unlocks all 4 seasons including Classic 0.97d, unlinking clears the badge, and remote callers are blocked.
+    /// Verifies Step 4 optional player Google Sign-In defaults to Skip,
+    /// explains Hub/player isolation, never falls back to Hub's OAuth client, and rejects secrets.
     /// </summary>
     [Test]
-    public void Step3EnforcesFreeSeasonLimitLinksHubUnlocksAllFourSeasonsAndSupportsUnlink()
+    public void Step4PlayerGoogleDefaultsToSkippedAndNeverFallsBackToHubClient()
     {
-        var hubAdapter = new FakeHubLinkAdapter();
+        var hubAdapter = new FakeHubLinkAdapter(linkedInitially: true);
         var host = this.CreateHarness(hubAdapter: hubAdapter);
         using var context = this.CreateWizardContext(host);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=4");
         var cut = context.Render<FinishSetup>();
 
-        Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked"));
-        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
+        // Hub account is linked on Step 1, yet player Google sign-in MUST default to Skipped and stay isolated.
+        Assert.That(cut.Find("#wizard-player-google-badge").TextContent, Does.Contain("Skipped"));
+        Assert.That(cut.Find("#wizard-player-google-skipped-panel"), Is.Not.Null);
+        Assert.That(cut.FindAll("#wizard-player-google-config"), Is.Empty);
+        Assert.That(cut.Find("#wizard-player-google-isolation-note").TextContent, Does.Contain("NEVER offered or used as a fallback"));
 
-        // Selecting Classic 0.97d alongside Season 6.3 before Hub linking triggers limit explanation.
-        cut.Find("#wizard-season-classic").Change(true);
-        cut.Find("#wizard-save-step-2").Click();
+        // Saving Step 4 while Player Google is skipped succeeds cleanly without requiring a Client ID.
+        cut.Find("#wizard-next-4").Click();
+        cut.WaitForElement("#wizard-step-5");
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.True);
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.False);
+        Assert.That(host.WizardService.LoadChecklist().CurrentStep, Is.EqualTo(5));
+
+        // Return to Step 4, expand optional Google sign-in card: verify blank failure (no Hub fallback!) and secret rejection.
+        cut.Find("#wizard-step-tab-4").Click();
+        cut.WaitForElement("#wizard-player-google-enable-btn");
+        cut.Find("#wizard-player-google-enable-btn").Click();
+        cut.WaitForElement("#wizard-player-google-config");
+        Assert.That(cut.FindAll("#wizard-player-google-instructions li"), Has.Count.EqualTo(4));
+
+        cut.Find("#wizard-player-google-test-btn").Click();
+        cut.WaitForElement("#wizard-player-google-test-status");
+        Assert.That(cut.Find("#wizard-player-google-test-status").ClassList, Does.Contain("text-danger"));
+        Assert.That(cut.Find("#wizard-player-google-test-status").TextContent, Does.Contain("never shared with players"));
+
+        cut.Find("#wizard-player-google-client-id").Input("GOCSPX-accidental-client-secret");
+        cut.Find("#wizard-player-google-save-btn").Click();
         cut.WaitForElement("#wizard-errors");
-        Assert.That(cut.Find("#wizard-errors").TextContent, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredMessageEn));
-        Assert.That(host.WizardService.LoadChecklist().Seasons, Is.False);
-
-        // Start PKCE Hub link, verify sign-in link appears, poll completes link & unlocks all 4 seasons.
-        cut.Find("#wizard-hub-link-start").Click();
-        cut.WaitForElement("#wizard-hub-open-url");
-        Assert.That(cut.Find("#wizard-hub-open-url").GetAttribute("href"), Does.Contain("hub.example.invalid"));
-
-        hubAdapter.CompleteOnNextPoll = true;
-        cut.Find("#wizard-hub-link-poll").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Linked")));
-
-        Assert.That(cut.Find("#wizard-hub-email").TextContent, Is.EqualTo("h***@example.invalid"));
-        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("2 / 4"));
-
-        // Enable Season 9 and Arena alongside Season 6.3 and Classic 0.97d -> all 4 save cleanly.
-        cut.Find("#wizard-season-s9").Change(true);
-        cut.Find("#wizard-season-arena").Change(true);
-        Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("4 / 4"));
-
-        cut.Find("#wizard-next-2").Click();
-        cut.WaitForElement("#wizard-step-3");
-
-        Assert.That(host.HostSettingsService.SavedSettings, Is.Not.Null);
-        Assert.That(host.HostSettingsService.SavedSettings!.SeasonNineEnabled, Is.True);
-        Assert.That(host.HostSettingsService.SavedSettings.ArenaEnabled, Is.True);
-        var checklist = host.WizardService.LoadChecklist();
-        Assert.That(checklist.Seasons, Is.True);
-        Assert.That(checklist.ClassicSelected, Is.True);
-        Assert.That(checklist.CurrentStep, Is.EqualTo(3));
-
-        // Return to Step 2 and unlink Hub account.
-        cut.Find("#wizard-step-tab-2").Click();
-        cut.WaitForElement("#wizard-hub-unlink");
-        cut.Find("#wizard-hub-unlink").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked")));
-
-        // Remote caller sees host-computer restriction and cannot mutate active seasons.
-        var remoteHost = this.CreateHarness(isHostComputer: false, hubAdapter: hubAdapter);
-        using var remoteContext = this.CreateWizardContext(remoteHost);
-        remoteContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-        var remoteCut = remoteContext.Render<FinishSetup>();
-        Assert.That(remoteCut.FindAll("#wizard-hub-link-start"), Is.Empty);
-        Assert.That(remoteCut.Find("#wizard-hub-host-only").TextContent, Does.Contain("host computer"));
+        Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("GOCSPX-"));
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.False);
     }
 
     /// <summary>
-    /// Verifies paid plans never bypass Hub linking for multi-season admission and that
-    /// Arena is allowed with Classic 0.97d OR both Season 6.3 and Season 9 when Hub-linked (i306).
+    /// Verifies dynamic computation of Authorised JavaScript origins and Redirect URIs
+    /// from the server's public web address, copy feedback, test sign-in, WebsiteConfiguration persistence,
+    /// preservation of existing Website settings, and re-skipping cleanup.
     /// </summary>
     [Test]
-    public void Step3PaidPlanNeverBypassesHubLinkAndAllowsArenaWithClassicOrS6AndS9()
+    public void Step4PlayerGoogleComputesDynamicOAuthUrlsTestsAndSavesWebsiteConfig()
     {
-        Assert.That(typeof(SetupWizardSeasonsDraft).GetProperty("HasPaidPlan"), Is.Null);
+        var host = this.CreateHarness(playerGoogleTester: new FakePlayerGoogleTester());
+        var settings = host.HostSettingsService.Load();
+        settings.PublicAddress = "play.phoenix.invalid";
+        settings.WebPort = 8443;
 
-        // Even with a valid paid license, unlinked hosts remain limited to 1 season and still see the warning.
-        var unlinkedPaidHost = this.CreateHarness(paidLicense: true);
-        using (var context = this.CreateWizardContext(unlinkedPaidHost))
+        // Seed existing WebsiteConfiguration to verify AdminPath/Theme are preserved.
+        using (var ctx = host.Persistence.CreateNewContext())
         {
-            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-            var cut = context.Render<FinishSetup>();
-
-            Assert.That(cut.Find("#wizard-seasons-limit-warning"), Is.Not.Null);
-            Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
-
-            cut.Find("#wizard-season-classic").Change(true);
-            cut.Find("#wizard-save-step-2").Click();
-            cut.WaitForElement("#wizard-errors");
-            Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
+            var cfg = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(WebsitePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new WebsiteConfiguration { AdminPath = "custom-admin-99", Theme = WebsiteTheme.Azure }, null);
+            cfg.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
         }
 
-        // Hub-linked host cannot enable Arena alone (no other season on), and CAN enable Arena with any 1 other season (i324).
-        var linkedHost = this.CreateHarness(hubLinked: true);
-        using (var context = this.CreateWizardContext(linkedHost))
-        {
-            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-            var cut = context.Render<FinishSetup>();
+        // Direct unit check on localhost vs public domain endpoints.
+        var localEndpoints = host.WizardService.ComputePlayerGoogleOAuthEndpoints("localhost", 8080);
+        Assert.That(localEndpoints.AuthorizedJavaScriptOrigins, Is.EqualTo(new[] { $"{Uri.UriSchemeHttp}://localhost:8080" }));
+        Assert.That(localEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttp}://localhost:8080/portal/google"));
+        Assert.That(localEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttp}://localhost:8080/portal/google-ticket"));
 
-            // S6.3 alone satisfies Arena's dependency rule.
-            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+        var publicEndpoints = host.WizardService.ComputePlayerGoogleOAuthEndpoints("play.phoenix.invalid", 8443);
+        Assert.That(publicEndpoints.AuthorizedJavaScriptOrigins, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid"));
+        Assert.That(publicEndpoints.AuthorizedJavaScriptOrigins, Has.Member($"{Uri.UriSchemeHttp}://play.phoenix.invalid:8443"));
+        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google"));
+        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google-ticket"));
+        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/account.html"));
 
-            // Arena alone fails with updated single-season wording.
-            cut.Find("#wizard-season-s6").Change(false);
-            cut.Find("#wizard-season-arena").Change(true);
-            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic 0.97d"));
-            cut.Find("#wizard-save-step-2").Click();
-            cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic"));
-            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+        using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=4");
+        var cut = context.Render<FinishSetup>();
 
-            // S6.3 + Arena saves cleanly.
-            cut.Find("#wizard-season-s6").Change(true);
-            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
-            cut.Find("#wizard-save-step-2").Click();
-            cut.WaitForElement("#wizard-status");
-            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+        cut.Find("#wizard-player-google-enable-btn").Click();
+        cut.WaitForElement("#wizard-player-google-config");
 
-            // Classic + Arena saves cleanly.
-            cut.Find("#wizard-season-s6").Change(false);
-            cut.Find("#wizard-season-classic").Change(true);
-            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
-            cut.Find("#wizard-save-step-2").Click();
-            cut.WaitForElement("#wizard-status");
-            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
-        }
+        Assert.That(cut.Find("#wizard-player-google-origin-0").GetAttribute("value"), Is.EqualTo($"{Uri.UriSchemeHttps}://play.phoenix.invalid"));
+        Assert.That(cut.Find("#wizard-player-google-redirect-1").GetAttribute("value"), Is.EqualTo($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google"));
 
-        // S9 + Arena fails when Data_S9 is missing.
-        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
-        try
-        {
-            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
-            var s9MissingHost = this.CreateHarness(hubLinked: true);
-            using var s9MissingCtx = this.CreateWizardContext(s9MissingHost);
-            s9MissingCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-            var s9Cut = s9MissingCtx.Render<FinishSetup>();
-            s9Cut.Find("#wizard-season-s6").Change(false);
-            s9Cut.Find("#wizard-season-arena").Change(true);
-            Assert.That(s9Cut.Find("#wizard-arena-requires-both"), Is.Not.Null);
-            var draftErrors = s9MissingHost.WizardService.SaveStep3SeasonsAsync(
-                new SetupWizardSeasonsDraft
-                {
-                    SeasonSixEnabled = false,
-                    SeasonNineEnabled = true,
-                    ArenaEnabled = true,
-                    ClassicEnabled = false,
-                    SeasonNineDataAvailable = false,
-                    HubLinked = true,
-                },
-                new SetupWizardHubLinkStatus(true, "h***@example.invalid", "acct-1", ["google"], DateTimeOffset.UtcNow, "linked", true),
-                isHostComputer: true,
-                isVi: false).GetAwaiter().GetResult();
-            Assert.That(draftErrors, Is.Not.Empty);
-            Assert.That(string.Join(" ", draftErrors), Does.Contain("Data_S9"));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
-        }
+        // Copy button triggers clipboard write & displays confirmation without crashing.
+        cut.Find("#wizard-player-google-copy-origin-0").Click();
+        cut.WaitForElement("#wizard-player-google-copied");
+        Assert.That(cut.Find("#wizard-player-google-copied").TextContent, Does.Contain("play.phoenix.invalid"));
+
+        // Enter valid Client ID, click Test sign-in, then save and verify WebsiteConfiguration & preservation.
+        const string clientId = "9876543210-phoenixplayer.apps.googleusercontent.com";
+        cut.Find("#wizard-player-google-client-id").Input(clientId);
+        cut.Find("#wizard-player-google-test-btn").Click();
+        cut.WaitForElement("#wizard-player-google-test-status");
+        Assert.That(cut.Find("#wizard-player-google-test-status").ClassList, Does.Contain("text-success"));
+
+        cut.Find("#wizard-player-google-save-btn").Click();
+        cut.WaitForElement("#wizard-status");
+
+        var (_, active, websiteConfig) = PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(
+            host.Persistence,
+            typeof(WebsitePlugIn),
+            CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(active, Is.True);
+        Assert.That(websiteConfig?.GoogleClientId, Is.EqualTo(clientId));
+        Assert.That(websiteConfig?.AdminPath, Is.EqualTo("custom-admin-99"));
+        Assert.That(websiteConfig?.Theme, Is.EqualTo(WebsiteTheme.Azure));
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.True);
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.False);
+
+        // Skipping clears GoogleClientId cleanly back to empty and restores skipped default panel.
+        cut.Find("#wizard-player-google-skip-btn").Click();
+        cut.WaitForElement("#wizard-player-google-skipped-panel");
+        var (_, _, clearedConfig) = PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(
+            host.Persistence,
+            typeof(WebsitePlugIn),
+            CancellationToken.None).GetAwaiter().GetResult();
+        Assert.That(clearedConfig?.GoogleClientId, Is.EqualTo(string.Empty));
+        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.True);
+    }
+
+    /// <summary>
+    /// Verifies Step 5 renders Safety &amp; Backup readiness, has zero Payments/VietQR/VIP fields,
+    /// and that <see cref="SetupWizardChecklistState"/> backward-compatibly handles saved JSON with <c>Payments</c>
+    /// without gating wizard completion.
+    /// </summary>
+    [Test]
+    public void Step5SafetyRendersSummaryAndLegacyPaymentsJsonBackwardCompatsWithoutGating()
+    {
+        var host = this.CreateHarness();
+
+        // Backward-compat: saved checklist JSON containing legacy Payments field loads cleanly without gating completion.
+        var legacyRow = new HnmoFeatureRow(
+            SetupWizardService.ChecklistFeature,
+            SetupWizardService.ChecklistScope,
+            """{"GameName":true,"WebAddress":true,"Seasons":true,"Payments":true,"Email":false,"CurrentStep":5}""",
+            DateTime.UtcNow,
+            null);
+        host.ChecklistBackend.UpsertBatch([legacyRow], []);
+        var loadedLegacy = host.WizardService.LoadChecklist();
+        Assert.That(loadedLegacy.Payments, Is.True);
+        Assert.That(loadedLegacy.CurrentStep, Is.EqualTo(5));
+        Assert.That(loadedLegacy.CompletedCount, Is.EqualTo(3));
+
+        using var context = this.CreateWizardContext(host);
+        var cut = context.Render<FinishSetup>();
+
+        cut.WaitForElement("#wizard-step-5");
+        Assert.That(cut.Find("#wizard-safety-section"), Is.Not.Null);
+        Assert.That(cut.Find("#wizard-safety-backup-link").GetAttribute("href"), Is.EqualTo("server-control"));
+        Assert.That(cut.Find("#wizard-safety-2fa-link").GetAttribute("href"), Is.EqualTo("account/security"));
+        Assert.That(cut.FindAll("#wizard-summary-list li"), Has.Count.EqualTo(4));
+        Assert.That(cut.Markup, Does.Not.Contain("VietQR").IgnoreCase);
+        Assert.That(cut.Markup, Does.Not.Contain("VIP").IgnoreCase);
+        Assert.That(cut.Markup, Does.Not.Contain("bank-topups").IgnoreCase);
+
+        cut.Find("#wizard-save-step-5").Click();
+        cut.WaitForElement("#wizard-status");
+        Assert.That(host.WizardService.LoadChecklist().Safety, Is.True);
     }
 
     /// <summary>
@@ -598,15 +878,56 @@ public sealed class FinishSetupWizardTests : IDisposable
         var blockedErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, snapshot.HubLink, true, false).ConfigureAwait(false);
         Assert.That(blockedErrors, Is.Not.Empty);
 
-        // Link via HubLinkAdapter -> all 4 seasons admitted & saved.
+        // Link via HubLinkAdapter -> verify Arena dependency matrix through real SetupWizardSeasonsAdapter + SeasonAdmissionService.
         var start = await wizard.StartHubLinkAsync().ConfigureAwait(false);
         Assert.That(start.Started, Is.True);
         var poll = await wizard.PollHubLinkAsync("s1").ConfigureAwait(false);
         Assert.That(poll.Status, Is.EqualTo("linked"));
 
+        snapshot.Seasons.SeasonSixEnabled = false;
+        snapshot.Seasons.SeasonNineEnabled = false;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = false;
+        var arenaAloneErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaAloneErrors, Is.Not.Empty);
+        Assert.That(arenaAloneErrors[0], Does.Contain("one other season"));
+        Assert.That(settingsService.Load().ArenaEnabled, Is.False);
+
+        snapshot.Seasons.SeasonSixEnabled = true;
+        snapshot.Seasons.SeasonNineEnabled = false;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = false;
+        var arenaS6OnlyErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaS6OnlyErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
+
+        snapshot.Seasons.SeasonSixEnabled = false;
+        snapshot.Seasons.SeasonNineEnabled = true;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = false;
+        var arenaS9OnlyErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaS9OnlyErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
+
+        snapshot.Seasons.SeasonSixEnabled = false;
+        snapshot.Seasons.SeasonNineEnabled = false;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = true;
+        var arenaClassicErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaClassicErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
+        Assert.That(settingsService.Load().ClassicEnabled, Is.True);
+
         snapshot.Seasons.SeasonSixEnabled = true;
         snapshot.Seasons.SeasonNineEnabled = true;
         snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = false;
+        var arenaS6S9Errors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaS6S9Errors, Is.Empty);
+        Assert.That(settingsService.Load().SeasonSixEnabled, Is.True);
+        Assert.That(settingsService.Load().SeasonNineEnabled, Is.True);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
+
         snapshot.Seasons.ClassicEnabled = true;
         var fourErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
         Assert.That(fourErrors, Is.Empty);
@@ -650,26 +971,30 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies A4: first-run auto-sign-in redirects to <c>/finish-setup</c>, password login keeps <c>returnUrl</c>
-    /// optional (never hard-coded to <c>finish-setup</c>), and Dashboard <c>Index</c> links to <c>host-profile</c>.
+    /// Verifies post-auto-signin redirects to <c>/finish-setup</c> only while first-run auto-open is pending,
+    /// leaves <c>Login.razor.cs</c> without a forced wizard redirect (Dashboard hands off the pending flag instead),
+    /// and confirms Dashboard <c>Index</c> links to <c>host-profile</c>.
     /// </summary>
     [Test]
-    public void AutoSignInRedirectsToFinishSetupAndDashboardLinksToHostProfile()
+    public void AutoSignInOnlyRedirectsToWizardWhenFirstRunPendingAndDashboardLinksToHostProfile()
     {
         var host = this.CreateHarness();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+        host.WizardService.MarkFirstRunAutoOpenPending();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
 
         host.WizardService.DismissWizard();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
 
         host.WizardService.ResumeWizard();
-        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
 
         host.WizardService.CompleteWizard();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
-        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/finish-setup"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/"));
 
-        // Verify Login.razor.cs never forces navigation to finish-setup after admin login.
+        // Verify Login.razor.cs does not force navigation to finish-setup after admin login (Index consumes the pending flag).
         var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory);
         string? loginPath = null;
         while (dir is not null)
@@ -695,234 +1020,186 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies Step 3 delegates load and save to <see cref="ISetupWizardSeasonsAdapter"/>
-    /// when Classic 0.97d host support enables independent Season 6.3 toggling.
+    /// Walks the real first-account flow (<see cref="HostSetupEndpoints.HandleFirstAccountAsync"/> POST ->
+    /// <see cref="HostSetupEndpoints.GetRedirectAfterAutoSignIn"/> -> <see cref="FinishSetup"/> -> Skip ->
+    /// Dashboard <see cref="Index"/>), verifying the wizard auto-opens once, Skip keeps the user on <c>/</c>
+    /// with <c>#finish-setup-checklist</c> visible without re-opening, a rejected second POST does not re-arm
+    /// auto-open, and the Dashboard hand-off path works if <c>auto-signin</c> was not used.
     /// </summary>
+    /// <returns>The test task.</returns>
     [Test]
-    public void Step3SeasonsAdapterSeamSupportsStandaloneClassicSelection()
+    [NonParallelizable]
+    public async Task FirstAccountEndpointAutoOpensWizardOnceThenSkipStaysOnDashboardAsync()
     {
-        var seasonsAdapter = new FakeSeasonsAdapter();
-        var host = this.CreateHarness(seasonsAdapter: seasonsAdapter);
-        using var context = this.CreateWizardContext(host);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-        var cut = context.Render<FinishSetup>();
+        var previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        var previousHubState = HNMO.GameLogic.DeveloperHub.StateFile;
+        var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var settingsExisted = File.Exists(settingsPath);
+        var previousSettingsBytes = settingsExisted ? File.ReadAllBytes(settingsPath) : null;
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, null);
+        HNMO.GameLogic.DeveloperHub.StateFile = Path.Combine(this._tempDir.FullName, "developer-hub.json");
+        HNMO.GameLogic.DeveloperHub.ResetMemoryState();
 
-        var s6Input = cut.Find("#wizard-season-s6");
-        Assert.That(s6Input.HasAttribute("disabled"), Is.False);
-
-        s6Input.Change(false);
-        cut.Find("#wizard-season-classic").Change(true);
-        cut.Find("#wizard-save-step-2").Click();
-        cut.WaitForElement("#wizard-status");
-
-        Assert.That(seasonsAdapter.LastSavedDraft, Is.Not.Null);
-        Assert.That(seasonsAdapter.LastSavedDraft!.SeasonSixEnabled, Is.False);
-        Assert.That(seasonsAdapter.LastSavedDraft.ClassicEnabled, Is.True);
-        Assert.That(host.WizardService.LoadChecklist().ClassicSelected, Is.True);
-    }
-
-    /// <summary>
-    /// Verifies Step 3 "Who can play" optional player Google Sign-Up defaults to Skip,
-    /// explains Hub/player isolation, never falls back to Hub's OAuth client, and rejects secrets.
-    /// </summary>
-    [Test]
-    public void Step3PlayerGoogleDefaultsToSkippedAndNeverFallsBackToHubClient()
-    {
-        var hubAdapter = new FakeHubLinkAdapter(linkedInitially: true);
-        var host = this.CreateHarness(hubAdapter: hubAdapter);
-        using var context = this.CreateWizardContext(host);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-        var cut = context.Render<FinishSetup>();
-
-        // Hub account is linked above, yet player Google sign-up MUST default to Skipped and stay isolated.
-        Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Linked"));
-        Assert.That(cut.Find("#wizard-player-google-badge").TextContent, Does.Contain("Skipped"));
-        Assert.That(cut.Find("#wizard-player-google-skipped-panel"), Is.Not.Null);
-        Assert.That(cut.FindAll("#wizard-player-google-config"), Is.Empty);
-        Assert.That(cut.Find("#wizard-player-google-isolation-note").TextContent, Does.Contain("NEVER offered or used as a fallback"));
-
-        // Advancing Step 2 while Player Google is skipped saves Seasons cleanly without requiring a Client ID.
-        cut.Find("#wizard-save-step-2").Click();
-        cut.WaitForElement("#wizard-status");
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.True);
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.False);
-
-        // Expand optional Google sign-up card: verify EN & VI copy, blank failure (no Hub fallback!), and secret rejection.
-        cut.Find("#wizard-player-google-enable-btn").Click();
-        cut.WaitForElement("#wizard-player-google-config");
-        Assert.That(cut.FindAll("#wizard-player-google-instructions li"), Has.Count.EqualTo(4));
-
-        cut.Find("#wizard-player-google-test-btn").Click();
-        cut.WaitForElement("#wizard-player-google-test-status");
-        Assert.That(cut.Find("#wizard-player-google-test-status").ClassList, Does.Contain("text-danger"));
-        Assert.That(cut.Find("#wizard-player-google-test-status").TextContent, Does.Contain("never shared with players"));
-
-        cut.Find("#wizard-player-google-client-id").Input("GOCSPX-accidental-client-secret");
-        cut.Find("#wizard-player-google-save-btn").Click();
-        cut.WaitForElement("#wizard-errors");
-        Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("GOCSPX-"));
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.False);
-    }
-
-    /// <summary>
-    /// Verifies dynamic computation of Authorised JavaScript origins and Redirect URIs
-    /// from the server's public web address, copy feedback, test sign-in, WebsiteConfiguration persistence,
-    /// preservation of existing Website settings, and re-skipping cleanup.
-    /// </summary>
-    [Test]
-    public void Step3PlayerGoogleComputesDynamicOAuthUrlsTestsAndSavesWebsiteConfig()
-    {
-        var host = this.CreateHarness(playerGoogleTester: new FakePlayerGoogleTester());
-        var settings = host.HostSettingsService.Load();
-        settings.PublicAddress = "play.phoenix.invalid";
-        settings.WebPort = 8443;
-
-        // Seed existing WebsiteConfiguration to verify AdminPath/Theme are preserved.
-        using (var ctx = host.Persistence.CreateNewContext())
+        try
         {
-            var cfg = ctx.GetByIdAsync<GameConfiguration>(
-                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
-            var plugin = ctx.CreateNew<PlugInConfiguration>();
-            plugin.TypeId = typeof(WebsitePlugIn).GUID;
-            plugin.IsActive = true;
-            plugin.SetConfiguration(new WebsiteConfiguration { AdminPath = "custom-admin-99", Theme = WebsiteTheme.Azure }, null);
-            cfg.PlugInConfigurations.Add(plugin);
-            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+            var host = this.CreateHarness();
+            using var firstAccountServices = CreateFirstAccountServices(host.WizardService);
+            var firstAccountService = firstAccountServices.GetRequiredService<FirstHostAccountService>();
+
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+            var httpContext = CreateLoopbackJsonContext(firstAccountServices);
+            var result = await HostSetupEndpoints.HandleFirstAccountAsync(
+                httpContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "owner",
+                    "owner@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
+                firstAccountService).ConfigureAwait(false);
+            await result.ExecuteAsync(httpContext).ConfigureAwait(false);
+
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            httpContext.Response.Body.Position = 0;
+            using (var doc = await JsonDocument.ParseAsync(httpContext.Response.Body).ConfigureAwait(false))
+            {
+                Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("Done"));
+                Assert.That(doc.RootElement.GetProperty("signInToken").GetString(), Is.Not.Empty);
+            }
+
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.True);
+            Assert.That(host.WizardService.LoadChecklist().ShouldAutoOpenOnFirstRun, Is.True);
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
+
+            // Opening /finish-setup consumes the one-time auto-open marker; Skip returns to Dashboard / and persists dismissal.
+            using (var wizCtx = this.CreateWizardContext(host))
+            {
+                var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
+                nav.NavigateTo("finish-setup");
+                var wiz = wizCtx.Render<FinishSetup>();
+                Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+
+                wiz.Find("#wizard-skip-btn").Click();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+            }
+
+            // Dashboard stays on / with #finish-setup-checklist resume card and never re-auto-opens.
+            for (var visit = 0; visit < 2; visit++)
+            {
+                using var dashCtx = this.CreateDashboardContext(host);
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                var dash = dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+                Assert.That(dash.Find("#finish-setup-checklist"), Is.Not.Null);
+                Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Resume setup"));
+            }
+
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+            // A rejected second first-account POST must not re-arm auto-open.
+            var rejectedContext = CreateLoopbackJsonContext(firstAccountServices);
+            var rejectedResult = await HostSetupEndpoints.HandleFirstAccountAsync(
+                rejectedContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "second",
+                    "second@example.com",
+                    "another-strong-host-pass",
+                    "another-strong-host-pass",
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
+                firstAccountService).ConfigureAwait(false);
+            await rejectedResult.ExecuteAsync(rejectedContext).ConfigureAwait(false);
+            Assert.That(rejectedContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+
+            // Manual /login fallback: when auto-signin was skipped, Dashboard Index consumes the pending flag and opens /finish-setup once.
+            var fallbackHost = this.CreateHarness();
+            using var fallbackServices = CreateFirstAccountServices(fallbackHost.WizardService);
+            var fallbackFirstAccount = fallbackServices.GetRequiredService<FirstHostAccountService>();
+            var fallbackHttp = CreateLoopbackJsonContext(fallbackServices);
+            var fallbackResult = await HostSetupEndpoints.HandleFirstAccountAsync(
+                fallbackHttp,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "owner",
+                    "owner@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en"),
+                fallbackFirstAccount).ConfigureAwait(false);
+            await fallbackResult.ExecuteAsync(fallbackHttp).ConfigureAwait(false);
+            Assert.That(fallbackHttp.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            using (var dashCtx = this.CreateDashboardContext(fallbackHost))
+            {
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
+            }
+
+            Assert.That(fallbackHost.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+            using (var dashCtx = this.CreateDashboardContext(fallbackHost))
+            {
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+            }
         }
-
-        // Direct unit check on localhost vs public domain endpoints.
-        var localEndpoints = host.WizardService.ComputePlayerGoogleOAuthEndpoints("localhost", 8080);
-        Assert.That(localEndpoints.AuthorizedJavaScriptOrigins, Is.EqualTo(new[] { $"{Uri.UriSchemeHttp}://localhost:8080" }));
-        Assert.That(localEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttp}://localhost:8080/portal/google"));
-        Assert.That(localEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttp}://localhost:8080/portal/google-ticket"));
-
-        var publicEndpoints = host.WizardService.ComputePlayerGoogleOAuthEndpoints("play.phoenix.invalid", 8443);
-        Assert.That(publicEndpoints.AuthorizedJavaScriptOrigins, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid"));
-        Assert.That(publicEndpoints.AuthorizedJavaScriptOrigins, Has.Member($"{Uri.UriSchemeHttp}://play.phoenix.invalid:8443"));
-        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google"));
-        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google-ticket"));
-        Assert.That(publicEndpoints.AuthorizedRedirectUris, Has.Member($"{Uri.UriSchemeHttps}://play.phoenix.invalid/account.html"));
-
-        using var context = this.CreateWizardContext(host);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
-        var cut = context.Render<FinishSetup>();
-
-        cut.Find("#wizard-player-google-enable-btn").Click();
-        cut.WaitForElement("#wizard-player-google-config");
-
-        Assert.That(cut.Find("#wizard-player-google-origin-0").GetAttribute("value"), Is.EqualTo($"{Uri.UriSchemeHttps}://play.phoenix.invalid"));
-        Assert.That(cut.Find("#wizard-player-google-redirect-1").GetAttribute("value"), Is.EqualTo($"{Uri.UriSchemeHttps}://play.phoenix.invalid/portal/google"));
-
-        // Copy button triggers clipboard write & displays confirmation without crashing.
-        cut.Find("#wizard-player-google-copy-origin-0").Click();
-        cut.WaitForElement("#wizard-player-google-copied");
-        Assert.That(cut.Find("#wizard-player-google-copied").TextContent, Does.Contain("play.phoenix.invalid"));
-
-        // Enter valid Client ID, click Test sign-in, then save and verify WebsiteConfiguration & preservation.
-        const string clientId = "9876543210-phoenixplayer.apps.googleusercontent.com";
-        cut.Find("#wizard-player-google-client-id").Input(clientId);
-        cut.Find("#wizard-player-google-test-btn").Click();
-        cut.WaitForElement("#wizard-player-google-test-status");
-        Assert.That(cut.Find("#wizard-player-google-test-status").ClassList, Does.Contain("text-success"));
-
-        cut.Find("#wizard-player-google-save-btn").Click();
-        cut.WaitForElement("#wizard-status");
-
-        var (_, active, websiteConfig) = PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(
-            host.Persistence,
-            typeof(WebsitePlugIn),
-            CancellationToken.None).GetAwaiter().GetResult();
-        Assert.That(active, Is.True);
-        Assert.That(websiteConfig?.GoogleClientId, Is.EqualTo(clientId));
-        Assert.That(websiteConfig?.AdminPath, Is.EqualTo("custom-admin-99"));
-        Assert.That(websiteConfig?.Theme, Is.EqualTo(WebsiteTheme.Azure));
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleConfigured, Is.True);
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.False);
-
-        // Skipping clears GoogleClientId cleanly back to empty and restores skipped default panel.
-        cut.Find("#wizard-player-google-skip-btn").Click();
-        cut.WaitForElement("#wizard-player-google-skipped-panel");
-        var (_, _, clearedConfig) = PlugInSettings.ReadStoredAsync<WebsiteConfiguration>(
-            host.Persistence,
-            typeof(WebsitePlugIn),
-            CancellationToken.None).GetAwaiter().GetResult();
-        Assert.That(clearedConfig?.GoogleClientId, Is.EqualTo(string.Empty));
-        Assert.That(host.WizardService.LoadChecklist().PlayerGoogleSkipped, Is.True);
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, previousToken);
+            HNMO.GameLogic.DeveloperHub.StateFile = previousHubState;
+            HNMO.GameLogic.DeveloperHub.ResetMemoryState();
+            if (settingsExisted && previousSettingsBytes is not null)
+            {
+                File.WriteAllBytes(settingsPath, previousSettingsBytes);
+            }
+            else if (File.Exists(settingsPath))
+            {
+                File.Delete(settingsPath);
+            }
+        }
     }
 
     /// <summary>
-    /// Verifies Step 3 Bank Top-Ups validation, live VietQR SVG preview rendering,
-    /// VIP toggle saving, and <c>Checklist.Payments</c> synchronization.
+    /// Verifies first-run auto-open redirects from Dashboard <see cref="Index"/> straight to <c>/finish-setup</c>,
+    /// clicking Skip returns to Dashboard <c>/</c> while keeping <c>#finish-setup-checklist</c> visible,
+    /// resuming restores the persisted step, and completing Step 5 marks all 5 checklist items finished.
     /// </summary>
     [Test]
-    public void Step3PaymentsGeneratesVietQrPreviewAndSavesBankAndVipSettings()
-    {
-        var host = this.CreateHarness();
-        using var context = this.CreateWizardContext(host);
-        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=3");
-        var cut = context.Render<FinishSetup>();
-
-        // Enabling bank top-ups with empty account number fails validation.
-        cut.Find("#wizard-bank-active").Change(true);
-        cut.Find("#wizard-save-step-3").Click();
-        cut.WaitForElement("#wizard-errors");
-        Assert.That(host.WizardService.LoadChecklist().Payments, Is.False);
-
-        // Selecting bank BIN + account generates live SVG preview and saves BankTopUp + VIP.
-        cut.Find("#wizard-bank-bin").Change(VietnameseBanks.All[0].Bin);
-        cut.Find("#wizard-bank-number").Change("1903555666777");
-        cut.Find("#wizard-bank-holder").Change("NGUYEN VAN A");
-        cut.Find("#wizard-bank-prefix").Change("PHX");
-        cut.Find("#wizard-vip-enabled").Change(true);
-
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-bank-qr-preview").InnerHtml, Does.Contain("<svg")));
-
-        cut.Find("#wizard-save-step-3").Click();
-        cut.WaitForElement("#wizard-status");
-
-        Assert.That(host.WizardService.LoadChecklist().Payments, Is.True);
-
-        var (bankExists, bankActive, bankSaved) = PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(
-            host.Persistence,
-            typeof(BankTopUpPlugIn),
-            CancellationToken.None).GetAwaiter().GetResult();
-        Assert.That(bankExists, Is.True);
-        Assert.That(bankActive, Is.True);
-        Assert.That(bankSaved?.Accounts[0].Number, Is.EqualTo("1903555666777"));
-        Assert.That(bankSaved?.TransferPrefix, Is.EqualTo("PHX"));
-
-        var (vipExists, vipActive, vipSaved) = PlugInSettings.ReadStoredAsync<VipConfiguration>(
-            host.Persistence,
-            typeof(VipPlugIn),
-            CancellationToken.None).GetAwaiter().GetResult();
-        Assert.That(vipExists, Is.True);
-        Assert.That(vipActive, Is.True);
-        Assert.That(vipSaved?.Enabled, Is.True);
-    }
-
-    /// <summary>
-    /// Verifies skipping sets dismissed state while preserving current step for Dashboard resume,
-    /// and completing Step 3 marks all 5 checklist items finished and syncs with Dashboard <see cref="Index"/>.
-    /// </summary>
-    [Test]
-    public void Step3SkipResumeAndCompleteSyncWithDashboardChecklist()
+    public void AutoOpenSkipResumeAndCompleteSyncWithDashboardChecklist()
     {
         var host = this.CreateHarness();
 
-        // Dashboard starts prompting the wizard cleanly without forced redirect.
+        // Standard Dashboard render without pending first-run marker keeps #finish-setup-checklist visible with 5-step CTA.
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Launch setup wizard"));
             Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 5"));
-            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("3-step"));
+            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("5-step"));
         }
 
-        // Open wizard, navigate to Step 2, click Skip -> dismissed with CurrentStep = 2, Dashboard shows Resume setup.
+        // First-run post-account-creation marker auto-opens /finish-setup straight away for administrators.
+        host.WizardService.MarkFirstRunAutoOpenPending();
+        using (var autoCtx = this.CreateDashboardContext(host))
+        {
+            var nav = autoCtx.Services.GetRequiredService<NavigationManager>();
+            autoCtx.Render<Index>();
+            Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
+        }
+
+        // Navigating to /finish-setup, advancing to Step 3, and clicking Skip returns to Dashboard / and keeps #finish-setup-checklist visible.
         using (var wizCtx = this.CreateWizardContext(host))
         {
             var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
-            nav.NavigateTo("finish-setup?step=2");
+            nav.NavigateTo("finish-setup?step=3");
             var wiz = wizCtx.Render<FinishSetup>();
             wiz.Find("#wizard-skip-btn").Click();
 
@@ -932,36 +1209,251 @@ public sealed class FinishSetupWizardTests : IDisposable
         var pausedState = host.WizardService.LoadChecklist();
         Assert.That(pausedState.WizardDismissed, Is.True);
         Assert.That(pausedState.WizardCompleted, Is.False);
-        Assert.That(pausedState.CurrentStep, Is.EqualTo(2));
+        Assert.That(pausedState.PendingFirstRunAutoOpen, Is.False);
+        Assert.That(pausedState.CurrentStep, Is.EqualTo(3));
 
+        // Returning to Dashboard / after Skip stays on / and keeps #finish-setup-checklist with Resume setup.
         using (var dashCtx = this.CreateDashboardContext(host))
         {
+            var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
             var dash = dashCtx.Render<Index>();
+            Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+            Assert.That(dash.Find("#finish-setup-checklist"), Is.Not.Null);
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Resume setup"));
         }
 
-        // Re-open wizard without step query -> resumes on persisted Step 2, jump to Step 3, click Complete.
+        // Re-open wizard without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
         using (var wizCtx = this.CreateWizardContext(host))
         {
             var wiz = wizCtx.Render<FinishSetup>();
-            Assert.That(wiz.Find("#wizard-step-2"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-step-3"), Is.Not.Null);
 
-            wiz.Find("#wizard-step-tab-3").Click();
-            wiz.WaitForElement("#wizard-step-3");
+            wiz.Find("#wizard-step-tab-5").Click();
+            wiz.WaitForElement("#wizard-step-5");
             wiz.Find("#wizard-complete-btn").Click();
         }
 
         var completed = host.WizardService.LoadChecklist();
         Assert.That(completed.WizardCompleted, Is.True);
         Assert.That(completed.WizardDismissed, Is.False);
-        Assert.That(completed.CompletedCount, Is.EqualTo(5));
+        Assert.That(completed.Safety, Is.False);
+        Assert.That(completed.CompletedCount, Is.EqualTo(0));
+
+        // Even passing syncAllCompletedSteps: true must not force-check skipped items.
+        var stillUnchecked = host.WizardService.CompleteWizard(syncAllCompletedSteps: true);
+        Assert.That(stillUnchecked.Safety, Is.False);
+        Assert.That(stillUnchecked.CompletedCount, Is.EqualTo(0));
 
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("5 / 5"));
+            Assert.That(dash.Find("#finish-setup-done").TextContent, Is.EqualTo("Done"));
+            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("optional"));
+            Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Review setup"));
         }
+    }
+
+    /// <summary>
+    /// Verifies pre-configured brand name and non-local public address count toward the <c>X / 5</c>
+    /// checklist on both Step 5 and the Dashboard card without falsely marking safety or Hub link complete,
+    /// and verifies the Step 4 tab label stays compact (<c>4. Google</c>) in EN and VI.
+    /// </summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void PreconfiguredBrandAndAddressCountTowardChecklistAndStep4TabStaysShort(string culture)
+    {
+        SetCultures(culture);
+        var host = this.CreateHarness();
+        host.HostSettingsService.Load().PublicAddress = "play.phoenix.invalid";
+
+        using (var ctx = host.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Phoenix MU" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
+        using (var wizCtx = this.CreateWizardContext(host))
+        {
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-step-tab-4 .wizard-step-label").TextContent, Is.EqualTo("Google"));
+            Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Not.Contain("Player Google").And.Not.Contain("người chơi"));
+            Assert.That(wiz.Find("#wizard-summary-checklist").TextContent, Does.Contain("2 / 5"));
+
+            // Saving Step 5 Safety must preserve pre-configured hints (2 / 5 -> 3 / 5, not 1 / 5).
+            wiz.Find("#wizard-save-step-5").Click();
+            Assert.That(wiz.Find("#wizard-summary-checklist").TextContent, Does.Contain("3 / 5"));
+        }
+
+        // Reset Safety for the Dashboard assertions below.
+        host.WizardService.SaveStep5Safety(reviewed: false);
+
+        using (var dashCtx = this.CreateDashboardContext(host))
+        {
+            var dash = dashCtx.Render<Index>();
+            var checklist = dash.Find("#finish-setup-checklist");
+            Assert.That(checklist.TextContent, Does.Contain("2 / 5"));
+            Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-seasons").HasAttribute("checked"), Is.False);
+            Assert.That(dash.Find("#chk-email").HasAttribute("checked"), Is.False);
+            Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
+
+            var expectedHubText = culture == "vi"
+                ? "Tài khoản HNMO Hub (Google): Chưa liên kết"
+                : "HNMO Hub (Google): Not linked";
+            Assert.That(dash.Find("#checklist-hub-link").TextContent, Does.Contain(expectedHubText));
+        }
+
+        // Underlying persisted checklist row stays unmutated on read (aside from explicit Safety reset above).
+        var persisted = host.WizardService.LoadChecklist();
+        Assert.That(persisted.CompletedCount, Is.EqualTo(0));
+        Assert.That(persisted.Safety, Is.False);
+    }
+
+    /// <summary>
+    /// Verifies Dashboard checklist toggles preserve pre-configured hints immediately, allow persistently
+    /// unchecking hinted items across reloads, exclude unspecified/loopback IPv6 forms from address hinting,
+    /// and strip URL fragments when checking <c>?welcome=1</c>.
+    /// </summary>
+    [Test]
+    public void DashboardChecklistTogglePreservesHintsPersistsUncheckAndHandlesEdgeCases()
+    {
+        foreach (var localAddr in new[] { string.Empty, "localhost", "127.0.0.1", "0.0.0.0", "::", "[::]", "::1", "[::1]", "0:0:0:0:0:0:0:0", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1" })
+        {
+            var probeState = new SetupWizardChecklistState();
+            SetupWizardService.ApplyConfiguredChecklistHints(
+                probeState,
+                new SetupWizardBrandDraft(),
+                new SetupWizardNetworkAndMailDraft { PublicAddress = localAddr });
+            Assert.That(probeState.WebAddress, Is.False, $"Address '{localAddr}' should not count as configured public address.");
+        }
+
+        var host = this.CreateHarness();
+        host.HostSettingsService.Load().PublicAddress = "play.phoenix.invalid";
+        using (var ctx = host.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Phoenix MU" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
+        // Toggle #chk-safety ON -> hinted items stay checked (2 / 5 -> 3 / 5).
+        using (var dashCtx = this.CreateDashboardContext(host))
+        {
+            var dash = dashCtx.Render<Index>();
+            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+
+            dash.Find("#chk-safety").Change(true);
+            dash.WaitForAssertion(() =>
+            {
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5"));
+                Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
+                Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+                Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.True);
+            });
+
+            // Explicitly uncheck hinted #chk-game-name -> drops to 2 / 5 immediately.
+            dash.Find("#chk-game-name").Change(false);
+            dash.WaitForAssertion(() =>
+            {
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+                Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.False);
+            });
+        }
+
+        // Reloading Dashboard preserves the uncheck of hinted #chk-game-name.
+        using (var reloadCtx = this.CreateDashboardContext(host))
+        {
+            var reloaded = reloadCtx.Render<Index>();
+            Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+            Assert.That(reloaded.Find("#chk-game-name").HasAttribute("checked"), Is.False);
+            Assert.That(reloaded.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+            Assert.That(reloaded.Find("#chk-safety").HasAttribute("checked"), Is.True);
+
+            // Re-checking removes the dismissal and stays checked on reload.
+            reloaded.Find("#chk-game-name").Change(true);
+            reloaded.WaitForAssertion(() => Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5")));
+        }
+
+        Assert.That(host.WizardService.LoadChecklist().DismissedHints, Does.Not.Contain("gameName"));
+
+        // Verify ?welcome=1#fragment triggers auto-open while #welcome=1 fragment-only does not.
+        var freshHost = this.CreateHarness();
+        using (var fragOnlyCtx = this.CreateDashboardContext(freshHost))
+        {
+            var nav = fragOnlyCtx.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("?foo=bar#welcome=1");
+            fragOnlyCtx.Render<Index>();
+            Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.Not.EqualTo("finish-setup"));
+        }
+
+        using (var queryWithFragCtx = this.CreateDashboardContext(freshHost))
+        {
+            var nav = queryWithFragCtx.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("?welcome=1#top");
+            queryWithFragCtx.Render<Index>();
+            Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
+        }
+    }
+
+    private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddSingleton<IAdminUserRepository, InMemoryAdminUserRepository>();
+        services.AddSingleton<IApiKeyRepository, InMemoryApiKeyRepository>();
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminPanelAuthOptions()));
+        services.AddSingleton<AdminUserSecretProtector>();
+        services.AddSingleton<IPasswordHasher<AdminUser>, BCryptPasswordHasher>();
+        services.AddSingleton<BootstrapAdminUserProvider>();
+        services.AddSingleton<AdminUserAvailabilityService>();
+        services.AddSingleton<AdminPanelSetupMode>();
+        services.AddScoped<AdminUserStore>();
+        services.AddScoped<IUserStore<AdminUser>>(provider => provider.GetRequiredService<AdminUserStore>());
+        services.AddIdentityCore<AdminUser>(options =>
+            {
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+            })
+            .AddDefaultTokenProviders();
+        services.AddSingleton(provider => new FirstHostAccountService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<IAdminUserRepository>(),
+            provider.GetRequiredService<AdminUserAvailabilityService>(),
+            provider.GetRequiredService<AdminPanelSetupMode>(),
+            provider.GetRequiredService<ILogger<FirstHostAccountService>>(),
+            apiKeys: provider.GetRequiredService<IApiKeyRepository>()));
+        services.AddSingleton(wizardService);
+        return services.BuildServiceProvider();
+    }
+
+    private static DefaultHttpContext CreateLoopbackJsonContext(IServiceProvider services)
+    {
+        var context = new DefaultHttpContext
+        {
+            RequestServices = services,
+        };
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Request.Host = new HostString("127.0.0.1:8095");
+        context.Response.Body = new MemoryStream();
+        return context;
     }
 
     private static void SetCultures(string cultureName)
@@ -1052,6 +1544,7 @@ public sealed class FinishSetupWizardTests : IDisposable
             mailStore,
             mailSender,
             hostSettings,
+            checklistBackend,
             wizardService,
             brandAdapter,
             resolvedHubAdapter,
@@ -1158,6 +1651,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         WebsiteMailSettingsStore MailStore,
         FakeConfirmationMail MailSender,
         FakeHostSettingsService HostSettingsService,
+        InMemoryHnmoPlayerStateRowBackend ChecklistBackend,
         SetupWizardService WizardService,
         ISetupWizardBrandAdapter? BrandAdapter,
         ISetupWizardHubLinkAdapter? HubAdapter,
@@ -1265,14 +1759,21 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         public bool CompleteOnNextPoll { get; set; }
 
-        public Task<SetupWizardHubLinkStatus> GetStatusAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(this.CurrentStatus());
+        public int GetStatusCalls { get; private set; }
+
+        public string? NextStartUrl { get; set; }
+
+        public Task<SetupWizardHubLinkStatus> GetStatusAsync(CancellationToken cancellationToken = default)
+        {
+            this.GetStatusCalls++;
+            return Task.FromResult(this.CurrentStatus());
+        }
 
         public Task<SetupWizardHubLinkStartResult> StartLinkAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new SetupWizardHubLinkStartResult(
                 Started: true,
                 SessionId: "sess-123",
-                StartUrl: $"{Uri.UriSchemeHttps}://hub.example.invalid/link/sess-123",
+                StartUrl: this.NextStartUrl ?? $"{Uri.UriSchemeHttps}://hub.example.invalid/link/sess-123",
                 RetryAfterSeconds: 10));
 
         public Task<SetupWizardHubLinkPollResult> PollLinkAsync(string sessionId, CancellationToken cancellationToken = default)

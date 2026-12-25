@@ -25,6 +25,26 @@ public class ChatCommandTypeExtensionsTest
     private static readonly Guid HelpCommandId = new("EFE9399A-9A14-4B94-BBC1-20718584C4C2");
 
     /// <summary>
+    /// A value of the wrong type stops the command; otherwise it would run with a value nobody typed.
+    /// </summary>
+    [TestCase("/item 0 x")]
+    [TestCase("/item x 1")]
+    [TestCase("/item group=0 number=x")]
+    public async ValueTask WrongValueStopsTheCommandAsync(string command)
+        => Assert.That(await command.TryParseArgumentsAsync<ItemChatCommandArgs>(null).ConfigureAwait(false), Is.Null);
+
+    /// <summary>
+    /// Only the first word is the command, and spaces too many don't count as values.
+    /// </summary>
+    [TestCase("/pkclear /Hero")]
+    [TestCase("/pkclear  /Hero ")]
+    public async ValueTask ValueWithASlashIsKeptAsync(string command)
+    {
+        var arguments = await command.TryParseArgumentsAsync<PkClearChatCommandArgs>(null).ConfigureAwait(false);
+        Assert.That(arguments?.CharacterName, Is.EqualTo("/Hero"));
+    }
+
+    /// <summary>
     /// Tests that an active chat command plugin is listed as available.
     /// </summary>
     [Test]
@@ -235,6 +255,32 @@ public class ChatCommandTypeExtensionsTest
 
         Assert.That(describedCommands, Is.EquivalentTo(commands));
         Assert.That(describedCommands, Has.No.Member("/list"));
+    }
+
+    /// <summary>
+    /// Tests that <c>/help</c> without arguments lists available commands rather than failing
+    /// with an empty command name, and <c>/help /help</c> describes its parameter.
+    /// </summary>
+    [Test]
+    public async ValueTask HelpCommandWithoutArgumentsListsCommandsAndDescribesParameterAsync()
+    {
+        var player = await CreateGameMasterAsync(listCommandActive: true).ConfigureAwait(false);
+        var messages = new List<string>();
+        Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(Moq.It.IsAny<string>(), HNMO.Interfaces.MessageType.BlueNormal))
+            .Callback<string, HNMO.Interfaces.MessageType>((msg, _) => messages.Add(msg))
+            .Returns(ValueTask.CompletedTask);
+
+        var help = new HelpCommand();
+        await help.HandleCommandAsync(player, "/help").ConfigureAwait(false);
+        await help.HandleCommandAsync(player, "/help /help").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(messages, Has.Count.EqualTo(2));
+            Assert.That(messages[0], Does.Contain("/help").And.Contain("/list"));
+            Assert.That(messages[1], Does.Contain("/help {").And.Not.EqualTo("/help "));
+        });
     }
 
     private static List<Type> GetChatCommandTypes()

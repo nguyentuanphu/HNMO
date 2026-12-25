@@ -84,6 +84,45 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
+target_compile_definitions(shop_script_list_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
+# The shop's script texts in the player's language, checked against the shipped script files.
+mu_add_test(
+    NAME shop_script_text_tests
+    SOURCES
+        test_shop_script_text.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/ScriptText.cpp
+)
+target_compile_definitions(shop_script_text_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
+mu_add_test(
+    NAME cash_shop_buttons_tests
+    SOURCES
+        test_cash_shop_buttons.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/BalanceRefresh.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/GiftMode.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
+)
+
+# The host's banner: what its website answers, the request in the background, and the picture in a document.
+mu_add_test(
+    NAME host_banner_tests
+    SOURCES
+        test_host_banner.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBanner.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBannerRequest.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/RmlBridge/RmlMemoryImage.cpp
+    LINK_LIBS RmlUi::Core
+)
+target_include_directories(host_banner_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+target_compile_definitions(host_banner_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
 
 mu_add_test(
     NAME item_grid_geometry_tests
@@ -102,6 +141,7 @@ mu_add_test(
 mu_add_test(
     NAME socket_list_selection_tests
     SOURCES
+        test_mix_server_preview.cpp
         test_socket_list_selection.cpp
         ${CMAKE_SOURCE_DIR}/src/source/UI/Inventory/SocketListSelection.cpp
 )
@@ -109,6 +149,14 @@ mu_add_test(
 mu_add_test(
     NAME experience_text_tests
     SOURCES test_experience_text.cpp
+    LINK_LIBS MuClient
+)
+
+mu_add_test(
+    NAME quest_skill_reward_tests
+    SOURCES
+        test_quest_skill_reward.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
 
@@ -157,6 +205,7 @@ mu_add_test(
 )
 target_compile_definitions(rml_stacking_order_tests PRIVATE
     MU_CLIENT_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/source"
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )
 
 # An element's box where it is drawn, transforms included (the S9 skill tooltips' anchor).
@@ -402,6 +451,9 @@ mu_add_test(
     NAME rml_styling_regression_tests
     SOURCES
         test_rml_styling_regressions.cpp
+        test_season_nine_character_screen.cpp
+        test_hnmo_window_frames.cpp
+        test_s9_window_parts.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
@@ -421,7 +473,16 @@ mu_add_test(
 mu_add_test(
     NAME v7_hnmo_windows_tests
     SOURCES
+        test_hnmo_gift_box.cpp
+        test_hnmo_money_windows.cpp
+        test_hnmo_ranking_window.cpp
+        test_hnmo_window_answers.cpp
+        test_hnmo_window_list.cpp
         test_v7_hnmo_windows.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+target_compile_definitions(v7_hnmo_windows_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )

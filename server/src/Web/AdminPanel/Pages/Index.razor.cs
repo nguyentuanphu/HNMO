@@ -29,6 +29,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class Index : IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IList<IManageableServer> _servers = [];
 
     private AccountStatistics? _accountStatistics;
@@ -74,6 +76,10 @@ public partial class Index : IDisposable
 
     private bool _isDisposed;
 
+    private bool _isLoaded;
+
+    private IDisposable? _firstDraw;
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
@@ -96,6 +102,7 @@ public partial class Index : IDisposable
     public void Dispose()
     {
         this._isDisposed = true;
+        this._firstDraw?.Dispose();
         if (this._uiPrefs is not null)
         {
             this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
@@ -104,6 +111,8 @@ public partial class Index : IDisposable
         this.ServerProvider.PropertyChanged -= this.OnServerProviderPropertyChanged;
         this.UnsubscribeFromServers();
     }
+
+    private const string FirstDrawName = "dashboard";
 
     /// <summary>The address the old Host page (/host) now opens: its overview on the Dashboard (i045).</summary>
     internal const string HostOverviewAddress = "./#host-overview";
@@ -129,17 +138,70 @@ public partial class Index : IDisposable
             this._uiPrefs.Changed += this.OnUiPreferencesChanged;
         }
 
-        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
-
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
         this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
             ?? DeveloperHub.IsHostLinkedToHub();
 
-        await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
-        await this.CheckAuditChainAsync().ConfigureAwait(true);
-        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
-        await this.LoadStatisticsAsync().ConfigureAwait(true);
+        this.LoadChecklist();
+
+        // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && (SharedHost || this._guildStatistics is not null) ? this.CurrentDraw() : null);
+        var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
+        if (restored is not null)
+        {
+            this.Restore(restored);
+        }
+
+        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
+        if (await this.TryAutoOpenWizardAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (restored is not null)
+        {
+            this._isLoaded = true;
+            return;
+        }
+
+        await Task.WhenAll(
+            this.LoadWeeklyAdminGiftsAsync(),
+            this.CheckAuditChainAsync(),
+            this.LoadBannedWordsNoticeAsync(),
+            this.LoadStatisticsAsync()).ConfigureAwait(true);
+        this._isLoaded = true;
+    }
+
+    private DashboardDraw CurrentDraw() => new(
+        this._accountStatistics,
+        this._guildStatistics,
+        this._checklist,
+        this._weeklyAdminGifts,
+        this._auditChainWarning,
+        this._auditChainUnknown,
+        this._testAccountReviewAccounts,
+        this._showBannedWordsMigrationNotice,
+        this._timeZones,
+        this._selectedTimeZoneId,
+        this._isAdministrator,
+        this._showAdvancedTools);
+
+    private void Restore(DashboardDraw draw)
+    {
+        this._accountStatistics = draw.AccountStatistics;
+        this._guildStatistics = draw.GuildStatistics;
+        this._isLoadingStatistics = false;
+        this._checklist = draw.Checklist;
+        this._weeklyAdminGifts = draw.WeeklyAdminGifts;
+        this._auditChainWarning = draw.AuditChainWarning;
+        this._auditChainUnknown = draw.AuditChainUnknown;
+        this._testAccountReviewAccounts = draw.TestAccountReviewAccounts;
+        this._showBannedWordsMigrationNotice = draw.ShowBannedWordsMigrationNotice;
+        this._timeZones = draw.TimeZones;
+        this._selectedTimeZoneId = draw.SelectedTimeZoneId;
+        this._isAdministrator = draw.IsAdministrator;
+        this._showAdvancedTools = draw.ShowAdvancedTools;
     }
 
     private static string L(string en, string vi)
@@ -380,7 +442,7 @@ public partial class Index : IDisposable
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -427,6 +489,9 @@ public partial class Index : IDisposable
         return this._isLoadingStatistics ? "…" : Resources.DashboardNotAvailable;
     }
 
+    /// <summary>Gets a value indicating whether this panel is the Shared Host's, which has accounts but no world.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private string GetGuildDetails()
     {
         var details = new List<string>(2);
@@ -445,27 +510,39 @@ public partial class Index : IDisposable
 
     private async Task LoadStatisticsAsync()
     {
+        // The shared panel has no guilds of its own: each season shows them on its own page.
+        var accountsTask = this.ReadAccountStatsSafeAsync();
+        var guildsTask = SharedHost ? Task.CompletedTask : this.ReadGuildStatsSafeAsync();
+        await Task.WhenAll(accountsTask, guildsTask).ConfigureAwait(true);
+
+        this._isLoadingStatistics = false;
+        this.LoadChecklist();
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
+        this.LoadTimeZone();
+    }
+
+    private async Task ReadAccountStatsSafeAsync()
+    {
         try
         {
-            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(true);
+            this._accountStatistics = await this.ReadOperations.ReadAccountStatisticsAsync(7, default).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
         }
+    }
 
+    private async Task ReadGuildStatsSafeAsync()
+    {
         try
         {
-            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(true);
+            this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
         }
-
-        this._isLoadingStatistics = false;
-        this.LoadChecklist();
-        this.LoadTimeZone();
     }
 
     private void LoadTimeZone()
@@ -518,6 +595,90 @@ public partial class Index : IDisposable
         }
     }
 
+    private static bool IsWelcomeWizardQuery(string uri)
+    {
+        var queryIndex = uri.IndexOf('?', StringComparison.Ordinal);
+        if (queryIndex < 0)
+        {
+            return false;
+        }
+
+        var query = uri[(queryIndex + 1)..];
+        var fragmentIndex = query.IndexOf('#', StringComparison.Ordinal);
+        if (fragmentIndex >= 0)
+        {
+            query = query[..fragmentIndex];
+        }
+
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.Equals("welcome=1", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> TryAutoOpenWizardAsync()
+    {
+        if (AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "host")
+        {
+            return false;
+        }
+
+        var shouldAutoOpen = this._checklist.ShouldAutoOpenOnFirstRun
+            || (this._checklist.ShouldPromptWizard && IsWelcomeWizardQuery(this.Navigation.Uri));
+        if (!shouldAutoOpen)
+        {
+            return false;
+        }
+
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+        {
+            return false;
+        }
+
+        if (this._checklist.PendingFirstRunAutoOpen)
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.ConsumeFirstRunAutoOpen();
+            }
+            else
+            {
+                this._checklist.PendingFirstRunAutoOpen = false;
+                this.PersistChecklistFallback();
+            }
+        }
+
+        this.Navigation.NavigateTo("finish-setup", replace: true);
+        return true;
+    }
+
+    private async Task ApplyConfiguredChecklistHintsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is SetupWizardService concrete)
+            {
+                this._checklist = await concrete.LoadEffectiveChecklistAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't refresh finish-setup checklist hints.");
+        }
+    }
+
     private void LoadChecklist()
     {
         try
@@ -536,6 +697,7 @@ public partial class Index : IDisposable
             if (row is not null)
             {
                 this._checklist = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson) ?? new SetupWizardChecklistState();
+                this._checklist.CurrentStep = Math.Clamp(this._checklist.CurrentStep, 1, 5);
             }
         }
         catch (Exception ex)
@@ -544,28 +706,61 @@ public partial class Index : IDisposable
         }
     }
 
-    private void ToggleChecklistItem(string key, bool value)
+    private async Task<bool> IsAdministratorAsync()
     {
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        return (await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+    }
+
+    private async Task ToggleChecklistItem(string key, bool value)
+    {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.ToggleChecklistItem(key, value);
+            await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
             return;
         }
 
         switch (key)
         {
-            case "gameName": this._checklist.GameName = value; break;
-            case "webAddress": this._checklist.WebAddress = value; break;
+            case "gameName":
+                this._checklist.GameName = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "gameName", value);
+                break;
+            case "webAddress":
+                this._checklist.WebAddress = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "webAddress", value);
+                break;
             case "seasons": this._checklist.Seasons = value; break;
             case "payments": this._checklist.Payments = value; break;
-            case "email": this._checklist.Email = value; break;
+            case "email":
+                this._checklist.Email = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
+                break;
+            case "safety": this._checklist.Safety = value; break;
         }
 
         this.PersistChecklistFallback();
     }
 
-    private void DismissSetupWizard()
+    private async Task DismissSetupWizard()
     {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.DismissWizard();
@@ -573,6 +768,7 @@ public partial class Index : IDisposable
         }
 
         this._checklist.WizardDismissed = true;
+        this._checklist.PendingFirstRunAutoOpen = false;
         this._checklist.DismissedAtUtc = DateTime.UtcNow;
         this.PersistChecklistFallback();
     }
@@ -607,12 +803,12 @@ public partial class Index : IDisposable
 
         this.UnsubscribeFromServers();
         this.SubscribeToServers();
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 
     private void OnServerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 
     private void SubscribeToServers()
@@ -631,4 +827,19 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
+
+    /// <summary>What the first draw of the dashboard loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record DashboardDraw(
+        AccountStatistics? AccountStatistics,
+        GuildStatistics? GuildStatistics,
+        SetupWizardChecklistState Checklist,
+        WeeklyAdminGiftReport? WeeklyAdminGifts,
+        string? AuditChainWarning,
+        string? AuditChainUnknown,
+        IReadOnlyCollection<string> TestAccountReviewAccounts,
+        bool ShowBannedWordsMigrationNotice,
+        IReadOnlyCollection<TimeZoneInfo> TimeZones,
+        string SelectedTimeZoneId,
+        bool IsAdministrator,
+        bool ShowAdvancedTools);
 }

@@ -115,8 +115,6 @@ public static class ItemExpiration
         {
             wasWorn |= item.ItemSlot <= InventoryConstants.LastEquippableItemSlotIndex;
 
-            // While trading or combining, a cancellation would bring the item back from the backup.
-            player.BackupInventory?.Items.Remove(item);
             if (updateClient)
             {
                 await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);

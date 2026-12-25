@@ -32,12 +32,12 @@ export class DarkSideGhosts {
   prepare(hero: Character): void { this.ensure(hero); }
 
   private ensure(hero: Character): void {
-    const key = JSON.stringify([hero.classIndex, hero.equipment ?? {}]);
+    const key = JSON.stringify([hero.classIndex, hero.equipment ?? {}, hero.chaosCastle]);
     if (key === this.lookKey || this.loading) return;
     this.lookKey = key;
     const bodySet = (hero.classIndex ?? 6) + 1;
-    const equipment = hero.equipment ?? {};
-    this.loading = Promise.all(Array.from({ length: MAX_COPIES }, () => createPlayerModel(bodySet, equipment))).then((models) => {
+    const equipment = hero.equipment ?? {}, chaosCastle = hero.chaosCastle;
+    this.loading = Promise.all(Array.from({ length: MAX_COPIES }, () => createPlayerModel(bodySet, equipment, chaosCastle))).then((models) => {
       for (const copy of this.copies) { copy.group.removeFromParent(); copy.release(); }
       this.copies = models.map((model) => {
         for (const part of model.parts) {

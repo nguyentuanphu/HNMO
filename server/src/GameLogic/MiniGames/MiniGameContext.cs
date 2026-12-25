@@ -212,6 +212,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected IDropGenerator DropGenerator { get; set; }
 
     /// <summary>
+    /// Gets the tickets which the players used to enter this game.
+    /// </summary>
+    internal MiniGameTickets Tickets { get; } = new();
+
+    /// <summary>
     /// Gets the minimum player count to start the game. Reads <see cref="MiniGameDefinition.MinimumPlayerCount"/>
     /// when it's configured (greater than 0); otherwise falls back to the game type's built-in default.
     /// </summary>
@@ -330,7 +335,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// </summary>
     /// <param name="player">The player which entered the world.</param>
     /// <returns>A value indicating whether the player rejoined the game.</returns>
-    internal async ValueTask<bool> TryRejoinAsync(Player player)
+    internal virtual async ValueTask<bool> TryRejoinAsync(Player player)
     {
         if (player.SelectedCharacter is not { } character
             || !this._disconnectedCharacters.TryRemove(character.Id, out var position))
@@ -639,6 +644,24 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     }
 
     /// <summary>
+    /// Tells the players that the game doesn't take place without enough players, and gives them the entrance fee and
+    /// the ticket back.
+    /// </summary>
+    protected async ValueTask ReturnEntranceCostsAsync()
+    {
+        await this.ShowGoldenMessageAsync(nameof(PlayerMessage.MiniGameCantStartWithLessThanPlayers), this.MinimumPlayerCount).ConfigureAwait(false);
+        await this.ForEachPlayerAsync(async player =>
+        {
+            if (this.Definition.EntranceFee > 0)
+            {
+                player.TryAddMoney(this.Definition.EntranceFee);
+            }
+
+            await this.Tickets.ReturnAsync(player).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Finishes the event.
     /// </summary>
     protected virtual void FinishEvent()
@@ -657,10 +680,18 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// rest only when the player claims it) use it to pick the part they're granting right now.
     /// </param>
     /// <returns>The bonus score and the given money.</returns>
-    protected Task<(int BonusScore, int GivenMoney)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
+    protected Task<(int BonusScore, int GivenMoney, int GivenExperience)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
     {
         return this._rewards.GiveRewardsAndGetBonusScoreAsync(player, rank, rewardFilter);
     }
+
+    /// <summary>
+    /// Gives a winner the Zen and the drawn item of a prize bag.
+    /// </summary>
+    /// <param name="player">The winner.</param>
+    /// <param name="prize">The prize bag.</param>
+    /// <returns>The task.</returns>
+    protected ValueTask GivePrizeAsync(Player player, PrizeBag prize) => this._rewards.GivePrizeAsync(player, prize);
 
     /// <summary>
     /// Determines whether the specified player is a winner of this game.
@@ -728,6 +759,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         await this.ForEachPlayerAsync(player => player.ShowLocalizedGoldenMessageAsync(messageKey, args).AsTask()).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Gets the time which the game goes on after its <see cref="MiniGameDefinition.GameDuration"/> is over.
+    /// </summary>
+    protected virtual TimeSpan RemainingExtraDuration => TimeSpan.Zero;
+
     private async ValueTask RunGameAsync(CancellationToken cancellationToken)
     {
         this.Logger.LogDebug("{context}: Running the game ...", this);
@@ -765,12 +801,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             await this.CloseEntranceAsync().ConfigureAwait(false);
             if (this.PlayerCount < this.MinimumPlayerCount)
             {
-                await this.ShowGoldenMessageAsync(nameof(PlayerMessage.MiniGameCantStartWithLessThanPlayers), this.MinimumPlayerCount).ConfigureAwait(false);
-                if (this.Definition.EntranceFee > 0)
-                {
-                    await this.ForEachPlayerAsync(async player => player.TryAddMoney(this.Definition.EntranceFee)).ConfigureAwait(false);
-                }
-
+                await this.ReturnEntranceCostsAsync().ConfigureAwait(false);
                 return;
             }
 
@@ -785,6 +816,10 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             try
             {
                 await Task.Delay(gameDuration, cancellationToken).ConfigureAwait(false);
+                while (this.RemainingExtraDuration is var extraDuration && extraDuration > TimeSpan.Zero)
+                {
+                    await Task.Delay(extraDuration, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {

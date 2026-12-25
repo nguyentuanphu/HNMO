@@ -30,6 +30,15 @@
   <data name="DiscordLinkCodeCooldown" xml:space="preserve">
     <value>请等待 {0} 秒后再请求新的 Discord 关联代码。</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>此服务器已关闭五芒星系统。</value>
+  </data>
+  <data name="PentagramWindowHint" xml:space="preserve">
+    <value>在这里可以合成艾尔特。五芒星窗口也可以用 Ctrl+P 打开。</value>
+  </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>您的账号已达到最大角色数量。</value>
+  </data>
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>你的{0}已过期。</value>
   </data>

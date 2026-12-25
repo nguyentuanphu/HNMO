@@ -164,7 +164,17 @@ public sealed class HnmoSaveFolder
             return log;
         }
 
-        WriteMarker(marker, nowUtc, taken);
+        try
+        {
+            WriteMarker(marker, nowUtc, taken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Everything is taken; taking it again repeats nothing.
+            log.Add($"Couldn't write {marker} ({ex.Message}); the next start tries again.");
+            return log;
+        }
+
         log.Add($"The copies in the server folder ({string.Join(", ", taken.Select(t => t.Source))}) are no longer used; they stay there for an older version. Marker: {marker}.");
         return log;
     }

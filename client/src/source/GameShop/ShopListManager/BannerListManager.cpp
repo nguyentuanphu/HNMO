@@ -12,8 +12,6 @@ CBannerListManager::CBannerListManager()
 {
     // cppcheck-suppress [noCopyConstructor, noOperatorEq]
     this->m_BannerInfoList = new CBannerInfoList();
-
-    this->m_vScriptFiles.push_back(BANNER_SCRIPT_FILENAME);
 }
 
 CBannerListManager::~CBannerListManager()
@@ -21,11 +19,11 @@ CBannerListManager::~CBannerListManager()
     SAFE_DELETE(m_BannerInfoList);
 }
 
-WZResult CBannerListManager::LoadScript(bool bDonwLoad)
+WZResult CBannerListManager::LoadScript()
 {
     std::wstring path = this->GetScriptPath();
 
-    return this->m_BannerInfoList->LoadBanner(path, BANNER_SCRIPT_FILENAME, bDonwLoad);
+    return this->m_BannerInfoList->LoadBanner(path, BANNER_SCRIPT_FILENAME);
 }
 
 #endif

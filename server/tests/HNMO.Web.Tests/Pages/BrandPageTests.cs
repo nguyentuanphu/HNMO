@@ -142,6 +142,27 @@ public sealed class BrandPageTests
         }
     }
 
+    /// <summary>The website in the preview follows every keystroke, before anything is saved.</summary>
+    [Test]
+    public void TheWebsitePreviewFollowsTheFields()
+    {
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-save").Count == 1, Timeout);
+
+        page.Find("#brand-name").Input("Typed now");
+        page.Find("#brand-description").Input("For friends");
+        page.Find("#brand-website").Input("https://titan.example/start");
+        page.Find("#brand-accent").Input("#112233");
+        Assert.That(page.Find(".banner-preview__name").TextContent, Does.Contain("Typed now"));
+        Assert.That(page.Find("#website-banner-preview-description").TextContent, Is.EqualTo("For friends"));
+        Assert.That(page.Find(".banner-preview__link").TextContent, Is.EqualTo("titan.example"));
+        Assert.That(page.Find(".banner-preview").GetAttribute("style"), Does.Contain("--bp-accent:#112233"));
+
+        page.Find("#brand-website").Input("titan");
+        Assert.That(page.FindAll(".banner-preview__link").Select(link => link.TextContent), Is.EqualTo(new[] { "discord.gg" }), "only the other link is left");
+        Assert.That(page.Find("#website-banner-preview-missing").TextContent, Does.Contain("https://"));
+    }
+
     /// <summary>
     /// Verifies <c>/brand</c> renders in EN and VI with 5-surface live preview, all 4 realm labels,
     /// standardized credit + disclaimer, and zero internal storage paths shown to hosts.
@@ -247,6 +268,58 @@ public sealed class BrandPageTests
         var synced = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
         Assert.That(synced?.Name, Is.EqualTo("Aether Realm"));
         Assert.That(synced?.AccentColor, Is.EqualTo("#22aacc"));
+    }
+
+    /// <summary>One changed field is saved; every other setting of the brand and of the host stays as it was.</summary>
+    [Test]
+    public void SavingOneFieldKeepsEverythingElse()
+    {
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-save").Count == 1, Timeout);
+        var expected = HostSettingsStore.TryLoad(this._settingsPath)!;
+
+        page.Find("#brand-discord").Input("https://discord.gg/other");
+        page.Find("#brand-save").Click();
+        page.WaitForState(() => HostSettingsStore.TryLoad(this._settingsPath)?.Brand.DiscordLink == "https://discord.gg/other", Timeout);
+
+        var saved = HostSettingsStore.TryLoad(this._settingsPath)!;
+        expected.Brand.DiscordLink = "https://discord.gg/other";
+
+        // Only the note that the brand came from Season 6.3 may change with a save.
+        expected.Brand.MigratedFromSeasonSix = saved.Brand.MigratedFromSeasonSix;
+        Assert.That(JsonSerializer.Serialize(saved.Brand), Is.EqualTo(JsonSerializer.Serialize(expected.Brand)));
+        Assert.That(
+            (saved.PublicAddress, saved.ClassicEnabled, saved.SeasonNineEnabled, saved.ArenaEnabled),
+            Is.EqualTo((expected.PublicAddress, expected.ClassicEnabled, expected.SeasonNineEnabled, expected.ArenaEnabled)));
+    }
+
+    /// <summary>The sentence says what players see, and changes with the fields.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="before">The sentence for the stored brand.</param>
+    /// <param name="after">The sentence without colors and links.</param>
+    [TestCase(
+        "en",
+        "Players see the name “Titan MU” with the letter “T” instead of a logo and your own colors. There are links to your website, Discord, Zalo and Facebook.",
+        "Players see the name “Aether” with the letter “A” instead of a logo and the colors of the website theme. There is no link to a page of yours yet.")]
+    [TestCase(
+        "vi",
+        "Người chơi thấy tên “Titan MU” với chữ “T” thay cho logo và màu riêng của bạn. Có liên kết tới website của bạn, Discord, Zalo và Facebook.",
+        "Người chơi thấy tên “Aether” với chữ “A” thay cho logo và màu của giao diện website. Chưa có liên kết nào tới trang của bạn.")]
+    public void TheSentenceExplainsTheResult(string language, string before, string after)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-summary").Count == 1, Timeout);
+        Assert.That(page.Find("#brand-summary").TextContent, Is.EqualTo(before));
+
+        page.Find("#brand-name").Input("Aether");
+        page.Find("#brand-reset-colors").Click();
+        foreach (var link in new[] { "website", "discord", "zalo", "facebook" })
+        {
+            page.Find($"#brand-{link}").Input(string.Empty);
+        }
+
+        Assert.That(page.Find("#brand-summary").TextContent, Is.EqualTo(after));
     }
 
     /// <summary>Admin <see cref="NavMenu"/> and <see cref="LoginLayout"/> display the configured host brand instead of HNMO ADMIN.</summary>
@@ -435,6 +508,47 @@ public sealed class BrandPageTests
         var reloaded = await HostBrandResolver.LoadAsync(settingsService, this._provider, brandState).ConfigureAwait(false);
         Assert.That(reloaded.EffectiveName, Is.EqualTo("Bridge External MU"));
         Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Bridge External MU"));
+    }
+
+    /// <summary>While the settings file can't be read, the page says that nothing was saved, and nothing is: no logo is taken away either.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BrandPageSaysWhenTheSettingsFileCannotBeReadAsync()
+    {
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-save").Count == 1, Timeout);
+        await File.WriteAllTextAsync(this._settingsPath, "{").ConfigureAwait(false);
+
+        page.Find("#brand-name").Input("Other MU");
+        page.Find("#brand-save").Click();
+
+        page.WaitForAssertion(() => Assert.That(page.Find("#brand-errors").TextContent, Does.Contain("hnmo-settings.json")), Timeout);
+        Assert.That(await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false), Is.EqualTo("{"));
+    }
+
+    /// <summary>
+    /// Opening a page never saves: when the file is held at the look and free again a moment later, the look's stand-in
+    /// settings don't replace it.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task StandInSettingsAreNeverSavedAsync()
+    {
+        var service = new Mock<IHostSettingsService>();
+        service.SetupGet(s => s.SettingsFilePath).Returns(this._settingsPath);
+        service.Setup(s => s.Load()).Throws(new HostSettingsUnreadableException(null));
+        service.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((HostSettings settings, string? _, CancellationToken _) =>
+            {
+                HostSettingsStore.Save(this._settingsPath, settings);
+                return Task.CompletedTask;
+            });
+        var before = await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false);
+
+        await HostBrandResolver.LoadAsync(service.Object, this._provider).ConfigureAwait(false);
+        Assert.CatchAsync<HostSettingsUnreadableException>(() => HostBrandResolver.SaveAsync(service.Object, this._provider, null, new HostBrandSettings { Name = "Other MU" }, null, false));
+
+        Assert.That(await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false), Is.EqualTo(before));
     }
 
     /// <summary><c>/brand</c> rejects control/bidi characters on UI save, while <see cref="HostBrandResolver.SaveAsync"/> strips them.</summary>

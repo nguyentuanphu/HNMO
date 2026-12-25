@@ -116,6 +116,37 @@ public class ExperienceRateSplitTest
     }
 
     /// <summary>
+    /// A party member above the experience table keeps its level and experience, and the others get their share: the host
+    /// lowered the maximum level (3), or has just raised it again (10) and the table isn't rebuilt yet.
+    /// </summary>
+    /// <param name="maximumLevel">The maximum level in the configuration; the table is built for 3.</param>
+    [TestCase((short)3)]
+    [TestCase((short)10)]
+    public async ValueTask PartyMemberAboveTheTableDoesNotStopTheOthersAsync(short maximumLevel)
+    {
+        var context = this.CreateGameServerContext(
+            normalExperienceRate: 1.0f,
+            globalMasterExperienceRate: 1.0f,
+            maximumLevel: 3,
+            maximumMasterLevel: 200);
+        var above = await this.CreatePlayerAsync(context, level: 8, totalLevel: 8, isMasterClass: false).ConfigureAwait(false);
+        var normalPlayer = await this.CreatePlayerAsync(context, level: 2, totalLevel: 2, isMasterClass: false).ConfigureAwait(false);
+        above.SelectedCharacter!.Experience = 5_000_000;
+        context.Configuration.MaximumLevel = maximumLevel;
+
+        var party = new Party(new PartyManager(5, new NullLogger<Party>()), 5, new NullLogger<Party>());
+        await party.AddAsync(above).ConfigureAwait(false);
+        await party.AddAsync(normalPlayer).ConfigureAwait(false);
+        await above.AddObserverAsync(normalPlayer).ConfigureAwait(false);
+
+        _ = await party.DistributeExperienceAfterKillAsync(CreateKilledObject(level: 20).Object, above).ConfigureAwait(false);
+
+        Assert.That(above.Attributes![Stats.Level], Is.EqualTo(8));
+        Assert.That(above.SelectedCharacter.Experience, Is.EqualTo(5_000_000));
+        Assert.That(normalPlayer.SelectedCharacter!.Experience, Is.GreaterThan(0));
+    }
+
+    /// <summary>
     /// Verifies that a party member with master levels, which is still below the maximum level (e.g. after a reset),
     /// gains the same experience as for a solo kill when no other member is in range (see HNMO#1360).
     /// </summary>

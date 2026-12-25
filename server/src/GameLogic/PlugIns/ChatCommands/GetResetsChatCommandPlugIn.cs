@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
 using HNMO.PlugIns;
 
@@ -30,8 +31,8 @@ public class GetResetsChatCommandPlugIn : ChatCommandPlugInBase<GetResetsChatCom
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, Arguments arguments)
     {
-        var configuration = player.GameContext.FeaturePlugIns.GetPlugIn<ResetFeaturePlugIn>()?.Configuration;
-        if (configuration is null)
+        if (ResetOptionsPlugIn.Get(player.GameContext) is null
+            && player.GameContext.FeaturePlugIns.GetPlugIn<ResetFeaturePlugIn>()?.Configuration is null)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ResetSystemInactive)).ConfigureAwait(false);
             return;

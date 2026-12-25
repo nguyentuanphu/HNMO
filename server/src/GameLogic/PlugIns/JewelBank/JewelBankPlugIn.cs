@@ -445,27 +445,58 @@ public sealed class JewelBankPlugIn :
         return (balances, pending);
     }
 
-    private static async ValueTask GiveJewelsAsync(Player player, JewelBankEngine engine, IEnumerable<KeyValuePair<string, int>> jewels)
+    /// <summary>
+    /// Puts the jewels of a deposit which couldn't be made back to where they were: on the rest of their stack, or as the same
+    /// stack at its old place. If something else is there meanwhile and the bag has no room, they go to the bank after all.
+    /// </summary>
+    /// <returns>Whether all jewels are back in the bag.</returns>
+    private async ValueTask<bool> ReturnDepositAsync(Player player, IEnumerable<TakenJewels> taken)
     {
-        foreach (var (bankKey, count) in jewels)
+        var withoutPlace = new SortedDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (bankKey, item, slot, pieces, isWhole, boundTag) in taken)
         {
-            var (key, bound) = JewelBankEngine.SplitBankKey(bankKey);
-            if (count <= 0 || engine.Configuration.Jewels.FirstOrDefault(j => string.Equals(j.Key, key, StringComparison.OrdinalIgnoreCase)) is not { } cfg)
+            if (!isWhole)
             {
+                item.Durability += pieces;
+                await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(item, false)).ConfigureAwait(false);
                 continue;
             }
 
-            // K3: bound jewels of a deposit that couldn't be made come back bound.
-            var back = new GiftCodeOwedReward
+            var back = new TemporaryItem { Definition = item.Definition, Level = item.Level, Durability = pieces }.MakePersistent(player.PersistenceContext);
+            if (!await player.Inventory!.AddItemAsync(slot, back).ConfigureAwait(false)
+                && !await player.Inventory.AddItemAsync(back).ConfigureAwait(false))
             {
-                Items = [new GiftCodeItem { Group = cfg.Group, Number = cfg.Number, Count = count, Durability = 1 }],
-                BoundSourceSerial = bound ? BoundBalanceKey(player.Account!.GetId()) : null,
-            };
-            if (!await GiftCodeRewards.GiveGoodsAsync(player, back).ConfigureAwait(false))
-            {
-                player.Logger.LogError("Jewel Bank: {Count} x {Jewel} of {Player} could neither be banked nor given back.", count, cfg.Key, player.Name);
+                player.PersistenceContext.Detach(back);
+                withoutPlace[bankKey] = withoutPlace.GetValueOrDefault(bankKey) + pieces;
+                continue;
             }
+
+            // K3: bound jewels come back bound.
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundTag, [back], "JewelBank");
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(back)).ConfigureAwait(false);
         }
+
+        if (withoutPlace.Count == 0)
+        {
+            return true;
+        }
+
+        // The limit of the bank doesn't count here, otherwise the jewels would be lost.
+        var payload = "deposit-return|" + string.Join(",", withoutPlace.Select(j => $"{j.Key}:{j.Value}"));
+        var request = new AssetOperationRequest(
+            Guid.NewGuid(),
+            player.Account!.GetId(),
+            "jewel-deposit",
+            PayloadHash(payload),
+            "game",
+            payload,
+            withoutPlace.Select(j => new JewelBankDelta(j.Key, j.Value, int.MaxValue)).ToList());
+        if (await this.CommitAsync(player, request).ConfigureAwait(false) != AssetCommitStatus.Committed)
+        {
+            player.Logger.LogError("Jewel Bank: {Jewels} of {Player} had no place in the bag, and the bank couldn't be written (operation {OperationId}).", payload, player.Name, request.OperationId);
+        }
+
+        return false;
     }
 
     // Takes jewels given by a withdrawal or delivery back out of the bag: the items it added and what it added to stacks.
@@ -681,6 +712,7 @@ public sealed class JewelBankPlugIn :
         // both are written or neither is. A refusal (the bank filled meanwhile) or a failure puts the jewels back.
         var accountId = player.Account!.GetId();
         var planned = new List<(string BankKey, int Count)>();
+        var taken = new List<TakenJewels>();
         var balances = new Dictionary<string, int>(await player.PersistenceContext.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false), StringComparer.OrdinalIgnoreCase);
         HNMO.Interfaces.GiftItemTag? boundDeposited = null;
         foreach (var (item, cfg) in targets)
@@ -702,6 +734,7 @@ public sealed class JewelBankPlugIn :
             boundDeposited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.Newest(boundDeposited, boundTag);
             balances[bankKey] = currentBalance + toDeposit;
             planned.Add((bankKey, toDeposit));
+            taken.Add(new TakenJewels(bankKey, item, item.ItemSlot, toDeposit, toDeposit >= stackCount, boundTag));
             if (toDeposit < stackCount)
             {
                 item.Durability = (byte)(stackCount - toDeposit);
@@ -755,10 +788,16 @@ public sealed class JewelBankPlugIn :
         if (status != AssetCommitStatus.Committed)
         {
             // Nothing was written: the jewels and the fee go back, so the running game matches the database again.
-            await GiveJewelsAsync(player, engine, jewels).ConfigureAwait(false);
+            var allInBag = await this.ReturnDepositAsync(player, taken).ConfigureAwait(false);
             if (fee > 0)
             {
                 player.TryAddMoney(fee);
+            }
+
+            if (!allInBag)
+            {
+                await this.NotifyAsync(player, "CapacityExceeded", "The deposit couldn't be made as asked. Your bag had no free place for all jewels, so the rest went to your Jewel Bank.", "Không gửi được ngọc như yêu cầu. Túi đồ không đủ chỗ cho tất cả ngọc, nên phần còn lại đã vào Ngân hàng ngọc.").ConfigureAwait(false);
+                return;
             }
 
             await this.NotifyAsync(player, "CapacityExceeded", "The deposit couldn't be made; your jewels are back in your bag. Please try again.", "Không gửi được ngọc, ngọc đã trở lại túi đồ. Vui lòng thử lại.").ConfigureAwait(false);
@@ -984,4 +1023,7 @@ public sealed class JewelBankPlugIn :
             await this.SendStateAsync(player, requested: true, actionResult: code, messageEn: en, messageVi: vi).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Jewels which were taken out of the bag for a deposit.</summary>
+    private sealed record TakenJewels(string BankKey, Item Item, byte Slot, int Pieces, bool IsWhole, GiftItemTag? BoundTag);
 }

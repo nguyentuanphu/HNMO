@@ -6,6 +6,7 @@
 
 #include "GameLogic/Commands/MoveCost.h"
 
+using GameLogic::Commands::IsMoveOffered;
 using GameLogic::Commands::ShownMoveCost;
 
 TEST_CASE("A player who isn't an outlaw sees the map's price [gamelogic][move]")
@@ -26,4 +27,19 @@ TEST_CASE("An outlaw sees what /move takes: twice into a Gens battle zone, 50 ti
 TEST_CASE("An outlaw's price above what an int holds is shown in full [gamelogic][move]")
 {
     CHECK(ShownMoveCost(100'000'000, false, true) == 5'000'000'000LL);
+}
+
+TEST_CASE("Classic offers only the maps it has in the move list [gamelogic][move]")
+{
+    // 1 Arena, 2 Lorencia, 21 Tarkan, 23 Icarus; 25 Aida, 31 Elveland, 42 Vulcanus, 46 Karutan.
+    for (const int index : {1, 2, 21, 23})
+        CHECK(IsMoveOffered(index, true));
+    for (const int index : {25, 31, 42, 46})
+        CHECK_FALSE(IsMoveOffered(index, true));
+}
+
+TEST_CASE("The other realms offer the whole move list [gamelogic][move]")
+{
+    for (const int index : {1, 23, 25, 31, 42, 46})
+        CHECK(IsMoveOffered(index, false));
 }

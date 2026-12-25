@@ -11,7 +11,7 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Applies the remaining Season 9 server suite values on shared items that differ from Season 6 when running as Season 9:
-/// Sphere (4) drop level (0 -&gt; 132) and Reset Fruits (13-54..58) max stack/durability (100/0 -&gt; 10).
+/// Sphere (4) drop level (0 or 142 -&gt; 132) and Reset Fruits (13-54..58) max stack/durability (100/0 -&gt; 10).
 /// Values customized by an operator are preserved.
 /// </summary>
 [PlugIn]
@@ -22,6 +22,7 @@ public class SeasonNineExtendedSharedItemsUpdatePlugIn : SeasonNineUpdatePlugInB
     private const byte SphereFourGroup = 12;
     private const short SphereFourNumber = 73;
     private const byte OldSphereFourDropLevel = 0;
+    private const byte SeasonSixSphereFourDropLevel = 142; // new databases and ClientItemPricesUpdatePlugIn
     private const byte SeasonNineSphereFourDropLevel = 132;
 
     private const byte FruitGroup = 13;
@@ -59,7 +60,7 @@ public class SeasonNineExtendedSharedItemsUpdatePlugIn : SeasonNineUpdatePlugInB
     protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
     {
         if (gameConfiguration.Items.FirstOrDefault(item => item.Group == SphereFourGroup && item.Number == SphereFourNumber) is { } sphereFour
-            && sphereFour.DropLevel == OldSphereFourDropLevel)
+            && sphereFour.DropLevel is OldSphereFourDropLevel or SeasonSixSphereFourDropLevel)
         {
             sphereFour.DropLevel = SeasonNineSphereFourDropLevel;
         }

@@ -119,6 +119,39 @@ public class GiftBoxStateWriterTests
         Assert.That(confirmed.RootElement.GetProperty("detail").GetProperty("collectedBy").GetString(), Is.EqualTo("AnnHero"));
     }
 
+    /// <summary>The desktop game's window tests read exactly what this writer sends: a full letter, then the collected one.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task DesktopWindowTestsReadThisAnswerAsync()
+    {
+        using var setup = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var sword = setup.CreateNew<ItemDefinition>();
+        sword.Group = 0;
+        sword.Number = 1;
+        sword.Width = 1;
+        sword.Height = 2;
+        sword.Durability = 20;
+        sword.MaximumItemLevel = 15;
+        sword.Name = "Short Sword";
+        this._game.Items.Add(sword);
+        var first = new Guid("11111111-1111-4111-8111-111111111111");
+        var second = new Guid("22222222-2222-4222-8222-222222222222");
+        this._box.Send(first, "private-host", "private-reason", [this._account.GetId()], "Old gift", "Quà cũ", "Too late.", "Trễ rồi.", new() { Zen = 5 }, Now.AddDays(-9), Now.AddDays(-2));
+        this._box.Send(second, "private-host", "private-reason", [this._account.GetId()], "New year", "Năm mới", "Thank you.\nSee you.", "Cảm ơn bạn.\nHẹn gặp lại.", new()
+        {
+            Coins = 1500,
+            Zen = 2000000,
+            Items = [new GiftCodeItem { Group = 0, Number = 1, Count = 2, Level = 7, Luck = true, OptionLevel = 2 }],
+        }, Now, Now.AddDays(7));
+
+        var hero = this._account.Characters.Single().GetId().ToString();
+        DesktopAnswerFiles.Check("gift-box-list", await this.WriteAsync(new("state")).ConfigureAwait(false), hero);
+        DesktopAnswerFiles.Check("gift-box-letter", await this.WriteAsync(new("state", LetterId: second)).ConfigureAwait(false), hero);
+        DesktopAnswerFiles.Check("gift-box-letter-vi", await this.WriteAsync(new("state", LetterId: second, Language: "vi")).ConfigureAwait(false), hero);
+        var full = await GiftBoxStateWriter.WriteAsync(this._box, this._game, this._context, this._account, new("state", LetterId: second), Now, "InventoryFull").ConfigureAwait(false);
+        DesktopAnswerFiles.Check("gift-box-full", full, hero);
+    }
+
     /// <summary>Unsupported actions, languages, offsets and empty identifiers are refused before reading mail.</summary>
     [Test]
     public void RequestValidationIsBounded()

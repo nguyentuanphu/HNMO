@@ -66,7 +66,7 @@ START
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
-  When HNMO is ready, open the website in your browser at http://localhost:8080/: server
+  When HNMO has started, open the website in your browser at http://localhost:8080/: server
   information, rankings, the event schedule, accounts. The game loads in the background;
   "Enter the game" starts it (also at http://localhost:8080/index.html). The very
   first start sets up the save game and takes up to a few minutes.
@@ -109,8 +109,13 @@ ACCOUNTS AND COINS
        sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
        Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
-       (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
+       (Start HNMO.bat --create-admin --email ... on Windows); it shows the host agreement
+       (--language vi for Vietnamese), asks whether you accept it, then asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
+       Going back to an HNMO older than 1.0.9? First, with HNMO running: ./start-hnmo.sh --move-world-data-back
+       ("Start HNMO.bat" --move-world-data-back on Windows). It puts the Season 6.3 data back where the older
+       version looks for it, with everything played since and the current settings of the shared admin panel,
+       and asks before it starts. The older version doesn't start without it.
     The website connection (the Administrator API key players' registration and sign-in need) is made
     together with the host account and saved in save/api-key.txt: nothing more to do. Only if
     setup says it could not be made, or you upgraded from a version which did not make it:

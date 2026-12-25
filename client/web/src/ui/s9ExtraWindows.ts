@@ -4,10 +4,12 @@
 // - Party / Guild Matching: search/filter & quick-post helpers for Party and Guild matching.
 // - Personal Store Search: live search across nearby open personal stores with one-click inspect/buy.
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
 import { read, type PacketValues } from '../net/packets.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface GremoryRewardItem {
   /** The reward's id: 32 hex digits (F5 62 "id"). */
@@ -173,7 +175,7 @@ export interface MuRummyState {
   reward: string | null;
 }
 
-export type MuRummyAction = 'status' | 'combine' | 'start' | 'match' | 'finish';
+export type MuRummyAction = 'status' | 'combine' | 'start' | 'match' | 'throw' | 'finish';
 
 /** Evaluates a 3-card MU Rummy meld matching MuRummyEngine.EvaluateMeldScore (0 when not a valid meld). */
 export function evaluateRummyMeld(cards: readonly MuRummyCard[]): number {
@@ -197,6 +199,10 @@ export function rummyCommand(action: MuRummyAction, fields?: { slots?: readonly 
       payload.slots = unique;
       if (typeof fields.rev === 'number' && Number.isInteger(fields.rev)) payload.rev = fields.rev;
     }
+  }
+  if (action === 'throw' && fields?.slots?.length === 1 && Number.isInteger(fields.slots[0]) && fields.slots[0]! >= 1 && fields.slots[0]! <= 5) {
+    payload.slots = [fields.slots[0]!];
+    if (typeof fields.rev === 'number' && Number.isInteger(fields.rev)) payload.rev = fields.rev;
   }
   return JSON.stringify(payload);
 }
@@ -240,6 +246,7 @@ export class GremoryCaseWindow {
 
   isOpen(): boolean { return this.panel.isOpen(); }
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.refresh();
   }
@@ -364,6 +371,7 @@ export class GremoryCaseWindow {
     const list = body.querySelector<HTMLElement>('#hnmo-gremory-list')!;
     if (this.loading && this.items.length === 0) {
       list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (visible.length === 0) {
@@ -416,7 +424,7 @@ export class EventInventoryRummyWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('status'); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('status'); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -453,7 +461,8 @@ export class EventInventoryRummyWindow {
       reward: typeof data.reward === 'string' ? data.reward : null,
     };
     this.state = next;
-    if (!next.active || (next.action === 'match' && next.ok)) {
+    // After an accepted match or throw, or when the server's hand is another one, the places hold other cards.
+    if (!next.active || (next.ok && (next.action === 'match' || next.action === 'throw')) || next.error === 'stale_revision') {
       this.selected = [];
     } else {
       this.selected = this.selected.filter((idx) => idx >= 1 && idx <= next.hand.length);
@@ -484,7 +493,7 @@ export class EventInventoryRummyWindow {
         <span>${escapeHtml(tx('Card Pieces', 'Mảnh Bài'))}: <strong id="rummy-pieces">${piecesLabel}</strong></span>
         <span>${escapeHtml(tx('Card Decks', 'Bộ Bài'))}: <strong id="rummy-decks">${decksLabel}</strong></span>
       </div>
-      <div style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
+      <div id="rummy-line" style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;">
         <button type="button" id="rummy-status">${escapeHtml(tx('Refresh', 'Làm Mới'))}</button>
         <button type="button" id="rummy-combine">${escapeHtml(tx('Combine Pieces', 'Ghép Mảnh'))}</button>
@@ -496,8 +505,12 @@ export class EventInventoryRummyWindow {
       <div style="font-size:12px;opacity:0.85;">${escapeHtml(tx('Select 3 hand cards (1–5) to form a set or sequence:', 'Chọn 3 lá bài trên tay (1–5) cùng số khác màu hoặc dãy liên tiếp:'))}</div>
       <div id="rummy-slots" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
       <div id="rummy-meld-preview" style="font-size:12px;min-height:18px;opacity:0.9;"></div>
-      <div><button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button>
+        <button type="button" id="rummy-throw" title="${escapeHtml(tx('Throws the selected card away for the next one of the deck. It gives no points.', 'Bỏ lá đã chọn để lấy lá kế tiếp trong bộ bài. Không được điểm.'))}">${escapeHtml(tx('Throw Away 1 Card', 'Bỏ 1 Lá'))}</button>
+      </div>
     `;
+    if (!state) loadingLine(body.querySelector<HTMLElement>('#rummy-line')!);
 
     body.querySelector<HTMLElement>('#rummy-status-text')!.textContent = this.status;
     if (this.lastReward) {
@@ -570,6 +583,13 @@ export class EventInventoryRummyWindow {
       if (!state?.active || this.selected.length !== 3) return;
       this.command('match', { slots: this.selected, rev: state.rev });
     };
+
+    const throwBtn = body.querySelector<HTMLButtonElement>('#rummy-throw')!;
+    styleBtn(throwBtn, Boolean(state?.enabled && state.active && this.selected.length === 1 && chosenCards.length === 1));
+    throwBtn.onclick = () => {
+      if (!state?.active || this.selected.length !== 1) return;
+      this.command('throw', { slots: this.selected, rev: state.rev });
+    };
   }
 }
 
@@ -589,7 +609,7 @@ export class MatchingWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('list', { q: this.query }); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('list', { q: this.query }); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -702,6 +722,7 @@ export class MatchingWindow {
     const listings = state?.listings ?? [];
     if (!state) {
       list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (listings.length === 0) {
@@ -770,7 +791,7 @@ export class StoreSearchWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -841,7 +862,7 @@ export class StoreSearchWindow {
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid #59441e;margin-bottom:6px;';
       const info = document.createElement('div');
       const name = document.createElement('strong');
-      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${hit.currency}`;
+      name.textContent = `${hit.name} · ${hit.price.toLocaleString()} ${coinName(hit.currency)}`;
       if (hit.excellent) name.style.color = '#7cfc7c';
       const where = document.createElement('div');
       where.style.cssText = 'font-size:12px;opacity:0.8;';

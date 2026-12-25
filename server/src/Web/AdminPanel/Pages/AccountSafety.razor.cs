@@ -125,7 +125,7 @@ public partial class AccountSafety : ComponentBase
 
             // A copy for the account views, so that an unsaved edit doesn't change them.
             var live = Copy(this._configuration);
-            this._engine = new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
         }
         catch (Exception ex)
         {
@@ -208,8 +208,8 @@ public partial class AccountSafety : ComponentBase
                 return;
             }
 
-            var configuration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-            using var context = this.PersistenceContextProvider.CreateNewPlayerContext(configuration);
+            var configuration = await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+            using var context = this.PersistenceContextProvider.CreateNewPlayerContext(configuration!);
             if (await context.GetAccountByLoginNameAsync(login, default).ConfigureAwait(true) is { } account)
             {
                 this._hasPin = AccountSafetyEngine.HasPin(account.VaultPassword);
@@ -236,7 +236,7 @@ public partial class AccountSafety : ComponentBase
         this._isSaving = true;
         try
         {
-            var configuration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
+            var configuration = await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
             var result = await WebsiteAccountSafetyController.WritePinAsync(this.PersistenceContextProvider, configuration, this.LoginServer, this.Contexts(), login, string.Empty, default).ConfigureAwait(true);
             if (result == "ok")
             {

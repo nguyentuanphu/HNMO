@@ -36,12 +36,7 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     {
         cancellationToken.ThrowIfCancellationRequested();
         var actor = await caller.GetActorAsync(cancellationToken).ConfigureAwait(false);
-        if (actor.Roles.SelectMany(AdminRoles.GetEffectiveRoles).Contains(role, StringComparer.Ordinal))
-        {
-            return actor;
-        }
-
-        if (actor.Permissions is { } perms && IsRoleSatisfiedByPermissions(role, perms))
+        if (AdminOperationPermissions.HasRole(actor, role))
         {
             return actor;
         }
@@ -67,27 +62,6 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         return actor;
     }
 
-    private static bool IsRoleSatisfiedByPermissions(string role, IReadOnlyDictionary<string, AdminPermissionLevel> permissions)
-    {
-        if (string.Equals(role, AdminRoles.Viewer, StringComparison.Ordinal))
-        {
-            return permissions.Values.Any(l => l >= AdminPermissionLevel.View);
-        }
-
-        if (string.Equals(role, AdminRoles.Operator, StringComparison.Ordinal))
-        {
-            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Server, AdminPermissionLevel.Change)
-                || AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.Players, AdminPermissionLevel.Change);
-        }
-
-        if (string.Equals(role, AdminRoles.CashShop, StringComparison.Ordinal))
-        {
-            return AdminPermissionRegistry.HasPermission(permissions, AdminPermissionRegistry.CashShop, AdminPermissionLevel.Change);
-        }
-
-        return false;
-    }
-
     /// <summary>Runs an audited action. Arguments must be an explicit projection which excludes secrets.</summary>
     /// <typeparam name="T">The safe result type.</typeparam>
     /// <param name="role">The required role.</param>
@@ -100,6 +74,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     public async ValueTask<T> ExecuteAsync<T>(string role, string operation, object arguments, Func<AdminActor, ValueTask<T>> action, CancellationToken cancellationToken, Func<T, bool>? succeeded = null)
     {
         var actor = await this.RequireAsync(role, cancellationToken).ConfigureAwait(false);
+        if (!AdminOperationPermissions.AllowsOperation(actor, role, operation))
+        {
+            throw new AdminOperationException("The operation is not allowed for this caller.", AdminOperationErrorKind.Forbidden);
+        }
+
         var customDeniedFeature = featureGateCheck?.Invoke(operation) ?? disabledFeatureLookup?.Invoke(operation);
         if (!string.IsNullOrWhiteSpace(customDeniedFeature))
         {
@@ -174,6 +153,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         {
             // A transport/commit failure cannot prove rollback. Preserve Pending for operator reconciliation.
             throw;
+        }
+        catch (HNMO.Interfaces.HnmoStateOwnershipException exception)
+        {
+            await this.RecordOutcomeAsync(entry.Id, "Refused", "{}", logOnly).ConfigureAwait(false);
+            throw new AdminOperationException(exception.Message, AdminOperationErrorKind.Conflict, exception);
         }
         catch
         {

@@ -661,6 +661,16 @@ export async function waitForControlReady(baseUrl, pkgRoot, timeoutMs) {
   );
 }
 
+/** The version of the host agreement this source has; the server takes no other one. */
+export function readHostAgreementVersion() {
+  const source = fs.readFileSync(fileURLToPath(new URL('../../../../server/src/Interfaces/HostSettings.cs', import.meta.url)), 'utf8');
+  const version = /CurrentHostDisclaimerVersion = "([^"]+)"/.exec(source)?.[1];
+  if (!version) {
+    throw new GateFailureError('host-account', 'the version of the host agreement was not found in HostSettings.cs');
+  }
+  return version;
+}
+
 /**
  * Ensure first host admin account is created and save/api-key.txt is written.
  */
@@ -685,6 +695,8 @@ export async function ensureHostAccount(baseUrl, pkgRoot, hostToken, creds) {
         Password: creds.adminPassword,
         Confirmation: creds.adminPassword,
         DisclaimerAccepted: true,
+        DisclaimerVersion: readHostAgreementVersion(),
+        Language: 'en',
       }),
     });
     if (!createRes.ok || !createRes.json) {

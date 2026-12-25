@@ -477,6 +477,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>Nhập bản sao lưu thất bại.</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>Mục {0} trong bản sao lưu bị hỏng: {1} Việc nhập đã dừng tại đó, nên cơ sở dữ liệu chưa đầy đủ cho đến khi bạn nhập một bản sao lưu còn tốt.</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>Mục {0} trong bản sao lưu quá lớn. Mỗi mục chỉ được tối đa {1:N0} MB. Cơ sở dữ liệu không bị thay đổi.</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>Tệp quá lớn. Chỉ được tối đa {0:N0} MB. Cơ sở dữ liệu không bị thay đổi.</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>Bản sao lưu có quá nhiều mục. Chỉ được tối đa {0:N0} mục. Cơ sở dữ liệu không bị thay đổi.</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>Bản sao lưu sau khi giải nén quá lớn. Chỉ được tối đa {0:N0} MB. Cơ sở dữ liệu không bị thay đổi.</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>Chọn tệp sao lưu .zip để khôi phục</value>
   </data>
@@ -646,7 +661,7 @@
     <value>Đăng nhập với tên</value>
   </data>
   <data name="RememberMe" xml:space="preserve">
-    <value>Ghi nhớ đăng nhập</value>
+    <value>Giữ đăng nhập 7 ngày</value>
   </data>
   <data name="InvalidCredentials" xml:space="preserve">
     <value>Tên đăng nhập hoặc mật khẩu không đúng.</value>
@@ -1384,7 +1399,7 @@
     <value>Chênh lệch cấp rơi đồ excellent</value>
   </data>
   <data name="ExcellentItemDropLevelDeltaHint" xml:space="preserve">
-    <value>Quái phải cao hơn cấp rơi của vật phẩm ít nhất chừng này cấp thì vật phẩm mới có thể rơi dạng excellent.</value>
+    <value>Quái phải cao hơn cấp rơi của vật phẩm ít nhất chừng này cấp thì vật phẩm mới có thể rơi dạng excellent. Thay đổi có hiệu lực sau khi khởi động lại HNMO.</value>
   </data>
   <data name="GameMap" xml:space="preserve">
     <value>Bản đồ</value>
@@ -1534,7 +1549,7 @@
     <value>Vật phẩm rơi ngẫu nhiên</value>
   </data>
   <data name="RandomlyDroppedItemsDescription" xml:space="preserve">
-    <value>Định nghĩa vật phẩm nào có thể rơi ngẫu nhiên (ví dụ từ nhóm rơi thường và excellent) và ở cấp quái nào.</value>
+    <value>Định nghĩa vật phẩm nào có thể rơi ngẫu nhiên (ví dụ từ nhóm rơi thường và excellent) và ở cấp quái nào. Thay đổi có hiệu lực sau khi khởi động lại HNMO.</value>
   </data>
   <data name="RemoveFromAllMaps" xml:space="preserve">
     <value>Gỡ khỏi mọi bản đồ</value>
@@ -2973,6 +2988,27 @@
   <data name="ChatLogMuteFailed" xml:space="preserve">
     <value>Không thể cấm chat {0}.</value>
   </data>
+  <data name="MapPageBanReason" xml:space="preserve">
+    <value>Lý do cấm {0} (được lưu trong nhật ký quản trị)</value>
+  </data>
+  <data name="MapPageBan" xml:space="preserve">
+    <value>Cấm tạm thời</value>
+  </data>
+  <data name="MapPageDisconnected" xml:space="preserve">
+    <value>Đã ngắt kết nối {0}.</value>
+  </data>
+  <data name="MapPageBanned" xml:space="preserve">
+    <value>Đã cấm và ngắt kết nối {0}.</value>
+  </data>
+  <data name="MapPageNotOnline" xml:space="preserve">
+    <value>{0} không còn online. Không có gì thay đổi.</value>
+  </data>
+  <data name="MapPageNotAllowed" xml:space="preserve">
+    <value>Vai trò của bạn không được làm việc này.</value>
+  </data>
+  <data name="MapPageActionFailed" xml:space="preserve">
+    <value>Không thực hiện được với {0}. Xem lý do trong nhật ký máy chủ.</value>
+  </data>
   <data name="ChatLogKindNormal" xml:space="preserve">
     <value>Công khai</value>
   </data>
@@ -3492,6 +3528,9 @@
   <data name="OnboardingGuideEnabled" xml:space="preserve">
     <value>Hiện hướng dẫn cho nhân vật mới</value>
   </data>
+  <data name="OnboardingGiftsPerAccount" xml:space="preserve">
+    <value>Quà của hướng dẫn chỉ tặng một lần mỗi tài khoản (nhân vật mới không nhận lại)</value>
+  </data>
   <data name="OnboardingNewMaxLevel" xml:space="preserve">
     <value>Mới tới cấp</value>
   </data>
@@ -3625,7 +3664,7 @@
     <value>Độ bền / số lượng chồng</value>
   </data>
   <data name="OnboardingKitDurabilityHint" xml:space="preserve">
-    <value>0 là đầy; với bình thuốc và tên là số lượng trong một chồng.</value>
+    <value>0 là đầy, và số món là số viên, số bình. Nếu ghi cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số món là số chồng.</value>
   </data>
   <data name="OnboardingKitSkill" xml:space="preserve">
     <value>Kỹ năng</value>
@@ -3685,7 +3724,7 @@
     <value>Bước "{0}" cần số lượng hoặc cấp ít nhất là 1.</value>
   </data>
   <data name="OnboardingErrorKitItem" xml:space="preserve">
-    <value>Vật phẩm quà tân thủ {0}: nhóm 0-15, số 0-511, cấp 0-15, 1-50 món.</value>
+    <value>Quà tân thủ, {0}: vật phẩm phải có trong game, cấp 0 đến 15 và 1 đến 50 món.</value>
   </data>
   <data name="GuildsLevelsAndLadder" xml:space="preserve">
     <value>Bang hội: cấp và bảng xếp hạng</value>
@@ -4444,7 +4483,7 @@
     <value>Thêm vật phẩm</value>
   </data>
   <data name="GiftCodesItemsHint" xml:space="preserve">
-    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Độ bền 0 là đầy (với bình thuốc là số lượng trong chồng). Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
+    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Số lượng là số viên, số bình: ghi 5 là nhận 5 bình. Để độ bền là 0 (đầy). Nếu ghi độ bền cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số lượng là số chồng. Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
   </data>
   <data name="GiftCodesRules" xml:space="preserve">
     <value>Điều kiện</value>
@@ -4579,7 +4618,7 @@
     <value>Bảo vệ tài khoản</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Bật cho phép dùng lại khóa. Tắt tạm ngừng khóa cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
+    <value>Mỗi khóa có một công tắc: "Đang bật" là khóa dùng được, "Đang tắt" là khóa tạm ngừng cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Bấm Tạo khóa API, đặt tên để dễ nhận biết và chỉ cấp quyền mà chương trình cần. Sao chép ngay khi khóa hiện ra: bạn chỉ được xem toàn bộ khóa một lần.</value>
@@ -4995,7 +5034,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerCurrencyHint" xml:space="preserve"><value>Chọn số dư coin dùng cho giá mua hoặc quà hằng ngày.</value></data>
   <data name="VipManagerOffers" xml:space="preserve"><value>Thời hạn mua</value></data>
   <data name="VipManagerPrice" xml:space="preserve"><value>Giá bằng coin</value></data>
-  <data name="VipManagerPriceHint" xml:space="preserve"><value>Trừ số coin này cho thời hạn đã chọn; nhập 0 để tạo gói miễn phí.</value></data>
+  <data name="VipManagerPriceHint" xml:space="preserve"><value>Người chơi trả số coin này cho số ngày đó; ít nhất 1.</value></data>
   <data name="VipManagerAddLevel" xml:space="preserve"><value>Thêm hạng</value></data>
   <data name="VipManagerAddLevelHint" xml:space="preserve"><value>Thêm hạng VIP có tên hai ngôn ngữ; màn hình này hỗ trợ tối đa 12 hạng.</value></data>
   <data name="VipManagerRemoveLevel" xml:space="preserve"><value>Bỏ hạng khỏi danh mục</value></data>
@@ -5011,16 +5050,16 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerUnavailable" xml:space="preserve"><value>Chưa thể xác nhận thay đổi. Kiểm tra tài khoản hiện tại rồi thử lại chính thao tác đang chờ.</value></data>
   <data name="VipManagerPending" xml:space="preserve"><value>Kết quả đang chờ. Dùng Kiểm tra thao tác đang chờ; không cấp một lần khác.</value></data>
   <data name="VipManagerAppliedGrant" xml:space="preserve"><value>Đã cấp thời hạn VIP, không trừ coin.</value></data>
-  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>Đã thu hồi thời hạn VIP thuộc plug-in này.</value></data>
+  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>Đã gỡ thời hạn VIP.</value></data>
   <data name="VipManagerOnline" xml:space="preserve"><value>Tài khoản đang trong game. Yêu cầu người chơi thoát rồi kiểm tra lại chính thao tác này.</value></data>
   <data name="VipManagerConflict" xml:space="preserve"><value>Cần kiểm tra quyền hoặc gói này. Làm mới tài khoản; không ghi đè VIP cũ hay hạng khác.</value></data>
   <data name="VipManagerNoAccounts" xml:space="preserve"><value>Trang này không có gói còn hạn đã được chứng minh. Tìm đúng tên tài khoản để kiểm tra hoặc dựng lại chỉ mục.</value></data>
   <data name="VipManagerHasMore" xml:space="preserve"><value>Còn các gói đã biết ở trang tiếp theo.</value></data>
   <data name="VipManagerUntil" xml:space="preserve"><value>Có hiệu lực đến (Sydney)</value></data>
   <data name="VipManagerReviewGrantText" xml:space="preserve"><value>Cấp {0} ngày VIP hạng {1} cho {2}, không trừ coin.</value></data>
-  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Thu hồi thời hạn VIP hiện tại đã được chứng minh của {0}.</value></data>
+  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Gỡ thời hạn VIP hiện tại của {0}.</value></data>
   <data name="VipManagerCurrentUntil" xml:space="preserve"><value>Hạn hiện tại: {0} (Sydney).</value></data>
-  <data name="VipManagerNoCurrent" xml:space="preserve"><value>Chưa có thời hạn VIP hiện tại đã được chứng minh.</value></data>
+  <data name="VipManagerNoCurrent" xml:space="preserve"><value>Tài khoản này hiện không có VIP còn hạn.</value></data>
   <data name="VipManagerNewName" xml:space="preserve"><value>VIP mới</value></data>
   <data name="VipManagerCoinC" xml:space="preserve"><value>W Coin (C)</value></data>
   <data name="VipManagerCoinP" xml:space="preserve"><value>W Coin (P)</value></data>
@@ -5040,7 +5079,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerSaveFirst" xml:space="preserve"><value>Lưu cài đặt VIP để bật plug-in trước, rồi cấp thời hạn. Bạn vẫn có thể tắt mua mới.</value></data>
   <data name="GiftBoxCoinHistoryCollected" xml:space="preserve"><value>Đã nhận quà: {0}</value></data>
   <data name="GiftBoxPageTitle" xml:space="preserve"><value>Hộp thư quà tặng</value></data>
-  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn máy chủ hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game bằng phím Alt+M.</value></data>
+  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn máy chủ hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game: phím Alt+G trên game web và game Windows, mục Hộp thư trong menu trên điện thoại.</value></data>
   <data name="NavBanManager" xml:space="preserve">
     <value>Khóa &amp; Cấm chat</value>
   </data>
@@ -5105,7 +5144,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
   <data name="PageHelpTextFixedOptions" xml:space="preserve">
-    <value>Thiết lập các dòng chỉ số cố định hoặc giới hạn dòng cho trang bị tân thủ, đồ sự kiện hoặc gói khuyến mãi mà không ảnh hưởng bảng định nghĩa gốc.</value>
+    <value>Quy tắc bảo đảm vật phẩm mới từ quái, hộp và sự kiện luôn có dòng nhất định: kỹ năng, may mắn, cấp, tùy chọn cộng thêm hoặc dòng hoàn hảo. Đồ người chơi đang có không thay đổi.</value>
   </data>
   <data name="PageHelpTextGameplayRules" xml:space="preserve">
     <value>Quản lý luật riêng từng bản đồ (PK, rơi đồ, giới hạn cấp), lịch giờ vàng tăng EXP/tỉ lệ rơi theo giờ Sydney và giới hạn chiến đấu/AFK.</value>
@@ -5120,28 +5159,28 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chỉnh sửa tên vật phẩm EN/VI, kích thước ô, cấp rơi, yêu cầu trang bị, màu phát sáng và chú thích trực tiếp trong GameConfiguration, đồng bộ ngay tới web game (/website/items).</value>
   </data>
   <data name="PageHelpTextJewelBank" xml:space="preserve">
-    <value>Cấu hình giới hạn Ngân hàng Ngọc theo tài khoản, danh sách ngọc hỗ trợ, phí Zen gửi/rút và điều kiện tẩy bảng Master Skill (F7 / /clearmaster).</value>
+    <value>Chọn loại ngọc người chơi được gửi, số lượng, mức phí và giá tẩy điểm master.</value>
   </data>
   <data name="PageHelpTextLeftovers" xml:space="preserve">
-    <value>Cấu hình công thức ghép hộp/nâng cấp đồ trong túi và gói đổi nguyên liệu dư thừa theo từng giai đoạn của Lộ trình Mùa giải.</value>
+    <value>Người chơi đổi đồ dư lấy hộp tốt hơn, coin hoặc Zen. Bạn chọn đổi gì lấy gì.</value>
   </data>
   <data name="PageHelpTextLuckyNumber" xml:space="preserve">
-    <value>Cấu hình xổ số Con Số May Mắn hằng ngày (giờ Sydney), giá vé, dải số, tỉ lệ trúng và bảng thưởng Coin/Zen/Vật phẩm.</value>
+    <value>Chọn giờ quay con số may mắn, giá mỗi lượt chọn và phần thưởng cho người trúng.</value>
   </data>
   <data name="PageHelpTextMaintenanceTools" xml:space="preserve">
     <value>Thực hiện công cụ bảo trì an toàn: làm mới bộ nhớ đệm, kiểm tra phần thưởng chờ nhận, kiểm tra kết nối PostgreSQL hoặc sửa dữ liệu kẹt với bước xác nhận bắt buộc.</value>
   </data>
   <data name="PageHelpTextMarket" xml:space="preserve">
-    <value>Cấu hình Chợ Vật Phẩm trong game (F6 / NPC Julia): loại tiền tệ (Zen/Xu), phí giao dịch %, giá sàn/trần, thời hạn treo bán và quy tắc trả thưởng ký gửi.</value>
+    <value>Chọn mức phí ở chợ vật phẩm, loại tiền được dùng và vật phẩm cấm bán.</value>
   </data>
   <data name="PageHelpTextMarriage" xml:space="preserve">
-    <value>Cấu hình hệ thống Kết Hôn (Shift+M): điều kiện cầu hôn, bản đồ/tọa độ lễ cưới, chi phí Zen/Xu, buff tổ đội vợ chồng và luật ly hôn.</value>
+    <value>Chọn nơi làm lễ cưới, mức phí, quyền lợi của cặp đôi và cách ly hôn.</value>
   </data>
   <data name="PageHelpTextMerchants" xml:space="preserve">
     <value>Xem, thêm hoặc sửa vật phẩm bán tại các NPC cửa hàng bằng bộ chọn danh mục trực quan theo lưới ô. Kiểm tra kỹ cấp độ và dòng trước khi lưu.</value>
   </data>
   <data name="PageHelpTextMounts" xml:space="preserve">
-    <value>Cấu hình chuỗi nâng cấp Thú cưỡi, tỉ lệ rơi mảnh ở Golden Boss, nguyên liệu ghép, chỉ số cộng thêm và thưởng bộ sưu tập (Shift+U).</value>
+    <value>Chọn nguyên liệu và tác dụng của thú cưỡi trong bảng Shift+U, và boss nào rơi mảnh.</value>
   </data>
   <data name="PageHelpTextOffTrade" xml:space="preserve">
     <value>Cấu hình treo cửa hàng Offline (/offtrade): bản đồ an toàn cho phép, thời lượng tối đa, ưu đãi VIP, loại tiền bán và danh sách cửa hàng đang treo.</value>
@@ -5150,7 +5189,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình tính năng vào tổ đội bằng mật khẩu (/partypass) và danh sách bãi luyện tự động tìm tổ đội trong cửa sổ Tổ Đội (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Cấu hình các lệnh tiện ích (/post cấp/thời gian chờ/Zen, /pkclear rửa tội, /clearchat) và các tùy chọn tự động hỗ trợ người chơi.</value>
+    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /mine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>
@@ -5159,7 +5198,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tinh chỉnh tỉ lệ đập ngọc (Tâm Linh, Ước Nguyện, Sinh Mệnh), tỷ lệ xoay Chaos theo cấp và hệ số cân bằng sát thương PvP/PvM giữa các hệ phái.</value>
   </data>
   <data name="PageHelpTextS6Events" xml:space="preserve">
-    <value>Quản lý lịch sự kiện Season 6 kinh điển, giới hạn vé vào, thông báo Boss và phần thưởng cho Blood Castle, Devil Square, Chaos Castle và Skeleton King.</value>
+    <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
     <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng F8.</value>
@@ -5168,25 +5207,25 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>
   </data>
   <data name="PageHelpTextTalismans" xml:space="preserve">
-    <value>Cấu hình Bùa/Tượng mang trong hành trang giúp tăng EXP, Zen, chỉ số và giới hạn sử dụng trái/sách cộng điểm vĩnh viễn.</value>
+    <value>Chọn vật phẩm có tác dụng khi nằm trong túi đồ và vật phẩm cho điểm chỉ số.</value>
   </data>
   <data name="PageHelpTextTeleportNpc" xml:space="preserve">
-    <value>Cấu hình NPC Dịch Chuyển: danh sách bản đồ đến, yêu cầu cấp/Zen/Xu, thời gian chờ và điều kiện VIP hoặc gia tộc.</value>
+    <value>Chọn các NPC đưa người chơi đến nơi khác, ai được đến đâu và giá bao nhiêu.</value>
   </data>
   <data name="PageHelpTextTimetable" xml:space="preserve">
-    <value>Xem và chỉnh sửa Bảng Lịch Sự Kiện &amp; Boss đồng nhất theo giờ Sydney, hiển thị đếm ngược chính xác trên cả web game (H) và trang chủ.</value>
+    <value>Xem và dời giờ bắt đầu của mọi sự kiện, xâm lăng và boss thế giới, và chọn những gì người chơi thấy. Trong game, người chơi mở lịch bằng phím (H).</value>
   </data>
   <data name="PageHelpTextTopUpMilestones" xml:space="preserve">
     <value>Cấu hình các mốc tích lũy nạp VND để tài khoản nhận gói thưởng một lần (Xu, Zen, Vật phẩm) trên trang tài khoản hoặc trong game.</value>
   </data>
   <data name="PageHelpTextVaultChaosRewards" xml:space="preserve">
-    <value>Cấu hình tỉ lệ xoay Chaos hiển thị trực tiếp cho người chơi, số rương mở rộng &amp; giá mở bằng xu (/vault) và phần thưởng từng cấp Minigame.</value>
+    <value>Chọn tỷ lệ thành công của Máy Chaos, số rương (/vault) của người chơi và phần thưởng sự kiện.</value>
   </data>
   <data name="PageHelpTextWorldEditor" xml:space="preserve">
     <value>Xem bản đồ bằng không gian 3D Three.js, tô vùng cấm đi/an toàn/nước/ánh sáng, đặt bãi quái, cổng và vật thể 3D, tạo lại minimap và lưu đồng bộ cho máy chủ lẫn web game.</value>
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
-    <value>Tạo và quản lý các máy chủ/cụm thế giới độc lập, mẫu cấu hình khởi đầu, đếm ngược giờ mở cửa theo giờ Sydney và chuyển nhân vật an toàn.</value>
+    <value>Các thế giới của mùa này: tên, tỉ lệ, dòng chữ và máy chủ game.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>
@@ -5204,9 +5243,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonSixButtonHint" xml:space="preserve"><value>Thế giới Season 6.3: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 6.3.</value></data>
   <data name="SeasonNineButtonHint" xml:space="preserve"><value>Thế giới mới: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 9.</value></data>
   <data name="SeasonYouAreHere" xml:space="preserve"><value>Bạn đang ở đây</value></data>
-  <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season, rồi khởi động lại HNMO.</value></data>
+  <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season.</value></data>
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
-  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Cả hai season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
+  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Tất cả season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
   <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
@@ -5234,7 +5273,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đấu giữa các server và season: nhân vật đấu trường, đấu xếp hạng, đấu đội và sự kiện.</value>
   </data>
   <data name="ArenaOff" xml:space="preserve">
-    <value>Đang tắt: bật &quot;Đấu trường&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
+    <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ArenaEnabledHint" xml:space="preserve">
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
@@ -5255,7 +5294,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
   </data>
   <data name="ClassicOff" xml:space="preserve">
-    <value>Đang tắt: bật &quot;Cổ điển 0.97d&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
+    <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
     <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
@@ -5306,7 +5345,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật hoặc tắt Season 9 và Đấu trường (Arena) cùng Season 6.3 trên một trang, xem cổng kết nối và mở từng bảng quản trị.</value>
   </data>
   <data name="SeasonsPageHelp" xml:space="preserve">
-    <value>Season 6.3 luôn chạy làm thế giới chính giữ tài khoản dùng chung, coin và cài đặt website. Bật hoặc tắt Season 9 / Arena tại đây, bấm Lưu rồi khởi động lại HNMO để áp dụng.</value>
+    <value>Bật hoặc tắt từng season tại đây rồi bấm Lưu. HNMO tự khởi động hoặc dừng season đó và hiện tiến trình ngay dưới nút bật. Season 6.3 có thể khởi động lại một lần khi bật thêm season. Đấu trường cần thêm một season khác đang bật.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
     <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
@@ -5363,7 +5402,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đang bật chế độ Season 9: bản web tự động áp dụng 210 ghi đè vật phẩm dùng chung và danh mục vật phẩm Season 9.</value>
   </data>
   <data name="PageHelpTextS9Events" xml:space="preserve">
-    <value>Cấu hình các sự kiện Season 9 (Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, Trình Quản Lý Xâm Lăng) và quái Boss Núi Uruk (669-729).</value>
+    <value>Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, xâm lăng và Núi Uruk: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="S9EventsTitle" xml:space="preserve">
     <value>Sự Kiện Season 9 &amp; Núi Uruk</value>
@@ -5375,10 +5414,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Hệ Thống Season 9 (Muun, Pentagram, Master 330)</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
-    <value>Biên lai cơ sở dữ liệu Ngân hàng ngọc gần đây (giờ Sydney)</value>
+    <value>Giao dịch gần đây (giờ Sydney)</value>
   </data>
   <data name="JewelBankReceiptsEmpty" xml:space="preserve">
-    <value>Chưa có biên lai cơ sở dữ liệu nào.</value>
+    <value>Chưa có giao dịch ngọc nào.</value>
   </data>
   <data name="JewelBankColTime" xml:space="preserve">
     <value>Thời gian (Sydney)</value>
@@ -5387,55 +5426,55 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tài khoản</value>
   </data>
   <data name="JewelBankColKind" xml:space="preserve">
-    <value>Loại</value>
+    <value>Việc đã làm</value>
   </data>
   <data name="JewelBankColDetail" xml:space="preserve">
-    <value>Chi tiết</value>
+    <value>Ngọc</value>
   </data>
   <data name="JewelBankColPending" xml:space="preserve">
-    <value>Đang chờ giao</value>
+    <value>Còn chờ giao</value>
   </data>
   <data name="JewelBankColSource" xml:space="preserve">
-    <value>Nguồn</value>
+    <value>Ở đâu</value>
   </data>
   <data name="JewelBankImportHeading" xml:space="preserve">
-    <value>Chuyển dữ liệu từ JSON sang cơ sở dữ liệu</value>
+    <value>Chuyển số dư từ phiên bản cũ</value>
   </data>
   <data name="JewelBankImportDescription" xml:space="preserve">
-    <value>Báo cáo chạy thử (dry-run) số dư ngọc và lệnh rút chờ từ tệp JSON cũ so với biên lai trong cơ sở dữ liệu.</value>
+    <value>Phiên bản cũ lưu số dư trong một tệp. Tại đây bạn thấy những gì còn trong tệp mà chưa có trong cơ sở dữ liệu. Không có gì thay đổi cho đến khi bạn bấm nút.</value>
   </data>
   <data name="JewelBankImportChecksum" xml:space="preserve">
-    <value>Mã kiểm tra đầu vào</value>
+    <value>Mã kiểm tra của tệp</value>
   </data>
   <data name="JewelBankImportWouldImport" xml:space="preserve">
-    <value>Sẽ nhập</value>
+    <value>Còn phải chuyển</value>
   </data>
   <data name="JewelBankImportAlready" xml:space="preserve">
-    <value>Đã nhập trước đó</value>
+    <value>Đã chuyển</value>
   </data>
   <data name="JewelBankImportConflicts" xml:space="preserve">
     <value>Xung đột</value>
   </data>
   <data name="JewelBankImportUnknownAccounts" xml:space="preserve">
-    <value>Tài khoản không tồn tại</value>
+    <value>Tài khoản không tìm thấy</value>
   </data>
   <data name="JewelBankImportTotals" xml:space="preserve">
-    <value>Tổng JSON</value>
+    <value>Số dư trong tệp</value>
   </data>
   <data name="JewelBankImportPending" xml:space="preserve">
-    <value>Rút chờ JSON</value>
+    <value>Lệnh rút đang chờ trong tệp</value>
   </data>
   <data name="JewelBankImportRunButton" xml:space="preserve">
-    <value>Chạy nhập vào CSDL</value>
+    <value>Chuyển ngay</value>
   </data>
   <data name="JewelBankImportRunHint" xml:space="preserve">
-    <value>Nhập số dư ngọc và lệnh rút chờ chưa chuyển từ tệp JSON sang PostgreSQL (an toàn khi chạy lại).</value>
+    <value>Chuyển số dư và lệnh rút đang chờ còn thiếu. Bấm lại nhiều lần vẫn an toàn.</value>
   </data>
   <data name="JewelBankImportDone" xml:space="preserve">
     <value>Đã nhập Ngân hàng ngọc: {0} mục mới, {1} đã có, {2} xung đột.</value>
   </data>
   <data name="JewelBankImportNothing" xml:space="preserve">
-    <value>Không có mục JSON nào cần nhập.</value>
+    <value>Không có gì cần chuyển.</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeout" xml:space="preserve">
     <value>Thời gian chờ kết nối im lặng (giây)</value>
@@ -5546,7 +5585,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Khởi động PostgreSQL và máy chủ game từ cầu nối web</value>
   </data>
   <data name="HostSettingsSeasonNineHint" xml:space="preserve">
-    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Hãy khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Bật hoặc tắt ngay khi bấm Lưu.</value>
   </data>
   <data name="HostSettingsPostgresPathHint" xml:space="preserve">
     <value>Thư mục bin của PostgreSQL</value>
@@ -5999,7 +6038,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>
   </data>
   <data name="OnboardingErrorInactiveItem" xml:space="preserve">
-    <value>Vật phẩm quà tặng {0}:{1} đang bị tắt ở máy chủ này.</value>
+    <value>{0}: vật phẩm này đang bị tắt trong mùa này nên không ai nhận được.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
@@ -6028,6 +6067,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
   </data>
+  <data name="SeasonsGrandfatherProbeFailedHint" xml:space="preserve">
+    <value>Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.</value>
+  </data>
   <data name="RawEditorTypeNotAllowed" xml:space="preserve">
     <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>
   </data>
@@ -6045,6 +6087,108 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="NavShowAdvancedTools" xml:space="preserve">
     <value>Hiện công cụ nâng cao</value>
+  </data>
+  <data name="SharedAccountTitle" xml:space="preserve">
+    <value>Dùng chung cho mọi mùa</value>
+  </data>
+  <data name="SharedAccountText" xml:space="preserve">
+    <value>Các giá trị này giống nhau ở Season 6.3, Season 9, Arena và Classic. Chúng được lưu vào tài khoản dùng chung, tách riêng với nhân vật và kho đồ của {0} bên dưới. Người chơi phải thoát game.</value>
+  </data>
+  <data name="SharedAccountLoginNameHint" xml:space="preserve">
+    <value>Không đổi được tên đăng nhập ở đây: các mùa dùng tên này để tìm nhân vật.</value>
+  </data>
+  <data name="SharedAccountChangeCoins" xml:space="preserve">
+    <value>Đổi coin</value>
+  </data>
+  <data name="SharedAccountReason" xml:space="preserve">
+    <value>Lý do (bắt buộc, được ghi vào nhật ký)</value>
+  </data>
+  <data name="SharedAccountNewPassword" xml:space="preserve">
+    <value>Mật khẩu mới (3-20 ký tự)</value>
+  </data>
+  <data name="SharedAccountSetPassword" xml:space="preserve">
+    <value>Đặt mật khẩu</value>
+  </data>
+  <data name="SharedAccountSetState" xml:space="preserve">
+    <value>Lưu trạng thái</value>
+  </data>
+  <data name="SharedAccountSaveDetails" xml:space="preserve">
+    <value>Lưu thông tin</value>
+  </data>
+  <data name="SharedAccountNewSecurityCode" xml:space="preserve">
+    <value>Mã bảo mật mới (để trống: giữ nguyên)</value>
+  </data>
+  <data name="SharedAccountChatBanUtc" xml:space="preserve">
+    <value>Cấm chat đến (UTC)</value>
+  </data>
+  <data name="SharedAccountReasonMissing" xml:space="preserve">
+    <value>Hãy nhập lý do trước.</value>
+  </data>
+  <data name="SharedAccountUnavailable" xml:space="preserve">
+    <value>Hiện không đọc được tài khoản dùng chung nên không thể xem hoặc đổi các giá trị của nó ở đây. Hãy thử lại sau.</value>
+  </data>
+  <data name="SharedAccountOnlyHere" xml:space="preserve">
+    <value>Tài khoản này chỉ có ở {0}, không có trong các tài khoản dùng chung. Mọi giá trị của nó ở bên dưới.</value>
+  </data>
+  <data name="SeasonAccountPageTitle" xml:space="preserve">
+    <value>Tài khoản {0} ở {1}</value>
+  </data>
+  <data name="SeasonAccountNotEntered" xml:space="preserve">
+    <value>Tài khoản {0} chưa từng vào {1} nên ở đây chưa có nhân vật và kho đồ. Chúng được tạo khi người chơi đăng nhập {1} lần đầu.</value>
+  </data>
+  <data name="SeasonAccountNotFound" xml:space="preserve">
+    <value>Không có tài khoản {0}.</value>
+  </data>
+  <data name="SeasonAccountIdNotHere" xml:space="preserve">
+    <value>Tài khoản này không có ở {0}. Có thể nó chưa từng vào mùa này, hoặc liên kết thuộc về mùa khác. Hãy mở tài khoản từ danh sách tài khoản của trang quản trị này.</value>
+  </data>
+  <data name="SeasonAccountBackToList" xml:space="preserve">
+    <value>Về danh sách tài khoản</value>
+  </data>
+  <data name="PageHelpTextSeasonAccount" xml:space="preserve">
+    <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
+  </data>
+  <data name="CastleSiegeRewards" xml:space="preserve">
+    <value>Phần thưởng Công Thành Chiến</value>
+  </data>
+  <data name="CastleSiegeNoRewardsConfigured" xml:space="preserve">
+    <value>Chưa cấu hình phần thưởng Công Thành Chiến. Mặc định bên thắng không nhận vật phẩm và nhận 0 điểm guild.</value>
+  </data>
+  <data name="CastleSiegeRewardItem" xml:space="preserve">
+    <value>Vật phẩm thưởng tham gia</value>
+  </data>
+  <data name="CastleSiegeNoRewardItem" xml:space="preserve">
+    <value>Không tặng vật phẩm</value>
+  </data>
+  <data name="CastleSiegeAddRewardItem" xml:space="preserve">
+    <value>Chọn vật phẩm thưởng</value>
+  </data>
+  <data name="CastleSiegeClearRewardItem" xml:space="preserve">
+    <value>Bỏ vật phẩm</value>
+  </data>
+  <data name="CastleSiegeWinnerGuildScore" xml:space="preserve">
+    <value>Điểm guild thắng thành</value>
+  </data>
+  <data name="CastleSiegeAllianceGuildScore" xml:space="preserve">
+    <value>Điểm guild liên minh thắng</value>
+  </data>
+  <data name="CastleSiegeParticipantMinSeconds" xml:space="preserve">
+    <value>Thời gian tham gia tối thiểu (giây)</value>
+  </data>
+  <data name="CastleSiegeSaveRewards" xml:space="preserve">
+    <value>Lưu phần thưởng</value>
+  </data>
+  <data name="CastleSiegeRewardsUpdated" xml:space="preserve">
+    <value>Đã lưu phần thưởng Công Thành Chiến.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardOutOfRange" xml:space="preserve">
+    <value>Giá trị phần thưởng không được âm.</value>
+  </data>
+  <data name="CastleSiegeErrorRewardItemNotFound" xml:space="preserve">
+    <value>Không tìm thấy vật phẩm thưởng đã chọn trong mùa này.</value>
+  </data>
+  <data name="CastleSiegeErrorSaveFailed" xml:space="preserve">
+    <value>Cơ sở dữ liệu chưa lưu được thay đổi.</value>
   </data>
   <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
     <value>Điểm tặng kèm gói Cash Shop</value>

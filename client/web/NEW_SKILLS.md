@@ -111,7 +111,9 @@ test checks it against the definitions).
   the server doesn't enforce it.
 - Effects 180 to 186 are new effect numbers (Iron Guard, Mana Shield, Forest Blessing, Twin Power,
   War Command, Iron Body, Weakening Curse); Charge and Earth Stomp use the stun effect (61), the ice
-  skills the iced effect (56), the poison ones the poisoned effect (55).
+  skills the iced effect (56), the poison ones the poisoned effect (55). Their names, texts and icons on the buff
+  strip are in `Data/Buffs/Buffs.json`, for both clients, with those of the master skills Iron Defense (187) and
+  Blood Howling (188).
 - Values: `HnmoSkillValues` (`server/src/Persistence/Initialization/Skills`) holds the damage, the effect
   strengths and the trial's 200 kills / five jewels. Existing saves got the stronger values from the mandatory
   update "Make the HNMO skills stronger" (2026-11-14), which sets them in place.

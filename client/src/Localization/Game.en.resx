@@ -1535,7 +1535,7 @@
     <value>You can not trade over 50 million Zen at once</value>
   </data>
   <data name="Someone requests you to join their a party" xml:space="preserve">
-    <value>Someone requests you to join their a party</value>
+    <value>This player invites you to join their party.</value>
   </data>
   <data name="Please draw your guild emblem" xml:space="preserve">
     <value>Please draw your guild emblem</value>
@@ -7422,6 +7422,18 @@
   <data name="Send Gift Items" xml:space="preserve">
     <value>Send Gift Items</value>
   </data>
+  <data name="Top Up Coins" xml:space="preserve">
+    <value>Top Up Coins</value>
+  </data>
+  <data name="Balance updated." xml:space="preserve">
+    <value>Balance updated.</value>
+  </data>
+  <data name="Choose the package you want to give." xml:space="preserve">
+    <value>Choose the package you want to give.</value>
+  </data>
+  <data name="The host website is not available." xml:space="preserve">
+    <value>The host website is not available.</value>
+  </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Item: %s</value>
   </data>
@@ -9339,6 +9351,12 @@
   <data name="Reconnected after connection lost" xml:space="preserve">
     <value>Reconnected: the connection to the server was lost.</value>
   </data>
+  <data name="Disconnected sign in again" xml:space="preserve">
+    <value>You are disconnected from the server. Please sign in again.</value>
+  </data>
+  <data name="Disconnected by the host" xml:space="preserve">
+    <value>You were disconnected by the host.</value>
+  </data>
   <data name="Reconnect" xml:space="preserve">
     <value>Reconnect</value>
   </data>
@@ -9506,6 +9524,9 @@
   </data>
   <data name="QuestRewardItem" xml:space="preserve">
     <value>Item: %ls x %lu</value>
+  </data>
+  <data name="QuestRewardSkill" xml:space="preserve">
+    <value>Skill: %ls</value>
   </data>
   <data name="OperationRefining" xml:space="preserve">
     <value>Refining</value>
@@ -9826,12 +9847,24 @@
     <value>Finish &amp; Claim</value>
   </data>
   <data name="S9 Rummy Select" xml:space="preserve">
-    <value>Select 3 hand slots (1-5) to match:</value>
+    <value>Select 3 hand slots (1-5) to match, or 1 to throw away:</value>
   </data>
   <data name="S9 Rummy Match" xml:space="preserve">
     <value>Match Selected 3 Cards</value>
   </data>
+  <data name="S9 Rummy Throw" xml:space="preserve">
+    <value>Throw Away 1 Card</value>
+  </data>
   <data name="DeveloperCredit" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>
+  </data>
+  <data name="Account is blocked for some time" xml:space="preserve">
+    <value>This account is blocked for some time. Please try again later.</value>
+  </data>
+  <data name="Cannot connect to the server at" xml:space="preserve">
+    <value>Cannot connect to %s:%d. The server may be offline.</value>
+  </data>
+  <data name="Credits" xml:space="preserve">
+    <value>Credits</value>
   </data>
 </root>

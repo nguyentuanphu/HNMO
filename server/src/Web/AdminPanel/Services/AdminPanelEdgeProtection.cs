@@ -41,6 +41,9 @@ public static class AdminPanelEdgeProtection
     /// <summary>Internal launcher route for graceful save and shutdown.</summary>
     public const string ShutdownPath = "/api/internal/shutdown";
 
+    /// <summary>The launcher sends this header with a stop when it starts the server again right after it (GameLauncher.cs).</summary>
+    public const string StartsAgainHeader = "X-HNMO-Starts-Again";
+
     /// <summary>Internal launcher route for saving all online players without stopping the realm.</summary>
     public const string SavePlayersPath = "/api/internal/save-players";
 
@@ -123,6 +126,11 @@ public static class AdminPanelEdgeProtection
             if (int.TryParse(configuration["AdminPanel:RateLimits:GeneralPermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var general) && general > 0)
             {
                 options.GeneralPermitsPerWindow = general;
+            }
+
+            if (int.TryParse(configuration["AdminPanel:RateLimits:WorldEditorFilePermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var worldEditor) && worldEditor > 0)
+            {
+                options.WorldEditorFilePermitsPerWindow = worldEditor;
             }
         });
 
@@ -236,6 +244,19 @@ public static class AdminPanelEdgeProtection
                 if (IsStaticAssetRequest(context.Request.Method, path))
                 {
                     return RateLimitPartition.GetNoLimiter("static");
+                }
+
+                if (IsWorldEditorFileRequest(context.Request.Method, path))
+                {
+                    // One visit loads about 200 files: they have a limit of their own, so the pages of the panel stay reachable.
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        $"world-editor:{clientKey}",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = rateOptions.WorldEditorFilePermitsPerWindow,
+                            Window = rateOptions.Window,
+                            QueueLimit = 0,
+                        });
                 }
 
                 if (IsLoopbackClientWithoutWebsitePrefix(context)
@@ -444,10 +465,14 @@ public static class AdminPanelEdgeProtection
         => path.StartsWithSegments("/api/host-setup", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/internal", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsWorldEditorFileRequest(string method, PathString path)
+        => HttpMethods.IsGet(method) && path.StartsWithSegments("/api/world-editor/data", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsGeneralRateLimitedRequest(string method, PathString path)
         => !path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase)
             && !IsAuthRoute(method, path)
             && !IsHostSetupRoute(path)
+            && !IsWorldEditorFileRequest(method, path)
             && !path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)
             && !IsStaticAssetRequest(method, path);
 

@@ -27,14 +27,18 @@ public static class RealmStartingPage
     /// <param name="nameEn">The season's English name.</param>
     /// <param name="nameVi">The season's Vietnamese name.</param>
     /// <param name="elapsedSeconds">The seconds since the start, or <see langword="null"/> when they aren't known.</param>
+    /// <param name="reasonEn">Why it takes a while, in English, or <see langword="null"/> for the text about the first start.</param>
+    /// <param name="reasonVi">The same in Vietnamese.</param>
     /// <returns>The HTML document.</returns>
-    public static string Render(string nameEn, string nameVi, int? elapsedSeconds = null)
+    public static string Render(string nameEn, string nameVi, int? elapsedSeconds = null, string? reasonEn = null, string? reasonVi = null)
     {
         var en = WebUtility.HtmlEncode(nameEn);
         var vi = WebUtility.HtmlEncode(nameVi);
         var elapsed = elapsedSeconds is { } seconds
             ? $"<p>Elapsed / Đã chạy: <span class=\"elapsed\"><span id=\"elapsed\">{Math.Max(0, seconds).ToString(CultureInfo.InvariantCulture)}</span>s</span></p>"
             : string.Empty;
+        var whyEn = WebUtility.HtmlEncode(reasonEn ?? $"The first start of {nameEn} sets up its save database and takes a few minutes.");
+        var whyVi = WebUtility.HtmlEncode(reasonVi ?? $"Lần khởi động đầu tiên của {nameVi} thiết lập cơ sở dữ liệu và mất vài phút.");
         return $$"""
             <!doctype html>
             <html lang="en">
@@ -56,8 +60,8 @@ public static class RealmStartingPage
               <main class="card">
                 <h1>{{en}} is starting… / <span lang="vi">{{vi}} đang khởi động…</span></h1>
                 {{elapsed}}
-                <p>The first start of {{en}} sets up its save database and takes a few minutes. This page opens the admin panel by itself when it is ready.</p>
-                <p lang="vi">Lần khởi động đầu tiên của {{vi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này sẽ tự mở trang quản trị khi sẵn sàng.</p>
+                <p>{{whyEn}} This page opens the admin panel by itself when it is ready.</p>
+                <p lang="vi">{{whyVi}} Trang này sẽ tự mở trang quản trị khi sẵn sàng.</p>
                 <p class="note">One host account works for every season. / <span lang="vi">Một tài khoản chủ máy dùng cho mọi mùa giải.</span></p>
               </main>
               <script>

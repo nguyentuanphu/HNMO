@@ -65,6 +65,9 @@ public partial class GmManager
     /// <inheritdoc />
     public void Dispose() => this._disposed = true;
 
+    private static string CommandsOf(GmPermission permission) =>
+        string.Join(", ", GmCommandPermissionCatalog.AllMappings.Where(entry => entry.Value == permission).Select(entry => entry.Key).Order(StringComparer.Ordinal));
+
     private static string FormatSydney(DateTime utc)
     {
         var safeUtc = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
@@ -200,13 +203,16 @@ public partial class GmManager
         try
         {
             var reason = string.IsNullOrWhiteSpace(this._assignReason) ? "GM access revoked" : this._assignReason;
-            await this.Operations.RevokeGmAsync(characterName, this._promoteOffline, reason, CancellationToken.None).ConfigureAwait(true);
+            await this.Operations.RevokeGmAsync(characterName, reason, CancellationToken.None).ConfigureAwait(true);
             await this.ReloadAsync().ConfigureAwait(true);
             this._status = this.L($"Revoked GM permissions for {characterName}.", $"Đã thu hồi quyền GM của {characterName}.");
         }
         catch (Exception ex)
         {
             this._error = ex.Message;
+
+            // The permissions may be withdrawn already, although the status of the character couldn't be lowered.
+            await this.ReloadAsync().ConfigureAwait(true);
         }
         finally
         {

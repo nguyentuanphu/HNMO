@@ -80,7 +80,7 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 
         var builder = new NpgsqlConnectionStringBuilder(setting.ConnectionString)
         {
-            Host = hostSettings.DatabaseHost,
+            Host = DatabaseConnectionStringHelper.DialedHost(hostSettings.DatabaseHost),
             Port = hostSettings.DatabasePort,
             Database = hostSettings.DatabaseName,
         };
@@ -95,27 +95,41 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
     }
 
     /// <summary>
-    /// A Season 9 program uses its own database (<see cref="HnmoSeasonInstance.DatabaseNameFor"/>). The admin panel's
-    /// users stay in the configured database: one set of administrators for both seasons.
+    /// A Season 9 / Arena / Classic program (or opt-in split Season 6.3) uses its own database
+    /// (<see cref="HnmoSeasonInstance.DatabaseNameFor(string, string, bool)"/>). The admin panel's
+    /// users stay in the configured base database: one set of administrators across all seasons.
     /// </summary>
     private static void ApplySeason(ConnectionSetting setting, Type contextType)
     {
-        if (!HnmoSeasonInstance.IsSecondary || string.IsNullOrWhiteSpace(setting.ConnectionString) || contextType.Name == "AdminPanelContext")
+        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase()
+            || string.IsNullOrWhiteSpace(setting.ConnectionString)
+            || contextType.Name == "AdminPanelContext")
         {
             return;
         }
 
-        setting.ConnectionString = SeasonConnectionString(HnmoSeasonInstance.Current, setting.ConnectionString);
+        setting.ConnectionString = SeasonConnectionString(
+            HnmoSeasonInstance.Current,
+            setting.ConnectionString,
+            HnmoSeasonInstance.IsSplitSeasonSixEnabled());
     }
 
-    /// <summary>The connection string of a season's database, built from Season 6.3's.</summary>
+    /// <summary>The connection string of a season's database, built from the base database connection string.</summary>
     /// <param name="season">The season key.</param>
-    /// <param name="connectionString">Season 6.3's connection string.</param>
+    /// <param name="connectionString">The base connection string.</param>
     /// <returns>The season's connection string.</returns>
     internal static string SeasonConnectionString(string season, string connectionString)
+        => SeasonConnectionString(season, connectionString, splitSeasonSix: false);
+
+    /// <summary>The connection string of a season's database, built from the base database connection string.</summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="connectionString">The base connection string.</param>
+    /// <param name="splitSeasonSix">When <see langword="true"/>, Season 6.3 maps to <c>{database}_s6</c>.</param>
+    /// <returns>The season's connection string.</returns>
+    internal static string SeasonConnectionString(string season, string connectionString, bool splitSeasonSix)
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
-        var database = HnmoSeasonInstance.DatabaseNameFor(season, builder.Database ?? string.Empty);
+        var database = HnmoSeasonInstance.DatabaseNameFor(season, builder.Database ?? string.Empty, splitSeasonSix);
         if (database == builder.Database)
         {
             return connectionString;

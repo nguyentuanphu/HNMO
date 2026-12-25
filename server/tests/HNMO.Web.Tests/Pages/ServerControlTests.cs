@@ -360,7 +360,7 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
             Assert.That(
                 cut.Find("[data-realm='classic']").TextContent,
-                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data_S9)" : "Season 9 data pack (Data_S9)"));
+                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data/packs/s9)" : "Season 9 data pack (Data/packs/s9)"));
         });
     }
 
@@ -396,6 +396,7 @@ public sealed class ServerControlTests
                     realmStatuses = new object[]
                     {
                         new { season = "s6", name = "Season 6.3", enabled = true, running = false, webReady = false, state = "starting", webReason },
+                        new { season = "s9", name = "Season 9", enabled = true, running = true, webReady = false, state = "starting", webReason, closedPortsEn = "Port 44506 is closed", closedPortsVi = "Cổng 44506 đang đóng" },
                     },
                 };
                 return OkJson(JsonSerializer.Serialize(payload));
@@ -443,6 +444,9 @@ public sealed class ServerControlTests
         var webDetails = cut.Find("#realm-web-details-s6");
         Assert.That(webEl.TextContent.Replace(webDetails.TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
         Assert.That(cut.Find("#server-control-ports table").TextContent.Replace(cut.Find("#server-control-ports details").TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
+
+        Assert.That(cut.Find("#realm-closed-ports-s9").TextContent, Is.EqualTo("Port 44506 is closed").Or.EqualTo("Cổng 44506 đang đóng"));
+        Assert.That(cut.FindAll("#realm-web-reason-s9"), Is.Empty, "the closed port says it already");
 
         await cut.InvokeAsync(() => cut.Find("#services-start-all").Click());
         cut.WaitForState(() => cut.FindAll("#server-control-error-details").Count == 1);

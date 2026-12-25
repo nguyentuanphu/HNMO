@@ -8,6 +8,7 @@ using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.GameLogic.Views.NPC;
@@ -119,7 +120,11 @@ public class TalkNpcAction
                 else if (!eventArgs.LeavesDialogOpen)
                 {
                     player.OpenedNpc = null;
-                    await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+                    {
+                        // Otherwise, the NPC warped the player, which enters the world when its client loaded the map.
+                        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    }
                 }
                 else
                 {
@@ -181,11 +186,12 @@ public class TalkNpcAction
     private async ValueTask ShowLegacyQuestDialogAsync(Player player)
     {
         var quests = player.OpenedNpc!.Definition.Quests
-            .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter!.CharacterClass));
+            .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter!.CharacterClass))
+            .Where(q => !q.LeadsToEvolutionOfLastClass(player));
 
         if (!quests.Any())
         {
-            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync("I have no quests for you.", player.OpenedNpc)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(player.GetLocalizedMessage(nameof(PlayerMessage.NpcHasNoQuests)), player.OpenedNpc)).ConfigureAwait(false);
             player.OpenedNpc = null;
             await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
             return;
@@ -194,7 +200,7 @@ public class TalkNpcAction
         if (quests.All(quest => quest.MinimumCharacterLevel > player.Level))
         {
             await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(
-                "I have nothing to do for you. Come back with more power.",
+                player.GetLocalizedMessage(nameof(PlayerMessage.NpcQuestsNeedHigherLevel)),
                 player.OpenedNpc)).ConfigureAwait(false);
             player.OpenedNpc = null;
             await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
@@ -207,7 +213,7 @@ public class TalkNpcAction
         if (questState?.LastFinishedQuest?.Number >= maxQuestNumber)
         {
             await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(
-                "I have nothing to do for you. You solved all my quests already.",
+                player.GetLocalizedMessage(nameof(PlayerMessage.NpcQuestsAllDone)),
                 player.OpenedNpc)).ConfigureAwait(false);
             player.OpenedNpc = null;
             await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
@@ -222,13 +228,13 @@ public class TalkNpcAction
         var minimumLevel = PlugIns.GameplayRules.GuildLimitsPlugIn.GetMinimumCreateLevel(player.GameContext);
         if (player.Level < minimumLevel)
         {
-            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync($"Your level should be at least level {minimumLevel}", player.OpenedNpc!)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(player.GetLocalizedMessage(nameof(PlayerMessage.NpcGuildMinimumLevel), minimumLevel), player.OpenedNpc!)).ConfigureAwait(false);
             return false;
         }
 
         if (player.GuildStatus != null)
         {
-            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync("You already belong to a guild", player.OpenedNpc!)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(player.GetLocalizedMessage(nameof(PlayerMessage.NpcAlreadyInGuild)), player.OpenedNpc!)).ConfigureAwait(false);
             return false;
         }
 

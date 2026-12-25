@@ -15,12 +15,15 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using static HNMO.Web.AdminPanel.Components.EasyForm.EventText;
 
 /// <summary>
 /// The page "World bosses and rankings": the world bosses, their schedules, announcements and rewards, and the weekly
@@ -35,7 +38,13 @@ public partial class WorldBossesRankings : ComponentBase
     /// <summary>The weekly rankings with coins by rank.</summary>
     internal static readonly WeeklyCategory[] RankedCategories = [WeeklyCategory.BossHunt, WeeklyCategory.BloodCastle, WeeklyCategory.DevilSquare, WeeklyCategory.ChaosCastle];
 
-    private static readonly DayOfWeek[] Week = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+    private static readonly BossText[] Texts =
+    [
+        new(() => Resources.WorldBossesSoon, b => b.SoonTextEn, (b, text) => b.SoonTextEn = text, b => b.SoonTextVi, (b, text) => b.SoonTextVi = text),
+        new(() => Resources.WorldBossesSpawn, b => b.SpawnTextEn, (b, text) => b.SpawnTextEn = text, b => b.SpawnTextVi, (b, text) => b.SpawnTextVi = text),
+        new(() => Resources.WorldBossesKill, b => b.KillTextEn, (b, text) => b.KillTextEn = text, b => b.KillTextVi, (b, text) => b.KillTextVi = text),
+        new(() => Resources.WorldBossesEscape, b => b.EscapeTextEn, (b, text) => b.EscapeTextEn = text, b => b.EscapeTextVi, (b, text) => b.EscapeTextVi = text),
+    ];
 
     private readonly List<BossRow> _rows = new();
     private readonly Dictionary<WeeklyCategory, string> _ranks = new();
@@ -43,6 +52,10 @@ public partial class WorldBossesRankings : ComponentBase
     private List<WorldBossKillRecord> _kills = new();
     private List<WorldBossAliveState> _alive = new();
     private WorldBossesConfiguration? _configuration;
+    private List<(int Id, string Name)> _servers = new();
+    private GameConfiguration? _gameConfiguration;
+    private GameWords _words = new(null);
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -129,6 +142,8 @@ public partial class WorldBossesRankings : ComponentBase
             boss.GameServerId = Math.Clamp(boss.GameServerId, -1, 255);
             boss.HuntPoints = Math.Max(0, boss.HuntPoints);
             boss.ParticipationMinimumPercent = Math.Clamp(boss.ParticipationMinimumPercent, 0, 100);
+            boss.RankMinimumPercent = Math.Clamp(boss.RankMinimumPercent, 0, 100);
+            boss.LifeFactor = Math.Clamp(boss.LifeFactor, WorldBossDefinition.MinimumLifeFactor, WorldBossDefinition.MaximumLifeFactor);
             boss.ParticipationMinimumDamage = Math.Max(0, boss.ParticipationMinimumDamage);
         }
 
@@ -185,8 +200,6 @@ public partial class WorldBossesRankings : ComponentBase
         _ => Resources.WorldBossesLastHit,
     };
 
-    private static string DayCaption(DayOfWeek day) => CultureInfo.CurrentUICulture.DateTimeFormat.GetAbbreviatedDayName(day);
-
     private static bool SpotsValid(string? text)
     {
         foreach (var part in (text ?? string.Empty).Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -226,7 +239,12 @@ public partial class WorldBossesRankings : ComponentBase
         {
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
-            var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default).ConfigureAwait(true);
+            var storedTask = PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default);
+            var gameConfigTask = this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).AsTask();
+            await Task.WhenAll(storedTask, gameConfigTask).ConfigureAwait(true);
+
+            var (exists, isActive, saved) = await storedTask.ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(WorldBossesPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -239,6 +257,12 @@ public partial class WorldBossesRankings : ComponentBase
             // A copy, so that an unsaved edit doesn't change the cached configuration.
             configuration = JsonSerializer.Deserialize<WorldBossesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new WorldBossesConfiguration();
             this._configuration = configuration;
+            this._gameConfiguration = await gameConfigTask.ConfigureAwait(true);
+            this._words = new GameWords(this._gameConfiguration);
+            this._servers = (this.ServiceProvider.GetService<IList<IManageableServer>>() ?? [])
+                .Where(server => server.Type == ServerType.GameServer)
+                .Select(server => (server.Id, server.Description))
+                .ToList();
             this._rows.Clear();
             this._rows.AddRange(configuration.Bosses.Select(b => new BossRow(b)));
             this._ranks.Clear();
@@ -273,24 +297,62 @@ public partial class WorldBossesRankings : ComponentBase
             number++;
         }
 
-        this._rows.Add(new BossRow(new WorldBossDefinition { Id = $"boss-{number}", NameEn = "New boss", NameVi = "Boss mới", ScheduleKind = WorldBossScheduleKind.FixedTimes, FixedTimes = "20:00" }));
+        this._rows.Add(new BossRow(new WorldBossDefinition { Id = $"boss-{number}", NameEn = "New boss", NameVi = "Boss mới", ScheduleKind = WorldBossScheduleKind.FixedTimes, FixedTimes = "20:00" }) { IsNew = true });
     }
 
     private void RemoveBoss(BossRow row) => this._rows.Remove(row);
 
-    private void ToggleDay(WorldBossDefinition boss, DayOfWeek day, bool on)
-    {
-        var days = boss.Days.ToHashSet();
-        if (on)
-        {
-            days.Add(day);
-        }
-        else
-        {
-            days.Remove(day);
-        }
+    /// <summary>The days as the text of the days field; none stored means every day.</summary>
+    private static string DaysText(WorldBossDefinition boss) => string.Join(',', boss.Days.Select(day => day.ToString()[..3]));
 
-        boss.Days = Week.Where(days.Contains).ToList();
+    private static void StoreDays(WorldBossDefinition boss, string text)
+    {
+        var days = Week.Where(day => text.Contains(day.ToString()[..3], StringComparison.OrdinalIgnoreCase)).ToList();
+        boss.Days = days.Count == Week.Length ? [] : days;
+    }
+
+    private static void ChangeStart(WorldBossDefinition boss, ChangeEventArgs args)
+    {
+        if (args.Value?.ToString() is { Length: >= 5 } text && ParseTime(text[..5]) is not null)
+        {
+            boss.StartTime = text[..5];
+        }
+    }
+
+    private string BossSentence(BossRow row)
+    {
+        var boss = row.Boss;
+        var name = !string.IsNullOrWhiteSpace(boss.NameVi) && L("en", "vi") == "vi" ? boss.NameVi : boss.NameEn;
+        var time = boss.ScheduleKind == WorldBossScheduleKind.EveryHours
+            ? string.Format(L("every {0} hours from {1}", "mỗi {0} giờ, từ {1}"), boss.EveryHours, boss.StartTime)
+            : Times(row.Times);
+        return string.Format(
+            L("{0} appears {1} {2} in {3} and leaves after {4} minutes", "{0} xuất hiện {1} {2} ở {3} và rời đi sau {4} phút"),
+            string.IsNullOrWhiteSpace(name) ? boss.Id : name,
+            boss.Days.Count == 0 ? L("every day", "mỗi ngày") : string.Format(L("on {0}", "vào {0}"), And(Week.Where(boss.Days.Contains).Select(day => DayName(day)).ToList())),
+            time,
+            this._words.Name(GamePictureKind.Map, 0, boss.MapNumber),
+            boss.DespawnMinutes);
+    }
+
+    private string BossDetail(BossRow row)
+    {
+        var best = this._words.Reward(WorldBossEngine.RewardOf(row.Boss, Tiers[0]), row.Rewards[0].ItemsText);
+        return $"{Resources.WorldBossesNext}: {this.NextSpawnText(row.Boss)}. " + (best.Length == 0 ? null : string.Format(L("Most damage: {0}.", "Sát thương cao nhất: {0}."), best));
+    }
+
+    /// <summary>Shows an announcement as a player would read it.</summary>
+    private string Sample(WorldBossDefinition boss, string text, bool isVietnamese)
+    {
+        var map = this._gameConfiguration?.Maps.FirstOrDefault(m => m.Number == boss.MapNumber);
+        return text
+            .Replace("{boss}", isVietnamese && !string.IsNullOrWhiteSpace(boss.NameVi) ? boss.NameVi : boss.NameEn, StringComparison.Ordinal)
+            .Replace("{map}", map?.Name.GetTranslation(CultureInfo.GetCultureInfo(isVietnamese ? "vi" : "en")) ?? map?.Name.ValueInNeutralLanguage ?? "?", StringComparison.Ordinal)
+            .Replace("{minutes}", (ReferenceEquals(text, boss.SoonTextEn) || ReferenceEquals(text, boss.SoonTextVi) ? boss.AnnounceMinutesBefore : boss.DespawnMinutes).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{x}", "125", StringComparison.Ordinal)
+            .Replace("{y}", "80", StringComparison.Ordinal)
+            .Replace("{killer}", "Hero", StringComparison.Ordinal)
+            .Replace("{top}", "Hero", StringComparison.Ordinal);
     }
 
     private async Task SpawnNowAsync(WorldBossDefinition boss)
@@ -346,25 +408,7 @@ public partial class WorldBossesRankings : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(WorldBossesPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<WorldBossesConfiguration>(this.PersistenceContextProvider, typeof(WorldBossesPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the world bosses configuration: {Count} bosses, active: {Active}.", configuration.Bosses.Count, this._isActive);
             await this.LoadAsync().ConfigureAwait(true);
@@ -385,6 +429,9 @@ public partial class WorldBossesRankings : ComponentBase
         }
     }
 
+    /// <summary>One announcement of a boss in both languages.</summary>
+    private sealed record BossText(Func<string> Caption, Func<WorldBossDefinition, string> En, Action<WorldBossDefinition, string> SetEn, Func<WorldBossDefinition, string> Vi, Action<WorldBossDefinition, string> SetVi);
+
     /// <summary>
     /// A boss of the page, with the item texts of its reward tiers.
     /// </summary>
@@ -393,10 +440,20 @@ public partial class WorldBossesRankings : ComponentBase
         public BossRow(WorldBossDefinition boss)
         {
             this.Boss = boss;
+            this.Times = WorldBossSchedule.TryParseTimes(boss.FixedTimes, out var times)
+                ? WorldBossSchedule.FormatTimes(times).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+                : boss.FixedTimes.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
             this.Rewards = Tiers.Select(t => new MissionRewardText { ItemsText = MissionConfigurationText.FormatItems(WorldBossEngine.RewardOf(boss, t).Items) }).ToList();
         }
 
         public WorldBossDefinition Boss { get; }
+
+        public bool IsNew { get; init; }
+
+        /// <summary>Gets the fixed times for the time fields; written back by <see cref="StoreTimes"/> only after a change.</summary>
+        public List<string> Times { get; }
+
+        public void StoreTimes() => this.Boss.FixedTimes = string.Join(", ", this.Times);
 
         public List<MissionRewardText> Rewards { get; }
     }

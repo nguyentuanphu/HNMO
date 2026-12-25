@@ -181,6 +181,70 @@ public sealed class CharacterToolsOperationsTests
         Assert.That(activityEntries[0].Details, Does.Contain("Manual recovery compensation"));
     }
 
+    /// <summary>
+    /// The page sends every value, also the unchanged ones. A character above a maximum the host lowered can still be
+    /// edited, and keeps its level after it was saved and loaded again; a new value above the maximum is refused.
+    /// </summary>
+    [Test]
+    public async Task OfflineCharacter_AboveTheMaximum_CanBeEditedAsync()
+    {
+        var (provider, config, _, lorencia, dkClass, _) = await SeedWorldAsync().ConfigureAwait(false);
+        using var players = provider.CreateNewPlayerContext(config);
+        var account = players.CreateNew<Account>();
+        account.LoginName = "offacc";
+        account.State = AccountState.Normal;
+        var ch = CreateCharacter(players, account, "OffHero", lorencia, dkClass);
+        ch.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 400;
+        ch.Attributes.Single(a => a.Definition?.Id == Stats.MasterLevel.Id).Value = 150;
+        ch.Inventory!.Money = 5000;
+        config.MaximumLevel = 350;
+        config.MaximumMasterLevel = 100;
+        config.MaximumInventoryMoney = 4000;
+        await players.SaveChangesAsync().ConfigureAwait(false);
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("offacc", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("offacc", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+
+        var audit = new InMemoryAdminAuditRepository();
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(audit: audit), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        await ops.EditOfflineCharacterAsync(
+            "OffHero",
+            new CharacterEditRequest { Level = 400, MasterLevel = 150, Strength = 30, Zen = 5000, Reason = "Only the strength" },
+            CancellationToken.None).ConfigureAwait(false);
+        await ops.EditOfflineCharacterAsync(
+            "OffHero",
+            new CharacterEditRequest { Level = 400, MasterLevel = 150, Zen = 3000, Reason = "Only the Zen" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var snapshot = await ops.LoadCharacterAsync("OffHero", CancellationToken.None).ConfigureAwait(false);
+        Assert.That(snapshot.Level, Is.EqualTo(400));
+        Assert.That(snapshot.MasterLevel, Is.EqualTo(150));
+        Assert.That(snapshot.Strength, Is.EqualTo(30));
+        Assert.That(snapshot.Zen, Is.EqualTo(3000));
+
+        foreach (var refused in new[]
+                 {
+                     new CharacterEditRequest { Level = 399, Reason = "Above the maximum" },
+                     new CharacterEditRequest { MasterLevel = 149, Reason = "Above the maximum" },
+                     new CharacterEditRequest { Zen = 4001, Reason = "Above the maximum" },
+                 })
+        {
+            Assert.ThrowsAsync<AdminOperationException>(async () => await ops.EditOfflineCharacterAsync("OffHero", refused, CancellationToken.None).ConfigureAwait(false));
+        }
+    }
+
     private static async ValueTask<(InMemoryPersistenceContextProvider Provider, GameConfiguration Config, CharacterClass SmClass, GameMapDefinition Lorencia, CharacterClass DkClass, MagicEffectDefinition BuffDef)> SeedWorldAsync()
     {
         var provider = new InMemoryPersistenceContextProvider();
@@ -216,6 +280,11 @@ public sealed class CharacterToolsOperationsTests
         sm.Name = "Dark Wizard";
         sm.HomeMap = lorencia;
         config.CharacterClasses.Add(sm);
+        foreach (var stat in new[] { Stats.Level, Stats.MasterLevel, Stats.Resets, Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy, Stats.BaseLeadership })
+        {
+            dk.StatAttributes.Add(ctx.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+            sm.StatAttributes.Add(ctx.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+        }
 
         var buff = ctx.CreateNew<MagicEffectDefinition>();
         buff.Number = 3;

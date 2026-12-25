@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -34,7 +35,21 @@ namespace HNMO.Launcher.Tests;
 public sealed class MultiRealmRealPostgresAndConcurrencyTests
 {
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
-    private const string TestPassword = "launcher-test";
+    internal const string TestPassword = "launcher-test";
+
+    /// <summary>Writes what the launcher does with the time into the test's output.</summary>
+    internal sealed class TimedLogger : ILogger<GameLauncher>
+    {
+        private readonly TextWriter _output = TestContext.Out;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this._output.WriteLine($"{DateTime.Now:HH:mm:ss.f} {formatter(state, exception)}");
+    }
 
     [Test]
     public async Task RealPostgres_EnsureRunning_AllFourRealmDbs_ConnectionLimits_GracefulStop_And_RestartRecoveryAsync()
@@ -214,7 +229,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         int? pgPid = null;
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), new TimedLogger())
             {
                 OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };
@@ -1076,6 +1091,97 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
+    /// <summary>
+    /// The computer lost power in a restore: the realms stay off and postmaster.pid is left over. The rescue still puts the data back,
+    /// also when another program has the database's old process number now, and that program isn't touched.
+    /// </summary>
+    /// <param name="isNumberTaken">Whether another program has the old process number.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RealPostgres_RescueAfterAPowerCutAsync(bool isNumberTaken)
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-power-cut");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+        using var other = isNumberTaken
+            ? Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 600 127.0.0.1") { CreateNoWindow = true } : new ProcessStartInfo("sleep", "600"))!
+            : null;
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE rescue(val text); INSERT INTO rescue(val) VALUES ('half-restored');").ConfigureAwait(false);
+
+            const string runId = "20261223T060000000Z-powercut";
+            var runDir = Path.Combine(saveDir, "restore-snapshots", runId);
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"marker\":\"before\"}").ConfigureAwait(false);
+            await using (var gz = new GZipStream(File.Create(Path.Combine(runDir, "db", "hnmo.sql.gz")), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, new UTF8Encoding(false)))
+            {
+                await sw.WriteAsync("CREATE TABLE rescue(val text);\nINSERT INTO rescue(val) VALUES ('before-restore');\n").ConfigureAwait(false);
+            }
+
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = ["hnmo"],
+                    PreExistingDatabases = ["hnmo"],
+                    TargetDatabases = ["hnmo"],
+                })).ConfigureAwait(false);
+
+            var pidFile = Path.Combine(dbDir, "postmaster.pid");
+            var pidLines = await File.ReadAllLinesAsync(pidFile).ConfigureAwait(false);
+            using (var postmaster = Process.GetProcessById(int.Parse(pidLines[0], CultureInfo.InvariantCulture)))
+            {
+                postmaster.Kill(entireProcessTree: true);
+                await postmaster.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            }
+
+            Assert.That(File.Exists(pidFile), Is.True, "left over");
+            if (other is not null)
+            {
+                pidLines[0] = other.Id.ToString(CultureInfo.InvariantCulture);
+                await File.WriteAllTextAsync(pidFile, string.Join('\n', pidLines) + "\n").ConfigureAwait(false);
+            }
+
+            launcher = NewRealPostgresLauncher(folder, bin, port);
+            var restored = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(restored.Ok, Is.True, restored.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("before-restore"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"before\"}"));
+            Assert.That(other?.HasExited, Is.Not.True, "the other program goes on");
+
+            // A database which really runs is still stopped.
+            Assert.That(File.Exists(pidFile), Is.True);
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+            Assert.That(File.Exists(pidFile), Is.False);
+            Assert.That(await GameLauncher.IsPortOpenAsync(port, CancellationToken.None).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            if (other is { HasExited: false })
+            {
+                other.Kill();
+            }
+
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
     private static async Task<bool> WaitForActiveStagingWriteAsync(string saveDir, Task pendingTask, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -1097,7 +1203,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return false;
     }
 
-    private static string PostgresBin()
+    internal static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);
         if (string.IsNullOrWhiteSpace(bin)
@@ -1114,7 +1220,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
     private static string ToolName(string baseName) => OperatingSystem.IsWindows() ? baseName + ".exe" : baseName;
 
-    private static string NewTempFolder(string prefix)
+    internal static string NewTempFolder(string prefix)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -1137,63 +1243,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         throw new InvalidOperationException("Could not allocate an ephemeral test port.");
     }
 
-    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var connectBase = Random.Shared.Next(22000, 40000);
-            var adminBase = connectBase + 1000;
-            var dbPort = connectBase + 2000;
-            var webPort = connectBase + 3000;
-            int[] ports =
-            [
-                connectBase,
-                connectBase + HnmoSeasonInstance.SeasonNinePortOffset,
-                connectBase + HnmoSeasonInstance.ArenaPortOffset,
-                connectBase + 300,
-                adminBase,
-                adminBase + 1,
-                adminBase + 2,
-                dbPort,
-                webPort,
-            ];
-
-            if (ports.Any(p => p is 5432 or 8080 or 8095 or 56530))
-            {
-                continue;
-            }
-
-            var listeners = new List<TcpListener>(ports.Length);
-            var allFree = true;
-            try
-            {
-                foreach (var p in ports)
-                {
-                    var listener = new TcpListener(IPAddress.Loopback, p);
-                    listener.Start();
-                    listeners.Add(listener);
-                }
-            }
-            catch (SocketException)
-            {
-                allFree = false;
-            }
-            finally
-            {
-                foreach (var l in listeners)
-                {
-                    try { l.Stop(); } catch { }
-                }
-            }
-
-            if (allFree)
-            {
-                return (connectBase, adminBase, dbPort, webPort);
-            }
-        }
-
-        throw new InvalidOperationException("Unable to reserve a collision-free multi-realm port block.");
-    }
+    internal static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup() => TestPorts.FindForAllSeasonsAndWeb();
 
     private static GameLauncher NewRealPostgresLauncher(string folder, string bin, int port)
     {
@@ -1247,7 +1297,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return proc.ExitCode;
     }
 
-    private static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
+    internal static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
         QueryScalarAsync(bin, port, database, sql);
 
     private static async Task<string> QueryScalarAsync(string bin, int port, string database, string sql)
@@ -1303,7 +1353,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
+    internal static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
     {
         try
         {
@@ -1347,7 +1397,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void KillPidFilesBestEffort(string saveDir)
+    internal static void KillPidFilesBestEffort(string saveDir)
     {
         foreach (var pidFile in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
         {
@@ -1373,7 +1423,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void DeleteTempFolder(string folder)
+    internal static void DeleteTempFolder(string folder)
     {
         try
         {
@@ -1639,6 +1689,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);

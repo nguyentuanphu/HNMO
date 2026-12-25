@@ -4,6 +4,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface CatchupStatePayload {
   v: number;
@@ -64,6 +65,7 @@ export class CatchupBanner {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx("Today's Catch-up Cap", 'Giới Hạn Đuổi Kịp Hôm Nay'));
     this.panel.open();
     this.request();

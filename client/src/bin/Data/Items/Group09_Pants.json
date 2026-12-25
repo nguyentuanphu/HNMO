@@ -9,7 +9,8 @@
         "de": "Bronzehose",
         "es": "Pantalones de Bronce",
         "pl": "Brązowe spodnie",
-        "pt": "Calças de bronze"
+        "pt": "Calças de bronze",
+        "vi": "Quần Đồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -37,7 +38,8 @@
         "de": "Drachenhose",
         "es": "Pantalones Dragón",
         "pl": "Smocze spodnie",
-        "pt": "Calças do dragão"
+        "pt": "Calças do dragão",
+        "vi": "Quần Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -64,7 +66,8 @@
         "de": "Polsterhose",
         "es": "Pantalones Rellenos",
         "pl": "Pikowane spodnie",
-        "pt": "Calças acolchoadas"
+        "pt": "Calças acolchoadas",
+        "vi": "Quần Vải Đệm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -90,7 +93,8 @@
         "de": "Legendäre Hose",
         "es": "Pantalones Legendarios",
         "pl": "Legendarne spodnie",
-        "pt": "Calças lendárias"
+        "pt": "Calças lendárias",
+        "vi": "Quần Huyền Thoại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -116,7 +120,8 @@
         "de": "Knochenhose",
         "es": "Pantalones de Hueso",
         "pl": "Kościane spodnie",
-        "pt": "Calças de osso"
+        "pt": "Calças de osso",
+        "vi": "Quần Xương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -142,7 +147,8 @@
         "de": "Lederhose",
         "es": "Pantalones de Cuero",
         "pl": "Skórzane spodnie",
-        "pt": "Calças de couro"
+        "pt": "Calças de couro",
+        "vi": "Quần Da"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -170,7 +176,8 @@
         "de": "Schuppenhose",
         "es": "Pantalones de Escamas",
         "pl": "Łuskowe spodnie",
-        "pt": "Calças de escamas"
+        "pt": "Calças de escamas",
+        "vi": "Quần Vảy"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -198,7 +205,8 @@
         "de": "Sphinxhose",
         "es": "Pantalones Esfinge",
         "pl": "Spodnie Sfinksa",
-        "pt": "Calças da esfinge"
+        "pt": "Calças da esfinge",
+        "vi": "Quần Nhân Sư"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -224,7 +232,8 @@
         "de": "Messinghose",
         "es": "Pantalones de Metal",
         "pl": "Mosiężne spodnie",
-        "pt": "Calças de latão"
+        "pt": "Calças de latão",
+        "vi": "Quần Đồng Thau"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -252,7 +261,8 @@
         "de": "Plattenhose",
         "es": "Pantalones de Plata",
         "pl": "Płytowe spodnie",
-        "pt": "Calças de placa"
+        "pt": "Calças de placa",
+        "vi": "Quần Thép Tấm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -279,7 +289,8 @@
         "de": "Rankenhose",
         "es": "Pantalones Vid",
         "pl": "Spodnie z pnączy",
-        "pt": "Calças da vinha"
+        "pt": "Calças da vinha",
+        "vi": "Quần Dây Leo"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -305,7 +316,8 @@
         "de": "Seidenhose",
         "es": "Pantalones de Seda",
         "pl": "Jedwabne spodnie",
-        "pt": "Calças de seda"
+        "pt": "Calças de seda",
+        "vi": "Quần Lụa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -331,7 +343,8 @@
         "de": "Windhose",
         "es": "Pantalones Viento",
         "pl": "Spodnie Wiatru",
-        "pt": "Calças do vento"
+        "pt": "Calças do vento",
+        "vi": "Quần Gió"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -357,7 +370,8 @@
         "de": "Geisterhose",
         "es": "Pantalones Espíritu",
         "pl": "Spodnie Ducha",
-        "pt": "Calças do espírito"
+        "pt": "Calças do espírito",
+        "vi": "Quần Tinh Linh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -383,7 +397,8 @@
         "de": "Wächterhose",
         "es": "Pantalones Guardián",
         "pl": "Spodnie Strażnika",
-        "pt": "Calças do guardião"
+        "pt": "Calças do guardião",
+        "vi": "Quần Hộ Vệ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -409,7 +424,8 @@
         "de": "Sturmkrähenhose",
         "es": "Pantalones Cuervo de Tormenta",
         "pl": "Spodnie Burzowej Wrony",
-        "pt": "Calças do corvo da tempestade"
+        "pt": "Calças do corvo da tempestade",
+        "vi": "Quần Quạ Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -435,7 +451,8 @@
         "de": "Schwarzdrachenhose",
         "es": "Pantalones Dragón Negro",
         "pl": "Spodnie Czarnego Smoka",
-        "pt": "Calças do dragão negro"
+        "pt": "Calças do dragão negro",
+        "vi": "Quần Rồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -461,7 +478,8 @@
         "de": "Dunkelphönixhose",
         "es": "Pantalones Fénix Oscuro",
         "pl": "Spodnie Mrocznego Feniksa",
-        "pt": "Calças da fênix negra"
+        "pt": "Calças da fênix negra",
+        "vi": "Quần Phượng Hoàng Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -487,7 +505,8 @@
         "de": "Großseelenhose",
         "es": "Pantalones Gran Alma",
         "pl": "Spodnie Wielkiej Duszy",
-        "pt": "Calças da grande alma"
+        "pt": "Calças da grande alma",
+        "vi": "Quần Đại Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -513,7 +532,8 @@
         "de": "Göttliche Hose",
         "es": "Pantalones Divinos",
         "pl": "Boskie spodnie",
-        "pt": "Calças divinas"
+        "pt": "Calças divinas",
+        "vi": "Quần Thần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -539,7 +559,8 @@
         "de": "Donnerfalkenhose",
         "es": "Pantalones Halcón de Trueno",
         "pl": "Spodnie Gromowego Jastrzębia",
-        "pt": "Calças de Thunder Hawk"
+        "pt": "Calças de Thunder Hawk",
+        "vi": "Quần Diều Hâu Sấm Sét"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -565,7 +586,8 @@
         "de": "Großartige Drachenhose",
         "es": "Pantalones Gran Dragón",
         "pl": "Spodnie Wielkiego Smoka",
-        "pt": "Calças do grande dragão"
+        "pt": "Calças do grande dragão",
+        "vi": "Quần Đại Long"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -591,7 +613,8 @@
         "de": "Dunkelseelenhose",
         "es": "Pantalones Alma Oscura",
         "pl": "Spodnie Mrocznej Duszy",
-        "pt": "Calças da alma negra"
+        "pt": "Calças da alma negra",
+        "vi": "Quần Hắc Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -617,7 +640,8 @@
         "de": "Orkanhose",
         "es": "Pantalones Huracán",
         "pl": "Spodnie Huraganu",
-        "pt": "Calças do furacão"
+        "pt": "Calças do furacão",
+        "vi": "Quần Cuồng Phong"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -643,7 +667,8 @@
         "de": "Rotgeisterhose",
         "es": "Pantalones Espíritu Rojo",
         "pl": "Spodnie Czerwonego Ducha",
-        "pt": "Calças do espírito vermelho"
+        "pt": "Calças do espírito vermelho",
+        "vi": "Quần Tinh Linh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -669,7 +694,8 @@
         "de": "Leichtplattenhose",
         "es": "Pantalones Plata de Luz",
         "pl": "Lekkie spodnie płytowe",
-        "pt": "Calças de placa Leve"
+        "pt": "Calças de placa Leve",
+        "vi": "Quần Thép Nhẹ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -695,7 +721,8 @@
         "de": "Adamanthose",
         "es": "Pantalones Adamantinos",
         "pl": "Adamantytowe spodnie",
-        "pt": "Calças de adamantina"
+        "pt": "Calças de adamantina",
+        "vi": "Quần Kim Cương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -721,7 +748,8 @@
         "de": "Dunkelstahlhose",
         "es": "Pantalones Acero Oscuro",
         "pl": "Spodnie z mrocznej stali",
-        "pt": "Calças de aço negro"
+        "pt": "Calças de aço negro",
+        "vi": "Quần Thép Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -747,7 +775,8 @@
         "de": "Dunkelmeisterhose",
         "es": "Pantalones Amo Oscuro",
         "pl": "Spodnie Mrocznego Mistrza",
-        "pt": "Calças do Mestre negro"
+        "pt": "Calças do Mestre negro",
+        "vi": "Quần Hắc Chủ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -773,7 +802,8 @@
         "de": "Drachenritterhose",
         "es": "Pantalones Caballero Dragón",
         "pl": "Spodnie Smoczego Rycerza",
-        "pt": "Calças do cavaleiro dragão"
+        "pt": "Calças do cavaleiro dragão",
+        "vi": "Quần Hiệp Sĩ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -800,7 +830,8 @@
         "de": "Giftnebelhose",
         "es": "Pantalones Bruma de Veneno",
         "pl": "Spodnie Jadowitej Mgły",
-        "pt": "Calças da névoa de veneno"
+        "pt": "Calças da névoa de veneno",
+        "vi": "Quần Sương Độc"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -827,7 +858,8 @@
         "de": "Sylphenstrahlhose",
         "es": "Pantalones Rayo de Sílfide",
         "pl": "Spodnie Sylphid Ray",
-        "pt": "Calças do raio silfídico"
+        "pt": "Calças do raio silfídico",
+        "vi": "Quần Tia Sylphid"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -854,7 +886,8 @@
         "de": "Vulkanhose",
         "es": "Pantalones Volcán",
         "pl": "Spodnie Wulkanu",
-        "pt": "Calças do vulcão"
+        "pt": "Calças do vulcão",
+        "vi": "Quần Núi Lửa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -881,7 +914,8 @@
         "de": "Sonnenlichthose",
         "es": "Pantalones Luz Solar",
         "pl": "Spodnie Słońca",
-        "pt": "Calças da luz do sol"
+        "pt": "Calças da luz do sol",
+        "vi": "Quần Ánh Dương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -908,7 +942,8 @@
         "de": "Aschkrähenhose",
         "es": "Pantalones Cuervo Ceniza",
         "pl": "Spodnie Ashcrow",
-        "pt": "Calças de Ashcrow"
+        "pt": "Calças de Ashcrow",
+        "vi": "Quần Ashcrow"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -933,7 +968,8 @@
         "de": "Finsternishose",
         "es": "Pantalones Eclipse",
         "pl": "Spodnie Zaćmienia",
-        "pt": "Calças do eclipse"
+        "pt": "Calças do eclipse",
+        "vi": "Quần Nhật Thực"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -958,7 +994,8 @@
         "de": "Iris-Hose",
         "es": "Pantalones Iris",
         "pl": "Spodnie Iris",
-        "pt": "Calças de Iris"
+        "pt": "Calças de Iris",
+        "vi": "Quần Iris"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -983,7 +1020,8 @@
         "de": "Kühne Hose",
         "es": "Pantalones Valientes",
         "pl": "Waleczne spodnie",
-        "pt": "Calças do valor"
+        "pt": "Calças do valor",
+        "vi": "Quần Quả Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1008,7 +1046,8 @@
         "de": "Glorreiche Hose",
         "es": "Pantalones Gloriosos",
         "pl": "Chwalebne spodnie",
-        "pt": "Calças gloriosas"
+        "pt": "Calças gloriosas",
+        "vi": "Quần Vinh Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1033,7 +1072,8 @@
         "de": "Sturmwindhose",
         "es": "Pantalones Viento Violento",
         "pl": "Spodnie Gwałtownego Wiatru",
-        "pt": "Calças do vento violento"
+        "pt": "Calças do vento violento",
+        "vi": "Quần Bí Ẩn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1058,7 +1098,8 @@
         "de": "Rotschwingenhose",
         "es": "Pantalones Ala Roja",
         "pl": "Spodnie Czerwonego Skrzydła",
-        "pt": "Calças da asa vermelha"
+        "pt": "Calças da asa vermelha",
+        "vi": "Quần Cánh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1084,7 +1125,8 @@
         "de": "Uralte Hose",
         "es": "Pantalones Antiguo",
         "pl": "Pradawne spodnie",
-        "pt": "Calças antigas"
+        "pt": "Calças antigas",
+        "vi": "Quần Cổ Đại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1110,7 +1152,8 @@
         "de": "Dämonische Hose",
         "es": "Pantalones Demoníacos",
         "pl": "Demoniczne spodnie",
-        "pt": "Calças demoníacas"
+        "pt": "Calças demoníacas",
+        "vi": "Quần Hoa Hồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1135,7 +1178,8 @@
         "de": "Sturmblitzhose",
         "es": "Pantalones Ráfaga Tormentosa",
         "pl": "Spodnie Burzowego Błysku",
-        "pt": "Calças Relâmpago de Tempest."
+        "pt": "Calças Relâmpago de Tempest.",
+        "vi": "Quần Hào Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1162,7 +1206,8 @@
         "de": "Ewigschwingenhose",
         "es": "Pantalones Ala Eterna",
         "pl": "Spodnie Wiecznego Skrzydła",
-        "pt": "Calças da asa eterna"
+        "pt": "Calças da asa eterna",
+        "vi": "Quần Cánh Vĩnh Cửu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1189,7 +1234,8 @@
         "de": "Titanenhose",
         "es": "Pantalones Titán",
         "pl": "Spodnie Tytana",
-        "pt": "Calças do titã"
+        "pt": "Calças do titã",
+        "vi": "Quần Titan"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1215,7 +1261,8 @@
         "de": "Tapfere Hose",
         "es": "Pantalones Valerosos",
         "pl": "Spodnie Śmiałka",
-        "pt": "Calças da coragem"
+        "pt": "Calças da coragem",
+        "vi": "Quần Dũng Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1241,7 +1288,8 @@
         "de": "Phantom-Hose",
         "es": "Pantalones Fantasma",
         "pl": "Spodnie Widma",
-        "pt": "Calças do fantasma"
+        "pt": "Calças do fantasma",
+        "vi": "Quần Bóng Ma"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1267,7 +1315,8 @@
         "de": "Zerstörerhose",
         "es": "Pantalones Destructores",
         "pl": "Spodnie Zniszczenia",
-        "pt": "Calças da destruição"
+        "pt": "Calças da destruição",
+        "vi": "Quần Hủy Diệt"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1294,7 +1343,8 @@
         "de": "Seraphim-Hose",
         "es": "Pantalones Serafín",
         "pl": "Spodnie Serafina",
-        "pt": "Calças do serafim"
+        "pt": "Calças do serafim",
+        "vi": "Quần Seraphim"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1320,7 +1370,8 @@
         "de": "Glaubenshose",
         "es": "Pantalones de Fe",
         "pl": "Spodnie Wiary",
-        "pt": "Calças da fé"
+        "pt": "Calças da fé",
+        "vi": "Quần Đức Tin"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1347,7 +1398,8 @@
         "de": "Königliche Hose",
         "es": "Pantalones Reales",
         "pl": "Królewskie spodnie",
-        "pt": "Calças reais"
+        "pt": "Calças reais",
+        "vi": "Quần Paewang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1373,7 +1425,8 @@
         "de": "Hades-Hose",
         "es": "Pantalones Hades",
         "pl": "Spodnie Hadesa",
-        "pt": "Calças de Hades"
+        "pt": "Calças de Hades",
+        "vi": "Quần Hades"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1529,7 +1582,8 @@
         "de": "Heiligfeuerhose",
         "es": "Pantalones de Fuego Sagrado",
         "pl": "Spodnie Świętego Ognia",
-        "pt": "Calças de Fogo Sagrado"
+        "pt": "Calças de Fogo Sagrado",
+        "vi": "Quần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1555,7 +1609,8 @@
         "de": "Sturm-Jahad-Hose",
         "es": "Pantalones de Tormenta Zahard",
         "pl": "Spodnie Storm Jahad",
-        "pt": "Calças de  Tempestade Zahard"
+        "pt": "Calças de  Tempestade Zahard",
+        "vi": "Quần Bão Cứng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1580,7 +1635,8 @@
         "de": "Durchbohrerhose",
         "es": "Pantalones de Tallo Perforador",
         "pl": "Spodnie Piercing Groove",
-        "pt": "Calças de Entalhe Perfurante"
+        "pt": "Calças de Entalhe Perfurante",
+        "vi": "Quần Xuyên Thấu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1605,7 +1661,8 @@
         "de": "Schuppenhose",
         "es": "Pantalones de Escamas",
         "pl": "Łuskowe spodnie",
-        "pt": "Calças de escamas"
+        "pt": "Calças de escamas",
+        "vi": "Quần Vảy"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1640,7 +1697,8 @@
         "de": "Seidenhose",
         "es": "Pantalones de Seda",
         "pl": "Jedwabne spodnie",
-        "pt": "Calças de seda"
+        "pt": "Calças de seda",
+        "vi": "Quần Lụa"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1672,7 +1730,8 @@
         "de": "Sphinxhose",
         "es": "Pantalones Esfinge",
         "pl": "Spodnie Sfinksa",
-        "pt": "Calças de Esfinge"
+        "pt": "Calças de Esfinge",
+        "vi": "Quần Nhân Sư"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1705,7 +1764,8 @@
         "de": "Sturmwindhose",
         "es": "Pantalones Viento Violento",
         "pl": "Spodnie Gwałtownego Wiatru",
-        "pt": "Calças do vento violento"
+        "pt": "Calças do vento violento",
+        "vi": "Quần Gió Dữ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1737,7 +1797,8 @@
         "de": "Adamanthose",
         "es": "Pantalones Adamantinos",
         "pl": "Adamantytowe spodnie",
-        "pt": "Calças de adamantina"
+        "pt": "Calças de adamantina",
+        "vi": "Quần Kim Cương"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1769,7 +1830,8 @@
         "de": "Drachenhose",
         "es": "Pantalones Dragón",
         "pl": "Smocze spodnie",
-        "pt": "Calças de Dragão"
+        "pt": "Calças de Dragão",
+        "vi": "Quần Rồng"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1802,7 +1864,8 @@
         "de": "Wächterhose",
         "es": "Pantalones Guardián",
         "pl": "Spodnie Strażnika",
-        "pt": "Calças de Guardião"
+        "pt": "Calças de Guardião",
+        "vi": "Quần Hộ Vệ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1834,7 +1897,8 @@
         "de": "Legendäre Hose",
         "es": "Pantalones Legendarios",
         "pl": "Legendarne spodnie",
-        "pt": "Calças Lendárias"
+        "pt": "Calças Lendárias",
+        "vi": "Quần Huyền Thoại"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1867,7 +1931,8 @@
         "de": "Rotschwingenhose",
         "es": "Pantalones Ala Roja",
         "pl": "Spodnie Czerwonego Skrzydła",
-        "pt": "Calças da asa vermelha"
+        "pt": "Calças da asa vermelha",
+        "vi": "Quần Cánh Đỏ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1899,7 +1964,8 @@
         "de": "Atlans-Hose",
         "es": "Pantalones Cuervo de Tormenta",
         "pl": "Spodnie Atlans",
-        "pt": "Calças do corvo da tempestade"
+        "pt": "Calças do corvo da tempestade",
+        "vi": "Quần Atlans"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1931,7 +1997,8 @@
         "de": "Sturm-Jahad-Hose",
         "es": "Pantalones de Tormenta Zahard",
         "pl": "Spodnie Storm Jahad",
-        "pt": "Calças de  Tempestade Zahard"
+        "pt": "Calças de  Tempestade Zahard",
+        "vi": "Quần Bão Jahad"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1963,7 +2030,8 @@
         "de": "Phönixseelenhose",
         "es": "Pantalones de Alma de Fénix",
         "pl": "Spodnie Duszy Feniksa",
-        "pt": "Calças de Alma de Fogo"
+        "pt": "Calças de Alma de Fogo",
+        "vi": "Quần Hồn Phượng Hoàng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,

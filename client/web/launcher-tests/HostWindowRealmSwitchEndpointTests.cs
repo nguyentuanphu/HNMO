@@ -107,6 +107,37 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
+    /// <summary>
+    /// The host changes another setting in the admin panel while a season starts, and the season doesn't start: only the
+    /// switch goes back, the other setting stays.
+    /// </summary>
+    [Test]
+    public async Task ApplyAsync_SyncRefused_KeepsWhatWasSavedMeanwhileAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true, WebPort = 8123 }, async (save, settingsPath) =>
+        {
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                "classic",
+                enabled: false,
+                new HNMO.Integrity.SeasonAdmissionService(save),
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ =>
+                {
+                    var panel = HostSettingsStore.TryLoad(settingsPath)!;
+                    panel.WebPort = 8124;
+                    HostSettingsStore.Save(settingsPath, panel);
+                    return Task.FromResult(new RealmActionOutcome(false, 409, "test", "Test", "Test"));
+                },
+                CancellationToken.None);
+
+            Assert.That(decision.Allowed, Is.False);
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That((saved.ClassicEnabled, saved.WebPort), Is.EqualTo((true, 8124)));
+        });
+    }
+
     /// <summary>#753 review: a sync that throws writes the old settings back and drops the cache.</summary>
     [Test]
     public async Task ApplyAsync_SyncThrows_RollsBackSettingsAndClearsCacheAsync()
@@ -251,7 +282,7 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
-    /// <summary>#753 review: Season 9 cannot be switched on when Data_S9 is not in the install (EN and VI reason).</summary>
+    /// <summary>#753 review: Season 9 cannot be switched on when its data pack is not in the install (EN and VI reason).</summary>
     [Test]
     public void Evaluate_SeasonNineDataMissing_IsRefusedWithEnAndVi()
     {
@@ -264,8 +295,8 @@ public class HostWindowRealmSwitchEndpointTests
             var decision = HostWindowSupport.Evaluate(current, proposed, new HNMO.Integrity.SeasonAdmissionService(root), new HashSet<string>(), seasonNineDataAvailable: false, isHubLinked: true, currentlyBoundPorts: null, checkPorts: false);
             Assert.That(decision.Allowed, Is.False);
             Assert.That(decision.ReasonKey, Is.EqualTo("seasonNineDataMissing"));
-            Assert.That(decision.ReasonEn, Does.Contain("Data_S9"));
-            Assert.That(decision.ReasonVi, Does.Contain("Data_S9").And.Contain("không thể bật Season 9"));
+            Assert.That(decision.ReasonEn, Does.Contain("Data/packs/s9"));
+            Assert.That(decision.ReasonVi, Does.Contain("Data/packs/s9").And.Contain("không thể bật Season 9"));
         }
         finally
         {
@@ -309,6 +340,86 @@ public class HostWindowRealmSwitchEndpointTests
             Assert.That(saved.SeasonSixEnabled, Is.False);
             Assert.That(saved.ClassicEnabled, Is.True);
         });
+    }
+
+    /// <summary>When a realm's pre-1.0.8 database probe failed (NotKnown), EvaluateSwitches returns the probe-failed EN/VI message instead of the Hub limit.</summary>
+    [Test]
+    public void EvaluateSwitches_WithUnknownProbeSeasons_ReturnsProbeFailedEnViInsteadOfHubLimit()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = false };
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-switch-unknown-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var admission = new HNMO.Integrity.SeasonAdmissionService(
+                root,
+                linkStatusReader: () => new HostHubLinkStatus(false, null, null, [], null, "not-linked"));
+            var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonNine };
+
+            var switches = HostWindowSupport.EvaluateSwitches(current, admission, new HashSet<string>(), seasonNineDataAvailable: true, unknownProbeSeasons: unknown);
+            var s9 = switches.Single(s => s.Season == HnmoSeasonInstance.SeasonNine);
+            var classic = switches.Single(s => s.Season == HnmoSeasonInstance.Classic);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s9.CanToggle, Is.False);
+                Assert.That(s9.ReasonKey, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedErrorKey));
+                Assert.That(s9.ReasonEn, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedMessageEn));
+                Assert.That(s9.ReasonVi, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedMessageVi));
+                Assert.That(s9.ReasonEn, Does.Not.Contain("Only 1 season"));
+
+                Assert.That(classic.CanToggle, Is.False);
+                Assert.That(classic.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>
+    /// The fourth program makes two of the other three restart, Season 6.3 only if the database's limit isn't known. The
+    /// switch says so before. Taking one away restarts none.
+    /// </summary>
+    [Test]
+    public void EvaluateSwitches_NamesTheSeasonsWhichRestart()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-switch-restarts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var admission = new HNMO.Integrity.SeasonAdmissionService(root, linkStatusReader: () => new HostHubLinkStatus(true, null, null, [], null, "linked"));
+            IReadOnlyList<string> Restarts(string off, string season, Dictionary<string, int> started, bool nineData = true, int? limit = 300)
+            {
+                var current = new HostSettings { SeasonSixEnabled = off != "s6", SeasonNineEnabled = off != "s9", ArenaEnabled = off != "arena", ClassicEnabled = off != "classic" };
+                return HostWindowSupport.EvaluateSwitches(current, admission, started.Keys.ToHashSet(), nineData, startedForPrograms: started, maxConnections: limit).Single(s => s.Season == season).Restarts;
+            }
+
+            var four = new Dictionary<string, int> { ["s6"] = 4, ["s9"] = 4, ["arena"] = 4, ["classic"] = 4 };
+            foreach (var season in four.Keys)
+            {
+                var others = four.Keys.Where(k => k != season).ToArray();
+                var three = others.ToDictionary(k => k, _ => 3);
+                Assert.That(Restarts(season, season, three), Is.EqualTo(others.Skip(1)), $"{season} on");
+                Assert.That(Restarts(season, season, three, limit: null), Is.EqualTo(others), $"{season} on, limit not known");
+                Assert.That(Restarts(season, season, three, limit: 350), Is.Empty, $"{season} on, room for all");
+                Assert.That(Restarts(season, season, others.ToDictionary(k => k, _ => 4)), Is.Empty, $"{season} on again");
+                Assert.That(Restarts("none", season, four), Is.Empty, $"{season} off");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(Restarts("classic", "arena", new() { ["s6"] = 3, ["s9"] = 3, ["arena"] = 3 }), Is.Empty, "three to two");
+                Assert.That(Restarts("none", "classic", new() { ["s6"] = 4, ["s9"] = 4 }), Is.Empty, "two have crashed");
+                Assert.That(Restarts("classic", "classic", new() { ["s6"] = 2, ["arena"] = 2 }, nineData: false), Is.Empty, "Season 9 has no data and doesn't run");
+                Assert.That(Restarts("classic", "classic", []), Is.Empty, "nothing runs");
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     /// <summary>#753 review: the summary's hostAccountReady is <c>false</c> when the admin panel still needs its first account.</summary>

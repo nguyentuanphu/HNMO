@@ -154,17 +154,66 @@ public class ShieldAndBridgeHardeningTests
                 AdminPort = 18095,
                 ConnectServerPort = 44406,
                 DatabasePort = 55432,
+                SeasonSixEnabled = true,
                 SeasonNineEnabled = true,
                 ArenaEnabled = true,
+                ClassicEnabled = true,
             };
             File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), JsonSerializer.Serialize(settings));
 
             var (tcp, admin) = UpdateApplier.ResolveExtraHostPorts(save, 18095);
-            Assert.That(admin, Is.EqualTo(new[] { 18096, 18097 }));
+            Assert.That(admin, Is.EqualTo(new[] { 18096, 18097, 18098 }));
             Assert.That(tcp, Does.Contain(44406));
             Assert.That(tcp, Does.Contain(44506));
             Assert.That(tcp, Does.Contain(44606));
+            Assert.That(tcp, Does.Contain(44706));
             Assert.That(tcp, Does.Contain(55432));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase(true, false, false, false, new int[0], new[] { 44406, 55432 })]
+    [TestCase(false, true, false, false, new int[0], new[] { 44506, 55432 })]
+    [TestCase(true, false, true, false, new[] { 18097 }, new[] { 44406, 44606, 55432 })]
+    [TestCase(false, false, false, true, new int[0], new[] { 44706, 55432 })]
+    public void UpdaterResolvesExtraSeasonPortsPerSingleSeasonConfiguration(
+        bool s6,
+        bool s9,
+        bool arena,
+        bool classic,
+        int[] expectedAdminPorts,
+        int[] expectedTcpPorts)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-ports-single-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            var settings = new HostSettings
+            {
+                WebUrls = "http://0.0.0.0:18080",
+                AdminPort = 18095,
+                ConnectServerPort = 44406,
+                DatabasePort = 55432,
+                SeasonSixEnabled = s6,
+                SeasonNineEnabled = s9,
+                ArenaEnabled = arena,
+                ClassicEnabled = classic,
+            };
+            File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), JsonSerializer.Serialize(settings));
+
+            // Without Season 6.3 the first season which is on has the main panel; the update checks that one on its own,
+            // so it isn't among the extra ones. Together they are every season's panel.
+            var topology = UpdateApplier.TryResolveHostPortTopology(save, 18095)!;
+            Assert.That(topology.PrimaryAdminPort, Is.EqualTo(s6 ? 18095 : s9 ? 18096 : 18098));
+            Assert.That(topology.ExtraAdminPorts.Append(topology.PrimaryAdminPort), Is.EquivalentTo(topology.Realms.Select(r => r.AdminPort)));
+
+            var (tcp, admin) = UpdateApplier.ResolveExtraHostPorts(save, 18095);
+            Assert.That(admin, Is.EqualTo(expectedAdminPorts));
+            Assert.That(tcp, Is.EquivalentTo(expectedTcpPorts));
         }
         finally
         {

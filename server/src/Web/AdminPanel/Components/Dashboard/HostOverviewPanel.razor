@@ -114,7 +114,11 @@ else
                     <p class="mb-1">@L($"Current plan: Community (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Cộng đồng (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
-                @if (o.FolderSeat.Enforced)
+                @if (o.DeveloperMachineExempt)
+                {
+                    <p class="mb-1" id="host-folders">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</p>
+                }
+                else if (o.FolderSeat.Enforced)
                 {
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }
@@ -139,9 +143,10 @@ else
                             <span class="badge text-bg-success">@L("up to date", "đã mới nhất")</span>
                         }
                     </p>
+                    @* The download page asks for the sign-in first, so never the file's own address. *@
                     @if (latest.DownloadUrl.StartsWith("https://", StringComparison.Ordinal))
                     {
-                        <a href="@latest.DownloadUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
+                        <a href="https://hnmo.au/download" id="host-version-download" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
                     }
                 }
                 else

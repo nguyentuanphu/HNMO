@@ -123,26 +123,35 @@ public sealed class EventRewardsOperations(
                 var def = owner.MiniGameDefinitions.FirstOrDefault(d => d is PersistenceIdentifiable id && id.Id == miniGameDefinitionId)
                     ?? throw new InvalidOperationException($"MiniGameDefinition {miniGameDefinitionId} was not found.");
 
-                var existingToDelete = def.Rewards.ToList();
-                foreach (var old in existingToDelete)
-                {
-                    def.Rewards.Remove(old);
-                    await context.DeleteAsync(old).ConfigureAwait(false);
-                }
-
+                // A row which exists already is changed in place, so what the page doesn't show (for example the
+                // gate or statue which has to be destroyed) stays as it is.
+                var existing = def.Rewards.ToList();
+                var kept = new HashSet<MiniGameReward>(ReferenceEqualityComparer.Instance);
                 foreach (var dto in updatedRows)
                 {
-                    var reward = context.CreateNew<MiniGameReward>();
+                    var reward = dto.RewardId == Guid.Empty
+                        ? null
+                        : existing.FirstOrDefault(r => r is PersistenceIdentifiable id && id.Id == dto.RewardId && !kept.Contains(r));
+                    if (reward is null)
+                    {
+                        reward = context.CreateNew<MiniGameReward>();
+                        def.Rewards.Add(reward);
+                    }
+
+                    kept.Add(reward);
                     reward.Rank = dto.Rank;
                     reward.RewardType = dto.RewardType;
                     reward.RewardAmount = dto.RewardAmount;
                     reward.RequiredSuccess = dto.RequiredSuccess;
-                    if (dto.ItemRewardGroupId is { } groupId && groupId != Guid.Empty)
-                    {
-                        reward.ItemReward = owner.DropItemGroups.FirstOrDefault(g => g is PersistenceIdentifiable gid && gid.Id == groupId);
-                    }
+                    reward.ItemReward = dto.ItemRewardGroupId is { } groupId && groupId != Guid.Empty
+                        ? owner.DropItemGroups.FirstOrDefault(g => g is PersistenceIdentifiable gid && gid.Id == groupId)
+                        : null;
+                }
 
-                    def.Rewards.Add(reward);
+                foreach (var old in existing.Where(r => !kept.Contains(r)))
+                {
+                    def.Rewards.Remove(old);
+                    await context.DeleteAsync(old).ConfigureAwait(false);
                 }
 
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

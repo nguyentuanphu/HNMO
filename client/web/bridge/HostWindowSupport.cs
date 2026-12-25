@@ -16,7 +16,8 @@ internal sealed record HostWindowRealmEnabledDto(string? Season, bool Enabled);
 /// <param name="ReasonKey">Why the switch can't be flipped (empty when it can).</param>
 /// <param name="ReasonEn">English reason text.</param>
 /// <param name="ReasonVi">Vietnamese reason text.</param>
-internal sealed record HostWindowRealmSwitch(string Season, bool Enabled, bool CanToggle, string? ReasonKey, string? ReasonEn, string? ReasonVi);
+/// <param name="Restarts">The other running seasons which restart when the switch is flipped (<see cref="SeasonSwitchRestarts"/>).</param>
+internal sealed record HostWindowRealmSwitch(string Season, bool Enabled, bool CanToggle, string? ReasonKey, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
 
 /// <summary>Outcome of evaluating or applying a realm switch change.</summary>
 internal sealed record HostWindowRealmSwitchDecision(bool Allowed, int StatusCode, string? ReasonKey, string? ReasonEn, string? ReasonVi);
@@ -82,21 +83,30 @@ internal static class HostWindowSupport
     /// <param name="admission">The admission service the launcher uses.</param>
     /// <param name="running">Realms running now.</param>
     /// <param name="seasonNineDataAvailable">Whether Data_S9 ships in this install.</param>
+    /// <param name="unknownProbeSeasons">Optional canonical seasons whose pre-1.0.8 database probe failed.</param>
+    /// <param name="startedForPrograms">The running seasons with the number of programs each was started for.</param>
+    /// <param name="maxConnections">The <c>max_connections</c> of the database; <c>null</c> if not known.</param>
     /// <returns>One switch per realm.</returns>
     internal static IReadOnlyList<HostWindowRealmSwitch> EvaluateSwitches(
         HostSettings current,
         ISeasonAdmissionService admission,
         IReadOnlySet<string> running,
-        bool seasonNineDataAvailable)
+        bool seasonNineDataAvailable,
+        IReadOnlySet<string>? unknownProbeSeasons = null,
+        IReadOnlyDictionary<string, int>? startedForPrograms = null,
+        int? maxConnections = null)
     {
         var isHubLinked = SafeIsLinked(admission);
+        var unknown = unknownProbeSeasons ?? SafeUnknownProbeSeasons(admission, current, isHubLinked);
         var list = new List<HostWindowRealmSwitch>(SwitchSeasons.Length);
         foreach (var season in SwitchSeasons)
         {
             var enabled = IsEnabled(current, season);
             var proposed = WithSwitch(AdmissionCopy(current), season, !enabled);
-            var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, isHubLinked, currentlyBoundPorts: null, checkPorts: false);
-            list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi));
+            var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, isHubLinked, currentlyBoundPorts: null, checkPorts: false, unknownProbeSeasons: unknown);
+            var on = HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Where(s => seasonNineDataAvailable || s != HnmoSeasonInstance.SeasonNine).ToArray();
+            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on, maxConnections, sharedHost: current.StandaloneSharedHostMode) : [];
+            list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi, restarts));
         }
 
         return list;
@@ -113,6 +123,7 @@ internal static class HostWindowSupport
     /// <param name="isHubLinked">Whether the host folder has a verified Hub link.</param>
     /// <param name="currentlyBoundPorts">Ports HNMO itself holds (not reported as busy).</param>
     /// <param name="checkPorts">Whether to also probe port availability (as the admin panel does when saving).</param>
+    /// <param name="unknownProbeSeasons">Optional canonical seasons whose pre-1.0.8 database probe failed.</param>
     /// <returns>The decision.</returns>
     internal static HostWindowRealmSwitchDecision Evaluate(
         HostSettings current,
@@ -122,7 +133,8 @@ internal static class HostWindowSupport
         bool seasonNineDataAvailable,
         bool isHubLinked,
         IReadOnlySet<int>? currentlyBoundPorts,
-        bool checkPorts)
+        bool checkPorts,
+        IReadOnlySet<string>? unknownProbeSeasons = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(proposed);
@@ -133,18 +145,48 @@ internal static class HostWindowSupport
                 false,
                 StatusCodes.Status409Conflict,
                 "seasonNineDataMissing",
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9.");
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.");
         }
 
         if (HostSettingsValidator.ValidateRealmCombination(proposed, isHubLinked).FirstOrDefault() is { } combo)
         {
+            if (!isHubLinked
+                && combo.Key == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                && unknownProbeSeasons is { Count: > 0 }
+                && HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Any(s =>
+                    unknownProbeSeasons.Contains(s)
+                    && (proposed.VerifiedGrandfatheredSeasons is null || !proposed.VerifiedGrandfatheredSeasons.Contains(s))))
+            {
+                return new HostWindowRealmSwitchDecision(
+                    false,
+                    StatusCodes.Status409Conflict,
+                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi);
+            }
+
             return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, combo.Key, combo.MessageEn, combo.MessageVi);
         }
 
         var admissionDecision = admission.EvaluateSave(proposed, current, running);
         if (!admissionDecision.Allowed)
         {
+            if (!isHubLinked
+                && admissionDecision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                && unknownProbeSeasons is { Count: > 0 }
+                && HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Any(s =>
+                    unknownProbeSeasons.Contains(s)
+                    && (proposed.VerifiedGrandfatheredSeasons is null || !proposed.VerifiedGrandfatheredSeasons.Contains(s))))
+            {
+                return new HostWindowRealmSwitchDecision(
+                    false,
+                    StatusCodes.Status409Conflict,
+                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi);
+            }
+
             return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, admissionDecision.ReasonKey, admissionDecision.ReasonEn, admissionDecision.ReasonVi);
         }
 
@@ -203,7 +245,15 @@ internal static class HostWindowSupport
         try
         {
             var current = HostSettingsStore.TryLoad(settingsPath);
-            if (current is null)
+
+            // A second load of the same file is the proposal, so every other setting is saved exactly as it was.
+            var proposed = HostSettingsStore.TryLoad(settingsPath);
+            if (HostSettingsStore.IsUnreadable(settingsPath) || current?.IsOldCopy is true || proposed?.IsOldCopy is true)
+            {
+                return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, "settingsUnreadable", HostSettingsUnreadableException.En, HostSettingsUnreadableException.Vi);
+            }
+
+            if (current is null || proposed is null)
             {
                 return new HostWindowRealmSwitchDecision(
                     false,
@@ -218,9 +268,7 @@ internal static class HostWindowSupport
                 return new HostWindowRealmSwitchDecision(true, StatusCodes.Status200OK, null, null, null);
             }
 
-            // A second, independent load of the same file is the proposal, so every other setting is saved exactly as it was.
-            var proposed = WithSwitch(HostSettingsStore.TryLoad(settingsPath) ?? AdmissionCopy(current), normalized, enabled);
-            var previous = HostSettingsStore.TryLoad(settingsPath) ?? current;
+            WithSwitch(proposed, normalized, enabled);
             var bound = new HashSet<int> { current.WebPort, current.AdminPort, current.ConnectServerPort, current.DatabasePort };
             var decision = Evaluate(current, proposed, admission, running(), seasonNineDataAvailable, SafeIsLinked(admission), bound, checkPorts: true);
             if (!decision.Allowed)
@@ -235,10 +283,21 @@ internal static class HostWindowSupport
                 return decision;
             }
 
-            void Rollback()
+            HostWindowRealmSwitchDecision Refuse(int statusCode, string? key, string? reasonEn, string? reasonVi)
             {
-                HostSettingsStore.Save(settingsPath, previous);
+                try
+                {
+                    // Only the switch goes back: the host may have saved other settings in the admin panel meanwhile.
+                    HostSettingsStore.Save(settingsPath, WithSwitch(HostSettingsStore.LoadToSave(settingsPath), normalized, !enabled));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    reasonEn = $"{reasonEn} {HostSettingsUnreadableException.SeasonsNotTakenBackEn}";
+                    reasonVi = $"{reasonVi} {HostSettingsUnreadableException.SeasonsNotTakenBackVi}";
+                }
+
                 ClearCache();
+                return new HostWindowRealmSwitchDecision(false, statusCode, key, reasonEn, reasonVi);
             }
 
             RealmActionOutcome outcome;
@@ -248,9 +307,7 @@ internal static class HostWindowSupport
             }
             catch (OperationCanceledException)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(
-                    false,
+                return Refuse(
                     StatusCodes.Status503ServiceUnavailable,
                     "syncCancelled",
                     "HNMO is shutting down, so the change was not applied.",
@@ -258,14 +315,12 @@ internal static class HostWindowSupport
             }
             catch (Exception ex)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(false, StatusCodes.Status500InternalServerError, "syncFailed", $"Could not apply the change: {ex.Message}", $"Không thể áp dụng thay đổi: {ex.Message}");
+                return Refuse(StatusCodes.Status500InternalServerError, "syncFailed", $"Could not apply the change: {ex.Message}", $"Không thể áp dụng thay đổi: {ex.Message}");
             }
 
             if (!outcome.Accepted)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(false, outcome.StatusCode is >= 400 ? outcome.StatusCode : StatusCodes.Status409Conflict, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
+                return Refuse(outcome.StatusCode is >= 400 ? outcome.StatusCode : StatusCodes.Status409Conflict, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
             }
 
             return decision;
@@ -317,6 +372,24 @@ internal static class HostWindowSupport
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
         {
             return false;
+        }
+    }
+
+    private static IReadOnlySet<string>? SafeUnknownProbeSeasons(ISeasonAdmissionService admission, HostSettings current, bool isHubLinked)
+    {
+        if (isHubLinked)
+        {
+            return null;
+        }
+
+        try
+        {
+            var unknown = admission.EvaluateBoot(current).UnknownProbeSeasons;
+            return unknown is { Count: > 0 } ? unknown : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            return null;
         }
     }
 }

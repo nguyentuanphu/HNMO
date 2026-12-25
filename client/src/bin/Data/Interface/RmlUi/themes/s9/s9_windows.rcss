@@ -1,0 +1,1172 @@
+/* The Season 9 windows whose every part is drawn from the S9 pictures.
+   RmlTheme links this sheet after s9_frames.rcss into each document theme.ini's [S9Documents] lays out;
+   ApplyS9Layout gives the frame element the class .s9w-<document>, and .s9-canvas-text when [S9Static] "*=" takes the
+   native text sizes out, so every length below is one S9 canvas unit and grows with the frame.
+   Places are the frame's own (S9's 1024 x 768 canvas, from the window's corner). A part the frame repeats for a fixed
+   number of rows (buttons, slots) is left out of the art in theme.ini ([S9Hidden]) and drawn here on HNMO's rows.
+   The pictures are named by file, not as sprites: a sprite would grow with the dp ratio, a file is one unit per pixel. */
+
+/* ---- shared parts ---- */
+.s9-canvas-text { font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9-canvas-text .sharp-text { font-size: 12px; line-height: 15px; }
+.s9-canvas-text > * { --root-scale: 1; }
+.s9-canvas-text .frame-piece, .s9-canvas-text .fill, .s9-canvas-text .gbox-content-fill { display: none; }
+.s9-canvas-text #title, .s9-canvas-text .s9-title { color: #ffe0a0; font-weight: bold; white-space: nowrap; letter-spacing: 0px; line-height: 17px; }
+/* The title's field counts from the frame, not from modern's header rail around it. */
+.s9-canvas-text .modern-header-rail-px { position: static; }
+/* The close button of a window whose only one is the corner's. */
+.s9-canvas-text #frame_corner_close.s9-button { display: block; pointer-events: auto; }
+.s9-canvas-text #btn_exit { cursor: pointer; }
+
+/* The scroll bar of S9's own lists: arrows 22 x 14, the track down the middle, the thumb 16 x 41. */
+.s9-canvas-text scrollbarvertical { width: 22px; margin: 0px; pointer-events: auto; }
+.s9-canvas-text scrollbarvertical slidertrack { margin-left: 3.5px; width: 15px; background-color: transparent; decorator: image(s9tex://scroll_bg02.png fill); }
+.s9-canvas-text scrollbarvertical sliderbar { margin-left: 3px; width: 16px; min-height: 41px; max-height: 41px; background-color: transparent; border-radius: 0px; decorator: image(s9tex://scroll01.png fill); }
+.s9-canvas-text scrollbarvertical sliderbar:hover { background-color: transparent; decorator: image(s9tex://scroll02.png fill); }
+.s9-canvas-text scrollbarvertical sliderbar:active { background-color: transparent; decorator: image(s9tex://scroll03.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowdec { width: 22px; height: 14px; decorator: image(s9tex://scroll_btn01.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowdec:hover { decorator: image(s9tex://scroll_btn02.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowdec:active { decorator: image(s9tex://scroll_btn03.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowinc { width: 22px; height: 14px; decorator: image(s9tex://scroll_btn05.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowinc:hover { decorator: image(s9tex://scroll_btn06.png fill); }
+.s9-canvas-text scrollbarvertical sliderarrowinc:active { decorator: image(s9tex://scroll_btn07.png fill); }
+
+/* A part of the frame that comes and goes with a page of the document (theme.ini [S9Art]) lies behind that page's
+   own words and buttons. */
+.s9-canvas-text .s9-anchored { z-index: 0; }
+.s9-canvas-text .s9-part { z-index: -1; }
+
+/* ---- buttons: 01 up, 02 over (and the chosen one), 03 down, 04 not available ---- */
+/* the 75 x 35 button */
+.s9w-guild_make #btn_back,
+.s9w-guild_make #btn_next,
+.s9w-guild_info #btn_get_position,
+.s9w-guild_info #btn_free_position,
+.s9w-guild_info #btn_get_out,
+.s9w-duel_watch .watch-btn {
+	width: 75px;
+	height: 35px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 35px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_m01.png fill);
+}
+.s9w-guild_make #btn_back:hover,
+.s9w-guild_make #btn_next:hover,
+.s9w-guild_info #btn_get_position:hover,
+.s9w-guild_info #btn_free_position:hover,
+.s9w-guild_info #btn_get_out:hover,
+.s9w-duel_watch .watch-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_m02.png fill); }
+.s9w-guild_make #btn_back:active,
+.s9w-guild_make #btn_next:active,
+.s9w-guild_info #btn_get_position:active,
+.s9w-guild_info #btn_free_position:active,
+.s9w-guild_info #btn_get_out:active,
+.s9w-duel_watch .watch-btn:active { background-color: transparent; decorator: image(s9tex://btn_m03.png fill); }
+/* 95 x 35 */
+.s9w-my_quest_info .quest-btn-open,
+.s9w-my_quest_info .quest-btn-giveup,
+.s9w-quest_progress #btn_complete,
+.s9w-guild_info #btn_guild_out,
+.s9w-empire_guardian_enter .entry-btn,
+.s9w-gateman #btn_enter,
+.s9w-matching_window .s9-list .s9-btn {
+	width: 95px;
+	height: 35px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 35px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_l01.png fill);
+}
+.s9w-my_quest_info .quest-btn-open:hover,
+.s9w-my_quest_info .quest-btn-giveup:hover,
+.s9w-quest_progress #btn_complete:hover,
+.s9w-guild_info #btn_guild_out:hover,
+.s9w-empire_guardian_enter .entry-btn:hover,
+.s9w-gateman #btn_enter:hover,
+.s9w-matching_window .s9-list .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_l02.png fill); }
+.s9w-my_quest_info .quest-btn-open:active,
+.s9w-my_quest_info .quest-btn-giveup:active,
+.s9w-quest_progress #btn_complete:active,
+.s9w-guild_info #btn_guild_out:active,
+.s9w-empire_guardian_enter .entry-btn:active,
+.s9w-gateman #btn_enter:active,
+.s9w-matching_window .s9-list .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
+.s9w-my_quest_info .quest-btn-open..locked,
+.s9w-my_quest_info .quest-btn-giveup..locked,
+.s9w-quest_progress #btn_complete..disabled,
+.s9w-empire_guardian_enter .entry-btn..locked,
+.s9w-gateman #btn_enter..locked,
+.s9w-my_quest_info .quest-btn-open..locked:hover,
+.s9w-my_quest_info .quest-btn-giveup..locked:hover,
+.s9w-quest_progress #btn_complete..disabled:hover,
+.s9w-empire_guardian_enter .entry-btn..locked:hover,
+.s9w-gateman #btn_enter..locked:hover,
+.s9w-my_quest_info .quest-btn-open..locked:active,
+.s9w-my_quest_info .quest-btn-giveup..locked:active,
+.s9w-quest_progress #btn_complete..disabled:active,
+.s9w-empire_guardian_enter .entry-btn..locked:active,
+.s9w-gateman #btn_enter..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_l04.png fill); }
+/* 125 x 35 */
+.s9w-guild_make #btn_make,
+.s9w-guild_info #btn_union_create,
+.s9w-guild_info #btn_union_out,
+.s9w-gold_bowman .entry-btn,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn {
+	width: 125px;
+	height: 35px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 35px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_xl01.png fill);
+}
+.s9w-guild_make #btn_make:hover,
+.s9w-guild_info #btn_union_create:hover,
+.s9w-guild_info #btn_union_out:hover,
+.s9w-gold_bowman .entry-btn:hover,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_xl02.png fill); }
+.s9w-guild_make #btn_make:active,
+.s9w-guild_info #btn_union_create:active,
+.s9w-guild_info #btn_union_out:active,
+.s9w-gold_bowman .entry-btn:active,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_xl03.png fill); }
+.s9w-gold_bowman .entry-btn..locked,
+.s9w-gold_bowman .entry-btn..locked:hover,
+.s9w-gold_bowman .entry-btn..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_xl04.png fill); }
+/* 70 x 30 (tabs too) */
+.s9w-my_quest_info .tab-row #tab_quest,
+.s9w-my_quest_info .tab-row #tab_jobchange,
+.s9w-guild_info #gi_tab_hit_0,
+.s9w-guild_info #gi_tab_hit_1,
+.s9w-guild_info #gi_tab_hit_2,
+.s9w-gateman #btn_confirm,
+.s9w-muun_window .s9-btn,
+.s9w-gremory_case .s9-btn,
+.s9w-matching_window .s9-btn,
+.s9w-store_search .s9-btn,
+.s9w-pentagram_window .s9-btn {
+	width: 70px;
+	height: 30px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 30px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_s01.png fill);
+}
+.s9w-my_quest_info .tab-row #tab_quest:hover,
+.s9w-my_quest_info .tab-row #tab_jobchange:hover,
+.s9w-guild_info #gi_tab_hit_0:hover,
+.s9w-guild_info #gi_tab_hit_1:hover,
+.s9w-guild_info #gi_tab_hit_2:hover,
+.s9w-gateman #btn_confirm:hover,
+.s9w-muun_window .s9-btn:hover,
+.s9w-gremory_case .s9-btn:hover,
+.s9w-matching_window .s9-btn:hover,
+.s9w-store_search .s9-btn:hover,
+.s9w-pentagram_window .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-my_quest_info .tab-row #tab_quest:active,
+.s9w-my_quest_info .tab-row #tab_jobchange:active,
+.s9w-guild_info #gi_tab_hit_0:active,
+.s9w-guild_info #gi_tab_hit_1:active,
+.s9w-guild_info #gi_tab_hit_2:active,
+.s9w-gateman #btn_confirm:active,
+.s9w-muun_window .s9-btn:active,
+.s9w-gremory_case .s9-btn:active,
+.s9w-matching_window .s9-btn:active,
+.s9w-store_search .s9-btn:active,
+.s9w-pentagram_window .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_s03.png fill); }
+.s9w-my_quest_info .tab-row #tab_quest.active,
+.s9w-my_quest_info .tab-row #tab_jobchange.active,
+.s9w-my_quest_info .tab-row #tab_quest.active:hover,
+.s9w-my_quest_info .tab-row #tab_jobchange.active:hover { color: #ffe0a0; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-gateman #btn_confirm..locked,
+.s9w-gateman #btn_confirm..locked:hover,
+.s9w-gateman #btn_confirm..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+/* 110 x 30 */
+.s9w-my_quest_info .tab-row #tab_castletemple,
+.s9w-event_inventory .s9-btn {
+	width: 110px;
+	height: 30px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 30px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_s01_1.png fill);
+}
+.s9w-my_quest_info .tab-row #tab_castletemple:hover,
+.s9w-event_inventory .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-my_quest_info .tab-row #tab_castletemple:active,
+.s9w-event_inventory .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_s03_1.png fill); }
+.s9w-my_quest_info .tab-row #tab_castletemple.active,
+.s9w-my_quest_info .tab-row #tab_castletemple.active:hover { color: #ffe0a0; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+/* the pager's arrows */
+.s9w-npc_dialogue .nd-btn-l,
+.s9w-quest_progress .qp-btn-l {
+	width: 19px;
+	height: 21px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 21px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_arrow001.png fill);
+}
+.s9w-npc_dialogue .nd-btn-l:hover,
+.s9w-quest_progress .qp-btn-l:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow002.png fill); }
+.s9w-npc_dialogue .nd-btn-l:active,
+.s9w-quest_progress .qp-btn-l:active { background-color: transparent; decorator: image(s9tex://btn_arrow003.png fill); }
+.s9w-npc_dialogue .nd-btn-l..locked,
+.s9w-quest_progress .qp-btn-l..locked,
+.s9w-npc_dialogue .nd-btn-l..locked:hover,
+.s9w-quest_progress .qp-btn-l..locked:hover,
+.s9w-npc_dialogue .nd-btn-l..locked:active,
+.s9w-quest_progress .qp-btn-l..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow004.png fill); }
+.s9w-npc_dialogue .nd-btn-r,
+.s9w-quest_progress .qp-btn-r {
+	width: 19px;
+	height: 21px;
+	padding: 0px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	filter: none;
+	color: #d8c8a0;
+	text-align: center;
+	line-height: 21px;
+	white-space: nowrap;
+	decorator: image(s9tex://btn_arrow01.png fill);
+}
+.s9w-npc_dialogue .nd-btn-r:hover,
+.s9w-quest_progress .qp-btn-r:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_arrow02.png fill); }
+.s9w-npc_dialogue .nd-btn-r:active,
+.s9w-quest_progress .qp-btn-r:active { background-color: transparent; decorator: image(s9tex://btn_arrow03.png fill); }
+.s9w-npc_dialogue .nd-btn-r..locked,
+.s9w-quest_progress .qp-btn-r..locked,
+.s9w-npc_dialogue .nd-btn-r..locked:hover,
+.s9w-quest_progress .qp-btn-r..locked:hover,
+.s9w-npc_dialogue .nd-btn-r..locked:active,
+.s9w-quest_progress .qp-btn-r..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_arrow04.png fill); }
+
+/* ---- commands (D): S9 has eleven buttons, HNMO twelve; the armed one stays lit ---- */
+.s9w-command_window #buttons { left: 101px; top: 94px; width: 125px; }
+.s9w-command_window .cmd-btn, .s9w-command_window .cmd-btn:active {
+	width: 125px;
+	height: 35px;
+	margin-bottom: 5px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	decorator: image(s9tex://btn_xl01.png fill);
+}
+.s9w-command_window .cmd-btn:hover, .s9w-command_window .cmd-btn.selected { background-color: transparent; decorator: image(s9tex://btn_xl02.png fill); }
+.s9w-command_window .cmd-btn:active { decorator: image(s9tex://btn_xl03.png fill); }
+.s9w-command_window .cmd-label { width: 125px; font-size: 11px; line-height: 15px; color: #d8c8a0; }
+.s9w-command_window .cmd-btn:hover .cmd-label { color: #ffffff; }
+.s9w-command_window .cmd-btn.selected .cmd-label { color: #ffe0a0; }
+.s9w-command_window #target {
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
+		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png);
+}
+.s9w-command_window #target_name { width: 128px; top: 8px; color: #ffe0a0; }
+.s9w-command_window #target.out-of-range #target_name { color: #ff6040; }
+
+/* ---- commands on a player ---- */
+.s9w-quick_command .line { display: none; }
+.s9w-quick_command #name { color: #ffe0a0; font-weight: bold; }
+.s9w-quick_command #rows { left: 5px; top: 39px; width: 135px; }
+.s9w-quick_command .quick-row, .s9w-quick_command .quick-row:hover { width: 135px; height: 20px; background-color: transparent; }
+.s9w-quick_command .quick-row:hover { decorator: image(s9tex://command_chatip_btn01.png fill); }
+.s9w-quick_command .quick-label { width: 135px; top: 2px; color: #d8d0c0; }
+.s9w-quick_command .quick-row:hover .quick-label { color: #ffe0a0; }
+
+/* ---- party: S9's member box holds a name and its bars. HNMO's place and position stand under the box, in the strip
+   S9 keeps for the member's buffs, and its life figure on the row of the bar S9 has for mana (HNMO has none) ---- */
+.s9w-party_info #title { left: 4px; top: 2px; width: 124px; font-size: 11px; line-height: 14px; }
+.s9w-party_info .party-list { left: 0px; top: 17px; width: 150px; }
+.s9w-party_info .party-row { width: 150px; height: 58px; }
+.s9w-party_info .gbox-content-fill {
+	display: block;
+	width: 150px;
+	height: 42px;
+	background-color: transparent;
+	border-radius: 0px;
+	decorator: image(s9tex://party_bg.png fill);
+}
+.s9w-party_info .party-name { left: 27px; top: 4px; width: 98px; text-align: left; white-space: nowrap; font-size: 12px; line-height: 15px; color: #e8e0d0; }
+.s9w-party_info .party-name.leader { color: #ffe0a0; }
+.s9w-party_info .party-flag { left: 5px; top: 25px; width: 17px; height: 11px; background-color: transparent; border-radius: 0px; decorator: image(s9tex://party_crown.png fill); }
+.s9w-party_info .party-hp-bar { left: 25px; top: 23px; width: 120px; height: 6px; background-color: transparent; border-radius: 0px; }
+.s9w-party_info .party-hp-fill { height: 6px; background-color: transparent; border-radius: 0px; decorator: image(s9tex://party_hpbar.png fill); }
+.s9w-party_info .party-hp-text { left: 25px; top: 30px; width: 118px; font-size: 9px; line-height: 11px; color: #e8e0d0; }
+.s9w-party_info .party-map, .s9w-party_info .party-coord { top: 43px; font-size: 10px; line-height: 13px; white-space: nowrap; color: #ffffff; font-effect: outline(1px #000000); }
+.s9w-party_info .party-map { left: 4px; width: 92px; }
+.s9w-party_info .party-coord { left: 96px; width: 50px; text-align: right; }
+.s9w-party_info .party-kick-btn, .s9w-party_info .party-kick-btn:hover { left: 128px; top: 3px; width: 18px; height: 18px; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://party_xbtn01_1.png fill); }
+.s9w-party_info .party-kick-btn:hover { decorator: image(s9tex://party_xbtn02_1.png fill); }
+.s9w-party_info .party-kick-btn:active { decorator: image(s9tex://party_xbtn03_1.png fill); }
+.s9w-party_info #btn_exit { left: 129px; top: 1px; right: auto; bottom: auto; width: 17px; height: 17px; decorator: image(s9tex://btn_close01.png fill); }
+.s9w-party_info #btn_exit:hover { decorator: image(s9tex://btn_close02.png fill); }
+.s9w-party_info #btn_exit:active { decorator: image(s9tex://btn_close03.png fill); }
+.s9w-party_info .party-empty-msg {
+	left: 0px;
+	top: 19px;
+	width: 134px;
+	padding: 8px;
+	font-size: 11px;
+	color: #d8d0c0;
+	decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
+		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png);
+}
+.s9w-party_info .party-empty-msg span { line-height: 14px; }
+
+/* ---- move map list: S9's four columns; its second button (the map) has no HNMO counterpart, so Close stands in the
+   middle ---- */
+.s9w-move_command #head { left: 24px; top: 63px; width: 248px; height: 17px; color: #ffe0a0; }
+.s9w-move_command .col-strife { left: 31px; }
+.s9w-move_command .col-map { left: 98px; }
+.s9w-move_command .col-level { left: 168px; }
+.s9w-move_command .col-zen { left: 221px; }
+.s9w-move_command #list_box { left: 24px; right: auto; top: 86px; bottom: auto; width: 270px; height: 242px; }
+.s9w-move_command #list { width: 270px; height: 242px; }
+.s9w-move_command .mc-row { width: 246px; padding-bottom: 2px; color: #7a756c; }
+.s9w-move_command .mc-row.can-move { color: #e8e0d0; }
+.s9w-move_command .mc-row.can-move:hover { background-color: transparent; color: #ffe0a0; decorator: image(s9tex://command_chatip_btn01.png fill); }
+.s9w-move_command .mc-row .col.unmet { color: #c04030; }
+.s9w-move_command #close_bar, .s9w-move_command #close_bar:hover {
+	left: 117px;
+	right: auto;
+	top: 360px;
+	bottom: auto;
+	width: 75px;
+	height: 35px;
+	background-color: transparent;
+	border-radius: 0px;
+	decorator: image(s9tex://btn_m01.png fill);
+}
+.s9w-move_command #close_bar:hover { decorator: image(s9tex://btn_m02.png fill); }
+.s9w-move_command #close_bar:active { decorator: image(s9tex://btn_m03.png fill); }
+.s9w-move_command #close_label { color: #d8c8a0; }
+
+/* ---- my quests (T): HNMO's list of the chosen quest holds its words, requirements and rewards together, so S9's
+   two boxes for those are one here ---- */
+.s9w-my_quest_info .tab-row { position: static; background-color: transparent; }
+.s9w-my_quest_info .tab-btn { position: absolute; top: 85px; font-size: 11px; font-weight: normal; }
+.s9w-my_quest_info .tab-row #tab_quest { left: 27px; }
+.s9w-my_quest_info .tab-row #tab_jobchange { left: 97px; font-size: 10px; }
+.s9w-my_quest_info .tab-row #tab_castletemple { left: 167px; }
+.s9w-my_quest_info .quest-divider { display: none; }
+.s9w-my_quest_info .quest-list, .s9w-my_quest_info .quest-empty-msg { left: 22px; top: 15px; width: 263px; height: 90px; font-size: 12px; font-weight: normal; color: #d8d0c0; }
+.s9w-my_quest_info .quest-empty-msg { left: 28px; top: 20px; width: 230px; }
+.s9w-my_quest_info .quest-row { width: 232px; height: 18px; padding: 0px 0px 0px 6px; line-height: 18px; background-color: transparent; color: #d8d0c0; font-weight: normal; overflow: hidden; }
+.s9w-my_quest_info .quest-row:hover, .s9w-my_quest_info .quest-row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-my_quest_info .quest-contents { left: 9px; top: 126px; width: 283px; height: 312px; padding: 8px 0px; background-color: transparent; border-radius: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-my_quest_info .quest-content-row { width: 240px; padding: 1px 6px; line-height: 16px; }
+.s9w-my_quest_info .quest-btn { top: 578px; }
+.s9w-my_quest_info .quest-btn-open { left: 62px; }
+.s9w-my_quest_info .quest-btn-giveup { left: 170px; }
+.s9w-my_quest_info .jobchange-title { position: absolute; left: 17px; top: -216px; width: 264px; margin: 0px; color: #ffe0a0; font-size: 12px; }
+.s9w-my_quest_info .jobchange-contents, .s9w-my_quest_info .jobchange-state { position: absolute; left: 17px; width: 264px; margin: 0px; line-height: 18px; font-size: 12px; color: #d8d0c0; }
+.s9w-my_quest_info .jobchange-contents { top: -191px; }
+.s9w-my_quest_info .jobchange-state { top: 36px; color: #ffe0a0; }
+.s9w-my_quest_info .castle-title, .s9w-my_quest_info .temple-title { position: absolute; left: 88px; width: 123px; margin: 0px; font-size: 12px; line-height: 18px; color: #ffe0a0; white-space: nowrap; }
+.s9w-my_quest_info .castle-title { top: 5px; }
+.s9w-my_quest_info .temple-title { top: 172px; }
+.s9w-my_quest_info .castle-line, .s9w-my_quest_info .temple-line { position: relative; left: 52px; top: 38px; width: 196px; line-height: 18px; font-size: 12px; color: #d8d0c0; }
+.s9w-my_quest_info .temple-line { top: 169px; }
+
+/* ---- the words of an NPC ---- */
+.s9w-npc_dialogue .nd-contribute { line-height: 37px; font-size: 12px; color: #ffe0a0; background-color: transparent; decorator: none; text-align: center; }
+.s9w-npc_dialogue .nd-npc-lines { left: 28px; top: 123px; width: 270px; }
+.s9w-npc_dialogue .nd-line { font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-npc_dialogue .nd-divider { display: none; }
+.s9w-npc_dialogue .nd-btn-npc { top: 266px; }
+.s9w-npc_dialogue .nd-btn-ans { top: 590px; }
+.s9w-npc_dialogue .nd-btn-l { left: 36px; }
+.s9w-npc_dialogue .nd-btn-r { left: 271px; }
+.s9w-npc_dialogue .nd-answers { left: 32px; top: 323px; width: 262px; }
+.s9w-npc_dialogue .nd-answer-row { width: 262px; margin: 0px; font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-npc_dialogue .nd-answer-row:hover { background-color: transparent; color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+
+/* ---- a quest's words, answers and rewards ---- */
+.s9w-quest_progress .qp-divider { display: none; }
+.s9w-quest_progress .qp-subject { left: 56px; top: 92px; width: 215px; font-size: 12px; font-weight: bold; color: #ffe0a0; white-space: nowrap; }
+.s9w-quest_progress .qp-npc-name { left: 36px; top: 121px; font-size: 12px; color: #ffe0a0; }
+.s9w-quest_progress .qp-npc-lines { left: 32px; top: 143px; width: 264px; }
+.s9w-quest_progress .qp-line { font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-quest_progress .qp-btn-l { left: 36px; top: 266px; }
+.s9w-quest_progress .qp-btn-r { left: 271px; top: 266px; }
+.s9w-quest_progress .qp-player-name { left: 37px; top: 314px; font-size: 12px; color: #ffe0a0; }
+.s9w-quest_progress .qp-answers { left: 32px; top: 335px; width: 264px; }
+.s9w-quest_progress .qp-player-words { margin: 0px 5px 12px 5px; font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-quest_progress .qp-answer-row { width: 254px; margin: 0px 0px 2px 0px; padding: 1px 5px; font-size: 12px; line-height: 16px; color: #d8d0c0; }
+.s9w-quest_progress .qp-answer-row:hover { background-color: transparent; color: #ffe0a0; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-quest_progress .qp-reward { left: 0px; top: 0px; width: 0px; height: 0px; }
+.s9w-quest_progress .qp-reward-list { left: 22px; top: 318px; width: 283px; height: 240px; padding: 8px 0px; background-color: transparent; border-radius: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-quest_progress .qp-reward-row { width: 240px; padding: 1px 6px; line-height: 16px; }
+.s9w-quest_progress #btn_complete { left: 116px; top: 578px; min-width: 0px; }
+
+/* ---- founding a guild (its mark's colours are the frame's own boxes; a free square shows S9's crossed one) ---- */
+.s9w-guild_make #info { left: 27px; top: 95px; width: 270px; text-align: center; color: #d8d0c0; }
+.s9w-guild_make #btn_make { left: 101px; top: 132px; }
+.s9w-guild_make #btn_exit { display: none; }
+.s9w-guild_make #btn_back { left: 25px; top: 581px; }
+.s9w-guild_make #btn_next { left: 227px; top: 581px; }
+.s9w-guild_make .gm-label { left: 0px; width: 100%; text-align: center; color: #d8c8a0; }
+.s9w-guild_make .gold-rect, .s9w-guild_make #name_back { display: none; }
+.s9w-guild_make #name_label { left: 21px; top: 2px; width: 48px; font-size: 9px; line-height: 10px; white-space: normal; color: #ffe0a0; }
+.s9w-guild_make #name_field { left: 96px; top: 91px; width: 170px; height: 20px; line-height: 20px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; }
+.s9w-guild_make .gm-cell { background-color: transparent; border-width: 0px; decorator: image(s9tex://markbox_01.png fill); }
+.s9w-guild_make .gm-cross { display: none; }
+.s9w-guild_make .gm-cell .gm-fill { left: 0px; top: 0px; width: 100%; height: 100%; }
+.s9w-guild_make .gm-grid .gm-cell { width: 22px; height: 22px; }
+.s9w-guild_make .gm-palette .gm-cell { width: 20px; height: 20px; }
+.s9w-guild_make #selected_swatch { left: 6px; top: 352px; width: 22px; height: 22px; padding: 3px; decorator: image(s9tex://guild_color_choice.png fill); }
+.s9w-guild_make #selected_swatch .gm-fill { left: 3px; top: 3px; width: 22px; height: 22px; }
+.s9w-guild_make .gm-hint { left: 24px; width: 255px; font-size: 10px; line-height: 12px; color: #d8d0c0; }
+.s9w-guild_make .gm-hint-1 { top: 36px; }
+.s9w-guild_make .gm-hint-2 { top: 48px; }
+.s9w-guild_make #result { left: -121px; top: 98px; width: 327px; text-align: center; font-weight: bold; color: #ffe0a0; }
+.s9w-guild_make #result_mark { left: 10px; top: 11px; width: 64px; height: 64px; }
+.s9w-guild_make .mark-cell, .s9w-guild_info #guild_mark .mark-cell { width: 8px; height: 8px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(1) { left: 42px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(2) { left: 68px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(3) { left: 94px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(4) { left: 120px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(5) { left: 146px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(6) { left: 172px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(7) { left: 198px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(8) { left: 224px; top: 89px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(9) { left: 42px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(10) { left: 68px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(11) { left: 94px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(12) { left: 120px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(13) { left: 146px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(14) { left: 172px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(15) { left: 198px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(16) { left: 224px; top: 115px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(17) { left: 42px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(18) { left: 68px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(19) { left: 94px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(20) { left: 120px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(21) { left: 146px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(22) { left: 172px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(23) { left: 198px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(24) { left: 224px; top: 141px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(25) { left: 42px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(26) { left: 68px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(27) { left: 94px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(28) { left: 120px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(29) { left: 146px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(30) { left: 172px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(31) { left: 198px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(32) { left: 224px; top: 167px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(33) { left: 42px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(34) { left: 68px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(35) { left: 94px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(36) { left: 120px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(37) { left: 146px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(38) { left: 172px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(39) { left: 198px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(40) { left: 224px; top: 193px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(41) { left: 42px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(42) { left: 68px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(43) { left: 94px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(44) { left: 120px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(45) { left: 146px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(46) { left: 172px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(47) { left: 198px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(48) { left: 224px; top: 219px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(49) { left: 42px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(50) { left: 68px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(51) { left: 94px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(52) { left: 120px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(53) { left: 146px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(54) { left: 172px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(55) { left: 198px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(56) { left: 224px; top: 245px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(57) { left: 42px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(58) { left: 68px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(59) { left: 94px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(60) { left: 120px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(61) { left: 146px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(62) { left: 172px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(63) { left: 198px; top: 271px; }
+.s9w-guild_make .gm-grid .gm-cell:nth-child(64) { left: 224px; top: 271px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(1) { left: 39px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(2) { left: 66px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(3) { left: 93px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(4) { left: 120px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(5) { left: 147px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(6) { left: 174px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(7) { left: 201px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(8) { left: 228px; top: 343px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(9) { left: 39px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(10) { left: 66px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(11) { left: 93px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(12) { left: 120px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(13) { left: 147px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(14) { left: 174px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(15) { left: 201px; top: 370px; }
+.s9w-guild_make .gm-palette .gm-cell:nth-child(16) { left: 228px; top: 370px; }
+
+/* ---- the guild (G) ---- */
+.s9w-guild_info #tab_list, .s9w-guild_info .fill, .s9w-guild_info .t-corner, .s9w-guild_info #tab_head,
+.s9w-guild_info .t-edge-top, .s9w-guild_info .t-edge-bottom, .s9w-guild_info .t-edge-left, .s9w-guild_info .t-edge-right { display: none; }
+.s9w-guild_info .gi-tab-hit { top: 147px; }
+/* The chosen tab: the lit button over that tab's own. */
+.s9w-guild_info #tab_point { top: 147px; width: 70px; height: 30px; z-index: 1; pointer-events: none; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-guild_info #tab_point.tab-0 { left: 26px; }
+.s9w-guild_info #tab_point.tab-1 { left: 97px; }
+.s9w-guild_info #tab_point.tab-2 { left: 168px; }
+.s9w-guild_info #gi_tab_hit_0 { left: 26px; }
+.s9w-guild_info #gi_tab_hit_1 { left: 97px; }
+.s9w-guild_info #gi_tab_hit_2 { left: 168px; }
+.s9w-guild_info .gi-tab-label { top: 155px; font-size: 11px; text-align: center; color: #d8c8a0; z-index: 2; }
+.s9w-guild_info #gi_tab_info { left: 26px; width: 70px; }
+.s9w-guild_info #gi_tab_members { left: 97px; width: 70px; }
+.s9w-guild_info #gi_tab_union { left: 168px; width: 70px; }
+.s9w-guild_info #gi_title, .s9w-guild_info #gi_hint_title { left: 66px; top: 46px; width: 195px; text-align: center; font-weight: bold; color: #ffe0a0; }
+.s9w-guild_info #gi_name { left: 30px; top: 103px; width: 267px; text-align: center; font-size: 14px; color: #ffe0a0; }
+.s9w-guild_info .gi-note { left: 36px; color: #d8d0c0; }
+.s9w-guild_info #gi_hint_1 { top: 88px; }
+.s9w-guild_info #gi_hint_2 { top: 104px; }
+.s9w-guild_info #gi_hint_3 { top: 120px; }
+.s9w-guild_info #guild_mark { left: 17px; top: 10px; width: 64px; height: 64px; }
+.s9w-guild_info .gi-figure { color: #d8d0c0; }
+.s9w-guild_info #gi_created { left: 121px; width: 160px; top: 10px; }
+.s9w-guild_info #gi_score { left: 121px; width: 160px; top: 28px; }
+.s9w-guild_info #gi_member_count { left: 121px; width: 160px; top: 46px; }
+.s9w-guild_info #gi_rival { left: 121px; width: 160px; top: 64px; }
+.s9w-guild_info #gi_notice_label { left: 23px; top: 159px; width: auto; text-align: left; color: #ffe0a0; }
+.s9w-guild_info .gi-pane { transform: none; }
+.s9w-guild_info .gi-pane-row, .s9w-guild_info .gi-pane-row.gi-member-row, .s9w-guild_info .gi-pane-row.gi-union-row { height: 17px; line-height: 17px; }
+.s9w-guild_info .gi-pane-cell { top: 1px; font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9w-guild_info #gi_notice_list { left: 6px; top: 188px; width: 272px; height: 188px; }
+.s9w-guild_info .gi-pane-row { width: 246px; }
+.s9w-guild_info #gi_member_list { left: 14px; top: 34px; width: 267px; height: 198px; }
+.s9w-guild_info .gi-pane-row.gi-member-row { width: 242px; }
+.s9w-guild_info .cell-member-name { left: 6px; }
+.s9w-guild_info .cell-member-role { left: 144px; }
+.s9w-guild_info .cell-member-server { right: 24px; }
+.s9w-guild_info .gi-pane-row-back { background-color: transparent; }
+.s9w-guild_info .gi-member-row.officer .gi-pane-row-back { background-color: transparent; }
+.s9w-guild_info .gi-member-row.officer .gi-pane-cell { color: #ffe0a0; }
+.s9w-guild_info .gi-member-row.selected .gi-pane-row-back, .s9w-guild_info .gi-union-row.selected .gi-pane-row-back,
+.s9w-guild_info .gi-pane-row:hover .gi-pane-row-back { background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-guild_info .gi-member-row.selected .gi-pane-cell, .s9w-guild_info .gi-union-row.selected .gi-pane-cell { color: #ffffff; }
+.s9w-guild_info .gi-header { text-align: center; color: #ffe0a0; }
+.s9w-guild_info #gi_hdr_name { top: 15px; left: 12px; width: 100px; text-align: left; padding-left: 8px; }
+.s9w-guild_info #gi_hdr_position { top: 15px; left: 108px; width: 103px; }
+.s9w-guild_info #gi_hdr_server { top: 15px; left: 200px; width: 60px; }
+.s9w-guild_info #gi_hdr_union_name { top: 15px; left: 45px; width: 140px; text-align: left; }
+.s9w-guild_info #gi_hdr_union_members { top: 15px; left: 185px; width: 72px; }
+.s9w-guild_info #gi_union_list { left: 14px; top: 34px; width: 267px; height: 198px; }
+.s9w-guild_info .gi-pane-row.gi-union-row { width: 242px; }
+.s9w-guild_info .gi-union-row .line-mark { left: 8px; top: 1px; width: 16px; height: 16px; }
+.s9w-guild_info .cell-union-name { left: 32px; }
+.s9w-guild_info .cell-union-count { right: 28px; }
+.s9w-guild_info .gi-label { left: 0px; width: 100%; text-align: center; font-size: 11px; color: #d8c8a0; }
+.s9w-guild_info .gi-btn:hover .gi-label { color: #ffffff; }
+.s9w-guild_info #btn_guild_out { left: 191px; top: 389px; }
+.s9w-guild_info #btn_get_position { left: 21px; top: 252px; }
+.s9w-guild_info #btn_free_position { left: 105px; top: 252px; }
+.s9w-guild_info #btn_get_out { left: 189px; top: 252px; }
+.s9w-guild_info #btn_union_create { left: 13px; top: 250px; }
+.s9w-guild_info #btn_union_out { left: 146px; top: 250px; }
+.s9w-guild_info .gi-alliance-line:nth-child(1) { top: 196px; }
+.s9w-guild_info .gi-alliance-line:nth-child(2) { top: 212px; }
+.s9w-guild_info .gi-alliance-line:nth-child(3) { top: 228px; }
+.s9w-guild_info .gi-alliance-line:nth-child(4) { top: 244px; }
+.s9w-guild_info .gi-alliance-line:nth-child(5) { top: 260px; }
+.s9w-guild_info .gi-alliance-line:nth-child(6) { top: 284px; }
+.s9w-guild_info .gi-alliance-line:nth-child(7) { top: 300px; }
+.s9w-guild_info .gi-alliance-line:nth-child(8) { top: 316px; }
+.s9w-guild_info .gi-alliance-line:nth-child(9) { top: 340px; }
+.s9w-guild_info .gi-alliance-line:nth-child(10) { top: 356px; }
+.s9w-guild_info .gi-alliance-line:nth-child(11) { top: 372px; }
+
+/* ---- the expanded bag: S9 adds one of its bag boxes per page; all four stand here, a locked one with S9's lock ---- */
+.s9w-inventory_extension .bg-panel { display: block; left: 0px; top: 0px; width: 328px; height: 637px; background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
+.s9w-inventory_extension .inv-shell-edge, .s9w-inventory_extension .inv-groove, .s9w-inventory_extension .rail-fill {
+	display: block;
+	left: 2px;
+	right: auto;
+	top: 211px;
+	bottom: auto;
+	width: 323px;
+	height: 138px;
+	background-color: transparent;
+	border-width: 0px;
+	box-shadow: none;
+	decorator: image(s9tex://garage_bg2.png fill);
+}
+.s9w-inventory_extension .inv-groove { top: 349px; }
+.s9w-inventory_extension .rail-fill { top: 487px; }
+.s9w-inventory_extension .rail-accent { display: block; left: -2px; right: auto; top: 138px; bottom: auto; width: 327px; height: 12px; opacity: 1; decorator: image(s9tex://bag_bg2.png fill); }
+.s9w-inventory_extension .item-grid-frame, .s9w-inventory_extension .ext-locked-empty { display: block; left: -39px; right: auto; top: -1px; bottom: auto; width: 37px; height: 33px; border-width: 0px; box-shadow: none; }
+.s9w-inventory_extension #item_grid_1 .item-grid-frame, .s9w-inventory_extension .page-1 .ext-locked-empty { display: none; }
+.s9w-inventory_extension #item_grid_2 .item-grid-frame, .s9w-inventory_extension .page-2 .ext-locked-empty { decorator: image(s9tex://inven_no2_1.png fill); }
+.s9w-inventory_extension #item_grid_3 .item-grid-frame, .s9w-inventory_extension .page-3 .ext-locked-empty { decorator: image(s9tex://inven_no3_1.png fill); }
+.s9w-inventory_extension #item_grid_4 .item-grid-frame, .s9w-inventory_extension .page-4 .ext-locked-empty { decorator: image(s9tex://inven_no4_1.png fill); }
+.s9w-inventory_extension .ext-locked-badge { left: 95px; top: 42px; width: 17px; height: 20px; background-color: transparent; border-width: 0px; box-shadow: none; color: transparent; font-size: 1px; decorator: image(s9tex://lock.png fill); }
+.s9w-inventory_extension #item_grid_1, .s9w-inventory_extension #item_grid_1_counts { left: 60px; top: 90px; }
+.s9w-inventory_extension #item_grid_2, .s9w-inventory_extension #item_grid_2_counts { left: 60px; top: 228px; }
+.s9w-inventory_extension #item_grid_3, .s9w-inventory_extension #item_grid_3_counts { left: 60px; top: 366px; }
+.s9w-inventory_extension #item_grid_4, .s9w-inventory_extension #item_grid_4_counts { left: 60px; top: 504px; }
+.s9w-inventory_extension #item_view { left: 57px; top: 87px; width: 214px; height: 524px; }
+.s9w-inventory_extension .ext-locked-page { left: 60px; width: 208px; height: 104px; background-color: transparent; decorator: image(s9tex://textbg05.png fill); }
+.s9w-inventory_extension .ext-locked-page.page-1 { top: 90px; }
+.s9w-inventory_extension .ext-locked-page.page-2 { top: 228px; }
+.s9w-inventory_extension .ext-locked-page.page-3 { top: 366px; }
+.s9w-inventory_extension .ext-locked-page.page-4 { top: 504px; }
+
+/* ---- blood castle: S9's levels are rows of words, lit under the pointer ---- */
+.s9w-blood_castle_enter #title { left: 63px; top: 44px; width: 200px; }
+.s9w-blood_castle_enter .entry-lines, .s9w-blood_castle_enter .entry-buttons { font-size: 12px; font-weight: normal; line-height: 16px; }
+.s9w-blood_castle_enter .entry-line { padding: 0px; color: #d8d0c0; }
+.s9w-blood_castle_enter .entry-btn, .s9w-blood_castle_enter .entry-btn + .entry-btn { height: 20px; min-height: 0px; margin: 0px 0px 1px 0px; padding: 0px; }
+.s9w-blood_castle_enter .entry-btn-art, .s9w-blood_castle_enter .entry-btn.enabled .entry-btn-art { background-color: transparent; border-width: 0px; border-radius: 0px; }
+.s9w-blood_castle_enter .entry-btn.enabled:hover .entry-btn-art { decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-blood_castle_enter .entry-btn.enabled:active .entry-btn-art { background-color: transparent; }
+.s9w-blood_castle_enter .entry-label { color: #7a756c; }
+.s9w-blood_castle_enter .entry-btn.enabled .entry-label { color: #e8e0d0; }
+.s9w-blood_castle_enter .entry-btn.enabled:hover .entry-label { color: #ffe0a0; }
+
+/* ---- windows of lines and buttons (the empire's fortress, the golden archer): the first line is the title ---- */
+.s9w-empire_guardian_enter .entry-line { display: none; }
+.s9w-empire_guardian_enter .entry-text, .s9w-gold_bowman .entry-text { left: 35px; width: 254px; height: 18px; color: #d8d0c0; font-weight: normal; }
+.s9w-empire_guardian_enter .entry-text .sharp-text, .s9w-gold_bowman .entry-text .sharp-text { font-size: 12px; line-height: 17px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(1), .s9w-gold_bowman .entry-text:nth-child(1) { left: 73px; top: 43px; width: 180px; color: #ffe0a0; font-weight: bold; }
+.s9w-empire_guardian_enter .entry-text:nth-child(2) { top: 96px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(3) { top: 114px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(4) { top: 132px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(5) { top: 162px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(6) { left: 160px; top: 230px; width: 130px; color: #ffe0a0; }
+.s9w-empire_guardian_enter .entry-text:nth-child(6) .sharp-text { left: 0px; width: 130px; margin-left: 0px; text-align: left; }
+.s9w-empire_guardian_enter .entry-text:nth-child(7) { top: 380px; width: 254px; color: #ff6040; }
+.s9w-empire_guardian_enter .entry-text:nth-child(8) { left: 35px; top: 404px; width: 254px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(9) { left: 35px; top: 422px; width: 254px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(10) { left: 35px; top: 440px; width: 254px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(11) { left: 35px; top: 470px; width: 254px; }
+.s9w-empire_guardian_enter .entry-text:nth-child(12) { left: 35px; top: 488px; width: 254px; }
+.s9w-empire_guardian_enter .entry-btn:nth-child(1) { left: 116px; top: 326px; }
+.s9w-empire_guardian_enter .entry-btn:nth-child(2) { left: 116px; top: 578px; }
+.s9w-empire_guardian_enter .entry-label, .s9w-gold_bowman .entry-label { color: #d8c8a0; }
+.s9w-empire_guardian_enter .entry-btn:hover .entry-label, .s9w-gold_bowman .entry-btn:hover .entry-label { color: #ffffff; }
+
+.s9w-gold_bowman .entry-text:nth-child(2) { top: 110px; }
+.s9w-gold_bowman .entry-text:nth-child(3) { top: 128px; }
+.s9w-gold_bowman .entry-text:nth-child(4) { top: 164px; }
+.s9w-gold_bowman .entry-text:nth-child(5) { top: 182px; }
+.s9w-gold_bowman .entry-text:nth-child(6) { top: 325px; }
+.s9w-gold_bowman .entry-text:nth-child(7) { top: 343px; color: #80e060; }
+.s9w-gold_bowman .entry-text:nth-child(8) { left: 19px; top: 373px; width: 285px; }
+.s9w-gold_bowman .entry-text:nth-child(9) { left: 19px; top: 391px; width: 285px; }
+.s9w-gold_bowman .entry-text:nth-child(9) .sharp-text { font-size: 11px; }
+.s9w-gold_bowman .entry-text:nth-child(10) { top: 480px; color: #ffe0a0; }
+.s9w-gold_bowman #serial_back { background-color: transparent; border-width: 0px; border-radius: 0px; decorator: none; }
+.s9w-gold_bowman #serial_field { width: 105px; height: 17px; line-height: 17px; font-size: 12px; text-align: center; color: #ffffff; }
+.s9w-gold_bowman .entry-btn:nth-child(1) { left: 86px; top: 578px; width: 155px; }
+.s9w-gold_bowman .entry-btn:nth-child(1) .entry-label { font-size: 11px; }
+/* The second one closes, as the frame's corner button does. */
+.s9w-gold_bowman .entry-btn:nth-child(2) { display: none; }
+
+/* ---- watching a duel: four arenas, a frame box each ---- */
+.s9w-duel_watch .lines { display: none; }
+.s9w-duel_watch #subtitle { color: #d8d0c0; font-weight: normal; }
+.s9w-duel_watch .room { left: 0px; width: 327px; height: 129px; }
+.s9w-duel_watch .room:nth-child(1) { top: 0px; }
+.s9w-duel_watch .room:nth-child(2) { top: 128px; }
+.s9w-duel_watch .room:nth-child(3) { top: 257px; }
+.s9w-duel_watch .room:nth-child(4) { top: 386px; }
+.s9w-duel_watch .room-heading { left: 122px; top: 131px; width: 83px; color: #ffe0a0; }
+.s9w-duel_watch .room-vs { left: 143px; top: 167px; width: 41px; color: #ff6040; }
+.s9w-duel_watch .room-player { top: 167px; color: #e8e0d0; }
+.s9w-duel_watch .room-player.room-player-1 { left: 23px; width: 120px; text-align: right; }
+.s9w-duel_watch .room-player.room-player-2 { left: 184px; width: 120px; text-align: left; }
+.s9w-duel_watch .room-empty { left: 35px; top: 167px; width: 257px; color: #9a9488; }
+.s9w-duel_watch .watch-btn { left: 126px; top: 196px; }
+.s9w-duel_watch .watch-label { width: 75px; color: #706858; }
+.s9w-duel_watch .watch-btn.enabled .watch-label { color: #d8c8a0; }
+.s9w-duel_watch .watch-btn.enabled:hover .watch-label { color: #ffffff; }
+
+/* ---- the gate keeper: a caption stands between S9's two ornaments, as wide as its words need ---- */
+.s9w-gateman .gk-line, .s9w-gateman .gk-note { color: #d8d0c0; font-weight: normal; }
+.s9w-gateman #members_1,
+.s9w-gateman #members_2,
+.s9w-gateman #members_3,
+.s9w-gateman #fee_range,
+.s9w-gateman #fee_range_for,
+.s9w-gateman #fee_increment,
+.s9w-gateman #member_question,
+.s9w-gateman #guest_fee,
+.s9w-gateman #guest_pay_prompt,
+.s9w-gateman #guest_question,
+.s9w-gateman #denied_1,
+.s9w-gateman #denied_2,
+.s9w-gateman #denied_3,
+.s9w-gateman #denied_4 { left: 36px; width: 254px; text-align: center; font-weight: normal; }
+.s9w-gateman #restriction, .s9w-gateman #fee_setting_label { left: 63px; width: 200px; height: 29px; line-height: 29px; color: #ffe0a0; font-weight: bold;
+	decorator: tiled-horizontal(s9tex://command_deco01.png, s9tex://textfield02.png, s9tex://command_deco01.png); }
+.s9w-gateman #restriction { top: 85px; }
+.s9w-gateman #fee_setting_label { top: 284px; }
+.s9w-gateman #members_1 { top: 120px; }
+.s9w-gateman #members_2 { top: 137px; }
+.s9w-gateman #members_3 { top: 154px; }
+.s9w-gateman #public_toggle { left: 72px; top: 185px; width: 190px; height: 20px; }
+.s9w-gateman #checkbox { left: 0px; top: 2px; width: 13px; height: 13px; background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_0_01.png fill); }
+.s9w-gateman #public_toggle:hover #checkbox { decorator: image(s9tex://checkbox_0_02.png fill); }
+.s9w-gateman #check_mark { left: 0px; top: 0px; width: 13px; height: 13px; background-color: transparent; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-gateman #public_toggle:hover #check_mark { decorator: image(s9tex://checkbox_1_02.png fill); }
+.s9w-gateman #open_to_non_members { left: 92px; top: 186px; }
+.s9w-gateman #entrance_fee { left: 36px; top: 236px; width: 254px; text-align: center; }
+.s9w-gateman #fee_back { left: 123px; top: 328px; width: 78px; height: 24px; background-color: transparent; border-radius: 0px;
+	decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-gateman #view_fee { left: 123px; right: auto; top: 332px; width: 78px; text-align: center; font-size: 11px; color: #ffffff; }
+.s9w-gateman .fee-btn { width: 19px; height: 19px; top: 330px; background-color: transparent; border-width: 0px; border-radius: 0px; }
+.s9w-gateman .fee-down { left: 102px; decorator: image(s9tex://btn_leftselect01.png fill); }
+.s9w-gateman .fee-down:hover { decorator: image(s9tex://btn_leftselect02.png fill); }
+.s9w-gateman .fee-down:active { decorator: image(s9tex://btn_leftselect03.png fill); }
+.s9w-gateman .fee-up { left: 203px; decorator: image(s9tex://btn_rightselect01.png fill); }
+.s9w-gateman .fee-up:hover { decorator: image(s9tex://btn_rightselect02.png fill); }
+.s9w-gateman .fee-up:active { decorator: image(s9tex://btn_rightselect03.png fill); }
+.s9w-gateman #fee_range { top: 419px; }
+.s9w-gateman #fee_range_for { top: 436px; }
+.s9w-gateman #fee_increment { top: 453px; }
+.s9w-gateman #member_question { top: 150px; }
+.s9w-gateman #guest_fee { top: 132px; color: #ffe0a0; }
+.s9w-gateman #guest_fee.unaffordable { color: #ff6040; }
+.s9w-gateman #guest_pay_prompt { top: 152px; }
+.s9w-gateman #guest_question { top: 172px; }
+.s9w-gateman #denied_1 { top: 126px; color: #ff6040; }
+.s9w-gateman #denied_2 { top: 150px; }
+.s9w-gateman #denied_3 { top: 167px; }
+.s9w-gateman #denied_4 { top: 191px; }
+.s9w-gateman #btn_confirm { left: 129px; top: 359px; }
+.s9w-gateman #btn_enter, #panel.s9w-gateman.master #btn_enter { left: 115px; top: 578px; }
+.s9w-gateman .gk-label { width: 100%; color: #d8c8a0; }
+.s9w-gateman .gk-btn:hover .gk-label { color: #ffffff; }
+.s9w-gateman .gk-btn.locked .gk-label { color: #706858; }
+.s9w-duel_watch .watch-btn:not(.enabled), .s9w-duel_watch .watch-btn:not(.enabled):hover, .s9w-duel_watch .watch-btn:not(.enabled):active { cursor: auto; decorator: image(s9tex://btn_m04.png fill); }
+.s9w-gateman #heading { color: #ffe0a0; font-weight: bold; }
+
+/* ---- the windows of rows (muun, pentagram, gremory case, card game, party matching, shop search): their notes, cards,
+   rows, fields and buttons share one look ---- */
+.s9-canvas-text .s9-body { left: 0px; top: 0px; width: 327px; height: 639px; overflow: visible; pointer-events: none; }
+.s9-canvas-text .s9-body > * { position: absolute; left: 30px; width: 266px; margin: 0px; }
+.s9-canvas-text .s9-note, .s9-canvas-text .s9-summary, .s9-canvas-text .s9-card, .s9-canvas-text .s9-row { margin: 0px; padding: 0px; background-color: transparent; border-width: 0px; border-radius: 0px; opacity: 1; }
+.s9-canvas-text .s9-text { color: #e8e0d0; }
+.s9-canvas-text .s9-gold, .s9-canvas-text .s9-soon { color: #ffe0a0; }
+.s9-canvas-text .s9-muted { color: #a8a090; }
+.s9-canvas-text .s9-error { color: #ff8060; }
+.s9-canvas-text .s9-excellent { color: #80e060; }
+.s9-canvas-text .s9-line { margin: 0px; }
+.s9-canvas-text .s9-btn-row { margin: 0px; gap: 0px; }
+.s9-canvas-text .s9-btn { flex: 0 0 auto; position: relative; }
+.s9-canvas-text .s9-btn-label { width: 100%; font-size: 11px; line-height: 30px; text-align: center; white-space: nowrap; color: #d8c8a0; }
+.s9-canvas-text .s9-btn:hover .s9-btn-label { color: #ffffff; }
+.s9-canvas-text .s9-btn.selected { decorator: image(s9tex://btn_s02.png fill); }
+.s9-canvas-text .s9-btn.selected .s9-btn-label { color: #ffe0a0; }
+.s9-canvas-text .s9-btn.disabled, .s9-canvas-text .s9-btn.disabled:hover { opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+.s9-canvas-text .s9-btn.disabled .s9-btn-label { color: #706858; }
+.s9-canvas-text .s9-tag { width: 70px; height: 30px; padding: 0px; }
+.s9-canvas-text .s9-tag .sharp-text { width: 70px; line-height: 30px; font-size: 11px; text-align: center; }
+.s9-canvas-text .s9-list { max-height: none; overflow-y: auto; pointer-events: auto; }
+.s9-canvas-text .s9-row { width: 230px; margin-bottom: 4px; padding: 6px 6px 4px 8px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9-canvas-text .s9-body .s9-input { box-sizing: border-box; height: 24px; margin: 0px; padding: 3px 6px; background-color: transparent; border-width: 0px; border-radius: 0px; color: #ffffff; font-size: 12px; line-height: 18px;
+	decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+
+/* muun: the pet that is out above the line, the bag's pets in S9's field below it */
+.s9w-muun_window .s9-summary { top: 84px; }
+.s9w-muun_window .s9-card { top: 104px; }
+.s9w-muun_window .s9-card .s9-btn-row { margin-top: 3px; }
+.s9w-muun_window .s9-list { left: 30px; top: 224px; width: 268px; height: 346px; }
+.s9w-muun_window .s9-note { top: 588px; }
+.s9w-muun_window .s9-note .sharp-text { text-align: center; }
+
+/* pentagram: the worn one and its slots above the line, the bag's below it */
+.s9w-pentagram_window .s9-summary { top: 84px; }
+.s9w-pentagram_window .s9-card { top: 102px; height: 254px; }
+.s9w-pentagram_window .s9-card > .s9-line { width: 190px; margin-top: 8px; }
+.s9w-pentagram_window .s9-card > .s9-btn-row { position: absolute; right: 0px; top: 0px; }
+.s9w-pentagram_window .s9-slot-list { position: absolute; left: 0px; top: 34px; width: 266px; height: 220px; max-height: none; pointer-events: auto; }
+.s9w-pentagram_window .s9-slot-list .s9-row { display: flex; align-items: center; padding: 3px 4px 3px 8px; }
+.s9w-pentagram_window .s9-slot-list .s9-line { flex: 1 1 0px; }
+.s9w-pentagram_window .s9-slot-list .s9-btn-row { flex: 0 0 auto; flex-wrap: nowrap; }
+.s9w-pentagram_window .s9-slot-list .s9-btn { width: 50px; height: 24px; }
+.s9w-pentagram_window .s9-slot-list .s9-btn-label { line-height: 24px; font-size: 10px; }
+.s9w-pentagram_window .s9-slot-list .s9-row.selected .s9-text { color: #ffe0a0; }
+.s9w-pentagram_window .s9-body > .s9-list { top: 384px; height: 200px; }
+.s9w-pentagram_window .s9-note { top: 590px; }
+.s9w-pentagram_window .s9-note .sharp-text { text-align: center; }
+
+/* gremory case: S9's own row, words left and the button right */
+.s9w-gremory_case .s9-body > *:nth-child(1) { left: 29px; top: 165px; width: 154px; }
+.s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn, .s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn:hover { width: 77px; height: 31px; decorator: image(s9tex://macro_mbtn02_1.png fill); }
+.s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn.selected { decorator: image(s9tex://macro_mbtn02.png fill); }
+.s9w-gremory_case .s9-body > *:nth-child(2) { left: 226px; top: 164px; width: 70px; }
+.s9w-gremory_case .s9-note { top: 88px; }
+.s9w-gremory_case .s9-status { top: 598px; }
+.s9w-gremory_case .s9-status .sharp-text { text-align: center; }
+.s9w-gremory_case .s9-body > *:nth-child(5) { top: 214px; }
+.s9w-gremory_case .s9-body > *:nth-child(5) .sharp-text { text-align: center; }
+.s9w-gremory_case .s9-list { left: 28px; top: 201px; width: 270px; height: 384px; }
+.s9w-gremory_case .s9-row { position: relative; width: 246px; height: 63px; margin: 0px; padding: 0px; decorator: image(s9tex://gremory_itembtn00.png fill); }
+.s9w-gremory_case .s9-row .s9-line { position: absolute; left: 24px; top: 5px; width: 214px; height: 15px; overflow: hidden; }
+.s9w-gremory_case .s9-row .s9-line .sharp-text { white-space: nowrap; }
+.s9w-gremory_case .s9-row .s9-line:nth-child(2) { left: 12px; top: 33px; width: 154px; }
+.s9w-gremory_case .s9-row .s9-btn-row { position: absolute; left: 170px; top: 26px; }
+
+/* the card game: the hand on S9's card places, a chosen card in S9's yellow frame; the title is longer than S9's */
+.s9w-event_inventory .s9-title { left: 62px; top: 45px; width: 203px; text-align: center; }
+.s9w-event_inventory .s9-disabled-card { top: 328px; }
+.s9w-event_inventory .s9-disabled-card .sharp-text { font-size: 11px; line-height: 13px; }
+.s9w-event_inventory .s9-disabled-card .s9-line:nth-child(2) { position: absolute; right: 0px; top: 0px; width: 120px; }
+.s9w-event_inventory .s9-disabled-card .s9-line:nth-child(2) .sharp-text { text-align: right; }
+.s9w-event_inventory .s9-note { top: 200px; }
+.s9w-event_inventory .s9-note .sharp-text { font-size: 11px; line-height: 13px; text-align: center; }
+.s9w-event_inventory .s9-body > *:nth-child(3) { left: 48px; top: 266px; width: 232px; }
+.s9w-event_inventory .s9-body > *:nth-child(3) .s9-btn { margin: 0px 3px -2px 3px; }
+.s9w-event_inventory .s9-body > *:nth-child(4) { left: 0px; top: 88px; width: 327px; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-line .sharp-text { font-size: 11px; line-height: 17px; text-align: center; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row { position: absolute; left: 53px; top: 26px; width: 221px; flex-wrap: nowrap; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row:nth-child(3) { left: 108px; top: 80px; width: 111px; }
+.s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn:hover, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn.disabled { width: 44px; height: 52px; decorator: image(s9tex://event_cardslot.png fill); }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row:nth-child(3) .s9-btn { position: absolute; left: 0px; top: 0px; } /* match (3 cards) or throw away (1), never both */
+.s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn-label { line-height: 52px; }
+.s9w-event_inventory .s9-btn.occupied .s9-btn-label { display: none; }
+.s9w-event_inventory .s9-card-art { position: absolute; left: 4px; top: 4px; width: 36px; height: 44px; }
+.s9w-event_inventory .s9-btn.selected .s9-btn-label { display: block; position: absolute; left: 4px; top: 4px; width: 36px; height: 45px; color: transparent; decorator: image(s9tex://item_select.png fill); }
+.s9w-event_inventory .card-1 { decorator: image(s9tex://card01_1.png fill); }
+.s9w-event_inventory .card-2 { decorator: image(s9tex://card02_1.png fill); }
+.s9w-event_inventory .card-3 { decorator: image(s9tex://card03_1.png fill); }
+.s9w-event_inventory .card-4 { decorator: image(s9tex://card04_1.png fill); }
+.s9w-event_inventory .card-5 { decorator: image(s9tex://card05_1.png fill); }
+.s9w-event_inventory .card-6 { decorator: image(s9tex://card06_1.png fill); }
+.s9w-event_inventory .card-7 { decorator: image(s9tex://card07_1.png fill); }
+.s9w-event_inventory .card-8 { decorator: image(s9tex://card08_1.png fill); }
+.s9w-event_inventory .card-9 { decorator: image(s9tex://card09_1.png fill); }
+.s9w-event_inventory .card-R { image-color: #ff8878; }
+.s9w-event_inventory .card-B { image-color: #88b8ff; }
+.s9w-event_inventory .card-Y { image-color: #ffe070; }
+
+/* party matching: S9's two tabs, the search, the own listing and the list */
+.s9w-matching_window .s9-body > *:nth-child(1) { left: 28px; top: 85px; width: 218px; }
+.s9w-matching_window .s9-body > *:nth-child(1) .s9-btn, .s9w-matching_window .s9-body > *:nth-child(1) .s9-btn:hover { width: 109px; height: 31px; decorator: image(s9tex://miniwindow_tap01.png fill); }
+.s9w-matching_window .s9-body > *:nth-child(1) .s9-btn.selected { decorator: image(s9tex://miniwindow_tap02.png fill); }
+.s9w-matching_window .s9-body > *:nth-child(2) { top: 122px; }
+.s9w-matching_window .s9-body > .s9-input { top: 139px; width: 178px; }
+.s9w-matching_window .s9-body > *:nth-child(4) { left: 226px; top: 136px; width: 70px; }
+.s9w-matching_window .s9-card { left: 23px; top: 170px; width: 266px; height: 136px; padding: 7px; overflow-y: auto; pointer-events: auto; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-matching_window .s9-card .s9-input { width: 240px; }
+.s9w-matching_window .s9-card .s9-input.s9-level { width: 56px; margin-right: 8px; }
+.s9w-matching_window .s9-card .s9-btn-row { margin-top: 3px; }
+.s9w-matching_window .s9-card .s9-row .s9-btn, .s9w-matching_window .s9-card .s9-row .s9-btn:hover { width: 70px; height: 30px; }
+.s9w-matching_window .s9-card .s9-row .s9-btn-row { margin-top: 0px; }
+.s9w-matching_window .s9-list .s9-btn-label, .s9w-matching_window .s9-card > .s9-btn-row .s9-btn-label { line-height: 35px; }
+.s9w-matching_window .s9-list .s9-btn.disabled, .s9w-matching_window .s9-list .s9-btn.disabled:hover { decorator: image(s9tex://btn_l04.png fill); }
+.s9w-matching_window .s9-card .s9-row { width: 224px; decorator: none; padding: 0px; }
+.s9w-matching_window .s9-note { top: 596px; }
+.s9w-matching_window .s9-note .sharp-text { text-align: center; }
+.s9w-matching_window .s9-body > *:nth-child(8) { top: 340px; }
+.s9w-matching_window .s9-list { left: 24px; top: 322px; width: 278px; height: 266px; }
+.s9w-matching_window .s9-list .s9-row, .s9w-store_search .s9-list .s9-row { position: relative; width: 236px; }
+.s9w-matching_window .s9-list .s9-row { min-height: 30px; }
+.s9w-matching_window .s9-list .s9-row .s9-line { width: 134px; }
+.s9w-matching_window .s9-list .s9-row .s9-btn-row { position: absolute; right: 6px; top: 8px; }
+
+/* shop search: the list above, the field S9 has for the name below it */
+.s9w-store_search .s9-body > *:nth-child(1) { left: 56px; top: 92px; width: 215px; }
+.s9w-store_search .s9-body > *:nth-child(1) .sharp-text { text-align: center; color: #ffe0a0; }
+.s9w-store_search .s9-body > .s9-input { left: 33px; top: 482px; width: 176px; decorator: none; }
+.s9w-store_search .s9-body > *:nth-child(3) { left: 224px; top: 479px; width: 70px; }
+.s9w-store_search .s9-body > *:nth-child(4) { top: 526px; }
+.s9w-store_search .s9-body > *:nth-child(4) .sharp-text { text-align: center; }
+.s9w-store_search .s9-body > *:nth-child(5), .s9w-store_search .s9-body > *:nth-child(6) { display: flex; align-items: center; left: 42px; top: 120px; width: 254px; height: 24px; }
+.s9w-store_search .s9-body > *:nth-child(7) { display: flex; align-items: center; left: 42px; top: 120px; width: 254px; height: 24px; }
+.s9w-store_search .s9-body > *:nth-child(5) .sharp-text, .s9w-store_search .s9-body > *:nth-child(6) .sharp-text, .s9w-store_search .s9-body > *:nth-child(7) .sharp-text { font-size: 11px; line-height: 12px; }
+.s9w-store_search .s9-list { left: 31px; top: 172px; width: 267px; height: 288px; }
+.s9w-store_search .s9-list .s9-row { decorator: none; padding: 5px 4px 3px 8px; }
+.s9w-store_search .s9-list .s9-line { width: 156px; }
+.s9w-store_search .s9-list .s9-btn-row { position: absolute; right: 2px; top: 6px; }
+
+/* ---- shared by the options, the helper's settings and the friends: S9's check box, input field and list box ---- */
+.s9w-option_window .opt-toggle,
+.s9w-mu_helper_config .checkbox-box,
+.s9w-friend_shell .check {
+	width: 16px;
+	height: 16px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	transition: none;
+	decorator: image(s9tex://checkbox_0_01.png fill);
+}
+.s9w-option_window .opt-toggle-row:hover .opt-toggle,
+.s9w-mu_helper_config .checkbox-box:hover,
+.s9w-friend_shell .toggle:hover .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_0_02.png fill); }
+.s9w-option_window .opt-toggle.checked,
+.s9w-mu_helper_config .checkbox-box.checked,
+.s9w-friend_shell .checked .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-option_window .opt-toggle-row:hover .opt-toggle.checked,
+.s9w-mu_helper_config .checkbox-box.checked:hover,
+.s9w-friend_shell .toggle.checked:hover .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_1_02.png fill); }
+.s9w-option_window .locked .opt-toggle, .s9w-option_window .locked:hover .opt-toggle,
+.s9w-mu_helper_config .disabled .checkbox-box, .s9w-mu_helper_config .disabled .checkbox-box:hover { decorator: image(s9tex://checkbox_0_04.png fill); }
+.s9w-option_window .locked .opt-toggle.checked, .s9w-option_window .locked:hover .opt-toggle.checked,
+.s9w-mu_helper_config .disabled .checkbox-box.checked, .s9w-mu_helper_config .disabled .checkbox-box.checked:hover { decorator: image(s9tex://checkbox_1_04.png fill); }
+
+/* ---- the helper's settings: HNMO's six sections scroll in the box of S9's three pages (whose tabs have no use) ---- */
+.s9w-mu_helper_config #mhc_main { left: 24px; top: 84px; width: 280px; height: 540px; }
+.s9w-mu_helper_config .mh-text, .s9w-mu_helper_config #mhc_body .mh-text, .s9w-mu_helper_config #mhc_sticky_top .mh-text { font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9w-mu_helper_config #title { color: #ffe0a0; line-height: 17px; }
+.s9w-mu_helper_config #mhc_sticky_top { margin-bottom: 4px; }
+.s9w-mu_helper_config .mhc-chip { flex: 1 1 0; margin-right: 6px; height: 21px; padding: 3px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config #mhc_sticky_top .mhc-chip.active { background-color: transparent; border-width: 0px; color: #80e060; }
+.s9w-mu_helper_config #mhc_sticky_top #mhc_tier { color: #ffe0a0; }
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset { flex: 0 0 138px; width: 138px; margin: 0px 1px 2px 1px; }
+.s9w-mu_helper_config .mhc-chip-btn,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset,
+.s9w-mu_helper_config .hnmo-btn {
+	min-height: 28px;
+	padding: 6px 4px;
+	box-sizing: border-box;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	text-align: center;
+	decorator: image(s9tex://btn_s01.png fill);
+}
+.s9w-mu_helper_config .mhc-chip-btn { flex: 0 0 auto; min-width: 104px; }
+.s9w-mu_helper_config .mhc-chip-btn:hover,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset:hover,
+.s9w-mu_helper_config .hnmo-btn:hover { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn:active,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset:active,
+.s9w-mu_helper_config .hnmo-btn:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn.active,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset.active { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn .mh-text, .s9w-mu_helper_config .hnmo-preset .mh-text, .s9w-mu_helper_config #mhc_body .hnmo-btn .mh-text { color: #d8c8a0; }
+.s9w-mu_helper_config .active .mh-text, .s9w-mu_helper_config .hnmo-preset.active .mh-text { color: #ffffff; }
+.s9w-mu_helper_config .hnmo-preset.disabled, .s9w-mu_helper_config .hnmo-preset.disabled:hover, .s9w-mu_helper_config .hnmo-preset.disabled:active,
+.s9w-mu_helper_config .hnmo-btn.disabled, .s9w-mu_helper_config .hnmo-btn.disabled:hover, .s9w-mu_helper_config .hnmo-btn.disabled:active { opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+.s9w-mu_helper_config #mhc_main .disabled .mh-text { color: #706858; }
+.s9w-mu_helper_config .hnmo-row.disabled { opacity: 1; }
+.s9w-mu_helper_config #mhc_body { margin: 0px 0px 12px 0px; }
+.s9w-mu_helper_config .mhc-sec, .s9w-mu_helper_config .mh-box .b-fill { background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
+.s9w-mu_helper_config .mhc-sec-head { height: 26px; padding: 5px 8px 0px 24px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox_l01.png fill); }
+.s9w-mu_helper_config .mhc-sec-head:hover { decorator: image(s9tex://btn_ssbox_l02.png fill); }
+.s9w-mu_helper_config .mhc-sec-head:active { decorator: image(s9tex://btn_ssbox_l03.png fill); }
+.s9w-mu_helper_config #mhc_body .mhc-sec-head .mh-text { color: #ffe0a0; }
+.s9w-mu_helper_config #mhc_body .hnmo-hint { color: #a89f8c; font-size: 11px; line-height: 14px; }
+.s9w-mu_helper_config .mh-slot, .s9w-mu_helper_config .mh-slot:hover { width: 30px; height: 40px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_skillslot.png fill); }
+.s9w-mu_helper_config .mh-slot-icon { left: 5px; top: 6px; }
+.s9w-mu_helper_config .mhc-mini-chip { min-height: 20px; padding: 2px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox04.png fill); }
+.s9w-mu_helper_config .mhc-mini-chip:hover { decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-mu_helper_config .mhc-mini-chip.active { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox02.png fill); }
+.s9w-mu_helper_config #mhc_body .mhc-mini-chip .mh-text { font-size: 11px; }
+.s9w-mu_helper_config .hnmo-num { width: 44px; height: 20px; padding: 2px 5px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config .mhc-string { height: 20px; }
+.s9w-mu_helper_config .mhc-number .mh-number-plate, .s9w-mu_helper_config .mhc-string .mh-string-plate { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config .mhc-number { width: 30px; height: 20px; }
+.s9w-mu_helper_config .mhc-number .mh-field, .s9w-mu_helper_config .mhc-string .mh-field { padding: 2px 5px; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; }
+.s9w-mu_helper_config .mh-btn-plus, .s9w-mu_helper_config .mh-btn-minus { width: 20px; height: 20px; line-height: 19px; color: #ffe0a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_huntbtn01.png fill); }
+.s9w-mu_helper_config .mh-btn-plus:active, .s9w-mu_helper_config .mh-btn-minus:active { decorator: image(s9tex://macro_huntbtn02.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting, .s9w-mu_helper_config .mhc-btn .mh-btn-igs { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting:hover, .s9w-mu_helper_config .mhc-btn .mh-btn-igs:hover { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting:active, .s9w-mu_helper_config .mhc-btn .mh-btn-igs:active { background-color: transparent; decorator: image(s9tex://btn_s03.png fill); }
+.s9w-mu_helper_config .mhc-btn { min-width: 70px; min-height: 28px; }
+.s9w-mu_helper_config .mhc-btn .mh-btn-label { padding: 0px 8px; }
+.s9w-mu_helper_config #box_o_list { min-height: 90px; padding: 4px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-mu_helper_config #extra_list { height: 76px; }
+.s9w-mu_helper_config .mh-extra-row { font-size: 12px; line-height: 16px; color: #d8d0c0; background-color: transparent; }
+.s9w-mu_helper_config .mh-extra-row:hover, .s9w-mu_helper_config .mh-extra-row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-mu_helper_config .hnmo-stat-row { background-color: transparent; }
+.s9w-mu_helper_config .hnmo-divider { height: 2px; background-color: transparent; decorator: image(s9tex://macro_bgboxbar.png fill); }
+.s9w-mu_helper_config #mhc_footer { justify-content: center; margin: 6px 0px 0px 0px; }
+.s9w-mu_helper_config #mhc_footer .mhc-btn { flex: 0 0 95px; width: 95px; height: 35px; }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs { decorator: image(s9tex://btn_l01.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs:hover { decorator: image(s9tex://btn_l02.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs:active { decorator: image(s9tex://btn_l03.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-label { color: #d8c8a0; }
+
+/* ---- the options: on S9's 1024 x 768 screen like the help. S9's own page has seven switches and two bars; HNMO's five
+   pages scroll in its place ---- */
+#panel.fullscreen { left: 50%; top: 50%; width: 1024px; height: 768px; margin-left: -512px; margin-top: -384px; transform-origin: center; transform: scale(calc(var(--ui-scale) * 0.625)); pointer-events: none; background-color: transparent; backdrop-filter: none; decorator: none; }
+.s9w-option_window.opt-shell { display: block; left: 348px; right: auto; top: 50px; bottom: auto; pointer-events: auto; }
+.s9w-option_window .opt-header, .s9w-option_window .opt-body { position: static; display: block; border-width: 0px; margin: 0px; }
+.s9w-option_window .opt-title { padding: 0px; border-width: 0px; font-size: 14px; line-height: 17px; letter-spacing: 0px; text-transform: none; text-align: center; color: #ffe0a0; }
+.s9w-option_window .opt-close-bar { display: none; }
+.s9w-option_window .opt-close, .s9w-option_window .opt-close:hover { background-color: transparent; border-radius: 0px; }
+.s9w-option_window .opt-nav { position: absolute; left: 22px; top: 84px; width: 284px; margin: 0px; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.s9w-option_window .opt-nav-item, .s9w-option_window .opt-nav-item:active { flex: 0 0 94px; width: 94px; height: 30px; margin: 0px; padding: 0px; box-sizing: border-box; line-height: 30px; text-align: center; font-size: 12px; letter-spacing: 0px; text-transform: none; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-option_window .opt-nav-item:hover { color: #ffffff; background-color: transparent; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-option_window .opt-nav-item:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-option_window .opt-nav-item.active-tab { color: #ffffff; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-option_window .opt-pane { position: absolute; left: 22px; top: 150px; width: 284px; height: 420px; background-color: transparent; backdrop-filter: none; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-option_window .opt-scroll { padding: 0px 0px 0px 4px; }
+.s9w-option_window .opt-page { max-width: none; }
+.s9w-option_window .opt-page-title { display: none; }
+.s9w-option_window .opt-section { margin: 10px 0px 2px 0px; font-size: 12px; letter-spacing: 0px; color: #ffe0a0; }
+.s9w-option_window .opt-row { min-height: 28px; height: auto; padding: 3px 4px; box-sizing: border-box; border-width: 0px; }
+.s9w-option_window .opt-row:hover { background-color: transparent; }
+.s9w-option_window .opt-row:hover .opt-label { color: #ffe0a0; }
+.s9w-option_window .opt-label { margin-right: 8px; white-space: normal; font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9w-option_window .opt-sub-row .opt-label { padding-left: 12px; }
+.s9w-option_window .opt-control { width: 130px; max-width: none; }
+.s9w-option_window .opt-toggle-row .opt-control { width: 16px; }
+.s9w-option_window .opt-toggle-knob { display: none; }
+.s9w-option_window .opt-toggle-row.locked, .s9w-option_window .opt-tuning-group-row.locked .opt-toggle { opacity: 1; }
+.s9w-option_window .opt-toggle-row.locked .opt-label { color: #7a756c; }
+/* The bars of S9's volume: the field, its orange fill and the red stone of its scroll bars, lying. */
+.s9w-option_window .opt-slider { height: 10px; background-color: transparent; border-radius: 0px; decorator: image(s9tex://textbg05.png fill); }
+.s9w-option_window .opt-slider .level-gauge-fill { background-color: transparent; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-option_window .opt-slider-thumb { right: -8px; top: -3px; width: 16px; height: 16px; background-color: transparent; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_huntbtn01.png fill); }
+.s9w-option_window .opt-slider-step { display: none; }
+.s9w-option_window .opt-slider-hit { left: -8px; right: -8px; top: -8px; bottom: -8px; }
+.s9w-option_window .opt-value { width: 36px; margin-left: 8px; font-size: 12px; color: #ffe0a0; }
+.s9w-option_window .option-dropdown { height: 22px; }
+.s9w-option_window .option-dropdown-value, .s9w-option_window .option-dropdown-value:hover, .s9w-option_window .option-dropdown-value.open { height: 22px; line-height: 22px; padding: 0px 22px 0px 7px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-option_window .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { right: 2px; top: 2px; width: 18px; height: 18px; border-width: 0px; transform: none; decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-option_window .option-dropdown-value:hover .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { decorator: image(s9tex://btn_downselect02.png fill); }
+.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
+		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png); }
+.s9w-option_window .option-opens-up .option-dropdown-list { margin-top: 0px; margin-bottom: 1px; }
+.s9w-option_window .option-dropdown-option { height: 20px; line-height: 20px; padding: 0px 7px; font-size: 12px; color: #d8d0c0; }
+.s9w-option_window .option-dropdown-option:hover, .s9w-option_window .option-dropdown-option.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-option_window .opt-row-tip { left: 4px; width: 236px; padding: 8px; font-size: 11px; line-height: 14px; color: #e8e0d0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
+		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png); }
+.s9w-option_window .opt-footer { display: none; }
+/* the player's own tuning of a look */
+.s9w-option_window .opt-tuning-chevron, .s9w-option_window .opt-tuning-chevron.expanded { width: 14px; height: 14px; margin: 0px 4px 0px 0px; vertical-align: middle; border-width: 0px; transform: none; decorator: image(s9tex://btn_rightselect01.png fill); }
+.s9w-option_window .opt-tuning-chevron.expanded { decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-option_window .opt-tuning-group { padding: 4px 4px 6px 12px; background-color: transparent; border-width: 0px; }
+.s9w-option_window .opt-tuning-row { padding: 4px 0px; border-width: 0px; }
+.s9w-option_window .opt-tuning-head { height: auto; min-height: 18px; flex-wrap: wrap; }
+.s9w-option_window .opt-tuning-label { font-size: 12px; white-space: normal; color: #d8d0c0; }
+.s9w-option_window .opt-tuning-state { margin-left: 6px; font-size: 11px; }
+.s9w-option_window .opt-tuning-value { margin-left: 6px; font-size: 12px; color: #ffe0a0; }
+.s9w-option_window .opt-tuning-reset { margin-left: 6px; min-width: 54px; height: 22px; box-sizing: border-box; padding: 0px 8px; line-height: 22px; text-align: center; font-size: 11px; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-option_window .opt-tuning-reset:hover { color: #ffffff; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-option_window .opt-tuning-reset:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-option_window .opt-tuning-bound { width: 40px; font-size: 11px; }
+.s9w-option_window .opt-tuning-slider { margin: 0px 10px; }
+.s9w-option_window .opt-tuning-hit:focus { border-width: 0px; }
+.s9w-option_window .opt-tuning-hit:focus ~ .opt-slider-thumb { decorator: image(s9tex://macro_huntbtn02.png fill); }
+.s9w-option_window .opt-tuning-more-head { padding: 6px 0px 2px 0px; font-size: 12px; color: #d8c8a0; }
+.s9w-option_window .opt-tuning-all { padding: 6px 4px; border-width: 0px; }
+.s9w-option_window .opt-tuning-reason, .s9w-option_window .opt-tuning-error { padding: 4px 0px; font-size: 11px; line-height: 14px; }
+
+/* ---- friends and letters (F): on S9's plain window, at the S9 windows' size (canvasdp in theme.ini: a unit is
+   0.625 dp). S9's window has one size, so the corner handle and the full-height button go. ---- */
+.s9w-friend_shell { min-width: 204.375dp; max-width: 204.375dp; min-height: 399.375dp; max-height: 399.375dp; font-size: 7.5dp; line-height: 9.375dp; color: #d8d0c0; }
+.s9w-friend_shell .window-shell-content, .s9w-friend_shell .window-shell-content.has-title { left: 0px; right: 0px; top: 0px; bottom: 0px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-friend_shell .window-shell-header-rail { left: 7.5dp; right: 7.5dp; top: 17.5dp; height: 28.75dp; background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
+.s9w-friend_shell .modern-joint, .s9w-friend_shell .modern-header-accent { display: none; }
+.s9w-friend_shell .modern-header-text { left: 0px; right: auto; width: 189.375dp; top: 10dp; margin: 0px; padding: 0px; text-align: center; }
+.s9w-friend_shell .modern-header-title { display: block; position: static; transform: none; margin: 0px; padding: 0px; font-size: 7.5dp; line-height: 10.625dp; letter-spacing: 0px; text-transform: none; text-align: center; font-weight: bold; color: #ffe0a0; font-effect: none; }
+.s9w-friend_shell #window_controls { position: static; }
+.s9w-friend_shell #btn_maximize, .s9w-friend_shell #resize { display: none; }
+.s9w-friend_shell #window_controls #btn_close, .s9w-friend_shell #window_controls #btn_close:hover { margin: 0px; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell #window_controls #btn_close:before { content: ""; }
+.s9w-friend_shell #window_controls #btn_minimize, .s9w-friend_shell #window_controls #btn_minimize:hover { position: absolute; left: 157.5dp; top: 26.875dp; width: 11.25dp; height: 11.25dp; margin: 0px; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-friend_shell #window_controls #btn_minimize:hover { decorator: image(s9tex://btn_downselect02.png fill); }
+.s9w-friend_shell #window_controls #btn_minimize:active { decorator: image(s9tex://btn_downselect03.png fill); }
+.s9w-friend_shell #btn_minimize:before { content: ""; }
+.s9w-friend_shell #tabs { left: 13.75dp; right: auto; top: 53.75dp; width: 177.5dp; }
+.s9w-friend_shell .btn, .s9w-friend_shell #tabs .btn { width: 58.75dp; height: 18.75dp; margin: 0px; padding: 0px 2.5dp; line-height: 18.75dp; font-size: 7.5dp; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-friend_shell .btn:hover, .s9w-friend_shell #tabs .btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-friend_shell .btn:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-friend_shell #tabs .btn.selected { color: #ffffff; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-friend_shell #reject { left: 16.25dp; right: auto; top: 76.25dp; height: 12.5dp; line-height: 12.5dp; font-size: 7.5dp; color: #d8d0c0; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell .check, .s9w-friend_shell .row .check { width: 10dp; height: 10dp; margin: 0.625dp 3.75dp 0px 0px; vertical-align: top; }
+.s9w-friend_shell .page { left: 13.75dp; right: auto; top: 92.5dp; bottom: auto; width: 177.5dp; height: 293.75dp; }
+.s9w-friend_shell .headers { height: 12.5dp; line-height: 12.5dp; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-friend_shell .headers button { height: 12.5dp; line-height: 12.5dp; padding: 0px 3.125dp; font-size: 6.875dp; color: #d8c8a0; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell .headers button:hover, .s9w-friend_shell .headers .sorted { color: #ffe0a0; }
+.s9w-friend_shell .scroll-pane { top: 15dp; bottom: auto; height: 251.25dp; padding: 2.5dp 0px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-friend_shell .row { height: 12.5dp; line-height: 12.5dp; padding: 0px 3.125dp; font-size: 7.5dp; background-color: transparent; }
+.s9w-friend_shell .row:hover, .s9w-friend_shell .row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-friend_shell .row.unread { color: #ffffff; }
+.s9w-friend_shell .mail_columns .check_column { width: 15dp; height: 12.5dp; padding: 0px; margin: 0px; }
+.s9w-friend_shell .headers .check_column { margin-left: 3.125dp; }
+.s9w-friend_shell .mail_columns .sender, .s9w-friend_shell .mail_columns .date, .s9w-friend_shell .mail_columns .subject { padding: 0px 1.875dp 0px 0px; box-sizing: border-box; }
+.s9w-friend_shell .friend_columns .name { width: 100dp; }
+.s9w-friend_shell .friend_columns .server { width: 56.25dp; }
+.s9w-friend_shell .mail_columns .sender { width: 41.25dp; }
+.s9w-friend_shell .mail_columns .date { width: 41.25dp; font-size: 6.875dp; }
+.s9w-friend_shell .mail_columns .subject { width: 48.75dp; }
+.s9w-friend_shell .headers .read_state { width: 23.75dp; padding: 0px; }
+.s9w-friend_shell .row .read_state { width: 8.75dp; height: 8.75dp; margin: 1.875dp 0px 0px 3.75dp; background-color: transparent; border-radius: 0px; decorator: image(s9tex://checkbox_0_01.png fill); }
+.s9w-friend_shell .row .read_state.read { background-color: transparent; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-friend_shell .actions { bottom: 0px; height: 22.5dp; text-align: center; }
+.s9w-friend_shell .actions .btn { width: 44.375dp; padding: 0px; font-size: 6.562dp; letter-spacing: 0px; }
+.s9w-friend_shell .actions .btn.wide { width: 87.5dp; }
+.s9w-friend_shell scrollbarvertical { width: 13.75dp; margin: 0px; pointer-events: auto; }
+.s9w-friend_shell scrollbarvertical slidertrack { margin-left: 2.188dp; width: 9.375dp; background-color: transparent; decorator: image(s9tex://scroll_bg02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar { margin-left: 1.875dp; width: 10dp; min-height: 25.625dp; max-height: 25.625dp; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://scroll01.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar:hover { background-color: transparent; decorator: image(s9tex://scroll02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar:active { background-color: transparent; decorator: image(s9tex://scroll03.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowdec { width: 13.75dp; height: 8.75dp; decorator: image(s9tex://scroll_btn01.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowdec:hover { decorator: image(s9tex://scroll_btn02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowinc { width: 13.75dp; height: 8.75dp; decorator: image(s9tex://scroll_btn05.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowinc:hover { decorator: image(s9tex://scroll_btn06.png fill); }

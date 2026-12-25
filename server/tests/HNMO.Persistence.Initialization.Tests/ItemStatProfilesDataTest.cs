@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using System.IO;
 using HNMO.AttributeSystem;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
@@ -23,6 +24,8 @@ internal class ItemStatProfilesDataTest
     private const string Season6 = "Season 6";
 
     private readonly Dictionary<string, (IContext Context, GameConfiguration GameConfiguration)> _readOnlyData = [];
+
+    private static IEnumerable<string> BuiltInProfileNames => BuiltInItemStatProfiles.Names;
 
     /// <summary>
     /// Creates the data of each version once for the tests which only read it.
@@ -130,17 +133,7 @@ internal class ItemStatProfilesDataTest
     [Test]
     public void BuiltInProfilesHoldTodaysNumbers()
     {
-        static IEnumerable<string> DescribeBuiltIn(string name)
-        {
-            var profile = new BasicModel.ItemStatProfile { Name = name };
-            BuiltInItemStatProfiles.Fill(
-                profile,
-                () => new BasicModel.ItemStatTerms(),
-                () => new BasicModel.ItemRequirementFormula(),
-                table => new BasicModel.ItemLevelBonusTable { Name = table },
-                attribute => attribute);
-            return DescribeProfile(profile).ToList();
-        }
+        static IEnumerable<string> DescribeBuiltIn(string name) => DescribeProfile(CreateBuiltIn(name)).ToList();
 
         Assert.Multiple(() =>
         {
@@ -184,6 +177,37 @@ internal class ItemStatProfilesDataTest
                 "shield: level per item level -, excellent level add -, strength per option level -",
                 "  Shield Defense (item): table DefenseIncreaseShields, excellent None, ancient 20/2/0 after level bonus",
             }));
+        });
+    }
+
+    /// <summary>
+    /// Tests that the item stat file of the web and desktop client raises the level and strength requirements as the
+    /// server does, so that a client neither refuses an item which the server allows nor shows another requirement.
+    /// </summary>
+    /// <param name="name">The name of the profile.</param>
+    [TestCaseSource(nameof(BuiltInProfileNames))]
+    public void TheClientsRaiseTheRequirementsAsTheServer(string name)
+    {
+        using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(FindClientItemStats()));
+        var clientDefault = file.RootElement.GetProperty("default").GetProperty("requirements");
+        var clientProfile = file.RootElement.GetProperty("profiles").EnumerateArray()
+            .Where(profile => profile.GetProperty("name").GetString() == name)
+            .Select(profile => profile.TryGetProperty("requirements", out var requirements) ? requirements : clientDefault)
+            .FirstOrDefault(clientDefault);
+        int OfClient(string key) => (clientProfile.TryGetProperty(key, out var value) ? value : clientDefault.GetProperty(key)).GetInt32();
+
+        var serverDefault = CreateBuiltIn(ItemStatProfile.DefaultName);
+        var serverProfile = CreateBuiltIn(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OfClient("levelPerItemLevel"), Is.EqualTo(serverProfile.LevelPerItemLevel ?? serverDefault.LevelPerItemLevel), "level per item level");
+            Assert.That(OfClient("excellentLevelAdd"), Is.EqualTo(serverProfile.ExcellentLevelAdd ?? serverDefault.ExcellentLevelAdd), "excellent level add");
+            if (name is "weapon" or "armor" or "shield" or "sceptre" or "book")
+            {
+                // Only these items have a strength requirement and an additional option.
+                Assert.That(OfClient("strengthPerOptionLevel"), Is.EqualTo(serverProfile.StrengthPerOptionLevel ?? serverDefault.StrengthPerOptionLevel), "strength per option level");
+            }
         });
     }
 
@@ -527,6 +551,32 @@ internal class ItemStatProfilesDataTest
             Assert.That(differentTables, Has.All.Contains("Own maximum damage increase of one sword"));
             Assert.That(DescribePowerUpTables(gameConfiguration), Is.EqualTo(powerUpTables));
         });
+    }
+
+    private static ItemStatProfile CreateBuiltIn(string name)
+    {
+        var profile = new BasicModel.ItemStatProfile { Name = name };
+        BuiltInItemStatProfiles.Fill(
+            profile,
+            () => new BasicModel.ItemStatTerms(),
+            () => new BasicModel.ItemRequirementFormula(),
+            table => new BasicModel.ItemLevelBonusTable { Name = table },
+            attribute => attribute);
+        return profile;
+    }
+
+    private static string FindClientItemStats()
+    {
+        for (var directory = new DirectoryInfo(TestContext.CurrentContext.TestDirectory); directory is not null; directory = directory.Parent)
+        {
+            var path = Path.Combine(directory.FullName, "client", "src", "bin", "Data", "Items", "Stats", "ItemStats.json");
+            if (File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        throw new FileNotFoundException("The item stat file of the clients wasn't found above the test directory.");
     }
 
     private static async Task<(IContext Context, GameConfiguration GameConfiguration)> CreateAsync(string version)

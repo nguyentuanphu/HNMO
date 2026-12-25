@@ -225,6 +225,15 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     }
 
     /// <summary>
+    /// Gets a value indicating whether an item is locked by its owner, without telling the player.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if the item is locked.</returns>
+    public bool IsLocked(Player player, Item item) =>
+        player.Account?.LoginName is { Length: > 0 } login && this.GetEngine().IsLocked(login, HNMO.Persistence.ObjectExtensions.GetId(item), DateTime.UtcNow);
+
+    /// <summary>
     /// Refuses a use of a locked item (trade, sale, drop, personal store, mix) with a message.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -237,15 +246,15 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             return true;
         }
 
-        if (player.Account?.LoginName is not { Length: > 0 } login || !this.GetEngine().IsLocked(login, HNMO.Persistence.ObjectExtensions.GetId(item), DateTime.UtcNow))
+        if (!this.IsLocked(player, item))
         {
             return false;
         }
 
         var name = Describe(item);
         await player.ShowBlueMessageAsync(IsVietnamese(player)
-            ? $"{name} đang bị khóa (bảo vệ tài khoản): không thể giao dịch, bán, vứt, bày bán hay ép. Mở khóa trên trang tài khoản hoặc bằng /unlockitem."
-            : $"{name} is locked (account safety): it can't be traded, sold, dropped, put in a store or mixed. Unlock it on the account page or with /unlockitem.").ConfigureAwait(false);
+            ? $"{name} đang bị khóa (bảo vệ tài khoản): không thể giao dịch, bán, vứt, bày bán, ép, nộp nhiệm vụ hay dùng để trả phí. Mở khóa trên trang tài khoản hoặc bằng /unlockitem."
+            : $"{name} is locked (account safety): it can't be traded, sold, dropped, put in a store, mixed, handed in or used as a payment. Unlock it on the account page or with /unlockitem.").ConfigureAwait(false);
         return true;
     }
 

@@ -13,6 +13,9 @@
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
+#   POSTGRES_WIN_CRT_DIR: folder containing Windows VC++ runtime DLLs (vcruntime140.dll,
+#     vcruntime140_1.dll, msvcp140.dll) to bundle into postgres/bin/ when POSTGRES_DIR is used.
+#   HNMO_ALLOW_MISSING_PG_CRT=1: warn instead of failing if any of the 3 VC++ runtime DLLs is missing.
 #   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
 #   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
 #   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
@@ -48,7 +51,11 @@ REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 
 # Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
 BUILD_META_DIR="$(mktemp -d)"
-trap 'rm -rf "$BUILD_META_DIR"' EXIT
+S9_STAGE=""
+S9_WORK=""
+ALLOWLIST_FILE=""
+S9_ALLOWLIST_FILE=""
+trap 'rm -rf "$BUILD_META_DIR" ${S9_STAGE:+"$S9_STAGE"} ${S9_WORK:+"$S9_WORK"} ${ALLOWLIST_FILE:+"$ALLOWLIST_FILE"} ${S9_ALLOWLIST_FILE:+"$S9_ALLOWLIST_FILE"}' EXIT
 python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 # An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
@@ -121,6 +128,62 @@ fi
 _HNMO_TEST_KEY="${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-${HNMO_TEST_KEY:-}}"
 if [ -n "$_HNMO_TEST_KEY" ]; then
   HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
+fi
+
+# The native security library (HNMO.Security.Native) for the systems of this package. It has to be there before the programs
+# are built: they get the list of the systems which really have it (HnmoNativeRequiredRids), so that only a package which came
+# with the library misses it later. HNMO_BUILD_NATIVE_SECURITY=1 builds it, or stops here when it can't be had; without the
+# switch the package has none: one left over from an earlier build must not get into a release. Each library has to have the
+# current checks and the key of this package; the one for this computer then checks the finished package (at the end).
+native_lib_name_for_rid() {
+  case "$1" in
+    win-*) echo "HNMO.Security.Native.dll" ;;
+    osx-*) echo "libHNMO.Security.Native.dylib" ;;
+    *) echo "libHNMO.Security.Native.so" ;;
+  esac
+}
+native_lib_path_for_rid() { echo "$SERVER_SOURCE/bin/Release/Native/$1/publish/$(native_lib_name_for_rid "$1")"; }
+case "$RUNTIME" in
+  portable) native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64) ;;
+  macos) native_rids=(osx-x64 osx-arm64) ;;
+  *) native_rids=("$RUNTIME") ;;
+esac
+NATIVE_PROJECT="$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj"
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ]; then
+  if [ ! -f "$(native_lib_path_for_rid "$RUNTIME")" ] || [ "${HNMO_REBUILD_NATIVE_SECURITY:-0}" = 1 ]; then
+    if [ ! -f "$NATIVE_PROJECT" ]; then
+      echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 cannot build HNMO.Security.Native (missing $NATIVE_PROJECT) and prebuilt $(native_lib_path_for_rid "$RUNTIME") is absent." >&2
+      exit 1
+    fi
+    echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
+    dotnet publish "$NATIVE_PROJECT" -c Release -r "$RUNTIME" \
+      "${HNMO_PACKAGED_PROPS[@]}" \
+      -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+      -p:AllowedReferenceRelatedFileExtensions=.no-related-files -v quiet
+  fi
+fi
+native_required=()
+missing_native=()
+native_package_key="${_HNMO_TEST_KEY:-$WEB/tools/hnmo/integrity-pub.pem}"
+for nrid in "${native_rids[@]}"; do
+  if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" != 1 ]; then
+    if [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+      echo "Not taking the security library for $nrid which is already built: HNMO_BUILD_NATIVE_SECURITY isn't 1"
+    fi
+  elif [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+    python3 "$WEB/tools/hnmo/check-native-library.py" "$(native_lib_path_for_rid "$nrid")" --key "$native_package_key"
+    native_required+=("$nrid")
+  else
+    missing_native+=("$nrid/$(native_lib_name_for_rid "$nrid") ($(native_lib_path_for_rid "$nrid"))")
+  fi
+done
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "${#missing_native[@]}" -gt 0 ]; then
+  echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires prebuilt native security libraries for $RUNTIME, missing:" >&2
+  printf '  - %s\n' "${missing_native[@]}" >&2
+  exit 1
+fi
+if [ "${#native_required[@]}" -gt 0 ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoNativeRequiredRids=$(IFS=+; echo "${native_required[*]}")")
 fi
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
@@ -240,57 +303,17 @@ strip_debug_artifacts() {
 }
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 
-# Optionally bundle prebuilt/native AOT security core library for the target runtime.
-native_lib_name_for_rid() {
-  case "$1" in
-    win-*) echo "HNMO.Security.Native.dll" ;;
-    osx-*) echo "libHNMO.Security.Native.dylib" ;;
-    *) echo "libHNMO.Security.Native.so" ;;
-  esac
-}
+# The native security libraries found above.
 native_lib_name="$(native_lib_name_for_rid "$RUNTIME")"
-NATIVE_PREBUILT="$SERVER_SOURCE/bin/Release/Native/$RUNTIME/publish/$native_lib_name"
-if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ]; then
-  if [ ! -f "$NATIVE_PREBUILT" ] || [ "${HNMO_REBUILD_NATIVE_SECURITY:-0}" = 1 ]; then
-    if [ -f "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" ]; then
-      echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
-      dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" \
-        -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
-        -p:AllowedReferenceRelatedFileExtensions=.no-related-files -v quiet
-    else
-      echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 cannot build HNMO.Security.Native (missing $SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj) and prebuilt $NATIVE_PREBUILT is absent." >&2
-      exit 1
-    fi
-  fi
-  if [ ! -f "$NATIVE_PREBUILT" ]; then
-    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires native security library $NATIVE_PREBUILT for $RUNTIME, but it is missing." >&2
-    exit 1
-  fi
-fi
-if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-  if [ "$RUNTIME" = macos ]; then
-    native_rids=(osx-x64 osx-arm64)
-  else
-    native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64)
-  fi
-  missing_native=()
-  for nrid in "${native_rids[@]}"; do
-    nfile_name="$(native_lib_name_for_rid "$nrid")"
-    nsrc="$SERVER_SOURCE/bin/Release/Native/$nrid/publish/$nfile_name"
-    if [ -f "$nsrc" ]; then
+if [ "${#native_required[@]}" -gt 0 ]; then
+  for nrid in "${native_required[@]}"; do
+    if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
       mkdir -p "$OUT/server/runtimes/$nrid/native"
-      cp -f "$nsrc" "$OUT/server/runtimes/$nrid/native/$nfile_name"
-    elif [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ]; then
-      missing_native+=("$nrid/$nfile_name ($nsrc)")
+      cp -f "$(native_lib_path_for_rid "$nrid")" "$OUT/server/runtimes/$nrid/native/$(native_lib_name_for_rid "$nrid")"
+    else
+      cp -f "$(native_lib_path_for_rid "$nrid")" "$OUT/server/$native_lib_name"
     fi
   done
-  if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "${#missing_native[@]}" -gt 0 ]; then
-    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires prebuilt native security libraries for $RUNTIME, missing:" >&2
-    printf '  - %s\n' "${missing_native[@]}" >&2
-    exit 1
-  fi
-elif [ -f "$NATIVE_PREBUILT" ]; then
-  cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
 # Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.
@@ -379,12 +402,84 @@ trim_postgres_dir() {
   fi
 }
 
+to_posix_path() {
+  local p="$1"
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+find_dll_in_dir() {
+  local dir="$1" dll="$2"
+  [ -d "$dir" ] || return 0
+  find "$dir" -maxdepth 1 -type f -iname "$dll" 2>/dev/null | head -1
+}
+
+bundle_postgres_win_crt() {
+  local pg_bin="$1"
+  [ -f "$pg_bin/postgres.exe" ] || return 0
+  local required_dlls=(vcruntime140.dll vcruntime140_1.dll msvcp140.dll)
+  local search_dirs=()
+  if [ -n "${POSTGRES_WIN_CRT_DIR:-}" ]; then
+    search_dirs+=("$(to_posix_path "$POSTGRES_WIN_CRT_DIR")")
+  fi
+  local vc_redist="${VCToolsRedistDir:-${VCTOOLSREDISTDIR:-}}"
+  if [ -n "$vc_redist" ]; then
+    local vc_posix crt_dir
+    vc_posix="$(to_posix_path "$vc_redist")"
+    vc_posix="${vc_posix%/}"
+    for crt_dir in "$vc_posix"/x64/Microsoft.VC*.CRT; do
+      [ -d "$crt_dir" ] && search_dirs+=("$crt_dir")
+    done
+  fi
+  local sysroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  if [ -n "$sysroot" ]; then
+    local sys_posix
+    sys_posix="$(to_posix_path "$sysroot")"
+    sys_posix="${sys_posix%/}"
+    [ -d "$sys_posix/System32" ] && search_dirs+=("$sys_posix/System32")
+  elif [ -d "/c/Windows/System32" ]; then
+    search_dirs+=("/c/Windows/System32")
+  fi
+
+  local missing_dlls=()
+  local dll match dir
+  for dll in "${required_dlls[@]}"; do
+    if [ -n "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      continue
+    fi
+    match=""
+    for dir in "${search_dirs[@]}"; do
+      match="$(find_dll_in_dir "$dir" "$dll")"
+      if [ -n "$match" ]; then
+        cp -f "$match" "$pg_bin/$dll"
+        break
+      fi
+    done
+    if [ -z "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      missing_dlls+=("$dll")
+    fi
+  done
+
+  if [ "${#missing_dlls[@]}" -gt 0 ]; then
+    if [ "${HNMO_ALLOW_MISSING_PG_CRT:-0}" = 1 ]; then
+      echo "WARNING: missing Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (allowed by HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+    else
+      echo "ERROR: missing required Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (set POSTGRES_WIN_CRT_DIR or HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+      exit 1
+    fi
+  fi
+}
+
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
 if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
   trim_postgres_dir "$OUT/postgres"
+  bundle_postgres_win_crt "$OUT/postgres/bin"
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
@@ -447,7 +542,10 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
   fi
   echo "Copying the finished game data from $HNMO_DATA_FROM"
   cp -r "$HNMO_DATA_FROM/Data" "$OUT/Data"
-  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then cp -r "$HNMO_DATA_FROM/Data_S9" "$OUT/Data_S9"; fi
+  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then
+    echo "ERROR: HNMO_DATA_FROM=$HNMO_DATA_FROM uses legacy Data_S9; expected Data/packs/s9." >&2
+    exit 1
+  fi
   if [ -d "$HNMO_DATA_FROM/web/wwwroot/data/Sound" ]; then
     rm -rf "$OUT/web/wwwroot/data/Sound"
     cp -r "$HNMO_DATA_FROM/web/wwwroot/data/Sound" "$OUT/web/wwwroot/data/Sound"
@@ -455,12 +553,12 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
 elif [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
-  # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to
+  # The Season 9 pack lives at Data/packs/s9, served under /data/s9/ (the pack first, Data/packs for the rest) to
   # players of Season 9 worlds only. It is made from the repository's Season 9 data (client/src/bin/Data_S9: the
   # files Season 9 adds or changes over Data, and Data_S9.same-as-Data.txt) by build-s9-pack.mjs, with the
   # allowlist of the base game, so it also holds the base files a Season 9 model needs and this folder's Data
-  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. It must never be copied into Data: files of
-  # the same name would replace what Season 6 worlds show.
+  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. Stage outside $OUT so $OUT/Data_S9 is never created.
+  S9_STAGE=""
   S9_SOUND_DIRS=()
   S9_REPO_DATA="$CLIENT_REPO/src/bin/Data_S9"
   if [ -z "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$S9_REPO_DATA" ]; then
@@ -471,15 +569,19 @@ elif [ "$WITH_DATA" = 1 ]; then
       "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
     HNMO_S9_DATA_DIR="$S9_WORK/pack"
   fi
-  if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
-    echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
-    mkdir -p "$OUT/Data_S9"
-    cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
-    for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
+  if [ -n "${HNMO_S9_DATA_DIR:-}" ]; then
+    if [ ! -d "$HNMO_S9_DATA_DIR" ]; then
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR does not exist or is not a directory." >&2
+      exit 1
+    fi
+    echo "Staging the Season 9 data pack from $HNMO_S9_DATA_DIR outside package output"
+    S9_STAGE="$(mktemp -d)"
+    cp -rf "$HNMO_S9_DATA_DIR/." "$S9_STAGE/"
+    for dir in Sound Music; do [ -d "$S9_STAGE/$dir" ] && S9_SOUND_DIRS+=("$S9_STAGE/$dir"); done
   fi
   [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
-  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and Data_S9 before packing.
-  for staged_dir in "$OUT/Data" "$OUT/Data_S9"; do
+  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and S9 delta before packing.
+  for staged_dir in "$OUT/Data" ${S9_STAGE:+"$S9_STAGE"}; do
     if [ -d "$staged_dir" ]; then
       find "$staged_dir" -type f \( \
         -iname '*.psd' -o -iname '*.attbak' -o -iname '*.bak' -o -iname '*.tmp' \
@@ -526,7 +628,7 @@ elif [ "$WITH_DATA" = 1 ]; then
   fi
 
   # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
-  # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
+  # pack indexes, this one names the loose file). Season 9 files are packed separately into Data/packs/s9.
   python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT/Data"
   PACK_ARGS=()
   if [ "$STRIP_KTX2_SOURCES" = 1 ]; then
@@ -548,26 +650,60 @@ elif [ "$WITH_DATA" = 1 ]; then
   DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_AFTER_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
 
-  if [ -d "$OUT/Data_S9" ]; then
-    S9_BEFORE_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_BEFORE_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+  if [ -n "$S9_STAGE" ] && [ -d "$S9_STAGE" ]; then
+    S9_BEFORE_FILES="$(find "$S9_STAGE" -type f | wc -l | tr -d ' ')"
+    S9_BEFORE_MB="$(du -sm "$S9_STAGE" | awk '{print $1}')"
     S9_ALLOWLIST_FILE="$(mktemp)"
-    echo "Building web Data_S9 allowlist and packing Data_S9/packs"
-    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' \
+    (cd "$S9_STAGE" && find . -type f ! -path './packs/*' ! -regex '^\./[^/]*\.[hH][pP][kK]$' \
       ! -iname '*.psd' ! -iname '*.attbak' ! -iname '*.bak' ! -iname '*.tmp' \
       ! -iname '*.xcf' ! -iname '*.pdn' ! -iname '*.orig' \
       ! -iname 'thumbs.db' ! -iname 'desktop.ini' ! -iname 'descript.ion' ! -iname '.ds_store' \
       | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
-    if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
-      echo "Converting Data_S9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
-      node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data_S9" "$S9_ALLOWLIST_FILE"
+    S9_LOOSE_COUNT="$(wc -l < "$S9_ALLOWLIST_FILE" | tr -d ' ')"
+    S9_PREPACKED_TOP="$(find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
+    S9_PREPACKED_SUB=0
+    if [ -d "$S9_STAGE/packs" ]; then
+      S9_PREPACKED_SUB="$(find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
     fi
-    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    if [ "$S9_PREPACKED_TOP" -gt 0 ] && [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains .hpk packs at both the root and packs/; layout is ambiguous." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -gt 0 ] && { [ "$S9_PREPACKED_TOP" -gt 0 ] || [ "$S9_PREPACKED_SUB" -gt 0 ]; }; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR mixes loose Season 9 files and pre-packed .hpk files; provide either loose source files or a pre-packed directory." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -eq 0 ]; then
+      if [ "$S9_PREPACKED_TOP" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      elif [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files from packs/ into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      else
+        rm -f "$S9_ALLOWLIST_FILE"
+        echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains no loose Season 9 files or .hpk packs." >&2
+        exit 1
+      fi
+    else
+      echo "Building web Season 9 allowlist and packing Data/packs/s9"
+      if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+        echo "Converting Season 9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+        node "$WEB/tools/convert-textures-ktx2.mjs" "$S9_STAGE" "$S9_ALLOWLIST_FILE"
+      fi
+      mkdir -p "$OUT/Data/packs/s9"
+      dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+        --pack "$S9_STAGE" "$OUT/Data/packs/s9" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    fi
     rm -f "$S9_ALLOWLIST_FILE"
-    find "$OUT/Data_S9" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
-    S9_AFTER_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_AFTER_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+    rm -rf "$S9_STAGE"
+    S9_STAGE=""
+    S9_AFTER_FILES="$(find "$OUT/Data/packs/s9" -type f | wc -l | tr -d ' ')"
+    S9_AFTER_MB="$(du -sm "$OUT/Data/packs/s9" | awk '{print $1}')"
   fi
 else
   mkdir -p "$OUT/Data"
@@ -591,6 +727,8 @@ notice() { printf '=============================================================
   cat "$WEB/node_modules/three/LICENSE"; printf '\n\n'
   notice 'DejaVu fonts (Bitstream Vera / DejaVu licence), the text of the web game'
   cat "$WEB/public/fonts/DejaVuSans-LICENSE"; printf '\n\n'
+  notice 'LibJpeg.NET (BSD licence), reads and writes the JPG pictures of the cash shop banner'
+  cat "$SERVER_SOURCE/licenses/LibJpeg.NET-LICENSE.txt"; printf '\n\n'
   if [ -n "${POSTGRES_DIR:-}${POSTGRES_UNIX_DIR:-}" ]; then
     notice 'PostgreSQL (PostgreSQL License), the save game database'
     printf 'PostgreSQL is released under the PostgreSQL License: https://www.postgresql.org/about/licence/\n'
@@ -636,6 +774,10 @@ case "$RUNTIME" in
       fi
     fi
     ;;
+  linux-x64|linux-arm64)
+    # The same host window for Linux; start-hnmo.sh --gui opens it where there is a screen.
+    "$WEB/tools/hnmo/publish-host-window.sh" "$OUT" "$RUNTIME" "${HNMO_PACKAGED_PROPS[@]}"
+    ;;
 esac
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
@@ -659,7 +801,7 @@ case "$RUNTIME" in
 esac
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
-# note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
+# note, which is kept outside this repository. See also PROTECTION.md.
 PROJECT_ID="$(cat "$REPO_ROOT/PROJECT_ID.txt")"
 STAMP="HNMO-$PROJECT_ID-$(date -u +%Y%m%d)"
 # 1) A hidden dot-file at a non-obvious path.
@@ -720,6 +862,9 @@ if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIA
   sign_args=(sign --folder "$OUT" --target "$RUNTIME")
   [ -n "${HNMO_TRUSTED_PUBLIC_KEY:-}" ] && sign_args+=(--trusted-public-key "$HNMO_TRUSTED_PUBLIC_KEY")
   python3 "$WEB/tools/package-signing.py" "${sign_args[@]}"
+  if [ "${#native_required[@]}" -gt 0 ]; then
+    python3 "$WEB/tools/hnmo/check-native-library.py" --package "$OUT" "$RUNTIME"
+  fi
 else
   echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
 fi
@@ -728,7 +873,7 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["bu
 echo ""
 echo "Package summary ($OUT):"
 printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
-for dir in Data Data_S9 server web runtime postgres licenses; do
+for dir in Data Data/packs/s9 server web runtime postgres licenses; do
   if [ -d "$OUT/$dir" ]; then
     fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
     mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
@@ -740,7 +885,7 @@ if [ -n "${DATA_BEFORE_FILES:-}" ]; then
     "$DATA_BEFORE_FILES" "$DATA_BEFORE_MB" "$DATA_AFTER_FILES" "$DATA_AFTER_MB"
 fi
 if [ -n "${S9_BEFORE_FILES:-}" ]; then
-  printf '  Data_S9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
+  printf '  Data/packs/s9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
     "$S9_BEFORE_FILES" "$S9_BEFORE_MB" "$S9_AFTER_FILES" "$S9_AFTER_MB"
 fi
 if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then

@@ -70,6 +70,27 @@ public class CastleSiegeGuildSelectionTests
     }
 
     /// <summary>
+    /// Verifies that a new owner becomes the defence when the guilds of the battle are already selected.
+    /// </summary>
+    /// <param name="state">The state in which the owner is changed.</param>
+    /// <param name="isSelectedAgain">Whether the guilds are selected again.</param>
+    [TestCase(CastleSiegeState.Notify, true)]
+    [TestCase(CastleSiegeState.Ready, true)]
+    [TestCase(CastleSiegeState.End, false)]
+    public async ValueTask ANewOwnerBecomesTheDefenceAsync(CastleSiegeState state, bool isSelectedAgain)
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        await CastleSiegeGuildSelector.SelectGuildsAsync(fixture.Context).ConfigureAwait(false);
+        fixture.Context.CurrentState = state;
+        fixture.Context.SiegeData.OwnerGuildId = fixture.AlphaPersistentGuildId;
+
+        await CastleSiegeGuildSelector.UpdateAfterOwnerChangeAsync(fixture.Context).ConfigureAwait(false);
+
+        Assert.That(fixture.Context.GetSelectedGuild(AlphaGuildId).Side == CastleSiegeJoinSide.Defense, Is.EqualTo(isSelectedAgain));
+        Assert.That(fixture.Context.MiddleOwnerGuildId == fixture.AlphaPersistentGuildId, Is.EqualTo(isSelectedAgain));
+    }
+
+    /// <summary>
     /// Verifies that ineligible registrations do not consume an attacking side.
     /// </summary>
     /// <param name="hasMarks">Whether the highest-ranked guild submitted marks.</param>

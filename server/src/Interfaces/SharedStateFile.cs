@@ -22,6 +22,9 @@ using System.Threading;
 /// </remarks>
 public static class SharedStateFile
 {
+    /// <summary>What <see cref="KeepDamagedCopy"/> adds to the name; such a copy stays on its computer, in no backup.</summary>
+    public const string DamagedCopyExtension = ".damaged";
+
     /// <summary>How long a writer waits for another one before it writes without the lock (never stop for it).</summary>
     public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
 
@@ -48,7 +51,7 @@ public static class SharedStateFile
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockFile))!);
                 return new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (waited.Elapsed < limit)
+            catch (IOException ex) when (waited.Elapsed < limit && !IsReadOnlyMedium(ex))
             {
                 Thread.Sleep(20);
             }
@@ -56,6 +59,27 @@ public static class SharedStateFile
             {
                 return null;
             }
+        }
+    }
+
+    // Nobody holds the file: this place takes no file at all, so waiting changes nothing.
+    private static bool IsReadOnlyMedium(IOException error)
+        => OperatingSystem.IsWindows() ? (error.HResult & 0xFFFF) == 19 : error.HResult == 30;
+
+    /// <summary>
+    /// Keeps a copy of a damaged state file (<c>&lt;file&gt;.damaged</c>, the latest one) before it is written anew, so what is
+    /// left of it isn't lost.
+    /// </summary>
+    /// <param name="stateFile">The state file.</param>
+    public static void KeepDamagedCopy(string stateFile)
+    {
+        try
+        {
+            File.Copy(stateFile, stateFile + DamagedCopyExtension, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only a help for later; the state is written all the same.
         }
     }
 

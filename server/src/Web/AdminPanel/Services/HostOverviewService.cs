@@ -100,6 +100,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="DatabaseCrashRecoveries">Optional startup crash recoveries from interrupted snapshot swaps.</param>
 /// <param name="PendingDatabaseCleanups">Optional leftover <c>_old_</c> database copies pending cleanup after restore.</param>
 /// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
+/// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -118,7 +119,8 @@ public sealed record HostOverview(
     IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
     IReadOnlyList<DatabaseCrashRecoveryNotice>? DatabaseCrashRecoveries = null,
     IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null,
-    IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null);
+    IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null,
+    bool DeveloperMachineExempt = false);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -241,7 +243,8 @@ public sealed class HostOverviewService
             this._readNameDuplicates(),
             DatabaseRecoveryHealth.CurrentCrashRecoveries,
             DatabaseRecoveryHealth.CurrentPendingCleanups,
-            this._readStorageOverflows());
+            this._readStorageOverflows(),
+            DeveloperHub.IsDeveloperMachineExempt(this._clock()));
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -469,7 +472,7 @@ public sealed class HostOverviewService
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(1.5));
             await client.ConnectAsync(host, port, timeout.Token).ConfigureAwait(false);
-            return true;
+            return !HNMO.Network.SelfConnection.Reset(client.Client);
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException or IOException or NotSupportedException)
         {

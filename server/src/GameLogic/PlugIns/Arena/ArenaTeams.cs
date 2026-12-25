@@ -287,6 +287,7 @@ public sealed class ArenaTeams
             Battle? start = null;
             Battle? finish = null;
             Battle? close = null;
+            List<(Player Player, int Side)>? fighting = null;
             lock (this._gate)
             {
                 // Only who left the game leaves the queue: a map change (or a respawn) is no reason.
@@ -318,6 +319,10 @@ public sealed class ArenaTeams
                         this._battle = null;
                         close = battle;
                     }
+                    else if (!battle.Ended)
+                    {
+                        fighting = battle.Sides.Select(e => (e.Key, e.Value)).ToList();
+                    }
                 }
                 else if (this.MapBusy?.Invoke() != true)
                 {
@@ -341,6 +346,14 @@ public sealed class ArenaTeams
                         this._queue.RemoveAll(e => e.Players.Any(start.Sides.ContainsKey));
                         this._battle = start;
                     }
+                }
+            }
+
+            if (fighting is not null)
+            {
+                foreach (var (player, side) in fighting)
+                {
+                    await ArenaRules.BringBackAsync(player, this._configuration.TeamMapNumber, this.GateOf(gameContext, side)).ConfigureAwait(false);
                 }
             }
 

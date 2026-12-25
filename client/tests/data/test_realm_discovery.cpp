@@ -446,6 +446,49 @@ TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none
     CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
 }
 
+TEST_CASE("The connect port the client was started with makes its realm the active one, in all four realms [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "arena": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 }
+    })");
+    REQUIRE(res.ok);
+
+    auto& cache = RealmSessionCache::Instance();
+    const std::vector<std::pair<uint16_t, RealmKey>> starts{
+        {44506, RealmKey::SeasonNine},
+        {44606, RealmKey::Arena},
+        {44706, RealmKey::Classic},
+        {44406, RealmKey::SeasonSix},
+    };
+    for (const auto& [port, realm] : starts)
+    {
+        // A fresh client believes in Season 6.3 until it has read the server's realms.
+        cache.SwitchRealm(RealmKey::SeasonSix, 0);
+        CHECK(ActivateRealmOfConnectPort(res, port) == port);
+        CHECK(cache.ActiveRealm() == realm);
+        CHECK(cache.ActiveConnectPort() == port);
+        CHECK(cache.Discovery().ok);
+    }
+
+    // A port of no realm goes to the preferred realm and its port.
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(ActivateRealmOfConnectPort(res, 44407) == 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+
+    // Without a valid discovery nothing changes.
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    SeasonsDiscoveryResult failed = res;
+    failed.ok = false;
+    CHECK(ActivateRealmOfConnectPort(failed, 44406) == 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+
+    cache.ClearAll();
+}
+
 TEST_CASE("Arena is supported on desktop only when active and fetches /website/data/arena [data][season]")
 {
     CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonSix));
@@ -808,6 +851,49 @@ TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Clas
     REQUIRE(arenaOnly.ok);
     CHECK(RealmTabsToShow(arenaOnly) == std::vector<RealmKey>{RealmKey::Arena});
     CHECK(PreferredDesktopRealm(arenaOnly) == RealmKey::Arena);
+}
+
+TEST_CASE("payments stay off until the host's settings say otherwise, in all four realms [data][season][ingameshop]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    const auto receive = [&cs](const std::string& settings)
+    {
+        const std::size_t size = 5 + settings.size();
+        std::vector<BYTE> packet{0xC2, static_cast<BYTE>(size >> 8), static_cast<BYTE>(size & 0xFF), 0xF5, 0x59};
+        packet.insert(packet.end(), settings.begin(), settings.end());
+        return cs.HandlePacket(packet.data(), static_cast<int32_t>(packet.size()));
+    };
+
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
+    {
+        const std::string season(SeasonKeyForRealm(realm));
+        CAPTURE(season);
+        cache.ClearAll();
+        cs.Reset();
+        cache.SwitchRealm(realm, 44406);
+        CHECK_FALSE(cs.PaymentsEnabled());
+
+        const std::string start = R"({"v":2,"season":")" + season + R"(","isClassic":)" +
+                                  (realm == RealmKey::Classic ? "true" : "false") + R"(,"cashShop":)";
+        REQUIRE(receive(start + R"(true,"payments":true})"));
+        CHECK(cs.PaymentsEnabled());
+        CHECK(cs.CashShopEnabled());
+
+        // The host turned both off meanwhile; an older server says nothing about payments.
+        REQUIRE(receive(start + R"(false,"payments":false})"));
+        CHECK_FALSE(cs.PaymentsEnabled());
+        CHECK_FALSE(cs.CashShopEnabled());
+        REQUIRE(receive(start + "true}"));
+        CHECK_FALSE(cs.PaymentsEnabled());
+
+        REQUIRE(receive(start + R"(true,"payments":true})"));
+        cs.Reset();
+        CHECK_FALSE(cs.PaymentsEnabled());
+    }
+
+    cache.ClearAll();
+    cs.Reset();
 }
 
 TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")

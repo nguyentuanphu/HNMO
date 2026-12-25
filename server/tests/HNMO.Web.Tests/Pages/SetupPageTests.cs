@@ -5,9 +5,11 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Bunit;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -104,6 +106,28 @@ public class SetupPageTests
         Assert.That(this._initialization.CreatedTestAccounts, Is.True);
     }
 
+    /// <summary>The Shared Host's database holds every season's accounts: the page never offers to create it anew.</summary>
+    [Test]
+    public void SharedHostDoesNotOfferToRecreateItsDatabase()
+    {
+        this._contextProvider.Setup(p => p.IsDatabaseUpToDateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var previousMode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            var cut = this._context.Render<Setup>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.FindAll("#setup-shared-host"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("button.btn-primary, button.btn-warning, #headingTwo"), Is.Empty);
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>
     /// A failed update of the database schema is reported, instead of throwing in the event handler.
     /// </summary>
@@ -157,6 +181,63 @@ public class SetupPageTests
         cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain(Resources.JsonBackup)));
         Assert.That(cut.FindAll("a[href='admin/backup/snapshot']"), Has.Count.EqualTo(hasSnapshotService ? 1 : 0));
         Assert.That(cut.FindAll("a[href^='admin/backup?']"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A backup above a limit is refused in the language of the page, before the database is re-created.
+    /// </summary>
+    /// <param name="culture">The language of the page.</param>
+    /// <param name="expectedText">A part of the expected text.</param>
+    [TestCase("en", "The database was left untouched.")]
+    [TestCase("vi", "Cơ sở dữ liệu không bị thay đổi.")]
+    public void BackupAboveALimitLeavesTheDatabaseUntouched(string culture, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var backupService = new Mock<IBackupService>();
+        backupService.Setup(s => s.ContainsRestorableData(It.IsAny<Stream>())).Returns(true);
+        backupService.Setup(s => s.EnsureWithinLimits(It.IsAny<Stream>())).Throws(new BackupLimitException(BackupLimitKind.EntrySize, 512 * BackupLimits.Megabyte, "Account_1.json"));
+        this._context.Services.AddSingleton(backupService.Object);
+        var cut = this._context.Render<Setup>();
+
+        cut.FindComponents<InputFile>()[1].UploadFiles(InputFileContent.CreateFromText("content", "backup.zip"));
+
+        cut.WaitForAssertion(() => Assert.That(cut.Find("p.text-danger").TextContent, Does.Contain(expectedText)));
+        Assert.That(cut.Find("p.text-danger").TextContent, Does.Contain("Account_1.json").And.Contain("512"));
+        this._contextProvider.Verify(p => p.ReCreateDatabaseAsync(It.IsAny<bool>()), Times.Never);
+        backupService.Verify(s => s.RestoreBackupAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Every reason has its own text in both languages, and a broken entry is named with the reason.
+    /// </summary>
+    /// <param name="culture">The language of the page.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void ImportFailureTextsNameTheReason(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var texts = Enum.GetValues<BackupLimitKind>()
+            .Select(kind => AdminPanel.Pages.Setup.GetImportFailureText(new BackupLimitException(kind, 7 * BackupLimits.Megabyte, "Account_1.json")))
+            .ToList();
+        var broken = AdminPanel.Pages.Setup.GetImportFailureText(new BackupEntryException("Account_2.json", new InvalidOperationException("Path: $.Name")));
+
+        Assert.That(texts.Append(broken), Is.Unique);
+        Assert.That(broken, Does.Contain("Account_2.json").And.Contain("Path: $.Name"));
+    }
+
+    /// <summary>
+    /// A file which is too big isn't even read.
+    /// </summary>
+    [Test]
+    public void TooBigFileIsNotRead()
+    {
+        var file = new Mock<IBrowserFile>();
+        file.SetupGet(f => f.Size).Returns(BackupLimits.Default.MaximumFileSize + 1);
+
+        var exception = Assert.ThrowsAsync<BackupLimitException>(async () => await AdminPanel.Pages.Setup.ReadFileAsync(file.Object).ConfigureAwait(false));
+
+        Assert.That(exception!.Kind, Is.EqualTo(BackupLimitKind.FileSize));
+        file.Verify(f => f.OpenReadStream(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     /// <summary>

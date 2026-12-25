@@ -103,7 +103,7 @@ public static class VipStateWriter
         }
 
         var hostZone = (resolveTimeZone ?? HNMO.Interfaces.HostSettings.CurrentTimeZone)();
-        var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
+        var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.UsesSeparateSharedDatabase();
         var daily = await context.GetCashShopCoinGrantByReferenceAsync(VipDailyCoins.ReferenceFor(account.GetId(), nowUtc, hostZone)).ConfigureAwait(false);
         var dailySettled = daily is not null && (!isSeparateRealm || daily.AppliedAt is not null);
         var claimed = (dailySettled && daily?.AccountId == account.GetId() && VipDailyCoins.ReadReceipt(daily.Reason) is { } dailyProof && dailyProof.AccountId == account.GetId())

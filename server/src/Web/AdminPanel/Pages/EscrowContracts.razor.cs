@@ -15,10 +15,12 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -29,8 +31,17 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class EscrowContracts : ComponentBase
 {
+    private static readonly string[] LedgerKinds = ["TopUp", "CashSaleSpend", "CashSaleProceeds", "ConvertToCoins", "CashOutRequest", "CashOutPaid", "CashOutRefused", "Fee"];
+
     private EscrowConfiguration? _configuration;
     private List<EscrowContract> _contracts = [];
+    private List<EscrowContract> _hostContracts = [];
+    private List<(EscrowContract Contract, EscrowLatePayment Payment)> _latePayments = [];
+    private string _bankLogin = string.Empty;
+    private string _bankBin = string.Empty;
+    private string _bankName = string.Empty;
+    private string _bankNumber = string.Empty;
+    private string _bankHolder = string.Empty;
     private List<EscrowReputationEntry> _reputations = [];
     private List<EscrowFeeLedgerEntry> _feeLedger = [];
     private Dictionary<string, (long TotalFee, int Count)> _feeTotalsByCurrency = [];
@@ -52,6 +63,7 @@ public partial class EscrowContracts : ComponentBase
     private long _tcTopUpUnits = 10;
     private string _tcTopUpRef = string.Empty;
     private bool _banLosingAccount;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -90,6 +102,379 @@ public partial class EscrowContracts : ComponentBase
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string N(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+    private static string Percent(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static string CurrencyName(EscrowCurrency currency) => currency switch
+    {
+        EscrowCurrency.GoblinPoints => L("Goblin Points", "Điểm Goblin"),
+        EscrowCurrency.JewelBless => L("Jewel of Bless", "Ngọc Ước Nguyện"),
+        EscrowCurrency.JewelSoul => L("Jewel of Soul", "Ngọc Tâm Linh"),
+        EscrowCurrency.JewelChaos => L("Jewel of Chaos", "Ngọc Hỗn Nguyên"),
+        EscrowCurrency.JewelCreation => L("Jewel of Creation", "Ngọc Sáng Tạo"),
+        EscrowCurrency.JewelLife => L("Jewel of Life", "Ngọc Sinh Mệnh"),
+        EscrowCurrency.TradeCredit => L("Trade Credit", "Tín dụng giao dịch"),
+        _ => currency.ToString(),
+    };
+
+    private static string CurrencyName(string currency) =>
+        string.Equals(currency, "Unknown", StringComparison.OrdinalIgnoreCase) ? L("Unknown coin", "Không rõ loại")
+        : Enum.TryParse<EscrowCurrency>(currency, true, out var known) ? CurrencyName(known) : currency;
+
+    // Gets the item which shows a jewel currency as a picture.
+    private static (int Group, int Number)? JewelItem(EscrowCurrency currency) => currency switch
+    {
+        EscrowCurrency.JewelBless => (14, 13),
+        EscrowCurrency.JewelSoul => (14, 14),
+        EscrowCurrency.JewelChaos => (12, 15),
+        EscrowCurrency.JewelCreation => (14, 22),
+        EscrowCurrency.JewelLife => (14, 16),
+        _ => null,
+    };
+
+    // Gets the jewel of a contract line, which stores the key of the jewel bank or the name of the currency.
+    private static EscrowCurrency? JewelOf(string key) => key.Trim().ToLowerInvariant() switch
+    {
+        "bless" or "jewelbless" => EscrowCurrency.JewelBless,
+        "soul" or "jewelsoul" => EscrowCurrency.JewelSoul,
+        "chaos" or "jewelchaos" => EscrowCurrency.JewelChaos,
+        "creation" or "jewelcreation" => EscrowCurrency.JewelCreation,
+        "life" or "jewellife" => EscrowCurrency.JewelLife,
+        _ => null,
+    };
+
+    private static string Money(long amount, EscrowCurrency currency) =>
+        JewelItem(currency) is null ? $"{N(amount)} {CurrencyName(currency)}" : $"{N(amount)} × {CurrencyName(currency)}";
+
+    private static string Money(long amount, string currency) =>
+        Enum.TryParse<EscrowCurrency>(currency, true, out var known) ? Money(amount, known) : $"{N(amount)} {CurrencyName(currency)}";
+
+    private static string PayerName(EscrowFeePayer payer) => payer switch
+    {
+        EscrowFeePayer.Buyer => L("the buyer", "người mua"),
+        EscrowFeePayer.Split => L("both, half each", "cả hai bên, mỗi bên một nửa,"),
+        _ => L("the seller", "người bán"),
+    };
+
+    private static string KindName(string mode) => mode switch
+    {
+        "InGame" => L("Inside the game", "Trong game"),
+        EscrowDirectVndEngine.ModeName => L("Real money, from player to player", "Tiền thật, trực tiếp giữa người chơi"),
+        EscrowDirectVndEngine.ModeName + "-BondForfeit" => L("Deposit lost in a dispute", "Tiền cọc mất do thua tranh chấp"),
+        EscrowHostVndEngine.ModeName => L("Real money, through you", "Tiền thật, qua bạn"),
+        "TradeCredit" => L("Trade Credit", "Tín dụng giao dịch"),
+        "TradeCreditCashOut" => L("Payout of Trade Credit", "Rút Tín dụng giao dịch"),
+        _ => mode,
+    };
+
+    private static string StatusName(EscrowContract contract)
+    {
+        var words = contract.Status switch
+        {
+            EscrowContractStatus.Open => L("Waiting for a buyer.", "Đang chờ người mua."),
+            EscrowContractStatus.Completed => L("Finished.", "Đã hoàn tất."),
+            EscrowContractStatus.Cancelled => L("Cancelled.", "Đã hủy."),
+            EscrowContractStatus.Expired => L("Time is over, nobody bought it.", "Đã hết hạn, không ai mua."),
+            EscrowContractStatus.Frozen => L("Frozen.", "Đang đóng băng."),
+            EscrowContractStatus.ReservedForPayment => L("Taken, the buyer has to pay.", "Đã có người nhận, đang chờ trả tiền."),
+            EscrowContractStatus.BuyerMarkedPaid => L("The buyer says “paid”, the seller has to confirm.", "Người mua báo đã trả, chờ người bán xác nhận."),
+            EscrowContractStatus.Disputed => L("Dispute: you decide.", "Tranh chấp: bạn quyết định."),
+            _ => contract.Status.ToString(),
+        };
+        return contract.FrozenByAdmin && contract.Status != EscrowContractStatus.Frozen ? $"{L("Frozen.", "Đang đóng băng.")} {words}" : words;
+    }
+
+    private static string Person(string login, string character) => string.IsNullOrEmpty(character) ? login : $"{login} ({character})";
+
+    private static string ItemName(EscrowItemSnapshot item) =>
+        L(item.NameEn, string.IsNullOrWhiteSpace(item.NameVi) ? item.NameEn : item.NameVi) + (item.Level > 0 ? $" +{item.Level}" : string.Empty);
+
+    // "Kris +7, 5,000 Zen and 3 × Jewel of Bless"; empty, when there is nothing.
+    private static string GoodsText(IEnumerable<EscrowItemSnapshot> items, long zen, IEnumerable<EscrowJewelLine> jewels)
+    {
+        var parts = items.Select(ItemName).ToList();
+        if (zen > 0)
+        {
+            parts.Add(Money(zen, EscrowCurrency.Zen));
+        }
+
+        parts.AddRange(jewels.Select(j => JewelOf(j.JewelKey) is { } jewel ? Money(j.Quantity, jewel) : $"{N(j.Quantity)} × {j.JewelKey}"));
+        return EventText.And(parts);
+    }
+
+    private static (int Group, int Number)? GoodsPicture(EscrowContract contract) =>
+        contract.Items.Count > 0 ? (contract.Items[0].Group, contract.Items[0].Number)
+        : contract.EscrowedJewels.Count > 0 && JewelOf(contract.EscrowedJewels[0].JewelKey) is { } jewel ? JewelItem(jewel) : null;
+
+    // Real-money contracts keep a VND price; their stored currency is only the one of the coin fee.
+    private static bool IsVnd(EscrowContract contract) => contract.Mode is EscrowDirectVndEngine.ModeName or EscrowHostVndEngine.ModeName;
+
+    private static string PriceText(EscrowContract contract) =>
+        IsVnd(contract) ? $"{N(contract.PriceAmount)} VND" : Money(contract.PriceAmount, contract.PriceCurrency);
+
+    private static string PaidText(EscrowContract contract) => contract.Mode switch
+    {
+        // From player to player, the buyer's debit is only the share of the coin fee; the price goes from bank to bank.
+        EscrowDirectVndEngine.ModeName => PriceText(contract) + (contract.BuyerTotalDebit > 0 ? $" + {Money(contract.BuyerTotalDebit, contract.PriceCurrency)}" : string.Empty),
+        EscrowHostVndEngine.ModeName => $"{N(contract.BuyerTotalDebit > 0 ? contract.BuyerTotalDebit : contract.PriceAmount)} VND",
+        _ => Money(contract.BuyerTotalDebit > 0 ? contract.BuyerTotalDebit : contract.PriceAmount, contract.PriceCurrency),
+    };
+
+    private static string ShareText(EscrowContract contract) =>
+        IsVnd(contract) ? $"{N(contract.NetSellerProceeds)} VND" : Money(contract.NetSellerProceeds, contract.PriceCurrency);
+
+    private static string FeeText(EscrowContract contract) => contract.FeeAmount <= 0
+        ? L("No fee.", "Không có phí.")
+        : string.Format(
+            L("Fee: {0}, paid by {1}.", "Phí: {0}, {1} trả."),
+            contract.Mode == EscrowHostVndEngine.ModeName ? $"{N(contract.FeeAmount)} VND" : Money(contract.FeeAmount, contract.PriceCurrency),
+            PayerName(contract.FeePayer));
+
+    private static string ContractTitle(EscrowContract contract)
+    {
+        var seller = Person(contract.SellerLogin, contract.SellerCharacter);
+        var goods = GoodsText(contract.Items, contract.EscrowedZen, contract.EscrowedJewels);
+        return goods.Length > 0
+            ? string.Format(L("{0} sells {1} for {2}", "{0} bán {1} với giá {2}"), seller, goods, PriceText(contract))
+            : string.Format(L("{0} asks for {1}", "{0} đòi {1}"), seller, PriceText(contract));
+    }
+
+    private static string ContractDetail(EscrowContract contract)
+    {
+        var buyer = !string.IsNullOrEmpty(contract.AcceptedByLogin)
+            ? string.Format(L("Buyer: {0}.", "Người mua: {0}."), Person(contract.AcceptedByLogin, contract.AcceptedByCharacter))
+            : string.IsNullOrEmpty(contract.TargetBuyer)
+                ? L("For everyone.", "Dành cho mọi người.")
+                : string.Format(L("Only for {0}.", "Chỉ dành cho {0}."), contract.TargetBuyer);
+        var deadline = string.IsNullOrEmpty(contract.ExpiresAtSydney) ? string.Empty : string.Format(L("Ends {0}.", "Hết hạn {0}."), contract.ExpiresAtSydney);
+        return string.Join(" ", new[] { StatusName(contract), buyer, deadline, contract.ContractId }.Where(part => part.Length > 0));
+    }
+
+    private static string HolderText(EscrowOwedDelivery stuck) =>
+        stuck.Items.Select(i => i.HeldByLogin).FirstOrDefault(login => !string.IsNullOrWhiteSpace(login)) ?? L("unknown account", "tài khoản không rõ");
+
+    private static string PayoutSentence(EscrowContract contract)
+    {
+        var buyer = string.IsNullOrEmpty(contract.AcceptedByLogin) ? L("the buyer", "người mua") : contract.AcceptedByLogin;
+        return contract.Status switch
+        {
+            EscrowContractStatus.ReservedForPayment => string.Format(L("Waiting for {0} from {1}", "Đang chờ {0} từ {1}"), PriceText(contract), buyer),
+            EscrowContractStatus.Disputed => string.Format(L("Dispute about {0}: you decide", "Tranh chấp về {0}: bạn quyết định"), PriceText(contract)),
+            _ => contract.HostVnd?.PayoutStatus switch
+            {
+                "Queued" => string.Format(L("Pay {0} VND to {1}", "Trả {0} VND cho {1}"), N(contract.HostVnd!.NetSellerPayoutVnd), contract.SellerLogin),
+                "Paid" => string.Format(L("Done: {0} has the money", "Xong: {0} đã nhận tiền"), contract.SellerLogin),
+                "RefundOwed" => string.Format(L("Give {0} back to {1}", "Hoàn {0} cho {1}"), PriceText(contract), buyer),
+                "Refunded" => string.Format(L("Done: {0} has the money back", "Xong: {0} đã được hoàn tiền"), buyer),
+                "Disputed" => string.Format(L("Dispute about {0}", "Tranh chấp về {0}"), PriceText(contract)),
+                var other => other ?? string.Empty,
+            },
+        };
+    }
+
+    private static string CashOutTitle(TradeCreditCashOutRequest request) => request.Status switch
+    {
+        "Queued" => string.Format(L("Pay {0} VND to {1}", "Trả {0} VND cho {1}"), N(request.NetVnd), request.AccountLogin),
+        "Paid" => string.Format(L("Paid: {0} VND to {1}", "Đã trả: {0} VND cho {1}"), N(request.NetVnd), request.AccountLogin),
+        "Refused" => string.Format(L("Refused: {0} has {1} credits back", "Đã từ chối: {0} đã nhận lại {1} tín dụng"), request.AccountLogin, N(request.GrossUnits)),
+        _ => $"{request.AccountLogin}: {N(request.NetVnd)} VND, {request.Status}",
+    };
+
+    private static string LedgerKindName(string kind) => kind switch
+    {
+        "TopUp" => L("Bought", "Nạp tiền"),
+        "CashSaleSpend" => L("Paid for a contract", "Mua hàng"),
+        "CashSaleProceeds" => L("Got for a sale", "Tiền bán"),
+        "ConvertToCoins" => L("Changed into coins", "Đổi sang coin"),
+        "CashOutRequest" => L("Asked for a payout", "Yêu cầu rút"),
+        "CashOutPaid" => L("Payout paid", "Đã chi trả"),
+        "CashOutRefused" => L("Payout refused, given back", "Từ chối rút, trả lại"),
+        "Fee" => L("Fee", "Phí"),
+        _ => kind,
+    };
+
+    private static string LedgerTitle(TradeCreditLedgerEntry entry) => string.Format(
+        L("{0}: {1} credits ({2} VND), {3}", "{0}: {1} tín dụng ({2} VND), {3}"),
+        entry.AccountLogin,
+        entry.Units.ToString("+#,0;-#,0;0", CultureInfo.InvariantCulture),
+        N(entry.VndAmount),
+        LedgerKindName(entry.Kind));
+
+    private static string BooksSentence(TradeCreditReconciliationReport report) => report.IsBalanced
+        ? string.Format(L("The books are right: all players together have {0} credits, and the book says {1}. Difference: {2}.", "Sổ khớp: tất cả người chơi có {0} tín dụng, sổ ghi {1}. Chênh lệch: {2}."), N(report.ActualCirculatingUnits), N(report.ExpectedCirculatingUnits), N(report.VarianceUnits))
+        : string.Format(L("All players together have {0} credits, but the book says {1}. Difference: {2}. Pay nothing out until you know why.", "Tất cả người chơi có {0} tín dụng, nhưng sổ ghi {1}. Chênh lệch: {2}. Đừng trả tiền cho đến khi rõ nguyên nhân."), N(report.ActualCirculatingUnits), N(report.ExpectedCirculatingUnits), N(report.VarianceUnits));
+
+    private static string RulesSentence(EscrowConfiguration cfg)
+    {
+        var parts = new List<string>
+        {
+            L("A seller hands in goods and names a price. The server keeps the goods until the buyer has paid.", "Người bán gửi hàng và ra giá. Máy chủ giữ hàng đến khi người mua trả xong."),
+            string.Format(L("An account can have {0} open contracts at a time.", "Mỗi tài khoản được mở cùng lúc {0} hợp đồng."), N(Math.Max(1, cfg.MaxOpenContractsPerAccount))),
+        };
+        if (cfg.MinAccountAgeDays > 0)
+        {
+            parts.Add(string.Format(L("New accounts have to wait {0} days.", "Tài khoản mới phải chờ {0} ngày."), N(cfg.MinAccountAgeDays)));
+        }
+
+        if (cfg.PostEscrowTradeCooldownHours > 0)
+        {
+            parts.Add(string.Format(L("An item from a contract can't be traded again for {0} hours.", "Vật phẩm nhận qua hợp đồng chưa được giao dịch lại trong {0} giờ."), N(cfg.PostEscrowTradeCooldownHours)));
+        }
+
+        return string.Join(" ", parts);
+    }
+
+    // "5% of the price, at least 5 and at most 100"; the rounding and the limits are the engine's.
+    private static string FeeShare(double percent, long least, long most, string unit)
+    {
+        var words = string.Format(L("{0}% of the price", "{0}% giá bán"), Percent(Math.Clamp(percent, 0.0, 25.0)));
+        if (least > 0)
+        {
+            words += string.Format(L(", at least {0}", ", ít nhất {0}"), N(least) + unit);
+        }
+
+        return most > 0 ? words + string.Format(L(", at most {0}", ", nhiều nhất {0}"), N(most) + unit) : words;
+    }
+
+    private static string FeeSentence(EscrowConfiguration cfg)
+    {
+        if (cfg.FeePercent <= 0)
+        {
+            return L("No fee: the seller gets the whole price.", "Không thu phí: người bán nhận đủ giá bán.");
+        }
+
+        const long examplePrice = 1000;
+        var example = EscrowEngine.ComputeFee(cfg, examplePrice);
+        return string.Format(L("The fee is {0}, paid by {1}.", "Phí là {0}, {1} trả."), FeeShare(cfg.FeePercent, cfg.MinFee, cfg.MaxFee, string.Empty), PayerName(cfg.FeePayer))
+            + " " + string.Format(L("For a price of {0} the buyer pays {1} and the seller gets {2}.", "Với giá {0}, người mua trả {1} và người bán nhận {2}."), N(examplePrice), N(example.BuyerTotalDebit), N(example.NetSellerProceeds));
+    }
+
+    private static string CurrenciesSentence(EscrowConfiguration cfg) => cfg.AllowedCurrencies is { Count: > 0 } allowed
+        ? string.Format(L("Sellers can ask for {0}.", "Người bán được đòi {0}."), EventText.Or(Enum.GetValues<EscrowCurrency>().Where(currency => allowed.Contains(currency)).Select(currency => CurrencyName(currency)).ToList()))
+        : L("Nothing is ticked: the server then allows every kind. Tick the ones you want.", "Chưa đánh dấu loại nào: khi đó máy chủ cho phép mọi loại. Hãy đánh dấu loại bạn muốn.");
+
+    private static string HighValueSentence(EscrowConfiguration cfg)
+    {
+        var limits = new List<string>();
+        if (cfg.HighValueThresholdZen > 0)
+        {
+            limits.Add($"{N(cfg.HighValueThresholdZen)} Zen");
+        }
+
+        if (cfg.HighValueThresholdCoins > 0)
+        {
+            limits.Add($"{N(cfg.HighValueThresholdCoins)} coin");
+        }
+
+        if (cfg.HighValueThresholdJewels > 0)
+        {
+            limits.Add(string.Format(L("{0} jewels", "{0} viên ngọc"), N(cfg.HighValueThresholdJewels)));
+        }
+
+        return limits.Count == 0
+            ? L("Players are never asked a second time.", "Người chơi không bị hỏi lại lần nào.")
+            : string.Format(L("From {0} on, the player has to confirm once more.", "Từ {0} trở lên, người chơi phải xác nhận thêm một lần."), EventText.Or(limits));
+    }
+
+    private static string BannedSentence(string text) => SplitBanned(text).Count is > 0 and var count
+        ? string.Format(L("Players can't put these into a contract. Entries in the list: {0}.", "Người chơi không đưa được các vật phẩm này vào hợp đồng. Số mục trong danh sách: {0}."), count)
+        : L("No item is banned here.", "Không cấm vật phẩm nào ở đây.");
+
+    private static string OnlyWithMainSwitch(EscrowConfiguration cfg, bool isOn) => isOn && !cfg.Enabled
+        ? " " + L("It works only when escrow contracts are switched on too.", "Chỉ hoạt động khi hợp đồng ký gửi cũng được bật.")
+        : string.Empty;
+
+    private static string DirectSentence(EscrowConfiguration cfg)
+    {
+        var parts = new List<string>
+        {
+            string.Format(L("The buyer sends the money straight to the seller's bank account, within {0} minutes; {1} more minutes are possible once.", "Người mua chuyển thẳng vào tài khoản ngân hàng của người bán trong {0} phút; được gia hạn một lần thêm {1} phút."), N(cfg.DirectVndPaymentWindowMinutes), N(cfg.DirectVndExtendMinutes)),
+            string.Format(L("When the seller doesn't confirm the money within {0} hours, it becomes a dispute and you decide.", "Nếu người bán không xác nhận trong {0} giờ thì thành tranh chấp và bạn quyết định."), N(cfg.DirectVndAutoDisputeHours)),
+        };
+        if (cfg.DirectVndServiceFeeCoins > 0)
+        {
+            parts.Add(string.Format(L("A contract costs {0}, paid by {1}.", "Mỗi hợp đồng tốn {0}, {1} trả."), Money(cfg.DirectVndServiceFeeCoins, cfg.DirectVndServiceFeeCurrency), PayerName(cfg.DirectVndFeePayer)));
+        }
+
+        if (cfg.DirectVndServiceFeePercent > 0)
+        {
+            parts.Add(L("Expensive contracts cost a little more.", "Hợp đồng giá trị lớn tốn phí thêm một ít."));
+        }
+
+        return string.Join(" ", parts) + OnlyWithMainSwitch(cfg, cfg.DirectVndEnabled);
+    }
+
+    private static string HostSentence(EscrowConfiguration cfg)
+    {
+        var fee = cfg.HostVndFeePercent > 0
+            ? string.Format(L("You keep {0}.", "Bạn giữ lại {0}."), FeeShare(cfg.HostVndFeePercent, cfg.HostVndMinFeeVnd, cfg.HostVndMaxFeeVnd, " VND"))
+            : L("You keep no fee.", "Bạn không giữ phí.");
+        var text = L("The buyer sends the money to your bank account and gets the goods.", "Người mua chuyển tiền vào tài khoản của bạn và nhận hàng.")
+            + " " + string.Format(L("Both can complain for {0} hours; you pay the seller within {1} days after the payment.", "Hai bên được khiếu nại trong {0} giờ; bạn trả người bán trong {1} ngày kể từ lúc nhận tiền."), N(Math.Max(1, cfg.HostVndDisputeWindowHours)), N(Math.Max(0, cfg.HostVndPayoutDays)))
+            + " " + fee;
+        if (string.IsNullOrWhiteSpace(cfg.HostVndBankAccountNumber))
+        {
+            text += " " + L("Your account number is still missing; without it nobody can make such a contract.", "Còn thiếu số tài khoản của bạn; thiếu số này thì không ai tạo được hợp đồng loại này.");
+        }
+
+        return text + OnlyWithMainSwitch(cfg, cfg.HostVndEnabled);
+    }
+
+    private static string CreditSentence(EscrowConfiguration cfg)
+    {
+        var parts = new List<string>
+        {
+            string.Format(L("Players buy credits from you, 1 credit for {0} VND, and pay each other with them.", "Người chơi mua tín dụng của bạn, 1 tín dụng giá {0} VND, và dùng để trả cho nhau."), N(cfg.TradeCreditVndPerUnit)),
+            string.Format(L("What a seller has earned can be paid out as money after {0} hours.", "Tiền bán hàng được rút thành tiền thật sau {0} giờ."), N(Math.Max(0, cfg.TradeCreditCashOutHoldHours))),
+            cfg.TradeCreditToCoinRate > 0
+                ? string.Format(L("1 credit can also become {0} WCoinC.", "1 tín dụng cũng đổi được thành {0} WCoinC."), N(cfg.TradeCreditToCoinRate))
+                : L("Credits can't be changed into coins.", "Không đổi được tín dụng sang coin."),
+        };
+        return string.Join(" ", parts) + OnlyWithMainSwitch(cfg, cfg.TradeCreditEnabled);
+    }
+
+    private static List<string> SplitBanned(string? text) =>
+        (text ?? string.Empty).Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    // Reads "13:20" or "13/20" exactly as the engine compares it; everything else is a name.
+    private static (int Group, int Number)? BannedCode(string entry)
+    {
+        var parts = entry.Split(':', '/');
+        return parts.Length == 2
+            && byte.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var group)
+            && short.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            && (entry == $"{group}:{number}" || entry == $"{group}/{number}")
+            ? (group, number)
+            : null;
+    }
+
+    private static IReadOnlyList<(int Group, int Number)> BannedCodes(string text) =>
+        SplitBanned(text).Select(BannedCode).OfType<(int Group, int Number)>().Distinct().ToList();
+
+    private static string BannedNames(string text) => string.Join(", ", SplitBanned(text).Where(entry => BannedCode(entry) is null));
+
+    private static string WithBannedCode(string text, (int Group, int Number) item) => BannedCodes(text).Contains(item)
+        ? text
+        : string.Join(", ", SplitBanned(text).Append(string.Create(CultureInfo.InvariantCulture, $"{item.Group}:{item.Number}")));
+
+    private static string WithoutBannedCode(string text, (int Group, int Number) item) =>
+        string.Join(", ", SplitBanned(text).Where(entry => BannedCode(entry) != item));
+
+    private static string WithBannedNames(string text, string? names) =>
+        string.Join(", ", SplitBanned(text).Where(entry => BannedCode(entry) is not null).Concat(SplitBanned(names)));
+
+
+    private static string MoneyErrorText(string code) => code switch
+    {
+        "BankReferenceRequired" => L("Enter the bank reference of your transfer first.", "Hãy nhập mã giao dịch ngân hàng trước."),
+        "RefundNotOwed" or "AlreadyProcessed" => L("This was done already. The list is reloaded.", "Việc này đã được làm rồi. Danh sách được tải lại."),
+        "ReasonRequired" => L("Enter a reason in the box above the contracts first; the player reads it.", "Hãy nhập lý do trong ô phía trên danh sách hợp đồng trước; người chơi sẽ đọc được."),
+        "MissingBankDetails" => L("Fill in the account, the bank code, the account number and the account holder.", "Hãy điền tài khoản, mã ngân hàng, số tài khoản và chủ tài khoản."),
+        "NoBankYet" => L("This account hasn't entered a bank account yet; the player does it in the game.", "Tài khoản này chưa nhập ngân hàng; người chơi tự nhập trong game."),
+        _ => L("Not found any more. The list is reloaded.", "Không còn tìm thấy. Danh sách được tải lại."),
+    };
 
     private static string RefusalText(HNMO.GameLogic.PlugIns.BoundAdminResult result) => result switch
     {
@@ -178,11 +563,27 @@ public partial class EscrowContracts : ComponentBase
             {
                 this._configuration.Enabled = false;
             }
+
+            this._edit = PlugInSettingsEdit.Of(typeof(EscrowContractsPlugIn), saved, this._configuration.Enabled, this._configuration);
             this._bannedItemsText = string.Join(", ", this._configuration.BannedItems ?? []);
 
             var engine = this.ResolveEngine();
             engine.ExpireDueContracts(DateTime.UtcNow);
             this._contracts = engine.Store.Read(d => d.Contracts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
+
+            // Open money of older contracts has to stay in sight, so it isn't cut like the list above.
+            var newest = this._contracts.Select(c => c.ContractId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            this._hostContracts = engine.Store.Read(d => d.Contracts
+                .Where(x => x.HostVnd is { } host
+                    && (x.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.Disputed
+                        || host.PayoutStatus is "Queued" or "RefundOwed"
+                        || (host.PayoutStatus != "None" && newest.Contains(x.ContractId))))
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ToList());
+            this._latePayments = engine.Store.Read(d => d.Contracts
+                .SelectMany(c => c.LatePayments.Where(p => p.RefundedAtUtc is null).Select(p => (Contract: c, Payment: p)))
+                .OrderBy(x => x.Payment.ReceivedAtUtc)
+                .ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
             this._feeLedger = engine.Store.Read(d => d.FeeLedger.Take(50).ToList());
             var cumulativeFeeTotals = engine.GetCumulativeFeeTotals();
@@ -268,28 +669,7 @@ public partial class EscrowContracts : ComponentBase
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(EscrowContractsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(EscrowContractsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != cfg.Enabled)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, cfg.Enabled).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved escrow settings.", "Đã lưu cấu hình hợp đồng ký gửi."));
             await this.LoadAsync().ConfigureAwait(true);
@@ -617,6 +997,7 @@ public partial class EscrowContracts : ComponentBase
                     using var ctx = this.PersistenceContextProvider.CreateNewPlayerContext(gameCfg);
                     if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
                     {
+                        await SeasonSharedAccounts.ChangeSharedAccountAsync(loser, gameCfg, static account => account.State = AccountState.Banned).ConfigureAwait(true);
                         acc.State = AccountState.Banned;
                         await ctx.SaveChangesAsync(default).ConfigureAwait(true);
                     }
@@ -672,7 +1053,7 @@ public partial class EscrowContracts : ComponentBase
             new { contractId = contract.ContractId, buyer = contract.AcceptedByLogin, amountVnd = contract.PriceAmount, txId },
             actor =>
             {
-                var (confirmErr, _) = host.ConfirmHostPaymentReceived(contract.HostVnd?.PaymentReference, contract.PriceAmount, txId, DateTime.UtcNow);
+                var (confirmErr, _) = host.ConfirmHostPaymentReceived(contract.HostVnd?.PaymentReference, contract.PriceAmount, txId, DateTime.UtcNow, confirmedByHand: true);
                 if (confirmErr == "ItemBound")
                 {
                     this.Logger.LogError("Escrow: the host payment of contract {ContractId} was confirmed but an item is bound; nothing was released, the payment is owed back.", contract.ContractId);
@@ -692,7 +1073,7 @@ public partial class EscrowContracts : ComponentBase
 
                 return ValueTask.FromResult(confirmErr);
             },
-            res => res is "Ok" or "ItemBound").ConfigureAwait(true);
+            res => res is "Ok" or "ItemBound" or "LatePaymentRefundOwed").ConfigureAwait(true);
 
         if (!executed)
         {
@@ -702,6 +1083,11 @@ public partial class EscrowContracts : ComponentBase
         if (err == "Ok")
         {
             this.ToastService.ShowSuccess(L("Confirmed Host VND payment; item released & payout queued.", "Đã xác nhận tiền vào TK chủ server; đã giao đồ & xếp hàng chờ trả người bán."));
+            await this.LoadAsync().ConfigureAwait(true);
+        }
+        else if (err == "LatePaymentRefundOwed")
+        {
+            this.ToastService.ShowError(L("The reservation had ended already, so nothing was sold. The money is in the list \"Transfers to send back\".", "Lượt giữ chỗ đã hết hạn nên không bán được. Khoản tiền nằm trong danh sách \"Tiền chuyển khoản cần trả lại\"."));
             await this.LoadAsync().ConfigureAwait(true);
         }
         else
@@ -753,6 +1139,111 @@ public partial class EscrowContracts : ComponentBase
         else
         {
             this.ToastService.ShowError(L($"Cannot mark payout paid ({outcome.Err}).", $"Không thể đánh dấu đã trả ({outcome.Err})."));
+        }
+    }
+
+    private Task MarkHostRefundedAsync(EscrowContract contract)
+    {
+        var host = new EscrowHostVndEngine(this._configuration ?? new EscrowConfiguration(), this.ResolveEngine().Store);
+        return this.RunMoneyActionAsync(
+            "escrow.mark_host_refunded",
+            new { contractId = contract.ContractId, amountVnd = contract.PriceAmount, refundRef = this._hostPayoutRef },
+            () => host.MarkRefunded(contract.ContractId, this._hostPayoutRef, DateTime.UtcNow).Error,
+            contract.AcceptedByLogin,
+            $"Marked Host VND refund paid for {contract.ContractId} ({contract.PriceAmount:N0} VND, ref={this._hostPayoutRef.Trim()})",
+            L("Marked: the buyer has the money back.", "Đã đánh dấu: người mua đã nhận lại tiền."));
+    }
+
+    private Task MarkLatePaymentRefundedAsync(string contractId, EscrowLatePayment payment)
+    {
+        var host = new EscrowHostVndEngine(this._configuration ?? new EscrowConfiguration(), this.ResolveEngine().Store);
+        return this.RunMoneyActionAsync(
+            "escrow.mark_late_payment_refunded",
+            new { contractId, paymentId = payment.Id, amountVnd = payment.AmountVnd, refundRef = this._hostPayoutRef },
+            () => host.MarkLatePaymentRefunded(contractId, payment.Id, this._hostPayoutRef, DateTime.UtcNow).Error,
+            payment.BuyerLogin,
+            $"Marked transfer {payment.PaymentReference} of {contractId} sent back ({payment.AmountVnd:N0} VND, ref={this._hostPayoutRef.Trim()})",
+            L("Marked: the transfer was sent back.", "Đã đánh dấu: khoản chuyển đã được trả lại."));
+    }
+
+    private Task RefuseCashOutAsync(TradeCreditCashOutRequest request)
+    {
+        var credit = new EscrowTradeCreditEngine(this._configuration ?? new EscrowConfiguration(), this.ResolveEngine().Store);
+        return this.RunMoneyActionAsync(
+            "escrow.trade_credit_cashout_refused",
+            new { requestId = request.RequestId, units = request.GrossUnits, reason = this._adminReason },
+            () => credit.RefuseCashOut(request.RequestId, this._adminReason, DateTime.UtcNow).Error,
+            request.AccountLogin,
+            $"Refused Trade Credit cash-out {request.RequestId}; {request.GrossUnits:N0} units given back: {this._adminReason.Trim()}",
+            L("Refused; the player has all units back.", "Đã từ chối; người chơi đã nhận lại toàn bộ tín dụng."));
+    }
+
+    private void EditBankOf(TradeCreditCashOutRequest request)
+    {
+        this._bankLogin = request.AccountLogin;
+        this._bankBin = request.BankBin;
+        this._bankName = request.BankName;
+        this._bankNumber = request.BankAccountNumber;
+        this._bankHolder = request.BankAccountName;
+    }
+
+    private Task ChangeBankAccountAsync()
+    {
+        var credit = new EscrowTradeCreditEngine(this._configuration ?? new EscrowConfiguration(), this.ResolveEngine().Store);
+        var login = this._bankLogin.Trim();
+        return this.RunMoneyActionAsync(
+            "escrow.trade_credit_bank_changed",
+            new { login },
+            () => credit.ChangeBankAccount(login, this._bankBin, this._bankName, this._bankNumber, this._bankHolder, DateTime.UtcNow).Error,
+            login,
+            $"Changed the cash-out bank account of {login}",
+            L("The bank account is changed, also for waiting requests.", "Đã đổi tài khoản ngân hàng, kể cả cho các yêu cầu đang chờ."));
+    }
+
+    /// <summary>Runs an action on real money as administrator, writes it to the activity log and shows the result.</summary>
+    private async Task RunMoneyActionAsync(string operation, object details, Func<string> action, string account, string logText, string successText)
+    {
+        var (executed, error) = await BoundItemAdmin.ExecuteAdministratorAsync(
+            this.Executor,
+            this.ToastService,
+            operation,
+            details,
+            actor =>
+            {
+                var result = action();
+                if (result == "Ok")
+                {
+                    ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                    {
+                        Id = $"esc-money-{Guid.NewGuid():N}",
+                        TimestampUtc = DateTime.UtcNow,
+                        Kind = ActivityKind.Trade,
+                        Account = actor.Name,
+                        PartnerAccount = account,
+                        Details = logText,
+                    });
+                }
+
+                return ValueTask.FromResult(result);
+            },
+            result => result == "Ok").ConfigureAwait(true);
+        if (!executed)
+        {
+            return;
+        }
+
+        if (error == "Ok")
+        {
+            this.ToastService.ShowSuccess(successText);
+        }
+        else
+        {
+            this.ToastService.ShowError(MoneyErrorText(error ?? string.Empty));
+        }
+
+        if (error is not ("BankReferenceRequired" or "ReasonRequired" or "MissingBankDetails" or "NoBankYet"))
+        {
+            await this.LoadAsync().ConfigureAwait(true);
         }
     }
 

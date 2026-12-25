@@ -23,7 +23,7 @@ public static class AdminNavCatalog
                 new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "server-control", "servers", "worlds"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
-                new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 3-step setup wizard: name, address and optional email; who can play (Hub link, seasons and optional player Google sign-up); payments, VIP and finish.", "Trình hướng dẫn thiết lập 3 bước: tên, địa chỉ và email tùy chọn; ai có thể chơi (liên kết Hub, các mùa và tùy chọn Google cho người chơi); thanh toán, VIP và hoàn tất.", "host-profile", "host-settings", "seasons"),
+                new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 5-step setup wizard: seasons and Hub link; brand; public address and optional email; optional player Google sign-in; safety and finish.", "Trình hướng dẫn thiết lập 5 bước: các mùa và liên kết Hub; thương hiệu; địa chỉ công khai và email tùy chọn; Google cho người chơi; an toàn và hoàn tất.", "host-profile", "host-settings", "seasons"),
             ]),
         new(
             "profile",
@@ -35,7 +35,7 @@ public static class AdminNavCatalog
                 new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Private account e-mail, public address, phone QR code, and link to unified brand settings.", "E-mail riêng của tài khoản, địa chỉ công khai, mã QR điện thoại và liên kết tới cài đặt thương hiệu.", "brand", "website-appearance", "host-settings"),
                 new("website-appearance", "profile", "oi-brush", "Website appearance", "Giao diện website", "Pick the theme of the public website from previews of the six themes.", "Chọn giao diện của website công khai từ bản xem của sáu giao diện.", "host-profile", "news", "plugins"),
                 new("email-settings", "profile", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", "host-profile", "account/security", "users"),
-                new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan, limits, offline .hnmo upload/paste, machine ID, and developer plan requests.", "Gói đang dùng, giới hạn, tải/dán tệp .hnmo, mã máy và yêu cầu gói từ nhà phát triển.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
+                new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan, its limits, and asking the HNMO developer for a plan.", "Gói đang dùng, giới hạn và xin gói từ nhà phát triển HNMO.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
                 new("payments", "profile", "oi-spreadsheet", "Payments overview", "Tổng quan thanh toán", "Every top-up of the players: totals per day and method, and the ones waiting for the money.", "Mọi lần nạp của người chơi: tổng theo ngày và phương thức, và các lần đang chờ tiền về.", "bank-topups", "topup-milestones", "coins-currencies") { SectionEn = "Money, Top-ups & VIP", SectionVi = "Tiền tệ, Nạp & VIP" },
                 new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts"),
                 new("stripe", "profile", "oi-credit-card", "Stripe card payments", "Thanh toán thẻ Stripe", "Stripe Checkout for the website's coin packages (test cards).", "Stripe Checkout cho gói coin trên website (thẻ thử nghiệm).", "bank-topups", "topup-milestones", "server-plan"),
@@ -231,8 +231,10 @@ public static class AdminNavCatalog
         ["logging-configuration"] = AdminNavScope.Shared,
         ["updates"] = AdminNavScope.ThisSeason,
         ["db-log-retention"] = AdminNavScope.ThisSeason,
+        ["stripe"] = AdminNavScope.ThisSeason,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
         ["vip"] = AdminNavScope.ThisSeason,
+        ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
     };
 

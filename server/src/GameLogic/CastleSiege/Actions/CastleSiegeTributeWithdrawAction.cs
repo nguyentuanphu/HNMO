@@ -36,22 +36,32 @@ public sealed class CastleSiegeTributeWithdrawAction
                 }
                 else
                 {
-                    if (amount is > 0 and <= int.MaxValue
-                        && amount <= context.SiegeData.TributeMoney
-                        && player.TryAddMoney((int)amount))
+                    if (!context.IsRetired
+                        && amount is > 0 and <= int.MaxValue
+                        && amount <= context.SiegeData.TributeMoney)
                     {
-                        var previousTribute = context.SiegeData.TributeMoney;
+                        // The money leaves the treasury in the database first, so it can never be given twice.
                         context.SiegeData.TributeMoney -= amount;
                         try
                         {
                             await context.SaveOwnerAsync().ConfigureAwait(false);
-                            result = CastleSiegeRequestResult.Success;
                         }
                         catch
                         {
-                            context.SiegeData.TributeMoney = previousTribute;
-                            _ = player.TryRemoveMoney((int)amount);
+                            context.SiegeData.TributeMoney += amount;
                             throw;
+                        }
+
+                        if (player.TryAddMoney((int)amount))
+                        {
+                            result = CastleSiegeRequestResult.Success;
+                        }
+                        else
+                        {
+                            // It doesn't fit into the inventory. If this save fails, the next regular one repeats it.
+                            context.SiegeData.TributeMoney += amount;
+                            context.IsEconomyPersistencePending = true;
+                            await context.SaveOwnerAsync().ConfigureAwait(false);
                         }
                     }
                 }

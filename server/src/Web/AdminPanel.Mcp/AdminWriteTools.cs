@@ -266,6 +266,33 @@ public sealed class AdminWriteTools
         [Description("Mandatory audit reason.")] string reason)
         => AdminToolExecution.ExecuteAsync(() => operations.SetTaxesAsync(serverId, chaosTax, storeTax, huntTax, reason, cancellationToken));
 
+    /// <summary>Set Castle Siege reward item and guild score settings.</summary>
+    /// <param name="operations">The shared admin operations.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="serverId">Game server identifier.</param>
+    /// <param name="rewardItemGroup">Optional reward item group (null to clear).</param>
+    /// <param name="rewardItemNumber">Optional reward item number (null to clear).</param>
+    /// <param name="guildScoreCastleSiege">Guild score awarded to the Castle Siege winner.</param>
+    /// <param name="guildScoreCastleSiegeMembers">Guild score awarded to alliance members.</param>
+    /// <param name="participantRewardMinSeconds">Minimum battle seconds required for participant reward.</param>
+    /// <param name="reason">Mandatory audit reason.</param>
+    /// <returns>The safe operation result.</returns>
+    [McpServerTool(Name = "castle_siege_set_rewards", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Set Castle Siege reward item and guild score settings.")]
+    [Authorize(Roles = "Operator")]
+    [ExposesOperation(typeof(CastleSiegeOperations), nameof(CastleSiegeOperations.SetRewardsAsync))]
+    public static ValueTask<JsonObject> CastleSiegeSetRewardsAsync(
+        [FromServices] CastleSiegeOperations operations,
+        CancellationToken cancellationToken,
+        [Description("Game server identifier.")] int serverId,
+        [Description("Optional reward item group (null to clear).")] byte? rewardItemGroup,
+        [Description("Optional reward item number (null to clear).")] short? rewardItemNumber,
+        [Description("Guild score awarded to the Castle Siege winner.")] int guildScoreCastleSiege,
+        [Description("Guild score awarded to alliance members.")] int guildScoreCastleSiegeMembers,
+        [Description("Minimum battle seconds required for participant reward.")] int participantRewardMinSeconds,
+        [Description("Mandatory audit reason.")] string reason)
+        => AdminToolExecution.ExecuteAsync(() => operations.SetRewardsAsync(serverId, rewardItemGroup, rewardItemNumber, guildScoreCastleSiege, guildScoreCastleSiegeMembers, participantRewardMinSeconds, reason, cancellationToken));
+
     /// <summary>Clear accumulated Castle Siege tribute, subject to the existing battle-state checks.</summary>
     /// <param name="operations">The shared admin operations.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

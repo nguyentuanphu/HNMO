@@ -2,7 +2,8 @@
     max-width: 26rem;
 }
 
-.login-panel:has(#hostAccountCard) {
+.login-panel:has(#hostAccountCard),
+.login-panel:has(#hostAgreementCard) {
     max-width: 48rem;
 }
 

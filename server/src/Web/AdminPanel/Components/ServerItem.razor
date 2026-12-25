@@ -100,9 +100,18 @@
         <button type="button" class="btn btn-success btn-sm" title="@Resources.Start" @onclick="this.OnStartClickAsync">
           <span class="oi oi-media-play"></span>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
-          <span class="oi oi-media-pause"></span>
-        </button>
+        @if (this.Server.WaitsForPort)
+        {
+          <button type="button" class="btn btn-warning btn-sm" title="@Resources.Stop" @onclick="this.OnPauseClickAsync">
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
+        else
+        {
+          <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
         @if (this.Server.Type is ServerType.GameServer or ServerType.ConnectServer)
         {
           <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -124,9 +133,18 @@
         <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Start" disabled>
           <span class="oi oi-media-play"></span>
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
-          <span class="oi oi-media-pause"></span>
-        </button>
+        @if (this.Server.ServerState == ServerState.Starting)
+        {
+          <button type="button" class="btn btn-warning btn-sm" title="@Resources.Stop" @onclick="this.OnPauseClickAsync">
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
+        else
+        {
+          <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Stop" disabled>
+            <span class="oi oi-media-pause"></span>
+          </button>
+        }
         @if (this.Server.Type is ServerType.GameServer or ServerType.ConnectServer)
         {
           <button type="button" class="btn btn-secondary btn-sm" title="@Resources.Remove" disabled>
@@ -140,6 +158,8 @@
 </tr>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
 
     private bool _isDeleted;
     private bool _isDisposed;
@@ -252,7 +272,7 @@
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -265,7 +285,7 @@
     {
         try
         {
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
         }
         catch
         {

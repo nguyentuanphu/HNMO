@@ -314,5 +314,180 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("Chamer", resourceCulture);
             }
         }
+
+        /// <summary>Gets Moros from the configuration name resources.</summary>
+        public static string Moros {
+            get {
+                return ResourceManager.GetString("Moros", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Dione from the configuration name resources.</summary>
+        public static string Dione {
+            get {
+                return ResourceManager.GetString("Dione", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Hades from the configuration name resources.</summary>
+        public static string Hades {
+            get {
+                return ResourceManager.GetString("Hades", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Ophion from the configuration name resources.</summary>
+        public static string Ophion {
+            get {
+                return ResourceManager.GetString("Ophion", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Meter from the configuration name resources.</summary>
+        public static string Meter {
+            get {
+                return ResourceManager.GetString("Meter", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Hegaton from the configuration name resources.</summary>
+        public static string Hegaton {
+            get {
+                return ResourceManager.GetString("Hegaton", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Castol from the configuration name resources.</summary>
+        public static string Castol {
+            get {
+                return ResourceManager.GetString("Castol", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Taros from the configuration name resources.</summary>
+        public static string Taros {
+            get {
+                return ResourceManager.GetString("Taros", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Nemesis from the configuration name resources.</summary>
+        public static string Nemesis {
+            get {
+                return ResourceManager.GetString("Nemesis", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Amis from the configuration name resources.</summary>
+        public static string Amis {
+            get {
+                return ResourceManager.GetString("Amis", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Trite from the configuration name resources.</summary>
+        public static string Trite {
+            get {
+                return ResourceManager.GetString("Trite", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Mahes from the configuration name resources.</summary>
+        public static string Mahes {
+            get {
+                return ResourceManager.GetString("Mahes", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Bes from the configuration name resources.</summary>
+        public static string Bes {
+            get {
+                return ResourceManager.GetString("Bes", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Serket from the configuration name resources.</summary>
+        public static string Serket {
+            get {
+                return ResourceManager.GetString("Serket", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Apis from the configuration name resources.</summary>
+        public static string Apis {
+            get {
+                return ResourceManager.GetString("Apis", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Khons from the configuration name resources.</summary>
+        public static string Khons {
+            get {
+                return ResourceManager.GetString("Khons", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Hapy from the configuration name resources.</summary>
+        public static string Hapy {
+            get {
+                return ResourceManager.GetString("Hapy", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Horus from the configuration name resources.</summary>
+        public static string Horus {
+            get {
+                return ResourceManager.GetString("Horus", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Bragi from the configuration name resources.</summary>
+        public static string Bragi {
+            get {
+                return ResourceManager.GetString("Bragi", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Alvis from the configuration name resources.</summary>
+        public static string Alvis {
+            get {
+                return ResourceManager.GetString("Alvis", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Frigg from the configuration name resources.</summary>
+        public static string Frigg {
+            get {
+                return ResourceManager.GetString("Frigg", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Tyr from the configuration name resources.</summary>
+        public static string Tyr {
+            get {
+                return ResourceManager.GetString("Tyr", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Surt from the configuration name resources.</summary>
+        public static string Surt {
+            get {
+                return ResourceManager.GetString("Surt", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Elune from the configuration name resources.</summary>
+        public static string Elune {
+            get {
+                return ResourceManager.GetString("Elune", resourceCulture);
+            }
+        }
+
+        /// <summary>Gets Magni from the configuration name resources.</summary>
+        public static string Magni {
+            get {
+                return ResourceManager.GetString("Magni", resourceCulture);
+            }
+        }
     }
 }

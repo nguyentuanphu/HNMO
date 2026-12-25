@@ -6,7 +6,9 @@ namespace HNMO.GameLogic.Bots;
 
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
 
 /// <summary>
@@ -55,7 +57,7 @@ internal static class BotResetHandler
         }
 
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0f);
-        return (resets * Math.Max(0, configuration.RequiredLevel)) + level;
+        return (resets * Math.Max(0, RequiredLevelOf(player, configuration))) + level;
     }
 
     /// <summary>
@@ -72,7 +74,7 @@ internal static class BotResetHandler
             return false;
         }
 
-        if (player.Level < configuration.RequiredLevel)
+        if (player.Level < RequiredLevelOf(player, configuration))
         {
             return false;
         }
@@ -80,6 +82,9 @@ internal static class BotResetHandler
         var nextResetCount = (int)attributes[Stats.Resets] + 1;
         return configuration.ResetLimit is not > 0 || nextResetCount <= configuration.ResetLimit;
     }
+
+    private static int RequiredLevelOf(Player player, ResetConfiguration configuration)
+        => ResetLevel.Limit(configuration.RequiredLevel, player.GameContext.Configuration.MaximumLevel);
 
     /// <summary>
     /// Resets the bot character, mirroring the effect of <see cref="ResetCharacterAction"/>: the reset
@@ -115,7 +120,7 @@ internal static class BotResetHandler
 
         attributes[Stats.Resets] = resetProgression.NextResetCount;
         attributes[Stats.Level] = configuration.LevelAfterReset;
-        character.Experience = 0;
+        character.Experience = ResetApplier.ExperienceOfLevel(player.GameContext.ExperienceTable, configuration.LevelAfterReset);
 
         if (configuration.ResetStats)
         {
@@ -170,16 +175,16 @@ internal static class BotResetHandler
     /// </summary>
     private static async ValueTask<bool> TryConsumeCostsAsync(OfflinePlayer player, ResetConfiguration configuration, ResetProgression resetProgression)
     {
-        IList<Item> requiredItems = [];
+        List<ItemCostPieces>? requiredItems = [];
         if (resetProgression.RequiredItemAmount > 0 && configuration.RequiredResetItem is { } requiredDefinition)
         {
-            requiredItems = player.Inventory?.Items
-                .Where(item => item.Definition is { } definition
-                               && definition.Group == requiredDefinition.Group
-                               && definition.Number == requiredDefinition.Number)
-                .Take(resetProgression.RequiredItemAmount)
-                .ToList() ?? [];
-            if (requiredItems.Count < resetProgression.RequiredItemAmount)
+            requiredItems = ItemCosts.PickFromBag(
+                player,
+                item => item.Definition is { } definition
+                        && definition.Group == requiredDefinition.Group
+                        && definition.Number == requiredDefinition.Number,
+                resetProgression.RequiredItemAmount);
+            if (requiredItems is null)
             {
                 return false;
             }
@@ -191,10 +196,7 @@ internal static class BotResetHandler
             return false;
         }
 
-        foreach (var item in requiredItems)
-        {
-            await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-        }
+        await ItemCosts.TakeAsync(player, requiredItems).ConfigureAwait(false);
 
         return true;
     }

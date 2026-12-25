@@ -1,0 +1,140 @@
+@* What a winner gets: coins, Zen and an item, each with its picture. *@
+@using HNMO.DataModel.Configuration
+<div class="reward-fields">
+    <span class="form-label d-block fw-semibold">@this.Label</span>
+    <div class="reward-fields__row">
+        <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="100_000_000" Value="this.Coins" ValueChanged="this.CoinsChanged" />
+        <div>
+            <label class="form-label" for="@this._id">@EventText.L("Kind of coin", "Loại coin")</label>
+            <select id="@this._id" class="form-select form-select-sm" value="@this.CoinType.ToString()" @onchange="this.CoinTypeChosenAsync">
+                @foreach (var type in Enum.GetValues<CashShopCoinType>())
+                {
+                    <option value="@type" selected="@(type == this.CoinType)">@EventText.CoinName(type)</option>
+                }
+            </select>
+        </div>
+        @if (this.ZenChanged.HasDelegate)
+        {
+            <AmountField TValue="uint" Label="Zen" Min="0u" Max="2_000_000_000u" Value="this.Zen" ValueChanged="this.ZenChanged">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture>
+            </AmountField>
+        }
+    </div>
+    @if (this.ItemNumberChanged.HasDelegate)
+    {
+        <div class="reward-fields__row reward-fields__row--item">
+            @if (this.HasItem)
+            {
+                <LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Item", "Vật phẩm")" PictureSize="56" Group="this.ItemGroup" GroupChanged="this.ItemGroupChanged" Number="this.ItemNumber" NumberChanged="value => this.ItemNumberChanged.InvokeAsync((short)value)" />
+                @if (this.ItemCountChanged.HasDelegate)
+                {
+                    <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="this.MostItems" Value="this.ItemCount" ValueChanged="this.ItemCountChanged" />
+                }
+                @if (this.ItemLevelChanged.HasDelegate)
+                {
+                    <AmountField TValue="byte" Label="@EventText.L("Item level", "Cấp vật phẩm")" Unit="+" Min="(byte)0" Max="(byte)15" Value="this.ItemLevel" ValueChanged="this.ItemLevelChanged" />
+                }
+                <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("The winner gets no item", "Người thắng không nhận vật phẩm")" @onclick="this.RemoveItemAsync">@EventText.L("No item", "Không tặng vật phẩm")</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("Give the winner an item too", "Tặng thêm vật phẩm cho người thắng")" @onclick="this.AddItemAsync">+ @EventText.L("Add an item", "Thêm vật phẩm")</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    // Jewel of Bless: every season has it.
+    private const int NewItemGroup = 14;
+    private const short NewItemNumber = 13;
+    private readonly string _id = "reward-coin-" + Guid.NewGuid().ToString("N");
+    private (int Group, short Number)? _removed;
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the coins.</summary>
+    [Parameter]
+    public int Coins { get; set; }
+
+    /// <summary>Gets or sets the callback for the coins.</summary>
+    [Parameter]
+    public EventCallback<int> CoinsChanged { get; set; }
+
+    /// <summary>Gets or sets the type of the coins.</summary>
+    [Parameter]
+    public CashShopCoinType CoinType { get; set; }
+
+    /// <summary>Gets or sets the callback for the type of the coins.</summary>
+    [Parameter]
+    public EventCallback<CashShopCoinType> CoinTypeChanged { get; set; }
+
+    /// <summary>Gets or sets the Zen.</summary>
+    [Parameter]
+    public uint Zen { get; set; }
+
+    /// <summary>Gets or sets the callback for the Zen; without it there is no field.</summary>
+    [Parameter]
+    public EventCallback<uint> ZenChanged { get; set; }
+
+    /// <summary>Gets or sets the item's group; -1 for no item.</summary>
+    [Parameter]
+    public int ItemGroup { get; set; } = -1;
+
+    /// <summary>Gets or sets the callback for the item's group.</summary>
+    [Parameter]
+    public EventCallback<int> ItemGroupChanged { get; set; }
+
+    /// <summary>Gets or sets the item's number.</summary>
+    [Parameter]
+    public short ItemNumber { get; set; }
+
+    /// <summary>Gets or sets the callback for the item's number; without it there is no item.</summary>
+    [Parameter]
+    public EventCallback<short> ItemNumberChanged { get; set; }
+
+    /// <summary>Gets or sets how many items.</summary>
+    [Parameter]
+    public int ItemCount { get; set; } = 1;
+
+    /// <summary>Gets or sets the callback for the count; without it there is no field.</summary>
+    [Parameter]
+    public EventCallback<int> ItemCountChanged { get; set; }
+
+    /// <summary>Gets or sets the largest count.</summary>
+    [Parameter]
+    public int MostItems { get; set; } = 100;
+
+    /// <summary>Gets or sets the item's level.</summary>
+    [Parameter]
+    public byte ItemLevel { get; set; }
+
+    /// <summary>Gets or sets the callback for the level; without it there is no field.</summary>
+    [Parameter]
+    public EventCallback<byte> ItemLevelChanged { get; set; }
+
+    private bool HasItem => this.ItemGroup >= 0 && this.ItemCount > 0;
+
+    private Task CoinTypeChosenAsync(ChangeEventArgs args) =>
+        Enum.TryParse<CashShopCoinType>(args.Value?.ToString(), out var type) ? this.CoinTypeChanged.InvokeAsync(type) : Task.CompletedTask;
+
+    private Task RemoveItemAsync()
+    {
+        this._removed = (this.ItemGroup, this.ItemNumber);
+        return this.ItemGroupChanged.InvokeAsync(-1);
+    }
+
+    private async Task AddItemAsync()
+    {
+        // A count of 0 also meant "no item"; the item which stands there comes back then.
+        var (group, number) = this._removed ?? (this.ItemGroup >= 0 ? (this.ItemGroup, this.ItemNumber) : (NewItemGroup, NewItemNumber));
+        await this.ItemGroupChanged.InvokeAsync(group).ConfigureAwait(true);
+        await this.ItemNumberChanged.InvokeAsync(number).ConfigureAwait(true);
+        if (this.ItemCount < 1)
+        {
+            await this.ItemCountChanged.InvokeAsync(1).ConfigureAwait(true);
+        }
+    }
+}

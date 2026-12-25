@@ -455,6 +455,7 @@ public sealed class DownloadAuthorizationTests : System.IDisposable
         builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>();
         builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminAuditSettings>();
         builder.Services.AddScoped<HNMO.Web.AdminPanel.Operations.AdminOperationExecutor>();
+        builder.Services.AddSingleton(HostAgreementTestSettings.Accepted());
         builder.Services.AddAdminPanelAuth(builder.Configuration);
 
         // The same controllers as AddAdminPanel adds. A hosting application finds their assemblies through its references.

@@ -29,6 +29,7 @@ public sealed class WebsitePrefixMiddlewareTests
     /// <param name="prefix">Forwarded website admin prefix.</param>
     /// <param name="expectedStatus">Expected HTTP response status.</param>
     [TestCase("/admin-panel", StatusCodes.Status200OK)]
+    [TestCase("/admin-panel/s6", StatusCodes.Status200OK)]
     [TestCase("/admin-panel/s9", StatusCodes.Status200OK)]
     [TestCase("/admin-panel/arena", StatusCodes.Status200OK)]
     [TestCase("/admin-panel/classic", StatusCodes.Status200OK)]

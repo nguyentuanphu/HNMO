@@ -403,6 +403,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Game server of the siege.
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Name {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle..
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Description {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Castle Siege.
         /// </summary>
         public static string CastleSiegePlugIn_Name {
@@ -6215,6 +6233,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Description => ResourceManager.GetString("VipPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized gift box notice plug-in text.</summary>
+        public static string GiftBoxNoticePlugIn_Name => ResourceManager.GetString("GiftBoxNoticePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized gift box notice plug-in text.</summary>
+        public static string GiftBoxNoticePlugIn_Description => ResourceManager.GetString("GiftBoxNoticePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized gift box activity plug-in text.</summary>
         public static string GiftBoxActivityPlugIn_Name => ResourceManager.GetString("GiftBoxActivityPlugIn_Name", resourceCulture)!;
 
@@ -6340,6 +6364,24 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Arca Battle chat command plug-in description.</summary>
         public static string ArcaBattleChatCommandPlugIn_Description => ResourceManager.GetString("ArcaBattleChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized CaptainSloughTalkPlugIn_Name text.</summary>
+        public static string CaptainSloughTalkPlugIn_Name => ResourceManager.GetString("CaptainSloughTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized CaptainSloughTalkPlugIn_Description text.</summary>
+        public static string CaptainSloughTalkPlugIn_Description => ResourceManager.GetString("CaptainSloughTalkPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ElementMasterTalkPlugIn_Name text.</summary>
+        public static string ElementMasterTalkPlugIn_Name => ResourceManager.GetString("ElementMasterTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ElementMasterTalkPlugIn_Description text.</summary>
+        public static string ElementMasterTalkPlugIn_Description => ResourceManager.GetString("ElementMasterTalkPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SirLesnarTalkPlugIn_Name text.</summary>
+        public static string SirLesnarTalkPlugIn_Name => ResourceManager.GetString("SirLesnarTalkPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SirLesnarTalkPlugIn_Description text.</summary>
+        public static string SirLesnarTalkPlugIn_Description => ResourceManager.GetString("SirLesnarTalkPlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized Chaos Castle Survival chat command plug-in name.</summary>
         public static string ChaosCastleSurvivalChatCommandPlugIn_Name => ResourceManager.GetString("ChaosCastleSurvivalChatCommandPlugIn_Name", resourceCulture)!;

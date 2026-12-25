@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.PartyOptions;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -22,10 +23,14 @@ public partial class PartyOptions : ComponentBase
 {
     private PartyOptionsConfiguration? _configuration;
     private IReadOnlyList<PartyAdSnapshot> _ads = [];
-    private string _spotsText = string.Empty;
+    private string? _newSpot;
+    private IReadOnlyList<string> _maps = [];
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -45,6 +50,27 @@ public partial class PartyOptions : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static string Summary(PartyOptionsConfiguration cfg) => (cfg.AllowPasswordJoin, cfg.AllowAutoSpotParty) switch
+    {
+        (true, true) => L("Players join a party with its password, and leaders offer free places at hunting spots.", "Người chơi vào nhóm bằng mật khẩu, và trưởng nhóm đăng tìm người cho bãi săn."),
+        (true, false) => L("Players join a party with its password.", "Người chơi vào nhóm bằng mật khẩu."),
+        (false, true) => L("Leaders offer free places at hunting spots.", "Trưởng nhóm đăng tìm người cho bãi săn."),
+        _ => L("Both ways are switched off, so nothing changes for players.", "Cả hai cách đều tắt nên người chơi không thấy gì thay đổi."),
+    };
+
+    private void AddSpot()
+    {
+        foreach (var spot in (this._newSpot ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (this._configuration is { } cfg && !cfg.HuntingSpots.Contains(spot, StringComparer.OrdinalIgnoreCase))
+            {
+                cfg.HuntingSpots.Add(spot);
+            }
+        }
+
+        this._newSpot = null;
+    }
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -59,7 +85,13 @@ public partial class PartyOptions : ComponentBase
             var cfg = saved ?? new PartyOptionsConfiguration();
             cfg = JsonSerializer.Deserialize<PartyOptionsConfiguration>(JsonSerializer.Serialize(cfg)) ?? new PartyOptionsConfiguration();
             this._configuration = cfg;
-            this._spotsText = string.Join(", ", cfg.HuntingSpots);
+            cfg.HuntingSpots ??= [];
+            this._maps = (await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true)).Maps
+                .Select(map => map.Name.ToString() ?? string.Empty)
+                .Where(name => name.Length > 0)
+                .Distinct()
+                .Order(StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
 
             var store = PartyOptionsStore.Open(cfg.FileName);
             this._ads = store.ReadAds();
@@ -82,10 +114,8 @@ public partial class PartyOptions : ComponentBase
             return;
         }
 
-        cfg.HuntingSpots = (this._spotsText ?? string.Empty)
-            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        // A name which was typed but not added yet isn't lost.
+        this.AddSpot();
 
         this._isSaving = true;
         try

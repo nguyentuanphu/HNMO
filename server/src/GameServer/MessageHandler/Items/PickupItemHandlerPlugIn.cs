@@ -31,6 +31,11 @@ internal class PickupItemHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PickupItemRequest.Length)
+        {
+            return;
+        }
+
         PickupItemRequest message = packet;
         await this._pickupAction.PickupItemAsync(player, message.ItemId).ConfigureAwait(false);
     }

@@ -1,4 +1,6 @@
+import { coinName } from './coinNames.js';
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
 import { websiteEventTime } from './websiteEventTime.js';
 import { appendRequestedSeason } from './launchSeason.js';
 
@@ -96,7 +98,7 @@ function fact(parent: HTMLElement, key: keyof typeof copy, value: string): void 
   if (value) parent.append(node('p', `${text(key)} · ${value}`));
 }
 function currencies(value: Currency): string {
-  return [value.zen ? `${number(value.zen)} Zen` : '', value.coins ? `${number(value.coins)} ${value.coinType}` : ''].filter(Boolean).join(' + ');
+  return [value.zen ? `${number(value.zen)} Zen` : '', value.coins ? `${number(value.coins)} ${coinName(value.coinType)}` : ''].filter(Boolean).join(' + ');
 }
 function levels(from: number, to: number): string {
   if (from > 0 && to > 0) return from === to ? number(from) : `${number(from)}–${number(to)}`;
@@ -238,7 +240,7 @@ function mount(root: HTMLElement): void {
     state.textContent = request ? text('loading') : failed ? text('unavailable') : data?.enabled === false ? text('off') : '';
     state.hidden = state.textContent === '';
     if (!data?.enabled || failed) { result.replaceChildren(); return; }
-    server.replaceChildren(...data.servers.map(row => new Option(row.name ?? `#${row.id}`, String(row.id))));
+    server.replaceChildren(...data.servers.map(row => new Option(websiteServerName(row.id, row.name, locale()), String(row.id))));
     server.value = String(selection ?? data.serverId);
     if (request) { result.replaceChildren(); return; }
     const { events, eventsTruncated, quests, questsTruncated } = data.guide;

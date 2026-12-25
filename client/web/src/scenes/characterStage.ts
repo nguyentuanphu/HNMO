@@ -13,9 +13,22 @@ import { loadTexture } from '../bmd.js';
 import { sampleHeight } from '../terrain.js';
 import { loadItemCatalog, type EquipmentAppearance } from '../game/items.js';
 import { loadGlowColors } from '../game/itemGlow.js';
+import { stageInfo } from '../ui/characterLabel.js';
+import type { SeasonKey } from '../dataRoot.js';
+
+/** Horizontal FOV (degrees) matching vertical `vFovDegrees` on the 4:3 reference (DefaultCamera.cpp VFovToHFov). */
+export function horizontalFov(vFovDegrees: number): number {
+  return (2 * Math.atan(Math.tan((vFovDegrees * Math.PI) / 360) * (4 / 3)) * 180) / Math.PI;
+}
 
 /** The world the scene loads (WD_74NEW_CHARACTER_SCENE; its files are World75 and Object75). */
 export const STAGE_MAP = 74;
+
+/** Season 9 character select map (filesFolder(93) = 94, World94 / Object94). */
+export const S9_STAGE_MAP = 93;
+
+/** Fixed character yaws across both Season 6.3 and Season 9 pedestals (slot 0 left -> slot 4 right). */
+export const STAGE_FIXED_YAWS: readonly [number, number, number, number, number] = [115, 90, 75, 60, 35];
 
 /** Where the five characters stand (world units) and which way they face (degrees, the desktop's Angle[2]). */
 export const STAGE_SLOTS: readonly { x: number; y: number; angle: number }[] = [
@@ -26,8 +39,21 @@ export const STAGE_SLOTS: readonly { x: number; y: number; angle: number }[] = [
   { x: 8282, y: 19845, angle: 35 },
 ];
 
+/** Where the five characters stand on Season 9's World94 pedestals with fixed yaws [115, 90, 75, 60, 35]. */
+export const S9_STAGE_SLOTS: readonly { x: number; y: number; angle: number }[] = [
+  { x: 13379, y: 11958, angle: STAGE_FIXED_YAWS[0] },
+  { x: 13367, y: 12229, angle: STAGE_FIXED_YAWS[1] },
+  { x: 13384, y: 12503, angle: STAGE_FIXED_YAWS[2] },
+  { x: 13468, y: 12764, angle: STAGE_FIXED_YAWS[3] },
+  { x: 13566, y: 13018, angle: STAGE_FIXED_YAWS[4] },
+];
+
 /** The characters' height in the scene (CharacterScene forces it every frame). */
 export const STAGE_HEIGHT = 163;
+
+/** Season 9 character select heights: 169.5 default, or 194.5 when riding a Dark Horse. */
+export const S9_STAGE_HEIGHT = 169.5;
+export const S9_STAGE_DARK_HORSE_HEIGHT = 194.5;
 
 /** The camera of the scene (CameraConfig.h ForCharacterScene): place, angles in degrees, horizontal FOV, planes, fog. */
 export const STAGE_CAMERA = {
@@ -39,6 +65,47 @@ export const STAGE_CAMERA = {
   fogNear: 4100,
   fogFar: 5125,
 };
+
+/** Season 9 character select camera (DefaultCharacterScenePose, World94 Camera_Angle_Position.bmd). */
+export const S9_STAGE_CAMERA = {
+  position: [15215.088867, 12186.536133, 495.500061] as const,
+  angle: [-84.5, 0, -80] as const,
+  hFov: horizontalFov(35),
+  near: 20,
+  far: 4100,
+  fogNear: 4100,
+  fogFar: 5125,
+};
+
+/** True when `equipment` has a Dark Horse equipped (`pet.group === 13 && pet.number === 4`). */
+export function isDarkHorseEquipment(equipment?: EquipmentAppearance): boolean {
+  return equipment?.pet?.group === 13 && equipment.pet.number === 4;
+}
+
+/** Character Z height for the active stage season and equipment. */
+export function stageHeightFor(season: SeasonKey, equipment?: EquipmentAppearance): number {
+  if (season === 's9') {
+    return isDarkHorseEquipment(equipment) ? S9_STAGE_DARK_HORSE_HEIGHT : S9_STAGE_HEIGHT;
+  }
+  return STAGE_HEIGHT;
+}
+
+export function stageSpec(season: SeasonKey) {
+  if (season === 's9') {
+    return {
+      mapNumber: S9_STAGE_MAP,
+      slots: S9_STAGE_SLOTS,
+      baseHeight: S9_STAGE_HEIGHT,
+      camera: S9_STAGE_CAMERA,
+    };
+  }
+  return {
+    mapNumber: STAGE_MAP,
+    slots: STAGE_SLOTS,
+    baseHeight: STAGE_HEIGHT,
+    camera: STAGE_CAMERA,
+  };
+}
 
 /**
  * The view direction and up vector of desktop camera angles (DefaultCamera::UpdateFrustum: R = Ry(A1)·Rx(A0)·Rz(A2),
@@ -63,9 +130,9 @@ export function verticalFov(hFovDegrees: number): number {
  * The scene's vertical FOV on a screen of this aspect: the 4:3 reference's (verticalFov), and on a screen narrower
  * than 4:3 (a phone held upright) wide enough to keep the reference's 40° across, so the five places stay in view.
  */
-export function stageVerticalFov(aspect: number): number {
-  if (!(aspect > 0) || aspect >= 4 / 3) return verticalFov(STAGE_CAMERA.hFov);
-  return (2 * Math.atan(Math.tan((STAGE_CAMERA.hFov * Math.PI) / 360) / aspect) * 180) / Math.PI;
+export function stageVerticalFov(aspect: number, hFovDegrees = STAGE_CAMERA.hFov): number {
+  if (!(aspect > 0) || aspect >= 4 / 3) return verticalFov(hFovDegrees);
+  return (2 * Math.atan(Math.tan((hFovDegrees * Math.PI) / 360) / aspect) * 180) / Math.PI;
 }
 
 /**
@@ -139,6 +206,8 @@ export interface CharacterStageOptions {
   labelParent?: HTMLElement;
   /** Plays a sound of the game's list (SOUND_CLICK01). */
   playSound?: (name: string) => void;
+  /** Realm season ('s9' uses World94 pedestals & heights; 's6'/'classic' use World75). */
+  season?: SeasonKey;
 }
 
 const box = new THREE.Box3();
@@ -191,7 +260,11 @@ export class CharacterStage {
   private savedCamera: { fov: number; near: number; far: number } | null = null;
   private disposed = false;
 
-  constructor(private readonly options: CharacterStageOptions) {}
+  readonly season: SeasonKey;
+
+  constructor(private readonly options: CharacterStageOptions) {
+    this.season = options.season ?? 's6';
+  }
 
   /** The picked character's slot, or null. */
   get selectedSlot(): number | null { return this.selected; }
@@ -204,9 +277,10 @@ export class CharacterStage {
    * step as it starts (the world's data, its objects, the rings) and `onProgress` how far the objects are (0 to 1).
    */
   async load(onStage?: (step: 'data' | 'objects' | 'rings') => void, onProgress?: (fraction: number) => void): Promise<void> {
-    const fog = { color: new THREE.Color(0x000000), near: STAGE_CAMERA.fogNear, far: STAGE_CAMERA.fogFar };
+    const spec = stageSpec(this.season);
+    const fog = { color: new THREE.Color(0x000000), near: spec.camera.fogNear, far: spec.camera.fogFar };
     onStage?.('data');
-    const data = await loadWorldData(STAGE_MAP);
+    const data = await loadWorldData(spec.mapNumber);
     onStage?.('objects');
     const world = await createWorld(data, fog, onProgress);
     onStage?.('rings');
@@ -245,7 +319,7 @@ export class CharacterStage {
       if (!wanted.has(`${entry.slot}:${entry.name}`)) this.removeEntry(entry);
     }
     await Promise.all(list.filter((c) => !this.entries.some((e) => e.slot === c.slot && e.name === c.name)).map(async (c) => {
-      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, [c.level !== undefined ? `Lv ${c.level}` : '', c.className ?? ''].filter(Boolean).join(' · '));
+      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, stageInfo(c.level, c.className));
       if (!entry) return;
       entry.label?.setAttribute('data-slot', String(c.slot));
       this.entries.push(entry);
@@ -262,9 +336,10 @@ export class CharacterStage {
     const request = ++this.previewRequest;
     if (this.preview) { this.removeEntry(this.preview); this.preview = null; }
     if (classIndex === null) return;
-    const slot = STAGE_SLOTS.findIndex((_, index) => !this.entries.some((e) => e.slot === index));
+    const spec = stageSpec(this.season);
+    const slot = spec.slots.findIndex((_, index) => !this.entries.some((e) => e.slot === index));
     if (slot < 0) return;
-    const entry = await this.standOn(slot, 'new', classIndex, undefined, className);
+    const entry = await this.standOn(slot, 'new', classIndex, undefined, stageInfo(undefined, className));
     if (!entry) return;
     if (request !== this.previewRequest) { this.removeEntry(entry); return; }
     entry.character.bodyTint?.setScalar(1);
@@ -279,8 +354,9 @@ export class CharacterStage {
   get previewClass(): number | null { return this.preview?.character.classIndex ?? null; }
 
   /** A character on a place of the scene, with its label (not yet in the list). */
-  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: string): Promise<StageEntry | null> {
-    const place = STAGE_SLOTS[slot];
+  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: Text[]): Promise<StageEntry | null> {
+    const spec = stageSpec(this.season);
+    const place = spec.slots[slot];
     if (!place) return null;
     const character = await createPlayerCharacter({ id: 0x7f00 + slot, name, bodySet: classIndex + 1, equipment });
     if (this.disposed) return null;
@@ -288,7 +364,7 @@ export class CharacterStage {
     character.cell = { x: Math.floor(place.x / 100), y: Math.floor(place.y / 100) };
     character.angle = (place.angle * Math.PI) / 180;
     character.fixedAngle = character.angle;
-    character.fixedHeight = STAGE_HEIGHT;
+    character.fixedHeight = stageHeightFor(this.season, equipment);
     // CreateHero: 1.2, a Rage Fighter 1.35.
     character.group.scale.setScalar(classIndex === 6 ? 1.35 : 1.2);
     character.bodyTint = new THREE.Color().setScalar(stageLight(false));
@@ -301,7 +377,7 @@ export class CharacterStage {
       const nameLine = document.createElement('b');
       nameLine.textContent = name;
       const infoLine = document.createElement('small');
-      infoLine.textContent = info;
+      infoLine.append(...info);
       label.append(nameLine, infoLine);
       label.style.visibility = 'hidden';
       this.options.labelParent.append(label);
@@ -356,7 +432,8 @@ export class CharacterStage {
     if (!this.data) return;
     this.time += dt * 1000;
     this.placeCamera();
-    const world = { heights: this.data.heights, flags: this.data.flags, light: this.data.light, mapNumber: STAGE_MAP };
+    const spec = stageSpec(this.season);
+    const world = { heights: this.data.heights, flags: this.data.flags, light: this.data.light, mapNumber: spec.mapNumber };
     for (const entry of this.entries) entry.character.update(dt, world);
     this.preview?.character.update(dt, world);
     this.placeLabels();
@@ -365,8 +442,8 @@ export class CharacterStage {
     this.rings.forEach((ring, index) => {
       ring.visible = !!picked;
       if (!picked) return;
-      const ground = this.data ? sampleHeight(this.data.heights, picked.character.position.x, picked.character.position.y) : STAGE_HEIGHT;
-      ring.position.set(picked.character.position.x, picked.character.position.y, Math.max(ground, STAGE_HEIGHT) + 2 + index);
+      const ground = this.data ? sampleHeight(this.data.heights, picked.character.position.x, picked.character.position.y) : spec.baseHeight;
+      ring.position.set(picked.character.position.x, picked.character.position.y, Math.max(ground, spec.baseHeight) + 2 + index);
       // The big ring turns one way, the small one the other (WorldTime·0.01 degrees).
       ring.rotation.set(0, 0, ((index === 0 ? 1 : -1) * this.time * 0.01 * Math.PI) / 180);
       (ring.material as THREE.MeshBasicMaterial).color.setScalar(lumi);
@@ -399,25 +476,26 @@ export class CharacterStage {
 
   private placeCamera(): void {
     const camera = this.options.camera;
+    const spec = stageSpec(this.season);
     this.savedCamera ??= { fov: camera.fov, near: camera.near, far: camera.far };
-    const fov = stageVerticalFov(camera.aspect);
-    if (camera.fov !== fov || camera.near !== STAGE_CAMERA.near || camera.far !== STAGE_CAMERA.far) {
+    const fov = stageVerticalFov(camera.aspect, spec.camera.hFov);
+    if (camera.fov !== fov || camera.near !== spec.camera.near || camera.far !== spec.camera.far) {
       camera.fov = fov;
-      camera.near = STAGE_CAMERA.near;
-      camera.far = STAGE_CAMERA.far;
+      camera.near = spec.camera.near;
+      camera.far = spec.camera.far;
       camera.updateProjectionMatrix();
     }
-    const { forward, up } = cameraBasis(STAGE_CAMERA.angle);
-    const [x, y, z] = STAGE_CAMERA.position;
+    const { forward, up } = cameraBasis(spec.camera.angle);
+    const [x, y, z] = spec.camera.position;
     // Game coordinates (x, y, z up) to the scene's (x, z, -y), as main.ts toScene.
     camera.position.set(x, z, -y);
     camera.up.set(up[0], up[2], -up[1]);
     const active = this.preview ? [...this.entries, this.preview] : this.entries;
     const look = portraitLookTarget(
-      STAGE_CAMERA.position,
+      spec.camera.position,
       forward,
       camera.aspect,
-      active.map((e) => ({ x: e.character.position.x, y: e.character.position.y, z: STAGE_HEIGHT + 100 })),
+      active.map((e) => ({ x: e.character.position.x, y: e.character.position.y, z: spec.baseHeight + 100 })),
     );
     camera.lookAt(look[0], look[2], -look[1]);
   }

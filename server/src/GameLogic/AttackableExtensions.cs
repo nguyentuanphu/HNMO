@@ -353,6 +353,12 @@ public static class AttackableExtensions
 
         dmg = PlugIns.GameplayRules.RateTuningPlugIn.ApplyClassDamageMultiplier(attacker, isPvp, dmg);
         dmg = PlugIns.GameplayRules.CombatLimitsPlugIn.ApplyDamageLimits(attacker, defender, isPvp, dmg);
+        if (defender is Monster && defender.Attributes[Stats.DamageReceiveDecrement] <= 0)
+        {
+            // An invincible monster (Selupan) takes no damage, also not by the bonuses which are added after the decrement.
+            dmg = 0;
+        }
+
         return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage);
     }
 
@@ -453,9 +459,7 @@ public static class AttackableExtensions
             {
                 var regenerationValue = player.Attributes.CreateElement(powerUpDefinition);
                 var value = regenerationValue.Value + (skillEntry.Level == 0 ? 0 : regenerationValue.Value * skillEntry.CalculateValue() / 100);
-                target.Attributes[regeneration.CurrentAttribute] = Math.Min(
-                    target.Attributes[regeneration.CurrentAttribute] + value,
-                    target.Attributes[regeneration.MaximumAttribute]);
+                target.Attributes.Restore(regeneration.CurrentAttribute, regeneration.MaximumAttribute, value);
             }
             else
             {
@@ -705,20 +709,7 @@ public static class AttackableExtensions
             return 0;
         }
 
-        var targetLevel = killedObject.Attributes[Stats.Level];
-        var tempExperience = (targetLevel + 25) * targetLevel / 3.0;
-
-        if (killerLevel > targetLevel + 10)
-        {
-            tempExperience *= (targetLevel + 10) / killerLevel;
-        }
-
-        if (killedObject.Attributes[Stats.Level] >= 65)
-        {
-            tempExperience += (targetLevel - 64) * (targetLevel / 4);
-        }
-
-        return Math.Max(tempExperience, 0) * 1.25;
+        return KillExperience.CalculateBase(killedObject.Attributes[Stats.Level], killerLevel);
     }
 
     /// <summary>

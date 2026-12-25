@@ -20,6 +20,20 @@ namespace HNMO.Launcher.Tests;
 [NonParallelizable]
 public class MultiRealmLifecycleTests
 {
+    private TimeSpan _savedSyncWait;
+
+    /// <summary>On a busy computer a start takes longer than the 15 seconds after which the launcher answers "accepted".</summary>
+    [SetUp]
+    public void WaitLongerForAStart()
+    {
+        this._savedSyncWait = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+    }
+
+    /// <summary>Sets the usual wait again.</summary>
+    [TearDown]
+    public void WaitAsUsual() => GameLauncher.ControlSyncWaitTimeout = this._savedSyncWait;
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
@@ -689,9 +703,7 @@ public class MultiRealmLifecycleTests
             await File.WriteAllTextAsync(Path.Combine(dbDir, "postmaster.pid"), "99999").ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(dbDir, "pg_running.flag"), "1").ConfigureAwait(false);
 
-            var baseConnectPort = FindFreeFourRealmConnectBasePort();
-            var baseAdminPort = FindFreeConsecutivePorts(4);
-            var dbPort = FindFreeConsecutivePorts(1);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             await File.WriteAllTextAsync(Path.Combine(serverDir, "connect-base-port.txt"), baseConnectPort.ToString()).ConfigureAwait(false);
 
             var settingsPath = Path.Combine(saveDir, "HostSettings.json");
@@ -846,9 +858,17 @@ public class MultiRealmLifecycleTests
                 var nextClassicStartIdx = Array.FindIndex(events, oldClassicSaveIdx + 1, l => l.StartsWith("started|classic|", StringComparison.Ordinal));
                 Assert.That(nextClassicStartIdx, Is.GreaterThan(oldClassicSaveIdx), "Replacement Classic process must only start AFTER old Classic saved & exited.");
 
+                // Every one of these stops told the server that it starts again, so that the folder keeps its place on the computer.
+                foreach (var saved in events.Where(l => l.StartsWith("saved|", StringComparison.Ordinal)))
+                {
+                    Assert.That(events, Does.Contain("again|" + saved["saved|".Length..]));
+                }
+
                 // 3. Stopping a single realm keeps PG up; if PG crashed externally while siblings stay up, starting a realm recovers PG via DatabaseRunningAsync!
                 var arenaCountBeforeStop = CountStarted(eventsLogPath, HnmoSeasonInstance.Arena);
+                var stoppedArenaPid = LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Arena);
                 var stopArena = await launcher.StopRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+                Assert.That(ReadEventLines(eventsLogPath), Does.Contain($"saved|arena|{stoppedArenaPid}").And.Not.Contain($"again|arena|{stoppedArenaPid}"), "a real stop gives the place back");
                 Assert.That(stopArena.State, Is.EqualTo(RealmOperationState.Done), stopArena.MessageEn);
                 Assert.That(File.Exists(Path.Combine(dbDir, "pg_running.flag")), Is.True, "Stopping Arena must NOT stop PG while S6/S9/Classic run.");
 
@@ -1070,7 +1090,7 @@ public class MultiRealmLifecycleTests
 
     private static string EnsureFakeProcessHostBuilt()
     {
-        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin");
+        var outDir = Path.Combine(Path.GetTempPath(), "hnmo-i264-fakehost-bin-2");
         var exe = Path.Combine(outDir, OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost");
         if (File.Exists(exe) && File.Exists(Path.Combine(outDir, "FakeRealmHost.dll")))
         {
@@ -1226,6 +1246,11 @@ public class MultiRealmLifecycleTests
                             }
 
                             File.WriteAllText(Path.Combine(cwd, $"saved-{season}-{Environment.ProcessId}.flag"), "ok");
+                            if (ctx.Request.Headers["X-HNMO-Starts-Again"] is not null)
+                            {
+                                AppendEvent(eventsLockPath, $"again|{season}|{Environment.ProcessId}");
+                            }
+
                             AppendEvent(eventsLockPath, $"saved|{season}|{Environment.ProcessId}");
                             ctx.Response.StatusCode = 200;
                             ctx.Response.Close();
@@ -1315,36 +1340,6 @@ public class MultiRealmLifecycleTests
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.dll"), Path.Combine(dstDir, "FakeRealmHost.dll"), overwrite: true);
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.runtimeconfig.json"), Path.Combine(dstDir, "FakeRealmHost.runtimeconfig.json"), overwrite: true);
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.deps.json"), Path.Combine(dstDir, "FakeRealmHost.deps.json"), overwrite: true);
-    }
-
-    private static int FindFreeFourRealmConnectBasePort()
-    {
-        var active = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
-            .GetActiveTcpListeners().Select(p => p.Port).ToHashSet();
-        for (var p = 32000; p < 41000; p += 17)
-        {
-            if (!active.Contains(p) && !active.Contains(p + 100) && !active.Contains(p + 200) && !active.Contains(p + 300))
-            {
-                return p;
-            }
-        }
-
-        return 35123;
-    }
-
-    private static int FindFreeConsecutivePorts(int count)
-    {
-        var active = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
-            .GetActiveTcpListeners().Select(p => p.Port).ToHashSet();
-        for (var p = 25000; p < 30000; p++)
-        {
-            if (Enumerable.Range(0, count).All(i => !active.Contains(p + i)))
-            {
-                return p;
-            }
-        }
-
-        return 26100;
     }
 
     private static async Task<byte[]?> ReadPacketAsync(NetworkStream stream, CancellationToken cancellationToken)

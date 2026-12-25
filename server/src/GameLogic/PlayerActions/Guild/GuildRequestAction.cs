@@ -15,6 +15,12 @@ using HNMO.Interfaces;
 public class GuildRequestAction
 {
     /// <summary>
+    /// How long a guild master is kept free for the answer to one request. After that, the next request replaces it, so
+    /// that a master who never answers can still be asked.
+    /// </summary>
+    internal static readonly TimeSpan AnswerTimeLimit = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Requests the guild from the guild master player with the specified id.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -51,13 +57,16 @@ public class GuildRequestAction
             return;
         }
 
-        if (guildMaster.LastGuildRequester != null || player.PlayerState.CurrentState != PlayerState.EnteredWorld)
+        var isGuildMasterBusy = guildMaster.LastGuildRequester is not null
+            && DateTime.UtcNow - guildMaster.LastGuildRequestDetails.AskedAt < AnswerTimeLimit;
+        if (isGuildMasterBusy || player.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
             await player.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.GuildMasterOrRequesterIsBusy)).ConfigureAwait(false);
             return;
         }
 
         guildMaster.LastGuildRequester = player;
+        guildMaster.LastGuildRequestDetails = (DateTime.UtcNow, player.Id);
         await guildMaster.InvokeViewPlugInAsync<IShowGuildJoinRequestPlugIn>(p => p.ShowGuildJoinRequestAsync(player)).ConfigureAwait(false);
     }
 

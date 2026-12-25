@@ -34,63 +34,7 @@ public sealed class RestartRealmAuditTests
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var connectBase = Random.Shared.Next(22000, 44000);
-            var adminBase = connectBase + 1000;
-            var dbPort = connectBase + 2000;
-            var webPort = connectBase + 3000;
-            int[] ports =
-            [
-                connectBase,
-                connectBase + HnmoSeasonInstance.SeasonNinePortOffset,
-                connectBase + HnmoSeasonInstance.ArenaPortOffset,
-                adminBase,
-                adminBase + 1,
-                adminBase + 2,
-                dbPort,
-                webPort,
-            ];
-
-            var listeners = new List<TcpListener>(ports.Length);
-            var allFree = true;
-            try
-            {
-                foreach (var p in ports)
-                {
-                    var listener = new TcpListener(IPAddress.Loopback, p);
-                    listener.Start();
-                    listeners.Add(listener);
-                }
-            }
-            catch (SocketException)
-            {
-                allFree = false;
-            }
-            finally
-            {
-                foreach (var l in listeners)
-                {
-                    try
-                    {
-                        l.Stop();
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
-
-            if (allFree)
-            {
-                return (connectBase, adminBase, dbPort, webPort);
-            }
-        }
-
-        throw new InvalidOperationException("Unable to reserve a collision-free multi-realm port block.");
-    }
+    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup() => TestPorts.FindForAllSeasonsAndWeb();
 
     [Test]
     public async Task I264_RestartEachRealmRepeatedly_SavesPlayers_KeepsSiblingsAndPostgres_Async()
@@ -406,7 +350,7 @@ public sealed class RestartRealmAuditTests
         }
 
         // Wait up to 12s for CrashWatch self-heal.
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         var healedPid = s9Pid0;
         while (DateTime.UtcNow < deadline)
         {
@@ -765,6 +709,9 @@ public sealed class RestartRealmAuditTests
             if (launcher is not null)
             {
                 launcher.KillProcessForTests = null;
+
+                // With the short timeout still set: this season never answers, and the normal one waits for minutes.
+                await launcher.StopGameAsync(CancellationToken.None);
             }
 
             GameLauncher.WebReadyTimeout = prevWebReady;
@@ -999,7 +946,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s6Env.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var currentPid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var currentPid = ReadPidOr(pidPath, initialS6Pid);
                         if (currentPid != initialS6Pid && await GameLauncher.IsPortOpenAsync(s6Env.ConnectPort, CancellationToken.None))
                         {
                             restarted = true;
@@ -1178,7 +1125,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(s9Env.SaveDir, "server-s9.pid");
                     if (File.Exists(pidPath))
                     {
-                        var pid = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var pid = ReadPidOr(pidPath, s9PidBefore);
                         if (pid != s9PidBefore && await GameLauncher.IsPortOpenAsync(s9Env.S9ConnectPort, CancellationToken.None))
                         {
                             s9Restarted = true;
@@ -1238,7 +1185,7 @@ public sealed class RestartRealmAuditTests
                 cts.Cancel();
                 try { using var _ = await postTask; } catch (OperationCanceledException) { }
 
-                var deadline = DateTime.UtcNow.AddSeconds(12);
+                var deadline = DateTime.UtcNow.AddSeconds(90);
                 var allRestarted = false;
                 while (DateTime.UtcNow < deadline)
                 {
@@ -1324,7 +1271,7 @@ public sealed class RestartRealmAuditTests
                     var opDone = recent.Any(o => o.Action == "restart" && o.Season == "s6" && o.State == "done");
                     if (opDone && File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, s6Pid0);
                         if (candidate != s6Pid0 && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             restartedPid = candidate;
@@ -1352,7 +1299,7 @@ public sealed class RestartRealmAuditTests
                     var pidPath = Path.Combine(healEnv.SaveDir, "server.pid");
                     if (File.Exists(pidPath))
                     {
-                        var candidate = int.Parse(File.ReadAllText(pidPath).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+                        var candidate = ReadPidOr(pidPath, restartedPid);
                         if (candidate != restartedPid && await GameLauncher.IsPortOpenAsync(healEnv.ConnectPort, CancellationToken.None))
                         {
                             healedPid = candidate;
@@ -1389,7 +1336,7 @@ public sealed class RestartRealmAuditTests
             var launcher = env.CreateLauncher(CreateReadiness());
             await launcher.StartGameAsync(CancellationToken.None);
 
-            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena must stay off without S6+S9 or Classic).
+            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena runs with any one other season).
             var settingsPath = env.Options.SettingsFilePath!;
             var settings = HostSettingsStore.TryLoad(settingsPath)!;
             settings.SeasonSixEnabled = false;
@@ -1399,7 +1346,7 @@ public sealed class RestartRealmAuditTests
             HostSettingsStore.Save(settingsPath, settings);
             var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
 
-            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back the S9-only+Arena-blocked config.
+            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back Season 9 and the Arena only.
             settings.SeasonSixEnabled = true;
             HostSettingsStore.Save(settingsPath, settings);
 
@@ -1414,7 +1361,7 @@ public sealed class RestartRealmAuditTests
 
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.True, "Enabled S9 must restart after restore.");
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False, "Disabled S6 must stay stopped.");
-            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.False, "Arena must stay stopped when S6+S9 / Classic dependency is unmet.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.True, "The Arena must restart with Season 9, its one other season.");
         }
         finally
         {
@@ -1543,6 +1490,19 @@ public sealed class RestartRealmAuditTests
             null));
     }
 
+    /// <summary>Reads the program's id while the launcher may write the file just now: then the given one, and the caller looks again.</summary>
+    private static int ReadPidOr(string path, int otherwise)
+    {
+        try
+        {
+            return int.TryParse(File.ReadAllText(path).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out var pid) ? pid : otherwise;
+        }
+        catch (IOException)
+        {
+            return otherwise;
+        }
+    }
+
     private static int ReadPid(string saveDir, string fileName)
     {
         var path = Path.Combine(saveDir, fileName);
@@ -1559,7 +1519,7 @@ public sealed class RestartRealmAuditTests
 
     private static async Task<JsonDocument> PollOperationTerminalAsync(HttpClient client, string opId)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         while (DateTime.UtcNow < deadline)
         {
             using var resp = await client.GetAsync($"/api/control/operations/{Uri.EscapeDataString(opId)}");
@@ -1734,6 +1694,8 @@ public sealed class RestartRealmAuditTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);

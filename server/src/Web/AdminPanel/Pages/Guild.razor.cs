@@ -18,6 +18,8 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class Guild : ComponentBase, IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private GuildListItem? _guild;
 
     private IReadOnlyList<GuildMemberViewItem> _members = [];
@@ -131,7 +133,7 @@ public partial class Guild : ComponentBase, IDisposable
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {

@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using Moq;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Threading;
@@ -16,8 +17,10 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Pathfinding;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Tests the illusion temple event: team assignment, the statue/relic loop, scoring, and the
@@ -272,6 +275,44 @@ public class IllusionTempleContextTest
     }
 
     /// <summary>
+    /// When nobody picks up the dropped relic, a new statue appears. When somebody picks it up, there is none.
+    /// </summary>
+    /// <param name="isPickedUp">Whether the relic is picked up.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask ADisappearedRelicBringsANewStatueAsync(bool isPickedUp)
+    {
+        var gameContext = CreateGameContext();
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        await EventTestHelper.SetStateAsync(illusionTemple, MiniGameState.Playing).ConfigureAwait(false);
+        players[0].OpenedNpc = CreateStatueNpc(illusionTemple);
+        await illusionTemple.TalkToNpcStoneStatueAsync(players[0]).ConfigureAwait(false);
+        await InvokeProtectedAsync(illusionTemple, "OnPlayerDied", [players[0], new DeathInformation(players[1].Id, players[1].Name, default, 0)]).ConfigureAwait(false);
+        await WaitUntilAsync(() => GetRelicCarrier(illusionTemple) is null).ConfigureAwait(false);
+        var relic = illusionTemple.Map.GetDropsInRange(players[0].Position, 5).OfType<DroppedItem>().First(d => IsRelicItem(d.Item));
+        var statues = 0;
+        illusionTemple.Map.ObjectAdded += args =>
+        {
+            statues += args.Object is NonPlayerCharacter { Definition.Number: StatueNumber } ? 1 : 0;
+            return ValueTask.CompletedTask;
+        };
+
+        if (isPickedUp)
+        {
+            Assert.That((await relic.TryPickUpByAsync(players[0]).ConfigureAwait(false)).Success, Is.True);
+        }
+        else
+        {
+            await relic.DisposeAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(statues, Is.EqualTo(isPickedUp ? 0 : 1));
+    }
+
+    /// <summary>
     /// Delivering the relic to the carrier's own team storage scores a point for that team and clears
     /// the carrier state, so the relic can be granted again from the next statue.
     /// </summary>
@@ -404,6 +445,71 @@ public class IllusionTempleContextTest
     }
 
     /// <summary>
+    /// Every winner gets the Zen and the drawn item right when the game ends, without closing the result, and only once.
+    /// A losing player gets nothing.
+    /// </summary>
+    [Test]
+    public async ValueTask GameEndGivesThePrizeToEveryWinnerOnceAsync()
+    {
+        var gameContext = CreateGameContext();
+        var jewel = AddPrizeJewel(gameContext);
+        SetPrize(gameContext, new PrizeBag { Zen = 1234, Groups = [new PrizeGroup { Chance = 100, Items = [new PrizeItem { Group = 14, Number = 13 }] }] });
+        await using var illusionTemple = await CreateContextAsync(gameContext, CreateDefinition(gameContext, minimumPlayerCount: 2)).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 4).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var winners = players.Where(p => GetTeamOf(illusionTemple, p) == IllusionTempleTeam.AlliedForces).ToList();
+        var losers = players.Except(winners).ToList();
+        illusionTemple.Score.IncreaseScore(IllusionTempleTeam.AlliedForces, 2);
+        var moneyBefore = players.ToDictionary(p => p, p => p.Money);
+
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)players]).ConfigureAwait(false);
+
+        Assert.That(winners, Has.Count.EqualTo(2));
+        AssertPrizes();
+        foreach (var player in players)
+        {
+            await illusionTemple.ClaimRewardAsync(player).ConfigureAwait(false);
+        }
+
+        AssertPrizes();
+
+        void AssertPrizes()
+        {
+            Assert.That(winners.Select(p => p.Money - moneyBefore[p]), Is.All.EqualTo(1234));
+            Assert.That(winners.Select(p => p.Inventory!.Items.Count(i => i.Definition == jewel)), Is.All.EqualTo(1));
+            Assert.That(losers.Select(p => p.Money - moneyBefore[p]), Is.All.EqualTo(0));
+            Assert.That(losers.Select(p => p.Inventory!.Items.Count(i => i.Definition == jewel)), Is.All.EqualTo(0));
+        }
+    }
+
+    /// <summary>
+    /// A host who takes all items off the list leaves only the Zen; the original prize gives 300,000.
+    /// </summary>
+    /// <param name="isOriginal">Whether the settings are the original ones.</param>
+    /// <param name="zen">The expected Zen.</param>
+    [TestCase(true, 300_000)]
+    [TestCase(false, 0)]
+    public async ValueTask ThePrizeIsWhatTheHostSetAsync(bool isOriginal, int zen)
+    {
+        var gameContext = CreateGameContext();
+        if (!isOriginal)
+        {
+            SetPrize(gameContext, new PrizeBag());
+        }
+
+        await using var illusionTemple = await CreateContextAsync(gameContext, CreateDefinition(gameContext, minimumPlayerCount: 2)).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var winner = players.First(p => GetTeamOf(illusionTemple, p) == IllusionTempleTeam.AlliedForces);
+        illusionTemple.Score.IncreaseScore(IllusionTempleTeam.AlliedForces, 2);
+        var before = (winner.Money, winner.Inventory!.Items.Count());
+
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)players]).ConfigureAwait(false);
+
+        Assert.That((winner.Money, winner.Inventory!.Items.Count()), Is.EqualTo((before.Money + zen, before.Item2)));
+    }
+
+    /// <summary>
     /// Talking to the entrance npc opens the illusion temple dialog and reports how many players are
     /// currently in each temple, so the client can show it next to the invite.
     /// </summary>
@@ -428,6 +534,80 @@ public class IllusionTempleContextTest
         Assert.That(player.OpenedNpc, Is.EqualTo(npc));
 
         await gameContext.RemovePlayerAsync(player).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A player who leaves the waiting room doesn't end the event for the others. When there are too few players in the
+    /// end, the waiting one gets the fee and the ticket back.
+    /// </summary>
+    /// <param name="ticketUses">The uses of the ticket.</param>
+    [TestCase(1)]
+    [TestCase(3)]
+    public async ValueTask LeavingTheWaitingRoomDoesNotCostTheOthersTheirTicketAsync(byte ticketUses)
+    {
+        var gameContext = CreateGameContext();
+        gameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        definition.EntranceFee = 100;
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        var waiting = players[1];
+        waiting.SelectedCharacter!.Id = Guid.NewGuid();
+        var ticketDefinition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 51, Width = 1, Height = 1, Durability = 1, MaximumItemLevel = 6 };
+        var ticket = new HNMO.Persistence.BasicModel.Item { Definition = ticketDefinition, Level = 3, Durability = ticketUses };
+        await waiting.Inventory!.AddItemAsync(ticket).ConfigureAwait(false);
+        await MiniGameTickets.UseAsync(waiting, ticket).ConfigureAwait(false);
+        Assert.That(waiting.Inventory.Items.Count(), Is.EqualTo(ticketUses > 1 ? 1 : 0), "test setup");
+
+        await illusionTemple.Map.RemoveAsync(players[0]).ConfigureAwait(false);
+
+        Assert.That(GetGameEndedToken(illusionTemple).IsCancellationRequested, Is.False);
+        await StartGameAsync(illusionTemple, [waiting]).ConfigureAwait(false);
+        Assert.That(waiting.Money, Is.EqualTo(100));
+        var returned = waiting.Inventory.Items.Single();
+        Assert.That((returned.Definition, returned.Level, returned.Durability), Is.EqualTo(((ItemDefinition)ticketDefinition, (byte)3, (double)ticketUses)));
+        await illusionTemple.Tickets.ReturnAsync(waiting).ConfigureAwait(false);
+        Assert.That(waiting.Inventory.Items.Single().Durability, Is.EqualTo((double)ticketUses), "only once");
+    }
+
+    /// <summary>
+    /// A player who loses the connection and comes back is in his team again, with his skill points, the party and the
+    /// prize of the winners.
+    /// </summary>
+    [Test]
+    public async ValueTask AReconnectedPlayerIsInHisTeamAgainAsync()
+    {
+        var gameContext = CreateGameContext();
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 4).ConfigureAwait(false);
+        foreach (var player in players)
+        {
+            player.SelectedCharacter!.Id = Guid.NewGuid();
+        }
+
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        var lost = players[0];
+        var team = GetTeamOf(illusionTemple, lost);
+        var teamMate = players.Skip(1).Single(p => GetTeamOf(illusionTemple, p) == team);
+        await InvokePrivateAsync(illusionTemple, "AwardSkillPointsAsync", lost, 7).ConfigureAwait(false);
+        illusionTemple.RememberDisconnectedPlayer(lost);
+        await illusionTemple.Map.RemoveAsync(lost).ConfigureAwait(false);
+
+        var reconnected = await CreatePlayerAsync(gameContext, "Player0").ConfigureAwait(false);
+        reconnected.SelectedCharacter!.Id = lost.SelectedCharacter!.Id;
+        Assert.That(await illusionTemple.TryRejoinAsync(reconnected).ConfigureAwait(false), Is.True);
+        await illusionTemple.Map.AddAsync(reconnected).ConfigureAwait(false);
+
+        Assert.That(GetTeamOf(illusionTemple, reconnected), Is.EqualTo(team));
+        Assert.That(reconnected.Party, Is.Not.Null.And.SameAs(teamMate.Party));
+        Mock.Get(reconnected.ViewPlugIns.GetPlugIn<IIllusionTempleSkillPointUpdateViewPlugin>()!)
+            .Verify(v => v.UpdateSkillPointsAsync(17), Times.Once);
+
+        illusionTemple.Score.IncreaseScore(team, 2);
+        var experience = reconnected.SelectedCharacter.Experience;
+        await InvokeProtectedAsync(illusionTemple, "GameEndedAsync", [(ICollection<Player>)[reconnected]]).ConfigureAwait(false);
+        Assert.That(reconnected.SelectedCharacter.Experience, Is.GreaterThan(experience));
     }
 
     private static bool IsRelicItem(HNMO.DataModel.Entities.Item item) => item.Definition?.Group == 14 && item.Definition?.Number == 64;
@@ -469,6 +649,21 @@ public class IllusionTempleContextTest
         var npc = new NonPlayerCharacter(spawnArea, spawnArea.MonsterDefinition!, context.Map);
         npc.Initialize();
         return npc;
+    }
+
+    private static ItemDefinition AddPrizeJewel(IGameContext gameContext)
+    {
+        var jewel = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(jewel);
+        return jewel;
+    }
+
+    private static void SetPrize(IGameContext gameContext, PrizeBag prize)
+    {
+        var plugIn = gameContext.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(MiniGameType.IllusionTemple);
+        var settings = IllusionTempleStartConfiguration.Default;
+        settings.WinnerPrize = prize;
+        ((ISupportCustomConfiguration<IllusionTempleStartConfiguration>)plugIn!).Configuration = settings;
     }
 
     private static async ValueTask StartGameAsync(IllusionTempleContext context, IReadOnlyCollection<Player> players)

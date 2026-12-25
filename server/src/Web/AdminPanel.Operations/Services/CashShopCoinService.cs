@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -23,24 +24,39 @@ public class CashShopCoinService
     /// </summary>
     internal const int SummaryGrantCount = 50;
 
-    private readonly IPersistenceContextProvider _persistenceContextProvider;
+    private const int MaximumSetAttempts = 3;
+
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> BalanceGates = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly IPersistenceContextProvider? _persistenceContextProvider;
     private readonly ISharedPersistenceContextProvider? _sharedPersistence;
-    private readonly IDataSource<GameConfiguration> _gameConfigurationSource;
+    private readonly IDataSource<GameConfiguration>? _gameConfigurationSource;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CashShopCoinService"/> class.
     /// </summary>
-    /// <param name="persistenceContextProvider">The persistence context provider.</param>
-    /// <param name="gameConfigurationSource">The game configuration source.</param>
+    /// <param name="persistenceContextProvider">The persistence context provider (optional when <paramref name="sharedPersistence"/> is supplied for world-free shared mode).</param>
+    /// <param name="gameConfigurationSource">The game configuration source (optional when <paramref name="sharedPersistence"/> is supplied for world-free shared mode).</param>
     /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
     public CashShopCoinService(
-        IPersistenceContextProvider persistenceContextProvider,
-        IDataSource<GameConfiguration> gameConfigurationSource,
+        IPersistenceContextProvider? persistenceContextProvider,
+        IDataSource<GameConfiguration>? gameConfigurationSource,
         ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         this._persistenceContextProvider = persistenceContextProvider;
         this._sharedPersistence = sharedPersistence;
         this._gameConfigurationSource = gameConfigurationSource;
+    }
+
+    /// <summary>
+    /// Creates a <see cref="CashShopCoinService"/> bound exclusively to a shared account provider without requiring a seeded world <see cref="GameConfiguration"/>.
+    /// </summary>
+    /// <param name="sharedPersistence">The shared persistence context provider.</param>
+    /// <returns>The world-free <see cref="CashShopCoinService"/>.</returns>
+    public static CashShopCoinService CreateSharedOnly(ISharedPersistenceContextProvider sharedPersistence)
+    {
+        ArgumentNullException.ThrowIfNull(sharedPersistence);
+        return new CashShopCoinService(null, null, sharedPersistence);
     }
 
     /// <summary>
@@ -110,21 +126,10 @@ public class CashShopCoinService
             return existing;
         }
 
-        var grant = context.CreateNew<CashShopCoinGrant>();
-        grant.AccountId = accountId;
-        grant.CoinType = coinType;
-        grant.Amount = amount;
-        grant.Reason = reason;
-        grant.Reference = reference;
-        grant.GrantedBy = grantedBy;
-        grant.CreatedAt = DateTime.UtcNow;
+        CashShopCoinGrant grant;
         try
         {
-            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
-            {
-                // Never report coins as granted when they weren't saved.
-                throw new InvalidOperationException("The coin grant wasn't saved.");
-            }
+            grant = await SaveNewGrantAsync(context, accountId, coinType, amount, reason, reference, grantedBy, cancellationToken).ConfigureAwait(false);
         }
         catch when (reference is not null)
         {
@@ -147,6 +152,8 @@ public class CashShopCoinService
     /// <remarks>
     /// When the player spends coins between the calculation and the time the game server applies the grant,
     /// the balance ends up lower by that amount; it never goes below zero.
+    /// Calculation and grant are one step: two changes at the same moment don't both add their difference, and a top-up
+    /// which arrives in between is added to the new balance.
     /// </remarks>
     /// <param name="loginName">The login name of the account.</param>
     /// <param name="coinType">The coin type.</param>
@@ -172,27 +179,27 @@ public class CashShopCoinService
             throw new ArgumentOutOfRangeException(nameof(coinType), coinType, "The coin type is unknown.");
         }
 
-        long expected;
-        using (var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false))
+        // The gate covers this process, the serializable transaction another one which uses the same database.
+        var gate = BalanceGates.GetOrAdd(loginName, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
+            for (var attempt = 1; ; attempt++)
             {
-                return (CashShopCoinGrantStatus.AccountNotFound, 0);
+                try
+                {
+                    return await this.SetBalanceOnceAsync(loginName, coinType, balance, reason, grantedBy, cancellationToken).ConfigureAwait(false);
+                }
+                catch (PersistenceConflictException) when (attempt < MaximumSetAttempts)
+                {
+                    // Nothing was saved. Calculate again with the values which are saved now.
+                }
             }
-
-            var pending = await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
-            expected = GetBalance(account, coinType) + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
         }
-
-        // The pending grants are applied one after the other and none goes below zero; the expected balance doesn't either.
-        var amount = (int)Math.Clamp(balance - Math.Max(0, expected), int.MinValue, int.MaxValue);
-        if (amount == 0)
+        finally
         {
-            return (null, 0);
+            gate.Release();
         }
-
-        var (status, _) = await this.GrantAsync(loginName, coinType, amount, reason, null, grantedBy, cancellationToken).ConfigureAwait(false);
-        return (status, amount);
     }
 
     internal async ValueTask<(Guid AccountId, CashShopCoinGrantInfo Grant)?> FindGrantByReferenceAsync(string reference, CancellationToken cancellationToken = default)
@@ -228,6 +235,54 @@ public class CashShopCoinService
         _ => account.GoblinPoints,
     };
 
+    private static async ValueTask<CashShopCoinGrant> SaveNewGrantAsync(IPlayerContext context, Guid accountId, CashShopCoinType coinType, int amount, string? reason, string? reference, string? grantedBy, CancellationToken cancellationToken)
+    {
+        var grant = context.CreateNew<CashShopCoinGrant>();
+        grant.AccountId = accountId;
+        grant.CoinType = coinType;
+        grant.Amount = amount;
+        grant.Reason = reason;
+        grant.Reference = reference;
+        grant.GrantedBy = grantedBy;
+        grant.CreatedAt = DateTime.UtcNow;
+        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Never report coins as granted when they weren't saved.
+            throw new InvalidOperationException("The coin grant wasn't saved.");
+        }
+
+        return grant;
+    }
+
+    private async ValueTask<(CashShopCoinGrantStatus? Status, int Amount)> SetBalanceOnceAsync(string loginName, CashShopCoinType coinType, int balance, string? reason, string? grantedBy, CancellationToken cancellationToken)
+    {
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        if (context is IConfigurationEditContext editContext)
+        {
+            // Balance and pending grants are read as of one moment, also while the game server applies a grant.
+            await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
+        {
+            return (CashShopCoinGrantStatus.AccountNotFound, 0);
+        }
+
+        var accountId = account.GetId();
+        var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+        var expected = GetBalance(account, coinType) + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
+
+        // The pending grants are applied one after the other and none goes below zero; the expected balance doesn't either.
+        var amount = (int)Math.Clamp(balance - Math.Max(0, expected), int.MinValue, int.MaxValue);
+        if (amount == 0)
+        {
+            return (null, 0);
+        }
+
+        await SaveNewGrantAsync(context, accountId, coinType, amount, reason, null, grantedBy, cancellationToken).ConfigureAwait(false);
+        return (CashShopCoinGrantStatus.Created, amount);
+    }
+
     private async ValueTask<(CashShopCoinGrantStatus Status, CashShopCoinGrantInfo? Grant)?> GetExistingGrantAsync(string reference, Guid accountId, CashShopCoinType coinType, int amount, CancellationToken cancellationToken)
     {
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
@@ -251,7 +306,37 @@ public class CashShopCoinService
 
     private async ValueTask<IPlayerContext> CreateContextAsync(CancellationToken cancellationToken)
     {
-        var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateNewPlayerContext(gameConfiguration);
+        if (this._gameConfigurationSource is null)
+        {
+            if (this._sharedPersistence is null)
+            {
+                throw new InvalidOperationException("Neither a shared persistence provider nor a world GameConfiguration source is available.");
+            }
+
+            return this._sharedPersistence.CreateSharedPlayerContext(null);
+        }
+
+        GameConfiguration? gameConfiguration;
+        try
+        {
+            gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OwnerNotFoundException) when (this._sharedPersistence is not null)
+        {
+            // Standalone Shared Host mode runs without a seeded world GameConfiguration.
+            return this._sharedPersistence.CreateSharedPlayerContext(null);
+        }
+
+        if (this._persistenceContextProvider is null)
+        {
+            if (this._sharedPersistence is null)
+            {
+                throw new InvalidOperationException("Neither a shared persistence provider nor a local persistence provider is available.");
+            }
+
+            return this._sharedPersistence.CreateSharedPlayerContext(gameConfiguration);
+        }
+
+        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateSharedPlayerContext(gameConfiguration);
     }
 }

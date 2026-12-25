@@ -439,8 +439,14 @@ public sealed class AdminGoogleAuthService
             || (string.IsNullOrWhiteSpace(request?.Language)
                 && httpContext.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase));
 
+        if (HostSetupEndpoints.AgreementRefusal(
+                HostAgreement.Check(request?.DisclaimerAccepted == true, request?.DisclaimerVersion, request?.Language),
+                isVi) is { } refusal)
+        {
+            return refusal;
+        }
+
         if (!HostSetupEndpoints.ValidateOptionalSetupFields(
-                request?.DisclaimerAccepted == true,
                 request?.GameAddress,
                 request?.GameAddressRefreshSeconds,
                 request?.BrandName,
@@ -491,13 +497,9 @@ public sealed class AdminGoogleAuthService
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        var disclaimerVersion = string.IsNullOrWhiteSpace(request!.DisclaimerVersion)
-            ? HostSettings.CurrentHostDisclaimerVersion
-            : request.DisclaimerVersion.Trim();
-        var hostName = request.HostName?.Trim() ?? string.Empty;
+        var hostName = request!.HostName?.Trim() ?? string.Empty;
         var hostContact = request.HostContact?.Trim() ?? string.Empty;
-        if (disclaimerVersion.Length > 64 || disclaimerVersion.Any(char.IsControl)
-            || hostName.Length > 100 || hostName.Any(char.IsControl)
+        if (hostName.Length > 100 || hostName.Any(char.IsControl)
             || hostContact.Length > 200 || hostContact.Any(char.IsControl))
         {
             return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
@@ -505,7 +507,7 @@ public sealed class AdminGoogleAuthService
 
         var callbackUrl = $"{origin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}";
         var pendingSetup = new AdminGoogleAuthStateStore.PendingFirstHostSetup(
-            disclaimerVersion,
+            DateTimeOffset.UtcNow,
             hostName,
             hostContact,
             DeveloperHub.NormalizeHeardFrom(request.HeardFrom),
@@ -514,7 +516,8 @@ public sealed class AdminGoogleAuthService
             request.BrandName?.Trim() ?? string.Empty,
             request.BrandDescription?.Trim() ?? string.Empty,
             request.BrandAccent?.Trim() ?? string.Empty,
-            isVi);
+            isVi,
+            request.Opened);
 
         var (tx, protectedCookie) = this._stateStore.CreateOAuthTransaction(
             AdminGoogleSignInMode.HubRelay,
@@ -744,8 +747,7 @@ public sealed class AdminGoogleAuthService
                 effective,
                 tx,
                 queryCode,
-                cancellationToken,
-                omitAccountToken: tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
             if (hubResult.RefusalErrorCode is { } refusalCode)
             {
                 var flowActor = tx.FlowKind switch
@@ -863,6 +865,7 @@ public sealed class AdminGoogleAuthService
             "google-machine-owned" or "machine-owned" or "machine_owned" => isVi
                 ? "Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO."
                 : "This machine is already linked to a different HNMO Hub account. Sign in with that Google account or contact HNMO support.",
+            "agreement-not-saved" => HostAgreementService.NotSavedMessage(isVi),
             "google-cancelled" => isVi
                 ? "Đã hủy đăng nhập Google."
                 : "Google sign-in was cancelled.",
@@ -1281,13 +1284,31 @@ public sealed class AdminGoogleAuthService
             return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
         }
 
+        if (tx.FirstHostSetup is not { } setup)
+        {
+            // Only a start with the accepted agreement makes this kind of transaction, so there is nothing to record.
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
+        }
+
         var identity = exchangeOutcome.Identity;
         var created = await firstHostService.CreateFirstGoogleWithWebsiteKeyAsync(
             identity.Email,
             identity.Subject,
             this._externalLogins,
             saveDir,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            new HostAgreementRecording(
+                httpContext.RequestServices,
+                setup.IsVietnamese ? HostAgreement.Vietnamese : HostAgreement.English,
+                HostAgreementVia.Google,
+                setup.IsAgreementOpened,
+                this._logger,
+                setup.AgreementAcceptedAtUtc)).ConfigureAwait(false);
+        if (created.Status == HostAccountStatus.AgreementNotSaved)
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "agreement-not-saved"));
+        }
+
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this._logger);
@@ -1299,11 +1320,9 @@ public sealed class AdminGoogleAuthService
             return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
         }
 
-        var setup = tx.FirstHostSetup;
-        var hasBrand = setup is not null
-            && (!string.IsNullOrWhiteSpace(setup.BrandName)
-                || !string.IsNullOrWhiteSpace(setup.BrandDescription)
-                || !string.IsNullOrWhiteSpace(setup.BrandAccent));
+        var hasBrand = !string.IsNullOrWhiteSpace(setup.BrandName)
+            || !string.IsNullOrWhiteSpace(setup.BrandDescription)
+            || !string.IsNullOrWhiteSpace(setup.BrandAccent);
         try
         {
             HostSetupEndpoints.PersistFirstHostSetupMetadata(
@@ -1312,17 +1331,16 @@ public sealed class AdminGoogleAuthService
                 saveDir,
                 user.LoginName,
                 user.Id,
-                setup?.DisclaimerVersion,
-                setup?.HostName,
-                setup?.HostContact,
-                setup?.HeardFrom,
-                setup?.GameAddress ?? string.Empty,
-                setup?.GameAddressRefreshSeconds,
+                setup.HostName,
+                setup.HostContact,
+                setup.HeardFrom,
+                setup.GameAddress,
+                setup.GameAddressRefreshSeconds,
                 hasBrand,
-                setup?.BrandName ?? string.Empty,
-                setup?.BrandDescription ?? string.Empty,
-                setup?.BrandAccent ?? string.Empty,
-                setup?.IsVietnamese == true,
+                setup.BrandName,
+                setup.BrandDescription,
+                setup.BrandAccent,
+                setup.IsVietnamese,
                 created.WebsiteKey,
                 this._logger);
         }
@@ -1351,7 +1369,8 @@ public sealed class AdminGoogleAuthService
         var hostSettings = this.LoadHostSettingsSafely();
         if (exchangeOutcome.PendingHostLink is { } hostLink && IsEligibleHostLinkAdmin(user, hostSettings))
         {
-            TryPersistPendingHostLink(hostLink with { AccountToken = null }, this._logger);
+            // With the account's sign-in, as at a later login: without it a plan given on the hub couldn't come by itself.
+            TryPersistPendingHostLink(hostLink, this._logger);
         }
 
         await this.WriteAuditAsync(
@@ -1360,10 +1379,11 @@ public sealed class AdminGoogleAuthService
             "admin_auth_google_first_host_created",
             new { mode = nameof(AdminGoogleSignInMode.HubRelay), email = MaskEmail(identity.Email) },
             "Succeeded",
-            new { userId = user.Id, passwordless = true, accountTokenEmitted = false },
+            new { userId = user.Id, passwordless = true },
             cancellationToken).ConfigureAwait(false);
 
         var wizardService = httpContext.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        wizardService?.MarkFirstRunAutoOpenPending();
         return Results.Redirect($"{pathBase}{HostSetupEndpoints.GetRedirectAfterAutoSignIn(wizardService)}");
     }
 
@@ -1638,8 +1658,7 @@ public sealed class AdminGoogleAuthService
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string code,
-        CancellationToken cancellationToken,
-        bool omitAccountToken)
+        CancellationToken cancellationToken)
     {
         if (settings.HubOrigin is null)
         {
@@ -1736,9 +1755,7 @@ public sealed class AdminGoogleAuthService
                 return new HubExchangeResult(null, "hub_jti_missing_or_replayed", null, UpstreamUnavailable: false);
             }
 
-            var accountToken = omitAccountToken
-                ? null
-                : (TryGetJsonString(root, "accountToken", out var tok) ? tok : null);
+            var accountToken = TryGetJsonString(root, "accountToken", out var tok) ? tok : null;
             var pendingHostLink = await this.TryVerifyReturnedHostLinkAsync(
                 settings,
                 root,
@@ -2207,6 +2224,10 @@ public sealed class AdminGoogleAuthService
             if (!result.IsValid)
             {
                 logger?.LogWarning("Host-link receipt persistence skipped or rejected: {Status}", result.Status);
+            }
+            else if (string.IsNullOrWhiteSpace(receipt.AccountToken))
+            {
+                DeveloperHub.ForgetRefusedSignIn();
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
@@ -2728,7 +2749,8 @@ public sealed class AdminGoogleAuthService
         string? BrandName = null,
         string? BrandDescription = null,
         string? BrandAccent = null,
-        string? Language = null);
+        string? Language = null,
+        bool Opened = false);
 
     private sealed record HostMachineFolderContext(
         string MachineId,

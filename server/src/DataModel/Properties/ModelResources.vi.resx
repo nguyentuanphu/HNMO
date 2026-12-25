@@ -423,6 +423,12 @@
   <data name="CharacterQuestState_LastFinishedQuest_Caption" xml:space="preserve">
     <value>Nhiệm vụ hoàn thành gần nhất</value>
   </data>
+  <data name="CharacterQuestState_FinishedQuestNumbers_Caption" xml:space="preserve">
+    <value>Các nhiệm vụ một lần đã xong</value>
+  </data>
+  <data name="CharacterQuestState_FinishedQuestNumbers_Description" xml:space="preserve">
+    <value>Số của những nhiệm vụ chỉ làm được một lần trong nhóm này mà nhân vật đã xong, cách nhau bằng dấu phẩy. Xóa một số thì nhân vật làm lại được nhiệm vụ đó; nhiệm vụ hoàn thành gần nhất cũng được tính.</value>
+  </data>
   <data name="CharacterQuestState_ActiveQuest_Caption" xml:space="preserve">
     <value>Nhiệm vụ đang làm</value>
   </data>

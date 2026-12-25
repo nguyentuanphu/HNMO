@@ -878,33 +878,28 @@ int64_t CalcRepairCost(int64_t ItemValue, int Durability, int MaxDurability, sho
     float percent = 1.f - static_cast<float>(Durability) / MaxDurability;
     if (percent > 0.f)
     {
-        // Repair cost calculation
-        double fRoot = sqrt(static_cast<double>(repairGold));
-        double fRootRoot = sqrt(fRoot);
-        repairGold = static_cast<int64_t>(3.5 * fRoot * fRootRoot * percent) + 1;
+        // The server's formula (ItemPriceCalculator.CalculateRepairPrice), step by step in its precision: it
+        // cuts the decimals once, after the last factor.
+        const float root = static_cast<float>(sqrt(static_cast<double>(repairGold)));
+        const float rootRoot = static_cast<float>(sqrt(static_cast<double>(root)));
+        float cost = 3.0f * root * rootRoot * percent + 1.0f;
 
         // Adjust for 0 durability
         if (Durability <= 0)
         {
-            if (GameLogic::Items::IsDarkLordPetType(Type))
-            {
-                repairGold *= 2;
-            }
-            else
-            {
-                repairGold = static_cast<int64_t>(repairGold * 1.4);
-            }
+            cost *= GameLogic::Items::IsDarkLordPetType(Type) ? 2.0f : 1.4f;
         }
+
+        if (SelfRepair)
+        {
+            // +150% adjustment for self-repair (vs doing it in shop)
+            cost *= 2.5f;
+        }
+        repairGold = static_cast<int64_t>(cost);
     }
     else
     {
         repairGold = 0; // No cost if no durability loss
-    }
-
-    if (SelfRepair)
-    {
-        // +150% adjustment for self-repair (vs doing it in shop)
-        repairGold = static_cast<int64_t>(repairGold * 2.5);
     }
 
     // Round cost to the nearest 100 or 10
@@ -3182,6 +3177,7 @@ struct PreviewFit
     float dy = 0.f;
 };
 std::map<std::tuple<int, int, int, int>, PreviewFit> g_PreviewFits;
+std::map<std::tuple<int, int, int>, PreviewFit> g_MiddleFits; // the same for RenderItem3DInMiddle
 } // namespace
 
 void RenderObjectScreen(int Type, int ItemLevel, int excellentFlags, int ancientDiscriminator, vec3_t Target,
@@ -3324,6 +3320,34 @@ void RenderItem3DInBox(float sx, float sy, float Width, float Height, int Type, 
     const UI::Items::BoxFit fit = UI::Items::FitBoundsInBox(measure.minX, measure.minY, measure.maxX, measure.maxY,
                                                             measure.pivotX, measure.pivotY, sx, sy, Width, Height);
     g_PreviewFits[key] = {fit.scale, fit.dx, fit.dy};
+}
+
+void RenderItem3DInMiddle(float sx, float sy, float Width, float Height, int Type)
+{
+    const bool hovered = g_fWindowMouseX >= sx && g_fWindowMouseX < sx + Width && g_fWindowMouseY >= sy &&
+                         g_fWindowMouseY < sy + Height;
+    const auto key = std::make_tuple(Type, static_cast<int>(std::lround(Width)), static_cast<int>(std::lround(Height)));
+    const auto found = g_MiddleFits.find(key);
+    if (found == g_MiddleFits.end())
+    {
+        // Measured standing still, at its unmoved place; in the middle from the next frame on.
+        PreviewMeasure measure;
+        g_PreviewMeasure = &measure;
+        RenderItem3DAt(sx, sy, Width, Height, Type, 0, 0, 0, true, false);
+        g_PreviewMeasure = nullptr;
+        PreviewFit& fit = g_MiddleFits[key];
+        if (measure.any)
+        {
+            const UI::Items::BoxFit middle =
+                UI::Items::CentreBoundsInBox(measure.minX, measure.minY, measure.maxX, measure.maxY, measure.pivotX,
+                                             measure.pivotY, sx, sy, Width, Height);
+            fit = {middle.scale, middle.dx, middle.dy};
+        }
+        return;
+    }
+    g_PreviewFit = found->second.scale;
+    RenderItem3DAt(sx + found->second.dx, sy + found->second.dy, Width, Height, Type, 0, 0, 0, true, hovered);
+    g_PreviewFit = 1.f;
 }
 
 void RenderItem3DWithHover(float sx, float sy, float Width, float Height, int Type, int Level, int excellentFlags,

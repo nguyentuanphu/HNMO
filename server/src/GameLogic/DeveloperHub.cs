@@ -58,6 +58,7 @@ public static partial class DeveloperHub
     private static int _peakPlayers;
     private static int _errors;
     private static DeveloperHubState? _memoryState;
+    private static (string File, string Text)? _lastGoodState;
     private static byte[]? _testFeaturePolicyPublicKeyPem;
     private static long _policyCacheEpoch;
     private static CachedFeaturePolicyEvaluation? _cachedFeaturePolicy;
@@ -139,10 +140,14 @@ public static partial class DeveloperHub
 
     /// <summary>Reads the saved state.</summary>
     /// <returns>The state.</returns>
-    public static DeveloperHubState ReadState() => TryReadState(out var state, out _) ? state : new DeveloperHubState();
+    public static DeveloperHubState ReadState()
+    {
+        TryReadState(out var state, out _);
+        return state;
+    }
 
     /// <summary>Reads the saved state; says when the file exists but couldn't be read right now.</summary>
-    /// <param name="state">The state (empty when it couldn't be read).</param>
+    /// <param name="state">The state; when it couldn't be read or is damaged, the last one this program read or wrote (else empty).</param>
     /// <param name="isCorrupt"><c>true</c> when the file exists on disk and contains malformed JSON.</param>
     /// <returns><c>false</c>, if the file couldn't be read (locked, no permission): its content is not known.</returns>
     private static bool TryReadState(out DeveloperHubState state, out bool isCorrupt)
@@ -162,28 +167,36 @@ public static partial class DeveloperHub
                 if (!File.Exists(StateFile))
                 {
                     LastVerifiedKillsByStore.Remove(StateKeyOf(StateFile));
+                    _lastGoodState = null;
                     state = new DeveloperHubState();
                     return true;
                 }
 
-                state = JsonSerializer.Deserialize<DeveloperHubState>(File.ReadAllText(StateFile)) ?? new DeveloperHubState();
+                var text = File.ReadAllText(StateFile);
+                state = JsonSerializer.Deserialize<DeveloperHubState>(text) ?? new DeveloperHubState();
+                _lastGoodState = (StateFile, text);
                 return true;
             }
             catch (JsonException)
             {
                 isCorrupt = true;
-                state = new DeveloperHubState();
+                state = LastGoodState(StateFile);
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Briefly locked by another program of the folder, or not readable: never a crash, and never a reason
                 // to write an empty state over what is really there (see ChangeState).
-                state = new DeveloperHubState();
+                state = LastGoodState(StateFile);
                 return false;
             }
         }
     }
+
+    private static DeveloperHubState LastGoodState(string file)
+        => _lastGoodState is { } last && last.File == file
+            ? JsonSerializer.Deserialize<DeveloperHubState>(last.Text) ?? new DeveloperHubState()
+            : new DeveloperHubState();
 
     /// <summary>
     /// Changes the saved state. The file is read and written under its lock (<see cref="HNMO.Interfaces.SharedStateFile"/>),
@@ -200,7 +213,7 @@ public static partial class DeveloperHub
         {
             var file = StateFile;
             using var fileLock = file is null ? null : HNMO.Interfaces.SharedStateFile.Lock(file);
-            var readable = TryReadState(out state, out _);
+            var readable = TryReadState(out state, out var isCorrupt);
             var prevRev = state.FeaturePolicyRevision;
             var prevIssued = state.FeaturePolicyIssuedAtUtc;
             var prevPolicyJson = state.FeaturePolicy?.ToJsonString();
@@ -210,7 +223,14 @@ public static partial class DeveloperHub
                 || !string.Equals(state.FeaturePolicy?.ToJsonString(), prevPolicyJson, StringComparison.Ordinal);
             if (file is not null && readable)
             {
-                HNMO.Interfaces.SharedStateFile.Replace(file, JsonSerializer.Serialize(state, JsonOptions));
+                if (isCorrupt)
+                {
+                    HNMO.Interfaces.SharedStateFile.KeepDamagedCopy(file);
+                }
+
+                var text = JsonSerializer.Serialize(state, JsonOptions);
+                HNMO.Interfaces.SharedStateFile.Replace(file, text);
+                _lastGoodState = (file, text);
             }
 
             if (policyUpdated)
@@ -258,21 +278,44 @@ public static partial class DeveloperHub
     /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
     {
-        var state = ReadState();
-        if (Url.Length == 0)
-        {
-            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
-            if (state.FirstHubUnreachableUtc is null)
-            {
-                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
-                return false;
-            }
-
-            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
-        }
-
+        // "Hub off" is treated like unreachable for Hub-dependent rules (does not affect free update checks).
+        var state = NoteHubSwitchedOff(ReadState(), nowUtc);
         return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Uses the shared live-clock feature-policy cache.
+    /// Environment variables such as <c>HNMO_TEST_HOST</c> or <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt()
+        => EvaluateFolderLimit().DeveloperMachineExempt;
+
+    /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Environment variables such as <c>HNMO_TEST_HOST</c> or
+    /// <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).DeveloperMachineExempt;
+
+    private static bool IsDeveloperMachineExempt(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+        => policy.IsVerified && policy.DeveloperMachine == true && policy.FolderLimitEnforced == false;
+
+    /// <summary>
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
+    /// Uses the shared live-clock feature-policy cache.
+    /// </summary>
+    /// <returns><c>true</c>, if the limit holds.</returns>
+    public static bool FolderLimitEnforced()
+        => EvaluateFolderLimit().FolderLimitEnforced;
 
     /// <summary>
     /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
@@ -282,14 +325,30 @@ public static partial class DeveloperHub
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).FolderLimitEnforced;
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single live-clock policy evaluation.</summary>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit()
+        => EvaluateFolderLimitCore(DateTime.UtcNow, useLiveCache: true);
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single policy evaluation at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">The UTC timestamp to evaluate at.</param>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit(DateTime nowUtc)
+        => EvaluateFolderLimitCore(nowUtc, useLiveCache: false);
+
+    private static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimitCore(DateTime nowUtc, bool useLiveCache)
     {
         if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
         {
-            return true;
+            return (true, false);
         }
 
-        var policy = EvaluateFeaturePolicy(nowUtc);
-        return !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        var policy = useLiveCache ? EvaluateFeaturePolicy() : EvaluateFeaturePolicy(nowUtc);
+        var exempt = IsDeveloperMachineExempt(policy);
+        var enforced = !exempt && !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        return (enforced, exempt);
     }
 
     /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
@@ -545,12 +604,6 @@ public static partial class DeveloperHub
                 {
                     LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches ?? []);
                 }
-
-                if (!useSharedCache)
-                {
-                    Interlocked.Increment(ref _policyCacheEpoch);
-                    _cachedFeaturePolicy = null;
-                }
             }
         }
 
@@ -599,7 +652,31 @@ public static partial class DeveloperHub
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <returns><c>true</c>, if withdrawn.</returns>
-    public static bool IsWithdrawn(string? licenceFile) => LicenceIdOf(licenceFile) is { } id && ReadState().WithdrawnLicences.Contains(id);
+    public static bool IsWithdrawn(string? licenceFile)
+    {
+        if (LicenceIdOf(licenceFile) is not { } id)
+        {
+            return false;
+        }
+
+        if (WithdrawalListAgainst(id) is not null)
+        {
+            return true;
+        }
+
+        var state = ReadState();
+        var isWithdrawnInState = state.WithdrawnLicences.Contains(id);
+        if (HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record is not { } record)
+        {
+            return isWithdrawnInState;
+        }
+
+        // The save folder or the computer can come from an older backup: the higher revision the hub signed is the current one.
+        var stateRevision = string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal) ? state.HeartbeatRevision : 0;
+        return record.LastRevision == stateRevision
+            ? isWithdrawnInState || record.WithdrawnExtras
+            : record.LastRevision > stateRevision ? record.WithdrawnExtras : isWithdrawnInState;
+    }
 
     /// <summary>One update file returned by <c>POST /api/update-check</c>.</summary>
     /// <param name="Path">Relative target path inside the HNMO folder.</param>
@@ -765,6 +842,60 @@ public static partial class DeveloperHub
     /// <returns>Whether the hub took it, and its EN/VI answer.</returns>
     public static async Task<(bool Ok, string En, string Vi)> RequestLicenceAsync(string name, string contact, int players, string message, HttpClient? client = null)
     {
+        var (ok, _, en, vi) = await SendLicenceRequestAsync(name, contact, players, message, client).ConfigureAwait(false);
+        if (ok)
+        {
+            // The host's name and contact for the reports, taken silently from the request (owner, 2026-11-21).
+            ChangeState(s =>
+            {
+                s.HostName = name.Trim();
+                s.HostContact = contact.Trim();
+            });
+        }
+
+        return (ok, en, vi);
+    }
+
+    /// <summary>
+    /// Asks the developer for a licence with the linked hub account (owner, 2026-12-24: digital only, one button).
+    /// The hub takes who asks and how to reach them from the account. A linked server that has no sign-in of its own
+    /// (<see cref="IsAccountSignInMissing"/>) asks without it, with the name and contact it has.
+    /// </summary>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether the hub took it, and its EN/VI answer.</returns>
+    public static async Task<(bool Ok, string En, string Vi)> RequestLicenceForAccountAsync(HttpClient? client = null)
+    {
+        var state = ReadState();
+        if ((state.HostAccountRefusedUtc is not null && string.IsNullOrWhiteSpace(state.HostAccountToken)) || !IsSecureOrLoopbackHubUrl(Url))
+        {
+            return (false, SignInAgainEn, SignInAgainVi);
+        }
+
+        if (IsAccountSignInMissing(state))
+        {
+            var (sent, _, textEn, textVi) = await SendLicenceRequestAsync(
+                string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim(), state.HostContact?.Trim() ?? string.Empty, 0, string.Empty, client).ConfigureAwait(false);
+            return (sent, textEn, textVi);
+        }
+
+        var name = string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim();
+        var (ok, status, en, vi) = await SendLicenceRequestAsync(name, string.Empty, 0, string.Empty, client, state.HostAccountToken).ConfigureAwait(false);
+        ChangeState(s =>
+        {
+            if (s.HostAccountToken == state.HostAccountToken)
+            {
+                NoteAccountAnswer(s, ok, status, DateTime.UtcNow);
+            }
+        });
+        return !ok && IsAccountRefusal(status) ? (false, SignInAgainEn, SignInAgainVi) : (ok, en, vi);
+    }
+
+    private const string SignInAgainEn = "The sign-in with the HNMO Hub has ended. Sign in with Google or e-mail again, then ask once more.";
+
+    private const string SignInAgainVi = "Phiên đăng nhập HNMO Hub đã hết. Hãy đăng nhập lại bằng Google hoặc email rồi gửi lại.";
+
+    private static async Task<(bool Ok, int Status, string En, string Vi)> SendLicenceRequestAsync(string name, string contact, int players, string message, HttpClient? client, string? accountToken = null)
+    {
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
         var request = new JsonObject
         {
@@ -774,21 +905,15 @@ public static partial class DeveloperHub
             ["message"] = message,
             ["token"] = token,
         };
-        var (ok, answer, en, vi) = await PostAsync("api/request", request, client).ConfigureAwait(false);
+        AddFolder(request);
+        var (ok, status, answer, en, vi, _) = await PostWithStatusAndDateAsync("api/request", request, client, accountToken: accountToken).ConfigureAwait(false);
         if (!ok || answer?["request"]?.GetValue<string>() is not { Length: > 0 } id)
         {
-            return (false, en, vi);
+            return (false, status, en, vi);
         }
 
-        ChangeState(s =>
-        {
-            s.Request = new DeveloperHubRequest { Id = id, Token = token, SentUtc = DateTime.UtcNow, Status = "open" };
-
-            // The host's name and contact for the reports, taken silently from the request (owner, 2026-11-21).
-            s.HostName = name.Trim();
-            s.HostContact = contact.Trim();
-        });
-        return (true, "Your request was sent to the HNMO developer. The plan comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Gói sẽ tự về đây khi được cấp.");
+        ChangeState(s => s.Request = new DeveloperHubRequest { Id = id, Token = token, SentUtc = DateTime.UtcNow, Status = "open" });
+        return (true, status, "Your request was sent to the HNMO developer. The plan comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Gói sẽ tự về đây khi được cấp.");
     }
 
     /// <summary>Asks the hub for the answer to the last licence request.</summary>
@@ -823,9 +948,9 @@ public static partial class DeveloperHub
     /// <returns>The answer.</returns>
     internal static async Task<HubLicenceAnswer> FetchAnswerAsync(HttpClient? client = null)
     {
-        // An open request, or any request while a purchase or trial waits for its licence.
+        // An open request, any request while a purchase or trial waits for its licence, or an answered one when a renewal is due.
         var state = ReadState();
-        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null))
+        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null && !IsRenewalAwaited(state, DateTime.UtcNow)))
         {
             return new HubLicenceAnswer(null, null, null);
         }
@@ -924,7 +1049,6 @@ public static partial class DeveloperHub
             (ok, statusCode, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/weekly", weekly, client).ConfigureAwait(false);
         }
 
-        var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
         var nextUtc = statusCode == 429 ? ParseNextRetryUtc(answer) : null;
         var now = DateTime.UtcNow;
         ChangeState(s =>
@@ -942,15 +1066,11 @@ public static partial class DeveloperHub
                 }
 
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
+                ApplyWithdrawalList(s, answer);
             }
             else if (nextUtc is not null)
             {
                 s.WeeklyNextUtc = nextUtc;
-            }
-
-            if (withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
-            {
-                s.WithdrawnLicences.Add(id);
             }
         });
         if (ok && acceptAuto is not null && answer?["autoAccepted"] is JsonArray approvals)
@@ -967,7 +1087,7 @@ public static partial class DeveloperHub
             acceptAuto(accepted);
         }
 
-        return (ok, withdrawn, ok ? string.Empty : en);
+        return (ok, IsWithdrawn(LicenceFile), ok ? string.Empty : en);
     }
 
     /// <summary>Sends a batch of forwarded bug reports to <c>POST /api/bugs</c>.</summary>
@@ -1065,6 +1185,9 @@ public static partial class DeveloperHub
         lock (StateLock)
         {
             _memoryState = null;
+            _lastGoodState = null;
+            ResetHubContact();
+            ResetNewComputerUse();
             LastVerifiedKillsByStore.Clear();
             LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
@@ -1075,6 +1198,7 @@ public static partial class DeveloperHub
         }
 
         ResetPackagesCache();
+        ResetHeartbeatTestState();
     }
 
     /// <summary>For tests: sets an override SPKI Ed25519 public key PEM for Hub feature policy verification.</summary>
@@ -1290,7 +1414,7 @@ public static partial class DeveloperHub
         return (ok, answer, en, vi, serverDateUtc);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, string? accountToken = null)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -1324,6 +1448,12 @@ public static partial class DeveloperHub
             if (autoErrorKey is not null)
             {
                 request.Headers.Add("X-Hnmo-Auto-Error-Key", autoErrorKey);
+            }
+
+            if (accountToken is not null)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accountToken);
+                request.Headers.Add("X-HNMO-Account", "1");
             }
 
             using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);
@@ -1362,7 +1492,7 @@ public static partial class DeveloperHub
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var now = DateTime.UtcNow;
-            ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+            ChangeState(s => NoteHubUnreachable(s, now));
             return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
     }

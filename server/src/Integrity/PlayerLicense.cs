@@ -19,7 +19,7 @@ using HNMO.Security.Core;
 /// A licence may add <c>"folders": 1..50</c> (signed like the rest; 1 when missing): how many HNMO folders may run at once
 /// on its computer while the HNMO developer's hub has the folder limit switched on.
 /// </remarks>
-public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null, bool FeatureAddonOnly = false)
+public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null, bool FeatureAddonOnly = false, string? OtherMachine = null)
 {
     /// <summary>The HNMO folders a licence lets run at once on its computer when it names none (older licences).</summary>
     public const int DefaultFolders = SecurityLicenseParser.DefaultFolders;
@@ -56,6 +56,9 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
         || this.Features is { Count: > 0 }
         || this.Folders > DefaultFolders;
 
+    /// <summary>Gets the computer id a genuine licence is bound to when it isn't this computer's; otherwise <c>null</c>.</summary>
+    public string? OtherMachine { get; init; } = OtherMachine;
+
     /// <summary>The id made from a system id.</summary>
     /// <param name="systemId">The system's own id (MachineGuid, machine-id, IOPlatformUUID).</param>
     /// <returns>The id, or <c>null</c> for an empty one.</returns>
@@ -76,6 +79,20 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted (<see cref="LegacyMachineId"/>).</param>
     /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
     public static PlayerLicense CheckWithEmbeddedKeys(byte[]? fileBytes, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
+        => CheckWithEmbeddedKeys(fileBytes, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Reads and checks a license file against the HNMO build key and, once embedded, the developer hub's licence key,
+    /// honouring retired legacy computer-name bindings.
+    /// </summary>
+    /// <param name="fileBytes">The file's content; <c>null</c> when there is none.</param>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="today">Today's date.</param>
+    /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted when allowed.</param>
+    /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>The license, or the default limit with the reason.</returns>
+    public static PlayerLicense CheckWithEmbeddedKeys(byte[]? fileBytes, string machineId, DateOnly today, string? legacyMachineId, string? season, bool legacyRetired)
     {
         var buildKey = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (buildKey is null)
@@ -83,7 +100,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             return Default($"No public key is embedded: up to {DefaultMaximumPlayers} players at once.");
         }
 
-        var result = Check(fileBytes, buildKey, machineId, today, legacyMachineId, season);
+        var result = Check(fileBytes, buildKey, machineId, today, legacyMachineId, season, legacyRetired);
 
         // The hub's licence key, then the build key used before 1.0.4 (licences signed with it stay valid).
         foreach (var otherKey in new[] { IntegrityVerifier.LoadEmbeddedLicenceKeyPem(), IntegrityVerifier.LoadEmbeddedLegacyBuildKeyPem() })
@@ -93,7 +110,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
                 continue;
             }
 
-            var withOtherKey = Check(fileBytes, otherKey, machineId, today, legacyMachineId, season);
+            var withOtherKey = Check(fileBytes, otherKey, machineId, today, legacyMachineId, season, legacyRetired);
             if (withOtherKey.IsValid || !withOtherKey.Message.Contains("signature", StringComparison.Ordinal))
             {
                 return withOtherKey;
@@ -115,6 +132,21 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null): a licence that
     /// names its seasons covers only those; one that names none covers all (older licences).</param>
     public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
+        => Check(fileBytes, publicKeyPem, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Reads and checks a license file via <see cref="HNMO.Security.Core"/> and <c>HNMO.Security.Native</c> (when loaded),
+    /// honouring the licence's signed <c>legacyAllowed</c> claim and Hub-retired legacy bindings.
+    /// </summary>
+    /// <param name="fileBytes">The file's content; <c>null</c> when there is none.</param>
+    /// <param name="publicKeyPem">The public key (PEM).</param>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="today">Today's date.</param>
+    /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted when allowed.</param>
+    /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>The license, or the default limit with the reason.</returns>
+    public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId, string? season, bool legacyRetired)
     {
         var resolvedSeason = season is not null
             ? SecurityLicenseParser.NormalizeSeasonKey(season)
@@ -127,12 +159,12 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             if (!nativeCheck.IsValid)
             {
                 // Run managed parser cleanly to produce the exact contextual diagnostic message matching native status.
-                var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
-                return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons);
+                var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason, legacyRetired);
+                return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons, OtherMachine: detailedError.OtherMachine);
             }
         }
 
-        var parsed = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+        var parsed = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason, legacyRetired);
         return new PlayerLicense(
             parsed.IsValid,
             parsed.MaximumPlayers,
@@ -142,6 +174,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             parsed.Seasons,
             parsed.Folders,
             parsed.Features,
-            parsed.FeatureAddonOnly);
+            parsed.FeatureAddonOnly,
+            parsed.OtherMachine);
     }
 }

@@ -16,6 +16,8 @@ public:
     void SendServerListRequest() override;
     void ShowConnecting() override;
     void ShowFailure() override;
+    void ShowNotice(LossNotice notice) override;
+    bool IsScreenReady() const override;
     bool IsFailureShown() const override;
     void HideFailure() override;
     double NowMs() const override;

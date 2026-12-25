@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "on": true,
+  "website": true,
+  "owed": [],
+  "recent": [
+    {
+      "code": "PUBLIC",
+      "at": 1794718800000,
+      "character": "AnnKnight",
+      "source": "game"
+    }
+  ],
+  "event": {
+    "type": "redeem",
+    "result": "Ok",
+    "code": "PUBLIC",
+    "reward": {
+      "coins": 10,
+      "coinType": "GoblinPoints",
+      "zen": 0,
+      "items": []
+    },
+    "waiting": false,
+    "triesLeft": 5
+  }
+}

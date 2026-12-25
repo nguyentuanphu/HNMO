@@ -138,6 +138,7 @@ public sealed class AdminPagePrerenderTests
         context.Services.AddSingleton<LoadingOverlayService>();
         context.Services.AddSingleton(Mock.Of<IJSRuntime>());
         context.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+        context.Services.AddSingleton(configurations);
         context.Services.AddSingleton<IServerProvider>(serverProvider);
         context.Services.AddSingleton(Mock.Of<IGameServerInstanceManager>());
         context.Services.AddSingleton(new PluginWriteOperations(persistence, configurations, plugins, executor, confirmations, settings));

@@ -40,4 +40,9 @@ public interface IHasBucketInformation
     /// be continued or not.
     /// </summary>
     Bucket<ILocateable>? OldBucket { get; set; }
+
+    /// <summary>
+    /// Gets or sets the current (or last) stay of this instance on a map.
+    /// </summary>
+    MapEntry? MapEntry { get; set; }
 }

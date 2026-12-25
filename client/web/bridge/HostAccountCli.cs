@@ -1,13 +1,14 @@
 // The host account commands for a computer without a browser, run through the start script:
-//   start-hnmo.sh --create-admin --email <address> [--name <login>]
+//   start-hnmo.sh --create-admin --email <address> [--name <login>] [--language en|vi] [--accept-disclaimer]
 //   start-hnmo.sh --reset-admin-password [--name <login>]
 // They talk to the HNMO that is running on this computer (the same /api/control/host-account the control page uses),
 // ask for the password without showing it (or read HNMO_ADMIN_PASSWORD), and never print it.
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using HNMO.Interfaces;
 
-internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false)
+internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false, string? Language = null)
 {
     public static HostAccountCliArguments? Parse(string[] args)
     {
@@ -25,7 +26,7 @@ internal sealed record HostAccountCliArguments(bool Create, bool Reset, string N
         }
 
         var acceptDisclaimer = args.Contains("--accept-disclaimer", StringComparer.OrdinalIgnoreCase);
-        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer);
+        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer, Value("--language"));
     }
 
     public static bool IsHostAccountCommand(string[] args)
@@ -39,7 +40,7 @@ internal static class HostAccountCli
         var parsed = HostAccountCliArguments.Parse(args);
         if (parsed is null)
         {
-            await output.WriteLineAsync("Use --create-admin --email <address> [--name <login>], or --reset-admin-password [--name <login>].").ConfigureAwait(false);
+            await output.WriteLineAsync("Use --create-admin --email <address> [--name <login>] [--language en|vi], or --reset-admin-password [--name <login>].").ConfigureAwait(false);
             return 2;
         }
 
@@ -49,6 +50,15 @@ internal static class HostAccountCli
             return 2;
         }
 
+        if (parsed.Language is not null && HostAgreement.LanguageOf(parsed.Language) is null)
+        {
+            await output.WriteLineAsync("--language is en or vi. / --language là en hoặc vi.").ConfigureAwait(false);
+            return 2;
+        }
+
+        // The language the agreement is shown in; it is recorded with the acceptance.
+        var agreement = HostAgreement.Text(parsed.Language ?? SystemLanguage());
+        var isVi = agreement.Language == HostAgreement.Vietnamese;
         var saveDir = Path.GetFullPath(parsed.SaveDir ?? Path.Combine(AppContext.BaseDirectory, "..", "save"));
         var port = ReadWebPort(Path.Combine(saveDir, "hnmo-settings.json"));
         var baseUrl = $"http://127.0.0.1:{port}";
@@ -79,16 +89,28 @@ internal static class HostAccountCli
             return 1;
         }
 
-        if (parsed.Create && !parsed.AcceptDisclaimer)
+        if (parsed.Create)
         {
-            await output.WriteLineAsync("HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game, your players must contact you, not HNMO Developments.").ConfigureAwait(false);
-            await output.WriteAsync("Have you read and accepted this? [y/N]: ").ConfigureAwait(false);
-            var answer = input.ReadLine()?.Trim();
-            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+            // The whole text every time, also with --accept-disclaimer: it is what the host accepts.
+            await output.WriteLineAsync(agreement.Heading).ConfigureAwait(false);
+            foreach (var point in agreement.Points)
             {
-                await output.WriteLineAsync("Host disclaimer not accepted (pass --accept-disclaimer or answer y).").ConfigureAwait(false);
-                return 2;
+                await output.WriteLineAsync(point).ConfigureAwait(false);
+            }
+
+            await output.WriteLineAsync(agreement.AcceptSentence).ConfigureAwait(false);
+            if (!parsed.AcceptDisclaimer)
+            {
+                await output.WriteAsync(isVi ? "Bạn có đồng ý không? [y/N]: " : "Do you accept this? [y/N]: ").ConfigureAwait(false);
+                var answer = input.ReadLine()?.Trim();
+                if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+                {
+                    await output.WriteLineAsync(isVi
+                        ? "Chưa đồng ý bản cam kết của chủ máy chủ, nên chưa tạo tài khoản (trả lời y, hoặc thêm --accept-disclaimer)."
+                        : "The host agreement was not accepted, so no account was made (answer y, or add --accept-disclaimer).").ConfigureAwait(false);
+                    return 2;
+                }
             }
         }
 
@@ -119,7 +141,8 @@ internal static class HostAccountCli
                     password,
                     confirmation,
                     disclaimerAccepted = parsed.Create,
-                    disclaimerVersion = "2026-12-10",
+                    disclaimerVersion = HostAgreement.Version,
+                    language = agreement.Language,
                 }),
                 Encoding.UTF8,
                 "application/json"),
@@ -155,6 +178,12 @@ internal static class HostAccountCli
         }
     }
 
+    /// <summary>The language of the computer; the packaged launcher runs without culture data, then LANG says it.</summary>
+    private static string? SystemLanguage()
+        => System.Globalization.CultureInfo.CurrentUICulture.Name is { Length: > 0 } name
+            ? name
+            : Environment.GetEnvironmentVariable("LC_ALL") is { Length: > 0 } all ? all : Environment.GetEnvironmentVariable("LANG");
+
     public static string Describe(string status, HostAccountCliArguments parsed, HttpStatusCode code, string websiteConnection = "") => status switch
     {
         "Done" when parsed.Reset => "The password was changed. Sign in to the admin panel with it. / Đã đổi mật khẩu.",
@@ -163,12 +192,14 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator + CashShop.",
+                _ => " The website still needs a key: finish first-run setup or open the admin panel and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.",
             },
-        "DisclaimerRequired" => "You must accept the host responsibility disclaimer before creating the host account.",
+        "DisclaimerRequired" => "You must accept the host agreement before the account is made. / Bạn phải đồng ý bản cam kết của chủ máy chủ trước khi tạo tài khoản.",
+        "DisclaimerOutdated" => "The running HNMO has another text of the host agreement than this command. Restart HNMO, then run the command again. / HNMO đang chạy có nội dung bản cam kết khác với lệnh này. Hãy khởi động lại HNMO rồi chạy lại lệnh.",
+        "AgreementNotSaved" => "Your acceptance could not be saved in the save folder, so no account was made. Check the free disk space and that HNMO may write there, then try again. / Chưa lưu được sự đồng ý vào thư mục save nên chưa tạo tài khoản. Hãy kiểm tra ổ đĩa còn trống và quyền ghi, rồi thử lại.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
-        "InvalidName" => "The name needs 3 to 100 characters.",
+        "InvalidName" => "The name needs 3 to 100 characters: letters without accents, digits and - . _ @ +, no spaces. / Tên cần từ 3 đến 100 ký tự: chữ không dấu, số và các ký tự - . _ @ +, không có dấu cách.",
         "InvalidEmail" => "The e-mail address doesn't look like an address.",
         "WeakPassword" => "The password needs 12 to 100 characters.",
         "PasswordsDiffer" => "The two passwords differ.",

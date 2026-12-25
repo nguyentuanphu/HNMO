@@ -18,40 +18,4 @@ public static class ItemExtensions
     {
         return new ItemViewModel(null, item);
     }
-
-    /// <summary>
-    /// Moves the item one place to the left.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    public static void MoveLeft(this Item item)
-    {
-        item.ItemSlot--;
-    }
-
-    /// <summary>
-    /// Moves the item one place to the right.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    public static void MoveRight(this Item item)
-    {
-        item.ItemSlot++;
-    }
-
-    /// <summary>
-    /// Moves the item one place up.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    public static void MoveUp(this Item item)
-    {
-        item.ItemSlot -= (byte)InventoryConstants.RowSize;
-    }
-
-    /// <summary>
-    /// Moves the item one place down.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    public static void MoveDown(this Item item)
-    {
-        item.ItemSlot += (byte)InventoryConstants.RowSize;
-    }
 }

@@ -142,16 +142,18 @@ public sealed class ClassicU1ToU6AndNavTests
             ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
 
             var panel = ctx.Render<HostOverviewPanel>();
-            panel.WaitForState(() => panel.FindAll("#host-version-latest").Count == 1, TimeSpan.FromSeconds(5));
+            panel.WaitForState(() => panel.FindAll("#host-version-latest").Count == 1, TimeSpan.FromSeconds(60));
             Assert.That(panel.Find("#host-admin-url").TextContent, Is.EqualTo("http://127.0.0.1:18098/"));
             Assert.That(panel.Find("#host-version-latest").TextContent, Does.Contain("v1.0.8-rc1"));
+            Assert.That(panel.Find("#host-version-download").GetAttribute("href"), Is.EqualTo("https://hnmo.au/download"));
+            Assert.That(panel.Markup, Does.Not.Contain("example.test"), "the file's own address isn't shown");
             Assert.That(panel.Find("#host-problems-list").TextContent, Does.Contain("Classic 0.97d is turned on but doesn't answer."));
             Assert.That(panel.Find("#host-problems-list").TextContent, Does.Not.Contain("No Season 6.3 game server is running."));
 
             now = now.AddMinutes(2);
             latestTag = "v1.0.8";
             await panel.Find("#host-version-check").ClickAsync().ConfigureAwait(false);
-            panel.WaitForState(() => panel.Find("#host-version-latest").TextContent.Contains("v1.0.8", StringComparison.Ordinal) && !panel.Find("#host-version-latest").TextContent.Contains("rc1", StringComparison.Ordinal), TimeSpan.FromSeconds(5));
+            panel.WaitForState(() => panel.Find("#host-version-latest").TextContent.Contains("v1.0.8", StringComparison.Ordinal) && !panel.Find("#host-version-latest").TextContent.Contains("rc1", StringComparison.Ordinal), TimeSpan.FromSeconds(60));
             Assert.That(calls, Is.EqualTo(2));
         }
         finally

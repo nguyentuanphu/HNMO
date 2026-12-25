@@ -1,14 +1,12 @@
 <rml>
 <head>
 	<title>Ultimate Auto Play</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="ultimate_autoplay_window.rcss"/>
+	<link type="text/template" href="autoplay_bar.rml"/>
 </head>
-<body class="native-text" data-model="ultimate_autoplay_window">
-	<!-- Floating Ultimate Auto Play HUD pill (#hnmo-ultimate-hud). Shared by desktop and web. -->
+<body template="autoplay_bar" data-model="ultimate_autoplay_window">
+	<!-- The Ultimate Auto Play bar (#hnmo-ultimate-hud). Shared by desktop and web. -->
 	<div id="hnmo-ultimate-hud" class="uap-hud" data-class-hidden="!visible" data-class-minimized="minimized">
-		<span class="uap-status">
-			<span id="uap_dot" class="uap-dot" data-class-active="active" data-class-trip="on_trip"></span>
+		<span class="uap-status" data-class-active="active" data-class-trip="on_trip">
 			<span id="uap_status_text">{{status_text}}</span>
 			<span id="uap_vip_badge" class="uap-vip" data-class-hidden="!is_vip">{{vip_label}}</span>
 		</span>

@@ -1,47 +1,74 @@
-/* Floating Ultimate Auto Play HUD pill (#hnmo-ultimate-hud). */
-body { pointer-events: none; }
+/* The Ultimate Auto Play bar (#hnmo-ultimate-hud) over the bar at the foot of the screen, drawn from the game's own
+   pictures: its edit field as the bar's box and its empty buttons. The template autoplay_bar.rml links it, for every
+   theme. The web game shows the same bar. */
+@spritesheet uap-box-sheet
+{
+	src: "../../../newui_guildmakeeditbox.tga";
+	uap-box-tl:  0px  0px  6px  6px;
+	uap-box-t:   6px  0px 96px  6px;
+	uap-box-tr: 102px 0px  6px  6px;
+	uap-box-l:   0px  6px  6px 11px;
+	uap-box-c:   6px  6px 96px 11px;
+	uap-box-r: 102px  6px  6px 11px;
+	uap-box-bl:  0px 17px  6px  6px;
+	uap-box-b:   6px 17px 96px  6px;
+	uap-box-br: 102px 17px 6px  6px;
+}
+@spritesheet uap-button-sheet
+{
+	src: "../../../newui_btn_empty_very_small.tga";
+	uap-button-idle-l:     0px  0px 26px 23px;
+	uap-button-idle-m:    26px  0px  2px 23px;
+	uap-button-idle-r:    28px  0px 26px 23px;
+	uap-button-hover-l:    0px 23px 26px 23px;
+	uap-button-hover-m:   26px 23px  2px 23px;
+	uap-button-hover-r:   28px 23px 26px 23px;
+	uap-button-pressed-l:  0px 46px 26px 23px;
+	uap-button-pressed-m: 26px 46px  2px 23px;
+	uap-button-pressed-r: 28px 46px 26px 23px;
+}
+
+/* Where the theme sets no native text size (modern, Season 9), a rem is this. */
+body { font-size: 9dp; pointer-events: none; }
 
 #hnmo-ultimate-hud {
 	position: fixed;
-	left: 12px;
-	bottom: 62px;
+	left: 12dp;
+	bottom: 62dp;
 	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	align-items: center;
-	padding: 6px 10px;
-	border: 1px solid rgba(212, 175, 55, 115);
-	border-radius: 6px;
-	background-color: rgba(14, 16, 22, 224);
-	color: #f3e9d2;
-	font-size: 12px;
+	max-width: calc(100vw - 38dp);
+	padding: 5dp 7dp;
+	font-family: "token(font-body)";
+	font-size: 1rem;
+	color: token(text-primary);
+	white-space: nowrap;
 	pointer-events: auto;
+	decorator: tiled-box(uap-box-tl, uap-box-t, uap-box-tr, uap-box-l, uap-box-c, uap-box-r, uap-box-bl, uap-box-b, uap-box-br);
 }
 #hnmo-ultimate-hud.hidden { display: none; }
-#hnmo-ultimate-hud > * + * { margin-left: 8px; }
+#hnmo-ultimate-hud > * { flex-shrink: 0; margin-right: 6dp; }
 
-.uap-status { display: flex; flex-direction: row; align-items: center; font-weight: bold; color: #e7c873; }
-.uap-status > * + * { margin-left: 5px; }
-.uap-dot { width: 8px; height: 8px; border-radius: 4px; background-color: #94a3b8; }
-.uap-dot.active { background-color: #22c55e; }
-.uap-dot.trip { background-color: #f59e0b; }
-.uap-vip { padding: 1px 5px; border-radius: 4px; background-color: #78350f; color: #fde68a; font-size: 10px; font-weight: bold; }
-.uap-vip.hidden { display: none; }
-.uap-metric { color: #cbd5e1; }
-.uap-metric.hidden { display: none; }
+/* The state shows in the text's color: off, on, on the way to town. */
+.uap-status { display: flex; flex-direction: row; align-items: center; font-weight: bold; color: token(text-muted); }
+.uap-status.active { color: #00c918; }
+.uap-status.trip { color: #ff9600; }
+.uap-vip { margin-left: 5dp; color: token(accent-gold); }
+.uap-vip.hidden, .uap-metric.hidden { display: none; }
 
 .uap-btn {
-	padding: 4px 9px;
-	border: 1px solid rgba(255, 255, 255, 51);
-	border-radius: 5px;
-	color: #f8fafc;
-	font-size: 12px;
-	font-weight: bold;
+	box-sizing: border-box;
+	min-width: 54dp;
+	height: 23dp;
+	padding: 0 9dp 0 7dp; /* the picture ends in a shadow on its right */
+	line-height: 23dp;
+	text-align: center;
 	cursor: pointer;
 	pointer-events: auto;
+	decorator: tiled-horizontal(uap-button-idle-l, uap-button-idle-m, uap-button-idle-r);
 }
+.uap-btn:hover { decorator: tiled-horizontal(uap-button-hover-l, uap-button-hover-m, uap-button-hover-r); }
+.uap-btn:active { decorator: tiled-horizontal(uap-button-pressed-l, uap-button-pressed-m, uap-button-pressed-r); }
 .uap-btn.hidden { display: none; }
-.uap-btn-toggle { background-color: #166534; }
-.uap-btn-toggle.active { background-color: #991b1b; }
-.uap-btn-town { background-color: #334155; }
-.uap-btn-open { background-color: #78350f; }
-.uap-btn-min { background-color: #1e293b; }

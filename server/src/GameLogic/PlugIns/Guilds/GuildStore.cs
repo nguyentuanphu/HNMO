@@ -125,7 +125,7 @@ public sealed class GuildStore
 
         if (m1 || m2 || m3)
         {
-            this._stateStore.WriteSection(SectionKey, this.BuildServerOnlyData(data), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, this.BuildServerOnlyData(data), JsonOptions);
         }
 
         return data;

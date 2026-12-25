@@ -88,10 +88,38 @@ public partial class DefaultDropGenerator : IDropGenerator
             return ([], null);
         }
 
+        var questGroups = monster.ObjectKind == NpcObjectKind.Destructible
+            ? null
+            : await GetQuestItemGroupsAsync(player).ConfigureAwait(false);
+        return await this.GenerateKillDropsAsync(monster, gainedExperience, player.GameContext, map, character.DropItemGroups, questGroups, player.Attributes?[Stats.ItemDropRateBonus] ?? 0).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Generates the drops of one kill on a map, with all rules of the game server. A kill by a player adds the drop
+    /// groups of the character and its quests; the drop test of the admin panel has no player and leaves them out.
+    /// The items are temporary: they belong to no persistence context and have no serial.
+    /// </summary>
+    /// <param name="monster">The monster which got killed.</param>
+    /// <param name="gainedExperience">The experience of the kill (relevant for the money drop).</param>
+    /// <param name="gameContext">The game context, whose rules and events apply.</param>
+    /// <param name="map">The map of the kill.</param>
+    /// <param name="characterGroups">The drop groups of the killer's character.</param>
+    /// <param name="questGroups">The drop groups of the killer's quests.</param>
+    /// <param name="ownItemDropBonus">The bonus of the killer to the item drop rate, e.g. 0.5 for 50 % more; the drop test has none.</param>
+    /// <returns>The item drops and the money.</returns>
+    public async ValueTask<(IEnumerable<Item> Items, uint? Money)> GenerateKillDropsAsync(
+        MonsterDefinition monster,
+        int gainedExperience,
+        IGameContext gameContext,
+        GameMapDefinition map,
+        IEnumerable<DropItemGroup>? characterGroups = null,
+        IEnumerable<DropItemGroup>? questGroups = null,
+        float ownItemDropBonus = 0)
+    {
         using var l = await this._lock.LockAsync().ConfigureAwait(false);
         this._guaranteedDropGroups.Clear();
         this._chanceDropGroups.Clear();
-        this._excellentChanceBonus = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExcellentDropBonus(player.GameContext);
+        this._excellentChanceBonus = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExcellentDropBonus(gameContext);
 
         if (monster.ObjectKind == NpcObjectKind.Destructible)
         {
@@ -100,25 +128,25 @@ public partial class DefaultDropGenerator : IDropGenerator
         else
         {
             this.PartitionDropGroups(monster.DropItemGroups ?? []);
-            this.PartitionDropGroups(character.DropItemGroups ?? [], monster);
+            this.PartitionDropGroups(characterGroups ?? [], monster);
             this.PartitionDropGroups(map.DropItemGroups ?? [], monster);
-            this.PartitionDropGroups(await GetQuestItemGroupsAsync(player).ConfigureAwait(false) ?? [], monster);
+            this.PartitionDropGroups(questGroups ?? [], monster);
         }
 
         uint money = 0;
         var (droppedItems, moneyResult) = this.GenerateDrops(monster, gainedExperience);
         if (moneyResult > 0)
         {
-            money = PlugIns.GameplayRules.RateTuningPlugIn.GetTableZen(player, (int)monster[Stats.Level], this._randomizer) ?? moneyResult;
+            money = PlugIns.GameplayRules.RateTuningPlugIn.GetTableZenOfMap(gameContext, map.Number, (int)monster[Stats.Level], this._randomizer) ?? moneyResult;
         }
 
-        var (mapItemMult, mapZenMult) = PlugIns.GameplayRules.MapRulesPlugIn.GetDropModifiers(player);
-        var (_, bonusItemMult, bonusZenMult) = PlugIns.GameplayRules.BonusEventsPlugIn.GetDropModifiers(player, DateTime.UtcNow);
+        var (mapItemMult, mapZenMult) = PlugIns.GameplayRules.MapRulesPlugIn.GetDropModifiersOfMap(gameContext, map.Number);
+        var (_, bonusItemMult, bonusZenMult) = PlugIns.GameplayRules.BonusEventsPlugIn.GetDropModifiersOfMap(gameContext, map.Number, DateTime.UtcNow);
 
         // A running happy hour adds item drops too; it doesn't stack with a bonus event: the larger bonus applies.
-        bonusItemMult = Math.Max(bonusItemMult, PlugIns.PeriodicTasks.HappyHourPlugIn.GetItemDropMultiplier(player.GameContext));
-        var rateZenMult = PlugIns.GameplayRules.RateTuningPlugIn.GetZenDropMultiplier(player);
-        var (serverDropMult, serverZenMult) = player.GameContext is IGameServerContext serverCtx
+        bonusItemMult = Math.Max(bonusItemMult, PlugIns.PeriodicTasks.HappyHourPlugIn.GetItemDropMultiplier(gameContext));
+        var rateZenMult = PlugIns.GameplayRules.RateTuningPlugIn.GetZenDropMultiplierOfServer(gameContext);
+        var (serverDropMult, serverZenMult) = gameContext is IGameServerContext serverCtx
             ? PlugIns.Vip.GameServerRateStore.OpenDefault().GetRates(serverCtx.Id)
             : (1.0f, 1.0f);
         var totalZenMult = mapZenMult * bonusZenMult * rateZenMult * serverZenMult;
@@ -127,7 +155,7 @@ public partial class DefaultDropGenerator : IDropGenerator
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
         }
 
-        var ownItemMult = 1.0f + Math.Max(0, player.Attributes?[Stats.ItemDropRateBonus] ?? 0);
+        var ownItemMult = 1.0f + Math.Max(0, ownItemDropBonus);
         var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * ownItemMult;
         if (totalItemMult > 1.0001)
         {
@@ -162,7 +190,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         this._chanceDropGroups.Clear();
         if (droppedItems is { Count: > 0 })
         {
-            FixedItemOptionsPlugIn.ApplyToItems(player.GameContext, droppedItems, "drop", map.Number, this._randomizer);
+            FixedItemOptionsPlugIn.ApplyToItems(gameContext, droppedItems, "drop", map.Number, this._randomizer);
         }
 
         return (droppedItems ?? Enumerable.Empty<Item>(), money > 0 ? money : null);
@@ -455,11 +483,6 @@ public partial class DefaultDropGenerator : IDropGenerator
             return null;
         }
 
-        if (item.Durability == 0)
-        {
-            item.Durability = item.GetMaximumDurabilityOfOnePiece();
-        }
-
         if (selectedGroup is ItemDropItemGroup itemDropItemGroup)
         {
             item.Level = (byte)this._randomizer.NextInt(itemDropItemGroup.MinimumLevel, itemDropItemGroup.MaximumLevel + 1);
@@ -474,6 +497,12 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         item.Level = Math.Min(item.Level, item.Definition!.MaximumItemLevel);
+
+        // The level raises the maximum, so the durability comes last. Otherwise, the item drops already worn.
+        if (item.IsWearable() || item.Durability == 0)
+        {
+            item.Durability = item.GetMaximumDurabilityOfOnePiece();
+        }
 
         return item;
     }
@@ -500,7 +529,7 @@ public partial class DefaultDropGenerator : IDropGenerator
                         .Distinct()
                         .Where(l => l <= this._maxItemOptionLevelDrop)
                         .DefaultIfEmpty(0)
-                        .SelectRandom(),
+                        .SelectRandom(this._randomizer),
                 };
                 item.ItemOptions.Add(itemOptionLink);
             }
@@ -551,7 +580,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         {
             var bonusOptionLink = new ItemOptionLink();
             bonusOptionLink.ItemOption = bonusOption;
-            bonusOptionLink.Level = bonusOption.LevelDependentOptions.Select(o => o.Level).SelectRandom();
+            bonusOptionLink.Level = bonusOption.LevelDependentOptions.Select(o => o.Level).SelectRandom(this._randomizer);
             item.ItemOptions.Add(bonusOptionLink);
         }
     }

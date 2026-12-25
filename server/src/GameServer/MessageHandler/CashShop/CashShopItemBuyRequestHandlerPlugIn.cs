@@ -30,11 +30,18 @@ internal class CashShopItemBuyRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 22)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         CashShopItemBuyRequest message = packet;
         await this._cashShopActions.BuyAsync(
             player,
             (int)message.PackageMainIndex,
             (int)message.ProductMainIndex,
-            message.CoinIndex.ToCashShopCoinType()).ConfigureAwait(false);
+            message.CoinIndex.ToCashShopCoinType(),
+            message.ItemIndex.ToShownItemCode()).ConfigureAwait(false);
     }
 }

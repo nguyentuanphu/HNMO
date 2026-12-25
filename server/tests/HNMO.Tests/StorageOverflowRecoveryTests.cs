@@ -29,6 +29,8 @@ using HNMO.Web.AdminPanel.Services;
 [TestFixture]
 public class StorageOverflowRecoveryTests
 {
+    private static readonly string StateFile = System.IO.Path.Combine(AppContext.BaseDirectory, "save", HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+
     private Func<string>? _previousRealmResolver;
 
     /// <summary>Resets static overflow stores before each test.</summary>
@@ -994,8 +996,7 @@ public class StorageOverflowRecoveryTests
             innerBackend,
             StorageOverflowRecoveryStore.FeatureKey,
             onSecondRead: () => character.Inventory!.Items.Count);
-        HnmoPlayerStateRowStoreRegistry.ResetForTests();
-        HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
+        UseAsDatabase(failingBackend);
         try
         {
             await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
@@ -1067,8 +1068,7 @@ public class StorageOverflowRecoveryTests
             innerBackend,
             StorageOverflowRecoveryStore.FeatureKey,
             onSecondRead: () => player.Account.Vault.Items.Count);
-        HnmoPlayerStateRowStoreRegistry.ResetForTests();
-        HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
+        UseAsDatabase(failingBackend);
         try
         {
             await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
@@ -1163,6 +1163,15 @@ public class StorageOverflowRecoveryTests
         Assert.That(notices[0].SourceStorage, Is.EqualTo("MerchantStore"));
         Assert.That(notices[0].Destination, Is.EqualTo("SkippedFromNpcGrid"));
         Assert.That(notices[0].CharacterName, Is.EqualTo("Wandering Merchant"));
+    }
+
+    // The state file is shared by the whole test run: a writer still running from an earlier test (such as the activity log)
+    // may ask for it between the reset and the factory and gets an empty store then. Registering ours last replaces that one.
+    private static void UseAsDatabase(IHnmoPlayerStateRowBackend backend)
+    {
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => backend);
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(StateFile, backend);
     }
 
     private static ItemDefinition CreateItemDef(byte group, short number, byte width, byte height, string name)

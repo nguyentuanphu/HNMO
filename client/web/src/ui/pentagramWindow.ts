@@ -7,6 +7,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read } from '../net/packets.js';
 import { elementName, encodePentagramCommand, PentagramCardSession, extractCard, hasMixDetails, levelUpCard, optionText, rankUpCard, setPentagramState, type MixCard, type PentagramErrtel, type PentagramState } from '../game/pentagram.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface PentagramWindowOptions {
   /** Sends a finished packet (the pentagram command is built by `encodePentagramCommand`). */
@@ -70,6 +71,7 @@ export class PentagramWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.send(CMD.Request);
     this.render();
@@ -131,6 +133,7 @@ export class PentagramWindow {
         if (text) this.options.message(text);
         // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
         if (this.cards.setState(next, !!next.result)) this.options.message(pentagramResultText('TermsChanged'));
+        if (next.open) this.panel.open();
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.

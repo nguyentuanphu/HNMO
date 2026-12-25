@@ -308,7 +308,8 @@ internal static class ControlEndpoints
         ILogger logger,
         PortalOptions? portalOptions = null,
         RealmReadiness? readiness = null,
-        HubLinkService? hubLinkService = null)
+        HubLinkService? hubLinkService = null,
+        UpnpPortForwardingEngine? upnpService = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
@@ -316,6 +317,17 @@ internal static class ControlEndpoints
         var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
         var tunnel = new CloudflaredTunnelService(contentRoot, logger);
         app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
+        var activeUpnp = upnpService ?? new UpnpPortForwardingEngine(
+            () => LoadLiveSettings(options, saveDir) ?? new HostSettings(),
+            _ => { },
+            () => options.WebPort,
+            () => [],
+            new DisabledUpnpGatewayTransport(),
+            logger);
+        if (upnpService is null)
+        {
+            app.Lifetime.ApplicationStopped.Register(activeUpnp.Dispose);
+        }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -347,10 +359,7 @@ internal static class ControlEndpoints
             var primaryConnectPort = launcher?.PrimaryConnectServerPort ?? options.PrimaryConnectServerPort;
             var primaryAdminUrl = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
             var statusSettings = LoadLiveSettings(options, saveDir);
-            var primarySeason = HnmoSeasonInstance.GetPrimarySeason(
-                statusSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled,
-                statusSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled,
-                statusSettings?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled);
+            var primarySeason = launcher?.PrimarySeason ?? options.PrimarySeason();
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
@@ -386,6 +395,11 @@ internal static class ControlEndpoints
             var hubLinked = launcher?.IsHubAccountLinked()
                 ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
+
+            // The Seasons page asks for the players only when it has to say that seasons restart; it waits 3 seconds in all.
+            var online = ctx.Request.Query["players"] == "1"
+                ? (await ReadRealmSnapshotsAsync(http, options, ResolveEnabledRealmTargets(launcher, options, saveDir).Targets, TimeSpan.FromSeconds(1.5), ctx.RequestAborted).ConfigureAwait(false)).Online
+                : null;
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -397,7 +411,9 @@ internal static class ControlEndpoints
                 hubSeasonSwitchActive = seasonSwitches.Count > 0,
                 seasonSwitches,
                 realms = readiness?.All() ?? [],
-                realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
+                realmStatuses = launcher?.RealmStatusSnapshots(online) ?? [],
+                worldDataMove = launcher?.DescribeWorldDataMove(),
+                databaseMaxConnections = launcher?.DatabaseMaxConnections,
                 tailscaleUrl,
                 tailscaleQrSvg,
                 database = dbUp,
@@ -575,22 +591,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var live = !string.IsNullOrWhiteSpace(options.SettingsFilePath) && File.Exists(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
-            if (live is not null
-                && HostSettingsValidator.ValidateRealmCombination(live).FirstOrDefault() is { } realmError)
-            {
-                return Results.BadRequest(new
-                {
-                    ok = false,
-                    message = $"{realmError.MessageEn} / {realmError.MessageVi}",
-                    messageEn = realmError.MessageEn,
-                    messageVi = realmError.MessageVi,
-                    messageKey = realmError.Key,
-                });
-            }
-
+            // Delegate directly to SyncSecondaryProgramsDetailedAsync so validation, locking, and response schema stay unified.
             // Do not bind secondary realm sync to ctx.RequestAborted so closing the tab never leaves enabled realms half-stopped.
             var sync = await launcher.SyncSecondaryProgramsDetailedAsync(hostStopping).ConfigureAwait(false);
             if (!sync.Accepted)
@@ -730,74 +731,13 @@ internal static class ControlEndpoints
                     var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
                     var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
                     var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
-                    string? lanIp = null;
-                    try
-                    {
-                        lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                            .Select(a => a.Address)
-                            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
-                    }
-                    catch (System.Net.NetworkInformation.NetworkInformationException)
-                    {
-                    }
-
+                    var lanIp = HomeNetwork.FindAddress();
                     var lan = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
                     return (lan, tsUrl, tsQr);
                 });
 
             var (s6On, s9On, _, classicOn, adminUrls) = ResolveEnabledRealmTargets(launcher, options, saveDir, hostSettings);
-            var snapshots = new List<JsonElement>();
-            var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-            // Ask every realm at once, each for at most 3 seconds, so one starting or stuck realm can't hold the window.
-            var snapshotTasks = adminUrls.Select(async target =>
-            {
-                var (sName, baseUrl) = target;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-                timeout.CancelAfter(TimeSpan.FromSeconds(3));
-                try
-                {
-                    using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/snapshot");
-                    if (options.HostSetupToken.Length > 0)
-                    {
-                        req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                    }
-
-                    using var resp = await http.SendAsync(req, timeout.Token).ConfigureAwait(false);
-                    if (!resp.IsSuccessStatusCode)
-                    {
-                        return ((string Name, JsonElement Doc)?)null;
-                    }
-
-                    await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
-                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
-                    return (sName, doc.RootElement.Clone());
-                }
-                catch
-                {
-                    return null;
-                }
-            }).ToList();
-            foreach (var result in await Task.WhenAll(snapshotTasks).ConfigureAwait(false))
-            {
-                if (result is not { } got)
-                {
-                    continue;
-                }
-
-                var clone = got.Doc;
-                snapshots.Add(clone);
-                if (clone.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
-                {
-                    var realmKey = clone.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String
-                        ? rEl.GetString() ?? got.Name
-                        : got.Name;
-                    onlineByRealm[realmKey] = oc;
-                }
-            }
+            var (snapshots, onlineByRealm) = await ReadRealmSnapshotsAsync(http, options, adminUrls, TimeSpan.FromSeconds(3), ctx.RequestAborted).ConfigureAwait(false);
 
             var internetUrl = ResolveInternetPlayUrl(hostSettings, options.WebPort, snapshots, options.OpenBrowserUrl);
 
@@ -812,7 +752,7 @@ internal static class ControlEndpoints
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var realmSwitches = BuildRealmSwitches(launcher, options, saveDir, hostSettings);
             var hostAccountReady = await HostAccountEndpoints.ProbeHostAccountReadyAsync(http, options, launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl, saveDir, logger, ctx.RequestAborted).ConfigureAwait(false);
-            var primaryHostSeason = HnmoSeasonInstance.GetPrimarySeason(s6On, s9On, classicOn);
+            var primaryHostSeason = launcher?.PrimarySeason ?? options.PrimarySeason();
             var s6Readiness = readiness?.Get(primaryHostSeason);
             var backups = ControlOperations.ListBackups(saveDir);
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
@@ -856,6 +796,7 @@ internal static class ControlEndpoints
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
+                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic } : null,
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
@@ -940,7 +881,9 @@ internal static class ControlEndpoints
                     after,
                     launcher?.AdmissionServiceForControl() ?? admission,
                     running(),
-                    options.SeasonNineDataAvailable),
+                    options.SeasonNineDataAvailable,
+                    startedForPrograms: launcher?.StartedForPrograms(),
+                    maxConnections: launcher?.DatabaseMaxConnections),
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
             });
         });
@@ -1208,6 +1151,11 @@ internal static class ControlEndpoints
 
             logger.LogInformation("Stopping HNMO (asked from {Page}).", ctx.Request.Headers.Referer.ToString());
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            if (ctx.Request.Query["update"] == "1")
+            {
+                launcher?.MarkStopForUpdate();
+            }
+
             var outcome = launcher is not null
                 ? await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false)
                 : GameLauncher.CreateNoLauncherShutdownOutcome();
@@ -1310,6 +1258,7 @@ internal static class ControlEndpoints
             var (ok, message) = updater.Start(() =>
             {
                 logger.LogInformation("Stopping HNMO for the update.");
+                launcher?.MarkStopForUpdate();
                 app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
                 return Task.CompletedTask;
             });
@@ -1335,6 +1284,51 @@ internal static class ControlEndpoints
             if (launcher is null)
             {
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.RestartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
+        });
+
+        // The Seasons page's "Try again" after HNMO gave up moving the Season 6.3 data: the move is part of a start.
+        // Only the command of WorldDataMoveBackCli.cs asks for this: there's no button for it.
+        app.MapPost("/api/control/world-data-move/back", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.BringWorldDataBackAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
+        });
+
+        app.MapPost("/api/control/world-data-move/try-again", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            if (!launcher.AllowWorldDataMoveAgain())
+            {
+                return Results.Conflict(new
+                {
+                    message = "There is nothing to try again. / Không có gì để thử lại.",
+                    messageEn = "There is nothing to try again.",
+                    messageVi = "Không có gì để thử lại.",
+                    messageKey = "nothingToTryAgain",
+                });
             }
 
             var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.RestartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
@@ -1510,11 +1504,12 @@ internal static class ControlEndpoints
             try
             {
                 var dumped = false;
+                var coinsAgree = false;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -1526,13 +1521,32 @@ internal static class ControlEndpoints
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                if (databaseDump)
+                {
+                    BackupAlarm.Worked(saveDir);
+                }
+                else if (launcher is not null)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 var backupKind = isManual ? "Manual backup" : "Backup";
-                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
-                return Results.Ok(new { backup, summary, databaseDump });
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} without the players' data ({backup.FileName}): the database could not be saved.", options.SettingsFilePath);
+                if (databaseDump && !coinsAgree)
+                {
+                    ReportCoinsMayDiffer(backup.FileName, options.SettingsFilePath, logger);
+                }
+
+                return Results.Ok(new { backup, summary, databaseDump, coinsAgree = databaseDump ? coinsAgree : (bool?)null });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Backup failed.");
+                if (ex is not OperationCanceledException)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed" });
             }
             finally
@@ -1786,6 +1800,30 @@ internal static class ControlEndpoints
                 : Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
         });
 
+        app.MapGet("/api/control/old-worlds", async (HttpContext ctx) => HasHostToken(ctx)
+            ? Results.Ok(new { oldWorlds = launcher is null ? [] : await launcher.ListOldWorldsAsync(ctx.RequestAborted).ConfigureAwait(false) })
+            : Forbidden());
+
+        app.MapPost("/api/control/old-worlds/delete", async (HttpContext ctx, OldWorldDeleteRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            try
+            {
+                return launcher is not null && await launcher.DeleteOldWorldAsync(req.Name, hostStopping).ConfigureAwait(false)
+                    ? Results.Ok(new { ok = true, message = "The old copy was deleted. / Đã xoá bản cũ." })
+                    : Results.NotFound(new { ok = false, message = "There's no such old copy. / Không có bản cũ này.", messageEn = "There's no such old copy.", messageVi = "Không có bản cũ này." });
+            }
+            catch (InvalidOperationException ex)
+            {
+                logger.LogWarning(ex, "The old copy {Name} couldn't be deleted.", req.Name);
+                return Results.Conflict(new { ok = false, message = "The old copy couldn't be deleted; the log says why. / Chưa xoá được bản cũ; nhật ký có ghi lý do.", messageEn = "The old copy couldn't be deleted; the log says why.", messageVi = "Chưa xoá được bản cũ; nhật ký có ghi lý do." });
+            }
+        });
+
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -1889,6 +1927,107 @@ internal static class ControlEndpoints
             req => HNMO.Web.ClientUpdateService.Publish(saveDir, req.Version, req.MinVersion, req.ForceUpdate, req.BrandName));
         ControlIpcEndpoints.MapClientUpdateAndTunnel(app, HasHostToken, clientUpdates, options.WebPort, tunnel);
 
+        static IResult UpnpHostOnlyResult() => Results.Json(
+            new UpnpStatusSnapshot(
+                Enabled: false,
+                State: UpnpServiceState.Error,
+                ActiveProtocol: UpnpProtocolKind.None,
+                GatewayAddress: null,
+                ExternalIpAddress: null,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: null,
+                ErrorCode: UpnpErrorCodes.HostOnly,
+                MessageEn: "UPnP / NAT-PMP settings can only be changed directly on the host computer.",
+                MessageVi: "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chủ.",
+                Mappings: []),
+            statusCode: StatusCodes.Status403Forbidden);
+
+        static IResult UpnpInvalidBodyResult() => Results.BadRequest(
+            new UpnpStatusSnapshot(
+                Enabled: false,
+                State: UpnpServiceState.Error,
+                ActiveProtocol: UpnpProtocolKind.None,
+                GatewayAddress: null,
+                ExternalIpAddress: null,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: null,
+                ErrorCode: UpnpErrorCodes.UnknownError,
+                MessageEn: "Invalid request body.",
+                MessageVi: "Dữ liệu yêu cầu không hợp lệ.",
+                Mappings: []));
+
+        app.MapGet("/api/control/upnp/status", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            return Results.Ok(await activeUpnp.GetStatusAsync(ctx.RequestAborted).ConfigureAwait(false));
+        });
+
+        app.MapGet("/api/control/upnp/ports", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            return Results.Ok(await activeUpnp.ResolveEligiblePortsAsync(ctx.RequestAborted).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/apply", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            UpnpApplyOptions? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<UpnpApplyOptions>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return UpnpInvalidBodyResult();
+            }
+
+            if (body is null)
+            {
+                return UpnpInvalidBodyResult();
+            }
+
+            // Decouple gateway mutation from client disconnect so half-finished mapping loops do not leave inconsistent state.
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ApplyAsync(body, opCts.Token).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/refresh", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.RefreshAsync(opCts.Token).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/clear", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ClearMappingsAsync(opCts.Token).ConfigureAwait(false));
+        });
+
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {
             if (ctx.Request.ContentLength is > 512)
@@ -1948,9 +2087,7 @@ internal static class ControlEndpoints
     }
 
     internal static int ResolvePrimaryConnectServerPort(GameLauncher? launcher, LauncherOptions options, HostSettings? hostSettings = null) =>
-        hostSettings?.GetPrimaryConnectServerPort()
-        ?? launcher?.PrimaryConnectServerPort
-        ?? options.PrimaryConnectServerPort;
+        GameLauncher.ResolveHostConnectPort(options, hostSettings, launcher?.PrimarySeason);
 
     /// <summary>
     /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the
@@ -1967,17 +2104,34 @@ internal static class ControlEndpoints
         RealmReadiness? readiness,
         bool seasonNineDataAvailable = true)
     {
-        _ = launcher;
+        // Players see only that the games open later, no host details.
+        var closedForMove = launcher?.DescribeWorldDataMove() is { State: "moving", AllGamesClosed: true } move ? move.Percent : (int?)null;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
-            ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+            ? HostSettingsStore.TryLoad(settingsPath)
             : null;
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
         var s9Effective = s9Enabled && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
+
+        // Season 6.3 is on but stays off (no Hub link, empty): another season is the primary one. The game would call it
+        // first and never reach the season which runs. While its program runs it stays in the list, also when the host has
+        // unlinked the Hub since its start.
+        if (s6Enabled && (s9Effective || classicEnabled) && launcher?.IsSeasonSixRunning != true)
+        {
+            s6Enabled = (launcher?.PrimarySeason ?? options.PrimarySeason(live)) == HnmoSeasonInstance.SeasonSix;
+        }
+
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
+
+        // A season which is on but which the start left off (no Hub link) doesn't run, so the list doesn't call it on. The
+        // launcher's note may be older than the settings: a season which may run by now counts as on.
+        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
+        s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
+        classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
+        arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
@@ -2018,6 +2172,7 @@ internal static class ControlEndpoints
             s9 = s9Effective,
             arena = arenaEnabled,
             classic = classicEnabled,
+            movingData = closedForMove,
             connect = new
             {
                 s6 = s6Enabled ? connectBase : (int?)null,
@@ -2102,7 +2257,7 @@ internal static class ControlEndpoints
         {
             var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
             var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable);
+            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable, startedForPrograms: launcher?.StartedForPrograms(), maxConnections: launcher?.DatabaseMaxConnections);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
         {
@@ -2241,9 +2396,7 @@ internal static class ControlEndpoints
 
         try
         {
-            using var client = new TcpClient();
-            await client.ConnectAsync(probeHost, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
-            return true;
+            return await LocalPortProbe.IsOpenAsync(probeHost, port, TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -2377,13 +2530,76 @@ internal static class ControlEndpoints
             legacyMachineId);
     }
 
-    private static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
+    internal static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
     {
         var basePort = live?.AdminPort is > 0 and <= 65535
             ? live.AdminPort
             : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-        var offset = HnmoSeasonInstance.AdminPortOffsetFor(season);
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(season, live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode);
         return new UriBuilder(options.AdminUrl) { Port = basePort + offset }.Uri.ToString().TrimEnd('/');
+    }
+
+    /// <summary>Asks every season at once for its host window snapshot, each only for a while, so one starting or stuck season can't hold the answer.</summary>
+    /// <param name="http">The client.</param>
+    /// <param name="options">The launcher options.</param>
+    /// <param name="targets">The seasons and their admin addresses.</param>
+    /// <param name="limit">How long one season may take.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The snapshots and the players online, of the seasons which answered.</returns>
+    private static async Task<(List<JsonElement> Snapshots, Dictionary<string, int> Online)> ReadRealmSnapshotsAsync(
+        HttpClient http,
+        LauncherOptions options,
+        IReadOnlyList<(string Season, string Url)> targets,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        var snapshots = new List<JsonElement>();
+        var online = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var tasks = targets.Select(async target =>
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(limit);
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{target.Url.TrimEnd('/')}/api/internal/host-window/snapshot");
+                if (options.HostSetupToken.Length > 0)
+                {
+                    req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                }
+
+                using var resp = await http.SendAsync(req, timeout.Token).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    return ((string Name, JsonElement Doc)?)null;
+                }
+
+                await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
+                return (target.Season, doc.RootElement.Clone());
+            }
+            catch
+            {
+                return null;
+            }
+        }).ToList();
+        foreach (var result in await Task.WhenAll(tasks).ConfigureAwait(false))
+        {
+            if (result is not { } got)
+            {
+                continue;
+            }
+
+            snapshots.Add(got.Doc);
+            if (got.Doc.TryGetProperty("onlineCount", out var countElement) && countElement.TryGetInt32(out var count))
+            {
+                var season = got.Doc.TryGetProperty("realm", out var realmElement) && realmElement.ValueKind == JsonValueKind.String
+                    ? realmElement.GetString() ?? got.Name
+                    : got.Name;
+                online[season] = count;
+            }
+        }
+
+        return (snapshots, online);
     }
 
     private static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(
@@ -2468,16 +2684,39 @@ internal static class ControlEndpoints
         }
     }
 
-    internal static async Task RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken)
+    /// <summary>Tells the host, in both languages, that the backup was made without holding the coins.</summary>
+    /// <param name="fileName">The file name of the backup.</param>
+    /// <param name="settingsFilePath">The host settings, for the time shown.</param>
+    /// <param name="logger">The logger.</param>
+    internal static void ReportCoinsMayDiffer(string fileName, string? settingsFilePath, ILogger logger)
+    {
+        logger.LogWarning("Backup {FileName} was made, but coin purchases could not be held meanwhile: after a restore, coins and items of a purchase made at that moment may not match.", fileName);
+        HostRecentEvents.Record(
+            $"{fileName}: coins and items of a purchase made during this backup may not match after a restore. / {fileName}: xu và vật phẩm của giao dịch diễn ra trong lúc sao lưu có thể không khớp sau khi khôi phục.",
+            settingsFilePath);
+    }
+
+    /// <summary>Dumps all HNMO databases as of one moment, while the games run.</summary>
+    /// <param name="pgDumpPath">The path of pg_dump.</param>
+    /// <param name="port">The port of PostgreSQL.</param>
+    /// <param name="password">The password of the database user.</param>
+    /// <param name="outFile">The file to write.</param>
+    /// <param name="cancellationToken">Ends the dump.</param>
+    /// <param name="limits">The time limits for holding the coins; <c>null</c> for the normal ones.</param>
+    /// <returns><c>true</c> when coins and items agree in the dump; <c>false</c> when the coins couldn't be held, so a purchase made meanwhile may be in it by half.</returns>
+    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
         var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
+            // One database: pg_dump alone reads it as of one moment.
             await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
-            return;
+            return true;
         }
 
+        await using var snapshots = await HNMO.Web.BackupSnapshots.TakeAsync(port, password, databases, limits, cancellationToken).ConfigureAwait(false);
+        var coinsAgree = snapshots.CoinsAgree;
         var tempFiles = new List<string>(databases.Count);
         var tempOut = outFile + ".multi.tmp";
         try
@@ -2488,7 +2727,17 @@ internal static class ControlEndpoints
                 {
                     var part = $"{outFile}.{db}.part.tmp";
                     tempFiles.Add(part);
-                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken, snapshots.IdFor(db)).ConfigureAwait(false);
+                    }
+                    catch (InvalidOperationException) when (snapshots.IdFor(db) is not null)
+                    {
+                        // The fixed state is gone (its connection broke): a dump of now is better than none.
+                        coinsAgree = false;
+                        await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    }
+
                     await combined.WriteLineAsync($"-- HNMO_DB_BEGIN {db}").ConfigureAwait(false);
                     using (var reader = new StreamReader(part, System.Text.Encoding.UTF8))
                     {
@@ -2503,6 +2752,7 @@ internal static class ControlEndpoints
             }
 
             File.Move(tempOut, outFile, overwrite: true);
+            return coinsAgree;
         }
         finally
         {
@@ -2514,7 +2764,7 @@ internal static class ControlEndpoints
         }
     }
 
-    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken)
+    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken, string? snapshot = null)
     {
         var psi = new ProcessStartInfo(pgDumpPath)
         {
@@ -2529,7 +2779,12 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
-        psi.ArgumentList.Add(outFile);
+        psi.ArgumentList.Add(DatabasePath.For(outFile));
+        if (snapshot is not null)
+        {
+            psi.ArgumentList.Add($"--snapshot={snapshot}");
+        }
+
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
@@ -2809,7 +3064,13 @@ internal static class ControlEndpoints
                 {
                     RunSystemTool("systemctl", "--user disable hnmo.service");
                     File.Delete(unit);
-                    RunSystemTool("systemctl", "--user daemon-reload");
+
+                    // While HNMO runs as this service, systemd must keep what the file said: after a reload the next stop would
+                    // end the database together with the game servers, before they saved their players.
+                    if (!IsServiceActive())
+                    {
+                        RunSystemTool("systemctl", "--user daemon-reload");
+                    }
                 }
             }
         }
@@ -2817,6 +3078,12 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
+    }
+
+    private static bool IsServiceActive()
+    {
+        using var process = Process.Start(new ProcessStartInfo("systemctl", "--user is-active --quiet hnmo.service") { UseShellExecute = false });
+        return process is null || !process.WaitForExit(15_000) || process.ExitCode == 0;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)

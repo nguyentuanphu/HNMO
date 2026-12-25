@@ -37,6 +37,17 @@ public interface IBackupService
     bool ContainsRestorableData(Stream inputStream);
 
     /// <summary>
+    /// Checks the size and the entries of a backup archive against the limits of this service.
+    /// It's meant to be called before the database is re-created, so that a refused file doesn't cause a data loss.
+    /// </summary>
+    /// <param name="inputStream">The stream which should be checked. Its position is restored afterwards.</param>
+    /// <exception cref="BackupLimitException">The archive exceeds a limit.</exception>
+    void EnsureWithinLimits(Stream inputStream)
+    {
+        // Without own limits, there is nothing to check.
+    }
+
+    /// <summary>
     /// Restores all configuration and account data from the given backup zip archive stream.
     /// </summary>
     /// <remarks>

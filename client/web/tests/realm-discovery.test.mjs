@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, effectiveSeasonSixConnect, homeReturnRealm, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, MOVING_DATA_POLL_MS, RealmDiscovery, effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, parseMovingData, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -499,6 +499,29 @@ test('Classic-only mode: s6 & s9 disabled resolves Classic route 44706 and auto-
   source.dispose();
 });
 
+test('a player waits while the host moves its data, also when the web server is away for a moment', async () => {
+  assert.equal(parseMovingData(GOOD), null);
+  assert.equal(parseMovingData({ ...GOOD, movingData: null }), null);
+  assert.equal(parseMovingData({ ...GOOD, movingData: 'x' }), null);
+  assert.equal(parseMovingData({ ...GOOD, movingData: 41.6 }), 42);
+  assert.match(movingDataText(42, false), /42%/);
+  assert.match(movingDataText(42, true), /42%/);
+
+  const clock = makeClock();
+  const answers = [json({ ...GOOD, movingData: 0 }), json({ ...GOOD, movingData: 50 }), json({}, 404), json({ ...GOOD, movingData: 99 }), json({ ...GOOD, movingData: null })];
+  const discovery = new RealmDiscovery({ fetchFn: () => Promise.resolve(answers.shift()), clock, isOnline: () => true, events: null });
+  await discovery.refresh();
+  const seen = [];
+  let done = false;
+  const waiting = discovery.whenDataMoved((percent) => { seen.push(percent); }).then(() => { done = true; });
+  for (let i = 0; i < 3; i++) await clock.advance(MOVING_DATA_POLL_MS);
+  assert.equal(done, false);
+  await clock.advance(MOVING_DATA_POLL_MS);
+  await waiting;
+  assert.deepEqual(seen, [0, 50, 50, 99]);
+  assert.equal(discovery.seasonSixView().state, 'active');
+});
+
 test('i324: S9 + Arena and Classic + Arena keep non-null port-0 baseline so Arena confirm passes; S6.3 + Classic + Arena returns home to Classic', () => {
   const configured = { host: 'game.example', port: 44406 };
   const arenaObs = { kind: 'active', port: 44606 };
@@ -530,4 +553,12 @@ test('i324: S9 + Arena and Classic + Arena keep non-null port-0 baseline so Aren
   assert.doesNotMatch(mainSrc, /seasonSixConnect = s6Disabled \? null/);
   assert.match(mainSrc, /realm: homeReturnRealm\(home!\.column, s6Disabled\)/);
   assert.match(mainSrc, /const realm = travelFallbackRealm\(want\.column, want\.realm\);/);
+});
+
+test('Season 6.3 does not answer: the list goes on with another open season, and only then', () => {
+  const discovery = (open) => ({ view: (key) => ({ state: key === open ? 'active' : 'disabled', stale: false }) });
+  for (const key of ['s9', 'arena', 'classic']) assert.equal(hasOpenRealm(discovery(key)), true, key);
+  assert.equal(hasOpenRealm(discovery('none')), false);
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /const mayGoOn = !resume && !go && preferredSeason !== 's6';[\s\S]*if \(!mayGoOn \|\| !hasOpenRealm\(discovery\)\) throw error;/, 'a reconnect and a journey keep their error');
 });

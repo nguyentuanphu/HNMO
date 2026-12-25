@@ -33,7 +33,11 @@ public class GameMap
     /// <summary>
     /// The registrations which live as long as this map instance, released by <see cref="TearDownAsync"/>.
     /// </summary>
-    private readonly ConcurrentBag<IDisposable> _ownedRegistrations = new();
+    /// <remarks>
+    /// Not a <see cref="ConcurrentBag{T}"/>: it keeps its entries at the thread which added them. They refer to this map, so the
+    /// map and its whole game context would stay in memory as long as that thread runs.
+    /// </remarks>
+    private readonly ConcurrentStack<IDisposable> _ownedRegistrations = new();
 
     /// <summary>
     /// Whether the map has been torn down, see <see cref="TearDownAsync"/>.
@@ -199,7 +203,12 @@ public class GameMap
     public async ValueTask RemoveAsync(ILocateable locateable)
     {
         await this._areaOfInterestManager.RemoveObjectAsync(locateable).ConfigureAwait(false);
-        if (this._objectsInMap.Remove(locateable.Id) && locateable.Id != 0)
+
+        // The first drop of a map has the id 0, and a player gets the id 0 when leaving. So the object itself is compared:
+        // a player who is removed twice must not remove that drop, and the drop has to be removed like any other.
+        if (this._objectsInMap.TryGetValue(locateable.Id, out var existing)
+            && ReferenceEquals(existing, locateable)
+            && this._objectsInMap.Remove(locateable.Id))
         {
             if (locateable is DroppedItem
                 || locateable is DroppedMoney)
@@ -326,7 +335,7 @@ public class GameMap
     /// <param name="registration">The registration, e.g. of a configuration change handler.</param>
     public void RegisterOwnedRegistration(IDisposable registration)
     {
-        this._ownedRegistrations.Add(registration);
+        this._ownedRegistrations.Push(registration);
         if (this._isTornDown)
         {
             // Registered while (or after) the map got torn down, e.g. by a spawn which raced the teardown.
@@ -383,7 +392,7 @@ public class GameMap
 
     private void ReleaseOwnedRegistrations()
     {
-        while (this._ownedRegistrations.TryTake(out var registration))
+        while (this._ownedRegistrations.TryPop(out var registration))
         {
             registration.Dispose();
         }

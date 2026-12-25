@@ -61,6 +61,51 @@ public class MarketEngineTest
         Assert.That(results.Count(r => r.Result == MarketClaimResult.AlreadySoldOrMissing), Is.EqualTo(9));
     }
 
+    /// <summary>The desktop window's tests read this answer: own and other listings, a waiting item, waiting zen, a bag.</summary>
+    [Test]
+    public void TheDesktopGameReadsThisAnswer()
+    {
+        var now = new DateTime(2026, 12, 25, 1, 0, 0, DateTimeKind.Utc);
+        var configuration = new MarketConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowZen = true,
+            AllowWCoinC = true,
+            AllowWCoinP = false,
+            AllowGoblinPoints = true,
+            FeePercent = 2.5,
+            AccessFee = 1000,
+            BuyerAccessFee = 200,
+            ListingZenFee = 10_000,
+            BannedItems = ["14:13"],
+        };
+        var engine = new MarketEngine(configuration, MarketStore.Open(configuration.FileName), enabled: true);
+        MarketItemSnapshot Item(byte group, short number, string en, string vi, byte level = 0) =>
+            new() { Group = group, Number = number, NameEn = en, NameVi = vi, Level = level, Durability = 20 };
+        var sword = Item(0, 3, "Katana", "Kiếm Katana", 7);
+        (sword.Skill, sword.Luck, sword.OptionLevel, sword.ExcellentOptions) = (true, true, 3, 4);
+        Assert.That(engine.CreateListing("seller1", "Knight", sword, MarketCurrency.Zen, 1_500_000, now, out var other), Is.EqualTo(MarketListResult.Success));
+        Assert.That(engine.CreateListing("buyer1", "Elf", Item(4, 0, "Short Bow", "Cung Ngắn"), MarketCurrency.GoblinPoints, 75, now.AddMinutes(1), out var own), Is.EqualTo(MarketListResult.Success));
+        engine.Store.Mutate(data =>
+        {
+            data.PendingZen.Add(new() { SellerLogin = "buyer1", NetZen = 9750 });
+            return (true, true);
+        });
+        DesktopAnswerFiles.Check(
+            "market",
+            MarketStateWriter.WriteAccountState(
+                engine,
+                "buyer1",
+                [(12, Item(7, 0, "Bronze Helm", "Mũ Đồng", 3)), (30, Item(14, 13, "Jewel of Bless", "Ngọc Ước Nguyện"))],
+                now.AddMinutes(2),
+                "Listed",
+                "Listed.",
+                "Đã đăng bán."),
+            other!.Id,
+            own!.Id);
+        DesktopAnswerFiles.Check("market-off", MarketStateWriter.WritePublic(new MarketEngine(new MarketConfiguration(), MarketStore.Open(null), enabled: false), now));
+    }
+
     /// <summary>Banned items and disabled currencies are rejected cleanly.</summary>
     [Test]
     public void BannedItemsAndDisabledCurrenciesAreRejected()
@@ -153,6 +198,43 @@ public class MarketEngineTest
         Assert.That(engine.WithdrawListing(listing.Id), Is.False);
         Assert.That(engine.Store.Read(d => d.Listings.Count), Is.Zero);
         Assert.That(engine.PeekDeliveries("seller1"), Is.Empty, "the item never left the bag, so nothing is owed");
+    }
+
+    /// <summary>
+    /// Verifies durable pending-purchase records persist across uncertainty and reconcile cleanly by finalizing or restoring.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PendingPurchasePersistsAndReconcilesFinalizeOrRestoreAsync()
+    {
+        var engine = this.CreateEngine();
+        var now = DateTime.UtcNow;
+        engine.CreateListing("seller1", "Knight", SampleSword(), MarketCurrency.WCoinC, 500, now, out var l1);
+        engine.CreateListing("seller1", "Knight", SampleSword(), MarketCurrency.WCoinC, 700, now, out var l2);
+        var claim1 = engine.TryClaimForBuy("buyer1", l1!.Id, now);
+        var claim2 = engine.TryClaimForBuy("buyer2", l2!.Id, now);
+        var attempt1 = Guid.NewGuid();
+        var attempt2 = Guid.NewGuid();
+
+        engine.RecordPendingPurchase(attempt1, "buyer1", claim1, "website", $"market-buy:{l1!.Id}:{attempt1:N}", now);
+        engine.RecordPendingPurchase(attempt2, "buyer2", claim2, "website", $"market-buy:{l2!.Id}:{attempt2:N}", now);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(2));
+
+        // Probe returning null keeps record intact.
+        var stillPending = await engine.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(null), "reconcile", now).ConfigureAwait(false);
+        Assert.That(stillPending, Is.False);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(2));
+
+        // Probe returning true finalizes delivery and audit.
+        var finalized = await engine.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(true), "reconcile", now).ConfigureAwait(false);
+        Assert.That(finalized, Is.True);
+        Assert.That(engine.PeekDeliveries("buyer1"), Has.Count.EqualTo(1));
+
+        // Probe returning false restores listing to active market.
+        var restored = await engine.ReconcilePendingPurchaseAsync(attempt2, (_, _) => Task.FromResult<bool?>(false), "reconcile", now).ConfigureAwait(false);
+        Assert.That(restored, Is.True);
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == l2.Id)), Is.True);
+        Assert.That(engine.ListPendingPurchases(), Is.Empty);
     }
 
     private MarketEngine CreateEngine(Action<MarketConfiguration>? configure = null)

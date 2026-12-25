@@ -6,6 +6,8 @@
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.Map.Components
 @using HNMO.Web.Map
+@using HNMO.Web.AdminPanel.Operations
+@using Microsoft.Extensions.Logging
 @using HNMO.Interfaces
 @using HNMO.Network.Analyzer
 @using HNMO.GameLogic
@@ -33,9 +35,26 @@
         </span>
     </div>
 
+    @if (this._status is not null)
+    {
+        <div id="map-player-status" class="alert @(this._statusIsError ? "alert-danger" : "alert-success")" role="status">@this._status</div>
+    }
+
+    @if (this._banCharacter is not null)
+    {
+        <form id="map-ban-form" class="card card-body mb-2" @onsubmit="this.BanAsync" @onsubmit:preventDefault="true">
+            <label for="map-ban-reason" class="form-label">@string.Format(Resources.MapPageBanReason, this._banCharacter)</label>
+            <input id="map-ban-reason" class="form-control" maxlength="1000" required @bind="this._banReason" @bind:event="oninput" />
+            <div class="d-flex gap-2 mt-2">
+                <button type="submit" class="btn btn-danger btn-sm" disabled="@(this._isBusy || string.IsNullOrWhiteSpace(this._banReason))">@Resources.MapPageBan</button>
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => this._banCharacter = null">@Resources.Cancel</button>
+            </div>
+        </form>
+    }
+
     <CascadingValue Value="@_gameServer">
         <CascadingValue Name="NetworkAnalyzerRoute" Value="@_networkAnalyzerRoute">
-            <Map Server="@_gameServer" MapId="@MapId" FollowedPlayerName="@_followedPlayerName" OnFollowPlayer="@HandleFollowPlayer"></Map>
+            <Map Server="@_gameServer" MapId="@MapId" FollowedPlayerName="@_followedPlayerName" OnFollowPlayer="@HandleFollowPlayer" OnDisconnectPlayer="@DisconnectAsync" OnBanPlayer="@AskForBanReason"></Map>
         </CascadingValue>
     </CascadingValue>
 }
@@ -54,6 +73,22 @@
     private string _networkAnalyzerRoute = string.Empty;
 
     private Timer? _followTimer;
+
+    private string? _banCharacter;
+
+    private string _banReason = string.Empty;
+
+    private string? _status;
+
+    private bool _statusIsError;
+
+    private bool _isBusy;
+
+    [Inject]
+    private PlayerWriteOperations PlayerOperations { get; set; } = null!;
+
+    [Inject]
+    private ILogger<MapPage> Logger { get; set; } = null!;
 
     /// <summary>
     /// Gets or sets the server id on which the map is hosted.
@@ -140,6 +175,66 @@
         {
             this.StartFollowing(playerName);
         }
+    }
+
+    private void AskForBanReason(string characterName)
+    {
+        this._banCharacter = characterName;
+        this._banReason = string.Empty;
+        this._status = null;
+    }
+
+    private Task DisconnectAsync(string loginName) => this.RunAsync(
+        loginName,
+        async () => (await this.PlayerOperations.DisconnectAsync(loginName, default).ConfigureAwait(true))["disconnected"]?.GetValue<bool>() is true,
+        Resources.MapPageDisconnected);
+
+    private async Task BanAsync()
+    {
+        if (this._banCharacter is not { } characterName || string.IsNullOrWhiteSpace(this._banReason))
+        {
+            return;
+        }
+
+        await this.RunAsync(
+            characterName,
+            async () =>
+            {
+                await this.PlayerOperations.BanAsync(characterName, this._banReason.Trim(), default).ConfigureAwait(true);
+                this._banCharacter = null;
+                return true;
+            },
+            Resources.MapPageBanned).ConfigureAwait(true);
+    }
+
+    private async Task RunAsync(string name, Func<Task<bool>> action, string doneText)
+    {
+        if (this._isBusy)
+        {
+            return;
+        }
+
+        this._isBusy = true;
+        try
+        {
+            var done = await action().ConfigureAwait(true);
+            this.SetStatus(string.Format(done ? doneText : Resources.MapPageNotOnline, name), !done);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "The action for a player on the live map failed.");
+            this.SetStatus(ex is AdminOperationException { Kind: AdminOperationErrorKind.Forbidden } ? Resources.MapPageNotAllowed : string.Format(Resources.MapPageActionFailed, name), true);
+        }
+        finally
+        {
+            this._isBusy = false;
+        }
+    }
+
+    private void SetStatus(string text, bool isError)
+    {
+        this._status = text;
+        this._statusIsError = isError;
     }
 
     private void StartFollowing(string playerName)

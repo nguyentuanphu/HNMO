@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameServer.MessageHandler;
 using HNMO.Network.Packets.ClientToServer;
 
@@ -34,5 +35,48 @@ public class JewelBankCommandPacketTest
         using var json = System.Text.Json.JsonDocument.Parse(HNMO.GameLogic.PlugIns.JewelBank.JewelBankStateWriter.DisabledState);
         Assert.That(json.RootElement.GetProperty("enabled").GetBoolean(), Is.False);
         Assert.That(json.RootElement.GetProperty("jewels").GetArrayLength(), Is.Zero);
+    }
+
+    /// <summary>The desktop window's tests read this answer: free, bound and empty balances, jewels in the bag, a price.</summary>
+    [Test]
+    public void TheDesktopGameReadsThisAnswer()
+    {
+        var configuration = new JewelBankConfiguration
+        {
+            Jewels =
+            [
+                new() { Key = "bless", NameEn = "Jewel of Bless", NameVi = "Ngọc Ước Nguyện", Group = 14, Number = 13, Enabled = true, MaxCapacity = 1000 },
+                new() { Key = "soul", NameEn = "Jewel of Soul", NameVi = "Ngọc Tâm Linh", Group = 14, Number = 14, Enabled = true, MaxCapacity = 1000 },
+                new() { Key = "chaos", NameEn = "Jewel of Chaos", NameVi = "Ngọc Hỗn Nguyên", Group = 12, Number = 15, Enabled = true, MaxCapacity = 1000 },
+                new() { Key = "life", NameEn = "Jewel of Life", NameVi = "Ngọc Sinh Mệnh", Group = 14, Number = 16, Enabled = false, MaxCapacity = 1000 },
+            ],
+            DepositZenFee = 0,
+            WithdrawZenFee = 1500,
+            AllowClearMasterSkills = true,
+            ClearMasterZen = 10_000_000,
+            ClearMasterCoins = 50,
+        };
+        var engine = new JewelBankEngine(configuration, JewelBankStore.Open(null), enabled: true);
+        var balances = new Dictionary<string, int> { ["bless"] = 234, ["bound:bless"] = 7, ["life"] = 3 };
+        DesktopAnswerFiles.Check("jewel-bank", JewelBankStateWriter.WriteAccountState(
+            engine,
+            balances,
+            pending: null,
+            masterFree: 2,
+            masterSpent: 11,
+            bagJewels: [(20, "bless", "Jewel of Bless", "Ngọc Ước Nguyện", true), (31, "bless", "Jewel of Bless", "Ngọc Ước Nguyện", false), (40, "soul", "Jewel of Soul", "Ngọc Tâm Linh", true)],
+            actionResult: "Ok",
+            messageEn: "Deposited.",
+            messageVi: "Đã gửi."));
+        DesktopAnswerFiles.Check("jewel-bank-off", JewelBankStateWriter.DisabledState);
+    }
+
+    /// <summary>The numbers the desktop window sends are the ones this command reads.</summary>
+    [Test]
+    public void AWithdrawalNamesTheJewelAndTheAmount()
+    {
+        byte[] bytes = [0xC1, 0x10, 0xF5, 0x3A, 0x04, 0x00, 0x05, 0x00, 0x00, 0x00, (byte)'b', (byte)'l', (byte)'e', (byte)'s', (byte)'s', 0x00];
+        HnmoJewelBankCommand command = bytes.AsMemory();
+        Assert.That((command.Action, command.Amount, command.Key), Is.EqualTo(((byte)4, 5u, "bless")));
     }
 }

@@ -249,7 +249,7 @@ public class LoginAction
     private static async ValueTask<Seasons.SharedAccountMirrorStatus> EnsureSharedAccountMirroredAsync(Player player, string username)
     {
         var store = HNMO.Persistence.SharedAccountStore.Current;
-        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             return Seasons.SharedAccountMirrorStatus.NotApplicable;
         }
@@ -331,6 +331,7 @@ public class LoginAction
 
     private static bool TryAdmitLicensed(Player player, string username)
     {
+        FolderSeat.RefreshForLogin();
         var currentMaximum = LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
         if (LicensedPlayerLimit.TryAdmit(player, username))
         {
@@ -365,8 +366,30 @@ public class LoginAction
     {
         context.Allowed = false;
         await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
+        if (FolderSeat.IsBlocked)
+        {
+            await SendFolderSeatNoticeAndRefuseAsync(player).ConfigureAwait(false);
+            return (false, null);
+        }
+
         await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ServerIsFull)).ConfigureAwait(false);
         return (false, null);
+    }
+
+    /// <summary>
+    /// Refuses a login because another HNMO folder of this computer has the seat, or had it until a moment ago. A client
+    /// which doesn't show the notice says "busy, try again later" (<see cref="LoginResult.ConnectionError"/>).
+    /// </summary>
+    private static async ValueTask SendFolderSeatNoticeAndRefuseAsync(Player player)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            kind = "folderSeat",
+            messageEn = "This server can't take players yet: another game server on the same computer is still running or has just stopped. Please try again in about two minutes. If you still see this message then, tell the host.",
+            messageVi = "Máy chủ này chưa nhận người chơi được: một máy chủ game khác trên cùng máy tính vẫn đang chạy hoặc vừa mới tắt. Hãy thử lại sau khoảng hai phút. Nếu lúc đó vẫn thấy thông báo này, hãy báo cho chủ máy chủ.",
+        });
+        await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
     }
 
     private static AsyncLock GetLoginGate(IGameServerContext gameServerContext, string username)
@@ -595,7 +618,7 @@ public class LoginAction
         }
         catch (Exception ex)
         {
-            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
             {
                 HNMO.Persistence.SharedAccountHealth.RecordOutage(ex);
             }

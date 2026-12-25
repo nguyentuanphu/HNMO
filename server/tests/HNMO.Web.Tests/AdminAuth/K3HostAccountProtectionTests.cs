@@ -174,10 +174,23 @@ public class K3HostAccountProtectionTests
     {
         var path = AdminGiftAuthorityService.HostSettingsPathOverride!;
         const string corrupt = "{ invalid json";
+        var before = File.Exists(path) ? File.ReadAllText(path) : null;
         File.WriteAllText(path, corrupt);
-
-        Assert.Throws<InvalidDataException>(() => AdminGiftAuthorityService.LoadHostSettings());
-        Assert.That(File.ReadAllText(path), Is.EqualTo(corrupt), "corrupt file must not be overwritten");
+        try
+        {
+            Assert.Throws<HostSettingsUnreadableException>(() => AdminGiftAuthorityService.LoadHostSettings());
+            Assert.Throws<HostSettingsUnreadableException>(() => HostSettingsStore.Save(path, new HostSettings()));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(corrupt), "corrupt file must not be overwritten");
+        }
+        finally
+        {
+            // The other tests use the same file, and nothing writes over a damaged one.
+            File.Delete(path);
+            if (before is not null)
+            {
+                File.WriteAllText(path, before);
+            }
+        }
     }
 
     private AdminUserManagementService CreateService(Guid actingUserId)

@@ -25,6 +25,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ConfigurationSearch : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private const int MinimumSearchLength = 2;
     private const int MaximumResults = 15;
 
@@ -232,7 +234,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         this._searchEntries = Array.Empty<ConfigurationSearchEntry>();
         this._searchResults.Clear();
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+        await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
     }
 
     private async Task UpdateSearchResultsAsync()
@@ -294,7 +296,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         try
         {
-            if (this.CanOpen("item-definitions") && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
+            if (this.CanOpen("item-definitions") && !AdminNavAccess.NeedsSeasonPanel("item-definitions") && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
             {
                 var config = await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
                 var itemTag = L("Item", "Vật phẩm");
@@ -323,8 +325,8 @@ public partial class ConfigurationSearch : IDisposable
                 && this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence
                 && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } configSource)
             {
-                var config = await configSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var config = await configSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+                using var context = persistence.CreateNewPlayerContext(config!);
                 var playerTag = L("Account", "Tài khoản");
                 var accounts = await context.SearchAccountsAsync(query, 0, 3).ConfigureAwait(true);
                 foreach (var acc in accounts)
@@ -351,7 +353,7 @@ public partial class ConfigurationSearch : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._disposed)
             {
@@ -373,7 +375,7 @@ public partial class ConfigurationSearch : IDisposable
         this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
         try
         {
-            _ = this.InvokeAsync(async () =>
+            _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
             {
                 if (!this._disposed)
                 {

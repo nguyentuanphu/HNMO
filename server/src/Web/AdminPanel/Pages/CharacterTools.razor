@@ -2,8 +2,10 @@
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
 @implements IDisposable
 
+@using HNMO.GameLogic.Attributes
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.Shared.Components.GamePictures
 
 <AdminPageTitle>@this.L("Character Tools", "Công cụ nhân vật")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CharacterTools" />
@@ -87,7 +89,10 @@ else
         <div class="card-body">
             <div class="row g-2 small">
                 <div class="col-6 col-md-3"><strong>@this.L("Class", "Lớp"):</strong> @s.CharacterClassName</div>
-                <div class="col-6 col-md-3"><strong>@this.L("Map", "Bản đồ"):</strong> @s.MapName (#@s.MapNumber: @s.X, @s.Y)</div>
+                <div class="col-6 col-md-3 d-flex align-items-center gap-2">
+                <GamePicture Kind="GamePictureKind.Map" Number="s.MapNumber" Size="32" KeepSpace="true" />
+                <span><strong>@this.L("Map", "Bản đồ"):</strong> @s.MapName (@s.X, @s.Y)</span>
+            </div>
                 <div class="col-6 col-md-3"><strong>@this.L("Level / ML / Reset", "Cấp / ML / Reset"):</strong> @s.Level / @s.MasterLevel / @s.Resets</div>
                 <div class="col-6 col-md-3"><strong>Zen:</strong> @s.Zen.ToString("N0")</div>
                 <div class="col-12"><strong>STR / AGI / VIT / ENE / CMD:</strong> @s.Strength / @s.Agility / @s.Vitality / @s.Energy / @s.Leadership</div>
@@ -109,7 +114,7 @@ else
                             <option value="">@this.L("Auto (class home town)", "Tự động (thành mặc định của lớp)")</option>
                             @foreach (var map in this._towns)
                             {
-                                <option value="@map.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)">@map.Name.ToString() (#@map.Number)</option>
+                                <option value="@map.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)">@map.Name.ToString()</option>
                             }
                         </select>
                     </div>
@@ -145,7 +150,7 @@ else
                                     @bind="this._selectedBuffNumber">
                                 @foreach (var buff in this._buffs)
                                 {
-                                    <option value="@buff.Number">@buff.Name.ToString() (#@buff.Number)</option>
+                                    <option value="@buff.Number">@buff.Name.ToString()</option>
                                 }
                             </select>
                         </div>
@@ -203,10 +208,13 @@ else
                     <label class="form-label" for="editLevel">@this.L("Level", "Cấp")</label>
                     <input id="editLevel" type="number" class="form-control" title="@this.L("Regular level", "Cấp độ thường")" @bind="this._edit.Level" />
                 </div>
-                <div class="col-6 col-md-2">
-                    <label class="form-label" for="editMasterLevel">@Resources.CharacterToolsMasterLevel</label>
-                    <input id="editMasterLevel" type="number" class="form-control" title="@this.L("Master level", "Cấp Master")" @bind="this._edit.MasterLevel" />
-                </div>
+                @if (this.HasStat(Stats.MasterLevel))
+                {
+                    <div class="col-6 col-md-2">
+                        <label class="form-label" for="editMasterLevel">@Resources.CharacterToolsMasterLevel</label>
+                        <input id="editMasterLevel" type="number" class="form-control" title="@this.L("Master level", "Cấp Master")" @bind="this._edit.MasterLevel" />
+                    </div>
+                }
                 <div class="col-6 col-md-2">
                     <label class="form-label" for="editResets">@Resources.CharacterToolsResets</label>
                     <input id="editResets" type="number" class="form-control" title="@this.L("Reset count", "Số lần Reset")" @bind="this._edit.Resets" />
@@ -220,7 +228,7 @@ else
                     <select id="editClass" class="form-select" title="@this.L("Character class (requires offline)", "Lớp nhân vật (yêu cầu ngoại tuyến)")" @bind="this._selectedClassIdText">
                         @foreach (var cc in this._classes)
                         {
-                            <option value="@cc.GetId().ToString()">@cc.Name.ToString() (#@cc.Number)</option>
+                            <option value="@cc.GetId().ToString()">@cc.Name.ToString()</option>
                         }
                     </select>
                 </div>
@@ -242,10 +250,18 @@ else
                     <label class="form-label" for="editEne">ENE</label>
                     <input id="editEne" type="number" class="form-control" title="@this.L("Base Energy", "Năng lượng gốc")" @bind="this._edit.Energy" />
                 </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label" for="editCmd">CMD</label>
-                    <input id="editCmd" type="number" class="form-control" title="@this.L("Base Leadership", "Mệnh lệnh gốc")" @bind="this._edit.Leadership" />
-                </div>
+                @if (this.HasStat(Stats.BaseLeadership))
+                {
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="editCmd">CMD</label>
+                        <input id="editCmd" type="number" class="form-control" title="@this.L("Base Leadership", "Mệnh lệnh gốc")" @bind="this._edit.Leadership" />
+                    </div>
+                }
+            </div>
+            <div class="form-check mb-2">
+                <input id="editGivePoints" type="checkbox" class="form-check-input" title="@this.L("Gives the free points a player gets for these levels in the game", "Tặng số điểm tự do mà người chơi nhận được trong game cho các cấp này")" @bind="this._edit.GivePointsForAddedLevels" />
+                <label class="form-check-label" for="editGivePoints">@this.L("Give the points for the added levels", "Tặng điểm cộng cho các cấp được thêm")</label>
+                <small class="d-block text-muted">@this.L("Lowering a level takes no points away.", "Giảm cấp không lấy lại điểm nào.")</small>
             </div>
             <div class="mb-3">
                 <label class="form-label" for="editReason">@this.L("Required reason", "Lý do bắt buộc")</label>

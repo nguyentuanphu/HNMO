@@ -324,6 +324,7 @@
                 <div class="form-check">
                     <input id="dropsFromMonsters" class="form-check-input" type="checkbox" @bind="this._editing.DropsFromMonsters" />
                     <label class="form-check-label" for="dropsFromMonsters" title="@L("Allow monsters to drop this item naturally.", "Cho phép quái vật đánh rơi vật phẩm này.")">@L("Drops From Monsters", "Rơi Từ Quái")</label>
+                    <small class="form-text text-muted d-block" id="item-drop-restart">@L("The drop and its level change after HNMO is started again.", "Việc rơi đồ và cấp rơi thay đổi sau khi khởi động lại HNMO.")</small>
                 </div>
                 <div class="form-check">
                     <input id="autoSyncDisk" class="form-check-input" type="checkbox" @bind="this._autoSyncDataOnSave" disabled="@(this._resolvedDataRoot is null)" />

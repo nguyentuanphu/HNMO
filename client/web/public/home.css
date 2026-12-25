@@ -44,8 +44,9 @@ a:hover {
   color: var(--gold);
 }
 header {
-  height: 90px;
-  padding: 0 5%;
+  min-height: 90px;
+  height: auto;
+  padding: 12px 5%;
   display: flex;
   align-items: center;
   gap: 30px;
@@ -70,6 +71,7 @@ header {
   top: 100%;
   margin-top: 8px;
   min-width: 220px;
+  max-width: calc(100vw - 24px);
   max-height: 70vh;
   overflow-y: auto;
   display: grid;
@@ -318,7 +320,7 @@ input {
 }
 .event-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 16px;
 }
 .event,
@@ -369,12 +371,15 @@ input {
 }
 .map-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 .map-head input {
   width: 160px;
+  max-width: 100%;
+  min-width: 0;
 }
 .maps {
   max-height: 340px;
@@ -495,7 +500,7 @@ footer {
 .form-message.ok { color: #9fd59b; }
 #google-button { min-height: 44px; }
 
-.upcoming { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.upcoming { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
 .upcoming .slot { border: 1px solid var(--line); padding: 16px; background: linear-gradient(135deg, #20241a, #141711); }
 .upcoming .slot time { display: block; color: var(--gold); font: 22px "Noto Serif", serif; }
 .upcoming .slot small { color: var(--muted); }
@@ -518,13 +523,13 @@ footer {
 
 /* Missions (read-only list of today's daily and this week's weekly missions) */
 .mission-period { margin: 18px 0 8px; font: 18px "Noto Serif", serif; color: var(--gold); }
-.mission-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.mission-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
 .mission { border: 1px solid var(--line); padding: 14px 16px; background: linear-gradient(135deg, #20241a, #141711); min-width: 0; }
 .mission h4 { margin: 0 0 6px; font-size: 15px; }
 .mission p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 
 /* World bosses (next spawns, rewards, last kills, weekly rankings) */
-.boss-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.boss-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
 .boss { border: 1px solid var(--line); padding: 14px 16px; background: linear-gradient(135deg, #261c14, #14110d); min-width: 0; }
 .boss.alive { border-color: var(--gold); }
 .boss h4 { margin: 0 0 4px; font-size: 16px; }
@@ -533,7 +538,7 @@ footer {
 .boss ul, .boss ol { margin: 4px 0 6px; padding-left: 18px; }
 .boss-news { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
 .boss-news li { margin-bottom: 4px; overflow-wrap: anywhere; }
-.boss-rankings { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.boss-rankings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
 .boss-rankings > * { min-width: 0; }
 .boss-rankings h4 { margin: 0 0 6px; font-size: 14px; }
 
@@ -546,7 +551,7 @@ footer {
 #social-links a { color: var(--gold); }
 
 /* Top races section: a card per running race with its table and prizes. */
-.race-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.race-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; margin-bottom: 14px; }
 .race-grid > * { min-width: 0; }
 .race-card h4 { margin: 0 0 4px; }
 .race-card h5 { margin: 10px 0 4px; font-size: 13px; }
@@ -560,7 +565,7 @@ footer {
 #gift-account[hidden] { display: none; }
 
 /* Multi-world grouped overview above server stats. */
-.worlds-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.worlds-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; margin-bottom: 18px; }
 .world-card { border: 1px solid var(--line); padding: 14px 16px; background: linear-gradient(135deg, #20241a, #141711); }
 .world-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; height: auto; min-height: 0; padding: 0; border: 0; background: none; margin-bottom: 6px; }
 .world-card strong { color: var(--gold); font-size: 15px; }
@@ -595,6 +600,7 @@ footer {
 .season-badge { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: .02em; vertical-align: middle; }
 .season-badge.season-s6 { background: #3a3324; color: #e3c07a; border: 1px solid #6b5a36; }
 .season-badge.season-s9 { background: #1f3340; color: #8fd3f0; border: 1px solid #3b6d85; }
+.season-badge.season-arena { background: #3a1f2b; color: #f0a0bd; border: 1px solid #85405c; }
 .season-badge.season-classic { background: #3b281c; color: #f0b878; border: 1px solid #8c5a2b; }
 .season-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .season-picker[hidden] { display: none !important; }

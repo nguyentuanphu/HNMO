@@ -57,6 +57,28 @@ public class HostSettingsPageTests
     }
 
     /// <summary>
+    /// i393: the welcome coins have their own card. This page was open while the host changed them there: saving another
+    /// setting here must not put the old amount back.
+    /// </summary>
+    [Test]
+    public void SavingKeepsWelcomeCoinsSetElsewhere()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+        var cut = ctx.Render<HostSettingsPage>();
+        fakeService.Stored = new HostSettings { WelcomeCoins = 25, WelcomeCoinType = "GoblinPoints" };
+
+        cut.Find("#web-port").Change("8088");
+        cut.Find("#save-host-settings-btn").Click();
+
+        Assert.That(fakeService.SavedSettings?.WebPort, Is.EqualTo(8088));
+        Assert.That((fakeService.SavedSettings?.WelcomeCoins, fakeService.SavedSettings?.WelcomeCoinType), Is.EqualTo((25, "GoblinPoints")));
+    }
+
+    /// <summary>
     /// The game address and its refresh interval are shown and saved; a URL, a port, IPv6 or an interval out of range
     /// is refused before anything is saved. Empty stays the default (this computer).
     /// </summary>
@@ -113,8 +135,8 @@ public class HostSettingsPageTests
 
     /// <summary>
     /// Through the website's admin path (a forwarded request), the page shows no settings and saves nothing: only
-    /// the host computer changes ports, folders and the database password (audit 2.5). License upload/paste moved to
-    /// Server plan, so Host settings shows the link card instead.
+    /// the host computer changes ports, folders and the database password (audit 2.5). The plan is on the
+    /// Server plan page, so Host settings shows the link card instead.
     /// </summary>
     [Test]
     public void ThroughTheWebsiteNothingIsShownOrSaved()
@@ -144,43 +166,6 @@ public class HostSettingsPageTests
             Assert.That(cut.FindAll("#settings-paused-features"), Is.Empty);
             Assert.That(fakeService.SavedSettings, Is.Null);
         });
-    }
-
-    /// <summary>
-    /// A pasted license is checked on the Server plan page before it is saved: a bad one is refused and nothing is
-    /// written; a good one is saved and used at once, and the page shows whom it is for and how many players it allows.
-    /// </summary>
-    /// <param name="forwarded">Whether the page is opened through the website.</param>
-    [TestCase(false)]
-    [TestCase(true)]
-    public void ALicenseIsCheckedBeforeItIsSavedAndUsedAtOnce(bool forwarded)
-    {
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-        var auth = ctx.AddAuthorization();
-        auth.SetAuthorized("admin");
-        auth.SetRoles(HNMO.Persistence.AdminAuth.AdminRoles.Administrator);
-        auth.SetPolicies(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator);
-        ctx.Services.AddScoped<HNMO.Web.AdminPanel.Auth.AdminPolicyGuard>();
-        ctx.Services.AddSingleton(Moq.Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>());
-        ctx.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
-        var fakeService = new FakeHostSettingsService();
-        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded));
-        var cut = ctx.Render<Licence>();
-        Assert.That(cut.Find("#machine-id").TextContent, Is.EqualTo("TEST-MACHINE"));
-
-        cut.Find("#license-text").Change("not a license");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.Null, "a bad license is not written");
-        Assert.That(cut.Markup, Does.Contain("This plan file can").And.Contain("Nothing was changed").And.Not.Contain("broken"));
-
-        cut.Find("#license-text").Change("GOOD");
-        cut.Find("#license-paste-save").Click();
-        Assert.That(fakeService.SavedLicense, Is.EqualTo("GOOD"u8.ToArray()));
-        Assert.That(fakeService.Applied, Is.True);
-        Assert.That(cut.Find("#license-status").TextContent, Does.Contain("Friends server").And.Contain("50"));
     }
 
     /// <summary>
@@ -289,11 +274,9 @@ public class HostSettingsPageTests
 
     private sealed class FakeHostSettingsService : IHostSettingsService
     {
-        private readonly HostSettings _current;
-
         public FakeHostSettingsService(HostSettings? initial = null)
         {
-            this._current = initial ?? new HostSettings { DatabasePassword = "super-secret-db-pw" };
+            this.Stored = initial ?? new HostSettings { DatabasePassword = "super-secret-db-pw" };
         }
 
         public bool IsHubLinked { get; set; }
@@ -304,7 +287,9 @@ public class HostSettingsPageTests
 
         public bool IsHubAccountLinked() => this.IsHubLinked;
 
-        public HostSettings Load() => this._current;
+        public HostSettings Stored { get; set; }
+
+        public HostSettings Load() => this.Stored;
 
         public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) =>
             HostSettingsValidator.Validate(settings, checkPortAvailability: false, currentlyBoundPorts: currentlyBoundPorts, isHubLinked: this.IsHubLinked);
@@ -528,7 +513,7 @@ public class HostSettingsPageTests
             Assert.Multiple(() =>
             {
                 Assert.That(offCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
-                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data_S9"));
+                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data/packs/s9"));
             });
 
             // Existing S9 + Arena config without Data_S9 cannot be saved while S9 remains enabled, and can be unchecked.
@@ -549,7 +534,7 @@ public class HostSettingsPageTests
             Assert.Multiple(() =>
             {
                 Assert.That(onService.SavedSettings, Is.Null);
-                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data_S9"));
+                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data/packs/s9"));
             });
         }
         finally

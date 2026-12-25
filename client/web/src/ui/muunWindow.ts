@@ -5,6 +5,7 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, write, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface MuunActiveState {
   slot: number;
@@ -185,6 +186,7 @@ export class MuunWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.send(MUUN_COMMAND.Request);
     this.render();
@@ -293,15 +295,16 @@ export class MuunWindow {
     const body = this.panel.body;
     body.replaceChildren();
     const s = this.state;
-    const note = (text: string): void => {
+    const note = (text: string): HTMLElement => {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
       p.textContent = text;
       body.append(p);
+      return p;
     };
 
     if (!s) {
-      note(tx('Loading Muuns…', 'Đang tải Muun…'));
+      loadingLine(note(tx('Loading Muuns…', 'Đang tải Muun…')));
       return;
     }
 
