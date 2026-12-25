@@ -69,6 +69,13 @@ public class WarpGateAction
             return false;
         }
 
+        // Arena characters stay on their map, so nobody walks out of a battle.
+        if (enterGate.TargetGate.Map.Number != player.CurrentMap?.Definition.Number
+            && await PlugIns.Arena.ArenaRules.RefuseAsync(player, PlugIns.Arena.ArenaRules.Action.Warp).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         // Not while dead, duelling or trading, like the other warps.
         if (HnmoWarpGuard.Refusal(player, enterGate.TargetGate.Map) is { } refusal)
         {

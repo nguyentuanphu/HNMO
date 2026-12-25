@@ -14,8 +14,8 @@ using Npgsql;
 /// <summary>
 /// Invariants of the website's login ticket at the store (the part of the reconnect that the browser cannot see):
 /// expiry, single use, account binding, and what a refused redeem does to the ticket. The PostgreSQL cases run only
-/// against a test server named by <c>HNMO_E2E_PG_ADMIN</c> (a connection string of the isolated reconnect stack); they use
-/// a database of their own and are ignored without it.
+/// against a test server named by <c>HNMO_TEST_POSTGRES</c> or <c>HNMO_E2E_PG_ADMIN</c> (a connection string of the isolated
+/// reconnect stack); they use a database of their own and are ignored without it.
 /// </summary>
 [TestFixture]
 public class WebLoginTicketInvariantTests
@@ -79,14 +79,15 @@ public class WebLoginTicketInvariantTests
     [Test]
     public async Task PostgreSqlStoreInvariantsAsync()
     {
-        var admin = Environment.GetEnvironmentVariable("HNMO_E2E_PG_ADMIN");
+        var admin = Environment.GetEnvironmentVariable("HNMO_E2E_PG_ADMIN")
+            ?? Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
         if (string.IsNullOrWhiteSpace(admin))
         {
-            Assert.Ignore("HNMO_E2E_PG_ADMIN is not set (isolated PostgreSQL of the reconnect stack).");
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to the connection string of a disposable PostgreSQL server.");
         }
 
         var builder = new NpgsqlConnectionStringBuilder(admin!);
-        if (builder.Host != "127.0.0.1" || builder.Port == 55432)
+        if (builder.Host is not ("127.0.0.1" or "localhost") || builder.Port == 55432)
         {
             Assert.Fail("The PostgreSQL test must run against the isolated loopback stack (not the folder's 55432).");
         }

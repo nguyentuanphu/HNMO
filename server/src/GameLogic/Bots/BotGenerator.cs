@@ -632,6 +632,7 @@ internal sealed class BotGenerator
         foreach (var skill in this._gameContext.Configuration.Skills)
         {
             if (!BotProgression.MayBotOwnSkill(skill)
+                || !BotProgression.IsLearnableByPlayers(skill, this._gameContext)
                 || !skill.QualifiedCharacters.Contains(characterClass)
                 || !BotProgression.MeetsRequirements(skill, GetValue)
                 || !BotProgression.MayBackfillSkill(skill, grantingItems, characterClass, level, GetValue)

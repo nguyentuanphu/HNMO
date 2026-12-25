@@ -387,6 +387,14 @@
   </data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Name" xml:space="preserve"><value>配置攻城战守卫</value></data>
   <data name="ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description" xml:space="preserve"><value>攻城战地图桥边的守卫打开报名窗口，魔炼之地入口的守卫变为被动NPC，并打开魔炼之地对话框。</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Name" xml:space="preserve"><value>怪物的雷电抗性（Classic）</value></data>
+  <data name="LightningResistanceUpdatePlugIn097d_Description" xml:space="preserve"><value>47 种怪物的雷电抗性被保存为水抗性，因此雷电技能忽略了它。主机修改过的数值保持不变。</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 中不再有较新的技能</value></data>
+  <data name="NewerSkillsUpdatePlugIn097d_Description" xml:space="preserve"><value>新魔剑士不再获得 Mana Rays，角色也不再按等级自动学会 HNMO 自有技能：两者都晚于 Classic 版本。已学会的技能保留；主机可以重新开启这两个插件。</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的黄金怪物</value></data>
+  <data name="GoldenMonstersUpdatePlugIn097d_Description" xml:space="preserve"><value>黄金哥布林、黄金巫师王、黄金美人鱼、黄金破坏骑士和黄金铁轮战士会在 Classic 的黄金入侵中出现。</value></data>
+  <data name="RespawnUpdatePlugIn097d_Name" xml:space="preserve"><value>Classic 的怪物重生时间</value></data>
+  <data name="RespawnUpdatePlugIn097d_Description" xml:space="preserve"><value>魔鬼戈登和天魔菲尼斯在150秒后重生。您修改过的时间会保留。</value></data>
   <data name="AddItemStatProfilesUpdatePlugIn_Name" xml:space="preserve">
     <value>添加物品属性配置</value>
   </data>
