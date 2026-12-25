@@ -8,8 +8,9 @@
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #e6d2a0; font: 13px "DejaVu Sans", sans-serif; }
     #view { display: block; width: 100%; height: 100%; }
-    #liveLine, #liveNotice { position: absolute; pointer-events: none; text-shadow: 0 0 2px #000, 0 1px 2px #000; }
+    #liveLine, #liveTurn, #liveNotice { position: absolute; pointer-events: none; text-shadow: 0 0 2px #000, 0 1px 2px #000; }
     #liveLine { left: 10px; top: 8px; z-index: 20; }
+    #liveTurn { left: 10px; right: 10px; top: 30px; z-index: 20; }
     #liveNotice { inset: 0; z-index: 16; display: grid; place-items: center; padding: 0 16px; text-align: center; }
     #liveButtons { position: absolute; right: 6px; bottom: 2px; z-index: 20; display: none; gap: 8px; }
     .watching #liveButtons { display: flex; }
@@ -32,6 +33,7 @@
 <body data-no-i18n>
   <canvas id="view"></canvas>
   <div id="liveLine"></div>
+  <div id="liveTurn"></div>
   <div id="liveNotice" role="status"></div>
   <div id="liveButtons">
     <button id="liveSound" type="button"><span></span></button>

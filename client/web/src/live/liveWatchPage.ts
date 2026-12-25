@@ -23,6 +23,7 @@ const TEXTS = {
   leaveFullscreen: { en: 'Exit full screen', vi: 'Thu nhỏ' },
   soundOn: { en: 'Turn sound on', vi: 'Bật tiếng' },
   soundOff: { en: 'Turn sound off', vi: 'Tắt tiếng' },
+  turn: { en: 'Turn the phone sideways for a wider picture', vi: 'Xoay ngang điện thoại để xem rộng hơn' },
   watchers: { en: 'watching', vi: 'người xem' },
 } as const;
 const tx = (key: keyof typeof TEXTS): string => TEXTS[key][currentLanguage() === 'vi' ? 'vi' : 'en'];
@@ -49,9 +50,8 @@ class LiveWatchPage {
       this.showTexts();
     });
     this.fullscreen.hidden = !document.fullscreenEnabled;
-    this.fullscreen.addEventListener('click', () => {
-      void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
-    });
+    this.fullscreen.addEventListener('click', () => { void this.toggleFullscreen().catch(() => undefined); });
+    window.matchMedia('(orientation: portrait)').addEventListener('change', () => this.showTexts());
     document.addEventListener('fullscreenchange', () => this.showTexts());
     new ResizeObserver(() => view.resize()).observe(byId('view'));
     document.addEventListener('visibilitychange', () => this.sightChanged());
@@ -74,6 +74,14 @@ class LiveWatchPage {
     this.loading = null;
     this.showTexts();
     if (this.seen) this.view.start();
+  }
+
+  /** Full screen lies sideways on a phone where the browser can turn it; elsewhere a line asks for that. */
+  private async toggleFullscreen(): Promise<void> {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen();
+    const orientation = screen.orientation as ScreenOrientation & { lock?(to: string): Promise<void> };
+    await orientation.lock?.('landscape');
   }
 
   private get seen(): boolean { return this.inView && document.visibilityState !== 'hidden'; }
@@ -131,6 +139,7 @@ class LiveWatchPage {
     const { hello, loading } = this;
     const count = hello?.watchers !== undefined ? ` · ${hello.watchers}${hello.maxWatchers ? `/${hello.maxWatchers}` : ''} ${tx('watchers')}` : '';
     this.line.textContent = hello ? tx('live') + count : '';
+    byId('liveTurn').textContent = document.fullscreenElement && window.matchMedia('(pointer: coarse) and (orientation: portrait)').matches ? tx('turn') : '';
     this.notice.textContent = !hello ? tx('connecting') : loading ? `${mapName(loading.map)} ${Math.round(loading.progress * 100)}%` : '';
     setLabel(this.fullscreen, document.fullscreenElement ? tx('leaveFullscreen') : tx('fullscreen'));
     setLabel(this.sound, this.soundOn ? tx('soundOff') : tx('soundOn'));
