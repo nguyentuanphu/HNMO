@@ -158,7 +158,7 @@ public sealed class BanAdminOperations(
                                     account.ChatBanUntil = expiresAtUtc ?? new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc);
                                 }
 
-                                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                                 await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
                                     persistence,
                                     shared,
@@ -196,7 +196,7 @@ public sealed class BanAdminOperations(
                                 async () =>
                                 {
                                     character.CharacterStatus = CharacterStatus.Banned;
-                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                                 }).ConfigureAwait(false);
                         }
                     }
@@ -266,7 +266,7 @@ public sealed class BanAdminOperations(
                                     }
 
                                     account.State = AccountState.Normal;
-                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                                     await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
                                         persistence,
                                         shared,
@@ -290,7 +290,7 @@ public sealed class BanAdminOperations(
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } mutedAccount)
                                 {
                                     mutedAccount.ChatBanUntil = null;
-                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                                     await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
                                         persistence,
                                         shared,
@@ -315,7 +315,7 @@ public sealed class BanAdminOperations(
                                 async () =>
                                 {
                                     character.CharacterStatus = CharacterStatus.Normal;
-                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                                 }).ConfigureAwait(false);
                         }
                     }

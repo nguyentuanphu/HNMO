@@ -413,7 +413,10 @@ public partial class DiscordSetup : IDisposable
 
         publisher.IsActive = active;
         publisher.SetConfiguration(publisherSettings, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
-        await context.SaveChangesAsync().ConfigureAwait(true);
+        if (!await context.SaveChangesAsync().ConfigureAwait(true))
+        {
+            throw new InvalidOperationException(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
+        }
     }
 
     private void RemoveToken()

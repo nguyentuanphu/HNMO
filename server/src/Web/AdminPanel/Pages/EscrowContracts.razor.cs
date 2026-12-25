@@ -997,7 +997,11 @@ public partial class EscrowContracts : ComponentBase
                     if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
                     {
                         acc.State = AccountState.Banned;
-                        await ctx.SaveChangesAsync(default).ConfigureAwait(true);
+                        if (!await ctx.SaveChangesAsync(default).ConfigureAwait(true))
+                        {
+                            this.ToastService.ShowError(L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu."));
+                            return (Err: "SaveFailed", Loser: loser);
+                        }
                     }
                 }
 

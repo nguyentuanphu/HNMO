@@ -301,7 +301,13 @@ public partial class ItemDefinitions : ComponentBase
             }
 
             ItemDefinitionStateStore.ApplyToDefinition(existing, model, this._gameConfiguration, this._persistenceContext);
-            await this._persistenceContext.SaveChangesAsync().ConfigureAwait(true);
+            if (!await this._persistenceContext.SaveChangesAsync().ConfigureAwait(true))
+            {
+                this._statusIsError = true;
+                this._statusMessage = this.L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
+                this.ToastService.ShowError(this._statusMessage);
+                return;
+            }
 
             var snapshot = ItemDefinitionStateStore.Upsert(model);
             this._overrides = snapshot.ToDictionary(x => x.Key, StringComparer.Ordinal);

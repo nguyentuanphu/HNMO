@@ -592,7 +592,13 @@ public partial class WorldEditor : IAsyncDisposable
             var b64 = await this._editorHandle.InvokeAsync<string>("getTileFlagsBase64").ConfigureAwait(true);
             var attributes = Convert.FromBase64String(b64);
             this._selectedMap.TerrainData = TerrainFileConverter.ToServerFile(attributes);
-            await this._context.SaveChangesAsync().ConfigureAwait(true);
+            if (!await this._context.SaveChangesAsync().ConfigureAwait(true))
+            {
+                this._statusError = true;
+                this._statusMessage = L("Could not save changes to the database.", "Không thể lưu thay đổi vào cơ sở dữ liệu.");
+                this.ToastService.ShowError(this._statusMessage);
+                return;
+            }
             var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes));
 
             var rawObjB64 = await this._editorHandle.InvokeAsync<string?>("getRawObjectsBase64").ConfigureAwait(true);

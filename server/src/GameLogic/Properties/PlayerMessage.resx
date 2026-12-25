@@ -786,6 +786,9 @@
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>The argument {0} was given a invalid type, it expects the value to be of the type {1}.</value>
   </data>
+  <data name="CommandExtensionsArgumentOutOfRange" xml:space="preserve">
+    <value>The argument {0} must be between {1} and {2}.</value>
+  </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>The command needs {0} arguments and was given {1}.</value>
   </data>

@@ -288,7 +288,27 @@ public static class CommandExtensions
                 stringValue = intBool == 1 ? bool.TrueString : bool.FalseString;
             }
 
-            propertyInfo.SetValue(instance, Convert.ChangeType(stringValue, propertyInfo.PropertyType, CultureInfo.InvariantCulture));
+            var convertedValue = Convert.ChangeType(stringValue, propertyInfo.PropertyType, CultureInfo.InvariantCulture);
+            var (minimum, maximum) = GetRange(propertyInfo);
+            if (minimum.HasValue && maximum.HasValue)
+            {
+                var numericValue = Convert.ToDecimal(convertedValue, CultureInfo.InvariantCulture);
+                if (numericValue < minimum.Value || numericValue > maximum.Value)
+                {
+                    if (player is not null)
+                    {
+                        await player.ShowLocalizedBlueMessageAsync(
+                            "CommandExtensionsArgumentOutOfRange",
+                            propertyInfo.Name,
+                            minimum.Value.ToString(CultureInfo.InvariantCulture),
+                            maximum.Value.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                    }
+
+                    return false;
+                }
+            }
+
+            propertyInfo.SetValue(instance, convertedValue);
             return true;
         }
         catch
