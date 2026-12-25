@@ -6,4 +6,4 @@ namespace HNMO.Persistence.EntityFramework.Json;
 
 /// <summary>Loads configurations.</summary>
 public class GameConfigurationJsonObjectLoader()
-    : JsonObjectLoader(new GameConfigurationJsonQueryBuilder(), new DatabaseJsonDeserializer());
+    : JsonObjectLoader(new GameConfigurationJsonQueryBuilder(), new JsonObjectDeserializer());

@@ -24,7 +24,7 @@ public class JsonQueryBuilder
     /// <param name="type">The type. Its model decides which references are part of the JSON.</param>
     /// <param name="byId">If set to <c>true</c>, the query has the parameter <c>@id</c> and gives only this object.</param>
     /// <returns>The query.</returns>
-    public virtual string BuildQuery(IEntityType type, bool byId)
+    public virtual string BuildJsonQueryForEntity(IEntityType type, bool byId)
     {
         var builder = new StringBuilder("select result.\"Id\" as \"$id\", result.\"Id\" as id, row_to_json(result) as ").Append(Quote(type.GetTableName()!)).Append(" from (");
         this.AppendRows(builder, type, FirstAlias, null);

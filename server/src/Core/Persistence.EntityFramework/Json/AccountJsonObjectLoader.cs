@@ -6,4 +6,4 @@ namespace HNMO.Persistence.EntityFramework.Json;
 
 /// <summary>Loads accounts and what belongs to them.</summary>
 public class AccountJsonObjectLoader()
-    : JsonObjectLoader(new JsonQueryBuilder(), new DatabaseJsonDeserializer());
+    : JsonObjectLoader(new JsonQueryBuilder(), new JsonObjectDeserializer());

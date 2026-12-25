@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework.Tests;
 
+using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -32,6 +33,31 @@ internal sealed class TestDatabase : IAsyncDisposable
         await using var context = new EntityDataContext(database.Options);
         await context.Database.EnsureCreatedAsync().ConfigureAwait(false);
         return database;
+    }
+
+    /// <summary>Gets the values of all objects of a context.</summary>
+    /// <param name="context">The context.</param>
+    /// <returns>The values by the type and the identifier.</returns>
+    public static Dictionary<(string Type, string Key), object?[]> GetValues(DbContext context)
+        => context.ChangeTracker.Entries().ToDictionary(x => (x.Metadata.ClrType.Name, SampleValues.GetKey(x)), x => x.Metadata.GetProperties().Where(y => !y.IsShadowProperty()).Select(y => x.Property(y.Name).CurrentValue).ToArray());
+
+    /// <summary>Stores objects.</summary>
+    /// <param name="items">The objects.</param>
+    /// <returns>Their values.</returns>
+    public async Task<Dictionary<(string Type, string Key), object?[]>> StoreAsync(List<object> items)
+    {
+        await using var context = new EntityDataContext(this.Options);
+
+        // Some objects refer to each other. The database needs both before it can take these references.
+        var references = items.SelectMany(x => context.Model.FindEntityType(x.GetType())!.GetNavigations().Select(y => (Item: x, Navigation: y)))
+            .Where(x => x.Navigation is { IsCollection: false, IsOnDependent: true, ForeignKey.IsRequired: false, Inverse: null } && !SampleValues.IsPart(x.Navigation))
+            .Select(x => (x.Item, Property: x.Navigation.PropertyInfo!, Value: x.Navigation.PropertyInfo!.GetValue(x.Item))).Where(x => x.Value is not null).ToList();
+        references.ForEach(x => x.Property.SetValue(x.Item, null));
+        context.AddRange(items);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        references.ForEach(x => x.Property.SetValue(x.Item, x.Value));
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        return GetValues(context);
     }
 
     /// <inheritdoc />

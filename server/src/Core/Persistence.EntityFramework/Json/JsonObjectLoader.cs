@@ -10,7 +10,6 @@ using System.Data;
 using System.IO;
 using System.Text.Json.Serialization;
 using System.Threading;
-using HNMO.Persistence.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -26,7 +25,7 @@ public class JsonObjectLoader(JsonQueryBuilder queryBuilder, JsonObjectDeseriali
 
     /// <summary>Initializes a new instance of the <see cref="JsonObjectLoader"/> class with the usual parts.</summary>
     public JsonObjectLoader()
-        : this(new JsonQueryBuilder(), new DatabaseJsonDeserializer())
+        : this(new JsonQueryBuilder(), new JsonObjectDeserializer())
     {
     }
 
@@ -37,27 +36,28 @@ public class JsonObjectLoader(JsonQueryBuilder queryBuilder, JsonObjectDeseriali
     /// <param name="references">Knows the objects which were loaded before, and gets the new ones.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The object, if there is one.</returns>
-    public async ValueTask<T?> LoadAsync<T>(DbContext context, Guid id, ReferenceHandler references, CancellationToken cancellationToken = default)
+    public async ValueTask<T?> LoadObjectAsync<T>(DbContext context, Guid id, ReferenceHandler references, CancellationToken cancellationToken = default)
         where T : class
-        => (await this.LoadAsync<T>(context, (Guid?)id, references, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        => (await this.LoadAsync<T>(context, id, references, null, cancellationToken).ConfigureAwait(false)).FirstOrDefault();
 
     /// <summary>Loads all objects of a type.</summary>
     /// <typeparam name="T">The stored type.</typeparam>
     /// <param name="context">The context whose connection is used.</param>
     /// <param name="references">Knows the objects which were loaded before, and gets the new ones.</param>
+    /// <param name="findKnown">Finds an object which is taken as it is, without reading it again.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The objects.</returns>
-    public ValueTask<List<T>> LoadAllAsync<T>(DbContext context, ReferenceHandler references, CancellationToken cancellationToken = default)
+    public ValueTask<List<T>> LoadAllObjectsAsync<T>(DbContext context, ReferenceHandler references, Func<Guid, T?>? findKnown = null, CancellationToken cancellationToken = default)
         where T : class
-        => this.LoadAsync<T>(context, null, references, cancellationToken);
+        => this.LoadAsync(context, null, references, findKnown, cancellationToken);
 
     /// <summary>
     /// The complete model is used also for a context with fewer tables, so that an account refers to its definitions.
     /// </summary>
     private string GetQuery(Type type, bool byId)
-        => this._queries.GetOrAdd((type, byId), key => Prefix + queryBuilder.BuildQuery(EntityDataContext.CompleteModel.FindEntityType(key.Type) ?? throw new ArgumentException($"{key.Type} isn't stored."), key.ById));
+        => this._queries.GetOrAdd((type, byId), key => Prefix + queryBuilder.BuildJsonQueryForEntity(EntityDataContext.CompleteModel.FindEntityType(key.Type) ?? throw new ArgumentException($"{key.Type} isn't stored."), key.ById));
 
-    private async ValueTask<List<T>> LoadAsync<T>(DbContext context, Guid? id, ReferenceHandler references, CancellationToken cancellationToken)
+    private async ValueTask<List<T>> LoadAsync<T>(DbContext context, Guid? id, ReferenceHandler references, Func<Guid, T?>? findKnown, CancellationToken cancellationToken)
         where T : class
     {
         // The setting in front of the query only counts for a transaction.
@@ -80,6 +80,12 @@ public class JsonObjectLoader(JsonQueryBuilder queryBuilder, JsonObjectDeseriali
         {
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
+                if (findKnown?.Invoke(reader.GetGuid(0)) is { } known)
+                {
+                    result.Add(known);
+                    continue;
+                }
+
                 // The JSON is read without waiting for the database in between.
                 using var buffer = new MemoryStream();
                 await using (var stream = reader.GetStream(2))

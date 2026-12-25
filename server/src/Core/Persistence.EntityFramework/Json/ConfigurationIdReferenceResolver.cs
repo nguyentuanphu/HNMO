@@ -44,13 +44,25 @@ public class ConfigurationIdReferenceResolver : ReferenceResolver
         }
     }
 
-    /// <summary>Adds an object, or replaces the one with the same identifier.</summary>
-    /// <param name="value">The object.</param>
-    public void Update(IIdentifiable value) => this._objects[value.Id] = value;
-
-    /// <summary>Forgets an object.</summary>
+    /// <summary>Adds, replaces or removes an object.</summary>
     /// <param name="id">The identifier.</param>
-    public void Remove(Guid id) => this._objects.TryRemove(id, out _);
+    /// <param name="value">The object, or <c>null</c> to remove it.</param>
+    public void Replace(Guid id, object? value)
+    {
+        if (value is null)
+        {
+            this._objects.TryRemove(id, out _);
+        }
+        else
+        {
+            this._objects[id] = value;
+        }
+    }
+
+    /// <summary>Finds an object.</summary>
+    /// <param name="id">The identifier.</param>
+    /// <returns>The object, if it's known.</returns>
+    public object? Find(Guid id) => this._objects.GetValueOrDefault(id);
 
     /// <summary>Forgets everything.</summary>
     public void Clear() => this._objects.Clear();
@@ -68,5 +80,5 @@ public class ConfigurationIdReferenceResolver : ReferenceResolver
 
     /// <inheritdoc />
     /// <returns>The object, or <c>null</c> if it isn't known.</returns>
-    public override object ResolveReference(string referenceId) => (Guid.TryParse(referenceId, out var id) ? this._objects.GetValueOrDefault(id) : null)!;
+    public override object ResolveReference(string referenceId) => (Guid.TryParse(referenceId, out var id) ? this.Find(id) : null)!;
 }
