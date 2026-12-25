@@ -2,11 +2,13 @@
 // texts, and finding an item's slot for its tooltip.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pentagram = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/pentagram.js')).href);
+const i18n = await import(pathToFileURL(path.resolve(__dirname, '../public/js/i18n.js')).href);
 const window = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/pentagramWindow.js')).href);
 
 const errtel = { number: 221, element: 1, options: [{ index: 0, level: 3, value: 51, name: 'Elemental Dmg +%d' }] };
@@ -251,6 +253,31 @@ test('an NPC opens the mixing window with its state, a plain state opens nothing
     assert.equal(opened, 1);
     assert.equal(pane.isOpen(), false, 'the window of the worn pentagram stays closed');
   } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test('every option of the server has a Vietnamese name, which keeps the value and the kind of fight', async () => {
+  const catalog = readFileSync(path.resolve(__dirname, '../../../server/src/GameLogic/PlugIns/SeasonNineSystems/SeasonNineSystemsCatalog.cs'), 'utf8');
+  const list = catalog.slice(catalog.indexOf('ErrtelOptions { get; } ='), catalog.indexOf('ErrtelExtractionRates { get; } ='));
+  const names = [...new Set([...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]))];
+  assert.ok(names.length > 40);
+  const saved = { document: globalThis.document, fetch: globalThis.fetch, MutationObserver: globalThis.MutationObserver };
+  globalThis.document = { body: null, documentElement: { lang: 'en' }, querySelectorAll: () => [], addEventListener() {} };
+  globalThis.MutationObserver = class { observe() {} };
+  for (const name of ['Text', 'Element', 'DocumentFragment', 'Document']) globalThis[name] ??= class {};
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
+  try {
+    await i18n.setLanguage('vi');
+    for (const name of names) {
+      const text = pentagram.optionText({ index: 0, level: 3, value: 7, name });
+      assert.notEqual(text, `${name.replace('%d', '7').replace('%%', '%')} (+3)`, name);
+      assert.equal(text.includes('7%'), name.includes('%%'), name);
+      assert.equal(text.includes('(PvP)'), name.includes('(in PvP)'), name);
+      assert.equal(text.includes('(đánh quái)'), name.includes('(in Raids)'), name);
+    }
+  } finally {
+    await i18n.setLanguage('en');
     Object.assign(globalThis, saved);
   }
 });

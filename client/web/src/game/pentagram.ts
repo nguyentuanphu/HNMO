@@ -183,9 +183,57 @@ export function elementColor(element: number): [number, number, number] {
   return ELEMENT_COLORS[element] ?? [1, 1, 1];
 }
 
+/** The server sends the option names in English; these are the Vietnamese ones, without the kind of fight. */
+const OPTION_NAMES_VI: Record<string, string> = {
+  'Elemental Dmg +%d': 'Sát thương nguyên tố +%d',
+  'Elemental Dmg -%d%%': 'Giảm sát thương nguyên tố %d%%',
+  'Elemental Damage +%d%%': 'Sát thương nguyên tố +%d%%',
+  'Elemental Damage Absorb %d%%': 'Hấp thụ sát thương nguyên tố %d%%',
+  '+%d%% Attack Against Fire Element': '+%d%% tấn công hệ Lửa',
+  '+%d%% Attack Against Water Element': '+%d%% tấn công hệ Nước',
+  '+%d%% Attack Against Earth Element': '+%d%% tấn công hệ Đất',
+  '+%d%% Attack Against Wind Element': '+%d%% tấn công hệ Gió',
+  '+%d%% Attack Against Dark Element': '+%d%% tấn công hệ Bóng tối',
+  '+%d%% Defense Against Fire Element': '+%d%% phòng thủ trước hệ Lửa',
+  '+%d%% Defense Against Water Element': '+%d%% phòng thủ trước hệ Nước',
+  '+%d%% Defense Against Earth Element': '+%d%% phòng thủ trước hệ Đất',
+  '+%d%% Defense Against Wind Element': '+%d%% phòng thủ trước hệ Gió',
+  '+%d%% Defense Against Dark Element': '+%d%% phòng thủ trước hệ Bóng tối',
+  'Elemental Attack Dmg +%d': 'Sát thương tấn công nguyên tố +%d',
+  'Ranged Elemental Attack Dmg +%d': 'Sát thương nguyên tố tầm xa +%d',
+  'Melee Elemental Attack Dmg +%d': 'Sát thương nguyên tố cận chiến +%d',
+  'Elemental Critical Rate +%d%%': 'Tỉ lệ chí mạng nguyên tố +%d%%',
+  'Elemental Defense +%d': 'Phòng thủ nguyên tố +%d',
+  'Ranged Elemental Defense +%d': 'Phòng thủ nguyên tố tầm xa +%d',
+  'Melee Elemental Defense +%d': 'Phòng thủ nguyên tố cận chiến +%d',
+  'Elemental Attack Success Rate +%d%%': 'Tỉ lệ đánh trúng nguyên tố +%d%%',
+  'Elemental Defense Success Rate +%d%%': 'Tỉ lệ tránh đòn nguyên tố +%d%%',
+  'Elemental Debuff Success Rate +%d%%': 'Tỉ lệ gây hiệu ứng xấu nguyên tố +%d%%',
+  'Strength +%d': 'Sức mạnh +%d',
+  'Agility +%d': 'Nhanh nhẹn +%d',
+  'Energy +%d': 'Năng lượng +%d',
+  'Stamina +%d': 'Thể lực +%d',
+  'Maximum HP +%d': 'HP tối đa +%d',
+  'Maximum Mana +%d': 'Mana tối đa +%d',
+  'Maximum AG +%d': 'AG tối đa +%d',
+  'Maximum SP +%d': 'SD tối đa +%d',
+  'Elemental Attack Excellent Rate +%d%%': 'Tỉ lệ sát thương hoàn hảo nguyên tố +%d%%',
+  'Additional Elemental Occurence Chance +%d%%': 'Tỉ lệ thêm hiệu ứng nguyên tố +%d%%',
+};
+
+/** The name of an option in the player's language; a name without a translation stays as the server sent it. */
+function optionName(name: string): string {
+  if (!vi()) return name;
+  const translated = OPTION_NAMES_VI[name.replace(/ \(in (PvP|Raids)\)/, '')];
+  if (!translated) return name;
+  const fight = name.includes('(in PvP)') ? ' (PvP)' : name.includes('(in Raids)') ? ' (đánh quái)' : '';
+  return translated + fight;
+}
+
 /** An option's text with its value. */
 export function optionText(option: PentagramOption): string {
-  const text = option.name.includes('%d') ? option.name.replace('%d', String(option.value)).replace('%%', '%') : `${option.name} ${option.value}`;
+  const name = optionName(option.name);
+  const text = name.includes('%d') ? name.replace('%d', String(option.value)).replace('%%', '%') : `${name} ${option.value}`;
   return `${text} (+${option.level})`;
 }
 
