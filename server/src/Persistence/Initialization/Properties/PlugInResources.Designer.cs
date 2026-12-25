@@ -677,6 +677,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized GoldenMonstersAppearUpdatePlugIn_Description text.</summary>
         public static string GoldenMonstersAppearUpdatePlugIn_Description => ResourceManager.GetString("GoldenMonstersAppearUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SecretOfTheDarkStoneUpdatePlugIn097d_Name text.</summary>
+        public static string SecretOfTheDarkStoneUpdatePlugIn097d_Name => ResourceManager.GetString("SecretOfTheDarkStoneUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SecretOfTheDarkStoneUpdatePlugIn097d_Description text.</summary>
+        public static string SecretOfTheDarkStoneUpdatePlugIn097d_Description => ResourceManager.GetString("SecretOfTheDarkStoneUpdatePlugIn097d_Description", resourceCulture)!;
+
         /// <summary>Gets the localized GoldenSoldierBoxUpdatePlugInClassic_Name text.</summary>
         public static string GoldenSoldierBoxUpdatePlugInClassic_Name => ResourceManager.GetString("GoldenSoldierBoxUpdatePlugInClassic_Name", resourceCulture)!;
 

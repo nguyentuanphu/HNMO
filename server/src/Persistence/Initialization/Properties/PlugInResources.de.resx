@@ -488,6 +488,8 @@
   <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun lässt bei 60 % seiner Tode zusätzlich zur übrigen Beute einen antiken Gegenstand fallen. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Goldene Monster 493 bis 502 erscheinen</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>Die zehn goldenen Monster 493 bis 502 kommen mit der Goldenen Invasion, jedes auf seiner Karte, und lassen eine Box von Kundun fallen. Der goldene Soldat, der goldene Vepar und das goldene Rad erhalten die Box des anderen goldenen Monsters ihrer Karte. Beute und Einstellungen des Betreibers bleiben erhalten.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Geheimnis des Dunklen Steins ab Level 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>Der Dunkle Stein der Quest des Blade Knight fällt ab Monsterlevel 72, wie in neuen Datenbanken. Ein vom Betreiber geändertes Level bleibt erhalten.</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Der goldene Soldat lässt eine Box fallen</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>Der goldene Soldat lässt dieselbe Box von Kundun fallen wie der goldene Titan. Vom Betreiber eingestellte Beute bleibt erhalten.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Kirschblüten-Spielbox mit Chancen</value></data>

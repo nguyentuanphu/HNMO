@@ -304,6 +304,8 @@
   <data name="KundunAncientItemsUpdatePlugIn_Description" xml:space="preserve"><value>Kundun drops an ancient item in 60 % of his kills, besides his other drops. Drops which the host set up are kept.</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Name" xml:space="preserve"><value>Golden monsters 493 to 502 appear</value></data>
   <data name="GoldenMonstersAppearUpdatePlugIn_Description" xml:space="preserve"><value>The ten golden monsters 493 to 502 come with the Golden Invasion, each on its own map, and drop a Box of Kundun. The Golden Soldier, Golden Vepar and Golden Wheel get the box of the other golden monster of their map. Drops and settings of the host are kept.</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Name" xml:space="preserve"><value>Secret of the Dark Stone from level 72</value></data>
+  <data name="SecretOfTheDarkStoneUpdatePlugIn097d_Description" xml:space="preserve"><value>The Dark Stone of the Blade Knight's quest drops from monster level 72 on, as in new databases. A level which the host changed is kept.</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Name" xml:space="preserve"><value>Golden Soldier drops a box</value></data>
   <data name="GoldenSoldierBoxUpdatePlugInClassic_Description" xml:space="preserve"><value>The Golden Soldier drops the same Box of Kundun as the Golden Titan. Drops which the host set up are kept.</value></data>
   <data name="CherryBlossomPlayBoxUpdatePlugIn_Name" xml:space="preserve"><value>Cherry Blossom Play-Box with chances</value></data>
