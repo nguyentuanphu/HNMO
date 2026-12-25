@@ -6,9 +6,11 @@ namespace HNMO.Tests;
 
 using System.Linq;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates.SeasonNine;
 
 /// <summary>
