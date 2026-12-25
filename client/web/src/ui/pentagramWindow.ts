@@ -133,6 +133,7 @@ export class PentagramWindow {
         if (text) this.options.message(text);
         // An answer to an action ends the card; a plain refresh keeps it only while its terms are still the same.
         if (this.cards.setState(next, !!next.result)) this.options.message(pentagramResultText('TermsChanged'));
+        if (next.open) this.panel.open();
         if (this.panel.isOpen()) this.render();
       } catch {
         // Ignore malformed JSON.

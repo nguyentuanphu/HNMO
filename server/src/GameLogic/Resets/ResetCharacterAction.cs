@@ -77,9 +77,10 @@ public class ResetCharacterAction
             configuration,
             this._player.GameContext.Configuration.MaximumInventoryMoney);
 
-        if (this._player.Level < configuration.RequiredLevel)
+        var requiredLevel = ResetLevel.Limit(configuration.RequiredLevel, this._player.GameContext.Configuration.MaximumLevel);
+        if (this._player.Level < requiredLevel)
         {
-            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForReset), configuration.RequiredLevel).ConfigureAwait(false);
+            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForReset), requiredLevel).ConfigureAwait(false);
             return;
         }
 
