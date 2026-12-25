@@ -2444,7 +2444,7 @@ internal sealed class HostWindowForm : Form
             {
                 return status.State == "done"
                     ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
-                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + TrayState.UpdateStatusMessage(status, this._tray.Settings.Language));
             }
 
             installing = status.State == "installing";

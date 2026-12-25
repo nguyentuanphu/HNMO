@@ -981,7 +981,7 @@ public static class TrayState
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
     /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false, string? MessageKey = null)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -1007,8 +1007,70 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"), Str("messageKey"));
     }
+
+    /// <summary>Returns the localized update status message from <paramref name="status"/>.</summary>
+    public static string? UpdateStatusMessage(TrayUpdateStatus status, string? language = null)
+        => UpdateStatusMessage(status.MessageKey, status.Message, language);
+
+    /// <summary>Returns the localized update status message for <paramref name="messageKey"/>, falling back to <paramref name="fallback"/>.</summary>
+    public static string? UpdateStatusMessage(string? messageKey, string? fallback, string? language = null) => messageKey switch
+    {
+        "wrongFile" => L(
+            "A downloaded file doesn't match its hash; nothing was changed. Try again later.",
+            "Tệp tải về không khớp mã băm (hash); chưa có gì thay đổi. Hãy thử lại sau.",
+            language),
+        "prefetching" => L(
+            "Downloading the update (it installs at the host's quiet time)",
+            "Đang tải bản cập nhật (sẽ cài vào giờ ít người chơi)",
+            language),
+        "prefetched" => L(
+            "The update is downloaded; it installs at the host's quiet time.",
+            "Đã tải xong bản cập nhật; sẽ cài vào giờ ít người chơi.",
+            language),
+        "downloadFailed" => L(
+            "The update download failed; nothing was changed.",
+            "Tải bản cập nhật thất bại; chưa có gì thay đổi.",
+            language),
+        "checkingFiles" => L(
+            "Checking the installed files",
+            "Đang kiểm tra các tệp đã cài",
+            language),
+        "backingUp" => L(
+            "Backing up the save game",
+            "Đang sao lưu dữ liệu game",
+            language),
+        "installing" => L(
+            "Installing: HNMO restarts in a moment",
+            "Đang cài đặt: HNMO sẽ khởi động lại trong giây lát",
+            language),
+        "installerStillFinishing" => L(
+            "The installer of the last update is still finishing: try again in a minute.",
+            "Trình cài đặt của bản cập nhật trước vẫn đang chạy: hãy thử lại sau một phút.",
+            language),
+        "restoreInProgress" => L(
+            "Cannot install an update while a backup restore is in progress. Nothing was changed.",
+            "Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu. Chưa có gì thay đổi.",
+            language),
+        "backupFailed" => L(
+            "The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Không sao lưu được dữ liệu game. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại.",
+            language),
+        "backupNotCreated" => L(
+            "The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.",
+            "Chưa bắt đầu cập nhật: chưa tạo được bản sao lưu trước đó. Chưa có gì thay đổi. Xem save/logs/launcher.log rồi thử lại.",
+            language),
+        "backupMissingDb" => L(
+            "The update didn't start: the backup before it holds no copy of the database. Nothing was changed. Start HNMO fully, then try again.",
+            "Chưa bắt đầu cập nhật: bản sao lưu trước đó không có bản sao cơ sở dữ liệu. Chưa có gì thay đổi. Hãy bật HNMO đầy đủ rồi thử lại.",
+            language),
+        "updateFailed" => L(
+            "The update failed before installing; nothing was changed. See save/logs/update.log for details.",
+            "Cập nhật thất bại trước khi cài đặt; chưa có gì thay đổi. Xem chi tiết trong save/logs/update.log.",
+            language),
+        _ => fallback,
+    };
 
     /// <summary>The question before an update.</summary>
     /// <param name="version">The new version.</param>
