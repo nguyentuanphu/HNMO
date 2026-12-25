@@ -4026,7 +4026,7 @@ public partial class MainForm : Form
 
         if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(this._clientDir))
         {
-            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem);
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem, this._language);
             if (!verify.IsValid)
             {
                 this.LaunchBlockedCountForTests++;
@@ -4101,7 +4101,7 @@ public partial class MainForm : Form
                 $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
                 "HNMO",
                 MessageBoxIcon.Error),
-            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem),
+            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem, this._language),
             promptRunRepair: verify =>
             {
                 var message = string.Format(

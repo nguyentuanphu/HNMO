@@ -175,6 +175,107 @@ public sealed class RepairAndUpdatePracticeTests
         }
     }
 
+    [Test]
+    public void Practice_EveryFailureOfTheCheckIsInTheLanguageOfThePlayer()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-repair-language-{Guid.NewGuid():N}");
+        try
+        {
+            var fixture = this.CreateValidClient(dir);
+            string Data(string name) => Path.Combine(dir, "Data", name);
+            PakVerifyResult Check(string language) => PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { this._pubKeyPem }, language);
+
+            void AssertFailure(string file, string english, string vietnamese)
+            {
+                var en = Check("en");
+                var vi = Check("vi");
+                Assert.That(vi.IsValid, Is.False);
+                Assert.That(en.Message, Does.Contain(english));
+                Assert.That(vi.Message, Does.Contain(vietnamese).And.Contain(file).And.Not.Contain("Please").And.Not.Contain("failed"));
+                Assert.That(vi.MissingOrCorruptFiles.Select(f => f.Replace('\\', '/')), Is.EqualTo(new[] { file }));
+            }
+
+            Assert.That(Check("vi").Message, Is.EqualTo("Mọi tệp game đều đúng."));
+
+            File.Delete(Data("hnmo.pak.manifest.json"));
+            AssertFailure("Data/hnmo.pak.manifest.json", "Missing 1 required file(s)", "Thiếu 1 tệp cần có");
+            File.WriteAllBytes(Data("hnmo.pak.manifest.json"), fixture.PakManifestBytes);
+
+            File.Delete(Data("hnmo.pak.manifest.json.sig"));
+            Assert.That(PakRepairAndUpdater.FormatIntegrityFailureForDisplay(Check("vi"), "vi"), Does.Contain("bản dựng thử nghiệm chưa ký"));
+            File.WriteAllText(Data("hnmo.pak.manifest.json.sig"), "{}");
+            AssertFailure("Data/hnmo.pak.manifest.json.sig", "signature check failed", "bị hỏng");
+            File.WriteAllBytes(Data("hnmo.pak.manifest.json.sig"), fixture.PakManifestSigBytes);
+
+            var damaged = (byte[])fixture.PakBytes.Clone();
+            damaged[^1] ^= 0xFF;
+            File.WriteAllBytes(Data("hnmo.pak"), damaged);
+            AssertFailure("Data/hnmo.pak", "index checksum mismatch", "bị hỏng");
+            File.WriteAllBytes(Data("hnmo.pak"), [.. fixture.PakBytes, 0]);
+            AssertFailure("Data/hnmo.pak", "size mismatch", "bị hỏng");
+            File.WriteAllBytes(Data("hnmo.pak"), fixture.PakBytes);
+
+            // The list of all files: half of it is there, then it isn't signed, then it names a damaged file.
+            File.WriteAllText(Data("hnmo.client.integrity.json"), "{}");
+            AssertFailure("Data/hnmo.client.integrity.json.sig", "Missing", "Thiếu tệp");
+            File.WriteAllText(Data("hnmo.client.integrity.json.sig"), "{}");
+            AssertFailure("Data/hnmo.client.integrity.json.sig", "signature verification failed", "bị hỏng");
+            this.WriteClientIntegrity(dir);
+            Assert.That(Check("vi").IsValid, Is.True, Check("vi").Message);
+            File.WriteAllText(Path.Combine(dir, "game", "HNMO-game.exe"), "other");
+            AssertFailure("game/HNMO-game.exe", "Client integrity verification failed for", "bị thiếu, hỏng");
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [TestCase("Data/hnmo.pak")]
+    [TestCase("Data/hnmo.pak.manifest.json")]
+    [TestCase("Data/hnmo.pak.manifest.json.sig")]
+    [TestCase("Data/hnmo.client.integrity.json")]
+    [TestCase("Data/hnmo.client.integrity.json.sig")]
+    [TestCase("game/HNMO-game.exe")]
+    public void Practice_AFileInUseIsTheOneWhichIsNamed(string file)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-repair-named-{Guid.NewGuid():N}");
+        try
+        {
+            this.CreateValidClient(dir);
+            this.WriteClientIntegrity(dir);
+            using var inUse = new FileStream(Path.Combine(dir, file), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            foreach (var language in new[] { "en", "vi" })
+            {
+                var check = PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { this._pubKeyPem }, language);
+                Assert.That(check.IsValid, Is.False);
+                Assert.That(check.MissingOrCorruptFiles.Select(f => f.Replace('\\', '/')), Is.EqualTo(new[] { file }));
+                Assert.That(check.Message, Does.EndWith($"({file})").And.Not.Contain(dir));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    private void WriteClientIntegrity(string dir)
+    {
+        File.WriteAllText(Path.Combine(dir, "HNMO.exe"), "launcher");
+        var files = new[] { "HNMO.exe", "game/HNMO-game.exe", "Data/hnmo.pak", "Data/hnmo.pak.manifest.json", "Data/hnmo.pak.manifest.json.sig" }
+            .Select(path => new { path, sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(dir, path)))).ToLowerInvariant() })
+            .ToArray();
+        var integrity = JsonSerializer.SerializeToUtf8Bytes(new { schemaVersion = 1, artifactType = "hnmo-desktop-client-integrity", files });
+        File.WriteAllBytes(Path.Combine(dir, "Data", "hnmo.client.integrity.json"), integrity);
+        File.WriteAllBytes(Path.Combine(dir, "Data", "hnmo.client.integrity.json.sig"), this.Sign("HNMO-CLIENT-INTEGRITY-V1\n", integrity));
+    }
+
     private sealed record ClientFixture(byte[] PakBytes, byte[] PakManifestBytes, byte[] PakManifestSigBytes, byte[] UpdateManifestBytes, byte[] UpdateManifestSigBytes);
 
     private ClientFixture CreateValidClient(string dir)
