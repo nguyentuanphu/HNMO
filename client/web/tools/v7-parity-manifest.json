@@ -47,6 +47,7 @@
     "kanturuWindow.ts": { "kind": "desktop", "desktopRml": "kanturu_enter.rml" },
     "layoutCache.ts": { "kind": "helper", "note": "RML layout cache utility" },
     "leftoversWindow.ts": { "kind": "planned", "group": 4, "targetRml": "leftovers_window.rml" },
+    "liveWatch.ts": { "kind": "helper", "note": "Frame of the account page's live view (live-watch.html); no game window" },
     "loadingProgress.ts": { "kind": "helper", "note": "Loading progress state helper" },
     "loadingScreen.ts": { "kind": "desktop", "desktopRml": "loading.rml" },
     "luckyNumberWidget.ts": { "kind": "planned", "group": 3, "targetRml": "lucky_number_window.rml" },
