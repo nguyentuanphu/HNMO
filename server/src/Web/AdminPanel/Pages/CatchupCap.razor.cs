@@ -22,6 +22,7 @@ public partial class CatchupCap : ComponentBase
 {
     private CatchupCapConfiguration? _configuration;
     private CatchupCapSnapshot? _snapshot;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -53,6 +54,7 @@ public partial class CatchupCap : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(CatchupCapPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(CatchupCapPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new CatchupCapConfiguration();
             cfg = JsonSerializer.Deserialize<CatchupCapConfiguration>(JsonSerializer.Serialize(cfg)) ?? new CatchupCapConfiguration();
@@ -101,25 +103,7 @@ public partial class CatchupCap : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(CatchupCapPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<CatchupCapConfiguration>(this.PersistenceContextProvider, typeof(CatchupCapPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Catch-up Cap settings.", "Đã lưu cài đặt Giới hạn đuổi kịp."));
             await this.LoadAsync().ConfigureAwait(true);

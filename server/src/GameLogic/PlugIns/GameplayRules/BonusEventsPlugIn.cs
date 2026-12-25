@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.DropRules;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -25,6 +26,7 @@ public sealed class BonusEventsPlugIn :
     IFeaturePlugIn,
     IPeriodicTaskPlugIn,
     IExperienceCalculationPlugIn,
+    IMapExperienceRule,
     ISupportCustomConfiguration<BonusEventsConfiguration>,
     ISupportDefaultCustomConfiguration
 {
@@ -63,7 +65,7 @@ public sealed class BonusEventsPlugIn :
             return false;
         }
 
-        if (!TimeOnly.TryParseExact(ev.StartTimeSydney?.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        if (ParseStart(ev) is not { } start)
         {
             return false;
         }
@@ -76,6 +78,12 @@ public sealed class BonusEventsPlugIn :
             || (localNow >= yesterdayStart && localNow < yesterdayStart + duration && RunsOn(ev, yesterdayStart.DayOfWeek));
     }
 
+    /// <summary>Gets the start time of a bonus event. Hours with one digit, like 8:00, are fine.</summary>
+    /// <param name="ev">The event.</param>
+    /// <returns>The time, or <c>null</c> if the text isn't a time.</returns>
+    public static TimeOnly? ParseStart(BonusEventEntry ev)
+        => TimeOnly.TryParseExact(ev.StartTimeSydney?.Trim(), "H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ? start : null;
+
     /// <summary>Tells whether a bonus event starts on a day of the week (every day, when it has no days).</summary>
     private static bool RunsOn(BonusEventEntry ev, DayOfWeek day)
         => ev.DaysOfWeek is not { Count: > 0 } days || days.Contains(day);
@@ -87,20 +95,18 @@ public sealed class BonusEventsPlugIn :
     public static (double ExpMultiplier, double ItemDropMultiplier, double ZenDropMultiplier) GetDropModifiers(
         Player? player,
         DateTime utcNow)
-    {
-        if (player?.CurrentMap?.Definition is not { } map)
-        {
-            return (1.0, 1.0, 1.0);
-        }
+        => player?.CurrentMap?.Definition is { } map ? GetDropModifiersOfMap(player.GameContext, map.Number, utcNow) : (1.0, 1.0, 1.0);
 
-        var plugIn = Get(player.GameContext);
-        if (plugIn is null)
-        {
-            return (1.0, 1.0, 1.0);
-        }
-
-        return plugIn.GetCombinedModifiers(map.Number, utcNow);
-    }
+    /// <summary>Gets combined active <c>(ExpMultiplier, ItemDropMultiplier, ZenDropMultiplier)</c> of a map.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <param name="utcNow">UTC timestamp.</param>
+    /// <returns>Combined multipliers.</returns>
+    public static (double ExpMultiplier, double ItemDropMultiplier, double ZenDropMultiplier) GetDropModifiersOfMap(
+        IGameContext? gameContext,
+        short mapNumber,
+        DateTime utcNow)
+        => Get(gameContext)?.GetCombinedModifiers(mapNumber, utcNow) ?? (1.0, 1.0, 1.0);
 
     /// <summary>Computes next Sydney start timestamp (UTC) for an event entry.</summary>
     /// <param name="ev">Event entry.</param>
@@ -110,7 +116,7 @@ public sealed class BonusEventsPlugIn :
     public static DateTime? NextStartUtc(BonusEventEntry ev, DateTime utcNow, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(ev);
-        if (!ev.Enabled || !TimeOnly.TryParseExact(ev.StartTimeSydney?.Trim(), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
+        if (!ev.Enabled || ParseStart(ev) is not { } start)
         {
             return null;
         }
@@ -254,19 +260,20 @@ public sealed class BonusEventsPlugIn :
     public ValueTask CalculateExperienceAsync(Player player, ExperienceCalculationArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (player.CurrentMap?.Definition is not { } map)
+        if (player.CurrentMap?.Definition is { } map)
         {
-            return ValueTask.CompletedTask;
-        }
-
-        var (expMult, _, _) = this.GetCombinedModifiers(map.Number, (this.TimeProviderOverride ?? TimeProvider.System).GetUtcNow().UtcDateTime);
-        var factor = GetFactorBesideHappyHour(expMult, GetHappyHourMultiplier(player.GameContext));
-        if (Math.Abs(factor - 1.0) > 0.0001)
-        {
-            args.Experience *= factor;
+            args.Experience *= this.GetExperienceFactor(player.GameContext, map.Number);
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public double GetExperienceFactor(IGameContext gameContext, short mapNumber)
+    {
+        var (expMult, _, _) = this.GetCombinedModifiers(mapNumber, (this.TimeProviderOverride ?? TimeProvider.System).GetUtcNow().UtcDateTime);
+        var factor = GetFactorBesideHappyHour(expMult, GetHappyHourMultiplier(gameContext));
+        return Math.Abs(factor - 1.0) > 0.0001 ? factor : 1.0;
     }
 
     /// <summary>
@@ -289,7 +296,10 @@ public sealed class BonusEventsPlugIn :
         return bonusEventMultiplier > happyHourMultiplier ? bonusEventMultiplier / happyHourMultiplier : 1.0;
     }
 
-    private static double GetHappyHourMultiplier(IGameContext gameContext)
+    /// <summary>Gets the experience multiplier of a running happy hour of the game context (1 when none runs).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The multiplier.</returns>
+    internal static double GetHappyHourMultiplier(IGameContext gameContext)
     {
         var happyHour = gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<HappyHourPlugIn>().FirstOrDefault();
         return happyHour?.GetMultiplierElement(gameContext).Value ?? 1.0;

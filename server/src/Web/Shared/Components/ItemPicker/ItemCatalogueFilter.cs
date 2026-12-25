@@ -7,6 +7,7 @@ namespace HNMO.Web.Shared.Components.ItemPicker;
 using System.Globalization;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.Web.Shared.Services;
 
 /// <summary>Reusable catalogue filtering over actual definition groups and base item requirements.</summary>
 public sealed class ItemCatalogueFilter
@@ -57,8 +58,7 @@ public sealed class ItemCatalogueFilter
             .Where(d => RequiredLevel(d) >= this.MinimumLevel && RequiredLevel(d) <= this.MaximumLevel);
         if (search.Length > 0)
         {
-            query = query.Where(d => d.Name.ValueInNeutralLanguage.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || VietnameseName(d).Contains(search, StringComparison.OrdinalIgnoreCase)
+            query = query.Where(d => NameSearch.Matches(d.Name, search)
                 || FormattableString.Invariant($"{d.Group}:{d.Number}").Equals(search, StringComparison.OrdinalIgnoreCase));
         }
 

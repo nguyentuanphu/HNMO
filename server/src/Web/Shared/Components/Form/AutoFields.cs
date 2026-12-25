@@ -10,6 +10,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using HNMO.DataModel.Composition;
 using HNMO.Web.Shared.ComponentBuilders;
+using HNMO.Web.Shared.Components.EasyForm;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -20,10 +21,12 @@ using Microsoft.Extensions.Logging;
 /// A razor component which automatically generates input fields for all properties for the type of the enclosing form model.
 /// Must be used inside a <see cref="EditForm"/>.
 /// </summary>
-public class AutoFields : ComponentBase
+public class AutoFields : ComponentBase, IDisposable
 {
     private static readonly IList<IComponentBuilder> Builders = new List<IComponentBuilder>();
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<PropertyMetadata>> CachedProperties = new();
+
+    private EditContext? _observedContext;
 
     /// <summary>
     /// Initializes static members of the <see cref="AutoFields"/> class.
@@ -140,14 +143,66 @@ public class AutoFields : ComponentBase
     private ILogger<AutoFields> Logger { get; set; } = null!;
 
     /// <inheritdoc />
+    public void Dispose()
+    {
+        this.Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what this component holds.</summary>
+    /// <param name="disposing">Whether it is disposed, and not finalized.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing && this._observedContext is { } context)
+        {
+            context.OnFieldChanged -= this.OnFieldChanged;
+            this._observedContext = null;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (this._observedContext == this.Context)
+        {
+            return;
+        }
+
+        if (this._observedContext is { } previous)
+        {
+            previous.OnFieldChanged -= this.OnFieldChanged;
+        }
+
+        this._observedContext = this.Context;
+        if (this._observedContext is { } current)
+        {
+            current.OnFieldChanged += this.OnFieldChanged;
+        }
+    }
+
+    /// <inheritdoc />
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         int i = 0;
-        foreach (var propertyInfo in this.Properties)
+        var properties = this.Properties.ToList();
+        var shownPlaces = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var propertyInfo in properties)
         {
+            if (shownPlaces.Contains(propertyInfo.Name))
+            {
+                continue;
+            }
+
             IComponentBuilder? componentBuilder = null;
             try
             {
+                if (MapPlaceProperties.Find(propertyInfo, properties) is { } place)
+                {
+                    shownPlaces.UnionWith(place.Names);
+                    i = this.BuildMapPlace(place, builder, i);
+                    continue;
+                }
+
                 componentBuilder = Builders.FirstOrDefault(b => b.CanBuildComponent(propertyInfo));
                 if (componentBuilder != null)
                 {
@@ -177,6 +232,57 @@ public class AutoFields : ComponentBase
                 p.PropertyType == typeof(string),
                 p.PropertyType.IsValueType))
             .ToList();
+    }
+
+    /// <summary>Shows the numbers of a place as one field, where it is chosen on the map.</summary>
+    /// <param name="place">The place.</param>
+    /// <param name="builder">The builder.</param>
+    /// <param name="currentIndex">The current index in the render tree.</param>
+    /// <returns>The updated index.</returns>
+#pragma warning disable ASP0006 // The index only grows within a render pass, as in the component builders.
+    private int BuildMapPlace(MapPlaceProperties place, RenderTreeBuilder builder, int currentIndex)
+    {
+        var model = this.Context.Model;
+        var stored = place.GetPlace(model);
+        var mapNumber = place.GetMapNumber(model);
+        var label = place.GetLabel(model);
+        builder.OpenElement(currentIndex++, "div");
+        builder.AddAttribute(currentIndex++, "class", "mb-3");
+        builder.OpenComponent<MapPlaceField>(currentIndex++);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.Id), "place-" + place.Names.First());
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.Label), label);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.MapNumber), mapNumber);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.X), stored.X);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.Y), stored.Y);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.X2), stored.X2);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.Y2), stored.Y2);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.IsArea), place.IsArea);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.AllowSafeZone), place.AllowSafeZone);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.AllowBlocked), place.AllowBlocked);
+        builder.AddAttribute(currentIndex++, nameof(MapPlaceField.Chosen), EventCallback.Factory.Create<MapPlace>(this, chosen => this.StorePlace(place, model, chosen)));
+        builder.CloseComponent();
+        builder.CloseElement();
+        return currentIndex;
+    }
+#pragma warning restore ASP0006
+
+    private void StorePlace(MapPlaceProperties place, object model, MapPlace chosen)
+    {
+        place.SetPlace(model, chosen);
+        foreach (var name in place.Names)
+        {
+            this.NotificationService.NotifyChange(model, name);
+            this.Context.NotifyFieldChanged(new FieldIdentifier(model, name));
+        }
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs args)
+    {
+        // The field of a place shows the name of the map.
+        if (args.FieldIdentifier.FieldName.EndsWith("MapNumber", StringComparison.Ordinal))
+        {
+            this.StateHasChanged();
+        }
     }
 
     private bool IsMatch(PropertyMetadata metadata)

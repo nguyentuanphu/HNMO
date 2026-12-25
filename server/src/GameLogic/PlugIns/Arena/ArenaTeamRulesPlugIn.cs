@@ -13,7 +13,7 @@ using HNMO.PlugIns;
 /// <summary>
 /// The rules of the Arena's 5v5 team battles inside the game (owner's choice, 2026-11-20): only the other team can be
 /// hurt, a kill between the teams carries no player-kill penalty and is counted, and the fallen come back at their
-/// team's gate. Only fighters of a running battle are concerned; nothing changes anywhere else.
+/// team's gate. In the whole Arena no kill makes a murderer; nothing changes on the other servers.
 /// </summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ArenaTeamRulesPlugIn_Name), Description = nameof(PlugInResources.ArenaTeamRulesPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -34,9 +34,8 @@ public sealed class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlay
     /// <inheritdoc />
     public void CheckExemption(Player attacker, Player defender, PlayerKillPenaltyExemptionArgs eventArgs)
     {
-        if ((TeamsOf(attacker) is { } teams && teams.AreOpponents(attacker, defender))
-            || (RoyaleOf(attacker) is { } royale && royale.AreOpponents(attacker, defender))
-            || (GuildWarOf(attacker) is { } war && war.AreOpponents(attacker, defender)))
+        // Outside the battles too: everybody is here to fight, and a murderer couldn't play ranked duels any more.
+        if (ArenaRules.Active)
         {
             eventArgs.IsExempted = true;
         }

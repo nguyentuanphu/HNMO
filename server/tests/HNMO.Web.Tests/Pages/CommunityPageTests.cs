@@ -16,12 +16,14 @@ using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Community;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 
@@ -94,32 +96,43 @@ public sealed class CommunityPageTests
     /// are saved into the plug-in's configuration.
     /// </summary>
     [Test]
-    public void EditsAreSavedIntoThePlugInConfiguration()
+    public async Task EditsAreSavedIntoThePlugInConfigurationAsync()
     {
         var cut = this._context.Render<Community>();
         cut.WaitForState(() => cut.FindAll(".community-event").Count == 1, LoadTimeout);
-        Assert.That(cut.FindAll("#community-posts tbody tr"), Has.Count.EqualTo(Enum.GetValues<CommunityPostKind>().Length));
+        Assert.That(cut.FindAll("#community-posts .edit-row"), Has.Count.EqualTo(Enum.GetValues<CommunityPostKind>().Length));
         Assert.That(cut.Markup, Does.Contain(Resources.CommunityKindCastleSiege));
 
-        cut.Find("tr[data-reward='discord'] .reward-coins").Change("77");
-        cut.Find("tr[data-reward='zalo'] .reward-coin-type").Change(nameof(CashShopCoinType.WCoinP));
-        cut.Find("tr[data-kind='RareDrop'] .post-discord").Change(false);
-        cut.Find("tr[data-kind='GuildLevelUp'] .post-text-vi").Change("Bang {guild} cấp {level}");
-        cut.Find("#community-drops-level").Change("11");
-        cut.Find("#community-drops-items").Change("14 13; 14,14");
-        cut.Find("#community-drops-maps").Change("0, 7");
+        await cut.Find("#community-discord-coins").ChangeAsync("77").ConfigureAwait(false);
+        await cut.Find("#community-zalo-coin-type").ChangeAsync(nameof(CashShopCoinType.WCoinP)).ConfigureAwait(false);
+        await cut.Find("[data-kind='RareDrop'] .post-discord").ChangeAsync(false).ConfigureAwait(false);
+        await cut.Find("[data-kind='GuildLevelUp'] .post-text-vi").ChangeAsync("Bang {guild} cấp {level}").ConfigureAwait(false);
+        await cut.Find("#community-drops-level").ChangeAsync("11").ConfigureAwait(false);
+        await cut.Find("#community-race-ranks").ChangeAsync("5").ConfigureAwait(false);
+        foreach (var number in new[] { 13, 14 })
+        {
+            await cut.InvokeAsync(() => Objects(cut, "community-drops-items").OnAdd.InvokeAsync((14, number))).ConfigureAwait(false);
+        }
+
+        foreach (var number in new[] { 0, 7 })
+        {
+            await cut.InvokeAsync(() => Objects(cut, "community-drops-maps").OnAdd.InvokeAsync((0, number))).ConfigureAwait(false);
+        }
+
         cut.Find("#community-add-event").Click();
         var added = cut.FindAll(".community-event").Last();
         added.QuerySelector(".event-id")!.Change("screens");
         cut.FindAll(".community-event").Last().QuerySelector(".event-winners")!.Change("Ann, Bob");
-        cut.FindAll(".community-event").Last().QuerySelector(".event-items")!.Change("14 13 0 2");
-        cut.FindAll(".community-event").Last().QuerySelector(".event-start")!.Change("2026-12-01 18:00");
-        cut.FindAll(".community-event").Last().QuerySelector(".event-end")!.Change("2026-12-08 18:00");
+        await cut.InvokeAsync(() => cut.FindComponents<ItemsField>().Last().Instance.Changed.InvokeAsync([new MissionItemReward { Group = 14, Number = 13, Count = 2 }])).ConfigureAwait(false);
+        cut.FindAll(".community-event").Last().QuerySelector(".event-start")!.Change("2026-12-01T18:00");
+        cut.FindAll(".community-event").Last().QuerySelector(".event-end")!.Change("2026-12-08T18:00");
         cut.Find("#community-save").Click();
 
         cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("screens", StringComparison.Ordinal) is true, LoadTimeout);
         var saved = JsonSerializer.Deserialize<CommunityConfiguration>(this._plugin.CustomConfiguration!)!;
         Assert.That(saved.Discord.Coins, Is.EqualTo(77));
+        Assert.That(saved.TopRaceRanksPosted, Is.EqualTo(5));
+        Assert.That(saved.FileName, Is.EqualTo(this._fileName), "what was not touched stays");
         Assert.That(saved.Zalo.CoinType, Is.EqualTo(CashShopCoinType.WCoinP));
         Assert.That(saved.RareDrop.ToDiscord, Is.False);
         Assert.That(saved.GuildLevelUp.TextVi, Is.EqualTo("Bang {guild} cấp {level}"));
@@ -146,14 +159,34 @@ public sealed class CommunityPageTests
         var added = cut.FindAll(".community-event").Last();
         added.QuerySelector(".event-code")!.Change("cake");
         cut.FindAll(".community-event").Last().QuerySelector(".event-end")!.Change("yesterday");
-        cut.Find("#community-drops-maps").Change("Lorencia");
         cut.Find("#community-save").Click();
         cut.WaitForState(() => cut.FindAll("#community-errors li").Count > 0, LoadTimeout);
         var errors = cut.Find("#community-errors").TextContent;
         Assert.That(errors, Does.Contain(string.Format(Resources.CommunityErrorDuplicateCode, "event2")));
         Assert.That(errors, Does.Contain(string.Format(Resources.CommunityErrorDates, "event2")));
-        Assert.That(errors, Does.Contain(string.Format(Resources.CommunityErrorMap, "Lorencia")));
         Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
+        Assert.That(cut.FindAll(".community-event").Last().QuerySelector(".event-end")!.GetAttribute("type"), Is.EqualTo("text"), "a time which can't be read stays visible");
+        Assert.That(Community.Apply(new CommunityConfiguration(), [], "x", "Lorencia"), Is.EqualTo(new[] { string.Format(Resources.CommunityErrorDropItem, "x"), string.Format(Resources.CommunityErrorMap, "Lorencia") }));
+    }
+
+    /// <summary>
+    /// The lines say in both languages what an event gives, how a post reads and which drops are posted.
+    /// </summary>
+    /// <param name="language">The language.</param>
+    /// <param name="eventText">The words about the event.</param>
+    /// <param name="postText">The words about a post.</param>
+    /// <param name="dropText">The words about the drops.</param>
+    [TestCase("en", "Who types the code CAKE gets 20 Goblin Points, once per account.", "The guild Heroes reached level 5!", "These drops get a post: excellent items or ancient items, on every map.")]
+    [TestCase("vi", "Ai nhập mã CAKE được 20 Điểm Goblin, mỗi tài khoản một lần.", "Bang hội Heroes đã lên cấp 5!", "Đăng tin khi rơi: đồ hoàn hảo hoặc đồ thần, ở mọi bản đồ.")]
+    public void SaysInPlainWordsWhatHappens(string language, string eventText, string postText, string dropText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var cut = this._context.Render<Community>();
+        cut.WaitForState(() => cut.FindAll(".community-event").Count == 1, LoadTimeout);
+        Assert.That(cut.Find(".community-event summary").TextContent, Does.Contain(eventText));
+        Assert.That(cut.Find("[data-kind='GuildLevelUp'] summary").TextContent, Does.Contain(postText));
+        Assert.That(cut.Find("#community-drops .event-card__summary").TextContent, Does.Contain(dropText));
+        Assert.That(cut.FindAll("table"), Is.Empty);
     }
 
     /// <summary>
@@ -165,9 +198,9 @@ public sealed class CommunityPageTests
         var engine = new CommunityEngine(new CommunityConfiguration(), CommunityStore.Open(this._fileName));
         var (_, code) = engine.RequestZalo("test7", "Ann", "Ann Zalo", DateTime.UtcNow);
         var cut = this._context.Render<Community>();
-        cut.WaitForState(() => cut.FindAll("#community-zalo tbody tr").Count == 1, LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#community-zalo .zalo-claim").Count == 1, LoadTimeout);
         Assert.That(cut.Find("#community-zalo").TextContent, Does.Contain(code!).And.Contain("Ann Zalo"));
-        cut.Find("tr[data-login='test7'] .zalo-approve").Click();
+        cut.Find("[data-login='test7'] .zalo-approve").Click();
         cut.WaitForState(() => cut.FindAll("#community-zalo-empty").Count == 1, LoadTimeout);
         Assert.That(engine.ZaloToPay().Single().LoginName, Is.EqualTo("test7"));
         Assert.That(cut.Find("#community-zalo-decided").TextContent, Does.Contain(Resources.CommunityApprovedWaiting));
@@ -192,4 +225,6 @@ public sealed class CommunityPageTests
         Assert.That(vietnamese.Find("h1").TextContent, Is.EqualTo("Cộng đồng"));
         Assert.That(vietnamese.Markup, Does.Contain("Duyệt").Or.Contain("Sự kiện cộng đồng"));
     }
+
+    private static ObjectsField Objects(IRenderedComponent<Community> cut, string id) => cut.FindComponents<ObjectsField>().Single(field => field.Instance.Id == id).Instance;
 }

@@ -54,7 +54,12 @@ public sealed class TeamPermissionsPageTests
         Assert.That(cut.Markup, Does.Contain("Roles &amp; permissions"));
         Assert.That(cut.Markup, Does.Contain("API keys"));
 
+        // One tab at a time; the gift authority belongs to the members and is there once.
+        Assert.That(cut.FindAll("#team-gift-authority"), Has.Count.EqualTo(1));
+        Assert.That(cut.Markup, Does.Not.Contain("Moderator"));
+
         cut.FindAll("button.nav-link")[1].Click();
+        Assert.That(cut.FindAll("#team-gift-authority"), Is.Empty);
         Assert.That(cut.Markup, Does.Contain("Support"));
         Assert.That(cut.Markup, Does.Contain("Moderator"));
         Assert.That(cut.Markup, Does.Contain("Event manager"));
