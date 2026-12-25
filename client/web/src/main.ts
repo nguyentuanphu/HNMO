@@ -470,6 +470,7 @@ const notNearby = (name: string) => chat.add(`${name} is not nearby.`, 'system')
 const chat = new Chat({
   click: () => sounds.click(),
   owner: () => state.online?.hero.name ?? '',
+  realm: () => ({ season: playedServer?.column, account: playedAccount }),
   titlePrefix: (name) => state.customRanks?.chatPrefix(name) ?? null,
   nameActions: {
     party: (name) => { const p = playerNamed(name); if (p) state.party?.invite(p); else notNearby(name); },
@@ -1824,6 +1825,8 @@ const destinationGone = (): string => (currentLanguage() === 'vi'
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
 let playedServer: ArenaHome | null = null;
+/** The account which plays. */
+let playedAccount = '';
 
 /** The Arena as the Arena window sees it: the shared discovery of the web server's seasons.json (net/realmDiscovery.ts). */
 const arenaRealm: ArenaRealm = {
@@ -2150,6 +2153,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  playedAccount = settings.username;
   setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
