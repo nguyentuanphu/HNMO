@@ -440,6 +440,12 @@
   <data name="FixSocketSeedCraftingUpdatePlugIn_Description" xml:space="preserve">
     <value>Diese Aktualisierung setzt die richtigen Einstellungen für die Herstellung von Sockel-Samen.</value>
   </data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
+  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Box +3 gibt den Stab der Auferstehung statt des Donnerstabs, und die Box +4 gibt die vier göttlichen Waffen des Erzengels nicht mehr. Eine Box, deren Gegenstände du geändert hast, bleibt, wie sie ist.</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Glücksmünze</value></data>
+  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Gegenständen die Glücksmünze hinzu, die der Tausch bei Delgado und /luckycoin verlangen.</value></data>
+  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Beute der Bosse, GM-Geschenk und goldene Monster</value></data>
+  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gibt neun Bossen (von Kundun bis Medusa) eigene Beute, füllt das leere GM-Geschenk und fügt die goldenen Monster 493 bis 502 hinzu. Bosse und Boxen, die schon Beute haben, bleiben, wie sie sind.</value></data>
   <data name="FixWarriorMorningStarPlugIn_Name" xml:space="preserve">
     <value>Korrektur des Morning Star des Warrior-Sets</value>
   </data>
@@ -1016,10 +1022,14 @@
   <data name="AuditDataFixesUpdatePlugIn_Description" xml:space="preserve"><value>Übernimmt Datenkorrekturen der Prüfung vom 25.11.2026, die bisher nur für neue Server galten: Laden von Hanzo dem Schmied (zwei Waffen auf einem Platz, ein Morgenstern auf dem Platz des Streitkolbens); in Season 6 außerdem die Chance auf exzellenten Schaden des Kantata-Sets (jeder Treffer war exzellent) und den SD der Guardian-Option auf Stiefeln (700) sowie in Season 6 die normalen Gegenstände der Blauen Schokoladenbox und der Tiefblauen Bonbonbox (sie gaben nur Zen oder exzellente Gegenstände).</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Name" xml:space="preserve"><value>Segenstrank nur für die Belagerung</value></data>
   <data name="BlessPotionSiegeOnlyUpdatePlugIn_Description" xml:space="preserve"><value>Der Segenstrank erhöht den Schaden gegen Monster und Spieler nicht mehr; nur noch gegen Tore und Statuen der Burgbelagerung.</value></data>
+  <data name="EffectNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Effektnamen</value></data>
+  <data name="EffectNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der magischen Effekte durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Name" xml:space="preserve"><value>Chaos-Karten und Kombinationen hinzufügen</value></data>
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die vier Chaos-Karten (14-54, 14-92, 14-93, 14-95) hinzu, verknüpft die Kombination beim Chaos-Karten-Meister (MixType 40) und aktiviert die zugehörigen Shop-Pakete.</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>Season 6: Episode-1/2-Quests und Episode-19-Belohnungen</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die fehlenden Episode-1-Anfänger- und Episode-2-Chaos-Castle-Quests für NPC 257 hinzu und gleicht alle 120 Episode-19-Zufallsquest-Belohnungen (Erfahrung und Zen) an die Season-6-Serversuite an.</value></data>
+  <data name="QuestKillsUpdatePlugIn_Name" xml:space="preserve"><value>Monster von zehn Quests</value></data>
+  <data name="QuestKillsUpdatePlugIn_Description" xml:space="preserve"><value>Zehn Quests des Elfensoldaten verlangen die richtigen Monster und Anzahlen (Summoner 15 bis 25; Stufen 80 bis 100, 141 bis 160 und 206 bis 209). Vom Betreiber geänderte Quests bleiben erhalten.</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item-Sets, Quest-Belohnungen und Kombinationen der Referenzdaten</value></data>
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Korrigiert die Ancient-Sets Karis und Berserker, ergänzt die Set-Boni der Glücksrüstungen und korrigiert Quest-Belohnungen, die angezeigten Werte von acht Master-Skills, die Position eines Master-Skills und die Chance auf eine exzellente Option der Flügel der 3. Stufe (nicht in Season 9). Vom Host geänderte Werte bleiben erhalten.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Ancient-Sets 50 bis 63</value></data>
@@ -1028,10 +1038,6 @@
   <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Entfernt Deruvish (Acheron) und Ellin (Loren-Markt) von ihren Karten, weil es bei ihnen noch nichts zu tun gibt. Ein NPC, den du versetzt oder geändert hast, bleibt.</value></data>
   <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamesische Fertigkeitsnamen</value></data>
   <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Ersetzt die maschinell übersetzten vietnamesischen Namen der Fertigkeiten durch korrigierte. Vom Betreiber geänderte Namen bleiben erhalten.</value></data>
-  <data name="BoxOfKundunItemsUpdatePlugIn_Name" xml:space="preserve"><value>Gegenstände der Boxen des Kundun +3 und +4</value></data>
-  <data name="BoxOfKundunItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Box +3 gibt den Stab der Auferstehung statt des Donnerstabs, und die Box +4 gibt die vier göttlichen Waffen des Erzengels nicht mehr. Eine Box, deren Gegenstände du geändert hast, bleibt, wie sie ist.</value></data>
-  <data name="LuckyCoinItemUpdatePlugIn_Name" xml:space="preserve"><value>Glücksmünze</value></data>
-  <data name="LuckyCoinItemUpdatePlugIn_Description" xml:space="preserve"><value>Fügt den Gegenständen die Glücksmünze hinzu, die der Tausch bei Delgado und /luckycoin verlangen.</value></data>
-  <data name="BossDropsUpdatePlugIn_Name" xml:space="preserve"><value>Beute der Bosse, GM-Geschenk und goldene Monster</value></data>
-  <data name="BossDropsUpdatePlugIn_Description" xml:space="preserve"><value>Gibt neun Bossen (von Kundun bis Medusa) eigene Beute, füllt das leere GM-Geschenk und fügt die goldenen Monster 493 bis 502 hinzu. Bosse und Boxen, die schon Beute haben, bleiben, wie sie sind.</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Loren-Markt-Händler (683–688)</value></data>
+  <data name="SeasonNineMarketShopsUpdatePlugIn_Description" xml:space="preserve"><value>Stattet die sechs Händler im Loren-Markt (683–688) im Season-9-Betrieb mit ihren Läden aus und stellt sie auf die Karte.</value></data>
 </root>

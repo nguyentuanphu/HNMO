@@ -36,4 +36,7 @@
   <data name="PentagramWindowHint" xml:space="preserve">
     <value>在这里可以合成艾尔特。五芒星窗口也可以用 Ctrl+P 打开。</value>
   </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>您的账号已达到最大角色数量。</value>
+  </data>
 </root>

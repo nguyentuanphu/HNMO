@@ -1054,4 +1054,7 @@ Inventarerweiterungen: {18}</value>
   <data name="ProtectedItemsKept" xml:space="preserve">
     <value>{0} geschützte Gegenstände wurden behalten (gesperrt, als mögliches Duplikat zurückgehalten, gebunden oder durch das zweite Passwort geschützt).</value>
   </data>
+  <data name="AccountCharacterSlotsFull" xml:space="preserve">
+    <value>Dein Konto hat die maximale Anzahl an Charakteren erreicht.</value>
+  </data>
 </root>

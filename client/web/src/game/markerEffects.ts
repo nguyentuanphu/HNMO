@@ -18,8 +18,9 @@
 
 import * as THREE from 'three';
 import type { WorldObject } from '../formats.js';
-import type { EffectType, ParticleType, SpriteType } from '../render/effects/types.js';
+import type { EffectType, JointType, ParticleType, SpriteType } from '../render/effects/types.js';
 import { RESTING_CLOUD_TICKS } from '../render/effects/core.js';
+import { DUST_TICKS } from '../render/effects/olderMapParticles.js';
 
 /** What a marker gives off. */
 export type MarkerEffect =
@@ -40,6 +41,8 @@ export type OlderMapEffect =
   | 'mistGreen' | 'mistTeal' | 'mistSwampGreen' | 'mistSwampBlue' | 'mistKanturu' | 'mistFire' | 'mistIce' | 'mistPoison'
   | 'fallFoam' | 'fallFoamWide' | 'fallFoamFast' | 'fallThin' | 'fallBillow' | 'fallTeal' | 'fallSlow' | 'fallSlowRare'
   | 'splash' | 'splashHigh' | 'splashWide' | 'dropsSink' | 'dropsRise' | 'bubblesTeal'
+  | 'bubbles' | 'bubblesLarge' | 'dust' | 'sandFall' | 'ventBrown' | 'ventBurst' | 'geyser' | 'groundFlicker'
+  | 'butterflyGreen' | 'butterflyBlue' | 'butterflyYellow' | 'butterflyLarge' | 'boltDown' | 'boltWest' | 'boltSouth' | 'boltShort'
   | 'glowRed' | 'glowBlue' | 'glowTeal' | 'glowNight' | 'glowLamp' | 'lightsRising' | 'lightSpring';
 
 /** The marker types of each map and what they give off, by map number (rows: maps, then type → effect). */
@@ -98,28 +101,31 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
   // --- The older maps -------------------------------------------------------------------------------------------------
   // Kalima (GMHellas.cpp).
   [[24, 25, 26, 27, 28, 29, 36], { 35: 'lightSpring', 36: 'flameBlueSmall', 37: 'fallFoam', 38: 'fallThin', 39: 'splash', 40: 'fallBillow' }],
+  // Atlans and Tarkan (ZzzObject.cpp).
+  [[7], { 22: 'bubbles' }],
+  [[8], { 60: 'dust', 70: 'sandFall', 76: 'ventBrown', 83: 'ventBurst' }],
   // Valley of Loren (GMBattleCastle.cpp), as while no siege runs.
   [[30], { 0: 'flameTall', 52: 'fallFoamFast', 54: 'splash' }],
   // Land of Trials (GMHuntingGround.cpp).
-  [[31], { 3: 'dropsSink', 42: 'emberLight', 53: 'smokeRed' }],
+  [[31], { 1: 'butterflyGreen', 44: 'butterflyBlue', 45: 'butterflyYellow', 3: 'dropsSink', 42: 'emberLight', 53: 'smokeRed' }],
   // Aida (GMAida.cpp) and the character scene with its files.
   [[33, 54], {
-    56: 'mistFall', 57: 'mistSpray', 58: 'mistDrift', 59: 'cloudBlue', 62: 'cloudGrey', 63: 'cloudBrown', 67: 'lowFlame',
+    56: 'mistFall', 57: 'mistSpray', 58: 'mistDrift', 59: 'cloudBlue', 60: 'butterflyLarge', 62: 'cloudGrey', 63: 'cloudBrown', 67: 'lowFlame',
   }],
   // Crywolf (GMCrywolf1st.cpp), in peace, and its second map (GMCryingWolf2nd.cpp).
   [[34], { 57: 'flameSmoke', 71: 'flameSmall', 72: 'smokeLamp', 77: 'mistGreen', 78: 'mistTeal' }],
   [[35], { 2: 'smokeDark', 3: 'flame', 6: 'cloudGathering' }],
   // Kanturu and the GM area (GM_Kanturu_1st.cpp), the Relics (GM_Kanturu_2nd.cpp), the Refinery Tower (GM_Kanturu_3rd.cpp).
   [[37, 40, 68], {
-    59: 'smokeDark', 60: 'emberLight', 61: 'flameTall', 62: 'mistKanturu', 81: 'mistFall', 82: 'mistSpray', 83: 'mistDrift',
+    37: 'butterflyLarge', 97: 'bubblesLarge', 59: 'smokeDark', 60: 'emberLight', 61: 'flameTall', 62: 'mistKanturu', 81: 'mistFall', 82: 'mistSpray', 83: 'mistDrift',
     107: 'cloudMist', 108: 'cloudShade',
   }],
   [[38], {
     45: 'cloudWhite', 46: 'cloudMist', 47: 'cloudShade', 48: 'cloudNight', 49: 'cloudBlue', 50: 'fogBlue', 51: 'fogRed', 52: 'dropsRise',
-    53: 'bubblesTeal',
+    53: 'bubblesTeal', 54: 'boltDown', 56: 'boltWest', 65: 'boltSouth',
   }],
   [[39], {
-    1: 'cloudSea', 11: 'cloudPlain', 32: 'bubblesTeal', 46: 'cloudShadeDeep', 48: 'cloudNight', 49: 'cloudSeaDeep', 50: 'cloudPlain4',
+    1: 'cloudSea', 11: 'cloudPlain', 32: 'bubblesTeal', 45: 'groundFlicker', 47: 'boltShort', 46: 'cloudShadeDeep', 48: 'cloudNight', 49: 'cloudSeaDeep', 50: 'cloudPlain4',
     52: 'flameBlueSmall', 53: 'risingSmoke',
   }],
   // The third class change quest (GM3rdChangeUp.cpp).
@@ -143,9 +149,10 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
   // Santa's Village (GMSantaTown.cpp): coloured lights.
   [[62], { 26: 'glowRed', 27: 'glowBlue', 28: 'glowTeal' }],
   // Vulcanus (GM_PK_Field.cpp) and Doppelganger's volcano map (GMDoppelGanger2.cpp).
-  [[63, 66], { 1: 'fireSmoke', 2: 'fogBlack', 3: 'fogRed', 5: 'smokeDark', 6: 'fireBox' }],
+  [[63, 66], { 0: 'geyser', 1: 'fireSmoke', 2: 'fogBlack', 3: 'fogRed', 5: 'smokeDark', 6: 'fireBox' }],
   // The marks of Doppelganger's other maps (GMDoppelGanger2.cpp to 4).
   [[66, 67, 68], { 47: 'iceFlame', 48: 'lightsRising' }],
+  [[67], { 22: 'bubbles' }],
   // The duel arena (GMDuelArena.cpp).
   [[64], { 34: 'emberLight', 35: 'smokeSoot', 36: 'fireBox' }],
   // Imperial Guardian and the new scenes (GMEmpireGuardian1.cpp to 4).
@@ -171,10 +178,10 @@ export const MARKERS_WITHOUT_EFFECT: Record<number, number[]> = {
   3: [38],
   4: [24, 25],
   6: [38],
-  // Bubbles (22) and a mark (39).
-  7: [22, 39],
-  // Tarkan's dust (60), eyes (63, 64) and smoking vents (70, 76, 83).
-  8: [60, 63, 64, 70, 76, 83],
+  // A mark.
+  7: [39],
+  // Tarkan's eyes: they shine by objectGlows.ts.
+  8: [63, 64],
   // Blood Castle: shown by the event's action, which isn't played here.
   ...sameList([11, 12, 13, 14, 15, 16, 17, 52], [9, 10]),
   // The login scene.
@@ -186,29 +193,23 @@ export const MARKERS_WITHOUT_EFFECT: Record<number, number[]> = {
   ...sameList([18, 19, 20, 21, 22, 23, 53], Array.from({ length: 18 }, (_, i) => 18 + i)),
   // Loren: meshes and marks of the siege, and the siege's own fire and smoke (42, 53).
   30: [11, 37, 41, 42, 43, 44, 45, 46, 47, 48, 53, 66, 67, 68, 69, 71, 72, 73, 74, 75, 76, 88],
-  // Butterflies (1, 44, 45).
-  31: [1, 44, 45],
-  // Butterflies (60) and ghosts (70).
-  ...sameList([33, 54], [60, 70]),
+  // Ghosts.
+  ...sameList([33, 54], [70]),
   // Falling ash in some weather (73), smoke while the wolf holds the fortress (74, 84), the statue's shine in the war (81-83).
   34: [73, 74, 81, 82, 83, 84],
   // Volcanic smoke (5).
   35: [5],
-  // Butterflies (37) and bubbles (97).
-  ...sameList([37, 40, 68], [37, 97]),
-  // Lightning (54, 55, 56, 65).
-  38: [54, 55, 56, 65],
-  // Lightning (45, 47) and marks (51, 57, 58, 70).
-  39: [45, 47, 51, 57, 58, 70],
+  // Small forked lightning.
+  38: [55],
+  // Marks.
+  39: [51, 57, 58, 70],
   // Volcanic smoke (5, 85), marks (86, 87, 91, 93) and sparks (90, 92).
   ...sameList([41, 42], [5, 85, 86, 87, 90, 91, 92, 93]),
   // An eagle (62) and figures on display (133-147, 149-155).
   51: [62, ...Array.from({ length: 15 }, (_, i) => 133 + i), ...Array.from({ length: 7 }, (_, i) => 149 + i)],
-  // The geyser (0) and sparks (4).
-  63: [0, 4],
-  66: [0, 4],
-  // Bubbles (22).
-  67: [22],
+  // Sparks.
+  63: [4],
+  66: [4],
   // Bursts of fire (85).
   ...sameList([69, 70, 71, 72, 73, 74], [85]),
   // A mark.
@@ -264,7 +265,8 @@ export interface MarkerEffectTarget {
   createParticle(type: ParticleType, position: THREE.Vector3, angle: THREE.Vector3, light: THREE.Vector3, subType?: number, scale?: number): void;
   createSprite(type: SpriteType, position: THREE.Vector3, scale: number, light: THREE.Vector3): void;
   groundLight(at: THREE.Vector3, r: number, g: number, b: number, range: number): void;
-  createEffect(type: EffectType, position: THREE.Vector3, angle: THREE.Vector3, light: THREE.Vector3, subType?: number): unknown;
+  createEffect(type: EffectType, position: THREE.Vector3, angle: THREE.Vector3, light: THREE.Vector3, subType?: number, owner?: null, scale?: number): unknown;
+  createJoint(type: JointType, position: THREE.Vector3, target: THREE.Vector3, angle: THREE.Vector3, subType?: number, owner?: null, scale?: number): unknown;
   counts(): { particles: number };
 }
 
@@ -290,6 +292,8 @@ const at = new THREE.Vector3();
 /** One marker's recipe: the chance a tick that it gives off particles, what it gives off, and its glow (every tick). */
 interface Recipe {
   chance: number;
+  /** When it works at all, for a box that rests between its bursts: resting, it takes nothing of the tick's budget. */
+  when?(fx: MarkerEffectTarget, e: MarkerEmitter): boolean;
   emit?(fx: MarkerEffectTarget, e: MarkerEmitter): void;
   glow?(fx: MarkerEffectTarget, e: MarkerEmitter): void;
 }
@@ -411,6 +415,35 @@ function leaningFlame(r: number, g: number, b: number): Recipe {
   };
 }
 
+/** Atlans's bubbles: four seconds on, four off. The desktop makes one a tick; here fewer, there are 845 boxes. */
+function bubbles(subType: number): Recipe {
+  return { ...puff('bubble', subType, 1 / 4), when: (fx, e) => (fx.time + e.phase * 1275) % 8000 >= 4000 };
+}
+
+/** A box's butterflies: each lives ten seconds, and a new one comes about every four. */
+function butterflies(subType: number): Recipe {
+  return { chance: 1 / 100, emit: (fx, e) => fx.createEffect('butterfly', e.position, e.angle, WHITE, subType, null, e.scale) };
+}
+
+/** Lightning into a machine; `size` gives the bolt's width. */
+function bolt(subType: number, chance: number, size: (e: MarkerEmitter) => number): Recipe {
+  return { chance, emit: (fx, e) => fx.createJoint('mapBolt', e.position, e.position, e.angle, subType, null, size(e)) };
+}
+const boltWidth = (): number => 30 + rand(10);
+
+/** Tarkan's vents smoke for half a second in ten, one after another by their angle (type 83). */
+function ventOpen(fx: MarkerEffectTarget, e: MarkerEmitter): boolean {
+  const time = fx.time % 10000 - 3500 - Math.trunc(e.angle.z) * 10;
+  return time > 0 && time < 500;
+}
+
+/** Vulcanus's geysers blow while a slow wave is within their own part of it (GM_PK_Field.cpp, type 0). */
+function geyserBlows(fx: MarkerEffectTarget, e: MarkerEmitter): boolean {
+  const from = 30 * (Math.trunc(e.position.x) % 3 + 1);
+  const level = (Math.sin(fx.time * 0.001) + 1) * 50;
+  return level >= from && level <= from + (from === 90 ? 10 : 40);
+}
+
 const SMOKE_DARK = puff('mapSmoke', 21, 1 / 3);
 const SMOKE_DARK_WIDE = puff('mapSmoke', 21, 1 / 3, [1, 1, 1], 0, 2);
 const FLAME: Recipe = { ...puff('trueFire', 5, 1 / 3), glow: FIRE_LIGHT };
@@ -476,6 +509,40 @@ const OLDER_MAP_RECIPES: Record<OlderMapEffect, Recipe> = {
   dropsSink: puff('mapSpray', 3, 1 / 3),
   dropsRise: puff('mapSpray', 7, 1 / 6),
   bubblesTeal: puff('twintailWater', 1, 1 / 3, [0.4, 0.6, 0.7]),
+  bubbles: bubbles(0),
+  bubblesLarge: bubbles(5),
+  dust: puff('ventSmoke', 6, 20 / DUST_TICKS),
+  sandFall: puff('ventSmoke', 7, 1 / 5),
+  ventBrown: { ...puff('ventSmoke', 4, 1), when: (fx) => fx.time % 5000 > 4500 },
+  ventBurst: {
+    chance: 1,
+    when: ventOpen,
+    emit: (fx, e) => {
+      fx.createParticle('ventSmoke', e.position, e.angle, WHITE, 8, e.scale);
+      if (rand(3)) return;
+      at.set(e.position.x + rand(128) - 64, e.position.y + rand(128) - 64, e.position.z);
+      fx.createParticle('ventSmoke', at, e.angle, WHITE, 4, e.scale * 0.5);
+      fx.createEffect(rand(2) ? 'stone1' : 'stone2', e.position, e.angle, WHITE);
+    },
+  },
+  // The desktop throws 20 a tick; here six.
+  geyser: { chance: 1, when: geyserBlows, emit: (fx, e) => { for (let i = 0; i < 6; i++) fx.createParticle('geyser', e.position, e.angle, WHITE, 6, e.scale); } },
+  groundFlicker: {
+    chance: 0,
+    glow: (fx, e) => {
+      if (rand(3)) return;
+      const l = (rand(4) + 3) * 0.3;
+      fx.groundLight(e.position, l, l, l, 1 + e.scale / 2);
+    },
+  },
+  butterflyGreen: butterflies(0),
+  butterflyBlue: butterflies(1),
+  butterflyYellow: butterflies(2),
+  butterflyLarge: butterflies(3),
+  boltDown: bolt(8, 1 / 20, boltWidth),
+  boltWest: bolt(9, 1 / 10, boltWidth),
+  boltSouth: bolt(10, 1 / 10, boltWidth),
+  boltShort: bolt(11, 1 / 5, (e) => e.scale * 15),
   glowRed: lamp(8, 0.8, 0.2, 0, 0.9, 0.1, 0.005),
   glowBlue: lamp(8, 0, 0.2, 0.8, 0.9, 0.1, 0.005),
   glowTeal: lamp(8, 0, 0.6, 0.6, 0.9, 0.1, 0.005),
@@ -641,7 +708,7 @@ export class MarkerEffects {
     for (const e of near) {
       const recipe = RECIPES[e.effect];
       recipe.glow?.(fx, e);
-      if (room <= 0 || !recipe.emit || Math.random() >= recipe.chance) continue;
+      if (room <= 0 || !recipe.emit || recipe.when?.(fx, e) === false || Math.random() >= recipe.chance) continue;
       recipe.emit(fx, e);
       room--;
       made++;
