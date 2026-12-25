@@ -55,6 +55,13 @@ public sealed class EscrowHostVndDetails
     /// <summary>Gets or sets UTC timestamp when host received buyer payment and released item.</summary>
     public DateTime? PaidAtUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets the money (VND) which arrived while the contract was held; 0 when none waits. It counts as the
+    /// buyer's payment when the hold ends, and is owed back when the contract is cancelled.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long PaidOnHoldVnd { get; set; }
+
     /// <summary>Gets or sets UTC dispute window expiry before seller payout unlocks.</summary>
     public DateTime? DisputeWindowEndsUtc { get; set; }
 

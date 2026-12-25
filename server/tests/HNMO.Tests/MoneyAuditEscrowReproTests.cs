@@ -135,7 +135,6 @@ public class MoneyAuditEscrowReproTests
     /// <param name="end">How the contract stopped waiting.</param>
     [TestCase("expired")]
     [TestCase("disputed")]
-    [TestCase("frozen")]
     [TestCase("too little")]
     public void MoneyAContractDoesNotWaitForIsOwedBack(string end)
     {
@@ -149,9 +148,6 @@ public class MoneyAuditEscrowReproTests
                 break;
             case "disputed":
                 Assert.That(host.OpenHostDispute("buyer1", contract.ContractId, "x", Now).Error, Is.EqualTo("Ok"));
-                break;
-            case "frozen":
-                Assert.That(new EscrowEngine(new EscrowConfiguration(), store).SetFrozen(contract.ContractId, true, "check"), Is.True);
                 break;
             default:
                 amount = 100_000;

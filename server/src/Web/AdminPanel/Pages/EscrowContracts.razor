@@ -311,7 +311,7 @@ else if (this._configuration is { } c)
             @foreach (var contract in this._contracts)
             {
                 var canFreeze = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid && !contract.FrozenByAdmin;
-                var canUnfreeze = contract.Status == EscrowContractStatus.Frozen || contract.FrozenByAdmin;
+                var canUnfreeze = EscrowEngine.CanUnfreeze(contract);
                 var canCancel = contract.Status is EscrowContractStatus.Open or EscrowContractStatus.Frozen
                     || (contract.FrozenByAdmin && contract.Status is not EscrowContractStatus.Completed and not EscrowContractStatus.Cancelled and not EscrowContractStatus.Expired);
                 <EditRow data-contract="@contract.ContractId" data-status="@contract.Status" @key="contract" CssClass="@(canUnfreeze ? "border-warning" : contract.Status == EscrowContractStatus.Disputed ? "border-danger" : null)" Title="@ContractTitle(contract)" Detail="@ContractDetail(contract)">
