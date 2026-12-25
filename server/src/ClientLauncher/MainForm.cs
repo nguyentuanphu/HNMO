@@ -2728,6 +2728,11 @@ public partial class MainForm : Form
         try
         {
             var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            if (this._brandTitleLabel is not null && this._topActionsPanel is not null)
+            {
+                var maxBrandW = Math.Max((int)Math.Round(180F * scale), this._topActionsPanel.Left - this._brandTitleLabel.Left - (int)Math.Round(12F * scale));
+                this._brandTitleLabel.Width = maxBrandW;
+            }
             var secGap = (this._signInWebsiteButton?.Margin.Horizontal ?? 4) + (this._playInBrowserButton?.Margin.Horizontal ?? 4);
             var requiredRightW = Math.Max(
                 this._playButton?.MinimumSize.Width ?? (int)Math.Round(280F * scale),

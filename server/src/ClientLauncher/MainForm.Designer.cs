@@ -148,7 +148,8 @@ partial class MainForm
         this._brandTitleLabel = new Label
         {
             Location = new Point(60, 14),
-            Size = new Size(280, 28),
+            Size = new Size(360, 28),
+            AutoEllipsis = true,
             Text = "HenryN Mu Online",
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = textLight,
