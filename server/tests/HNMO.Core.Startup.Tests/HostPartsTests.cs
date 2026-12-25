@@ -13,6 +13,8 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Tables;
 using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,6 +49,28 @@ internal class HostPartsTests
         Assert.That(
             new[] { "Serilog:WriteTo:0:Name", "Serilog:WriteTo:1:Args:path", "Serilog:WriteTo:File:Args:path", "Serilog:WriteTo:2:Args:path", "Other:Args:path" }.Select(x => configuration[x]),
             Is.EqualTo(new[] { "Console", expected, expected, "logs/errors.txt", "logs/log.txt" }));
+    }
+
+    /// <summary>An argument can choose another version than the one of the realm. Then the data come from the folder of that version.</summary>
+    /// <param name="season">The key of the realm.</param>
+    /// <param name="key">The key of the version.</param>
+    /// <param name="expected">The folder.</param>
+    [TestCase("s6", "season6", "s6")]
+    [TestCase("s6", "0.97d", "classic")]
+    [TestCase("s9", "season6", "s9")]
+    [TestCase("arena", "season6", "arena")]
+    [TestCase("classic", "season6", "s6")]
+    [TestCase("classic", "0.97d", "classic")]
+    public async Task ChosenVersionHasItsContentAsync(string season, string key, string expected)
+    {
+        var configuration = new ConfigurationManager();
+        var services = new ServiceCollection().AddLogging();
+        services.AddRealm(new RealmProfile(season), [], new StartupOptions([], _ => null), configuration, new NamedContents());
+        services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+        await using var provider = services.BuildServiceProvider();
+        var version = provider.GetRequiredService<IReadOnlyCollection<IDataInitializationPlugIn>>().Single(x => x.Key == key);
+        var exception = Assert.ThrowsAsync<InvalidOperationException>(() => version.CreateInitialDataAsync(1, false));
+        Assert.That(exception!.Message, Is.EqualTo($"The content of {expected}"));
     }
 
     [Test]
@@ -218,6 +242,21 @@ internal class HostPartsTests
         {
             this.Calls.Add(call);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>Contents which can't be read, but tell which one it is.</summary>
+    private sealed class NamedContents : HostExtensions
+    {
+        public override IGameContent GetContent(string season, IConfiguration configuration)
+        {
+            return new TableGameContent(Read, Read);
+
+            byte[] Read(string name) => throw new InvalidOperationException($"The content of {season}");
+        }
+
+        public override void AddPlugIns(PlugInManager plugInManager)
+        {
         }
     }
 }

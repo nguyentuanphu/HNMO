@@ -31,6 +31,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     private static readonly Counter<long> InvalidBlocksCounter = ConnectionMeter.CreateCounter<long>("InvalidBlocks");
     private static readonly UpDownCounter<long> ConnectionCountCounter = ConnectionMeter.CreateUpDownCounter<long>("ConnectionCount");
     private static readonly ActivitySource ConnectionActivitySource = new(MeterName);
+    private static readonly TimeSpan SendLimit = TimeSpan.FromSeconds(1);
     private static readonly AsyncLocal<Connection?> CurrentDisconnectOwner = new();
 
     private readonly IDuplexPipe duplexPipe;
@@ -193,6 +194,12 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
             catch
             {
                 // Ignore concurrent completion.
+            }
+
+            if (this.duplexPipe is SocketPipe socketPipe)
+            {
+                // The one who is disconnected should still see the reason.
+                await socketPipe.WaitUntilSentAsync(SendLimit).ConfigureAwait(false);
             }
 
             if (this.duplexPipe is IDisposable disposablePipe)

@@ -50,6 +50,15 @@ internal sealed class TestClient : IAsyncDisposable
     /// <summary>Gets the code of a hit. It's another one for the oldest version, too.</summary>
     public byte HitCode => this._version[0] == (byte)'0' ? (byte)0x15 : (byte)0x11;
 
+    /// <summary>Gets a value indicating whether the client has the extended packets.</summary>
+    public bool IsExtended => this._version[0] == (byte)'2';
+
+    /// <summary>Gets the length of an item in the packets of versions which aren't extended.</summary>
+    public int ItemLength => this._version[0] == (byte)'0' ? 4 : 12;
+
+    /// <summary>Gets the messages which came and nobody waited for, to explain a failure.</summary>
+    public string Messages => string.Join(" | ", this._packets.Where(x => x[2] == 0x0D).Select(x => string.Concat(Encoding.UTF8.GetString(x.AsSpan(3)).Where(c => !char.IsControl(c)))));
+
     /// <summary>Gets the codes of all packets which came, in their order.</summary>
     public string History => string.Join(' ', this._packets.Select(GetCode));
 

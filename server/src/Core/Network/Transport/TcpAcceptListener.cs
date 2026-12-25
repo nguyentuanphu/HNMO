@@ -402,7 +402,7 @@ public class Listener
                 return;
             }
 
-            var socketConnection = SocketConnection.Create(socket);
+            var socketConnection = new SocketPipe(SocketConnection.Create(socket));
             var decryptor = this.CreateDecryptor(socketConnection.Input);
             var encryptor = this.CreateEncryptor(socketConnection.Output);
             connection = new Connection(
