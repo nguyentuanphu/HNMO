@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -20,6 +21,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class GameplayRules : ComponentBase
 {
+    private const int AllMaps = -1;
+
     private MapRulesConfiguration _mapConfig = new();
     private BonusEventsConfiguration _bonusConfig = new();
     private CombatLimitsConfiguration _combatConfig = new();
@@ -27,11 +30,22 @@ public partial class GameplayRules : ComponentBase
     private bool _monsterAiActive = true;
     private GuildLimitsConfiguration _guildLimitsConfig = new();
     private bool _guildLimitsActive = true;
+    private PlugInSettingsEdit? _mapEdit;
+    private PlugInSettingsEdit? _bonusEdit;
+    private PlugInSettingsEdit? _combatEdit;
+    private PlugInSettingsEdit? _monsterAiEdit;
+    private PlugInSettingsEdit? _guildLimitsEdit;
     private bool _isLoading = true;
     private bool _isSaving;
+    private string? _savedMapRules;
+    private string? _savedBonusEvents;
+    private GameConfiguration? _game;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -48,9 +62,7 @@ public partial class GameplayRules : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static string SydneyTime(DateTime utc) =>
-        HNMO.Interfaces.HostSettings.ConvertFromUtc(utc)
-            .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    private TimeZoneInfo BonusZone => HNMO.Interfaces.HnmoTime.ResolveZone(this._bonusConfig.TimeZone);
 
     private static T CloneConfig<T>(T value)
         where T : new() =>
@@ -61,35 +73,12 @@ public partial class GameplayRules : ComponentBase
         this._isLoading = true;
         try
         {
-            var (mapExists, mapActive, mapSaved) = await PlugInSettings.ReadStoredAsync<MapRulesConfiguration>(this.PersistenceContextProvider, typeof(MapRulesPlugIn), default).ConfigureAwait(true);
-            var (bonusExists, bonusActive, bonusSaved) = await PlugInSettings.ReadStoredAsync<BonusEventsConfiguration>(this.PersistenceContextProvider, typeof(BonusEventsPlugIn), default).ConfigureAwait(true);
-            var (combatExists, combatActive, combatSaved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(this.PersistenceContextProvider, typeof(CombatLimitsPlugIn), default).ConfigureAwait(true);
-            var (monsterAiExists, monsterAiActive, monsterAiSaved) = await PlugInSettings.ReadStoredAsync<MonsterAiConfiguration>(this.PersistenceContextProvider, typeof(MonsterAiPlugIn), default).ConfigureAwait(true);
-            var (guildExists, guildActive, guildSaved) = await PlugInSettings.ReadStoredAsync<GuildLimitsConfiguration>(this.PersistenceContextProvider, typeof(GuildLimitsPlugIn), default).ConfigureAwait(true);
-
-            this._mapConfig = CloneConfig(mapSaved ?? new MapRulesConfiguration());
-            if (mapExists && !mapActive)
-            {
-                this._mapConfig.Enabled = false;
-            }
-
-            this._bonusConfig = CloneConfig(bonusSaved ?? new BonusEventsConfiguration());
-            if (bonusExists && !bonusActive)
-            {
-                this._bonusConfig.Enabled = false;
-            }
-
-            this._combatConfig = CloneConfig(combatSaved ?? new CombatLimitsConfiguration());
-            if (combatExists && !combatActive)
-            {
-                this._combatConfig.Enabled = false;
-            }
-
-            this._monsterAiConfig = CloneConfig(monsterAiSaved ?? new MonsterAiConfiguration());
-            this._monsterAiActive = !monsterAiExists || monsterAiActive;
-
-            this._guildLimitsConfig = CloneConfig(guildSaved ?? new GuildLimitsConfiguration());
-            this._guildLimitsActive = !guildExists || guildActive;
+            this._game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            await this.LoadMapRulesAsync().ConfigureAwait(true);
+            await this.LoadBonusEventsAsync().ConfigureAwait(true);
+            await this.LoadCombatLimitsAsync().ConfigureAwait(true);
+            await this.LoadMonsterAiAsync().ConfigureAwait(true);
+            await this.LoadGuildLimitsAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -100,6 +89,57 @@ public partial class GameplayRules : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    private async Task LoadMapRulesAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<MapRulesConfiguration>(this.PersistenceContextProvider, typeof(MapRulesPlugIn), default).ConfigureAwait(true);
+        this._mapConfig = CloneConfig(saved ?? new MapRulesConfiguration());
+        this._mapConfig.Enabled &= !exists || active;
+        this._mapEdit = PlugInSettingsEdit.Of(typeof(MapRulesPlugIn), saved, this._mapConfig.Enabled, this._mapConfig);
+        this._savedMapRules = JsonSerializer.Serialize(this._mapConfig);
+    }
+
+    private async Task LoadBonusEventsAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<BonusEventsConfiguration>(this.PersistenceContextProvider, typeof(BonusEventsPlugIn), default).ConfigureAwait(true);
+        this._bonusConfig = CloneConfig(saved ?? new BonusEventsConfiguration());
+        this._bonusConfig.Enabled &= !exists || active;
+        this._bonusEdit = PlugInSettingsEdit.Of(typeof(BonusEventsPlugIn), saved, this._bonusConfig.Enabled, this._bonusConfig);
+        this._savedBonusEvents = JsonSerializer.Serialize(this._bonusConfig);
+    }
+
+    private async Task LoadCombatLimitsAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<CombatLimitsConfiguration>(this.PersistenceContextProvider, typeof(CombatLimitsPlugIn), default).ConfigureAwait(true);
+        this._combatConfig = CloneConfig(saved ?? new CombatLimitsConfiguration());
+        this._combatConfig.Enabled &= !exists || active;
+        this._combatEdit = PlugInSettingsEdit.Of(typeof(CombatLimitsPlugIn), saved, this._combatConfig.Enabled, this._combatConfig);
+    }
+
+    private async Task LoadMonsterAiAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<MonsterAiConfiguration>(this.PersistenceContextProvider, typeof(MonsterAiPlugIn), default).ConfigureAwait(true);
+        this._monsterAiConfig = CloneConfig(saved ?? new MonsterAiConfiguration());
+        this._monsterAiActive = !exists || active;
+        this._monsterAiEdit = PlugInSettingsEdit.Of(typeof(MonsterAiPlugIn), saved, this._monsterAiActive, this._monsterAiConfig);
+    }
+
+    private async Task LoadGuildLimitsAsync()
+    {
+        var (exists, active, saved) = await PlugInSettings.ReadStoredAsync<GuildLimitsConfiguration>(this.PersistenceContextProvider, typeof(GuildLimitsPlugIn), default).ConfigureAwait(true);
+        this._guildLimitsConfig = CloneConfig(saved ?? new GuildLimitsConfiguration());
+        this._guildLimitsActive = !exists || active;
+        this._guildLimitsEdit = PlugInSettingsEdit.Of(typeof(GuildLimitsPlugIn), saved, this._guildLimitsActive, this._guildLimitsConfig);
+    }
+
+    /// <summary>The map rules and bonus events on the page hold something which isn't saved yet.</summary>
+    private bool HasUnsavedDropRules() => JsonSerializer.Serialize(this._mapConfig) != this._savedMapRules || JsonSerializer.Serialize(this._bonusConfig) != this._savedBonusEvents;
+
+    private void ChooseMap(MapRuleEntry rule, int number)
+    {
+        rule.MapNumber = (short)number;
+        rule.MapName = this._game?.Maps.FirstOrDefault(map => map.Number == number)?.Name.ToString() ?? string.Empty;
     }
 
     private void AddMapRule() => this._mapConfig.Rules.Add(new MapRuleEntry { MapNumber = 0, MapName = "Lorencia" });
@@ -128,48 +168,30 @@ public partial class GameplayRules : ComponentBase
     }
 
     private Task SaveMapRulesAsync() =>
-        this.SavePlugInAsync(typeof(MapRulesPlugIn), this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
+        this.SavePlugInAsync(this.LoadMapRulesAsync, this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
 
     private Task SaveBonusEventsAsync() =>
-        this.SavePlugInAsync(typeof(BonusEventsPlugIn), this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
+        this.SavePlugInAsync(this.LoadBonusEventsAsync, this._bonusEdit, this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
 
     private Task SaveCombatLimitsAsync() =>
-        this.SavePlugInAsync(typeof(CombatLimitsPlugIn), this._combatConfig, this._combatConfig.Enabled, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
+        this.SavePlugInAsync(this.LoadCombatLimitsAsync, this._combatEdit, this._combatConfig, this._combatConfig.Enabled, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
 
     private Task SaveMonsterAiAsync() =>
-        this.SavePlugInAsync(typeof(MonsterAiPlugIn), this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
+        this.SavePlugInAsync(this.LoadMonsterAiAsync, this._monsterAiEdit, this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
 
     private Task SaveGuildLimitsAsync() =>
-        this.SavePlugInAsync(typeof(GuildLimitsPlugIn), this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
+        this.SavePlugInAsync(this.LoadGuildLimitsAsync, this._guildLimitsEdit, this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
 
-    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
-        where T : class
+    private async Task SavePlugInAsync(Func<Task> reload, PlugInSettingsEdit? edit, object cfg, bool isActive, string successMessage)
     {
         this._isSaving = true;
         try
         {
-            var plugInTypeId = plugInType.GUID;
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<T>(this.PersistenceContextProvider, plugInType, default).ConfigureAwait(true);
-            if (active != isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
+            await edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(successMessage);
-            await this.LoadAsync().ConfigureAwait(true);
+
+            // Only this part is read again, so what was changed in the others and isn't saved yet stays.
+            await reload().ConfigureAwait(true);
         }
         catch (Exception ex)
         {

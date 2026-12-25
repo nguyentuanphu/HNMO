@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
 import { appendRequestedSeason } from './launchSeason.js';
 
 type Locale = 'en' | 'vi';
@@ -68,14 +69,14 @@ function render(): void {
     return;
   }
 
-  const server = guide.servers.find(candidate => candidate.id === selectedServer) ?? guide.servers[0];
+  const server = Array.isArray(guide.servers) ? (guide.servers.find(candidate => candidate.id === selectedServer) ?? guide.servers[0]) : undefined;
   if (!server) return;
   const serverLabel = text('label', label('Game server', 'Máy chủ'));
   const picker = document.createElement('select');
   picker.id = 'combat-guide-server';
   serverLabel.setAttribute('for', picker.id);
   for (const candidate of guide.servers) {
-    picker.add(new Option(candidate.name || label(`Server ${candidate.id}`, `Máy chủ ${candidate.id}`), String(candidate.id)));
+    picker.add(new Option(websiteServerName(candidate.id, candidate.name, vi ? 'vi' : 'en'), String(candidate.id)));
   }
   picker.value = String(server.id);
   picker.addEventListener('change', () => {

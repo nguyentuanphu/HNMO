@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging;
 /// Sends the server's weekly report to the HNMO developer's hub (owner's choice, 2026-11-20): once a week, with the
 /// bug reports the server's owner forwarded, the licence, version, system, uptime, players (the most at once against the
 /// limit, accounts and characters), crashes, the file check and the features on. Never player accounts, e-mails or IPs.
-/// It also fetches a licence the developer issued for this server's request, and goes back to the free limit when the
+/// It also fetches a licence the developer issued for this server's request or gave its linked account, and goes back to the free limit when the
 /// developer withdrew the licence. Once, at the first setup, it sends the first-setup report (<see cref="HostSetupReport"/>).
 /// </summary>
 internal sealed class DeveloperHubWeeklyService : BackgroundService
@@ -35,6 +35,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     private readonly ILogger<DeveloperHubWeeklyService> _logger;
     private readonly Func<bool> _isPrimaryHub;
     private readonly DateTime _startedUtc = DateTime.UtcNow;
+    private string? _heartbeatFailure;
 
     /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class.</summary>
     /// <param name="servers">The servers of this program.</param>
@@ -125,6 +126,30 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 await this.FetchLicenceAsync().ConfigureAwait(false);
             }
 
+            if ((DeveloperHub.IsGivenLicenceCheckDue(now) || DeveloperHub.IsSignInRenewalDue(now))
+                && await DeveloperHub.FetchGivenLicenceAsync(now).ConfigureAwait(false) is { Licence: { } given })
+            {
+                await HubLicenceInstaller.InstallAsync(given, this._licences, this._logger, keepBetter: true).ConfigureAwait(false);
+            }
+
+            if (DeveloperHub.IsHeartbeatDue(now))
+            {
+                try
+                {
+                    await this.SendLicenceHeartbeatAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    // The reports below don't depend on it; it is tried again in an hour.
+                    this._logger.LogWarning(ex, "HNMO developer hub: the server plan couldn't be confirmed this time.");
+                }
+            }
+
+            if (DeveloperHub.IsHostAgreementDue(now))
+            {
+                await DeveloperHub.SendHostAgreementsAsync(now).ConfigureAwait(false);
+            }
+
             var state = DeveloperHub.ReadState();
             if (state.SetupReportedUtc is null && (state.SetupTriedUtc is not { } setupTried || now - setupTried >= TimeSpan.FromHours(6)))
             {
@@ -152,10 +177,83 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
     private async Task FetchLicenceAsync()
     {
+        // An answered request is asked about again for a renewal; its older licence never replaces a better one in use.
+        var isAnswered = DeveloperHub.ReadState().Request is { Status: "issued" };
         var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(false);
         if (status == "issued" && licence is not null)
         {
-            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false);
+            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger, keepBetter: isAnswered).ConfigureAwait(false);
+        }
+    }
+
+    internal async Task<DeveloperHub.LicenceHeartbeatResult> SendLicenceHeartbeatAsync(HttpClient? client = null, bool? hasRealMachineIdOverride = null)
+    {
+        var result = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride).ConfigureAwait(false);
+        this.LogHeartbeatFailure(result);
+        if (result.Verified && !string.IsNullOrWhiteSpace(result.MigratedLicence))
+        {
+            await this.InstallMigratedLicenceAsync(result).ConfigureAwait(false);
+        }
+
+        if (result.Verified)
+        {
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            if (result.WithdrawnExtras)
+            {
+                this._logger.LogWarning("HNMO developer hub: paid extras on this server's licence were withdrawn; running with the Community plan's {Players}-player limit and all features.", LicensedPlayerLimit.DefaultMaximum);
+            }
+            else if (result.ConcurrentFlag)
+            {
+                this._logger.LogWarning("HNMO developer hub: this licence appears to be running in more than one place at the same time ({Observed}/{Allowed}). Nothing has been stopped.", result.ObservedConcurrentBoots, result.AllowedConcurrentBoots);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>One line when the plan can't be confirmed, another only when the reason changes. Never an address or the hub's own text.</summary>
+    private void LogHeartbeatFailure(DeveloperHub.LicenceHeartbeatResult result)
+    {
+        var reason = result switch
+        {
+            { Verified: true } or { Error: "free-or-hub-off" } => null,
+            { Sent: false, Error: "missing-licence-id-or-machine" or "proof-key-unavailable" } => result.Error,
+            { Sent: false } => "no connection",
+            { Status: { } status } => status,
+            _ when result.Error.Length <= 40 && result.Error.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') => result.Error,
+            _ => "refused",
+        };
+        if (reason == this._heartbeatFailure)
+        {
+            return;
+        }
+
+        this._heartbeatFailure = reason;
+        if (reason is not null)
+        {
+            this._logger.LogWarning("HNMO developer hub: the server plan couldn't be confirmed ({Reason}); it is tried again every hour.", reason);
+        }
+        else if (result.Verified)
+        {
+            this._logger.LogInformation("HNMO developer hub: the server plan can be confirmed again.");
+        }
+    }
+
+    /// <summary>Installs the replacement of a licence bound to the old computer-name id; only then the old binding ends.</summary>
+    private async Task InstallMigratedLicenceAsync(DeveloperHub.LicenceHeartbeatResult result)
+    {
+        var migrated = result.MigratedLicence!;
+        try
+        {
+            var installed = await HubLicenceInstaller.InstallAsync(migrated, this._licences, this._logger).ConfigureAwait(false);
+            if (installed is { IsValid: true } || !DeveloperHub.MayReplace(DeveloperHub.LicenceFile, migrated))
+            {
+                DeveloperHub.ConfirmLegacyMove(result);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._logger.LogWarning(ex, "HNMO developer hub: the replacement licence couldn't be saved; the current one stays in use.");
         }
     }
 

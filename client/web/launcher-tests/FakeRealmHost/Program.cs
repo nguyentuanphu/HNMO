@@ -10,6 +10,13 @@ if (exeName is "pg_ctl" or "initdb" or "psql")
 }
 
 var season = (Environment.GetEnvironmentVariable("HNMO_SEASON") ?? "s6").Trim().ToLowerInvariant();
+// Next to a Shared Host, the Shared Host holds the connect ports; a season's own program has none.
+var hostMode = Environment.GetEnvironmentVariable("HNMO_HOST_MODE")?.Trim().ToLowerInvariant();
+if (hostMode == "shared")
+{
+    season = "shared";
+}
+
 var adminUrl = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:0";
 var shutdownToken = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN") ?? string.Empty;
 var settingsFile = Environment.GetEnvironmentVariable("HNMO_SETTINGS_FILE") ?? string.Empty;
@@ -115,7 +122,7 @@ var offset = season switch
     "classic" => 300,
     _ => 0,
 };
-var connectPort = baseConnectPort + offset;
+var connectPort = hostMode == "realm" ? 0 : baseConnectPort + offset;
 var adminPort = Uri.TryCreate(adminUrl.Split(';')[0], UriKind.Absolute, out var parsedAdmin) ? parsedAdmin.Port : 0;
 
 if (ReadIntDirective("start-delay-ms", 0) is > 0 and var startDelayMs)
@@ -127,16 +134,6 @@ if (HasDirective("fail-early-exit"))
 {
     File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EARLY_EXIT:{Environment.ProcessId}"]);
     return ReadIntDirective("early-exit-code", 17);
-}
-
-using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);
-connectListener.Start();
-
-TcpListener? adminListener = null;
-if (adminPort > 0)
-{
-    adminListener = new TcpListener(IPAddress.Loopback, adminPort);
-    adminListener.Start();
 }
 
 void WriteTextAtomic(string path, string content)
@@ -174,6 +171,17 @@ AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"),
     $"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}",
     $"PROGRAM_COUNT:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT") ?? "unset"}",
 ]);
+
+// After the lines above: an open port means "started" to the launcher, and a test reads them right after that.
+using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);
+connectListener.Start();
+
+TcpListener? adminListener = null;
+if (adminPort > 0)
+{
+    adminListener = new TcpListener(IPAddress.Loopback, adminPort);
+    adminListener.Start();
+}
 
 using var shutdownCts = new CancellationTokenSource();
 var exitCode = 0;

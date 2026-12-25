@@ -27,16 +27,16 @@
 			</div>
 			<div class="s9-card">
 				<div class="s9-btn-row">
-					<div class="s9-btn" data-attr-disabled="in_flight ? 'disabled' : null" data-event-click="rummy_cmd('status')">
+					<div class="s9-btn" data-class-disabled="in_flight" data-event-click="rummy_cmd('status')">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_status_label}}</span>
 					</div>
-					<div class="s9-btn" data-attr-disabled="(!event_enabled || in_flight) ? 'disabled' : null" data-event-click="rummy_cmd('combine')">
+					<div class="s9-btn" data-class-disabled="!event_enabled || in_flight" data-event-click="rummy_cmd('combine')">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_combine_label}}</span>
 					</div>
-					<div class="s9-btn" data-attr-disabled="(!event_enabled || in_flight) ? 'disabled' : null" data-event-click="rummy_cmd('start')">
+					<div class="s9-btn" data-class-disabled="!event_enabled || in_flight" data-event-click="rummy_cmd('start')">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_start_label}}</span>
 					</div>
-					<div class="s9-btn" data-attr-disabled="(!event_enabled || !game_active || in_flight) ? 'disabled' : null" data-event-click="rummy_cmd('finish')">
+					<div class="s9-btn" data-class-disabled="!event_enabled || !game_active || in_flight" data-event-click="rummy_cmd('finish')">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_finish_label}}</span>
 					</div>
 				</div>
@@ -44,13 +44,17 @@
 			<div class="s9-card">
 				<div class="s9-line"><span class="sharp-text s9-text" data-style-font-size="text_px + 'px'">{{select_prompt}}</span></div>
 				<div class="s9-btn-row">
-					<div class="s9-btn" data-for="s : slots" data-class-selected="s.selected" data-class-occupied="s.occupied" data-attr-disabled="!s.occupied ? 'disabled' : null" data-event-click="rummy_toggle(s.index)">
+					<div class="s9-btn" data-for="s : slots" data-class-selected="s.selected" data-class-occupied="s.occupied" data-class-disabled="!s.occupied" data-event-click="rummy_toggle(s.index)">
+						<div data-attr-class="'s9-card-art ' + s.art"></div>
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{s.label}}</span>
 					</div>
 				</div>
 				<div class="s9-btn-row">
 					<div class="s9-btn" data-if="can_match" data-event-click="rummy_match">
 						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_match_label}}</span>
+					</div>
+					<div class="s9-btn" data-if="can_throw" data-event-click="rummy_throw">
+						<span class="sharp-text s9-btn-label" data-style-font-size="text_px + 'px'">{{btn_throw_label}}</span>
 					</div>
 				</div>
 			</div>

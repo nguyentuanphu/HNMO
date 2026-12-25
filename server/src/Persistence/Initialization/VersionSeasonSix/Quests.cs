@@ -128,7 +128,7 @@ internal class Quests : InitializerBase
         // Rewards:
         var pointReward = this.Context.CreateNew<QuestReward>();
         pointReward.SetGuid(infiltrationOfBarracks.Number, (short)QuestRewardType.LevelUpPoints);
-        pointReward.Value = 10;
+        pointReward.Value = 20;
         pointReward.RewardType = QuestRewardType.LevelUpPoints;
         infiltrationOfBarracks.Rewards.Add(pointReward);
     }
@@ -192,7 +192,7 @@ internal class Quests : InitializerBase
 
         // Rewards:
         var pointReward = this.Context.CreateNew<QuestReward>();
-        pointReward.Value = 20;
+        pointReward.Value = 10;
         pointReward.RewardType = QuestRewardType.LevelUpPoints;
         evidenceOfStrength.Rewards.Add(pointReward);
     }
@@ -211,7 +211,7 @@ internal class Quests : InitializerBase
         secretDarkStone.RequiredStartMoney = 2000000;
         secretDarkStone.MinimumCharacterLevel = 220;
         secretDarkStone.QualifiedCharacter = this.GetCharacterClass(CharacterClassNumber.BladeKnight);
-        this.AddItemRequirement(secretDarkStone, 14, Quest.BrokenSwordNumber, 1, 78, 108);
+        this.AddItemRequirement(secretDarkStone, 14, Quest.BrokenSwordNumber, 1, 72, 108);
 
         // Rewards:
         // Combo Skill
@@ -384,7 +384,7 @@ internal class Quests : InitializerBase
             .WithExperienceReward(6000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.DisposeOfTheTownPlunderersSummoner), 18, 3, 7, 8, 15, 25, 257, CharacterClassNumber.Summoner)
-            .WithMonsterKillRequirement(15, 419, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(15, 421, this.Context, this.GameConfiguration)
             .WithExperienceReward(6000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.BossOfPredatorTreatmentMagicGladiator), 18, 9, 10, 14, 26, 35, 257, CharacterClassNumber.MagicGladiator)
@@ -541,13 +541,13 @@ internal class Quests : InitializerBase
             .WithExperienceReward(43000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon1MagicGladiator), 18, 35, 37, 38, 91, 100, 257, CharacterClassNumber.MagicGladiator)
-            .WithMonsterKillRequirement(50, 9, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 17, this.Context, this.GameConfiguration)
             .WithExperienceReward(43000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon1DarkLord), 18, 35, 37, 38, 91, 100, 257, CharacterClassNumber.DarkLord)
-            .WithMonsterKillRequirement(50, 9, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 17, this.Context, this.GameConfiguration)
             .WithExperienceReward(43000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon1RageFighter), 18, 35, 37, 38, 91, 100, 257, CharacterClassNumber.RageFighter)
-            .WithMonsterKillRequirement(50, 9, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 17, this.Context, this.GameConfiguration)
             .WithExperienceReward(43000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon2MagicGladiator), 18, 39, 40, 42, 101, 110, 257, CharacterClassNumber.MagicGladiator)
@@ -643,38 +643,38 @@ internal class Quests : InitializerBase
             .WithExperienceReward(66000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6MagicGladiator), 18, 55, 56, 58, 141, 160, 257, CharacterClassNumber.MagicGladiator)
-            .WithMonsterKillRequirement(50, 18, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(15, 18, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6DarkLord), 18, 55, 56, 58, 141, 160, 257, CharacterClassNumber.DarkLord)
-            .WithMonsterKillRequirement(50, 18, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(15, 18, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6RageFighter), 18, 55, 56, 58, 141, 160, 257, CharacterClassNumber.RageFighter)
-            .WithMonsterKillRequirement(50, 18, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(15, 18, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6SoulMaster), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.SoulMaster)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6DarkWizard), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.DarkWizard)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6BladeKnight), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.BladeKnight)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6DarkKnight), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.DarkKnight)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6MuseElf), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.MuseElf)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6FairyElf), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.FairyElf)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6BloodySummoner), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.BloodySummoner)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.SituationAtTheDungeon6Summoner), 18, 55, 57, 58, 141, 160, 257, CharacterClassNumber.Summoner)
-            .WithMonsterKillRequirement(15, 8, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithExperienceReward(72000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingRequestsForHelp1MagicGladiator), 18, 59, 60, 62, 161, 165, 257, CharacterClassNumber.MagicGladiator)
@@ -819,73 +819,73 @@ internal class Quests : InitializerBase
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1MagicGladiator), 18, 75, 76, 78, 190, 199, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(50, 37, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1DarkLord), 18, 75, 76, 78, 190, 199, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(50, 37, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1RageFighter), 18, 75, 76, 78, 190, 199, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(50, 37, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1SoulMaster), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1DarkWizard), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1BladeKnight), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1DarkKnight), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1MuseElf), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1FairyElf), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1BloodySummoner), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers1Summoner), 18, 75, 77, 78, 190, 199, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(50, 34, this.Context, this.GameConfiguration)
-            .WithExperienceReward(100000, this.Context);
+            .WithExperienceReward(110000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2MagicGladiator), 18, 79, 80, 82, 200, 209, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2DarkLord), 18, 79, 80, 82, 200, 209, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2RageFighter), 18, 79, 80, 82, 200, 209, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2SoulMaster), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2DarkWizard), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2BladeKnight), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2DarkKnight), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2MuseElf), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2FairyElf), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2BloodySummoner), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers2Summoner), 18, 79, 81, 82, 200, 209, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(50, 41, this.Context, this.GameConfiguration)
-            .WithExperienceReward(115000, this.Context);
+            .WithExperienceReward(120000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ContinuingAttacksOnBarriers3MagicGladiator), 18, 83, 84, 86, 210, 219, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(60, 35, this.Context, this.GameConfiguration)
@@ -924,98 +924,109 @@ internal class Quests : InitializerBase
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusMagicGladiator), 18, 87, 88, 90, 220, 229, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkLord), 18, 87, 88, 90, 220, 229, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusRageFighter), 18, 87, 88, 90, 220, 229, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusSoulMaster), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkWizard), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusBladeKnight), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkKnight), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusMuseElf), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusFairyElf), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusBloodySummoner), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusSummoner), 18, 87, 89, 90, 220, 229, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithExperienceReward(140000, this.Context);
+            .WithExperienceReward(160000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusMagicGladiator), 18, 91, 92, 94, 220, 229, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkLord), 18, 91, 92, 94, 220, 229, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusRageFighter), 18, 91, 92, 94, 220, 229, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(15, 38, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusSoulMaster), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkWizard), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusBladeKnight), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusDarkKnight), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusMuseElf), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusFairyElf), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusBloodySummoner), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ClearingAPathToIcarusSummoner), 18, 91, 93, 94, 220, 229, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(60, 40, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(140000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1SoulMaster), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1DarkWizard), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1BladeKnight), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1DarkKnight), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1MuseElf), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1FairyElf), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1BloodySummoner), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1Summoner), 18, 95, 96, 97, 230, 234, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
-            .WithExperienceReward(150000, this.Context);
+            .WithExperienceReward(170000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty1MagicGladiator), 18, 98, 99, 100, 230, 234, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(60, 62, this.Context, this.GameConfiguration)
@@ -1029,42 +1040,54 @@ internal class Quests : InitializerBase
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2MagicGladiator), 18, 101, 102, 103, 235, 239, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(180000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2DarkLord), 18, 101, 102, 103, 235, 239, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(180000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2RageFighter), 18, 101, 102, 103, 235, 239, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(180000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2SoulMaster), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2DarkWizard), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2BladeKnight), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2DarkKnight), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2MuseElf), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2FairyElf), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2BloodySummoner), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty2Summoner), 18, 104, 105, 106, 235, 239, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(60, 60, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(160000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty3), 18, 107, 108, 109, 240, 244, 257)
             .WithMonsterKillRequirement(60, 57, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 14, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 14, this.Context, this.GameConfiguration)
+            .WithExperienceReward(190000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.AdvancementOfTheReconnaissanceParty3), 18, 110, 111, 112, 240, 244, 257)
             .WithMonsterKillRequirement(60, 57, this.Context, this.GameConfiguration)
@@ -1076,17 +1099,18 @@ internal class Quests : InitializerBase
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle1), 18, 116, 117, 118, 245, 249, 257)
             .WithMonsterKillRequirement(80, 69, this.Context, this.GameConfiguration)
-            .WithItemReward(14, 13, this.Context, this.GameConfiguration);
+            .WithItemReward(14, 13, this.Context, this.GameConfiguration)
+            .WithExperienceReward(180000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle2MagicGladiator), 18, 119, 120, 121, 250, 254, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(80, 71, this.Context, this.GameConfiguration)
-            .WithExperienceReward(190000, this.Context);
+            .WithExperienceReward(210000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle2DarkLord), 18, 119, 120, 121, 250, 254, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(80, 71, this.Context, this.GameConfiguration)
-            .WithExperienceReward(190000, this.Context);
+            .WithExperienceReward(210000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle2RageFighter), 18, 119, 120, 121, 250, 254, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(80, 71, this.Context, this.GameConfiguration)
-            .WithExperienceReward(190000, this.Context);
+            .WithExperienceReward(210000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle2SoulMaster), 18, 122, 123, 124, 250, 254, 257, CharacterClassNumber.SoulMaster)
             .WithMonsterKillRequirement(80, 71, this.Context, this.GameConfiguration)
@@ -1117,81 +1141,92 @@ internal class Quests : InitializerBase
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3DarkWizard), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.DarkWizard)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3BladeKnight), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.BladeKnight)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3DarkKnight), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.DarkKnight)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3MuseElf), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.MuseElf)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3FairyElf), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.FairyElf)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3BloodySummoner), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.BloodySummoner)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3Summoner), 18, 125, 126, 127, 255, 259, 257, CharacterClassNumber.Summoner)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(220000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3MagicGladiator), 18, 128, 129, 130, 255, 259, 257, CharacterClassNumber.MagicGladiator)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(200000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3DarkLord), 18, 128, 129, 130, 255, 259, 257, CharacterClassNumber.DarkLord)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(200000, this.Context);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.RoadToFloatingCastle3RageFighter), 18, 128, 129, 130, 255, 259, 257, CharacterClassNumber.RageFighter)
             .WithMonsterKillRequirement(80, 70, this.Context, this.GameConfiguration)
             .WithItemReward(14, 13, this.Context, this.GameConfiguration)
             .WithItemReward(14, 14, this.Context, this.GameConfiguration)
-            .WithItemReward(12, 15, this.Context, this.GameConfiguration);
+            .WithItemReward(12, 15, this.Context, this.GameConfiguration)
+            .WithExperienceReward(200000, this.Context);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsFairyElf), 15, 1, 3, 2, 80, 90, 257, CharacterClassNumber.FairyElf)
-            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsSummoner), 15, 1, 3, 2, 80, 90, 257, CharacterClassNumber.Summoner)
-            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsDarkWizard), 15, 1, 4, 2, 80, 90, 257, CharacterClassNumber.DarkWizard)
-            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.TheBeginningOfRequestsDarkKnight), 15, 1, 4, 2, 80, 90, 257, CharacterClassNumber.DarkKnight)
-            .WithMonsterKillRequirement(50, 423, this.Context, this.GameConfiguration)
-            .WithMonsterKillRequirement(50, 20, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 422, this.Context, this.GameConfiguration)
+            .WithMonsterKillRequirement(50, 19, this.Context, this.GameConfiguration)
             .WithExperienceReward(60000, this.Context)
             .WithMoneyReward(1500000, this.Context)
             .WithItemReward(12, 15, this.Context, this.GameConfiguration);
@@ -1329,10 +1364,12 @@ internal class Quests : InitializerBase
             .WithItemReward(8, 40, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6BladeKnight), 15, 35, 36, 40, 141, 160, 257, CharacterClassNumber.BladeKnight)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(0, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6DarkKnight), 15, 35, 36, 40, 141, 160, 257, CharacterClassNumber.DarkKnight)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(0, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
@@ -1349,10 +1386,12 @@ internal class Quests : InitializerBase
             .WithItemReward(5, 5, this.Context, this.GameConfiguration, 7);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6MuseElf), 15, 35, 38, 40, 141, 160, 257, CharacterClassNumber.MuseElf)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(4, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.ConquerTheDungeon6FairyElf), 15, 35, 38, 40, 141, 160, 257, CharacterClassNumber.FairyElf)
+            .WithMonsterKillRequirement(50, 8, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(50, 10, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 18, this.Context, this.GameConfiguration)
             .WithItemReward(4, 13, this.Context, this.GameConfiguration, 8, 0, hasLuck: false, hasSkill: true);
@@ -1673,10 +1712,12 @@ internal class Quests : InitializerBase
             .WithItemReward(8, 41, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6BladeKnight), 15, 95, 96, 100, 206, 209, 257, CharacterClassNumber.BladeKnight)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(2, 5, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6DarkKnight), 15, 95, 96, 100, 206, 209, 257, CharacterClassNumber.DarkKnight)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(2, 5, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
@@ -1689,10 +1730,12 @@ internal class Quests : InitializerBase
             .WithItemReward(5, 5, this.Context, this.GameConfiguration, 8);
 
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6MuseElf), 15, 95, 98, 100, 206, 209, 257, CharacterClassNumber.MuseElf)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(4, 14, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);
         this.CreateQuest(LocalizedString.FromResource(() => QuestNames.PutTheLostTowerToSleep6FairyElf), 15, 95, 98, 100, 206, 209, 257, CharacterClassNumber.FairyElf)
+            .WithMonsterKillRequirement(50, 40, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(30, 35, this.Context, this.GameConfiguration)
             .WithMonsterKillRequirement(20, 38, this.Context, this.GameConfiguration)
             .WithItemReward(4, 14, this.Context, this.GameConfiguration, 7, 0, hasLuck: false, hasSkill: true);

@@ -2,6 +2,8 @@
 // escrow, or cancel your own listings via /portal/market/*.
 // Note: Does not modify account.html or website.ts account logic; mount via mountMarketWidget(container, credentials).
 
+import { coinName } from '../coinNames.js';
+
 export interface MarketCredentials {
   loginName: string;
   password: string;
@@ -51,7 +53,7 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
     container.replaceChildren();
     const coins = document.createElement('p');
     coins.className = 'muted';
-    coins.textContent = `${tx('Balances', 'Số dư')}: ${data.coins.wCoinC.toLocaleString()} WCoinC • ${data.coins.wCoinP.toLocaleString()} WCoinP • ${data.coins.goblinPoints.toLocaleString()} GoblinPoints`;
+    coins.textContent = `${tx('Balances', 'Số dư')}: ${data.coins.wCoinC.toLocaleString()} ${coinName('WCoinC')} • ${data.coins.wCoinP.toLocaleString()} ${coinName('WCoinP')} • ${data.coins.goblinPoints.toLocaleString()} ${coinName('GoblinPoints')}`;
     container.append(coins);
 
     if (notice) {
@@ -79,7 +81,7 @@ export async function mountMarketWidget(container: HTMLElement, creds: MarketCre
 
       const name = (vi ? l.item.NameVi : l.item.NameEn) || l.item.NameEn;
       const info = document.createElement('span');
-      info.textContent = `${name}${l.item.Level > 0 ? ` +${l.item.Level}` : ''} — ${l.price.toLocaleString()} ${l.currency} (${l.sellerName})`;
+      info.textContent = `${name}${l.item.Level > 0 ? ` +${l.item.Level}` : ''} — ${l.price.toLocaleString()} ${coinName(l.currency)} (${l.sellerName})`;
 
       const btn = document.createElement('button');
       btn.type = 'button';

@@ -624,7 +624,7 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   - Still open for the owner: the PR stays a draft and VERSION stays 1.0.5. Before 1.0.6: add the release-notes line above, keep migrations additive, and set the repository variable `HNMO_REQUIRE_PER_OS` to `1` from 1.0.7. Merging and any signed release need the owner's go.
   - Next steps if review asks for more: the code is in `client/web/bridge/Updater.cs` (`UpdateApplier`, `HnmoUpdater`), `Program.cs` (the pending switch), `GameLauncher.cs` (the game-server hold), `ControlEndpoints.cs` (backup and restore). The tests are in `client/web/launcher-tests/SignedUpdateTests.cs`.
 - **Windows on ARM64 (SF2):** the `win-x64` package fits (x64 emulation); `CurrentHostTarget` names `win-x64` on every Windows. On Linux and macOS no emulation is assumed.
-- **Clean-up (SF5):** a confirmed update keeps one rollback set, its own `save/updates/<version>/backup`, and takes away the `backup` folders of the other updates. The installer's runtime copy (`save/updates/runner/dotnet`) goes only while no installer holds its lock and no update is in flight: at the next start, or, in the version an installer started, once that installer has ended (M1: deleting it under a running way back made the installer crash before it restored the save). The installer's environment has no `DOTNET_ROOT`, `DOTNET_ROOT_X64`, `DOTNET_ROOT_ARM64` or `DOTNET_ROOT_X86`.
+- **Clean-up (SF5):** a confirmed update keeps one rollback set, its own `save/updates/<version>/backup`, and takes away the `backup` folders of the other updates. Since 1.0.9 the running version also takes away the downloaded files and the installer (`save/updates/runner`) once no update is unsettled, and that rollback set 7 days after the update, while it answers (`bridge/UpdateLeftovers.cs`; it logs the size in `save/logs/update.log`). A version newer than the installed one keeps its files. The installer's runtime copy (`save/updates/runner/dotnet`) goes only while no installer holds its lock and no update is in flight: at the next start, or, in the version an installer started, once that installer has ended (M1: deleting it under a running way back made the installer crash before it restored the save). The installer's environment has no `DOTNET_ROOT`, `DOTNET_ROOT_X64`, `DOTNET_ROOT_ARM64` or `DOTNET_ROOT_X86`.
 - **Per-OS packages are optional for 1.0.6 (SF4):** `sign` signs only the portable folder; `sign-per-os` (a push to main) signs the four per-OS packages. The release job includes them only when `sign-per-os` and `per-os-start` both succeeded; otherwise it releases the portable folder alone, with a warning. `upload-release.sh` is called with `HNMO_REQUIRE_PER_OS` from the repository variable of that name (unset means 0; `1`, `true` and `yes` count as set; with it set, the Decide step reports an error instead of the warning). Set the variable to `1` from 1.0.7 on: a release without all four per-OS packages then stops before any write.
 - **Per-OS start test (SF3):** `per-os-start` starts the `win-x64` package (`smoke-windows-folder.ps1`, the same checks as `windows-start`, which now calls that script too) and the `linux-x64` package (`smoke-unix-package.sh` with an unpacked folder: started with its own `start-hnmo.sh`, the same readiness and bundled-database checks as the .deb). The game data comes from the portable artifact. Round 3: `linux-arm64` (ubuntu-22.04-arm) and `macos` (macos-15) are started too; the folder mode is the explicit `smoke-unix-package.sh --folder <HNMO folder>`.
 
@@ -662,6 +662,24 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
   database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
   capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
+- Four programs (with Classic): a program started as the fourth has smaller pools (Season 6.3: 51,
+  the others: 55; all four 216). 1.0.9 (i420): switching a season off restarts none. Switching one on restarts only as
+  many as it takes until all fit into the limit minus 3 reserved minus 50 free (`ProgramsBudgetFor`: 247 at 300, 164 at
+  200, 123 at 150, 81 at 100). At 300 one program may keep its large pools (75 + 3 x 55 = 240), so two of three restart,
+  Season 6.3 last. With a limit of 350 none would (291 of 297). `SeasonSwitchRestarts.Get` decides it for the launcher and
+  for the questions in the host windows and on the Seasons page. Pool sizes a host sets are not counted.
+- With a Shared Host (each season in a program and a database of its own), counted from the constants at the limit of 300:
+  - The Shared Host is a program of its own with small pools of its own, always the same: 10 + 5 + 3 x 2 + 6 = 27. It
+    never restarts because of a season switch. Season 6.3 is a season like the others: 80, or 55 with small pools.
+  - Budget for all pools together: 247 (300 minus 3 reserved minus 50 free). Two seasons: up to 187. Three: 242, one of
+    them with small pools, nothing restarts. Four: 247, all with small pools, so the fourth restarts the large ones.
+  - When seasons start together, the small pools go to the Arena first, then Classic, then Season 9, and Season 6.3
+    last, whatever the order in which they start (`SeasonSwitchRestarts.PlanStarts`).
+  - Outside the pools, out of the 50 kept free: one connection per running season as its mark for the others (4) and up
+    to 2 for settling open coin changes. The peak of the programs is therefore up to 253. The connections of a backup
+    count apart from that and also come out of the 50.
+  - Below 300 everything is smaller in proportion. At PostgreSQL's default of 100 four seasons need up to 89 of the 97
+    connections, so only 8 stay free instead of 16.
 - A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
   by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
   Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with

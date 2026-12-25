@@ -55,6 +55,10 @@ internal class ItemPriceDefinitionsTest
         foreach (var item in gameConfiguration.Items)
         {
             item.PriceDefinition = null;
+            if (ClientItemPricesUpdatePlugIn.FixedPrices.ContainsKey(((byte)item.Group, item.Number)))
+            {
+                item.Value = 0; // an old database has no value for them
+            }
         }
 
         gameConfiguration.ItemPriceDefinitions.Clear();
@@ -67,6 +71,10 @@ internal class ItemPriceDefinitionsTest
         };
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        if (version == "Season6")
+        {
+            await new ClientItemPricesUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        }
 
         Assert.That(GetPriceDefinitionNames(gameConfiguration), Is.EquivalentTo(expectedPrices));
         Assert.That(gameConfiguration.ItemPriceDefinitions, Has.Count.EqualTo(expectedDefinitionCount));

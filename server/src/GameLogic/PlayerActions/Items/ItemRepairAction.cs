@@ -33,6 +33,11 @@ public class ItemRepairAction
             return;
         }
 
+        if (await RefuseDuringTradeAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var item = player.Inventory?.GetItem(slot);
         if (item is null)
         {
@@ -78,12 +83,17 @@ public class ItemRepairAction
     /// </summary>
     /// <param name="player">The player.</param>
     /// <remarks>
-    /// The client calculates a sum based on all items in the inventory, even those which are not equipped.
-    /// However, it should really just repair the equipped ones.
+    /// The pet and the items in the bag are not repaired. Both clients add up the price of the same items
+    /// (isRepairedWithAll on the web, IsRepairedWithAll on the desktop).
     /// </remarks>
     public async ValueTask RepairAllItemsAsync(Player player)
     {
         if (player.OpenedNpc is not null && await OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (await RefuseDuringTradeAsync(player).ConfigureAwait(false))
         {
             return;
         }
@@ -125,6 +135,27 @@ public class ItemRepairAction
                 break;
             }
         }
+    }
+
+    /// <summary>
+    /// Refuses a repair while a trade is open: the trade keeps a backup of the money, which comes back when it's cancelled.
+    /// The dialog of a merchant which also crafts (e.g. the pet trainer) has a backup too, but its repairs stay possible.
+    /// </summary>
+    private static async ValueTask<bool> RefuseDuringTradeAsync(Player player)
+    {
+        var state = player.PlayerState.CurrentState;
+        if (state != PlayerState.TradeOpened
+            && state != PlayerState.TradeButtonPressed
+            && (player.BackupInventory is null || player.OpenedNpc is not null))
+        {
+            return false;
+        }
+
+        var vietnamese = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        await player.ShowBlueMessageAsync(vietnamese
+            ? "Hãy đóng cửa sổ giao dịch trước khi sửa đồ."
+            : "Close the trade window before repairing items.").ConfigureAwait(false);
+        return true;
     }
 
     private static bool IsMoneySufficient(Player player, Item item)

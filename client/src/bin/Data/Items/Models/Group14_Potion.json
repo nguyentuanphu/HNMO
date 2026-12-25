@@ -2039,8 +2039,7 @@
     },
     {
       "number": 162,
-      "file": "Data/Item/Mbag.bmd",
-      "textureFolders": ["Item"],
+      "model": "magicBackpack",
       "inventory": {
         "anchor": [0.5, 0.5],
         "rotation": [270, 0, 0],
@@ -2113,6 +2112,58 @@
       "model": "skillParchment"
     },
     {
+      "number": 172,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 173,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 174,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
+      "number": 175,
+      "model": "magicBackpack",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "rotation": [270, 0, 0],
+        "scale": 0.006
+      },
+      "ground": {
+        "rotation": [90, 0, -45],
+        "scale": 0.5
+      }
+    },
+    {
       "number": 176,
       "file": "Data/s9/Item/DeathKingBone.bmd",
       "textureFolders": ["s9/Item"]
@@ -2125,7 +2176,12 @@
     {
       "number": 178,
       "file": "Data/s9/Item/DarkPhoenixBz.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0041, -0.0495],
+        "scale": 0.0032
+      }
     },
     {
       "number": 179,
@@ -2184,8 +2240,12 @@
     },
     {
       "number": 190,
-      "file": "Data/s9/Item/StrengamuletBlue.bmd",
-      "textureFolders": ["s9/Item"]
+      "model": "s9Strengamuletblue",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0407],
+        "scale": 0.0027
+      }
     },
     {
       "number": 191,
@@ -2236,6 +2296,10 @@
       "model": "doubtPaper"
     },
     {
+      "number": 203,
+      "model": "doubtPaper"
+    },
+    {
       "number": 206,
       "model": "giftBoxBluePurple"
     },
@@ -2250,7 +2314,12 @@
     {
       "number": 209,
       "file": "Data/s9/Item/TIstamp.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0583],
+        "scale": 0.0018
+      }
     },
     {
       "number": 210,
@@ -2300,7 +2369,12 @@
     },
     {
       "number": 222,
-      "model": "s9ItemboxGold"
+      "model": "s9ItemboxGold",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0481],
+        "scale": 0.0027
+      }
     },
     {
       "number": 223,
@@ -2308,7 +2382,12 @@
     },
     {
       "number": 224,
-      "model": "s9Ivmonmarkc"
+      "model": "s9Ivmonmarkc",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0083, -0.0427],
+        "scale": 0.0017
+      }
     },
     {
       "number": 225,
@@ -2352,7 +2431,12 @@
     },
     {
       "number": 233,
-      "model": "s9ItemboxGold"
+      "model": "s9ItemboxGold",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0481],
+        "scale": 0.0027
+      }
     },
     {
       "number": 234,
@@ -2366,31 +2450,61 @@
     {
       "number": 236,
       "file": "Data/s9/Item/IllusionBead_violet.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0588],
+        "scale": 0.0021
+      }
     },
     {
       "number": 237,
       "file": "Data/s9/Item/IllusionBead_pink.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0588],
+        "scale": 0.0021
+      }
     },
     {
       "number": 238,
       "file": "Data/s9/Item/IllusionBead_green.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0588],
+        "scale": 0.0021
+      }
     },
     {
       "number": 239,
       "file": "Data/s9/Item/IllusionBead_cyan.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0588],
+        "scale": 0.0021
+      }
     },
     {
       "number": 240,
       "file": "Data/s9/Item/IllusionBead_blue.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0588],
+        "scale": 0.0021
+      }
     },
     {
       "number": 241,
-      "model": "s9Billusionbead"
+      "model": "s9Billusionbead",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0589],
+        "scale": 0.0018
+      }
     },
     {
       "number": 242,
@@ -2422,32 +2536,62 @@
     {
       "number": 248,
       "file": "Data/s9/Item/rewardbox01.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0582],
+        "scale": 0.0032
+      }
     },
     {
       "number": 249,
       "file": "Data/s9/Item/rewardbox02.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0582],
+        "scale": 0.0032
+      }
     },
     {
       "number": 250,
       "file": "Data/s9/Item/rewardbox03.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0582],
+        "scale": 0.0032
+      }
     },
     {
       "number": 251,
       "file": "Data/s9/Item/rewardbox04.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0444],
+        "scale": 0.002
+      }
     },
     {
       "number": 252,
       "file": "Data/s9/Item/rewardbox05.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0444],
+        "scale": 0.002
+      }
     },
     {
       "number": 253,
       "file": "Data/s9/Item/rewardbox06.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0444],
+        "scale": 0.002
+      }
     },
     {
       "number": 254,
@@ -2463,15 +2607,30 @@
     },
     {
       "number": 258,
-      "model": "s9Billusionbead"
+      "model": "s9Billusionbead",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0589],
+        "scale": 0.0018
+      }
     },
     {
       "number": 259,
-      "model": "s9Billusionbead"
+      "model": "s9Billusionbead",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0589],
+        "scale": 0.0018
+      }
     },
     {
       "number": 260,
-      "model": "s9Billusionbead"
+      "model": "s9Billusionbead",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0589],
+        "scale": 0.0018
+      }
     },
     {
       "number": 261,
@@ -2485,21 +2644,41 @@
     },
     {
       "number": 263,
-      "model": "s9Ivmonmarkc"
+      "model": "s9Ivmonmarkc",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0083, -0.0427],
+        "scale": 0.0017
+      }
     },
     {
       "number": 264,
-      "model": "s9Ivmonmarkc"
+      "model": "s9Ivmonmarkc",
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0.0083, -0.0427],
+        "scale": 0.0017
+      }
     },
     {
       "number": 277,
       "file": "Data/s9/Item/RummyCard.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [0, -0.0576],
+        "scale": 0.0024
+      }
     },
     {
       "number": 278,
       "file": "Data/s9/Item/BookPiece.bmd",
-      "textureFolders": ["s9/Item"]
+      "textureFolders": ["s9/Item"],
+      "inventory": {
+        "anchor": [0.5, 0.5],
+        "offset": [-0.0005, -0.0589],
+        "scale": 0.003
+      }
     }
   ]
 }

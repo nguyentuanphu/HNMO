@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 
@@ -17,6 +18,11 @@ using HNMO.GameLogic.Views.NPC;
 /// </summary>
 public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 {
+    /// <summary>
+    /// The most stacks of which something may be left after a mix, so that the result always finds its place next to them.
+    /// </summary>
+    private const int MaximumRemainingStacks = 8;
+
     private readonly CastleSiegeTaxProvider _castleSiegeTaxProvider = new();
 
     /// <summary>Gets the recipe number (<c>ItemCrafting.Number</c>) bound to this handler.</summary>
@@ -40,6 +46,13 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         if (this.ValidateMix(items, player, socketSlot) is { } validationError)
         {
             return (validationError, null);
+        }
+
+        if (GetRemainingStacks(items) is { Count: > 0 } remainingStacks && !this.HasPlaceForAll(player, items, remainingStacks.Count))
+        {
+            // The clients show nothing for this result, so the player gets the reason as a message.
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MixNeedsFreePlaces)).ConfigureAwait(false);
+            return (CraftingResult.TooManyItems, null);
         }
 
         player.Logger.LogInformation("Crafting success chance: {successRate} %", successRate);
@@ -131,6 +144,41 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     }
 
     /// <summary>
+    /// Takes as many of the items as it needs for the pieces.
+    /// </summary>
+    /// <param name="items">The items, which may be stacks.</param>
+    /// <param name="pieces">The needed pieces.</param>
+    /// <returns>The first items which have the pieces together; all, if there are too few.</returns>
+    protected static List<Item> TakeItemsWithPieces(IEnumerable<Item> items, int pieces)
+    {
+        var result = new List<Item>();
+        foreach (var item in items)
+        {
+            if (pieces <= 0)
+            {
+                break;
+            }
+
+            result.Add(item);
+            pieces -= ItemCosts.PiecesOf(item);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Gets the definitions of the items which are in the machine after a successful mix, apart from the remaining stacks.
+    /// </summary>
+    /// <param name="requiredItems">The required items.</param>
+    /// <returns>The definitions.</returns>
+    protected virtual IEnumerable<ItemDefinition> GetResultDefinitions(IList<CraftingRequiredItemLink> requiredItems) =>
+        requiredItems
+            .Where(link => !IsUsedUp(link.ItemRequirement.SuccessResult))
+            .SelectMany(link => link.Items)
+            .Select(item => item.Definition)
+            .OfType<ItemDefinition>();
+
+    /// <summary>
     /// Gets the price based on the success rate and the required items.
     /// </summary>
     /// <param name="successRate">The success rate.</param>
@@ -170,16 +218,75 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     private async ValueTask<Item?> DoTheMixAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
         // Read before the ingredients are destroyed: any bound ingredient makes every result bound.
-        var boundSource = BoundItemInheritance.FindBound(requiredItems.SelectMany(link => link.Items));
+        var boundSource = BoundItemInheritance.FindBound(requiredItems.SelectMany(link => link.GetTakenPieces()).Where(taken => taken.Pieces > 0).Select(taken => taken.Item));
+        var remainingStacks = GetRemainingStacks(requiredItems);
         foreach (var requiredItemLink in requiredItems)
         {
             await this.RequiredItemChangeAsync(player, requiredItemLink, true, false).ConfigureAwait(false);
         }
 
-        var resultItems = await this.CreateOrModifyResultItemsAsync(requiredItems, player, socketSlot, successRate).ConfigureAwait(false);
+        // What is left of the stacks makes room for the result first, which can be big.
+        foreach (var stack in remainingStacks)
+        {
+            await player.TemporaryStorage!.RemoveItemAsync(stack).ConfigureAwait(false);
+        }
+
+        List<Item> resultItems;
+        try
+        {
+            resultItems = await this.CreateOrModifyResultItemsAsync(requiredItems, player, socketSlot, successRate).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var stack in remainingStacks)
+            {
+                if (!await player.TemporaryStorage!.AddItemAsync(stack.ItemSlot, stack).ConfigureAwait(false)
+                    && !await player.TemporaryStorage.AddItemAsync(stack).ConfigureAwait(false))
+                {
+                    player.Logger.LogError("No place for the rest of the stack {0} after the mix.", stack);
+                }
+            }
+        }
+
         BoundItemInheritance.BindResults(boundSource, resultItems, "ChaosMix");
         return resultItems.LastOrDefault();
     }
+
+    /// <summary>
+    /// Gets the stacks of which a successful mix takes only some pieces, or none.
+    /// </summary>
+    private static List<Item> GetRemainingStacks(IEnumerable<CraftingRequiredItemLink> requiredItems) =>
+        requiredItems
+            .Where(link => IsUsedUp(link.ItemRequirement.SuccessResult))
+            .SelectMany(link => link.GetTakenPieces())
+            .Where(taken => taken.Pieces < ItemCosts.PiecesOf(taken.Item))
+            .Select(taken => taken.Item)
+            .ToList();
+
+    /// <summary>
+    /// Determines whether the results and the remaining stacks have a place together, in the machine and in the inventory.
+    /// Otherwise, the player couldn't take all of them back, and something would be lost when the player leaves.
+    /// </summary>
+    private bool HasPlaceForAll(Player player, IList<CraftingRequiredItemLink> requiredItems, int remainingStacks)
+    {
+        var results = this.GetResultDefinitions(requiredItems).ToList();
+        var places = remainingStacks + Math.Max(1, results.Sum(definition => definition.Width * definition.Height));
+        if (remainingStacks > MaximumRemainingStacks || places > InventoryConstants.TemporaryStorageSize)
+        {
+            return false;
+        }
+
+        if (player.Inventory is not { } inventory)
+        {
+            return true;
+        }
+
+        var biggest = results.MaxBy(definition => definition.Width * definition.Height);
+        return inventory.FreeSlots.Take(places).Count() == places
+               && (biggest is null || inventory.CheckInvSpace(new TemporaryItem { Definition = biggest }) is not null);
+    }
+
+    private static bool IsUsedUp(MixResult result) => result is MixResult.Disappear or MixResult.DisappearAndProtectReferencedItems;
 
     /// <summary>
     /// Changes the <see cref="CraftingRequiredItemLink.Items"/> depending on the success.
@@ -204,8 +311,15 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             case MixResult.Disappear:
             case MixResult.DisappearAndProtectReferencedItems:
                 var point = player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>();
-                foreach (var item in itemLink.Items)
+                foreach (var (item, pieces) in itemLink.GetTakenPieces())
                 {
+                    if (pieces < ItemCosts.PiecesOf(item))
+                    {
+                        player.Logger.LogDebug("{0} pieces are taken from item {1}.", pieces, item);
+                        item.Durability -= pieces;
+                        continue;
+                    }
+
                     player.Logger.LogDebug("Item {0} is getting destroyed.", item);
                     await player.TemporaryStorage!.RemoveItemAsync(item).ConfigureAwait(false);
                     await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
@@ -214,7 +328,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
                 break;
             case MixResult.ChaosWeaponAndFirstWingsDowngradedRandom:
-                itemLink.Items.ForEach(item =>
+                foreach (var item in itemLink.Items)
                 {
                     var previousLevel = item.Level;
                     var hadSkill = item.HasSkill;
@@ -236,7 +350,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         }
                         else
                         {
-                            item.ItemOptions.Remove(optionLink);
+                            await RemoveOptionAsync(player, item, optionLink).ConfigureAwait(false);
                         }
                     }
 
@@ -248,22 +362,22 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         item.Level,
                         hadSkill && !item.HasSkill,
                         optionLowered);
-                });
+                }
 
                 break;
             case MixResult.ThirdWingsDowngradedRandom:
-                itemLink.Items.ForEach(item =>
+                foreach (var item in itemLink.Items)
                 {
                     var previousLevel = item.Level;
                     item.Level -= (byte)(Rand.NextRandomBool() ? 2 : 3);
                     if (item.ItemOptions.FirstOrDefault(o => o.ItemOption?.OptionType == ItemOptionTypes.Option) is { } optionLink)
                     {
-                        item.ItemOptions.Remove(optionLink);
+                        await RemoveOptionAsync(player, item, optionLink).ConfigureAwait(false);
                     }
 
                     item.Durability = item.GetMaximumDurabilityOfOnePiece();
                     player.Logger.LogDebug("Item {0} was downgraded from level {1} to {2}. Item option was removed.", item, previousLevel, item.Level);
-                });
+                }
 
                 break;
             default:
@@ -275,5 +389,14 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 // The item stays as is.
                 break;
         }
+    }
+
+    /// <summary>
+    /// Removes an option from an item and deletes it: without its item, its row would stay in the database forever.
+    /// </summary>
+    private static async ValueTask RemoveOptionAsync(Player player, Item item, ItemOptionLink optionLink)
+    {
+        item.ItemOptions.Remove(optionLink);
+        await player.PersistenceContext.DeleteAsync(optionLink).ConfigureAwait(false);
     }
 }

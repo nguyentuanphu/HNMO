@@ -7,10 +7,13 @@
 
 import { BAG, MIX, NpcWindow, Storage, isMixStorage } from '../game/inventory.js';
 import type { Inventory, Item } from '../game/inventory.js';
-import { loadTooltipData } from '../game/itemTooltip.js';
+import { loadTooltipData, socketOptionText } from '../game/itemTooltip.js';
+import type { TooltipCharacter } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
 import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
-import type { MixItem } from '../game/mixRecipes.js';
+import type { MixItem, MixPreview } from '../game/mixRecipes.js';
+import { SocketChoice, seedOfSphere } from '../game/socketChoice.js';
+import type { SocketProblem } from '../game/socketChoice.js';
 import type { Connection } from '../net/connection.js';
 import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
 import { prepareDocument } from './rml.js';
@@ -50,6 +53,14 @@ const TEXT = {
   selectDestructible: 'Select destructible socket', castleSenior: ['Brave one,', 'now you have become', 'a lord of the castle.', 'May the blessings', 'of the guardian', 'be upon you.'],
 } as const;
 
+// Why no socket request may be sent (CMixInventory::PrepareSocketMix).
+const SOCKET_PROBLEMS: Record<SocketProblem, string> = {
+  sameSphere: 'You cannot apply the same type of Sphere.', selectSocket: 'You must select the socket.',
+  alreadyApplied: "It's already applied on the character.", selectDestructible: 'You must select the destructible socket.',
+  nothingToDestroy: 'There are no destructible seed spheres.',
+};
+const isSocketMix = (type: MixType): boolean => type === MixType.ATTACH_SOCKET || type === MixType.DETACH_SOCKET;
+
 // The window's title (the former RenderFrame() title switch) and the mix button's tooltip.
 const TITLES: readonly string[] = [TEXT.regular, TEXT.chaosWeapon, TEXT.itemOption, TEXT.store, TEXT.resurrectSpirit, TEXT.refine,
   TEXT.restore, TEXT.refine, TEXT.chaosCard, TEXT.cherry, TEXT.extraction, TEXT.assembly, TEXT.application, TEXT.destruction];
@@ -78,10 +89,10 @@ export const MIX_NPC_WINDOWS: Partial<Record<number, MixType>> = {
 };
 
 // A line of the window's lists (MixInventoryRmlModel::MixLine).
-interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
+export interface MixLine { text: string; kind: string; row: number; align_left: boolean; fit: number }
 
 // mix_inventory.rml's data model (MixInventoryRmlModel).
-interface MixModel extends ItemWindowModel {
+export interface MixModel extends ItemWindowModel {
   mix_visible: boolean; mix_locked: boolean; mix_tooltip: string;
   show_tax_rate: boolean; tax_rate_text: string; tax_rate_fit: number;
   show_recipe: boolean; recipe_line1: string; recipe_line2: string; show_recipe_line2: boolean; recipe_ready: boolean;
@@ -90,7 +101,7 @@ interface MixModel extends ItemWindowModel {
   show_prediction: boolean; prediction_text: string;
   source_lines: MixLine[]; status_lines: MixLine[]; advice_lines: MixLine[]; description_lines: MixLine[]; descriptions_lowered: boolean;
   show_socket_prompt: boolean; socket_prompt_text: string; show_socket_list: boolean; socket_lines: { text: string; index: number; selected: boolean }[];
-  mix_inventory_mix_click: () => void; mix_inventory_select_socket: () => void;
+  mix_inventory_mix_click: () => void; mix_inventory_select_socket: (index: number) => void;
 }
 
 // ConvertGold / ConvertChaosTaxGold.
@@ -106,8 +117,20 @@ function fitScale(text: string, box: number): number {
   return width <= box ? 1 : Math.max(box / width, 0.75);
 }
 
-const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
+export const line = (text: string, kind: string, row = 0, alignLeft = false, box = 0): MixLine =>
   ({ text, kind, row, align_left: alignLeft, fit: box ? fitScale(text, box) : 1 });
+
+/** The window's data model before anything is in the grid. */
+export const emptyMixModel = (onClose: () => void, onMix: () => void): MixModel => ({
+  text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: onClose,
+  mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
+  show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
+  show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
+  show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
+  show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
+  descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
+  mix_inventory_mix_click: onMix, mix_inventory_select_socket: () => undefined,
+});
 
 /** The mix window: the grid, the recipe text, the mix button. */
 export class MixWindow extends ItemWindow<MixModel> {
@@ -122,23 +145,22 @@ export class MixWindow extends ItemWindow<MixModel> {
   /** The grid's items as the recipes see them (CheckMixInventory), and whether the grid is empty (IsMixInit). */
   mixItems: MixItem[] = [];
   mixInit = true;
+  /** The server's rate and price, for the items which were in the grid when they came. */
+  private preview: { value: MixPreview; items: string } | null = null;
+  /** Whether the shown rate and price are the server's; its rate already has every bonus. */
+  fromServer = false;
+  /** The socket the player chose for a seed sphere (CMixInventory::m_SocketSelection). */
+  readonly socketChoice = new SocketChoice();
+  /** The hero, for the socket options which grow with the level, life or mana. */
+  character: () => TooltipCharacter | null = () => null;
   /** A bag item may go into the grid (AcceptsHeldItem); set by the machine. */
   accepts: (item: Item, fromStorage: number) => boolean = () => false;
 
   constructor({ inventory, picked, onClose, onMix }: { inventory: Inventory; picked: PickedItem; onClose: () => void; onMix: () => void }) {
     let self: MixWindow | null = null;
-    const model: MixModel = {
-      text_px: 12, title: TEXT.chaos, grid_cells: emptyCells(MIX.columns * MIX.rows), window_close: () => onClose(),
-      mix_visible: true, mix_locked: false, mix_tooltip: TEXT.combining,
-      show_tax_rate: false, tax_rate_text: '', tax_rate_fit: 1,
-      show_recipe: true, recipe_line1: '', recipe_line2: '', show_recipe_line2: false, recipe_ready: false,
-      show_success_rate: false, success_rate_text: '', success_boosted: false, show_required_zen: false, required_zen_text: '',
-      show_prediction: false, prediction_text: '', source_lines: [], status_lines: [], advice_lines: [], description_lines: [],
-      descriptions_lowered: false, show_socket_prompt: false, socket_prompt_text: '', show_socket_list: false, socket_lines: [],
-      // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
-      mix_inventory_mix_click: () => { if (self?.state !== MixState.FINISHED) onMix(); },
-      mix_inventory_select_socket: () => undefined,
-    };
+    // The button isn't there once the mix finished (RenderFrame()'s early return); defense in depth as on the desktop.
+    const model = emptyMixModel(onClose, () => { if (self?.state !== MixState.FINISHED) onMix(); });
+    model.mix_inventory_select_socket = (index) => { if (self?.state === MixState.READY && self.socketChoice.select(index)) self.updateModel(); };
     super({ inventory, picked, documentName: 'mix_inventory', grid: MIX, storage: Storage.CHAOS_MACHINE, model });
     self = this;
   }
@@ -152,7 +174,22 @@ export class MixWindow extends ItemWindow<MixModel> {
     this.mixItems = mixItemsOf([...this.items.entries()].sort(([a], [b]) => a - b).map(([, item]) => item));
     this.mixInit = this.mixItems.length === 0;
     recipes.checkRecipe(this.mixItems);
+    this.fromServer = recipes.useServerPreview(this.preview?.items === this.itemsKey() ? this.preview.value : null);
     recipes.checkSimilarity(this.mixItems);
+    this.socketChoice.update(this.mixType, isSocketMix(this.mixType) ? recipes.firstItemSockets : []);
+  }
+
+  private itemsKey(): string { return JSON.stringify([...this.items.entries()].sort(([a], [b]) => a - b)); }
+
+  /** Keeps the server's rate and price for the items which are in the grid now. */
+  setPreview(value: MixPreview): void { this.preview = { value, items: this.itemsKey() }; }
+
+  /** What keeps a seed sphere from being attached or destroyed; null when the request may be sent. */
+  socketProblem(): SocketProblem | null {
+    if (this.mixType === MixType.DETACH_SOCKET) return this.socketChoice.problemOfDestroying();
+    if (this.mixType !== MixType.ATTACH_SOCKET) return null;
+    const seeds = [...this.items.values()].map((item) => seedOfSphere(item.group, item.number, item.level));
+    return this.socketChoice.problemOfAttaching(seeds.find((seed) => seed !== null) ?? null);
   }
 
   isMixSource(item: Item): boolean {
@@ -206,7 +243,7 @@ export class MixWindow extends ItemWindow<MixModel> {
     const rate = recipes?.successRate ?? 0;
     m.show_success_rate = SHOWS_SUCCESS.includes(type);
     m.success_boosted = ready && this.plusChaosRate > 0 && current?.mixOption === 'F';
-    if (m.success_boosted) m.success_rate_text = `${format(TEXT.successRate, TEXT.combining, rate)} + ${this.plusChaosRate}%`;
+    if (m.success_boosted && !this.fromServer) m.success_rate_text = `${format(TEXT.successRate, TEXT.combining, rate)} + ${this.plusChaosRate}%`;
     else if (type === MixType.TRAINER) m.success_rate_text = format(TEXT.successRate, TEXT.resurrecting, rate);
     else if (type === MixType.OSBOURNE || type === MixType.ELPIS) m.success_rate_text = format(TEXT.successRate, TEXT.refining, rate);
     else m.success_rate_text = format(TEXT.successRate, TEXT.combining, rate);
@@ -251,7 +288,11 @@ export class MixWindow extends ItemWindow<MixModel> {
       describe(TEXT.warning, 'warning', 0); describe(TEXT.golden255, 'normal', 2, true); describe(TEXT.sameCherry, 'normal', 3, true); describe(TEXT.space2x4, 'normal', 4, true);
     }
     m.description_lines = descriptions;
-    m.show_socket_prompt = type === MixType.ATTACH_SOCKET || type === MixType.DETACH_SOCKET;
+    m.show_socket_prompt = isSocketMix(type);
+    m.show_socket_list = m.show_socket_prompt;
+    m.socket_lines = this.socketChoice.sockets.map((socket, index) => ({
+      text: `${index + 1}: ${socketOptionText(socket, this.character())}`, index, selected: index === this.socketChoice.selected,
+    }));
     m.socket_prompt_text = type === MixType.ATTACH_SOCKET ? TEXT.selectApplicable : TEXT.selectDestructible;
   }
 }
@@ -277,6 +318,8 @@ export interface ChaosMachineOptions {
   confirm: (text: string) => Promise<boolean>;
   /** The hero's level (the recipes' required level). */
   level: () => number;
+  /** The hero for the socket options' values. */
+  character?: () => TooltipCharacter | null;
   /** Plays one of the game's sounds by its id (SOUND_MIX01, …). */
   play?: (id: string) => void;
 }
@@ -294,6 +337,7 @@ export class ChaosMachine {
     this.window = new MixWindow({
       inventory, picked: itemWindows.picked, onClose: () => itemWindows.closeAll(), onMix: () => { void this.mix(); },
     });
+    if (options.character) this.window.character = options.character;
     this.window.accepts = (item, fromStorage) => fromStorage === Storage.INVENTORY && this.window.state === MixState.READY && this.window.isMixSource(item);
     itemWindows.dock(this.window, () => this.close());
     // While the machine is open, a right click on a bag item puts it into the grid (ProcessMyInvenItemAutoMove).
@@ -387,6 +431,7 @@ export class ChaosMachine {
     else connection.send('ClientToServer', 'CraftingDialogCloseRequest', {});
     this.window.close();
     this.window.recipes?.clear();
+    this.window.socketChoice.clear();
     this.window.mixType = MixType.GOBLIN_NORMAL;
     inventory.openWindow = null;
     inventory.mix.clear();
@@ -413,14 +458,17 @@ export class ChaosMachine {
     recipes.calcChaosCharmCount(window.mixItems);
     if (recipes.totalChaosCharmCount > 0 && recipes.totalCharmBonus > 0) { message(TEXT.talismans); return; }
     if (itemWindows.picked.source) return;
-    const type = window.mixType, id = recipe.id;
+    const socketProblem = window.socketProblem();
+    if (socketProblem) { message(SOCKET_PROBLEMS[socketProblem]); return; }
+    const type = window.mixType, id = recipe.id, socket = window.socketChoice.selected ?? 0;
     if (!(await this.options.confirm(`${recipeName(recipe)}\n${TEXT.wantToCombine}`))) return;
     // ConfirmMix: only when nothing changed while asking.
     if (!window.isOpen || window.state !== MixState.READY) return;
     window.check();
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
+    if (isSocketMix(type) && (window.socketChoice.selected !== socket || window.socketProblem())) return;
     window.state = MixState.REQUESTED;
-    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: 0 });
+    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: socket });
     itemWindows.refresh();
   }
 
@@ -454,6 +502,11 @@ export class ChaosMachine {
       else if (result === 4) { this.options.message(TEXT.level10); this.setState(MixState.FINISHED); }
       else if (result === 9) { this.options.message(TEXT.level15); this.setState(MixState.FINISHED); }
       else this.setState(MixState.FINISHED);
+    } else if (bytes[0] === 0xc1 && bytes[2] === 0x88 && bytes.length >= 12) {
+      // ItemCraftingPreviewExtended: what the server will really take and roll for these items.
+      const price = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8, true);
+      this.window.setPreview({ mixId: u8(bytes, 3), successRate: u8(bytes, 4), price });
+      if (this.window.isOpen) this.options.itemWindows.refresh();
     } else if (bytes[0] === 0xc2 && bytes[3] === 0x31 && (u8(bytes, 4) === 3 || u8(bytes, 4) === 5)) {
       // StoreItemList of a mix (ReceiveTradeInventoryExtended): what the mix left fills the grid again.
       if (u8(bytes, 4) === 5) this.options.message(TEXT.resurrectionFailed);

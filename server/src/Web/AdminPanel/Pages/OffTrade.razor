@@ -91,15 +91,7 @@ else
                 </div>
             </div>
 
-            <div class="d-flex gap-2">
-                <button type="button"
-                        class="btn btn-primary"
-                        id="ot-save"
-                        disabled="@this._isSaving"
-                        title="@this.L("Save Off-Trade settings and apply immediately", "Lưu cài đặt Treo Offline và áp dụng ngay")"
-                        @onclick="this.SaveAsync">
-                    @this.L("Save changes", "Lưu thay đổi")
-                </button>
+            <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.OfflineTrade.OfflineTradePlugIn)]" Id="ot-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button"
                         class="btn btn-outline-secondary"
                         disabled="@this._isSaving"
@@ -107,7 +99,7 @@ else
                         @onclick="this.LoadAsync">
                     @this.L("Reload", "Tải lại")
                 </button>
-            </div>
+            </SaveBar>
         </div>
     </div>
 

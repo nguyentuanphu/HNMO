@@ -12,7 +12,6 @@ using HNMO.GameLogic.PlugIns.News;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
-using HNMO.PlugIns;
 
 /// <summary>
 /// Admin panel operations for <see cref="NewsPlugIn"/>: load/save bilingual posts,
@@ -171,27 +170,23 @@ public sealed class NewsAdminOperations(
 
     private async ValueTask<(bool IsActive, NewsConfiguration Configuration)> ReadConfigurationAsync(CancellationToken cancellationToken)
     {
-        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-        var match = configs.FirstOrDefault(c => c.TypeId == typeof(NewsPlugIn).GUID);
-        if (match is null)
+        try
         {
-            return (true, new NewsConfiguration());
+            var (exists, isActive, parsed) = await SharedPlugInSettingsAccess
+                .ReadStoredAsync<NewsConfiguration>(persistence, typeof(NewsPlugIn), null, cancellationToken)
+                .ConfigureAwait(false);
+            return exists
+                ? (isActive, parsed ?? new NewsConfiguration())
+                : (true, new NewsConfiguration());
         }
-
-        NewsConfiguration? parsed = null;
-        if (!string.IsNullOrWhiteSpace(match.CustomConfiguration))
+        catch (JsonException)
         {
-            try
-            {
-                parsed = match.GetConfiguration<NewsConfiguration>(null);
-            }
-            catch (JsonException)
-            {
-                parsed = null;
-            }
+            var raw = await SharedPlugInSettingsAccess
+                .ReadRawAsync(persistence, typeof(NewsPlugIn).GUID, null, cancellationToken)
+                .ConfigureAwait(false);
+            return raw.Exists
+                ? (raw.IsActive, new NewsConfiguration())
+                : (true, new NewsConfiguration());
         }
-
-        return (match.IsActive, parsed ?? new NewsConfiguration());
     }
 }

@@ -4,10 +4,12 @@
 
 namespace HNMO.Tests.Offline;
 
+using System.Reflection;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Offline;
 using HNMO.Persistence;
 
@@ -94,6 +96,28 @@ public class OfflinePlayerManagerTests
 
         // Assert
         Assert.That(manager.IsActive(TestUserLoginName), Is.False);
+    }
+
+    /// <summary>
+    /// Tests that a session which ends itself, because the Zen for the next fee is missing, is also cleaned up: the end
+    /// waits for the running tick, so the tick must not wait for the end.
+    /// </summary>
+    [Test]
+    public async ValueTask SessionWhichEndsItselfIsDisposedAsync()
+    {
+        var helperPlugIn = this._gameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>();
+        helperPlugIn!.Configuration = new MuHelperConfiguration { PayInterval = TimeSpan.Zero, CostPerStage = [10] };
+
+        var manager = this._gameContext.OfflinePlayerManager;
+        var session = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(this._gameContext).ConfigureAwait(false);
+        session.Account!.LoginName = TestUserLoginName;
+        session.Attributes![Stats.Level] = 100;
+        session.Money = 0;
+        Assert.That(manager.TryAdd(TestUserLoginName, session), Is.True);
+        typeof(OfflinePlayer).GetMethod("StartIntelligence", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(session, null);
+
+        Assert.That(() => manager.IsActive(TestUserLoginName), Is.False.After(20_000, 50), "The session ends.");
+        Assert.That(() => session.IsDisposed, Is.True.After(20_000, 50), "The session is cleaned up.");
     }
 
     /// <summary>

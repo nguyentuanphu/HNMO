@@ -337,13 +337,14 @@ public sealed class LauncherInfoTests
     public async Task FallbackLauncherInfo_UsesConfiguredVersionAndConfiguredRealmsWithoutHardcodedDefaultsAsync()
     {
         var packageRoot = Path.Combine(Path.GetTempPath(), "hnmo-launcher-fallback-" + Guid.NewGuid().ToString("N"));
-        var webRoot = Path.Combine(packageRoot, "client", "web", "public");
+        var webRoot = Path.Combine(packageRoot, "web");
         var saveDir = Path.Combine(packageRoot, "save");
         Directory.CreateDirectory(webRoot);
         Directory.CreateDirectory(saveDir);
         try
         {
-            File.WriteAllText(Path.Combine(packageRoot, "VERSION"), "1.0.7");
+            // As in a package: the version lies next to the web folder. No real version, so that the one of this checkout can't pass.
+            File.WriteAllText(Path.Combine(packageRoot, "VERSION"), "7.8.9");
             var settingsPath = Path.Combine(saveDir, HNMO.Interfaces.HostSettingsStore.FileName);
             HNMO.Interfaces.HostSettingsStore.Save(settingsPath, new HNMO.Interfaces.HostSettings
             {
@@ -381,11 +382,12 @@ public sealed class LauncherInfoTests
                 using var browser = new HttpClient { BaseAddress = new Uri(address) };
                 using var doc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
 
-                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.7"));
+                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("7.8.9"));
                 var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
                     .Select(s => (Id: s.GetProperty("id").GetString()!, Port: s.GetProperty("port").GetInt32()))
                     .ToList();
                 Assert.That(seasons, Is.EqualTo(new[] { ("s9", 44510), ("classic", 44710) }));
+                Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44510), "the port of the season which runs first");
             }
             finally
             {

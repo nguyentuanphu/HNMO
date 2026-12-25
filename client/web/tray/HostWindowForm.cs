@@ -14,10 +14,10 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
-internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
+internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
 
 /// <summary>
 /// Host window, mock-up v3 (owner 21 Dec 2026): a top bar (status, server name, Admin panel, Web game, Start / Restart /
@@ -123,6 +123,10 @@ internal sealed class HostWindowForm : Form
     private readonly ComboBox _restartMinutesCombo;
     private readonly Label _maintenanceStateLabel;
     private readonly Label _boostStateLabel;
+    private readonly Label _maintenancePill;
+    private readonly Label _boostPill;
+    private readonly List<(string Season, Label Pill, Label Sub)> _realmStateLabels = [];
+    private readonly Dictionary<string, string> _shownRows = new(StringComparer.Ordinal);
 
     // Connection
     private readonly Label _lanAddressLabel;
@@ -508,22 +512,24 @@ internal sealed class HostWindowForm : Form
         historyQuick.Click += async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true);
         var scheduleQuick = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Normal);
         scheduleQuick.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
-        var maintQuick = this.ActionButton("maintenance", "◇ Maintenance mode: Off", "◇ Chế độ bảo trì: Tắt", ButtonKind.Normal);
-        maintQuick.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
-        var boostQuick = this.ActionButton("weekend-boost", "Weekend boost (2x EXP): Off", "Tăng EXP cuối tuần (x2): Tắt", ButtonKind.Normal);
-        boostQuick.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
         var logsQuick = this.ActionButton("view-logs", "≡ View logs", "≡ Xem nhật ký", ButtonKind.Normal);
         logsQuick.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
         var folderQuick = this.ActionButton("open-save-folder", "Open save folder", "Mở thư mục lưu", ButtonKind.Normal);
         folderQuick.Click += (_, _) => this.OpenSaveFolder();
         var settingsQuick = this.ActionButton("settings-language", "Settings & Language (EN / VI)", "Cài đặt & Ngôn ngữ (EN / VI)", ButtonKind.Normal);
         settingsQuick.Click += (_, _) => this.SelectSection(SectionSettings);
-        quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, maintQuick, boostQuick, logsQuick, folderQuick, settingsQuick]);
+        quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, logsQuick, folderQuick, settingsQuick]);
         quickCard.AddRow(quick);
         this._maintenanceStateLabel = NewText(string.Empty, 9f, TextMuted);
         this._boostStateLabel = NewText(string.Empty, 9f, TextMuted);
-        quickCard.AddRow(this._maintenanceStateLabel);
-        quickCard.AddRow(this._boostStateLabel);
+        this._maintenancePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        this._boostPill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        var maintenanceButton = this.ActionButton("maintenance", "Turn on", "Bật", ButtonKind.Normal);
+        maintenanceButton.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
+        var boostButton = this.ActionButton("weekend-boost", "Turn on", "Bật", ButtonKind.Normal);
+        boostButton.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
+        quickCard.AddRow(this.SwitchRow("Maintenance mode", "Chế độ bảo trì", this._maintenancePill, maintenanceButton, this._maintenanceStateLabel), bottomGap: 6);
+        quickCard.AddRow(this.SwitchRow("Weekend boost (2x EXP)", "Tăng EXP cuối tuần (x2)", this._boostPill, boostButton, this._boostStateLabel));
         AddRow(overview, quickCard);
 
         var recentCard = new CardPanel();
@@ -920,7 +926,7 @@ internal sealed class HostWindowForm : Form
             }
 
             this._currentStatus = status;
-            this.PushRecent(TrayState.StatusText(status, this._tray.Settings.Language));
+            this.PushRecent(TrayState.StatusText(status, this.SeasonsNotOpen.Count, this._tray.Settings.Language));
         }
 
         if (status != TrayStatus.Stopping)
@@ -1094,7 +1100,10 @@ internal sealed class HostWindowForm : Form
                     ? ocEl.GetInt32()
                     : snapshotOnlineByRealm.TryGetValue(season, out var snapCnt) ? snapCnt : 0;
                 var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason));
+                var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
+                var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -1114,7 +1123,10 @@ internal sealed class HostWindowForm : Form
                     sw.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("canToggle", out var ct) && ct.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("reasonEn", out var re) && re.ValueKind == JsonValueKind.String ? re.GetString() : null,
-                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null));
+                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null,
+                    sw.TryGetProperty("restarts", out var rs) && rs.ValueKind == JsonValueKind.Array
+                        ? rs.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!).ToArray()
+                        : []));
             }
         }
 
@@ -1297,6 +1309,9 @@ internal sealed class HostWindowForm : Form
     /// <summary>Gets a value indicating whether a restore stopped halfway and its rescue copy is there (i369).</summary>
     internal bool HasInterruptedRestore => !string.IsNullOrEmpty(this._interruptedRestoreId);
 
+    /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
+    internal IReadOnlyList<string> SeasonsNotOpen => this._realms.Where(r => r.NotOpen).Select(r => r.Name).ToList();
+
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
         || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
@@ -1383,34 +1398,8 @@ internal sealed class HostWindowForm : Form
     private void ApplyStateTexts()
     {
         this.ApplyHostAccountState();
-        this.SetActionText(
-            "maintenance",
-            this._maintenanceMode switch
-            {
-                true => "◇ Maintenance mode: ON — turn off",
-                false => "◇ Maintenance mode: Off — turn on",
-                null => "◇ Maintenance mode: Unknown",
-            },
-            this._maintenanceMode switch
-            {
-                true => "◇ Chế độ bảo trì: ĐANG BẬT — tắt",
-                false => "◇ Chế độ bảo trì: Tắt — bật",
-                null => "◇ Chế độ bảo trì: Chưa rõ",
-            });
-        this.SetActionText(
-            "weekend-boost",
-            this._weekendBoost switch
-            {
-                true => "Weekend boost (2x EXP): ON — turn off",
-                false => "Weekend boost (2x EXP): Off — turn on",
-                null => "Weekend boost (2x EXP): Unknown",
-            },
-            this._weekendBoost switch
-            {
-                true => "Tăng EXP cuối tuần (x2): ĐANG BẬT — tắt",
-                false => "Tăng EXP cuối tuần (x2): Tắt — bật",
-                null => "Tăng EXP cuối tuần (x2): Chưa rõ",
-            });
+        this.ShowSwitch("maintenance", this._maintenancePill, this._maintenanceMode, AmberBadgeBg, AmberAccent);
+        this.ShowSwitch("weekend-boost", this._boostPill, this._weekendBoost, GreenBadgeBg, GreenAccent);
         var online = this._totalOnline ?? 0;
         this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
         this._maintenanceStateLabel.Text = this._maintenanceMode switch
@@ -1451,6 +1440,33 @@ internal sealed class HostWindowForm : Form
             (desktopReady || this._lastSummary is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
     }
 
+    // What is on now stands in the pill, what a click does stands on the button: never both in one label.
+    private void ShowSwitch(string key, Label pill, bool? isOn, Color onBack, Color onFore)
+    {
+        var text = isOn switch
+        {
+            true => this.T("On", "Đang bật"),
+            false => this.T("Off", "Đang tắt"),
+            null => this.T("Unknown", "Chưa rõ"),
+        };
+        SetPill(pill, text, isOn is true ? onBack : NeutralBadgeBg, isOn is true ? onFore : TextMuted);
+        this.SetActionText(key, isOn is true ? "Turn off" : "Turn on", isOn is true ? "Tắt" : "Bật");
+    }
+
+    private CardPanel SwitchRow(string en, string vi, Label pill, Button button, Label explanation)
+    {
+        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 6, 12, 6) };
+        var title = NewText(this.T(en, vi), 10f, TextLight, bold: true);
+        this._localized[title] = (en, vi);
+        title.Margin = new Padding(0, 7, 10, 3);
+        pill.Margin = new Padding(0, 6, 10, 2);
+        explanation.Margin = new Padding(6, 9, 0, 3);
+        var flow = NewFlow();
+        flow.Controls.AddRange([title, pill, button, explanation]);
+        row.AddRow(flow);
+        return row;
+    }
+
     private void OnClockTick()
     {
         this._metaLabel.Text = this.FormatMetaText();
@@ -1466,7 +1482,7 @@ internal sealed class HostWindowForm : Form
     }
 
     private string FormatMetaText() =>
-        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} {TrayState.TimeZoneText(this._lastTimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void UpdateStatusLine()
     {
@@ -1634,13 +1650,55 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
+    // The status is read every 1.5 s. Rows are only built anew when they differ; building them each time made the window flicker.
+    private bool RowsChanged(string list, string content)
+    {
+        if (this._shownRows.TryGetValue(list, out var shown) && shown == content)
+        {
+            return false;
+        }
+
+        this._shownRows[list] = content;
+        return true;
+    }
+
     private void RenderRealmRows()
     {
-        this.ClearDynamicActions("realm-");
-        this._realmSwitchBoxes.Clear();
-        this.FillRealmRows(this._realmsRowsPanel, includeSwitch: false);
-        this.FillRealmRows(this._seasonRowsPanel, includeSwitch: true);
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(this._switches.Select(s => s.ToString()));
+        if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
+        {
+            using var pause = new PaintPause(this._sections[this._selectedSection]);
+            this.ClearDynamicActions("realm-");
+            this._realmSwitchBoxes.Clear();
+            this._realmStateLabels.Clear();
+            this.FillRealmRows(this._realmsRowsPanel, includeSwitch: false);
+            this.FillRealmRows(this._seasonRowsPanel, includeSwitch: true);
+        }
+
+        foreach (var (season, pill, sub) in this._realmStateLabels)
+        {
+            this.ShowRealmState(this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase)), pill, sub);
+        }
+
+        foreach (var (season, box) in this._realmSwitchBoxes)
+        {
+            box.Checked = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase)) is { Enabled: true };
+        }
+
         this.UpdateButtonStates();
+    }
+
+    private void ShowRealmState(HostRealmRow? realm, Label pill, Label sub)
+    {
+        var state = this.HnmoUp ? realm?.State ?? "off" : "off";
+        var (back, fore) = GetRealmStateColors(state);
+        SetPill(pill, TrayState.RealmStateLabel(state, realm?.ElapsedSeconds, this.CurrentLanguage), back, fore);
+        var online = realm?.OnlineCount ?? 0;
+        sub.Text = state == "ready"
+            ? this.T($"{online} players online", $"{online} người chơi online")
+            : IsRealmUp(state)
+                ? this.T("First start takes a few minutes", "Lần đầu khởi động mất vài phút")
+                : this.T("Not accepting connections", "Chưa mở kết nối");
     }
 
     private void FillRealmRows(VStack target, bool includeSwitch)
@@ -1694,34 +1752,9 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
-    private string? FormatRealmDownReason(string? downReason)
-    {
-        if (string.IsNullOrWhiteSpace(downReason))
-        {
-            return null;
-        }
-
-        if (string.Equals(downReason, "grandfather-probe-failed", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "The database for this realm could not be checked. Restart HNMO to check again.",
-                "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.");
-        }
-
-        if (string.Equals(downReason, "hub-link-required", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.",
-                "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
-        }
-
-        return downReason;
-    }
-
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
-        var state = this.HnmoUp ? realm?.State ?? "off" : "off";
         var head = NewFlow();
         var title = new Label
         {
@@ -1733,12 +1766,8 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 3, 10, 3),
         };
-        var (pillBack, pillFore) = GetRealmStateColors(state);
-        var statePill = CreatePillLabel(pillBack, pillFore);
-        statePill.Text = "●  " + TrayState.RealmStateLabel(state, realm?.ElapsedSeconds, this.CurrentLanguage);
-        SizePill(statePill);
+        var statePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
         statePill.Margin = new Padding(0, 2, 10, 2);
-        var online = realm?.OnlineCount ?? 0;
         var sub = new Label
         {
             AutoSize = true,
@@ -1747,12 +1776,9 @@ internal sealed class HostWindowForm : Form
             BackColor = Color.Transparent,
             UseMnemonic = false,
             Margin = new Padding(0, 5, 0, 3),
-            Text = state == "ready"
-                ? this.T($"{online} players online", $"{online} người chơi online")
-                : IsRealmUp(state)
-                    ? this.T("First start takes a few minutes", "Lần đầu khởi động mất vài phút")
-                    : this.T("Not accepting connections", "Chưa mở kết nối"),
         };
+        this.ShowRealmState(realm, statePill, sub);
+        this._realmStateLabels.Add((season, statePill, sub));
         head.Controls.AddRange([title, statePill, sub]);
         row.AddRow(head);
 
@@ -1787,10 +1813,15 @@ internal sealed class HostWindowForm : Form
 
         row.AddRow(buttons);
 
-        var formattedDownReason = this.FormatRealmDownReason(realm?.DownReason);
-        if (!string.IsNullOrWhiteSpace(formattedDownReason))
+        var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
+        if (!string.IsNullOrWhiteSpace(formattedDownReason) && realm?.ClosedPortsEn is null) // the ports are named below
         {
             row.AddRow(NewText(formattedDownReason, 8.75f, AmberAccent));
+        }
+
+        if (realm is { ClosedPortsEn: { } closedEn } && this.HnmoUp)
+        {
+            row.AddRow(NewText(this.T(closedEn, realm.ClosedPortsVi ?? closedEn), 8.75f, AmberAccent));
         }
 
         if (includeSwitch && sw is { CanToggle: false })
@@ -1808,11 +1839,18 @@ internal sealed class HostWindowForm : Form
 
     private void RenderPlayers()
     {
+        var filter = this._playersSearchBox.Text.Trim();
+        if (!this.RowsChanged("players", $"{this.CurrentLanguage}|{filter}\n{string.Join('\n', this._players)}"))
+        {
+            this.UpdateButtonStates();
+            return;
+        }
+
+        using var pause = new PaintPause(this._sections[this._selectedSection]);
         this.ClearDynamicActions("player-");
         var panel = this._playersRowsPanel;
         panel.SuspendLayout();
         panel.ClearRows();
-        var filter = this._playersSearchBox.Text.Trim();
         var shown = 0;
         foreach (var (name, season, map) in this._players)
         {
@@ -1861,6 +1899,13 @@ internal sealed class HostWindowForm : Form
 
     private void RenderBackupRows()
     {
+        if (!this.RowsChanged("backups", $"{this.CurrentLanguage}\n{string.Join('\n', this._backups)}"))
+        {
+            this.UpdateButtonStates();
+            return;
+        }
+
+        using var pause = new PaintPause(this._sections[this._selectedSection]);
         this.ClearDynamicActions("restore:");
         var panel = this._backupsRowsPanel;
         panel.SuspendLayout();
@@ -2137,6 +2182,13 @@ internal sealed class HostWindowForm : Form
                         "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
                 }
 
+                if (offer.CheckFailed && !offer.Available && !offer.IsRunning)
+                {
+                    return (false, this.T(
+                        "Couldn't check for a newer version. Try again later.",
+                        "Chưa kiểm tra được bản mới. Hãy thử lại sau."));
+                }
+
                 return (true, offer.IsRunning
                     ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
                     : offer.Available
@@ -2365,11 +2417,7 @@ internal sealed class HostWindowForm : Form
         }
 
         var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
-        var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
-        var question = wanted
-            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
-        if (!this.ConfirmAction(question, name))
+        if (!this.ConfirmAction(this.RealmSwitchQuestion(sw), name))
         {
             return;
         }
@@ -2380,6 +2428,21 @@ internal sealed class HostWindowForm : Form
             () => this.PostAsync("/api/control/host-window/realm-enabled", new { season = sw.Season, enabled = wanted }),
             wanted ? this.T($"{name} now starts with HNMO.", $"{name} giờ chạy cùng HNMO.") : this.T($"{name} no longer starts with HNMO.", $"{name} không còn chạy cùng HNMO.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>The question before a realm's "Starts with HNMO" switch flips, with the other realms which restart for it.</summary>
+    /// <param name="sw">The switch as it is now.</param>
+    /// <returns>The question.</returns>
+    internal string RealmSwitchQuestion(HostRealmSwitchRow sw)
+    {
+        HostRealmRow? Row(string season) => this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase));
+        var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
+        var question = sw.Enabled
+            ? TurnOffRealmQuestion(name, Row(sw.Season)?.OnlineCount ?? 0, this.CurrentLanguage)
+            : this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.");
+        var restarting = sw.Restarts.Select(Row).ToArray();
+        int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.OnlineCount) : null;
+        return question + TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), players, this.CurrentLanguage);
     }
 
     /// <summary>The question before turning a realm's "Starts with HNMO" switch off (reads naturally with 0 players).</summary>
@@ -2483,9 +2546,7 @@ internal sealed class HostWindowForm : Form
                 if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
                 {
                     var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
-                    return (true, hasDb
-                        ? this.T($"Backup created ({fn.GetString()}) with the PostgreSQL dump.", $"Đã tạo bản sao lưu ({fn.GetString()}) kèm CSDL PostgreSQL.")
-                        : this.T($"Backup created ({fn.GetString()}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({fn.GetString()}) — chỉ cấu hình (CSDL ngoại tuyến)."));
+                    return TrayState.BackupResult(fn.GetString(), hasDb, this._tray.Settings.Language);
                 }
 
                 return (true, null);
@@ -2748,6 +2809,7 @@ internal sealed class HostWindowForm : Form
             this._actionButtons[key] = list;
         }
 
+        list.RemoveAll(b => b.IsDisposed);
         list.Add(button);
         button.AccessibleName ??= key;
     }
@@ -3583,7 +3645,7 @@ internal sealed class HostWindowForm : Form
     };
 
     /// <summary>
-    /// Shared fonts (#753 review): every label, button, row rebuild (every 1.5 s) and section switch reuses one
+    /// Shared fonts (#753 review): every label, button, row rebuild and section switch reuses one
     /// <see cref="Font"/> per family/size/style instead of making a new GDI font each time. They live for the process.
     /// </summary>
     /// <param name="size">Size in points.</param>
@@ -3627,14 +3689,13 @@ internal sealed class HostWindowForm : Form
     }
 
     /// <summary>Builds a dialog whose CLIENT area is <paramref name="width"/> × <paramref name="height"/> (H4: the title bar no
-    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll.</summary>
+    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll. The size is meant
+    /// for 96 dpi: layout stays suspended until the dialog loads, so it is scaled once, together with its content.</summary>
     private static Form CreateModalDialog(string title, int width, int height)
     {
         var dlg = new Form
         {
             Text = title,
-            AutoScaleDimensions = new SizeF(96F, 96F),
-            AutoScaleMode = AutoScaleMode.Dpi,
             ClientSize = new Size(width, height),
             MinimumSize = new Size(Math.Min(width, 360), Math.Min(height, 160)),
             StartPosition = FormStartPosition.CenterParent,
@@ -3646,13 +3707,18 @@ internal sealed class HostWindowForm : Form
             ForeColor = TextLight,
             Font = UiFont(9.5f),
         };
+
+        // Without the suspension the form scales itself as soon as AutoScaleMode is set, before it has a size or content.
+        dlg.SuspendLayout();
+        dlg.AutoScaleDimensions = new SizeF(96F, 96F);
+        dlg.AutoScaleMode = AutoScaleMode.Dpi;
         dlg.Load += (_, _) =>
         {
-            var wa = Screen.FromControl(dlg).WorkingArea;
-            if (wa.Width > 0 && wa.Height > 0 && (dlg.Width > wa.Width || dlg.Height > wa.Height))
-            {
-                dlg.Size = new Size(Math.Min(dlg.Width, wa.Width), Math.Min(dlg.Height, wa.Height));
-            }
+            var before = dlg.Bounds;
+            dlg.PerformAutoScale();
+            ResizePills(dlg);
+            dlg.ResumeLayout(true);
+            FitDialog(dlg, before, Screen.FromControl(dlg).WorkingArea);
         };
         var heading = new Label
         {
@@ -3666,6 +3732,41 @@ internal sealed class HostWindowForm : Form
         };
         dlg.Controls.Add(heading);
         return dlg;
+    }
+
+    /// <summary>
+    /// Grows a dialog to the height its content needs, at most to the working area (then the content scrolls), and keeps
+    /// it centred where it was. A dialog with a filling row (log, backup list) keeps its size: that row scrolls itself.
+    /// </summary>
+    /// <param name="dlg">The scaled dialog.</param>
+    /// <param name="before">Its bounds before scaling.</param>
+    /// <param name="workingArea">The screen's working area.</param>
+    private static void FitDialog(Form dlg, Rectangle before, Rectangle workingArea)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var width = Math.Min(dlg.Width, workingArea.Width);
+        var height = dlg.Height;
+        if (dlg.Controls.OfType<TableLayoutPanel>().FirstOrDefault() is { } layout
+            && !layout.RowStyles.Cast<RowStyle>().Any(r => r.SizeType == SizeType.Percent))
+        {
+            var clientWidth = width - (dlg.Width - dlg.ClientSize.Width);
+            var needed = dlg.Controls.OfType<Label>().Sum(l => l.GetPreferredSize(new Size(clientWidth, 0)).Height)
+                + layout.GetPreferredSize(new Size(clientWidth, 0)).Height;
+            height = Math.Max(height, needed + dlg.Height - dlg.ClientSize.Height);
+            layout.AutoScroll = height > workingArea.Height;
+        }
+
+        height = Math.Min(height, workingArea.Height);
+        dlg.MinimumSize = new Size(Math.Min(dlg.MinimumSize.Width, width), Math.Min(dlg.MinimumSize.Height, height));
+        dlg.SetBounds(
+            Math.Clamp(before.X + ((before.Width - width) / 2), workingArea.Left, workingArea.Right - width),
+            Math.Clamp(before.Y + ((before.Height - height) / 2), workingArea.Top, workingArea.Bottom - height),
+            width,
+            height);
     }
 
     private static Button CreateButton(string text, Color back, Color fore, Color border)
@@ -3777,9 +3878,15 @@ internal sealed class HostWindowForm : Form
 
     private static void SetPill(Label lbl, string text, Color back, Color fore)
     {
+        text = "●  " + text;
+        if (lbl.Text == text && lbl.BackColor == back && lbl.ForeColor == fore)
+        {
+            return;
+        }
+
         lbl.BackColor = back;
         lbl.ForeColor = fore;
-        lbl.Text = "●  " + text;
+        lbl.Text = text;
         SizePill(lbl);
     }
 
@@ -3806,6 +3913,20 @@ internal sealed class HostWindowForm : Form
         _ => (NeutralBadgeBg, TextMuted),
     };
 
+    /// <summary>Pills (the labels with a rounded region) are measured in real pixels, so scaling must not enlarge them again.</summary>
+    private static void ResizePills(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label { Region: not null } pill)
+            {
+                SizePill(pill);
+            }
+
+            ResizePills(child);
+        }
+    }
+
     private static void ApplyRoundedRegion(Control control, int radius)
     {
         if (control.Width <= 0 || control.Height <= 0)
@@ -3828,6 +3949,34 @@ internal sealed class HostWindowForm : Form
         path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+    /// <summary>Holds back painting while rows are replaced, so the old and the new rows change in one step.</summary>
+    private sealed class PaintPause : IDisposable
+    {
+        private const int WmSetRedraw = 0x000B;
+        private readonly Control? _control;
+
+        public PaintPause(Control control)
+        {
+            if (control is { IsHandleCreated: true, Visible: true })
+            {
+                this._control = control;
+                SendMessage(control.Handle, WmSetRedraw, 0, 0);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (this._control is { IsDisposed: false } control)
+            {
+                SendMessage(control.Handle, WmSetRedraw, 1, 0);
+                control.Refresh();
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
     }
 
     /// <summary>

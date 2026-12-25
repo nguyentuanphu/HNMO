@@ -55,12 +55,12 @@ public static class OnboardingStateWriter
                 s.Optional,
                 Done = completed.Contains(s.Id),
                 Skipped = skipped.Contains(s.Id),
-                Reward = Reward(s.Reward),
+                Reward = Reward(engine.IsGiftGivenBefore(characterId, s.Id) ? new MissionReward() : s.Reward),
             }).ToList(),
             Current = progress is { } p ? new { p.Step.Id, p.Value, p.Target, Where = target } : null,
             Done = steps.Count(s => completed.Contains(s.Id)),
             Total = steps.Count,
-            Final = Reward(configuration.FinalReward),
+            Final = Reward(engine.IsGiftGivenBefore(characterId, null) ? new MissionReward() : configuration.FinalReward),
             Owed = engine.Owed(characterId).Select(o => new
             {
                 o.Kind,
@@ -72,7 +72,7 @@ public static class OnboardingStateWriter
                 Items = o.Items.Select(Item).ToList(),
                 o.BuffMinutes,
             }).ToList(),
-            Kit = kitNew ? Kit(configuration.StarterKit, classNumber, null) : null,
+            Kit = kitNew ? Kit(configuration.StarterKit, classNumber, null, parts: engine.KitPartsOf(characterId)) : null,
             Event = boardEvent,
         };
         return JsonSerializer.Serialize(state, Options);
@@ -93,6 +93,7 @@ public static class OnboardingStateWriter
             Enabled = true,
             configuration.GuideEnabled,
             configuration.NewCharacterMaxLevel,
+            configuration.GiftsPerAccount,
             Steps = configuration.GuideEnabled
                 ? configuration.EnabledSteps().Select(s => new { s.Id, s.Kind, s.TitleEn, s.TitleVi, s.HintEn, s.HintVi, Target = Math.Max(1, s.Target), s.Optional, Reward = Reward(s.Reward, itemName) }).ToList()
                 : null,
@@ -110,13 +111,14 @@ public static class OnboardingStateWriter
         _ => "none",
     };
 
-    private static object Kit(StarterKitConfiguration kit, int? classNumber, Func<short, short, string?>? itemName, IReadOnlyList<(int Number, string Name)>? classes = null) => new
+    private static object Kit(StarterKitConfiguration kit, int? classNumber, Func<short, short, string?>? itemName, IReadOnlyList<(int Number, string Name)>? classes = null, (bool Money, bool Points)? parts = null) => new
     {
         kit.PerAccount,
-        Zen = kit.ZenEnabled ? kit.Zen : 0,
-        Coins = kit.CoinsEnabled ? kit.Coins : 0,
+        MoneyPerAccount = kit.MoneyPerAccount && !kit.PerAccount,
+        Zen = kit.ZenEnabled && parts is not { Money: false } ? kit.Zen : 0,
+        Coins = kit.CoinsEnabled && parts is not { Money: false } ? kit.Coins : 0,
         kit.CoinType,
-        Points = kit.PointsEnabled ? kit.LevelUpPoints : 0,
+        Points = kit.PointsEnabled && parts is not { Points: false } ? kit.LevelUpPoints : 0,
         BuffMinutes = kit.ExperienceBuff.Enabled ? kit.ExperienceBuff.Minutes : 0,
         BuffName = kit.ExperienceBuff.Enabled ? itemName?.Invoke(kit.ExperienceBuff.ItemGroup, kit.ExperienceBuff.ItemNumber) : null,
         Items = !kit.ItemsEnabled

@@ -716,7 +716,10 @@ int CSQuest::FindQuestItemsInInven(int nType, int nCount, int nLevel)
         {
             if (nLevel == -1 || nLevel == pItem->Level)
             {
-                if (nCount <= ++nFindItemCount)
+                // The durability of the items of this group is the size of the stack.
+                const bool canBeStack = nType >= ITEM_POTION && nType < ITEM_POTION + MAX_ITEM_INDEX;
+                nFindItemCount += canBeStack ? (std::max)(1, static_cast<int>(pItem->Durability)) : 1;
+                if (nCount <= nFindItemCount)
                     return 0;
             }
         }

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Resets;
 
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.NPC;
@@ -71,9 +72,10 @@ public class ResetStatsAction
             return;
         }
 
-        if (this._player.Level < configuration.RequiredLevel)
+        var requiredLevel = ResetLevel.Limit(configuration.RequiredLevel, this._player.GameContext.Configuration.MaximumLevel);
+        if (this._player.Level < requiredLevel)
         {
-            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForStatReset), configuration.RequiredLevel).ConfigureAwait(false);
+            await this.ShowMessageAsync(nameof(PlayerMessage.RequiredLevelForStatReset), requiredLevel).ConfigureAwait(false);
             return;
         }
 
@@ -138,7 +140,7 @@ public class ResetStatsAction
             return false;
         }
 
-        Item? requiredItem = null;
+        List<ItemCostPieces>? requiredItem = null;
         if (configuration.RequiredResetItem is { } requiredDefinition)
         {
             if (this._player.Inventory is null)
@@ -146,13 +148,13 @@ public class ResetStatsAction
                 return false;
             }
 
-            requiredItem = this._player.Inventory.Items
-                .FirstOrDefault(item => item.Definition is { } definition
-                                        && definition.Group == requiredDefinition.Group
-                                        && definition.Number == requiredDefinition.Number);
-
+            Func<Item, bool> isRequiredItem = item => item.Definition is { } definition
+                                                      && definition.Group == requiredDefinition.Group
+                                                      && definition.Number == requiredDefinition.Number;
+            requiredItem = ItemCosts.PickFromBag(this._player, isRequiredItem, 1);
             if (requiredItem is null)
             {
+                await ItemCosts.TellLockedAsync(this._player, isRequiredItem).ConfigureAwait(false);
                 await this.ShowMessageAsync(nameof(PlayerMessage.NotEnoughItemsForStatReset), 1, requiredDefinition.Name).ConfigureAwait(false);
                 return false;
             }
@@ -166,7 +168,7 @@ public class ResetStatsAction
 
         if (requiredItem is not null)
         {
-            await this._player.DestroyInventoryItemAsync(requiredItem).ConfigureAwait(false);
+            await ItemCosts.TakeAsync(this._player, requiredItem).ConfigureAwait(false);
         }
 
         return true;

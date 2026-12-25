@@ -68,6 +68,7 @@ public sealed class SimulatedTestBot
 public sealed class TestToolsService : IDisposable
 {
     private readonly IPersistenceContextProvider _persistence;
+    private readonly ISharedPersistenceContextProvider? _sharedPersistence;
     private readonly GameConfiguration? _gameConfiguration;
     private readonly string? _registryPath;
     private readonly IHubFeatureGate _featureGate;
@@ -82,13 +83,16 @@ public sealed class TestToolsService : IDisposable
     /// <param name="gameConfiguration">Optional game configuration.</param>
     /// <param name="registryPath">Optional test account registry file override.</param>
     /// <param name="featureGate">Optional Hub feature gate override.</param>
+    /// <param name="sharedPersistence">The accounts of all seasons, when they are in another database.</param>
     public TestToolsService(
         IPersistenceContextProvider persistence,
         GameConfiguration? gameConfiguration = null,
         string? registryPath = null,
-        IHubFeatureGate? featureGate = null)
+        IHubFeatureGate? featureGate = null,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         this._persistence = persistence;
+        this._sharedPersistence = sharedPersistence is not null && SharedPersistenceResolver.IsSeparateProvider(persistence, sharedPersistence) ? sharedPersistence : null;
         this._gameConfiguration = gameConfiguration;
         this._registryPath = registryPath;
         this._featureGate = featureGate ?? HubFeatureGate.Default;
@@ -163,12 +167,14 @@ public sealed class TestToolsService : IDisposable
         var prefix = SanitizePrefix(nameStart, "qatest");
         var clamped = Math.Clamp(count, 1, 100);
         var created = new List<GeneratedTestCredential>(clamped);
+        var accounts = new List<Account>(clamped);
 
         var config = this._gameConfiguration ?? (await this._persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await this.AddSharedLoginsAsync(config, existingAccounts, cancellationToken).ConfigureAwait(false);
         var dkClass = config.CharacterClasses?.FirstOrDefault(c => c.Number == 16) ?? config.CharacterClasses?.FirstOrDefault();
         var lorencia = config.Maps?.FirstOrDefault(m => m.Number == 0) ?? config.Maps?.FirstOrDefault();
 
@@ -184,6 +190,7 @@ public sealed class TestToolsService : IDisposable
 
             var password = GeneratePassword();
             var account = context.CreateNew<Account>();
+            accounts.Add(account);
             account.LoginName = login;
             account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
             account.State = AccountState.Normal;
@@ -224,6 +231,7 @@ public sealed class TestToolsService : IDisposable
             created.Add(new GeneratedTestCredential(login, password, $"Test ({preset})", charName));
         }
 
+        await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
@@ -241,12 +249,14 @@ public sealed class TestToolsService : IDisposable
         var prefix = SanitizePrefix(nameStart, "qagm");
         var clamped = Math.Clamp(count, 1, 20);
         var created = new List<GeneratedTestCredential>(clamped);
+        var accounts = new List<Account>(clamped);
 
         var config = this._gameConfiguration ?? new GameConfiguration();
         using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await this.AddSharedLoginsAsync(config, existingAccounts, cancellationToken).ConfigureAwait(false);
 
         var suffix = 1;
         for (var i = 0; i < clamped; i++)
@@ -260,6 +270,7 @@ public sealed class TestToolsService : IDisposable
 
             var password = GeneratePassword();
             var account = context.CreateNew<Account>();
+            accounts.Add(account);
             account.LoginName = login;
             account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
             account.State = AccountState.GameMaster;
@@ -269,6 +280,7 @@ public sealed class TestToolsService : IDisposable
             created.Add(new GeneratedTestCredential(login, password, rights == TestGmRights.Helper ? "Helper" : "GM", "—"));
         }
 
+        await this.CreateSharedAccountsAsync(config, accounts, cancellationToken).ConfigureAwait(false);
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} {rights} account(s) (prefix='{prefix}').");
@@ -379,6 +391,7 @@ public sealed class TestToolsService : IDisposable
         if (testLogins.Count > 0)
         {
             var config = this._gameConfiguration ?? new GameConfiguration();
+            await this.DeleteSharedAccountsAsync(config, testLogins, cancellationToken).ConfigureAwait(false);
             using var context = this._persistence.CreateNewPlayerContext(config);
             var accounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
             foreach (var account in accounts)
@@ -398,6 +411,58 @@ public sealed class TestToolsService : IDisposable
         TestModeSpeedController.Default.Reset(isHostCaller: true, actor: "host", out _);
         RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");
         return deleted;
+    }
+
+    private async ValueTask AddSharedLoginsAsync(GameConfiguration config, HashSet<string> logins, CancellationToken cancellationToken)
+    {
+        if (this._sharedPersistence is null)
+        {
+            return;
+        }
+
+        using var shared = this._sharedPersistence.CreateSharedPlayerContext(config);
+        logins.UnionWith((await shared.GetAccountsOrderedByLoginNameAsync(0, int.MaxValue, cancellationToken).ConfigureAwait(false)).Select(static account => account.LoginName));
+    }
+
+    /// <summary>The login reads the shared accounts, so an account of this season alone could not sign in.</summary>
+    private async ValueTask CreateSharedAccountsAsync(GameConfiguration config, IReadOnlyList<Account> accounts, CancellationToken cancellationToken)
+    {
+        if (this._sharedPersistence is null)
+        {
+            return;
+        }
+
+        using var shared = this._sharedPersistence.CreateSharedPlayerContext(config);
+        foreach (var account in accounts)
+        {
+            var copy = shared.CreateNew<Account>();
+            copy.LoginName = account.LoginName;
+            copy.PasswordHash = account.PasswordHash;
+            copy.State = account.State;
+            copy.EMail = account.EMail;
+            copy.RegistrationDate = DateTime.UtcNow;
+        }
+
+        await shared.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask DeleteSharedAccountsAsync(GameConfiguration config, IEnumerable<string> logins, CancellationToken cancellationToken)
+    {
+        if (this._sharedPersistence is null)
+        {
+            return;
+        }
+
+        using var shared = this._sharedPersistence.CreateSharedPlayerContext(config);
+        foreach (var login in logins)
+        {
+            if (await shared.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false) is { } account)
+            {
+                await shared.DeleteAsync(account).ConfigureAwait(false);
+            }
+        }
+
+        await shared.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Gets the current test-mode speed and fast click-to-move snapshot.</summary>

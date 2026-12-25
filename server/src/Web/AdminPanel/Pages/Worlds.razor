@@ -10,13 +10,12 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <div class="d-flex align-items-center gap-2">
-        <h3 class="mb-0">@this.T("Worlds & Multi-Realm Databases", "Quản lý Thế giới & Đa máy chủ")</h3>
+        <h3 class="mb-0">@this.T("Worlds", "Thế giới")</h3>
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorlds">
     <ul class="mb-0 mt-1">
-        <li>@this.T("Each World represents a separate database with its own rates, event schedule, server list, and online player counter.", "Mỗi Thế giới đại diện cho một cơ sở dữ liệu riêng với tỷ lệ EXP/Rớt đồ, lịch sự kiện, danh sách sub-server và số người chơi riêng.")</li>
-        <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney.")</li>
-        <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển.")</li>
+        <li>@this.T("A world is a group of game servers of this season with its own name, rates and text in the server choice. All worlds of a season share its players and characters.", "Một thế giới là một nhóm máy chủ game của mùa này, có tên, tỉ lệ và dòng chữ riêng ở màn hình chọn máy chủ. Mọi thế giới của một mùa dùng chung người chơi và nhân vật.")</li>
+        <li>@this.T("Saving a world sets the rates of its own game servers.", "Lưu một thế giới sẽ đặt tỉ lệ cho các máy chủ game của chính nó.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -61,9 +60,8 @@ else
                 <tr>
                     <th title="@this.T("Unique world identifier", "Mã thế giới duy nhất")">@this.T("ID", "Mã")</th>
                     <th title="@this.T("World display names", "Tên hiển thị thế giới")">@this.T("Name", "Tên")</th>
-                    <th title="@this.T("Dedicated database name", "Tên cơ sở dữ liệu riêng")">@this.T("Database", "CSDL")</th>
                     <th title="@this.T("Assigned game server IDs", "Các sub-server thuộc thế giới")">@this.T("Servers", "Máy chủ")</th>
-                    <th title="@this.T("EXP / Master / Drop / Zen multipliers", "Hệ số EXP / Master / Rớt đồ / Zen")">@this.T("Rates", "Tỷ lệ")</th>
+                    <th title="@this.T("EXP / Drop / Zen multipliers", "Hệ số EXP / Rớt đồ / Zen")">@this.T("Rates", "Tỷ lệ")</th>
                     <th title="@this.T("Event preset label", "Nhãn lịch sự kiện")">@this.T("Events", "Sự kiện")</th>
                     <th title="@this.T("Opening time in Sydney time", "Thời gian mở cửa theo giờ Sydney")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</th>
                     <th title="@this.T("Current online players", "Số người đang online")">@this.T("Players", "Người chơi")</th>
@@ -71,6 +69,10 @@ else
                 </tr>
             </thead>
             <tbody>
+                @if (this._worlds.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-3">@this.T("No world yet.", "Chưa có thế giới nào.")</td></tr>
+                }
                 @foreach (var world in this._worlds)
                 {
                     var isOpen = world.IsOpenAt(DateTimeOffset.UtcNow);
@@ -84,19 +86,25 @@ else
                             </div>
                             <small class="text-muted">@(IsVi ? world.NameEn : world.NameVi)</small>
                         </td>
-                        <td><code>@world.DatabaseName</code></td>
                         <td>@(world.ServerIds.Count == 0 ? "-" : string.Join(", ", world.ServerIds))</td>
                         <td>
                             <small>
                                 EXP @($"{world.ExperienceMultiplier:0.##}x") ·
-                                M @($"{world.MasterExperienceMultiplier:0.##}x") ·
                                 @HNMO.Web.AdminPanel.Properties.Resources.WorldsDropShort @($"{world.DropMultiplier:0.##}x") ·
                                 Zen @($"{world.ZenMultiplier:0.##}x")
                             </small>
                         </td>
                         <td>@(IsVi ? world.EventPresetVi : world.EventPresetEn)</td>
                         <td>
-                            @if (world.OpeningDateUtc is null)
+                            @if (world.ServerIds.Count == 0)
+                            {
+                                <span class="badge bg-secondary">@this.T("No game server", "Chưa có máy chủ game")</span>
+                            }
+                            else if (!world.IsRunning)
+                            {
+                                <span class="badge bg-secondary">@this.T("Stopped", "Đang dừng")</span>
+                            }
+                            else if (world.OpeningDateUtc is null)
                             {
                                 <span class="badge bg-success">@this.T("Open now", "Đang mở")</span>
                             }
@@ -170,20 +178,13 @@ else
                     </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" title="@this.T("Dedicated PostgreSQL database name", "Tên CSDL PostgreSQL riêng")">@this.T("Database Name", "Tên CSDL")</label>
-                    <input class="form-control" @bind="this._editingWorld.DatabaseName" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@this.T("Opening date in Sydney time (yyyy-MM-dd HH:mm)", "Giờ mở cửa Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</label>
+                    <label class="form-label" title="@this.T("The time players see in the server choice, in Sydney time (yyyy-MM-dd HH:mm)", "Giờ người chơi thấy ở màn hình chọn máy chủ, theo giờ Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening (Sydney)", "Giờ mở (Sydney)")</label>
                     <input class="form-control" @bind="this._editingOpeningSydney" placeholder="2026-12-01 19:00" />
+                    <small class="form-text text-muted" id="editOpeningNote">@this.T("Only shown to players: it doesn't keep them out before. Stop the world until then.", "Chỉ hiện cho người chơi xem, không chặn vào sớm. Hãy dừng thế giới tới lúc đó.")</small>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Base EXP rate multiplier", "Hệ số EXP")">@this.T("EXP Multiplier", "Hệ số EXP")</label>
                     <input type="number" step="0.1" class="form-control" @bind="this._editingWorld.ExperienceMultiplier" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" title="@this.T("Master EXP multiplier", "Hệ số Master EXP")">@this.T("Master EXP", "Hệ số Master")</label>
-                    <input type="number" step="0.1" class="form-control" @bind="this._editingWorld.MasterExperienceMultiplier" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Item drop multiplier", "Hệ số Rớt đồ")">@this.T("Drop Multiplier", "Hệ số Rớt đồ")</label>
@@ -193,7 +194,7 @@ else
                     <label class="form-label" title="@this.T("Zen drop multiplier", "Hệ số Zen")">@this.T("Zen Multiplier", "Hệ số Zen")</label>
                     <input type="number" step="0.1" min="0.1" class="form-control" @bind="this._editingWorld.ZenMultiplier" />
                 </div>
-                @if (this._editingWorld.ExperienceMultiplier > 1000 || this._editingWorld.MasterExperienceMultiplier > 1000 || this._editingWorld.DropMultiplier > 1000 || this._editingWorld.ZenMultiplier > 1000)
+                @if (this._editingWorld.ExperienceMultiplier > 1000 || this._editingWorld.DropMultiplier > 1000 || this._editingWorld.ZenMultiplier > 1000)
                 {
                     <div class="col-12">
                         <div class="alert alert-warning py-2 mb-0" role="alert">
@@ -221,14 +222,6 @@ else
                     <label class="form-label" title="@this.T("The text the game's server choice shows under the worlds for this world, in Vietnamese. Empty: the game's own text (season and rates)", "Dòng chữ màn hình chọn máy chủ trong game hiện dưới danh sách thế giới cho thế giới này, tiếng Việt. Để trống: dòng chữ mặc định của game (season và tỉ lệ)")">@this.T("Server choice text (VI)", "Chữ màn hình chọn máy chủ (VI)")</label>
                     <input id="editServerChoiceTextVi" class="form-control" maxlength="200" @bind="this._editingWorld.ServerChoiceTextVi" />
                 </div>
-                <div class="col-12">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="editTransfer" @bind="this._editingWorld.TransferEnabled" />
-                        <label class="form-check-label" for="editTransfer" title="@this.T("Allow one-off character transfers into this world", "Cho phép nhận nhân vật chuyển 1 lần vào thế giới này")">
-                            @this.T("Allow one-off character transfers into this world", "Cho phép chuyển nhân vật 1 lần vào thế giới này")
-                        </label>
-                    </div>
-                </div>
             </div>
             <div class="mt-3 d-flex gap-2">
                 <button type="button" class="btn btn-primary" @onclick="this.SaveEditedWorldAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@this.T("Save Changes", "Lưu thay đổi")</button>
@@ -238,153 +231,46 @@ else
     </div>
 }
 
-<div class="row g-4">
-    <div class="col-lg-6">
-        <div class="card h-100">
-            <div class="card-header">
-                <strong>@this.T("Create World from Template", "Tạo Thế giới mới từ Mẫu")</strong>
+<div class="card mb-4">
+    <div class="card-header"><strong>@this.T("New world", "Thế giới mới")</strong></div>
+    <div class="card-body">
+        <p id="worlds-create-note">@this.T("Its game servers get their own name, rates and text. The players, characters and the database stay the same as in the other worlds of this season.", "Các máy chủ game của thế giới mới có tên, tỉ lệ và dòng chữ riêng. Người chơi, nhân vật và cơ sở dữ liệu vẫn dùng chung với các thế giới khác của mùa này.")</p>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="createSource">@this.T("Copy rates and texts from", "Chép tỉ lệ và dòng chữ từ")</label>
+                <select class="form-select" id="createSource" @bind="this._newWorld.SourceWorldId">
+                    @foreach (var w in this._worlds)
+                    {
+                        <option value="@w.WorldId">@(IsVi ? w.NameVi : w.NameEn)</option>
+                    }
+                </select>
             </div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("Existing world to clone settings from", "Thế giới mẫu để sao chép cấu hình")">@this.T("Source Template World", "Thế giới Mẫu")</label>
-                        <select class="form-select" @bind="this._templateRequest.SourceWorldId">
-                            @foreach (var w in this._worlds)
-                            {
-                                <option value="@w.WorldId">@w.WorldId (@(IsVi ? w.NameVi : w.NameEn))</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("New world slug ID", "Mã định danh thế giới mới")">@this.T("New World ID", "Mã Thế giới mới")</label>
-                        <input class="form-control" @bind="this._templateRequest.NewWorldId" placeholder="s2-phoenix" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Name (EN)", "Tên (EN)")</label>
-                        <input class="form-control" @bind="this._templateRequest.NameEn" placeholder="World 2 — Phoenix" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Name (VI)", "Tên (VI)")</label>
-                        <input class="form-control" @bind="this._templateRequest.NameVi" placeholder="Thế giới 2 — Phượng Hoàng" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="tplSeason" title="@this.T("The season the new world plays. Season 6.3 is the default; a Season 9 world needs the Season 9 data pack on this computer.", "Phiên bản của thế giới mới. Mặc định là Season 6.3; thế giới Season 9 cần gói dữ liệu Season 9 trên máy này.")">@this.T("Season", "Phiên bản")</label>
-                        <select class="form-select" id="tplSeason" @bind="this._templateSeason">
-                            <option value="@WorldSeason.Season6">Season 6.3</option>
-                            <option value="@WorldSeason.Season9">Season 9</option>
-                            <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
-                            <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Cổ điển 0.97d")</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("Separate database name", "Tên CSDL riêng")">@this.T("Database Name", "Tên CSDL")</label>
-                        <input class="form-control" @bind="this._templateRequest.DatabaseName" placeholder="hnmo_world_2" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("Whether characters start fresh or are copied", "Chọn khởi đầu trắng hay sao chép nhân vật")">@this.T("Character Roster Mode", "Chế độ Nhân vật")</label>
-                        <select class="form-select" @bind="this._templateRequest.Mode">
-                            <option value="@WorldTemplateMode.Fresh">@this.T("Fresh (empty characters)", "Trắng (nhân vật mới hoàn toàn)")</option>
-                            <option value="@WorldTemplateMode.CopiedCharacters">@this.T("CopiedCharacters (clone roster)", "Sao chép nhân vật từ mẫu")</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("Optional opening timestamp in Sydney time (yyyy-MM-dd HH:mm)", "Thời điểm mở cửa theo giờ Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening Date (Sydney)", "Ngày mở (Sydney)")</label>
-                        <input class="form-control" @bind="this._templateRequest.OpeningSydneyText" placeholder="2026-12-01 19:00" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" title="@this.T("Comma-separated server IDs assigned to this world", "Danh sách mã sub-server cách nhau bởi dấu phẩy")">@this.T("Server IDs", "Mã Sub-Server")</label>
-                        <input class="form-control" @bind="this._templateServerIds" placeholder="1,2" />
-                    </div>
-                    <div class="col-12">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="tplTransfer" @bind="this._templateRequest.TransferEnabled" />
-                            <label class="form-check-label" for="tplTransfer">
-                                @this.T("Enable one-off character transfers into new world", "Cho phép chuyển nhân vật 1 lần vào thế giới mới")
-                            </label>
-                        </div>
-                    </div>
-                </div>
-                <button type="button"
-                        class="btn btn-primary mt-3"
-                        title="@this.T("Provision new world from template", "Tạo thế giới mới từ mẫu")"
-                        @onclick="this.CreateTemplateWorldAsync">
-                    @this.T("Create World from Template", "Tạo Thế giới")
-                </button>
+            <div class="col-md-4">
+                <label class="form-label" for="createId">@this.T("ID (can't be changed later)", "Mã (không đổi được về sau)")</label>
+                <input class="form-control" id="createId" @bind="this._newWorld.NewWorldId" placeholder="s2-phoenix" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="createServers">@this.T("Game server IDs", "Mã máy chủ game")</label>
+                <input class="form-control" id="createServers" @bind="this._newWorldServerIds" placeholder="1,2" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="createNameEn">@this.T("Name (EN)", "Tên (EN)")</label>
+                <input class="form-control" id="createNameEn" @bind="this._newWorld.NameEn" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="createNameVi">@this.T("Name (VI)", "Tên (VI)")</label>
+                <input class="form-control" id="createNameVi" @bind="this._newWorld.NameVi" />
             </div>
         </div>
+        <button type="button" class="btn btn-primary mt-3" id="worlds-create" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction" disabled="@(this._worlds.Count == 0)" @onclick="this.CreateWorldAsync">@this.T("Create world", "Tạo thế giới")</button>
     </div>
+</div>
 
-    <div class="col-lg-6">
-        <div class="card h-100">
-            <div class="card-header">
-                <strong>@this.T("One-Off Character Transfer", "Chuyển Nhân vật Một Lần giữa Thế giới")</strong>
-            </div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Source World", "Thế giới nguồn")</label>
-                        <select class="form-select" @bind="this._transferSourceWorldId">
-                            @foreach (var w in this._worlds)
-                            {
-                                <option value="@w.WorldId">@w.WorldId</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Target World", "Thế giới đích")</label>
-                        <select class="form-select" @bind="this._transferTargetWorldId">
-                            @foreach (var w in this._worlds)
-                            {
-                                <option value="@w.WorldId">@w.WorldId</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Account Login", "Tên Tài khoản")</label>
-                        <input class="form-control" @bind="this._transferAccount" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">@this.T("Character Name", "Tên Nhân vật")</label>
-                        <input class="form-control" @bind="this._transferCharacter" />
-                    </div>
-                </div>
-                <button type="button"
-                        class="btn btn-warning mt-3"
-                        title="@this.T("Execute atomic one-off character transfer (cannot be repeated)", "Thực hiện chuyển nhân vật một lần duy nhất giữa hai CSDL thế giới")"
-                        @onclick="this.TransferCharacterOnceAsync">
-                    @this.T("Transfer Character Once", "Chuyển Nhân vật 1 Lần")
-                </button>
-
-                @if (this._transfers.Count > 0)
-                {
-                    <hr />
-                    <h6 class="mb-2">@this.T("Transfer Audit Log (Sydney)", "Lịch sử Chuyển nhân vật (Sydney)")</h6>
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0">
-                            <thead>
-                                <tr>
-                                    <th>@this.T("Character", "Nhân vật")</th>
-                                    <th>@this.T("Account", "Tài khoản")</th>
-                                    <th>@this.T("Route", "Hướng")</th>
-                                    <th>@this.T("Time (Sydney)", "Thời gian (Sydney)")</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var rec in this._transfers)
-                                {
-                                    <tr>
-                                        <td>@rec.CharacterName</td>
-                                        <td>@rec.AccountLogin</td>
-                                        <td><code>@rec.SourceWorldId</code> → <code>@rec.TargetWorldId</code></td>
-                                        <td><small>@FormatSydney(rec.TransferredAtUtc)</small></td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
-        </div>
+<div class="card mb-4">
+    <div class="card-header"><strong>@this.T("Move a character", "Chuyển nhân vật")</strong></div>
+    <div class="card-body">
+        <p id="worlds-transfer-reason">@this.T("Not available: all worlds of this season already share the same characters, so there is nothing to move.", "Chưa dùng được: các thế giới của mùa này dùng chung nhân vật, nên không có gì để chuyển.")</p>
+        <button type="button" class="btn btn-outline-secondary" id="worlds-transfer" title="@this.T("Not available, see the text above", "Chưa dùng được, xem dòng chữ phía trên")" disabled aria-describedby="worlds-transfer-reason">@this.T("Move a character", "Chuyển nhân vật")</button>
     </div>
 </div>
 }

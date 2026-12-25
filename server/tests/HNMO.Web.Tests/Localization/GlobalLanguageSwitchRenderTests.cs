@@ -376,18 +376,18 @@ public sealed class GlobalLanguageSwitchRenderTests
 
         var cut = ctx.Render<Worlds>();
         AssertNoPageLanguageToggle(cut);
-        Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds & Multi-Realm Databases"));
+        Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds"));
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
         Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
 
         SetUiCulture("vi");
         cut.Render();
-        Assert.That(cut.Find("h3").TextContent, Does.Contain("Quản lý Thế giới"));
+        Assert.That(cut.Find("h3").TextContent, Does.Contain("Thế giới"));
         Assert.That(cut.Markup, Does.Contain("Mùa 9").And.Contain("Đấu Trường").And.Contain("Cổ Điển"));
 
         SetUiCulture("en");
         cut.Render();
-        Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds & Multi-Realm Databases"));
+        Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds"));
     }
 
     /// <summary><see cref="S6Events"/> renders EN, switches live to VI and back, renders VI on SSR, and has no page-level switch.</summary>
@@ -442,17 +442,17 @@ public sealed class GlobalLanguageSwitchRenderTests
             {
                 ctx.Services.AddSingleton(Mock.Of<ILogger<S9Events>>());
                 var cut = ctx.Render<S9Events>();
-                cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Global Controls")), TimeSpan.FromSeconds(10));
+                cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Times are in")), TimeSpan.FromSeconds(10));
                 AssertNoPageLanguageToggle(cut);
                 Assert.That(cut.FindAll(".page-help__more"), Is.Empty, "S9Events PageHelp must not duplicate Text in ChildContent");
 
                 SetUiCulture("vi");
                 cut.Render();
-                Assert.That(cut.Markup, Does.Contain("Điều Khiển Chung"));
+                Assert.That(cut.Markup, Does.Contain("Giờ tính theo"));
 
                 SetUiCulture("en");
                 cut.Render();
-                Assert.That(cut.Markup, Does.Contain("Global Controls"));
+                Assert.That(cut.Markup, Does.Contain("Times are in"));
             }
 
             SetUiCulture("en");

@@ -89,6 +89,7 @@ internal class MyNpgsqlMigrationsSqlGenerator : NpgsqlMigrationsSqlGenerator
         if (DatabaseRoles.TryGetValue(schemaName, out var databaseRole))
         {
             var roleName = ConnectionConfigurator.GetRoleName(databaseRole);
+            var quotedRole = PostgresBootstrap.QuoteIdentifier(roleName);
             var passwordVerifier = ScramSha256Verifier.CreateVerifier(ConnectionConfigurator.GetRolePassword(databaseRole));
 
             builder
@@ -96,20 +97,20 @@ internal class MyNpgsqlMigrationsSqlGenerator : NpgsqlMigrationsSqlGenerator
                     DO
                     $do$
                     BEGIN
-                       IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{roleName}') THEN 
-                          RAISE NOTICE 'Role "{roleName}" already exists. Skipping.';
+                       IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{roleName.Replace("'", "''", StringComparison.Ordinal)}') THEN 
+                          RAISE NOTICE 'The role already exists. Skipping.';
                        ELSE
-                          CREATE ROLE {roleName} WITH LOGIN PASSWORD '{passwordVerifier}';
+                          CREATE ROLE {quotedRole} WITH LOGIN PASSWORD '{passwordVerifier}';
                        END IF;
                     END
                     $do$;
                 """)
                 .EndCommand()
-                .AppendLine($"GRANT SELECT, UPDATE, INSERT, DELETE ON ALL TABLES IN SCHEMA {schemaName} TO GROUP {roleName};")
+                .AppendLine($"GRANT SELECT, UPDATE, INSERT, DELETE ON ALL TABLES IN SCHEMA {schemaName} TO GROUP {quotedRole};")
                 .EndCommand()
-                .AppendLine($"ALTER DEFAULT PRIVILEGES IN SCHEMA {schemaName} GRANT ALL ON TABLES TO {roleName};")
+                .AppendLine($"ALTER DEFAULT PRIVILEGES IN SCHEMA {schemaName} GRANT ALL ON TABLES TO {quotedRole};")
                 .EndCommand()
-                .AppendLine($"GRANT USAGE ON SCHEMA {schemaName} TO GROUP {roleName};")
+                .AppendLine($"GRANT USAGE ON SCHEMA {schemaName} TO GROUP {quotedRole};")
                 .EndCommand();
         }
     }
@@ -130,7 +131,7 @@ internal class MyNpgsqlMigrationsSqlGenerator : NpgsqlMigrationsSqlGenerator
             var roleName = ConnectionConfigurator.GetRoleName(databaseRole);
 
             builder
-                .AppendLine($"DROP ROLE IF EXISTS {roleName};")
+                .AppendLine($"DROP ROLE IF EXISTS {PostgresBootstrap.QuoteIdentifier(roleName)};")
                 .EndCommand();
         }
     }

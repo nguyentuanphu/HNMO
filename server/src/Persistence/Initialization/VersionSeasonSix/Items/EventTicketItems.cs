@@ -23,12 +23,26 @@ internal class EventTicketItems : InitializerBase
     {
     }
 
+    /// <summary>
+    /// Gets the highest Blood Castle for which the ingredients of the ticket drop.
+    /// </summary>
+    public byte HighestBloodCastle { get; init; } = 8;
+
+    /// <summary>
+    /// Gets the highest Devil Square for which the ingredients of the ticket drop.
+    /// </summary>
+    public byte HighestDevilSquare { get; init; } = 7;
+
     /// <inheritdoc />
     public override void Initialize()
     {
+        // The monsters above the highest open event drop the ingredients of this one.
+        var bloodCastleDrops = new byte[] { 2, 32, 45, 57, 68, 76, 84, 95 }.Take(this.HighestBloodCastle).ToArray();
+        var devilSquareDrops = new byte[] { 2, 36, 47, 60, 70, 80, 90 }.Take(this.HighestDevilSquare).ToArray();
+
         // Blood Castle:
-        this.CreateEventItem(16, 13, 1, 2, LocalizedString.FromResource(() => ItemNames.ScrollOfArchangel), false, 8, 2, 32, 45, 57, 68, 76, 84, 95);
-        this.CreateEventItem(17, 13, 1, 2, LocalizedString.FromResource(() => ItemNames.BloodBone), false, 8, 2, 32, 45, 57, 68, 76, 84, 95);
+        this.CreateEventItem(16, 13, 1, 2, LocalizedString.FromResource(() => ItemNames.ScrollOfArchangel), false, 8, bloodCastleDrops);
+        this.CreateEventItem(17, 13, 1, 2, LocalizedString.FromResource(() => ItemNames.BloodBone), false, 8, bloodCastleDrops);
         this.CreateEventItem(18, 13, 2, 2, LocalizedString.FromResource(() => ItemNames.InvisibilityCloak), false, 8);
         this.CreateEventItem(19, 13, 1, 2, LocalizedString.FromResource(() => ItemNames.WeaponOfArchangel), false);
 
@@ -53,8 +67,8 @@ internal class EventTicketItems : InitializerBase
         }
 
         // Devil Square:
-        this.CreateEventItem(17, 14, 1, 1, LocalizedString.FromResource(() => ItemNames.DevilSEye), false, 7, 2, 36, 47, 60, 70, 80, 90);
-        this.CreateEventItem(18, 14, 1, 1, LocalizedString.FromResource(() => ItemNames.DevilSKey), false, 7, 2, 36, 47, 60, 70, 80, 90);
+        this.CreateEventItem(17, 14, 1, 1, LocalizedString.FromResource(() => ItemNames.DevilSEye), false, 7, devilSquareDrops);
+        this.CreateEventItem(18, 14, 1, 1, LocalizedString.FromResource(() => ItemNames.DevilSKey), false, 7, devilSquareDrops);
         this.CreateEventItem(19, 14, 1, 1, LocalizedString.FromResource(() => ItemNames.DevilSInvitation), false, 7);
 
         // Free tickets of the in-game shop, which allow to enter an event of any level:
@@ -260,7 +274,7 @@ internal class EventTicketItems : InitializerBase
             var dropItemGroup = this.Context.CreateNew<DropItemGroup>();
             dropItemGroup.ItemLevel = itemLevel;
             dropItemGroup.Chance = 0.01;
-            dropItemGroup.Description = name + "+" + itemLevel;
+            dropItemGroup.Description = name; // the level is in ItemLevel
             dropItemGroup.PossibleItems.Add(item);
             dropItemGroup.MinimumMonsterLevel = dropLevel;
             this.GameConfiguration.DropItemGroups.Add(dropItemGroup);

@@ -30,6 +30,12 @@ internal class CharacterFocusPacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 4)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         FocusCharacter message = packet;
         await this._focusCharacterAction.FocusCharacterAsync(player, message.Name).ConfigureAwait(false);
     }

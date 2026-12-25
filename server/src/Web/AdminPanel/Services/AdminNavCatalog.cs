@@ -35,7 +35,7 @@ public static class AdminNavCatalog
                 new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Private account e-mail, public address, phone QR code, and link to unified brand settings.", "E-mail riêng của tài khoản, địa chỉ công khai, mã QR điện thoại và liên kết tới cài đặt thương hiệu.", "brand", "website-appearance", "host-settings"),
                 new("website-appearance", "profile", "oi-brush", "Website appearance", "Giao diện website", "Pick the theme of the public website from previews of the six themes.", "Chọn giao diện của website công khai từ bản xem của sáu giao diện.", "host-profile", "news", "plugins"),
                 new("email-settings", "profile", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", "host-profile", "account/security", "users"),
-                new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan, limits, offline .hnmo upload/paste, machine ID, and developer plan requests.", "Gói đang dùng, giới hạn, tải/dán tệp .hnmo, mã máy và yêu cầu gói từ nhà phát triển.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
+                new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan, its limits, and asking the HNMO developer for a plan.", "Gói đang dùng, giới hạn và xin gói từ nhà phát triển HNMO.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
                 new("payments", "profile", "oi-spreadsheet", "Payments overview", "Tổng quan thanh toán", "Every top-up of the players: totals per day and method, and the ones waiting for the money.", "Mọi lần nạp của người chơi: tổng theo ngày và phương thức, và các lần đang chờ tiền về.", "bank-topups", "topup-milestones", "coins-currencies") { SectionEn = "Money, Top-ups & VIP", SectionVi = "Tiền tệ, Nạp & VIP" },
                 new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts"),
                 new("stripe", "profile", "oi-credit-card", "Stripe card payments", "Thanh toán thẻ Stripe", "Stripe Checkout for the website's coin packages (test cards).", "Stripe Checkout cho gói coin trên website (thẻ thử nghiệm).", "bank-topups", "topup-milestones", "server-plan"),
@@ -231,8 +231,10 @@ public static class AdminNavCatalog
         ["logging-configuration"] = AdminNavScope.Shared,
         ["updates"] = AdminNavScope.ThisSeason,
         ["db-log-retention"] = AdminNavScope.ThisSeason,
+        ["stripe"] = AdminNavScope.ThisSeason,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
         ["vip"] = AdminNavScope.ThisSeason,
+        ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
     };
 

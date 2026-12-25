@@ -40,7 +40,7 @@ for group in ('Game', 'Dialog'):
         known.add((entry.find('value').text or '').strip())
 
 contact = re.compile(r'\d{3,4}[. ]\d{3}[. ]\d{3}|zalo|facebook|fb\.|http|www|\.com|\.vn|viet ?nam|muvn|mu vn|admin|gamegua|mubox', re.I)
-placeholder = re.compile(r'%(?:I64d|lld|[-+ #0]*\d*(?:\.\d+)?[dsfuxXlc%])')
+placeholder = re.compile(r'%(?:%|[-+#0]*\d*(?:\.\d+)?(?:I64|ll|l|h)?[dsfuxXc])')
 texts = {}
 for index, text in english.items():
     vi = vietnamese.get(index, '')

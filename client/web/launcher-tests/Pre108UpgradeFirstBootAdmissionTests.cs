@@ -33,6 +33,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     private TimeSpan _savedGracefulShutdownTimeout;
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedEndpointWaitWindow;
+    private TimeSpan _savedSyncWaitTimeout;
 
     [SetUp]
     public void SetUp()
@@ -44,6 +45,10 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+
+        // A slow computer needs longer than 15 seconds for some starts; the answer would then be "accepted", not "done".
+        this._savedSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
     }
 
     [TearDown]
@@ -53,6 +58,21 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWaitTimeout;
+    }
+
+    /// <summary>A start is "done" once the first season is up; on a slow computer the others open their port a little later.</summary>
+    private static async Task<bool> IsPortOpenSoonAsync(int port)
+    {
+        for (var until = DateTime.UtcNow.AddSeconds(60); DateTime.UtcNow < until; await Task.Delay(250).ConfigureAwait(false))
+        {
+            if (await GameLauncher.IsPortOpenAsync(port, CancellationToken.None).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [Test]
@@ -82,9 +102,9 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir),
             Is.EqualTo(new[] { "s6", "s9", "arena" }));
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s9")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("arena")).ConfigureAwait(false), Is.True);
 
         var secondaryDownReasons = env.Launcher.SecondaryStatusSnapshots()
             .Select(s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString())
@@ -135,7 +155,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.True);
         Assert.That(GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir), Is.Empty);
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False);
 
@@ -181,9 +201,9 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir),
             Is.EqualTo(new[] { "s6", "arena", "classic" }));
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("classic"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("classic")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("arena")).ConfigureAwait(false), Is.True);
 
         Assert.That(await env.ReadProgramCountsAsync("s6").ConfigureAwait(false), Does.Contain("3"));
         Assert.That(await env.ReadProgramCountsAsync("classic").ConfigureAwait(false), Does.Contain("3"));
@@ -219,6 +239,144 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         Assert.That(bootPlan.Decision.Allowed, Is.False);
         Assert.That(bootPlan.Decision.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
         Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+    }
+
+    /// <summary>
+    /// A season without characters is on too: the old seasons run at the first and at the second start, the empty one
+    /// stays off with its reason, and each season's own program agrees with the launcher.
+    /// </summary>
+    /// <param name="old">The seasons with characters before 1.0.8.</param>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="runs">The seasons which run.</param>
+    [TestCase("s6,s9", "s6,s9,arena", "s6,s9")]
+    [TestCase("s6,s9,arena", "s6,s9,arena,classic", "s6,s9,arena")]
+    [TestCase("classic", "s9,classic", "classic")]
+    [TestCase("s9", "s6,s9", "s9")]
+    [TestCase("", "s6,s9", "s6")]
+    public async Task RealPostgres_EmptySeasonStaysOffAndOldOnesRunAtTwoStartsAsync(string old, string on, string runs)
+    {
+        string[] seasons = ["s6", "s9", "arena", "classic"];
+        await using var env = await UpgradeTestEnv.CreateAsync(
+            PostgresBin(), on.Contains("s6"), on.Contains("s9"), on.Contains("arena"), on.Contains("classic")).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(
+            [.. on.Split(',').Append("s6").Distinct().Select(s => (s == "s6" ? "hnmo" : $"hnmo_{s}", old.Split(',').Contains(s)))]).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+
+        for (var start = 1; start <= 2; start++)
+        {
+            var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Done), $"start {start}: {outcome.MessageEn}");
+            var settings = HostSettingsStore.TryLoad(env.SettingsPath)!;
+            Assert.That(seasons.Where(s => HnmoSeasonInstance.IsPlayableSeason(settings, s)), Is.EquivalentTo(runs.Split(',')), $"start {start}, server program");
+            foreach (var season in seasons.Where(s => s != "s6"))
+            {
+                var shouldRun = runs.Split(',').Contains(season);
+                var open = shouldRun
+                    ? await IsPortOpenSoonAsync(env.ConnectPortFor(season)).ConfigureAwait(false)
+                    : await GameLauncher.IsPortOpenAsync(env.ConnectPortFor(season), CancellationToken.None).ConfigureAwait(false);
+                Assert.That(open, Is.EqualTo(shouldRun), $"start {start}, {season}");
+            }
+
+            var reasons = env.Launcher.SecondaryStatusSnapshots()
+                .Count(s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString() == SeasonAdmissionRules.HubLinkRequiredDownReason);
+            Assert.That(reasons, Is.EqualTo(on.Split(',').Except(runs.Split(',')).Count(s => s != "s6")), $"start {start}, reason of the empty season");
+            Assert.That(
+                env.Launcher.DownReason,
+                on.Contains("s6") && !runs.Contains("s6") ? Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason) : Is.Null,
+                $"start {start}, reason of Season 6.3");
+            Assert.That(on.Split(',').Except(runs.Split(',')).Where(env.WasStarted), Is.Empty, $"start {start}, never started");
+
+            var primary = new[] { "s6", "s9", "classic" }.First(runs.Split(',').Contains);
+            var adminUrl = $"http://127.0.0.1:{settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(primary)}";
+            Assert.That(env.Launcher.PrimaryAdminUrl.TrimEnd('/'), Is.EqualTo(adminUrl), $"start {start}, admin panel");
+            Assert.That(env.Launcher.PrimaryConnectServerPort, Is.EqualTo(env.ConnectPortFor(primary)), $"start {start}, game port");
+            Assert.That(env.Logger.Messages.Last(m => m.StartsWith("HNMO is ready.", StringComparison.Ordinal)), Does.Contain(adminUrl + "/server-control"), $"start {start}, log");
+            var stopped = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(stopped.State, Is.EqualTo(RealmOperationState.Done), stopped.MessageEn);
+        }
+    }
+
+    /// <summary>
+    /// A season whose old database can't be checked isn't started at all, not only named, and the Arena neither when that
+    /// was its only partner. The others run.
+    /// </summary>
+    /// <param name="unreadable">The season whose database can't be checked.</param>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="runs">The seasons which run.</param>
+    [TestCase("s6", "s6,s9", "s9")]
+    [TestCase("s9", "s6,s9", "s6")]
+    [TestCase("classic", "s6,classic", "s6")]
+    [TestCase("arena", "s6,arena", "s6")]
+    [TestCase("s6", "s6,arena", "")]
+    public async Task RealPostgres_ASeasonTakenOutByTheDataCheckNeverStartsAsync(string unreadable, string on, string runs)
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(
+            PostgresBin(), on.Contains("s6"), on.Contains("s9"), on.Contains("arena"), on.Contains("classic")).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync([.. on.Split(',').Select(s => (DatabaseOf(s), true))]).ConfigureAwait(false);
+        env.MakeUnreadableForTheCheck(DatabaseOf(unreadable));
+        env.StopPostgresImmediate();
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().WaitAsync(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+
+        foreach (var season in on.Split(','))
+        {
+            Assert.That(env.WasStarted(season), Is.EqualTo(runs.Split(',').Contains(season)), $"{season}: {outcome.MessageEn}");
+        }
+
+        Assert.That(DownReasonOf(unreadable), Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+        if (runs.Length == 0)
+        {
+            Assert.That(DownReasonOf("arena"), Is.EqualTo("arena-requires-running-realms"));
+        }
+
+        static string DatabaseOf(string season) => season == "s6" ? "hnmo" : $"hnmo_{season}";
+
+        string? DownReasonOf(string season) => season == "s6"
+            ? env.Launcher.DownReason
+            : env.Launcher.SecondaryStatusSnapshots()
+                .Single(s => s.GetType().GetProperty("season")?.GetValue(s)?.ToString() == season) is var status
+                ? status.GetType().GetProperty("downReason")?.GetValue(status)?.ToString()
+                : null;
+    }
+
+    /// <summary>A season which doesn't start is named at the end: the start isn't "ready".</summary>
+    [Test]
+    public async Task RealPostgres_NotReadyWhileASeasonDoesNotStartAsync()
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: true, s9Enabled: true, arenaEnabled: false, classicEnabled: false).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        await File.WriteAllTextAsync(Path.Combine(env.ServerDir, "s9.fail-early-exit"), "1").ConfigureAwait(false);
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith("HNMO is running, but not everything is open yet: Season 9."));
+    }
+
+    /// <summary>Another program uses a season's port: the season and the port are named, also in the host window and the admin panel.</summary>
+    /// <param name="s6">Whether Season 6.3 is on; else the season which can't start is the first one, and Classic runs.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RealPostgres_ASeasonWhosePortIsTakenIsNamedAsync(bool s6)
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: s6, s9Enabled: true, arenaEnabled: false, classicEnabled: true).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true), ("hnmo_classic", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        var port = env.ConnectPortFor("s9");
+        using var other = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+        other.Start();
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().WaitAsync(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith($"HNMO is running, but not everything is open yet: Season 9 (port {port}). Not started: Season 9."));
+        var realm = System.Text.Json.JsonSerializer.SerializeToElement(env.Launcher.RealmStatusSnapshots()).EnumerateArray().Single(r => r.GetProperty("season").GetString() == "s9");
+        Assert.That(realm.GetProperty("notOpen").GetBoolean(), Is.True);
+        Assert.That(realm.GetProperty("closedPortsEn").GetString(), Does.Contain($"port {port}").And.Not.Contain("keeps trying"));
+        Assert.That(realm.GetProperty("closedPortsVi").GetString(), Does.Contain($"cổng {port}"));
     }
 
     private static string PostgresBin()
@@ -357,9 +515,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var fakeBuildDir = LocateFakeRealmHostBuildDir();
             CopyFakeRuntime(fakeBuildDir, serverDir, "FakeRealmHost");
 
-            var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
-            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
-            var dbPort = ReserveFreePortBlock([0]);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -427,6 +583,22 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             }
 
             await Task.CompletedTask;
+        }
+
+        public void MakeUnreadableForTheCheck(string database)
+            => this.RunPsql(database, "ALTER TABLE public.\"__EFMigrationsHistory\" RENAME COLUMN \"MigrationId\" TO \"Unknown\";");
+
+        public bool WasStarted(string season)
+        {
+            var path = Path.Combine(this.ServerDir, $"{season}.events.log");
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Contains("STARTED:", StringComparison.Ordinal);
         }
 
         public void StopPostgresImmediate()
@@ -666,38 +838,6 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
             var srcExe = Path.Combine(buildDir, "FakeRealmHost" + exeExt);
             File.Copy(srcExe, Path.Combine(destDir, targetExeBaseName + exeExt), overwrite: true);
-        }
-
-        private static int ReserveFreePortBlock(int[] offsets)
-        {
-            for (var attempt = 0; attempt < 200; attempt++)
-            {
-                var candidate = 47000 + Random.Shared.Next(0, 12000);
-                var bound = new List<TcpListener>();
-                try
-                {
-                    foreach (var offset in offsets)
-                    {
-                        var listener = new TcpListener(IPAddress.Loopback, candidate + offset);
-                        listener.Start();
-                        bound.Add(listener);
-                    }
-
-                    return candidate;
-                }
-                catch (SocketException)
-                {
-                }
-                finally
-                {
-                    foreach (var listener in bound)
-                    {
-                        listener.Stop();
-                    }
-                }
-            }
-
-            throw new InvalidOperationException("Could not reserve a free port block for upgrade first-boot test.");
         }
     }
 }

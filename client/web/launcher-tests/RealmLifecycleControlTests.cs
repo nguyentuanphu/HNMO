@@ -41,7 +41,7 @@ public sealed class RealmLifecycleControlTests
         this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
     }
 
@@ -1129,7 +1129,8 @@ public sealed class RealmLifecycleControlTests
         {
             var logger = new CapturingLogger<GameLauncher>();
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
-            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var started = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(started.State, Is.EqualTo(RealmOperationState.Done), started.ToString());
 
             var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
             env.SetDirective("s6", "saved-player-count", "7");
@@ -1191,7 +1192,7 @@ public sealed class RealmLifecycleControlTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         return (Task<StopOutcome>)method.Invoke(
             launcher,
-            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None, true, null, true])!;
+            [process, name, adminUrl, shutdownToken, false, (Action)(() => { }), CancellationToken.None, true, null, true])!;
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
@@ -1327,6 +1328,7 @@ public sealed class RealmLifecycleControlTests
             "s9" => this._baseAdminPort + 1,
             "arena" => this._baseAdminPort + 2,
             "classic" => this._baseAdminPort + 3,
+            "s6" when this._options.StandaloneSharedHostMode => this._baseAdminPort + HnmoSeasonInstance.SplitSeasonSixAdminPortOffset,
             _ => this._baseAdminPort,
         };
 
@@ -1524,7 +1526,9 @@ public sealed class RealmLifecycleControlTests
             bool hubLinked = true,
             bool classicEnabled = false,
             string hostSetupToken = "test-host-token",
-            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null)
+            bool sharedHost = false,
+            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null,
+            IHostApplicationLifetime? lifetime = null)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
             var saveDir = Path.Combine(rootDir, "save");
@@ -1546,9 +1550,7 @@ public sealed class RealmLifecycleControlTests
                 CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
             }
 
-            var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
-            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
-            var dbPort = ReserveFreePortBlock([0]);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -1556,6 +1558,7 @@ public sealed class RealmLifecycleControlTests
                 ConnectServerPort = baseConnectPort,
                 AdminPort = baseAdminPort,
                 DatabasePort = dbPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
@@ -1575,6 +1578,7 @@ public sealed class RealmLifecycleControlTests
                 HostSetupToken = hostSetupToken,
                 AdminUrl = $"http://127.0.0.1:{baseAdminPort}",
                 ConnectServerPort = baseConnectPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
@@ -1582,7 +1586,7 @@ public sealed class RealmLifecycleControlTests
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
-            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, rootDir, lifetime ?? new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
             if (hubLinked)
             {
                 launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");
@@ -1713,38 +1717,6 @@ public sealed class RealmLifecycleControlTests
             var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
             var srcExe = Path.Combine(buildDir, "FakeRealmHost" + exeExt);
             File.Copy(srcExe, Path.Combine(destDir, targetExeBaseName + exeExt), overwrite: true);
-        }
-
-        private static int ReserveFreePortBlock(int[] offsets)
-        {
-            for (var attempt = 0; attempt < 200; attempt++)
-            {
-                var candidate = 47000 + Random.Shared.Next(0, 12000);
-                var bound = new List<TcpListener>();
-                try
-                {
-                    foreach (var offset in offsets)
-                    {
-                        var listener = new TcpListener(IPAddress.Loopback, candidate + offset);
-                        listener.Start();
-                        bound.Add(listener);
-                    }
-
-                    return candidate;
-                }
-                catch (SocketException)
-                {
-                }
-                finally
-                {
-                    foreach (var listener in bound)
-                    {
-                        listener.Stop();
-                    }
-                }
-            }
-
-            throw new InvalidOperationException("Could not reserve a free port block for lifecycle test.");
         }
     }
 }

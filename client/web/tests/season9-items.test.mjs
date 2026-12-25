@@ -48,6 +48,10 @@ test('all 16 item and model group files have unique numbers and cover Season 9-o
   assert.ok(sonicBlade, '0:29 Sonic Blade present');
   assert.equal(sonicBlade.name.en, 'Sonic Blade');
   assert.ok(sonicBlade.name.vi && sonicBlade.name.de && sonicBlade.name['zh-CN'], 'Sonic Blade has 4 languages');
+  // The Chaos Machine makes this one from a Soul Combination Note.
+  const spiritStick = byKey.get('5:32');
+  assert.equal(spiritStick?.name?.en, 'Summon Spirit Stick');
+  assert.equal(spiritStick.magicDurability, 130);
   assert.ok(byKey.get('8:54'), '8:54 Lazy Wind Armor present');
   assert.ok(byKey.get('12:267'), '12:267 Wings of Angel and Devil present');
   assert.ok(byKey.get('13:239'), '13:239 Muun Energy Converter present');
@@ -107,4 +111,34 @@ test('Season9Overrides.json contains all 210 shared S9 item overrides and applyI
   assert.equal(cape.level, 150);
   assert.equal(cape.defense, 0);
   assert.equal(cape.requirements.level, 150);
+});
+
+test('every item the Season 9 server adds has a name and a model in the game data', () => {
+  const updates = path.resolve(web, '../../server/src/Persistence/Initialization/Updates/SeasonNine');
+  const catalog = fs.readFileSync(path.join(updates, 'SeasonNineOnlyItemsCatalog.cs'), 'utf8');
+  const serverItems = [];
+  // Each table of the catalog; the rows of shields and wings leave their group out.
+  for (const [, table, rows] of catalog.matchAll(/static readonly \w+Spec\[\] (\w+) =([\s\S]*?)\n {4}\];/g)) {
+    const group = { Shields: 6, Wings: 12 }[table];
+    for (const [, first, second] of rows.matchAll(/^\s*new\((\d+), (\d+),/gm)) {
+      serverItems.push(group === undefined ? [Number(first), Number(second)] : [group, Number(first)]);
+    }
+  }
+  const systems = fs.readFileSync(path.join(updates, 'SeasonNineSystemsUpdatePlugIn.cs'), 'utf8');
+  const scrolls = [...systems.matchAll(/^\s*\(SkillNumber\.\w+, (\d+), "/gm)].map((row) => [15, Number(row[1])]);
+  assert.equal(scrolls.length, 4);
+  serverItems.push(...scrolls);
+  assert.ok(serverItems.length > 200, `only ${serverItems.length} server items read`);
+
+  // The gloves of the Bloody Dragon set: a Rage Fighter wears none, and the server's row has no values.
+  const withoutLook = new Set(['10:77']);
+  const missing = [];
+  for (const [group, number] of serverItems) {
+    if (withoutLook.has(`${group}:${number}`)) continue;
+    const item = readJson(path.join(dataItemsDir, `${GROUP_FILES[group]}.json`)).items.find((i) => i.number === number);
+    const model = readJson(path.join(modelsDir, `${GROUP_FILES[group]}.json`)).models.find((m) => m.number === number);
+    if (!item?.name?.en) missing.push(`${group}:${number} name`);
+    if (!model?.file && !model?.model) missing.push(`${group}:${number} model`);
+  }
+  assert.deepEqual(missing, []);
 });

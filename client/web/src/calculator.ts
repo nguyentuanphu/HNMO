@@ -5,7 +5,8 @@ import { loadGameName, showCommunityLinks } from './gameName.js';
 
 interface CalcClassMeta {
   number: number;
-  name: string;
+  nameEn: string;
+  nameVi: string;
   canCreate: boolean;
   isMaster: boolean;
   defaults: Record<string, number>;
@@ -31,6 +32,7 @@ interface CalcMetadata {
 
 interface CalcResult {
   className: string;
+  classNameVi: string;
   totalStrength: number;
   totalAgility: number;
   totalVitality: number;
@@ -89,11 +91,32 @@ interface SelectedSlotState {
   exc: boolean;
 }
 
-const savedLang = localStorage.getItem('hnmo.language') ?? localStorage.getItem('hnmo.lang');
-let lang: 'en' | 'vi' = (savedLang === 'vi' || (!savedLang && navigator.language.toLowerCase().startsWith('vi'))) ? 'vi' : 'en';
+const savedLang = typeof localStorage !== 'undefined'
+  ? (localStorage.getItem('hnmo.language') ?? localStorage.getItem('hnmo.lang'))
+  : null;
+let lang: 'en' | 'vi' = (savedLang === 'vi' || (!savedLang && typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('vi'))) ? 'vi' : 'en';
 let meta: CalcMetadata | null = null;
 const slotStates = new Map<number, SelectedSlotState>();
 let lastResult: CalcResult | null = null;
+
+/** The class list in the page's language; the choice stays. */
+function renderClasses(): void {
+  const select = el<HTMLSelectElement>('calc-class');
+  const chosen = select.value;
+  select.replaceChildren(...(meta?.classes ?? []).map((c) => new Option(t(c.nameEn, c.nameVi), String(c.number))));
+  if (meta?.classes.some((c) => String(c.number) === chosen)) select.value = chosen;
+}
+
+/** The status line, kept as a function so that a language switch shows the same line in the other language. */
+let status: () => string = () => '';
+function setStatus(text: () => string): void {
+  status = text;
+  el('calc-status').textContent = text();
+}
+
+function showCalculatedFor(result: CalcResult): void {
+  setStatus(() => t(`Calculated for ${result.className}.`, `Đã tính cho ${result.classNameVi}.`));
+}
 
 const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -123,8 +146,10 @@ function applyStaticLabels(): void {
     'Pick a class, stats, and items below. Every calculation calls the live server attribute engine so min/max damage, wizardry, defense, speed, HP/MP/SD/AG, and PvM/PvP rates match in-game values.',
     'Chọn hệ nhân vật, điểm tiềm năng và trang bị. Kết quả được máy chủ tính trực tiếp bằng công thức chuẩn của game (sát thương, phòng thủ, tốc độ đánh, HP/MP/SD/AG, tỷ lệ PvM/PvP).',
   );
+  if (meta) renderClasses();
   renderSlots();
   if (lastResult) renderResult(lastResult);
+  setStatus(status);
 }
 
 function renderSlots(): void {
@@ -206,9 +231,9 @@ function renderSlots(): void {
       sel,
       lvlIn,
       optIn,
-      mkFlag('Luck', state.luck, 'Luck', (v) => { state.luck = v; }),
-      mkFlag('Skill', state.skill, 'Skill', (v) => { state.skill = v; }),
-      mkFlag('Exc', state.exc, t('Excellent damage/defense tier', 'Đồ Hoàn Hảo'), (v) => { state.exc = v; }),
+      mkFlag(t('Luck', 'May mắn'), state.luck, t('The item has luck', 'Vật phẩm có dòng may mắn'), (v) => { state.luck = v; }),
+      mkFlag(t('Skill', 'Kỹ năng'), state.skill, t('The weapon has its skill', 'Vũ khí có kỹ năng'), (v) => { state.skill = v; }),
+      mkFlag(t('Excellent', 'Hoàn hảo'), state.exc, t('Excellent damage/defense tier', 'Đồ hoàn hảo'), (v) => { state.exc = v; }),
     );
     host.append(row);
   }
@@ -283,7 +308,39 @@ function activeSeasonParam(): string {
   const raw = document.getElementById('calc-season') instanceof HTMLSelectElement
     ? (document.getElementById('calc-season') as HTMLSelectElement).value.trim().toLowerCase()
     : 's6';
-  return raw === 's9' || raw === 'classic' ? raw : 's6';
+  return raw === 's9' || raw === 'arena' || raw === 'classic' ? raw : 's6';
+}
+
+/** Computes whether Master Level and Command/Leadership inputs should be hidden for the active realm or class metadata. */
+export function seasonFieldVisibility(
+  season: string,
+  classes?: ReadonlyArray<{ isMaster?: boolean; defaults?: { leadership?: number; cmd?: number } }>,
+): { hideMaster: boolean; hideLeadership: boolean } {
+  if (classes && classes.length > 0) {
+    return {
+      hideMaster: !classes.some((c) => Boolean(c.isMaster)),
+      hideLeadership: !classes.some((c) => (c.defaults?.leadership ?? c.defaults?.cmd ?? 0) > 0),
+    };
+  }
+
+  const normalized = season.trim().toLowerCase();
+  const isClassic = normalized === 'classic';
+  return { hideMaster: isClassic, hideLeadership: isClassic };
+}
+
+function applySeasonFieldVisibility(): void {
+  const { hideMaster, hideLeadership } = seasonFieldVisibility(activeSeasonParam(), meta?.classes);
+
+  const mlevelEl = document.getElementById('calc-mlevel') as HTMLInputElement | null;
+  if (mlevelEl?.parentElement) {
+    mlevelEl.parentElement.hidden = hideMaster;
+    if (hideMaster) mlevelEl.value = '0';
+  }
+  const cmdEl = document.getElementById('calc-cmd') as HTMLInputElement | null;
+  if (cmdEl?.parentElement) {
+    cmdEl.parentElement.hidden = hideLeadership;
+    if (hideLeadership) cmdEl.value = '0';
+  }
 }
 
 function calculatorEndpoint(): string {
@@ -292,8 +349,7 @@ function calculatorEndpoint(): string {
 }
 
 async function runCalculation(): Promise<void> {
-  const status = el('calc-status');
-  status.textContent = t('Computing...', 'Đang tính...');
+  setStatus(() => t('Computing...', 'Đang tính...'));
   try {
     const res = await fetch(calculatorEndpoint(), {
       method: 'POST',
@@ -301,14 +357,14 @@ async function runCalculation(): Promise<void> {
       body: JSON.stringify(buildInputPayload()),
     });
     if (!res.ok) {
-      status.textContent = t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.');
+      setStatus(() => t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.'));
       return;
     }
     const result = (await res.json()) as CalcResult;
     renderResult(result);
-    status.textContent = t(`Calculated for ${result.className}.`, `Đã tính cho ${result.className}.`);
+    showCalculatedFor(result);
   } catch {
-    status.textContent = t('Server unavailable.', 'Máy chủ không phản hồi.');
+    setStatus(() => t('Server unavailable.', 'Máy chủ không phản hồi.'));
   }
 }
 
@@ -324,27 +380,24 @@ async function init(): Promise<void> {
       if (res.ok) {
         meta = (await res.json()) as CalcMetadata;
         const clsSel = el<HTMLSelectElement>('calc-class');
-        clsSel.replaceChildren();
-        for (const c of meta.classes) {
-          const opt = document.createElement('option');
-          opt.value = String(c.number);
-          opt.textContent = c.name;
-          clsSel.append(opt);
-        }
+        renderClasses();
         if (requestedClass && meta.classes.some((c) => String(c.number) === requestedClass)) {
           clsSel.value = requestedClass;
         }
         renderSlots();
+        applySeasonFieldVisibility();
         await runCalculation();
       }
     } catch {
-      el('calc-status').textContent = t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.');
+      setStatus(() => t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.'));
     }
   }
 
   const seasonSel = el<HTMLSelectElement>('calc-season');
-  const urlSeason = params.get('season')?.trim().toLowerCase() ?? params.get('s')?.trim().toLowerCase();
-  if (urlSeason === 's6' || urlSeason === 's9' || urlSeason === 'classic') {
+  const urlSeason = params.get('realm')?.trim().toLowerCase()
+    ?? params.get('season')?.trim().toLowerCase()
+    ?? params.get('s')?.trim().toLowerCase();
+  if (urlSeason === 's6' || urlSeason === 's9' || urlSeason === 'arena' || urlSeason === 'classic') {
     seasonSel.value = urlSeason;
   }
 
@@ -370,7 +423,7 @@ async function init(): Promise<void> {
     });
     const url = `${window.location.origin}${window.location.pathname}?${p.toString()}`;
     void navigator.clipboard?.writeText(url);
-    el('calc-status').textContent = t('Copied build link!', 'Đã sao chép liên kết!');
+    setStatus(() => t('Copied build link!', 'Đã sao chép liên kết!'));
   });
 
   if (params.has('lvl')) el<HTMLInputElement>('calc-level').value = params.get('lvl') ?? '400';
@@ -382,6 +435,7 @@ async function init(): Promise<void> {
   if (params.has('cmd')) el<HTMLInputElement>('calc-cmd').value = params.get('cmd') ?? '0';
 
   applyStaticLabels();
+  applySeasonFieldVisibility();
 
   el<HTMLSelectElement>('calc-class').addEventListener('change', () => {
     renderSlots();
@@ -389,6 +443,7 @@ async function init(): Promise<void> {
   });
   seasonSel.addEventListener('change', () => {
     slotStates.clear();
+    applySeasonFieldVisibility();
     void loadMetadata();
   });
 
@@ -397,7 +452,7 @@ async function init(): Promise<void> {
     if (infoRes.ok) {
       const info = (await infoRes.json()) as { seasons?: Array<{ id?: string; name?: string }> };
       const available = Array.isArray(info?.seasons)
-        ? info.seasons.filter((s) => s?.id === 's6' || s?.id === 's9' || s?.id === 'classic')
+        ? info.seasons.filter((s) => s?.id === 's6' || s?.id === 's9' || s?.id === 'arena' || s?.id === 'classic')
         : [];
       if (available.length > 0) {
         const previous = seasonSel.value;
@@ -405,10 +460,11 @@ async function init(): Promise<void> {
         for (const entry of available) {
           const opt = document.createElement('option');
           opt.value = entry.id ?? 's6';
-          opt.textContent = entry.name || (entry.id === 'classic' ? 'Classic 0.97d' : entry.id === 's9' ? 'Season 9' : 'Season 6.3');
+          opt.textContent = entry.name || (entry.id === 'classic' ? 'Classic 0.97d' : entry.id === 's9' ? 'Season 9' : entry.id === 'arena' ? 'Arena' : 'Season 6.3');
           seasonSel.append(opt);
         }
         seasonSel.value = available.some((s) => s.id === previous) ? previous : (available[0].id ?? 's6');
+        applySeasonFieldVisibility();
       }
     }
   } catch {
@@ -417,4 +473,6 @@ async function init(): Promise<void> {
   await loadMetadata(params.get('c') ?? undefined);
 }
 
-void init();
+if (typeof document !== 'undefined') {
+  void init();
+}

@@ -27,6 +27,14 @@ public sealed class HostSettingsUnreadableException : IOException
     /// <summary>Both texts.</summary>
     public const string Both = En + " / " + Vi;
 
+    /// <summary>What the host reads in English when seasons which were refused couldn't be switched back in the file.</summary>
+    public const string SeasonsNotTakenBackEn = "The settings file " + HostSettingsStore.FileName + " still holds the new choice, because HNMO couldn't read or change the file just now. "
+        + "Load the Seasons page again, check the seasons and save.";
+
+    /// <summary>The same in Vietnamese.</summary>
+    public const string SeasonsNotTakenBackVi = "Tệp cài đặt " + HostSettingsStore.FileName + " vẫn giữ lựa chọn mới vì HNMO vừa rồi không đọc hoặc thay đổi được tệp. "
+        + "Hãy tải lại trang Season, kiểm tra các Season rồi lưu.";
+
     private const string OldCopy = "Nothing was saved: when this page was opened, HNMO couldn't read the host's settings file " + HostSettingsStore.FileName + ". Load the page again and repeat the change. / "
         + "Chưa lưu gì: khi mở trang này, HNMO không đọc được tệp cài đặt máy chủ " + HostSettingsStore.FileName + ". Hãy tải lại trang rồi thực hiện lại thay đổi.";
 

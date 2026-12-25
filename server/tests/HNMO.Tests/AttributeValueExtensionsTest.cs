@@ -26,4 +26,17 @@ public class AttributeValueExtensionsTest
     {
         Assert.That(value.ToUInt16Clamped(), Is.EqualTo(expected));
     }
+
+    /// <summary>
+    /// Tests that numbers like the level-up points are clamped to the range of <see cref="ushort"/> as well.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <param name="expected">The expected packet value.</param>
+    [TestCase(-5, (ushort)0)]
+    [TestCase(65535, ushort.MaxValue)]
+    [TestCase(65536, ushort.MaxValue)]
+    public void IntToUInt16Clamped(int value, ushort expected)
+    {
+        Assert.That(value.ToUInt16Clamped(), Is.EqualTo(expected));
+    }
 }

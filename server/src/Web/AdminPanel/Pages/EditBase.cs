@@ -152,6 +152,11 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     protected virtual string SavePolicy => AdminPolicies.Administrator;
 
     /// <summary>
+    /// Gets a value indicating whether the page tells the user itself that the owner of the data doesn't exist.
+    /// </summary>
+    protected virtual bool ShowsMissingOwner => false;
+
+    /// <summary>
     /// Gets the data source of the type which is edited.
     /// </summary>
     protected virtual IDataSource EditDataSource => this.ConfigDataSource;
@@ -585,6 +590,14 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             // Happens when the user navigated away (shouldn't happen with the modal loading indicator, but we check it anyway).
             // It would be great to have an async api with cancellation token support in the persistence layer
             // For the moment, we swallow the exception
+        }
+        catch (OwnerNotFoundException) when (this.ShowsMissingOwner)
+        {
+            this._model = null;
+            this._persistenceContext = null;
+            this._isOwningContext = false;
+            this._loadingState = DataLoadingState.NotFound;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
         }
         catch (Exception ex)
         {

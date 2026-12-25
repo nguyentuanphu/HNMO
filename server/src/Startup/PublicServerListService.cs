@@ -70,7 +70,7 @@ internal sealed class PublicServerListService : BackgroundService
     /// <param name="servers">The servers of this program.</param>
     /// <param name="logger">The logger.</param>
     public PublicServerListService(IServerProvider servers, ILogger<PublicServerListService> logger)
-        : this(servers, logger, HnmoSeasonInstance.Current, (settings, token) => RunningSeasons.ReadAsync(settings, null, token), () => DateTime.UtcNow)
+        : this(servers, logger, ReporterKey(HnmoSeasonInstance.IsStandaloneSharedHostEnabled(), HnmoSeasonInstance.Current), (settings, token) => RunningSeasons.ReadAsync(settings, null, token), () => DateTime.UtcNow)
     {
     }
 
@@ -137,6 +137,16 @@ internal sealed class PublicServerListService : BackgroundService
         Failed,
     }
 
+    /// <summary>
+    /// Gets the key under which a program reports. The Shared Host carries the key of Season 6.3, but isn't that season:
+    /// the season's own program reports, and the Shared Host only hides the entry when no season runs.
+    /// </summary>
+    /// <param name="isSharedHost">Whether the program is the Shared Host.</param>
+    /// <param name="season">The season key of the program.</param>
+    /// <returns>The key.</returns>
+    internal static string ReporterKey(bool isSharedHost, string season)
+        => isSharedHost ? HNMO.Persistence.SharedCoinRealm.SharedHostRealmId : season;
+
     /// <inheritdoc />
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -181,7 +191,7 @@ internal sealed class PublicServerListService : BackgroundService
         }
 
         // Missing or damaged settings say nothing about the seasons.
-        if (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false } settings)
+        if (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false, IsFromMissingFile: false } settings)
         {
             return this.NotKnown();
         }
@@ -248,7 +258,7 @@ internal sealed class PublicServerListService : BackgroundService
         });
         if (!isLast
             || !DeveloperHub.TryReadDirectoryOptIn(this._statePath, out var choice)
-            || HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false } settings
+            || HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false, IsFromMissingFile: false } settings
             || !this.MayReport(DeveloperHub.ReadState(), MaximumReportsPerHourWithStops))
         {
             return;

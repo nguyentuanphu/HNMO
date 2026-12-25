@@ -182,7 +182,8 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             var setIsComplete = itemCount == group.Items.Count;
             if (setIsComplete)
             {
-                if (group.AlwaysApplies)
+                // The sets of the lucky armors always apply as well, but they're no sets of the same armor level.
+                if (group.AlwaysApplies && options.PossibleOptions.All(o => o.OptionType != ItemOptionTypes.AncientOption))
                 {
                     hasCompleteAlwaysAppliedSet = true;
                 }
@@ -239,7 +240,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             yield break;
         }
 
-        var activeItemOptions = activeItems.SelectMany(i => i.ItemOptions.Select(o => o.ItemOption ?? throw Error.NotInitializedProperty(o, nameof(o.ItemOption)))).ToList();
+        var activeItemOptions = activeItems.SelectMany(i => i.ItemOptions.Select(o => o.ItemOption).OfType<IncreasableItemOption>()).ToList();
         foreach (var combinationBonus in gameConfiguration.ItemOptionCombinationBonuses.Where(c => c.Bonus is { }))
         {
             var remainingOptions = activeItemOptions.ToList<ItemOption>();
@@ -533,20 +534,21 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             attributeHolder);
     }
 
-    private sealed class InverseReductionElement : IElement
+    private sealed class InverseReductionElement : OnDemandElement
     {
         private readonly IElement _source;
 
         public InverseReductionElement(IElement source)
         {
             this._source = source;
-            this._source.ValueChanged += (_, _) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        public event EventHandler? ValueChanged;
+        public override AggregateType AggregateType => AggregateType.Multiplicate;
 
-        public float Value => MathF.Max(0f, 1f - this._source.Value);
+        protected override float CalculateValue() => MathF.Max(0f, 1f - this._source.Value);
 
-        public AggregateType AggregateType => AggregateType.Multiplicate;
+        protected override void StartListening() => this._source.ValueChanged += this.OnSourceChanged;
+
+        protected override void StopListening() => this._source.ValueChanged -= this.OnSourceChanged;
     }
 }

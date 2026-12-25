@@ -403,12 +403,14 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/SeasonData/SeasonDataRoot.cpp", "CreateFileW(", "SeasonData disk fallback"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "_wfopen(", "SeasonData disk fallback"},
     }};
-    static constexpr std::array<AllowedDiskIo, 7> kMoreAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 9> kMoreAllowlist{{
         {"Data/GameConfig/ClientConfigPath.cpp", "std::ifstream in(file, std::ios::binary);", "reads legacy config.ini / verifies client.ini migration"},
         {"Data/GameConfig/ClientConfigPath.cpp", "CreateFileW", "writes unique exclusive temp file for client.ini migration"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::is_regular_file(", "checks legacy config.ini beside client"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, existsError)", "checks user client.ini before migration"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(quarantinePath, qExistsError)", "avoids overwriting existing file when quarantining corrupt client.ini"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, postReadTargetError)", "another client migrated client.ini meanwhile"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(legacyPath, postReadLegacyError)", "another client moved config.ini meanwhile"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::fopen(", "SeasonData disk fallback"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::ifstream in(", "SeasonData client integrity manifest read"},
     }};

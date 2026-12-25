@@ -226,6 +226,7 @@ public sealed class CastleSiegeTaxProvider
         => context is
         {
             Configuration.Enabled: true,
+            IsRetired: false,
             SiegeData:
             {
                 IsOccupied: true,

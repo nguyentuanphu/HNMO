@@ -15,11 +15,13 @@ fi
 # Host account commands for a computer without a browser (HNMO must be running; see README.txt):
 #   ./start-hnmo.sh --create-admin --email you@example.com [--name admin]
 #   ./start-hnmo.sh --reset-admin-password [--name admin]
+# Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
+#   ./start-hnmo.sh --move-world-data-back
 # Gets the game data back after a restore or an update that stopped halfway (HNMO must be running):
 #   ./start-hnmo.sh --rescue
 cli=""
 case "${1:-}" in
-  --create-admin|--reset-admin-password|--rescue) cli=1 ;;
+  --create-admin|--reset-admin-password|--move-world-data-back|--rescue) cli=1 ;;
 esac
 
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
@@ -36,10 +38,19 @@ if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"Console
   foreground=1
 fi
 
+# The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
+read_admin_port() {
+  local port
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
+  if [ -z "$port" ]; then
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+  fi
+  echo "${port:-8095}"
+}
+
 print_host_signup_urls() {
   local admin_port token frag admin_url
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   admin_url="http://127.0.0.1:$admin_port/create-host-account"
   token=""
   if [ -r save/host-setup.token ]; then
@@ -55,8 +66,7 @@ print_host_signup_urls() {
 
 show_gui_ready_dialog() {
   local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   is_vi=""
   case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     vi*) is_vi=1 ;;
@@ -74,8 +84,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Open admin panel"
     fi
-    msg="HNMO is ready. Open the admin panel to manage your server? / HNMO đã sẵn sàng. Mở trang quản trị để quản lý máy chủ?"
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+    msg="HNMO is running. Open the admin panel to manage your server? / HNMO đang chạy. Mở trang quản trị để quản lý máy chủ?"
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
   else
     token=""
     if [ -r save/host-setup.token ]; then
@@ -91,8 +101,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Sign up as host"
     fi
-    msg="HNMO is ready. Sign up as host to finish setup (Google or offline account). / HNMO đã sẵn sàng. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
+    msg="HNMO is running. Sign up as host to finish setup (Google or offline account). / HNMO đang chạy. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
   fi
 
   local osascript_bin="${HNMO_OSASCRIPT:-}"
@@ -170,16 +180,53 @@ show_gui_error_dialog() {
   fi
 }
 
+# With a screen, the host window starts HNMO and shows the start, the sign-up and every problem. When it can't open
+# or fails (no screen it can use, a missing system library, a faulty graphics driver), the dialogs below take its place.
+host_window="${HNMO_HOST_WINDOW:-launcher/HNMO.HostWindow}"
+if [ "$gui_mode" = "1" ] && [ -z "$foreground" ] && [ -x "$host_window" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  mkdir -p save/logs
+  if "$host_window" "$(pwd -P)" > save/logs/window.log 2>&1; then exit 0; fi
+fi
+
+# After a restart of the computer the number in save/hnmo.pid can be another program's: HNMO's own runs in this folder.
+pid_is_this_hnmo() {
+  local place
+  place="$(readlink "/proc/$1/cwd" 2>/dev/null || true)"
+  [ -n "$place" ] || return 0 # a system which doesn't tell
+  case "$place/" in "$(pwd -P)"/*) return 0 ;; esac
+  return 1
+}
+
+# HNMO which was stopped a moment ago keeps its number until the system has cleared it away. It is waited for: a restart
+# would otherwise find HNMO "already running" and start nothing.
+pid_is_ending() {
+  if [ -e /proc/self/exe ]; then
+    [ -z "$(readlink "/proc/$1/exe" 2>/dev/null || true)" ]
+  else
+    case "$(ps -p "$1" -o state= 2>/dev/null || true)" in *Z*) return 0 ;; esac
+    return 1
+  fi
+}
+pid_runs() {
+  local ticks=50
+  while kill -0 "$1" 2>/dev/null; do
+    pid_is_ending "$1" || return 0
+    ticks=$((ticks - 1))
+    [ "$ticks" -gt 0 ] || return 1 # ended, only not cleared away
+    sleep 0.1
+  done
+  return 1
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
-    if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
+    if [ -n "$existing_pid" ] && pid_runs "$existing_pid" && pid_is_this_hnmo "$existing_pid"; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       if [ -f save/host-account-ready.json ]; then
-        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-        admin_port="${admin_port:-8095}"
+        admin_port="$(read_admin_port)"
         echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
         print_host_signup_urls
@@ -265,12 +312,12 @@ if [ -z "$foreground" ]; then
     if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
       if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
     else
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      admin_port="${admin_port:-8095}"
+      admin_port="$(read_admin_port)"
       gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
       case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
       gui_ticks=$(( gui_wait * 2 ))
       while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+        admin_port="$(read_admin_port)"
         if is_admin_ready "$admin_port"; then
           gui_ready=1
           break
@@ -294,7 +341,7 @@ fi
 if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
-echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
+echo "A bar with a percentage shows how far the start is. When it reaches 100%, the last lines"
 echo "name the address to open (no browser opens automatically; copy that address into your browser)."
 if [ ! -f save/host-account-ready.json ]; then
   echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."

@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -55,12 +56,12 @@ public class TopUpController : Controller
     {
         this.Response.Headers.CacheControl = "no-cache";
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var accounts = config?.UsableAccounts() ?? [];
-        if (config is null || accounts.Count == 0)
+        if (!BankTopUpPlugIn.IsOffered(config))
         {
             return this.Json(new { enabled = false });
         }
 
+        var accounts = config.UsableAccounts();
         return this.Json(new
         {
             enabled = true,
@@ -99,8 +100,17 @@ public class TopUpController : Controller
             return this.BadRequest(new { error = "ticket" });
         }
 
+        if (!IsHere)
+        {
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "sharedHost" });
+        }
+
+        // The Shared Host answers for every season; the website says which one the player looks at.
+        var season = HnmoSeasonInstance.IsStandaloneSharedHostEnabled() && this.Request.Query["season"].ToString() is { Length: > 0 } asked
+            ? HnmoSeasonInstance.Parse(asked)
+            : null;
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var (result, topUp) = await this._topUps.CreatePendingAsync(Text(body, "account"), Number(body, "amount"), Text(body, "bin"), Text(body, "number"), config, ticket, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var (result, topUp) = await this._topUps.CreatePendingAsync(Text(body, "account"), Number(body, "amount"), Text(body, "bin"), Text(body, "number"), config, ticket, this.HttpContext.RequestAborted, season).ConfigureAwait(false);
         if (topUp is null || config is null)
         {
             var error = result.ToString();
@@ -131,6 +141,12 @@ public class TopUpController : Controller
     [HttpPost("casso")]
     public async Task<IActionResult> CassoAsync([FromBody] JsonElement body)
     {
+        if (!IsHere)
+        {
+            // The service sends it again, then it reaches the Shared Host.
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false });
+        }
+
         var config = await this.ReadAsync().ConfigureAwait(false);
         var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
         if (config is null
@@ -184,6 +200,11 @@ public class TopUpController : Controller
     [HttpPost("sepay")]
     public async Task<IActionResult> SepayAsync([FromBody] JsonElement body)
     {
+        if (!IsHere)
+        {
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false });
+        }
+
         var config = await this.ReadAsync().ConfigureAwait(false);
         var authorization = this.Request.Headers.Authorization.ToString();
         const string scheme = "Apikey ";
@@ -218,6 +239,9 @@ public class TopUpController : Controller
         return this.StatusCode(StatusCodes.Status201Created, new { success = true });
     }
 
+    /// <summary>Gets a value indicating whether this program keeps the top-ups; a season next to a Shared Host doesn't.</summary>
+    private static bool IsHere => HnmoStateOwnership.IsSectionWritableHere(HnmoStateOwnership.PaidTopUpsSection);
+
     private static bool IsHandledOrParked(BankTopUpResult result) =>
         result is BankTopUpResult.Credited
             or BankTopUpResult.AlreadyCredited
@@ -227,7 +251,9 @@ public class TopUpController : Controller
             or BankTopUpResult.NoAccountInMessage
             or BankTopUpResult.WrongRecipientOrCurrency
             or BankTopUpResult.MissingTransferId
-            or BankTopUpResult.ReferenceConflict;
+            or BankTopUpResult.ReferenceConflict
+            or BankTopUpResult.SeasonRequired
+            or BankTopUpResult.CodeUsedTwice;
 
     private static object Describe(BankTopUpPending p, BankTopUpConfiguration config)
     {
@@ -301,6 +327,11 @@ public class TopUpController : Controller
             return false;
         }
 
+        if (HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            return EscrowHostPayments.TryHandOver(memo, transfer.AmountVnd, $"{transfer.Provider}:{transfer.ProviderId}", DateTime.UtcNow);
+        }
+
         var cfg = await PlugInSettings.ReadActiveAsync<EscrowConfiguration>(
             this._contextProvider,
             typeof(EscrowContractsPlugIn),
@@ -319,8 +350,13 @@ public class TopUpController : Controller
             return true;
         }
 
-        if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed")
+        if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed" or "Underpaid")
         {
+            if (err is "LatePaymentRefundOwed" or "Underpaid")
+            {
+                this._logger.LogWarning("Escrow: a transfer of {AmountVnd} VND for contract {ContractId} doesn't belong to its sale ({Reason}); it is noted on the escrow page to be sent back.", transfer.AmountVnd, matched?.ContractId, err);
+            }
+
             if (err == "Ok" && matched is not null)
             {
                 ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

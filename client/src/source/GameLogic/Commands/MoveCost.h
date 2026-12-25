@@ -21,4 +21,15 @@ inline constexpr int OutlawMoveCostElsewhere = 50;
 
     return static_cast<long long>(reqZen) * (battleZone ? OutlawMoveCostInBattleZone : OutlawMoveCostElsewhere);
 }
+
+// The last row of the move list that Classic (0.97d) has: the rows 1 to 23 are Arena, Lorencia, Noria, Devias, Dungeon,
+// Atlans, Lost Tower, Tarkan and Icarus. The later rows are maps of later versions, which a Classic server refuses
+// (ClassicRules.AllowedMaps).
+inline constexpr int LastClassicMoveIndex = 23;
+
+// index: the row's number in the move list; classic: the realm is Classic.
+[[nodiscard]] constexpr bool IsMoveOffered(int index, bool classic)
+{
+    return !classic || (index >= 1 && index <= LastClassicMoveIndex);
+}
 } // namespace GameLogic::Commands

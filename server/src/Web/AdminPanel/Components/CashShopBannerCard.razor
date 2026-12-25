@@ -1,0 +1,42 @@
+@* The host's own picture in the cash shop's banner place (owner, i354). One banner for all seasons. *@
+@using HNMO.Interfaces
+<section class="card mb-3" id="cash-shop-banner-card">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+            <div>
+                <h2 class="h6 mb-1">@L("Cash shop banner", "Banner cash shop")</h2>
+                <p class="small text-muted mb-2">
+                    @L(
+                        "The picture at the bottom of the cash shop in the game. All seasons on this server show the same one. Choose a PNG or JPG of up to 8 MB: it is resized to 152 x 62 pixels. A picture of 608 x 248 pixels looks best, other shapes are stretched. Without a banner, players see the game's own picture.",
+                        "Hình ở cuối cash shop trong game. Mọi season trên máy chủ này đều hiện cùng một hình. Chọn tệp PNG hoặc JPG tối đa 8 MB: hình được thu về 152 x 62 điểm ảnh. Hình 608 x 248 điểm ảnh là đẹp nhất, tỉ lệ khác sẽ bị kéo giãn. Khi không có banner, người chơi thấy hình gốc của game.")
+                </p>
+            </div>
+            @if (this.PreviewImage is { } image)
+            {
+                <img id="cashshop-banner-preview" src="data:image/jpeg;base64,@Convert.ToBase64String(image)" alt="@L("Preview of the cash shop banner", "Hình xem trước banner cash shop")" width="@CashShopBannerStore.Width" height="@CashShopBannerStore.Height" class="border rounded" />
+            }
+        </div>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label form-label-sm mb-1" for="cashshop-banner-input">@L("Picture (PNG or JPG)", "Hình (PNG hoặc JPG)")</label>
+                <Microsoft.AspNetCore.Components.Forms.InputFile id="cashshop-banner-input" class="form-control form-control-sm" OnChange="this.OnFileSelectedAsync" accept=".png,.jpg,.jpeg,image/png,image/jpeg" disabled="@this._isBusy" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label form-label-sm mb-1" for="cashshop-banner-link">@L("Page of your website it opens (optional)", "Trang trên website của bạn được mở (không bắt buộc)")</label>
+                <input id="cashshop-banner-link" type="text" class="form-control form-control-sm" maxlength="@CashShopBannerLink.MaximumLength" placeholder="@L("for example /topup.html", "ví dụ /topup.html")" @bind="this._link" @bind:event="oninput" />
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="button" id="cashshop-banner-save" class="btn btn-primary btn-sm" title="@L("Save the picture and the link: players see them the next time they open the cash shop", "Lưu hình và liên kết: người chơi thấy khi mở cash shop lần sau")" disabled="@(this._isBusy || this.PreviewImage is null)" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+                <button type="button" id="cashshop-banner-remove" class="btn btn-outline-secondary btn-sm" title="@L("Remove the banner and show the game's own picture again", "Xóa banner và hiện lại hình gốc của game")" disabled="@(this._isBusy || this.PreviewImage is null)" @onclick="this.RemoveAsync">@L("Remove", "Xóa")</button>
+            </div>
+        </div>
+        @if (this._error is { } error)
+        {
+            <div class="alert alert-danger py-1 px-2 small mt-2 mb-0" id="cashshop-banner-error" role="alert">@error</div>
+        }
+        else if (this._info is { } info)
+        {
+            <div class="small text-success mt-2 mb-0" id="cashshop-banner-info" role="status">@info</div>
+        }
+    </div>
+</section>

@@ -79,6 +79,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     }
 
     /// <summary>
+    /// Gets a value indicating whether nobody has picked up the item yet. It stays <c>true</c> when the item disappears by itself.
+    /// </summary>
+    public bool IsAvailableToPick => this._availableToPick;
+
+    /// <summary>
     /// Gets the item.
     /// </summary>
     public Item Item { get; }

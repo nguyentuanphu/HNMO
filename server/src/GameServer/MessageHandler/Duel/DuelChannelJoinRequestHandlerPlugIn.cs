@@ -32,6 +32,11 @@ internal class DuelChannelJoinRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < DuelChannelJoinRequest.Length)
+        {
+            return;
+        }
+
         DuelChannelJoinRequest request = packet;
         await this._action.HandleDuelChannelJoinRequestAsync(player, request.ChannelId).ConfigureAwait(false);
     }

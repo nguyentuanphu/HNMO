@@ -15,6 +15,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -243,7 +244,23 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         var number = value!.GetValue<int>();
                         if (EditableStats.TryGetValue(field, out var stat))
                         {
-                            character.Attributes.Single(a => a.Definition.Id == stat.Id).Value = number;
+                            var attribute = character.Attributes.Single(a => a.Definition.Id == stat.Id);
+                            var isOther = (int)attribute.Value != number;
+                            attribute.Value = number;
+                            if (!isOther)
+                            {
+                                // The same level again: the progress inside of this level stays.
+                                continue;
+                            }
+
+                            if (field == "level")
+                            {
+                                character.Experience = ResetApplier.ExperienceOfLevel(GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel), number);
+                            }
+                            else if (field == "masterLevel")
+                            {
+                                character.MasterExperience = ResetApplier.ExperienceOfMasterLevel(GameContext.BuildMasterExperienceTable(config.MasterExperienceFormula, config.MaximumMasterLevel), number);
+                            }
                         }
                         else
                         {
@@ -273,6 +290,7 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         item.Definition = definition;
                         item.Level = level;
                         item.Durability = definition.Durability;
+                        item.SetFullDurability();
                         item.ItemSlot = freeSlot;
                         var serial = item.EnsureSerial();
 

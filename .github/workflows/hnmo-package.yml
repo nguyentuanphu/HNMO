@@ -253,6 +253,57 @@ jobs:
           path: win-crt/*.dll
           retention-days: 1
 
+  # The native part of the server's file and licence check (owner, 2026-12-23: on in 1.0.8). Native code can only be built
+  # on its own system, so each one builds here and package-per-os takes the finished file.
+  native-security:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, rid: win-x64, lib: HNMO.Security.Native.dll }
+          - { runner: ubuntu-22.04, rid: linux-x64, lib: libHNMO.Security.Native.so }
+          - { runner: ubuntu-22.04-arm, rid: linux-arm64, lib: libHNMO.Security.Native.so }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang zlib1g-dev
+      - name: Build the native library
+        run: |
+          dotnet publish server/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj -c Release -r "${{ matrix.rid }}" \
+            -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+            -p:AllowedReferenceRelatedFileExtensions=.no-related-files
+      - name: Load it and call it once
+        env:
+          LIB: server/bin/Release/Native/${{ matrix.rid }}/publish/${{ matrix.lib }}
+        run: |
+          python - <<'PY'
+          import ctypes, os
+          path = os.path.abspath(os.environ['LIB'])
+          lib = ctypes.CDLL(path)
+          version = lib.hnmo_security_abi_version()
+          for name in ('hnmo_verify_ed25519_pem', 'hnmo_verify_manifest_v1', 'hnmo_validate_build_stamp', 'hnmo_validate_license_json'):
+              getattr(lib, name)
+          assert version > 0, version
+          print('ABI version', version, 'size', os.path.getsize(path))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-security-${{ matrix.rid }}
+          path: server/bin/Release/Native/${{ matrix.rid }}/publish/${{ matrix.lib }}
+          if-no-files-found: error
+          retention-days: 1
+
   package:
     needs: [postgres, win-crt]
     runs-on: ubuntu-latest
@@ -315,7 +366,7 @@ jobs:
   # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
   # Built from the same commit on every run; only the release job, on a push to main, uploads them.
   package-per-os:
-    needs: [postgres, package, win-crt]
+    needs: [postgres, package, win-crt, native-security]
     strategy:
       fail-fast: false
       matrix:
@@ -353,9 +404,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: HNMO-unsigned
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-security-${{ matrix.target }}
+          path: server/bin/Release/Native/${{ matrix.target }}/publish
       - name: Build the ${{ matrix.target }} package (the game data of the portable package)
         env:
           TARGET: ${{ matrix.target }}
+          # The package fails without the native library of its system.
+          HNMO_BUILD_NATIVE_SECURITY: '1'
         run: |
           unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
           if [ "$TARGET" = win-x64 ]; then
@@ -805,6 +862,9 @@ jobs:
           - target: linux-arm64
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
+    env:
+      # The server refuses to start here when its native library isn't loaded.
+      HNMO_REQUIRE_NATIVE: '1'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

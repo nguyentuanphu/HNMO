@@ -40,27 +40,176 @@ public sealed class SetupWizardService : ISetupWizardService
 {
     internal const string ChecklistFeature = "host.setupChecklist";
     internal const string ChecklistScope = "default";
+    internal const string SharedChecklistFileName = "host-setup-checklist.json";
 
     private readonly IServiceProvider _services;
     private readonly ILogger<SetupWizardService> _logger;
     private readonly IHnmoPlayerStateRowBackend? _checklistBackendOverride;
+    private readonly string? _sharedChecklistPathOverride;
 
     /// <summary>Initializes a new instance of the <see cref="SetupWizardService"/> class.</summary>
     /// <param name="services">The application service provider.</param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="checklistBackendOverride">Optional isolated row backend for unit tests.</param>
+    /// <param name="sharedChecklistPath">Optional path of the checklist shared by the seasons, for unit tests.</param>
     public SetupWizardService(
         IServiceProvider services,
         ILogger<SetupWizardService>? logger = null,
-        IHnmoPlayerStateRowBackend? checklistBackendOverride = null)
+        IHnmoPlayerStateRowBackend? checklistBackendOverride = null,
+        string? sharedChecklistPath = null)
     {
         this._services = services ?? throw new ArgumentNullException(nameof(services));
         this._logger = logger ?? NullLogger<SetupWizardService>.Instance;
         this._checklistBackendOverride = checklistBackendOverride;
+        this._sharedChecklistPathOverride = sharedChecklistPath;
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The setup is the computer's, not a season's: every season's panel shows the same checklist. Each season has a
+    /// database of its own, so the shared one is a file beside the host settings. A season's own checklist from before
+    /// that file is taken over once. The mark for that is saved together with what was taken over: when two seasons write
+    /// at the same moment, the one whose write is lost has no mark either and is taken over again at its next load.
+    /// </remarks>
     public SetupWizardChecklistState LoadChecklist()
+    {
+        var own = this.LoadOwnChecklist();
+        if (this.ResolveSharedChecklistPath() is not { } path)
+        {
+            return own ?? new SetupWizardChecklistState();
+        }
+
+        var shared = this.ReadSharedChecklist(path, out var usable);
+        if (!usable)
+        {
+            // The other seasons' progress is in that file: it is not replaced by this season's older copy.
+            return own ?? new SetupWizardChecklistState();
+        }
+
+        var season = HnmoSeasonInstance.Current;
+        if (own is not { HasProgress: true } || shared?.TakenOverSeasons.Contains(season) is true)
+        {
+            return shared ?? own ?? new SetupWizardChecklistState();
+        }
+
+        var state = shared is null ? own : TakeOver(shared, own);
+        this.SaveChecklist(state);
+        return state;
+    }
+
+    private static SetupWizardChecklistState TakeOver(SetupWizardChecklistState shared, SetupWizardChecklistState own)
+    {
+        shared.GameName |= own.GameName;
+        shared.WebAddress |= own.WebAddress;
+        shared.Seasons |= own.Seasons;
+        shared.Payments |= own.Payments;
+        shared.Email |= own.Email;
+        shared.Safety |= own.Safety;
+        shared.WizardCompleted |= own.WizardCompleted;
+        shared.WizardDismissed = !shared.WizardCompleted && (shared.WizardDismissed || own.WizardDismissed);
+        shared.PendingFirstRunAutoOpen &= !shared.WizardCompleted;
+        shared.ClassicSelected |= own.ClassicSelected;
+        shared.PlayerGoogleConfigured |= own.PlayerGoogleConfigured;
+        shared.PlayerGoogleSkipped &= own.PlayerGoogleSkipped;
+        shared.CompletedAtUtc ??= own.CompletedAtUtc;
+        shared.DismissedAtUtc ??= own.DismissedAtUtc;
+        shared.CurrentStep = Math.Max(shared.CurrentStep, own.CurrentStep);
+        shared.DismissedHints.UnionWith(own.DismissedHints);
+        return shared;
+    }
+
+    private string? ResolveSharedChecklistPath()
+    {
+        if (this._sharedChecklistPathOverride is not null || this._checklistBackendOverride is not null)
+        {
+            return this._sharedChecklistPathOverride;
+        }
+
+        var settingsPath = this._services.GetService<IHostSettingsService>()?.SettingsFilePath;
+        return string.IsNullOrWhiteSpace(settingsPath) || Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is not { } folder || !Directory.Exists(folder)
+            ? null
+            : Path.Combine(folder, SharedChecklistFileName);
+    }
+
+    /// <summary>Reads the shared checklist.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="usable">False when there is a file, but it is damaged or stays held by another program.</param>
+    /// <returns>The checklist, or null when there is none or it isn't usable.</returns>
+    private SetupWizardChecklistState? ReadSharedChecklist(string path, out bool usable)
+    {
+        usable = true;
+        try
+        {
+            var state = RetryWhileHeld(() => File.Exists(path) ? JsonSerializer.Deserialize<SetupWizardChecklistState>(File.ReadAllText(path)) ?? throw new JsonException("The file is empty.") : null);
+            if (state is not null)
+            {
+                state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
+                state.TakenOverSeasons ??= [];
+            }
+
+            return state;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            this._logger.LogWarning(ex, "Couldn't read the shared finish-setup checklist.");
+            usable = false;
+            return null;
+        }
+    }
+
+    private void WriteSharedChecklist(string path, SetupWizardChecklistState state)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            if (this.ReadSharedChecklist(path, out var usable) is null && !usable)
+            {
+                // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                RetryWhileHeld(() =>
+                {
+                    File.Move(path, path + ".damaged", overwrite: true);
+                    return true;
+                });
+            }
+
+            File.WriteAllText(temporary, JsonSerializer.Serialize(state));
+            RetryWhileHeld(() =>
+            {
+                File.Move(temporary, path, overwrite: true);
+                return true;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._logger.LogWarning(ex, "Couldn't save the shared finish-setup checklist.");
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+            {
+                // It is only a leftover.
+            }
+        }
+    }
+
+    /// <summary>Another season's panel or a virus scanner can hold the file for a moment.</summary>
+    private static T RetryWhileHeld<T>(Func<T> action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception ex) when (attempt < 6 && ex is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private SetupWizardChecklistState? LoadOwnChecklist()
     {
         try
         {
@@ -82,7 +231,7 @@ public sealed class SetupWizardService : ISetupWizardService
             this._logger.LogWarning(ex, "Couldn't load the finish-setup wizard checklist state.");
         }
 
-        return new SetupWizardChecklistState();
+        return null;
     }
 
     /// <inheritdoc />
@@ -90,6 +239,12 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         ArgumentNullException.ThrowIfNull(state);
         state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
+        if (this.ResolveSharedChecklistPath() is { } path)
+        {
+            state.TakenOverSeasons.Add(HnmoSeasonInstance.Current);
+            this.WriteSharedChecklist(path, state);
+        }
+
         try
         {
             var backend = this.ResolveChecklistBackend();
@@ -784,9 +939,11 @@ public sealed class SetupWizardService : ISetupWizardService
                     typeof(WebsitePlugIn),
                     cancellationToken).ConfigureAwait(false);
                 var next = saved ?? new WebsiteConfiguration();
+                var unchanged = exists && string.Equals(next.GoogleClientId ?? string.Empty, clientId, StringComparison.Ordinal);
                 next.GoogleClientId = clientId;
 
-                var savedOk = await this.SavePlugInAsync(
+                // A save loads the whole game configuration twice: seconds, for nothing when the setting is the same.
+                var savedOk = unchanged || await this.SavePlugInAsync(
                     persistence,
                     typeof(WebsitePlugIn),
                     next,
@@ -1666,13 +1823,18 @@ public sealed class SetupWizardService : ISetupWizardService
         where TConfig : class
     {
         var pluginId = pluginType.GUID;
+        var hostMode = this._services.GetService<AdminWriteSettings>()?.HostMode
+            ?? (HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var envMode) ? envMode : HnmoHostMode.AllInOne);
+        SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, hostMode);
+
         var holder = new PlugInConfiguration();
         holder.SetConfiguration(config, null);
         var json = holder.CustomConfiguration ?? "{}";
 
         var pluginOps = this._services.GetService<PluginWriteOperations>();
         var configurations = this._services.GetService<IDataSource<GameConfiguration>>();
-        if ((!rowExists || pluginOps is null) && configurations is not null)
+        if ((!rowExists || pluginOps is null) && configurations is not null
+            && (pluginOps is null || !HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()))
         {
             var gameConfigId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
             using var context = persistence.CreateNewContext();
@@ -1696,6 +1858,19 @@ public sealed class SetupWizardService : ISetupWizardService
 
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await configurations.InvalidateAsync().ConfigureAwait(false);
+                try
+                {
+                    await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, isActive, json, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    this._services.GetService<ILogger<SetupWizardService>>()?.LogCritical(
+                        ex,
+                        "RECONCILIATION REQUIRED — SetupWizardService committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.",
+                        pluginId);
+                    throw;
+                }
+
                 return true;
             }
         }
@@ -1708,7 +1883,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 await pluginOps.ReplaceFromPanelAsync(pluginId, config, json, true, token, cancellationToken).ConfigureAwait(false);
             }
 
-            if (setActiveIfChanged)
+            if (setActiveIfChanged || !rowExists)
             {
                 var (_, currentActive, _) = await PlugInSettings.ReadStoredAsync<TConfig>(persistence, pluginType, cancellationToken).ConfigureAwait(false);
                 if (currentActive != isActive)

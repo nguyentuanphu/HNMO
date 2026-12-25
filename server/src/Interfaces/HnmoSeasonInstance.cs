@@ -20,6 +20,9 @@ public static class HnmoSeasonInstance
     /// <summary>The environment variable which names the season (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
     public const string EnvironmentVariableName = "HNMO_SEASON";
 
+    /// <summary>The environment variable enabling an opt-in split Season 6.3 database (<c>hnmo_s6</c>) separate from the shared database (<c>hnmo</c>).</summary>
+    public const string SplitSeasonSixDatabaseEnvVar = "HNMO_SPLIT_S6_DB";
+
     /// <summary>The key of Season 6.3, the default.</summary>
     public const string SeasonSix = "s6";
 
@@ -40,6 +43,12 @@ public static class HnmoSeasonInstance
 
     /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
     public const int ClassicPortOffset = 300;
+
+    /// <summary>
+    /// How far a standalone split Season 6.3 realm's AdminPanel port is from <see cref="HostSettings.AdminPort"/>
+    /// so the pinned Shared Host stays on offset 0 without colliding with Season 6.3.
+    /// </summary>
+    public const int SplitSeasonSixAdminPortOffset = 4;
 
     /// <summary>Ordered metadata table for every supported realm.</summary>
     public static IReadOnlyList<SeasonDescriptor> AllSeasons { get; } =
@@ -158,6 +167,169 @@ public static class HnmoSeasonInstance
             : throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', 'arena', or 'classic'.", nameof(value));
     }
 
+    /// <summary>Returns the canonical database name for <paramref name="season"/> (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, or <c>hnmo_classic</c>).</summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>The database name.</returns>
+    public static string DatabaseNameFor(string? season) => DatabaseNameFor(Parse(season), "hnmo");
+
+    /// <summary>
+    /// Returns whether opt-in split Season 6.3 database mode (<c>hnmo_s6</c>) is enabled via <see cref="SplitSeasonSixDatabaseEnvVar"/>.
+    /// Defaults to <see langword="false"/> so existing all-in-one installations stay on <c>hnmo</c>.
+    /// </summary>
+    /// <returns><see langword="true"/> when <see cref="SplitSeasonSixDatabaseEnvVar"/> is set to a truthy value (<c>1</c>, <c>true</c>, <c>yes</c>, <c>on</c>).</returns>
+    public static bool IsSplitSeasonSixEnabled()
+        => IsSplitSeasonSixEnabled(Environment.GetEnvironmentVariable(SplitSeasonSixDatabaseEnvVar));
+
+    /// <summary>
+    /// Parses a raw <see cref="SplitSeasonSixDatabaseEnvVar"/> value.
+    /// </summary>
+    /// <param name="rawValue">The raw environment variable value.</param>
+    /// <returns><see langword="true"/> for <c>1</c>, <c>true</c>, <c>yes</c>, or <c>on</c> (case-insensitive); otherwise <see langword="false"/>.</returns>
+    public static bool IsSplitSeasonSixEnabled(string? rawValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return false;
+        }
+
+        return rawValue.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
+    }
+
+    /// <summary>
+    /// Returns whether the specified season uses a realm database separate from the shared account database (<c>hnmo</c>).
+    /// Secondary seasons always do; Season 6.3 only does when opt-in split mode is enabled.
+    /// </summary>
+    /// <param name="season">Optional season key; defaults to <see cref="Current"/>.</param>
+    /// <param name="splitSeasonSix">Optional override for <see cref="IsSplitSeasonSixEnabled()"/>.</param>
+    /// <returns><see langword="true"/> when the realm DB is separate from the shared DB.</returns>
+    public static bool UsesSeparateSharedDatabase(string? season = null, bool? splitSeasonSix = null)
+    {
+        var canonical = string.IsNullOrWhiteSpace(season) ? Current : Parse(season);
+        return canonical != SeasonSix || (splitSeasonSix ?? IsSplitSeasonSixEnabled());
+    }
+
+    /// <summary>The database of a season: Season 6.3 keeps the configured name, secondary realms append <c>_s9</c>, <c>_arena</c>, or <c>_classic</c>.</summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="databaseName">The configured database name (Season 6.3's).</param>
+    /// <returns>The season's database name.</returns>
+    public static string DatabaseNameFor(string season, string databaseName)
+        => DatabaseNameFor(season, databaseName, splitSeasonSix: false);
+
+    /// <summary>
+    /// The database of a season, optionally splitting Season 6.3 onto <c>{databaseName}_s6</c> when <paramref name="splitSeasonSix"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="databaseName">The configured base database name.</param>
+    /// <param name="splitSeasonSix">When <see langword="true"/>, Season 6.3 maps to <c>{databaseName}_s6</c>.</param>
+    /// <returns>The season's database name.</returns>
+    public static string DatabaseNameFor(string season, string databaseName, bool splitSeasonSix)
+    {
+        var canonical = Parse(season);
+        if (string.IsNullOrWhiteSpace(databaseName) || (canonical == SeasonSix && !splitSeasonSix))
+        {
+            return databaseName;
+        }
+
+        return databaseName.EndsWith("_" + canonical, StringComparison.OrdinalIgnoreCase)
+            ? databaseName
+            : databaseName + "_" + canonical;
+    }
+
+    /// <summary>
+    /// Returns whether pinned standalone Shared Host mode is enabled from <paramref name="settings"/> or <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.
+    /// </summary>
+    /// <param name="settings">Optional host settings.</param>
+    /// <param name="rawHostMode">Optional raw host mode environment value.</param>
+    /// <returns><see langword="true"/> when standalone Shared Host mode is enabled.</returns>
+    public static bool IsStandaloneSharedHostEnabled(HostSettings? settings = null, string? rawHostMode = null)
+    {
+        if (settings?.StandaloneSharedHostMode == true)
+        {
+            return true;
+        }
+
+        var modeValue = rawHostMode ?? Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        return string.Equals(modeValue?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Resolves a realm's database name symmetrically (<c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, <c>hnmo_classic</c>)
+    /// when <paramref name="standaloneSharedHost"/> is <see langword="true"/>; otherwise preserves legacy <see cref="DatabaseNameFor(string, string)"/>.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="baseDatabaseName">The base database name (e.g. <c>hnmo</c>).</param>
+    /// <param name="standaloneSharedHost">Whether standalone Shared Host mode is active.</param>
+    /// <returns>The resolved database name for the realm.</returns>
+    public static string ResolveRealmDatabaseName(string season, string baseDatabaseName, bool standaloneSharedHost)
+        => DatabaseNameFor(season, baseDatabaseName, splitSeasonSix: standaloneSharedHost);
+
+    /// <summary>
+    /// Returns the required PostgreSQL databases for <paramref name="settings"/>.
+    /// In standalone Shared Host mode, returns the shared DB (<c>hnmo</c>) plus only enabled realm DBs
+    /// (so S9-only never requires <c>hnmo_s6</c>, and Classic-only never requires <c>hnmo_s6</c>).
+    /// </summary>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="standaloneSharedHost">Optional override for <see cref="HostSettings.StandaloneSharedHostMode"/>.</param>
+    /// <returns>Deduplicated ordered list of required database names.</returns>
+    public static IReadOnlyList<string> RequiredDatabasesFor(HostSettings settings, bool? standaloneSharedHost = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var sharedMode = standaloneSharedHost ?? settings.StandaloneSharedHostMode;
+        var baseDb = string.IsNullOrWhiteSpace(settings.DatabaseName) ? "hnmo" : settings.DatabaseName.Trim();
+        var list = new List<string>(5) { baseDb };
+        foreach (var season in EnabledPlayableSeasons(settings))
+        {
+            var db = ResolveRealmDatabaseName(season, baseDb, sharedMode);
+            if (!string.IsNullOrWhiteSpace(db) && !list.Contains(db, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(db);
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>The shared database of a season's database: <c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
+    /// <param name="databaseName">A season's database name.</param>
+    /// <returns>The shared database name.</returns>
+    public static string SharedDatabaseName(string databaseName)
+    {
+        foreach (var season in AllSeasons)
+        {
+            if (databaseName.EndsWith("_" + season.Key, StringComparison.OrdinalIgnoreCase))
+            {
+                return databaseName[..^(season.Key.Length + 1)];
+            }
+        }
+
+        return databaseName;
+    }
+
+    /// <summary>How far a season's game/connect ports are from the configured (Season 6.3) ports.</summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>0 for Season 6.3, 100 for Season 9, 200 for Arena, 300 for Classic.</returns>
+    public static int PortOffsetFor(string? season) => Describe(Parse(season)).PortOffset;
+
+    /// <summary>How far a season's AdminPanel port is from <see cref="HostSettings.AdminPort"/>.</summary>
+    /// <param name="season">The season key.</param>
+    /// <returns>0 for Season 6.3, 1 for Season 9, 2 for Arena, 3 for Classic.</returns>
+    public static int AdminPortOffsetFor(string? season) => Describe(Parse(season)).AdminPortOffset;
+
+    /// <summary>
+    /// How far a season's AdminPanel port is from <see cref="HostSettings.AdminPort"/>, accounting for standalone
+    /// split Season 6.3 hosting where the pinned Shared Host occupies offset 0.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="standaloneSharedHost">
+    /// When <see langword="true"/>, Season 6.3 maps to <see cref="SplitSeasonSixAdminPortOffset"/> (4);
+    /// otherwise legacy offset 0 is returned.
+    /// </param>
+    /// <returns>0 (legacy) or 4 (standalone split) for Season 6.3, 1 for Season 9, 2 for Arena, 3 for Classic.</returns>
+    public static int AdminPortOffsetFor(string? season, bool standaloneSharedHost) =>
+        standaloneSharedHost && Parse(season) == SeasonSix
+            ? SplitSeasonSixAdminPortOffset
+            : AdminPortOffsetFor(season);
+
     /// <summary>Computes the connect server port for <paramref name="season"/> from the base Season 6.3 connect port.</summary>
     /// <param name="season">The season key.</param>
     /// <param name="baseConnectPort">The base Season 6.3 connect port (default 44406).</param>
@@ -168,6 +340,7 @@ public static class HnmoSeasonInstance
         var port = normalizedBase + PortOffsetFor(season);
         return port <= 65535 ? port : normalizedBase;
     }
+
     /// <summary>Returns whether <paramref name="season"/> is enabled for player gameplay in <paramref name="settings"/>.</summary>
     /// <param name="settings">The host settings.</param>
     /// <param name="season">The season key.</param>
@@ -220,67 +393,6 @@ public static class HnmoSeasonInstance
     public static string GetPrimarySeason(HostSettings? settings) =>
         settings?.GetPrimarySeason() ?? SeasonSix;
 
-    /// <summary>Gets the active primary playable realm key (<c>s6</c> -> <c>s9</c> -> <c>classic</c>).</summary>
-    /// <param name="seasonSixEnabled">Whether Season 6.3 is enabled.</param>
-    /// <param name="seasonNineEnabled">Whether Season 9 is enabled.</param>
-    /// <param name="classicEnabled">Whether Classic 0.97d is enabled.</param>
-    /// <returns>The primary realm key.</returns>
-    public static string GetPrimarySeason(bool seasonSixEnabled, bool seasonNineEnabled, bool classicEnabled) =>
-        seasonSixEnabled
-            ? SeasonSix
-            : seasonNineEnabled
-                ? SeasonNine
-                : classicEnabled
-                    ? Classic
-                    : SeasonSix;
-
-    /// <summary>Returns the canonical database name for <paramref name="season"/> (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, or <c>hnmo_classic</c>).</summary>
-    /// <param name="season">The season key.</param>
-    /// <returns>The database name.</returns>
-    public static string DatabaseNameFor(string? season) => DatabaseNameFor(Parse(season), "hnmo");
-
-    /// <summary>The database of a season: Season 6.3 keeps the configured name; secondary realms add <c>_&lt;key&gt;</c>.</summary>
-    /// <param name="season">The season key.</param>
-    /// <param name="databaseName">The configured database name (Season 6.3's).</param>
-    /// <returns>The season's database name.</returns>
-    public static string DatabaseNameFor(string season, string databaseName)
-    {
-        var canonical = Parse(season);
-        if (canonical == SeasonSix || string.IsNullOrWhiteSpace(databaseName))
-        {
-            return databaseName;
-        }
-
-        var suffix = "_" + canonical;
-        return databaseName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? databaseName : databaseName + suffix;
-    }
-
-    /// <summary>The shared (Season 6.3) database of a season's database: e.g. <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
-    /// <param name="databaseName">A season's database name.</param>
-    /// <returns>The shared database name.</returns>
-    public static string SharedDatabaseName(string databaseName)
-    {
-        foreach (var secondary in SecondarySeasons)
-        {
-            var suffix = "_" + secondary.Key;
-            if (databaseName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-            {
-                return databaseName[..^suffix.Length];
-            }
-        }
-
-        return databaseName;
-    }
-
-    /// <summary>How far a season's game/connect ports are from the configured (Season 6.3) ports.</summary>
-    /// <param name="season">The season key.</param>
-    /// <returns>0 for Season 6.3, 100 for Season 9, 200 for Arena, 300 for Classic.</returns>
-    public static int PortOffsetFor(string? season) => Describe(Parse(season)).PortOffset;
-
-    /// <summary>How far a season's AdminPanel port is from <see cref="HostSettings.AdminPort"/>.</summary>
-    /// <param name="season">The season key.</param>
-    /// <returns>0 for Season 6.3, 1 for Season 9, 2 for Arena, 3 for Classic.</returns>
-    public static int AdminPortOffsetFor(string? season) => Describe(Parse(season)).AdminPortOffset;
 
     /// <summary>
     /// Lists the canonical keys of all enabled playable seasons in <paramref name="settings"/>.
@@ -336,6 +448,38 @@ public static class HnmoSeasonInstance
     }
 
     /// <summary>
+    /// The seasons which run without a Hub link. The launcher and the server programs both ask here, so that they always
+    /// agree: the old seasons which are on; without any, the one season which had characters before 1.0.8; otherwise the
+    /// primary one.
+    /// </summary>
+    /// <remarks>Season 9 without its data pack can't run, so it doesn't count and never keeps another season off.</remarks>
+    /// <param name="settings">Host settings.</param>
+    /// <returns>The canonical season keys, never empty while a season is on which can run.</returns>
+    public static IReadOnlyList<string> SeasonsWithoutHubLink(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings is { IsSeasonNineDataMissing: true, SeasonNineEnabled: true })
+        {
+            settings = settings.CloneAdmissionSnapshot();
+            settings.SeasonNineEnabled = false;
+        }
+
+        var enabled = EnabledPlayableSeasons(settings);
+        if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons)
+        {
+            return enabled;
+        }
+
+        var old = enabled.Where(s => HostSettingsStore.IsGrandfatheredAllowedFor(settings, s)).ToList();
+        if (old.Exists(s => s != Arena))
+        {
+            return old;
+        }
+
+        return settings.OnlyOldSeason is { } only && enabled.Contains(only) ? [only] : [GetPrimaryPlayableSeason(settings)];
+    }
+
+    /// <summary>
     /// Returns whether <paramref name="season"/> should open its GameServer/ChatServer listeners and register playable
     /// game servers on ConnectServer, enforcing enabled switches, Arena requiring one other season (S6.3, S9, or Classic), and 1-season vs. Hub-linked/verified-grandfathered admission.
     /// </summary>
@@ -366,15 +510,7 @@ public static class HnmoSeasonInstance
             return false;
         }
 
-        var enabled = EnabledPlayableSeasons(settings);
-        if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons
-            || isHubLinked
-            || string.Equals(canonical, GetPrimaryPlayableSeason(settings), StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return HostSettingsStore.IsGrandfatheredAllowedFor(settings, canonical);
+        return isHubLinked || SeasonsWithoutHubLink(settings).Contains(canonical);
     }
 
     /// <summary>
@@ -383,11 +519,12 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <param name="season">The season key.</param>
     /// <param name="path">The file path (of Season 6.3).</param>
+    /// <param name="splitSeasonSix">Whether Season 6.3 runs next to a Shared Host and keeps this file in <c>s6</c>.</param>
     /// <returns>The file path of this season.</returns>
-    public static string SaveFileFor(string season, string path)
+    public static string SaveFileFor(string season, string path, bool splitSeasonSix = false)
     {
         var canonical = Parse(season);
-        if (canonical == SeasonSix || string.IsNullOrWhiteSpace(path))
+        if ((canonical == SeasonSix && !splitSeasonSix) || string.IsNullOrWhiteSpace(path))
         {
             return path;
         }
@@ -447,9 +584,32 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
     /// <param name="settings">Optional loaded host settings.</param>
+    /// <param name="rawHostMode">Optional raw host mode; defaults to <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.</param>
+    /// <param name="runningSeasons">
+    /// The keys of the seasons which really run, so that a season which is on but doesn't run isn't the owner.
+    /// <see langword="null"/> when that isn't known: then only the settings count.
+    /// </param>
     /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
-    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null)
+    /// <remarks>
+    /// The Shared Host carries the Season 6.3 key but has no players to report, so it owns these tasks only while no season is on,
+    /// or none runs. The seasons may see a change at different moments, so a caller changes the owner only after two equal answers.
+    /// </remarks>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null, string? rawHostMode = null, IReadOnlyCollection<string>? runningSeasons = null)
     {
+        if (runningSeasons is not null)
+        {
+            string[] order = [settings?.GetPrimarySeason() ?? SeasonSix, SeasonSix, SeasonNine, Classic, Arena];
+            var owner = order.FirstOrDefault(season => runningSeasons.Contains(season, StringComparer.OrdinalIgnoreCase));
+            return IsStandaloneSharedHostEnabled(settings: null, rawHostMode)
+                ? owner is null
+                : string.Equals(currentSeason, owner, StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (IsStandaloneSharedHostEnabled(settings: null, rawHostMode))
+        {
+            return settings is null || EnabledPlayableSeasons(settings).Count == 0;
+        }
+
         var primary = settings?.GetPrimarySeason() ?? SeasonSix;
         return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
     }

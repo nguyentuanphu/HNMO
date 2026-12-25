@@ -52,6 +52,22 @@ using Serilog;
 using Serilog.Debugging;
 using Serilog.Extensions.Logging;
 
+/// <summary>Decision returned by <see cref="Program.EvaluateRealmStartGate"/>.</summary>
+internal enum RealmStartGateAction
+{
+    /// <summary>Proceed with normal startup against an already-seeded database.</summary>
+    Proceed,
+
+    /// <summary>Initialize or re-initialize the world database schema and seed data.</summary>
+    Initialize,
+
+    /// <summary>Skip world database initialization/migrations completely (standalone shared host mode).</summary>
+    SkipWorld,
+
+    /// <summary>Refuse startup fail-closed (standalone realm with missing/empty world and no explicit init flag).</summary>
+    Refuse,
+}
+
 /// <summary>
 /// The startup class for an all-in-one game server.
 /// </summary>
@@ -59,6 +75,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 {
     private static bool _confirmExit;
     private static SystemConfiguration? _systemConfiguration;
+
+    /// <summary>Gets or sets the resolved standalone host mode for this process.</summary>
+    internal static HnmoHostMode HostMode { get; set; } = HnmoHostMode.AllInOne;
 
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
@@ -76,6 +95,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
     private ChatLogBatchSink? _chatLogBatchSink;
+    private SharedCoinUpkeep? _sharedCoinUpkeep;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -89,7 +109,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddJsonFile("appsettings.json", false, true)
             .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", true, true)
             .AddEnvironmentVariables();
-        if (HnmoSeasonInstance.IsSecondary)
+        if (HnmoSeasonInstance.IsSecondary || HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             builder.AddInMemoryCollection([
                 new KeyValuePair<string, string?>("Serilog:WriteTo:1:Args:path", $"logs/log-{HnmoSeasonInstance.Current}.txt"),
@@ -127,19 +147,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
-    /// game listeners. False only when running S6.3 as background AdminPanel + shared ConnectServer with S6.3 disabled.
+    /// game listeners. False in <see cref="HnmoHostMode.Shared"/> mode and when S6.3 runs in background mode.
     /// </summary>
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
-    /// <param name="isHubLinked">Optional Hub-link override.</param>
+    /// <param name="isHubLinked">Optional Hub link override.</param>
+    /// <param name="hostMode">Optional host mode override; defaults to <see cref="HostMode"/>.</param>
     /// <param name="isDemo">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> and only reads folder-local Hub link state if <c>developer-hub.json</c> already exists.</param>
-    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in shared host or S6 background mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
         string? season = null,
         bool? isHubLinked = null,
+        HnmoHostMode? hostMode = null,
         bool isDemo = false)
     {
+        if ((hostMode ?? HostMode) == HnmoHostMode.Shared)
+        {
+            return false;
+        }
+
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: isDemo);
         bool linked;
@@ -160,6 +187,39 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+    }
+
+    /// <summary>
+    /// Evaluates whether startup should proceed, initialize the world database, skip world initialization,
+    /// or fail closed based on host mode, database seed status, and explicit init flags (<c>-reinit</c> / <c>--init-world</c>).
+    /// </summary>
+    /// <param name="status">Detected world database seed status.</param>
+    /// <param name="explicitInitRequested">Whether <c>-reinit</c> or <c>--init-world</c> was passed.</param>
+    /// <param name="mode">The active <see cref="HnmoHostMode"/>.</param>
+    /// <returns>The required <see cref="RealmStartGateAction"/>.</returns>
+    internal static RealmStartGateAction EvaluateRealmStartGate(
+        WorldDatabaseSeedStatus status,
+        bool explicitInitRequested,
+        HnmoHostMode mode)
+    {
+        if (mode == HnmoHostMode.Shared)
+        {
+            return RealmStartGateAction.SkipWorld;
+        }
+
+        if (explicitInitRequested)
+        {
+            return RealmStartGateAction.Initialize;
+        }
+
+        if (status == WorldDatabaseSeedStatus.Seeded)
+        {
+            return RealmStartGateAction.Proceed;
+        }
+
+        return mode == HnmoHostMode.Realm
+            ? RealmStartGateAction.Refuse
+            : RealmStartGateAction.Initialize;
     }
 
     /// <summary>
@@ -207,6 +267,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        HNMO.Interfaces.HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        HNMO.Interfaces.HostSettingsStore.FollowsLauncher = true;
+
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
         _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
@@ -229,6 +292,28 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 Debug.WriteLine("KILL");
             }
         };
+
+        try
+        {
+            args = StartupDevPreset.NormalizeArgs(args);
+            HostMode = HnmoHostModeParser.Resolve(args);
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride =
+                HostMode == HnmoHostMode.Shared ? HNMO.Persistence.SharedCoinRealm.SharedHostRealmId : null;
+        }
+        catch (ArgumentException ex)
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            Environment.ExitCode = 1;
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (WorldDataMoveCommand.Find(args) is { } isWayBack)
+        {
+            Environment.ExitCode = await WorldDataMoveCommand.RunAsync(isWayBack, Console.Out, exitToken).ConfigureAwait(false);
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
 
         await using var program = new Program();
         try
@@ -265,6 +350,21 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         ThrowIfHostSettingsUnreadable();
         args = StartupDevPreset.NormalizeArgs(args);
+        HostMode = HnmoHostModeParser.Resolve(args);
+        HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride =
+            HostMode == HnmoHostMode.Shared ? HNMO.Persistence.SharedCoinRealm.SharedHostRealmId : null;
+        try
+        {
+            ValidateRealmSharedHostConfiguration(
+                HostMode,
+                Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar),
+                Environment.GetEnvironmentVariable(GameServerContainer.HostSetupTokenEnvVar));
+        }
+        catch (InvalidOperationException ex)
+        {
+            this._logger.Error(ex, "{Message}", ex.Message);
+            throw new StartupCancelledException(ex.Message);
+        }
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
@@ -278,6 +378,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         else
         {
             this.MoveOldStateFiles();
+            if (HostMode == HnmoHostMode.Shared && HNMO.GameLogic.PlugIns.BankTopUpPendingStore.TakeOverFromSeasons() is > 0 and var takenOver)
+            {
+                this._logger.Information("Took over {Count} bank top-ups which the seasons kept themselves before.", takenOver);
+            }
+
+            if (HostMode == HnmoHostMode.AllInOne
+                && HnmoSeasonInstance.Current != HnmoSeasonInstance.SeasonSix
+                && HNMO.GameLogic.PlugIns.BankTopUpPendingStore.ForgetTakenOver(HnmoSeasonInstance.Current) is > 0 and var kept)
+            {
+                this._logger.Information("{Count} bank top-ups of this season stay in the list of Season 6.3, which took them over.", kept);
+            }
         }
 
         this.ApplyPlayerLicense(isDemo);
@@ -299,11 +410,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            // At the same time: a connect server which waits for a taken port doesn't hold up the others.
+            var starts = this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask());
             if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
-                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+                starts = starts.Concat(this._gameServers.Values.Select(g => g.StartAsync().AsTask()));
             }
+
+            await Task.WhenAll(starts.ToList()).ConfigureAwait(false);
         }
     }
 
@@ -337,6 +451,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
+        var stoppedCompletely = false;
         if (this._serverHost is { } serverHost)
         {
             this._serverHost = null;
@@ -344,6 +459,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+                stoppedCompletely = true;
             }
             catch (OperationCanceledException)
             {
@@ -356,6 +472,34 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)
         {
             await chatLogBatchSink.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Interlocked.Exchange(ref this._sharedCoinUpkeep, null) is { } sharedCoinUpkeep)
+        {
+            await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (stoppedCompletely)
+        {
+            this.LeaveFolderSeat();
+        }
+    }
+
+    /// <summary>The last step of a complete stop: another HNMO folder may have the seat now, unless this one is back at once.</summary>
+    private void LeaveFolderSeat()
+    {
+        try
+        {
+            if (Environment.ExitCode == HostSettingsStore.RestartExitCode)
+            {
+                FolderSeat.KeepForRestart();
+            }
+
+            FolderSeat.Leave();
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "HNMO licence: the folder seat couldn't be given back; it ends by itself after two minutes.");
         }
     }
 
@@ -381,9 +525,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         try
         {
             var startedUtc = DateTimeOffset.UtcNow;
-            var realm = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current);
-            var realmName = realm.DisplayName;
-            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realm.DisplayNameVi;
+            string realmName;
+            string realmNameVi;
+            if (HostMode == HnmoHostMode.Shared)
+            {
+                realmName = "Shared Host";
+                realmNameVi = "Máy chủ dùng chung";
+            }
+            else
+            {
+                var realm = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current);
+                realmName = realm.DisplayName;
+                realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realm.DisplayNameVi;
+            }
 
             var builder = WebApplication.CreateSlimBuilder();
             Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(
@@ -436,6 +590,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// </summary>
     private void MoveOldStateFiles()
     {
+        if (HostMode != HnmoHostMode.Shared
+            && HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix
+            && HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+        {
+            // Next to a Shared Host these files are the Shared Host's: only one program takes them.
+            return;
+        }
+
         var saveFolder = HnmoSaveFolder.Default;
         foreach (var line in saveFolder.MoveOldStateFiles(HnmoSeasonInstance.Current, DateTime.UtcNow))
         {
@@ -499,24 +661,48 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
         candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
         var file = candidates.FirstOrDefault(File.Exists);
-        var fileBytes = file is null ? null : File.ReadAllBytes(file);
-        var license = PlayerLicense.CheckWithEmbeddedKeys(fileBytes, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
+        var isUnreadable = false;
+        var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
         DeveloperHub.StateFile = isDemo
             ? null
             : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        var held = isUnreadable ? DeveloperHub.HeldLicence(DateTime.UtcNow) : null;
+        if (isUnreadable)
+        {
+            this._logger.Warning(
+                "HNMO license: the licence file is there but another program holds it; it is tried again every 30 seconds. {Result}",
+                held is { } copy ? $"The plan stays on until {copy.UntilUtc:yyyy-MM-dd HH:mm} UTC." : "Until then the Community plan's limit applies.");
+        }
+
+        var checkedBytes = held is { } inUse ? System.Text.Encoding.UTF8.GetBytes(inUse.Licence) : fileBytes;
+        var licenseText = checkedBytes is null ? null : System.Text.Encoding.UTF8.GetString(checkedBytes);
         DeveloperHub.MachineId = PlayerLicense.MachineId;
         DeveloperHub.LegacyMachineId = PlayerLicense.LegacyMachineId;
-        DeveloperHub.LicenceFile = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
+        DeveloperHub.LicenceFile = licenseText;
+        var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(licenseText));
+        var license = PlayerLicense.CheckWithEmbeddedKeys(
+            checkedBytes,
+            PlayerLicense.MachineId,
+            DeveloperHub.LicenceDay(licenseText, DateTime.UtcNow),
+            PlayerLicense.LegacyMachineId,
+            season: null,
+            legacyRetired: legacyRetired);
         if (license.IsValid && DeveloperHub.IsWithdrawn(DeveloperHub.LicenceFile))
         {
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
+        }
+
+        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null, isUnreadable);
+        if (!isDemo)
+        {
+            DeveloperHub.BeginHubContact(DateTime.UtcNow);
         }
 
         var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {
             var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
-            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", license.Message, PlayerLicense.MachineId, securityBackend);
+            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license), PlayerLicense.MachineId, securityBackend);
         }
 
         if (!isDemo)
@@ -524,6 +710,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this.StartFolderSeat();
         }
     }
+
+    /// <summary>What the log says about the licence at the start; one that is kept after a reinstall isn't reported as refused.</summary>
+    /// <param name="license">The result of the check for this computer.</param>
+    /// <returns>The message.</returns>
+    internal static string LicenceMessageAtStart(PlayerLicense license)
+        => !license.IsValid && LicensedPlayerLimit.HasVerifiedEntitlement
+            ? $"The license is for another computer id (a reinstalled system has a new one). It stays in use here: up to {LicensedPlayerLimit.Maximum} players at once. The admin panel's Server plan page says whether this computer has to be confirmed."
+            : license.Message;
 
     /// <summary>
     /// Returns <see langword="true"/> only in <c>DEBUG</c> builds when <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> is set to
@@ -579,10 +773,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Verifies the signed HNMO build integrity manifest and enforces startup safety: invalid signatures,
-    /// corrupt manifests, and bad build stamps fail closed, while <see cref="IntegrityStatus.FileMismatch"/> keeps
-    /// running capped at <see cref="PlayerLicense.DefaultMaximumPlayers"/> via <see cref="LicensedPlayerLimit"/> with
-    /// admin warning.
+    /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
+    /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
+    /// changed credit files refuse the start.
     /// </summary>
     private void VerifyBuildIntegrity()
     {
@@ -593,20 +786,31 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var requireNative = StartupIntegrityGate.ParseRequireNative(
             this._configuration["Integrity:RequireNative"],
             Environment.GetEnvironmentVariable("HNMO_REQUIRE_NATIVE"));
+        if (requireNative && IntegrityVerifier.IsPackagedBuild)
+        {
+            // A released server always starts. Without the library it came with, it is the free server (EntitlementAuthority).
+            this._logger.Information("HNMO integrity: Integrity:RequireNative counts in developer builds only.");
+            requireNative = false;
+        }
+
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
-            if (!buildStampValid || requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            if (!buildStampValid)
             {
                 LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
                 LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            }
+
+            if (requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            {
                 throw new StartupCancelledException(
                     requireNative && !IntegrityVerifier.IsNativeSecurityLoaded
                         ? "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup."
-                        : "HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+                        : "HNMO integrity: the embedded public key is missing (Integrity:RequireSigned=true); refusing startup.");
             }
 
             this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
@@ -619,6 +823,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
         var runtimeCreditShutdownScheduled = 0;
+        var isUnreadableNoted = false;
+        NoteUnreadable(cachedResult);
+
+        void NoteUnreadable(IntegrityResult result)
+        {
+            var isHeld = result.UnreadableFiles is { Count: > 0 };
+            if (isHeld && !isUnreadableNoted)
+            {
+                var files = string.Join(", ", result.UnreadableFiles!.Take(5));
+                this._logger.Warning(
+                    "HNMO integrity: another program (a virus scanner or a backup?) holds {Files}, so HNMO couldn't check them. HNMO goes on and checks again every minute. / Một chương trình khác (phần mềm diệt virus hoặc sao lưu?) đang giữ {Files} nên HNMO chưa kiểm tra được. HNMO vẫn chạy và kiểm tra lại mỗi phút.",
+                    files,
+                    files);
+            }
+
+            isUnreadableNoted = isHeld;
+        }
 
         IntegrityStatus CheckIntegrity()
         {
@@ -628,8 +849,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
                     () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
                     isPackagedBuild);
-                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                NoteUnreadable(refresh.Result);
+                if (refresh.Result.IsIncomplete && cachedResult.Status != IntegrityStatus.Ok)
+                {
+                    // What couldn't be read now doesn't undo what an earlier look found.
+                    return cachedResult.Status;
+                }
+
+                cachedResult = refresh.Result;
                 DeveloperHub.Integrity = refresh.TelemetryStatus;
                 DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
                 DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
@@ -680,13 +908,21 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             this._logger.Information("{Message} (security core: {Backend})", cachedResult.Message, IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed");
         }
-        else if (initialStatus == IntegrityStatus.FileMismatch)
+        else if (initialStatus is IntegrityStatus.FileMismatch or IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid)
         {
             this._logger.Warning("{Message} Keeping the server online with players capped at {DefaultLimit}.", cachedResult.Message, PlayerLicense.DefaultMaximumPlayers);
         }
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);
+        }
+
+        if (EntitlementAuthority.IsLibraryMissing)
+        {
+            this._logger.Warning(
+                "HNMO integrity: the security library of this release is missing or can't be loaded. Up to {DefaultLimit} players can play at once until it is back; please reinstall HNMO or check the virus scanner. / Thư viện bảo mật của bản phát hành này bị thiếu hoặc không nạp được. Tối đa {DefaultLimit} người chơi cùng lúc cho đến khi có lại; vui lòng cài lại HNMO hoặc kiểm tra phần mềm diệt virus.",
+                PlayerLicense.DefaultMaximumPlayers,
+                PlayerLicense.DefaultMaximumPlayers);
         }
     }
 
@@ -960,6 +1196,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             };
             builder.AddAdminPanel(includeMapApp: true);
             builder.Services.AddAdminMcp(builder.Configuration);
+            builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>(sp =>
+            {
+                var mcp = sp.GetRequiredService<HNMO.Web.AdminPanel.Mcp.AdminMcpOptions>();
+                return new HNMO.Web.AdminPanel.Operations.AdminWriteSettings
+                {
+                    ReadOnly = mcp.ReadOnly,
+                    MaxBulkSize = mcp.MaxBulkSize,
+                    MaxPanelPluginConfigurationLength = mcp.MaxPanelPluginConfigurationLength,
+                    AllowedPluginWrites = mcp.AllowedPluginWrites,
+                    HostMode = HostMode,
+                };
+            });
         }
 
         builder.Services.AddSingleton(this._servers)
@@ -996,6 +1244,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddCircuitConnectionState()
             .AddSingleton<SetupService>()
             .AddSingleton<IEnumerable<IConnectServer>>(provider => provider.GetService<ConnectServerContainer>() ?? throw new Exception($"{nameof(ConnectServerContainer)} not registered."))
+            .AddSingleton<IRemoteConnectServerRegistry>(provider => new ContainerBackedConnectServerRegistry(provider.GetRequiredService<ConnectServerContainer>()))
             .AddSingleton<IGuildChangePublisher, GuildChangeToGameServerPublisher>()
             .AddSingleton<IFriendNotifier, FriendNotifierToGameServer>()
             .AddSingleton<PlugInManager>()
@@ -1036,7 +1285,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var referenceHandler = new ByDataSourceReferenceHandler(dataSource);
                 return referenceHandler;
             })
-            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>();
+            .AddSingleton<IDataSource<GameConfiguration>>(provider => HostMode == HnmoHostMode.Shared
+                ? ActivatorUtilities.CreateInstance<SharedHostGameConfigurationSource>(provider)
+                : ActivatorUtilities.CreateInstance<GameConfigurationDataSource>(provider));
 
         RegisterHostedServerContainers(builder.Services)
             .AddNetworkObservation()
@@ -1171,7 +1422,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var resolved = ResolvePath(configuredPath);
             var exists = File.Exists(resolved);
-            return this.Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
+            return this.Describe(exists ? ReadOrInUse(resolved, out _) : null, resolved, exists);
         }
 
         public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
@@ -1179,7 +1430,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         public LicenseStatusInfo Apply(string? configuredPath)
         {
             var status = this.GetStatus(configuredPath);
-            var bytes = status.Exists ? File.ReadAllBytes(status.ResolvedPath) : null;
+            var isUnreadable = false;
+            var bytes = status.Exists ? ReadOrInUse(status.ResolvedPath, out isUnreadable) : null;
+            if (isUnreadable)
+            {
+                // Held by another program: what is in use stays, and the file is read once it can be.
+                return status;
+            }
+
             DeveloperHub.LicenceFile = bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             var enforced = LicensedPlayerLimit.ApplyLicence(bytes, DateTime.UtcNow);
             if (!status.IsValid || !LicensedPlayerLimit.HasVerifiedEntitlement)
@@ -1199,6 +1457,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
             return status;
         }
+
+        /// <summary>Reads the licence file; while another program holds it, the licence in use stands for it.</summary>
+        private static byte[]? ReadOrInUse(string path, out bool isUnreadable)
+            => LicenceFileReader.Read(path, out isUnreadable, TimeSpan.FromMilliseconds(20))
+                ?? (isUnreadable && LicensedPlayerLimit.HasVerifiedEntitlement && DeveloperHub.LicenceFile is { Length: > 0 } inUse
+                    ? System.Text.Encoding.UTF8.GetBytes(inUse)
+                    : null);
 
         private static string ResolvePath(string? configuredPath)
         {
@@ -1225,10 +1490,27 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
+            var today = DeveloperHub.LicenceDay(contentText, DateTime.UtcNow);
+            var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(contentText));
             var license = this._licenseEvaluator?.Invoke(content, today)
-                ?? PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, today, PlayerLicense.LegacyMachineId);
-            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
+                ?? PlayerLicense.CheckWithEmbeddedKeys(
+                    content,
+                    PlayerLicense.MachineId,
+                    today,
+                    PlayerLicense.LegacyMachineId,
+                    season: null,
+                    legacyRetired: legacyRetired);
+
+            // The folder's own licence after a reinstalled system; a file that is only being checked never starts these days.
+            if (contentText is not null
+                && string.Equals(contentText, DeveloperHub.LicenceFile, StringComparison.Ordinal)
+                && LicensedPlayerLimit.KeepOnNewComputer(license, contentText, today, DateTime.UtcNow) is { IsOverdue: false } kept)
+            {
+                license = kept.License;
+            }
+
+            if (license.IsValid && contentText is not null && DeveloperHub.IsWithdrawn(contentText))
             {
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
             }
@@ -1256,7 +1538,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
-                Host = settings.DatabaseHost,
+                Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(settings.DatabaseHost),
                 Port = settings.DatabasePort,
                 Database = settings.DatabaseName,
                 Username = settings.DatabaseUser,
@@ -1289,7 +1571,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ActorControlService.PortVariableName)))
             {
-                this._logger.Warning("{portVariable} is set, but it or {addressVariable} is not valid; the actor control endpoint stays off.", ActorControlService.PortVariableName, ActorControlService.AddressVariableName);
+                this._logger.Warning("{portVariable} is set, but it, {addressVariable} (this computer only) or {tokenVariable} (32 characters or more) is not valid; the actor control endpoint stays off.", ActorControlService.PortVariableName, ActorControlService.AddressVariableName, ActorControlService.TokenVariableName);
             }
 
             return;
@@ -1323,6 +1605,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         using var context = persistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
 
         var configs = context.GetAsync<PlugInConfiguration>().AsTask().WaitAndUnwrapException().ToList();
+        if (HostMode == HnmoHostMode.Shared)
+        {
+            // What is there belongs to the old copy of a world which has moved: it's used until the shared settings are
+            // saved for the first time, but never changed.
+            return configs;
+        }
 
         var referenceHandler = new ByDataSourceReferenceHandler(
             new GameConfigurationDataSource(serviceProvider.GetService<ILogger<GameConfigurationDataSource>>()!, persistenceContextProvider));
@@ -1334,13 +1622,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var typesWithCustomConfig = pluginManager.KnownPlugInTypes.Where(t => t.GetInterfaces().Contains(typeof(ISupportDefaultCustomConfiguration))).ToDictionary(t => t.GUID, t => t);
 
         using var notificationSuspension = context.SuspendChangeNotifications();
-        var typesWithMissingCustomConfigs = configs.Where(c => string.IsNullOrWhiteSpace(c.CustomConfiguration) && typesWithCustomConfig.ContainsKey(c.TypeId)).ToList();
-        if (typesWithMissingCustomConfigs.Any())
-        {
-            var gameConfig = context.GetAsync<GameConfiguration>().AsTask().WaitAndUnwrapException().FirstOrDefault();
-            typesWithMissingCustomConfigs.ForEach(c => this.CreateDefaultPlugInConfiguration(typesWithCustomConfig[c.TypeId]!, c, gameConfig, referenceHandler));
-            _ = context.SaveChangesAsync().AsTask().WaitAndUnwrapException();
-        }
+        MissingPlugInSettings.Fill(
+            configs,
+            typesWithCustomConfig,
+            context,
+            persistenceContextProvider,
+            (type, config, gameConfig) => this.CreateDefaultPlugInConfiguration(type, config, gameConfig, referenceHandler));
 
         var typesWithMissingConfigs = pluginManager.KnownPlugInTypes.Where(t => configs.All(c => c.TypeId != t.GUID)).ToList();
         if (!typesWithMissingConfigs.Any())
@@ -1444,11 +1731,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         try
         {
-            var plugin = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
-            var defaultConfig = plugin is HNMO.GameLogic.PlugIns.NpcTalkPlugInBase npcTalk && gameConfiguration is not null
-                ? npcTalk.CreateDefaultConfig(gameConfiguration)
-                : plugin.CreateDefaultConfig();
-            plugInConfiguration.SetConfiguration(defaultConfig, referenceHandler);
+            MissingPlugInSettings.SetDefault(plugInType, plugInConfiguration, gameConfiguration, referenceHandler);
         }
         catch (Exception ex)
         {
@@ -1535,7 +1818,49 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else
         {
-            contextProvider = await this.PrepareRepositoryProviderAsync(args.Contains("-reinit"), version, loggerFactory, changeListener).ConfigureAwait(false);
+            if (HostMode != HnmoHostMode.Shared
+                && HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix
+                && HnmoSeasonInstance.IsSplitSeasonSixEnabled()
+                && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } realmConn)
+            {
+                var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
+                    realmConn,
+                    ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
+
+                // The migrator must not take a database for missing or empty while its data waits in a copy.
+                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
+                await RecoverInterruptedRestoreAsync(realmConn, loggerFactory).ConfigureAwait(false);
+                var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                    new SplitSeasonSixMigrationOptions(
+                        SourceConnectionString: sharedConn,
+                        TargetConnectionString: realmConn,
+                        SplitEnabled: true,
+                        IsSeasonSixRealm: true,
+                        CopyChatLog: true,
+                        SaveDirectory: HnmoSaveFolder.Default.Directory,
+                        Logger: loggerFactory.CreateLogger(typeof(SplitSeasonSixMigrator)))).ConfigureAwait(false);
+                if (migrationResult.Outcome == SplitMigrationOutcome.Migrated)
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}) completed: {Tables} table(s), {Rows} row(s), state file copied: {StateCopied}.",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.TablesCopied,
+                        migrationResult.RowsCopied,
+                        migrationResult.StateFileCopied);
+                }
+                else
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}): {Outcome} ({Detail}).",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.Outcome,
+                        migrationResult.Detail);
+                }
+            }
+
+            var reinit = args.Contains("-reinit", StringComparer.OrdinalIgnoreCase);
+            var initWorld = args.Contains("--init-world", StringComparer.OrdinalIgnoreCase);
+            contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
@@ -1572,7 +1897,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>
-    private static string SeasonLabel => HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
+    private static string SeasonLabel => HostMode == HnmoHostMode.Shared
+        ? "Shared Host"
+        : HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
@@ -1598,15 +1925,41 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
-        if (!HnmoSeasonInstance.IsSecondary)
+        if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
         {
+            SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
+        }
+
+        var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        if (!needsSharedStore)
+        {
+            // This program's own database is the shared one (Season 6.3 without a Shared Host).
+            this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(builder.ToString(), null, null, loggerFactory.CreateLogger<SharedCoinUpkeep>(), cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
+        var isSeparateDatabase = HostMode != HnmoHostMode.Shared && HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        if (HostMode != HnmoHostMode.Shared && ConnectionConfigurator.RequiresPreparedTransactionsPreflight())
+        {
+            await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
+                builder.ToString(),
+                ConnectionConfigurator.DetectPreparedTransactionsAsync,
+                loggerFactory.CreateLogger(typeof(ConnectionConfigurator)),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory, isSeparateDatabase);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+
+        // Before the first coin change of this program: a season marks here that it runs.
+        this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(
+            builder.ToString(),
+            isSeparateDatabase ? SharedCoinRealm.Current : null,
+            isSeparateDatabase ? connectionString : null,
+            loggerFactory.CreateLogger<SharedCoinUpkeep>(),
+            cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
-        this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
+        this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
     }
 
     /// <summary>
@@ -1648,7 +2001,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)
     {
-        if (!HnmoSeasonInstance.IsSecondary || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
+        if (HostMode == HnmoHostMode.Shared
+            || !HnmoSeasonInstance.UsesSeparateSharedDatabase()
+            || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
         {
             return;
         }
@@ -1859,6 +2214,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns whether this program must not start when the world data of Season 6.3 was moved into its own database.
+    /// In the mode with one database per season the moved data is the right one. In the old mode the program would go on
+    /// with the old rows.
+    /// </summary>
+    /// <param name="splitSeasonSix">Whether Season 6.3 has its own database.</param>
+    /// <returns><see langword="true"/>, if the start must stop on moved data.</returns>
+    internal static bool MustNotStartOnMovedWorldData(bool splitSeasonSix) => !splitSeasonSix;
+
+    /// <summary>
     /// Stops the start when a newer version already moved the world data out of the shared database, or when that can't
     /// be read after the usual retries.
     /// </summary>
@@ -1938,7 +2302,92 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return decision;
     }
 
-    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
+    /// <summary>
+    /// Decides whether the world of a season with its own database is built at this start.
+    /// </summary>
+    /// <param name="state">The state of the database.</param>
+    /// <param name="reinit">Whether the host asked with <c>-reinit</c> to delete everything.</param>
+    /// <param name="initWorld">Whether <c>--init-world</c> was passed.</param>
+    /// <returns><see langword="true"/>, if it's built. An interrupted build goes on without being asked: its mark shows that it was asked for.</returns>
+    internal static bool ShouldBuildRealmWorld(RealmWorldState state, bool reinit, bool initWorld)
+        => reinit
+            || state == RealmWorldState.Interrupted
+            || (initWorld && state is RealmWorldState.Missing or RealmWorldState.Empty or RealmWorldState.NotBuilt);
+
+    /// <summary>Puts the data of an interrupted snapshot restore back, with the usual retries while PostgreSQL isn't reachable yet.</summary>
+    /// <param name="connectionString">The connection string of the database.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <returns>The task.</returns>
+    private static Task RecoverInterruptedRestoreAsync(string connectionString, ILoggerFactory loggerFactory)
+        => ThrowIfWorldDataMovedAsync(
+            async token =>
+            {
+                await RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token).ConfigureAwait(false);
+                return false;
+            },
+            HnmoSeasonInstance.Current,
+            TryGetDatabaseName(connectionString));
+
+    private static async Task RecoverInterruptedRestoreOnceAsync(string connectionString, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+                connectionString,
+                loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
+        }
+    }
+
+    /// <summary>
+    /// Reads the state of the season's own database, and deletes it when it's nothing but an interrupted first start.
+    /// </summary>
+    /// <returns>The state which was read.</returns>
+    /// <exception cref="StartupCancelledException">The state can't be read, or the database must not be changed.</exception>
+    private async Task<RealmWorldState> PrepareRealmWorldAsync(string connectionString, bool reinit, bool assumeExternallyProvisioned, string? databaseName)
+    {
+        try
+        {
+            var state = await RealmWorldProbe.InspectAsync(connectionString).ConfigureAwait(false);
+            if (reinit)
+            {
+                return state;
+            }
+
+            switch (state)
+            {
+                case RealmWorldState.Unclear:
+                    throw new StartupCancelledException(
+                        $"The database '{databaseName}' holds players or unknown tables, but no finished game world. HNMO changed nothing. Restore a backup of this season, then start it again. / "
+                        + $"Cơ sở dữ liệu '{databaseName}' có dữ liệu người chơi hoặc bảng lạ nhưng chưa có thế giới game hoàn chỉnh. HNMO không thay đổi gì. Hãy khôi phục bản sao lưu của mùa này rồi bật lại.");
+                case RealmWorldState.Interrupted when assumeExternallyProvisioned:
+                    throw new StartupCancelledException(
+                        $"The first start of the database '{databaseName}' was interrupted, and HNMO may not delete an externally managed database. Create it again empty, then start with '--init-world'. / "
+                        + $"Lần khởi động đầu tiên của cơ sở dữ liệu '{databaseName}' bị gián đoạn, và HNMO không được xóa cơ sở dữ liệu do bên ngoài quản lý. Hãy tạo lại cơ sở dữ liệu trống rồi khởi động với '--init-world'.");
+                case RealmWorldState.Interrupted:
+                    this._logger.Warning("The first start of database {Database} was interrupted before its game world was finished. There are no players in it, so it's built again from the beginning.", databaseName);
+                    await RealmWorldBuild.DropInterruptedAsync(connectionString).ConfigureAwait(false);
+                    break;
+                case RealmWorldState.Finished:
+                    // Left over when the program ended between the last row and the removal of the mark.
+                    await RealmWorldBuild.ClearMarkAsync(connectionString).ConfigureAwait(false);
+                    break;
+            }
+
+            return state;
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            this._logger.Error(ex, "The state of database {Database} couldn't be read or repaired; nothing is initialized.", databaseName);
+            throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(HnmoSeasonInstance.Current, databaseName, 1, ex.SqlState));
+        }
+    }
+
+    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
         contextProvider.EnableHnmoRowPersistence();
@@ -1963,6 +2412,36 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
+        if (HostMode == HnmoHostMode.Shared)
+        {
+            this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
+            if (resolvedConnectionString is { Length: > 0 } sharedConn)
+            {
+                // Before the migrations, which would create a missing database.
+                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
+                await using (var dataContext = new EntityDataContext())
+                {
+                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                }
+
+                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+                {
+                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                var primary = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.GetPrimarySeason() ?? HnmoSeasonInstance.SeasonSix;
+                if (await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(sharedConn, primary).ConfigureAwait(false) is > 0 and var taken)
+                {
+                    this._logger.Information("Took over {Count} settings of the whole server from {Season}.", taken, primary);
+                }
+
+                SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
+            }
+
+            return contextProvider;
+        }
+
         // The database can be provisioned externally (e.g. by a Kubernetes operator,
         // infrastructure-as-code, or a managed cloud database), where the connecting role is
         // typically not permitted to create or drop databases. Enabling
@@ -1985,82 +2464,139 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await ThrowIfWorldDataMovedAsync(
                 async token =>
                 {
-                    try
-                    {
-                        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
-                            resolvedConnectionString,
-                            loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
-                            token).ConfigureAwait(false);
-                    }
-                    catch (Npgsql.NpgsqlException ex)
-                    {
-                        throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
-                    }
-
-                    return await WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token).ConfigureAwait(false);
+                    await RecoverInterruptedRestoreOnceAsync(resolvedConnectionString, loggerFactory, token).ConfigureAwait(false);
+                    return MustNotStartOnMovedWorldData(HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+                        && await WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token).ConfigureAwait(false);
                 },
                 HnmoSeasonInstance.Current,
                 databaseName).ConfigureAwait(false);
         }
 
+        var realmConnectionString = HostMode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(resolvedConnectionString) ? resolvedConnectionString : null;
         var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
-        var decision = await PrepareDatabaseInitializationAsync(
-            contextProvider.DatabaseExistsAsync,
-            contextProvider.ConfigurationExistsAsync,
-            contextProvider.ShouldDropDatabaseForInitializationAsync,
-            contextProvider.ReCreateDatabaseAsync,
-            () => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts),
-            reinit,
-            assumeExternallyProvisioned,
-            HnmoSeasonInstance.Current,
-            databaseName,
-            onBeforeInitialize: initDecision => this._logger.Information(assumeExternallyProvisioned
-                ? "Building the schema on the externally-provisioned database (no drop/create)..."
-                : initDecision.DropDatabase
-                    ? "The database is getting (re-)initialized..."
-                    : initDecision.DatabaseExists
-                        ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
-                        : "Building the schema on the empty existing database (no drop/create)..."),
-            onAttemptFailed: (attempt, maxAttempts, delay, ex) =>
-            {
-                var sqlState = ex.SqlState ?? "none";
-                var failureType = ex.InnerException?.GetType().Name ?? ex.GetType().Name;
-                if (delay is { } retryDelay)
-                {
-                    this._logger.Warning(
-                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Retrying in {DelaySeconds:0.#}s.",
-                        attempt,
-                        maxAttempts,
-                        HnmoSeasonInstance.Current,
-                        databaseName ?? "unknown",
-                        sqlState,
-                        failureType,
-                        ex.Message,
-                        retryDelay.TotalSeconds);
-                }
-                else
-                {
-                    this._logger.Error(
-                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Aborting startup without dropping or seeding.",
-                        attempt,
-                        maxAttempts,
-                        HnmoSeasonInstance.Current,
-                        databaseName ?? "unknown",
-                        sqlState,
-                        failureType,
-                        ex.Message);
-                }
-            }).ConfigureAwait(false);
-        if (decision.ShouldInitialize)
+        void LogAttemptFailed(int attempt, int maxAttempts, TimeSpan? delay, DatabaseCheckFailedException ex)
         {
+            var sqlState = ex.SqlState ?? "none";
+            var failureType = ex.InnerException?.GetType().Name ?? ex.GetType().Name;
+            if (delay is { } retryDelay)
+            {
+                this._logger.Warning(
+                    "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Retrying in {DelaySeconds:0.#}s.",
+                    attempt,
+                    maxAttempts,
+                    HnmoSeasonInstance.Current,
+                    databaseName ?? "unknown",
+                    sqlState,
+                    failureType,
+                    ex.Message,
+                    retryDelay.TotalSeconds);
+            }
+            else
+            {
+                this._logger.Error(
+                    "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Aborting startup without dropping or seeding.",
+                    attempt,
+                    maxAttempts,
+                    HnmoSeasonInstance.Current,
+                    databaseName ?? "unknown",
+                    sqlState,
+                    failureType,
+                    ex.Message);
+            }
+        }
+
+        void LogBeforeInitialize(DatabaseInitializationDecision initDecision) => this._logger.Information(assumeExternallyProvisioned
+            ? "Building the schema on the externally-provisioned database (no drop/create)..."
+            : initDecision.DropDatabase
+                ? "The database is getting (re-)initialized..."
+                : initDecision.DatabaseExists
+                    ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
+                    : "Building the schema on the empty existing database (no drop/create)...");
+
+        async Task<bool> InitializeWhenNeededAsync()
+        {
+            var explicitInit = reinit || explicitInitWorld;
+            var isInterrupted = false;
+            if (realmConnectionString is not null)
+            {
+                var state = await PrepareRealmWorldAsync(realmConnectionString, reinit, assumeExternallyProvisioned, databaseName).ConfigureAwait(false);
+                isInterrupted = state == RealmWorldState.Interrupted && !reinit;
+                explicitInit = ShouldBuildRealmWorld(state, reinit, explicitInitWorld);
+            }
+
+            var decision = await ResolveDatabaseInitializationDecisionAsync(
+                contextProvider.DatabaseExistsAsync,
+                contextProvider.ConfigurationExistsAsync,
+                contextProvider.ShouldDropDatabaseForInitializationAsync,
+                reinit,
+                assumeExternallyProvisioned,
+                HnmoSeasonInstance.Current,
+                databaseName,
+                onAttemptFailed: LogAttemptFailed).ConfigureAwait(false);
+            if (isInterrupted)
+            {
+                // It's gone already. This way, no old copy of a snapshot restore takes its place.
+                decision = decision with { DropDatabase = true };
+            }
+
+            var seedStatus = decision.ConfigurationExists
+                ? WorldDatabaseSeedStatus.Seeded
+                : decision.DatabaseExists
+                    ? WorldDatabaseSeedStatus.Empty
+                    : await contextProvider.IsExistingDatabaseEmptyAsync().ConfigureAwait(false)
+                        ? WorldDatabaseSeedStatus.Empty
+                        : WorldDatabaseSeedStatus.DatabaseMissing;
+            var gateAction = EvaluateRealmStartGate(seedStatus, explicitInit, HostMode);
+            if (gateAction == RealmStartGateAction.Refuse)
+            {
+                throw new StartupCancelledException(
+                    $"Standalone realm mode refused to start because the world database status is '{seedStatus}'. " +
+                    "Pass '-reinit' or '--init-world' to initialize the realm database explicitly.");
+            }
+
+            if (gateAction != RealmStartGateAction.Initialize)
+            {
+                return false;
+            }
+
+            LogBeforeInitialize(decision);
+            using var update = await contextProvider.ReCreateDatabaseAsync(decision.DropDatabase).ConfigureAwait(false);
+            if (realmConnectionString is not null && !await RealmWorldBuild.MarkAsync(realmConnectionString).ConfigureAwait(false))
+            {
+                this._logger.Warning("The database user may not mark database {Database}. If this first start is interrupted, HNMO can't repair it on its own.", databaseName);
+            }
+
+            await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
             }
 
-            this._logger.Information("...initialization finished.");
+            if (realmConnectionString is not null)
+            {
+                await RealmWorldBuild.ClearMarkAsync(realmConnectionString).ConfigureAwait(false);
+            }
 
+            this._logger.Information("...initialization finished.");
+            return true;
+        }
+
+        var isInitialized = false;
+        if (realmConnectionString is null)
+        {
+            isInitialized = await InitializeWhenNeededAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            // Two programs of the same season never build at once; the second one then finds the finished world.
+            await RealmWorldBuild.WithLockAsync(
+                realmConnectionString,
+                async () => isInitialized = await InitializeWhenNeededAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        if (isInitialized)
+        {
             // The data initialization installs the configuration updates itself.
             return contextProvider;
         }
@@ -2094,9 +2630,33 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
+            await this.BringSharedSettingsBackAsync(connString, loggerFactory).ConfigureAwait(false);
         }
 
         return contextProvider;
+    }
+
+    /// <summary>
+    /// Without a Shared Host, the settings which the host changed on its panel go into the seasons before one reads them:
+    /// after a move of the world data which failed, and after a way back while Season 6.3 was off.
+    /// </summary>
+    private async Task BringSharedSettingsBackAsync(string connectionString, ILoggerFactory loggerFactory)
+    {
+        if (HostMode != HnmoHostMode.AllInOne || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+        {
+            return;
+        }
+
+        try
+        {
+            await SharedSettingsTransfer.BringBackAsync(
+                ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, hostSetsPoolSize: true),
+                loggerFactory.CreateLogger(typeof(SharedSettingsTransfer))).ConfigureAwait(false);
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            this._logger.Warning(ex, "The settings which were changed on the shared admin panel couldn't be read; the next start tries it again.");
+        }
     }
 
     /// <summary>
@@ -2177,11 +2737,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private async Task ReadSystemConfigurationAsync(IPersistenceContextProvider persistenceContextProvider)
     {
-        using var context = persistenceContextProvider.CreateNewTypedContext(typeof(SystemConfiguration), false);
-        var config = (await context.GetAsync<SystemConfiguration>().ConfigureAwait(false)).FirstOrDefault();
-        if (config != null)
+        try
         {
-            _systemConfiguration = config;
+            using var context = persistenceContextProvider.CreateNewTypedContext(typeof(SystemConfiguration), false);
+            var config = (await context.GetAsync<SystemConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+            if (config != null)
+            {
+                _systemConfiguration = config;
+            }
+        }
+        catch (Exception ex) when (HostMode == HnmoHostMode.Shared)
+        {
+            this._logger.Warning(ex, "Shared host mode: skipping SystemConfiguration load because no world configuration is seeded.");
         }
 
         ServerTimeZone = ResolveUnifiedServerTimeZone();
@@ -2249,15 +2816,133 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Registers the container hosted services exactly once.
+    /// In <see cref="HnmoHostMode.Shared"/> mode, only <see cref="ConnectServerContainer"/> is registered.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The updated service collection.</returns>
     internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
+        => RegisterHostedServerContainers(
+            services,
+            HostMode,
+            Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar),
+            Environment.GetEnvironmentVariable(GameServerContainer.HostSetupTokenEnvVar));
+
+    /// <summary>
+    /// Validates that when <paramref name="mode"/> is <see cref="HnmoHostMode.Realm"/> and <paramref name="sharedHostUrl"/>
+    /// is configured, both the URL (absolute HTTP/HTTPS URI) and <c>HNMO_HOST_SETUP_TOKEN</c> are present and valid.
+    /// Fails closed so a realm never drops its own ConnectServer while failing to register with the Shared Host.
+    /// </summary>
+    /// <param name="mode">The active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="hostSetupToken">Optional host setup token (<c>HNMO_HOST_SETUP_TOKEN</c>).</param>
+    internal static void ValidateRealmSharedHostConfiguration(HnmoHostMode mode, string? sharedHostUrl, string? hostSetupToken)
     {
-        return services
+        if (mode != HnmoHostMode.Realm || string.IsNullOrWhiteSpace(sharedHostUrl))
+        {
+            return;
+        }
+
+        var trimmedUrl = sharedHostUrl.Trim();
+        if (!Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                $"Invalid {GameServerContainer.SharedHostUrlEnvVar}='{trimmedUrl}' in Realm mode. Expected an absolute http:// or https:// URL.");
+        }
+
+        if (string.IsNullOrWhiteSpace(hostSetupToken) || hostSetupToken.Any(char.IsControl))
+        {
+            throw new InvalidOperationException(
+                $"{GameServerContainer.SharedHostUrlEnvVar} is set in Realm mode, but {GameServerContainer.HostSetupTokenEnvVar} is missing, empty, or invalid. Refusing to start without a valid Shared Host token.");
+        }
+    }
+
+    /// <summary>
+    /// Registers the container hosted services for the specified <paramref name="mode"/>.
+    /// In <see cref="HnmoHostMode.Shared"/> mode, only <see cref="ConnectServerContainer"/> is registered.
+    /// In <see cref="HnmoHostMode.Realm"/> mode with <paramref name="sharedHostUrl"/> configured, validates
+    /// <paramref name="hostSetupToken"/> and omits <see cref="ConnectServerContainer"/> so the realm does not collide
+    /// with the Shared Host's ConnectServer listener port.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="mode">The active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="hostSetupToken">Optional host setup token (<c>HNMO_HOST_SETUP_TOKEN</c>).</param>
+    /// <returns>The updated service collection.</returns>
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode, string? sharedHostUrl = null, string? hostSetupToken = null)
+    {
+        if (mode == HnmoHostMode.Shared)
+        {
+            return services
+                .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+        }
+
+        ValidateRealmSharedHostConfiguration(mode, sharedHostUrl, hostSetupToken);
+
+        services
             .AddHostedService<ChatServerContainer>()
-            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
-            .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>());
+        if (!(mode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(sharedHostUrl)))
+        {
+            services.AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+        }
+
+        return services;
+    }
+
+    internal sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
+    {
+        public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            if (targets.Count == 0
+                && HostMode == HnmoHostMode.Shared
+                && container.EnsureSharedHostListenerAsync(
+                    request.Realm,
+                    request.ClientKey,
+                    HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))).GetAwaiter().GetResult())
+            {
+                targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            }
+
+            if (targets.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"No active ConnectServer listener matches realm '{request.Realm ?? "(any)"}' and client '{request.ClientKey ?? "(any)"}'.");
+            }
+
+            ConnectServerRegisterResponse? first = null;
+            foreach (var target in targets)
+            {
+                first ??= target.Register(request);
+            }
+
+            return first!;
+        }
+
+        public bool Heartbeat(ConnectServerHeartbeatRequest request)
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var updated = false;
+            foreach (var target in targets)
+            {
+                updated |= target.Heartbeat(request);
+            }
+
+            return updated;
+        }
+
+        public bool Unregister(ConnectServerUnregisterRequest request)
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var removed = false;
+            foreach (var target in targets)
+            {
+                removed |= target.Unregister(request);
+            }
+
+            return removed;
+        }
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()

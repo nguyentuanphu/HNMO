@@ -36,6 +36,9 @@
         </select>
     </div>
 </div>
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <FixedOptionsChangeNotice />
+</AuthorizeView>
 @if (this.TimeZoneNotice is { } timeZoneNotice)
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@timeZoneNotice</div>
@@ -83,11 +86,19 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var readySteps = this._checklist.CompletedCount;
     }
-    <section class="card mb-3" id="finish-setup-checklist">
-    <div class="card-header d-flex justify-content-between align-items-center py-2">
+    @* Open until the wizard is finished; after that only the title line with "Done" stays, a click opens it. *@
+    <details class="card mb-3" id="finish-setup-checklist" open="@(!this._checklist.WizardCompleted)">
+    <summary class="card-header finish-setup-summary py-2">
         <h2 class="h6 mb-0">@(isVi ? "Hoàn tất thiết lập" : "Finish setup")</h2>
-        <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
-    </div>
+        @if (this._checklist.WizardCompleted)
+        {
+            <span class="badge text-bg-success" id="finish-setup-done">@(isVi ? "Đã hoàn thành" : "Done")</span>
+        }
+        else
+        {
+            <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
+        }
+    </summary>
     <ul class="list-group list-group-flush small">
         <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
             <label class="form-check-label d-flex align-items-center gap-2 mb-0">
@@ -178,14 +189,18 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             else
             {
                 <span class="small text-success-emphasis">
-                    @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")
+                    @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")@(" ")
+                    @if (readySteps < 5)
+                    {
+                        <span class="text-body-secondary" id="finish-setup-later">@(isVi ? "Các mục chưa đánh dấu là tùy chọn, làm sau cũng được." : "The items without a tick are optional; you can do them later.")</span>
+                    }
                 </span>
                 <a class="btn btn-sm btn-outline-secondary ms-auto" id="finish-setup-launch" href="finish-setup">
                     @(isVi ? "Xem lại thiết lập" : "Review setup")
                 </a>
             }
         </div>
-    </section>
+    </details>
 </AuthorizeView>
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -302,10 +317,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
             </ChildContent>
         </StatisticCard>
-        <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
-            <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
-            <ChildContent>@this.GetGuildDetails()</ChildContent>
-        </StatisticCard>
+        @if (!SharedHost)
+        {
+            <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
+                <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
+                <ChildContent>@this.GetGuildDetails()</ChildContent>
+            </StatisticCard>
+        }
     </div>
 
     <div class="dashboard-grid dashboard-main">
@@ -354,8 +372,11 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
                 <div class="d-flex flex-wrap gap-2">
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="accounts">@Resources.Accounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    @if (!SharedHost)
+                    {
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    }
                     @if (AdminPanelEnvironment.IsHostingEmbedded)
                     {
                         <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="server-logs?tab=files">@Resources.LogFiles</a>
@@ -376,6 +397,14 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <div class="card-header">
                     <h2 class="h6 mb-0">@Resources.DashboardConfigureGame</h2>
                 </div>
+                @if (SharedHost)
+                {
+                    <div class="card-body">
+                        <SeasonPanelChoice Id="dashboard-seasons" Route="" Text="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Vật phẩm, sự kiện, tỉ lệ và bang hội nằm trong trang quản trị của từng mùa:" : "Items, events, rates and guilds are in each season's own admin panel:")" />
+                    </div>
+                }
+                else
+                {
                 <div class="card-body">
                     <p class="small text-body-secondary mb-3">@Resources.DashboardEverythingEditable</p>
                     <div class="quick-links">
@@ -394,10 +423,17 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         </div>
                     }
                 </div>
+                }
             </section>
-            <CastleSiegeCard />
+            @if (!SharedHost)
+            {
+                <CastleSiegeCard />
+            }
             <SystemInfoCard />
-            <ConfigurationUpdatesCard />
+            @if (!SharedHost)
+            {
+                <ConfigurationUpdatesCard />
+            }
         </AuthorizeView>
     </div>
 </div>

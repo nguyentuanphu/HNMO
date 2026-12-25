@@ -67,3 +67,42 @@
         grid-column: auto;
     }
 }
+
+.finish-setup-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+/* The shared forms.css gives every summary an info / close icon; this one has its own arrow. */
+.finish-setup-summary::before {
+    content: none;
+}
+
+.finish-setup-summary::-webkit-details-marker {
+    display: none;
+}
+
+.finish-setup-summary .badge {
+    margin-left: auto;
+}
+
+.finish-setup-summary::after {
+    content: "";
+    flex: 0 0 auto;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+
+details[open] > .finish-setup-summary {
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+details[open] > .finish-setup-summary::after {
+    transform: rotate(-135deg);
+}

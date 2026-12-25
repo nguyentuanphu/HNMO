@@ -9,7 +9,8 @@
         "de": "Elfenflügel",
         "es": "Alas de Elfa",
         "pl": "Skrzydła Elfa",
-        "pt": "Asas do elfo"
+        "pt": "Asas do elfo",
+        "vi": "Cánh Tiên Nữ"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -48,7 +49,8 @@
         "de": "Himmelsflügel",
         "es": "Alas de Cielo",
         "pl": "Skrzydła Niebios",
-        "pt": "Asas do paraíso"
+        "pt": "Asas do paraíso",
+        "vi": "Cánh Thiên Đường"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -88,7 +90,8 @@
         "de": "Satansflügel",
         "es": "Alas de Satán",
         "pl": "Skrzydła Szatana",
-        "pt": "Asas de Satã"
+        "pt": "Asas de Satã",
+        "vi": "Cánh Satan"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -128,7 +131,8 @@
         "de": "Geisterflügel",
         "es": "Alas de Espíritus",
         "pl": "Skrzydła Duchów",
-        "pt": "Asas dos espíritos"
+        "pt": "Asas dos espíritos",
+        "vi": "Cánh Tinh Linh"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -202,7 +206,8 @@
         "de": "Seelenflügel",
         "es": "Alas de Alma",
         "pl": "Skrzydła Duszy",
-        "pt": "Asas da alma"
+        "pt": "Asas da alma",
+        "vi": "Cánh Linh Hồn"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -276,7 +281,8 @@
         "de": "Drachenflügel",
         "es": "Alas de Dragón",
         "pl": "Skrzydła Smoka",
-        "pt": "Asas do dragão"
+        "pt": "Asas do dragão",
+        "vi": "Cánh Rồng"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -350,7 +356,8 @@
         "de": "Flügel der Dunkelheit",
         "es": "Alas de Oscuridad",
         "pl": "Skrzydła Ciemności",
-        "pt": "Asas da escuridão"
+        "pt": "Asas da escuridão",
+        "vi": "Cánh Bóng Tối"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -424,7 +431,8 @@
         "de": "Kugel: Twisting Slash",
         "es": "Orbe de Azote Tornado",
         "pl": "Kula: Twisting Slash",
-        "pt": "Orbe de golpe torcido"
+        "pt": "Orbe de golpe torcido",
+        "vi": "Quả Cầu Chém Xoáy"
       },
       "width": 1,
       "height": 1,
@@ -446,7 +454,8 @@
         "de": "Kugel: Heal",
         "es": "Orbe de Curación",
         "pl": "Kula: Heal",
-        "pt": "Orbe de cura"
+        "pt": "Orbe de cura",
+        "vi": "Quả Cầu Hồi Máu"
       },
       "width": 1,
       "height": 1,
@@ -468,7 +477,8 @@
         "de": "Kugel: Greater Defense",
         "es": "Orbe de Mayor Defensa",
         "pl": "Kula: Greater Defense",
-        "pt": "Orbe da defesa maior"
+        "pt": "Orbe da defesa maior",
+        "vi": "Quả Cầu Tăng Phòng Thủ"
       },
       "width": 1,
       "height": 1,
@@ -490,7 +500,8 @@
         "de": "Kugel: Greater Damage",
         "es": "Orbe de Mayor Daño",
         "pl": "Kula: Greater Damage",
-        "pt": "Orbe do dano maior"
+        "pt": "Orbe do dano maior",
+        "vi": "Quả Cầu Tăng Sát Thương"
       },
       "width": 1,
       "height": 1,
@@ -512,7 +523,8 @@
         "de": "Kugel: Summoning",
         "es": "Orbe de Invocación",
         "pl": "Kula: Summon",
-        "pt": "Orbe da invocação"
+        "pt": "Orbe da invocação",
+        "vi": "Quả cầu triệu hồi"
       },
       "nameLines": [
         {
@@ -653,7 +665,8 @@
         "de": "Kugel: Rageful Blow",
         "es": "Orbe de Golpe Furioso",
         "pl": "Kula: Rageful Blow",
-        "pt": "Orbe do golpe raivoso"
+        "pt": "Orbe do golpe raivoso",
+        "vi": "Quả Cầu Đòn Cuồng Nộ"
       },
       "width": 1,
       "height": 1,
@@ -674,7 +687,8 @@
         "de": "Kugel: Impale",
         "es": "Orbe para Atravesar",
         "pl": "Kula: Impale",
-        "pt": "Orbe de empalar"
+        "pt": "Orbe de empalar",
+        "vi": "Quả Cầu Đâm Xuyên"
       },
       "width": 1,
       "height": 1,
@@ -696,7 +710,8 @@
         "de": "Kugel: Greater Fortitude",
         "es": "Orbe de Mayor Fortaleza",
         "pl": "Kula: Greater Fortitude",
-        "pt": "Orbe da sorte maior"
+        "pt": "Orbe da sorte maior",
+        "vi": "Quả Cầu Tăng Sinh Lực"
       },
       "width": 1,
       "height": 1,
@@ -717,7 +732,8 @@
         "de": "Juwel des Chaos",
         "es": "Joya de Caos",
         "pl": "Klejnot Chaosu",
-        "pt": "Joia do caos"
+        "pt": "Joia do caos",
+        "vi": "Ngọc Hỗn Nguyên"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -765,7 +781,8 @@
         "de": "Kugel: Fire Slash",
         "es": "Orbe de Azote de Fuego",
         "pl": "Kula: Fire Slash",
-        "pt": "Orbe do golpe de fogo"
+        "pt": "Orbe do golpe de fogo",
+        "vi": "Quả Cầu Chém Lửa"
       },
       "width": 1,
       "height": 1,
@@ -787,7 +804,8 @@
         "de": "Kugel: Penetration",
         "es": "Orbe de Penetración",
         "pl": "Kula: Penetration",
-        "pt": "Orbe da penetração"
+        "pt": "Orbe da penetração",
+        "vi": "Quả cầu xuyên thấu"
       },
       "width": 1,
       "height": 1,
@@ -808,7 +826,8 @@
         "de": "Kugel: Ice Arrow",
         "es": "Orbe de Flecha de Hielo",
         "pl": "Kula: Ice Arrow",
-        "pt": "Orbe da flecha de gelo"
+        "pt": "Orbe da flecha de gelo",
+        "vi": "Quả Cầu Mũi Tên Băng"
       },
       "width": 1,
       "height": 1,
@@ -830,7 +849,8 @@
         "de": "Kugel: Death Stab",
         "es": "Orbe de Puñalada de la Muerte",
         "pl": "Kula: Death Stab",
-        "pt": "Orbe da facada mortal"
+        "pt": "Orbe da facada mortal",
+        "vi": "Quả Cầu Đâm Tử Thần"
       },
       "width": 1,
       "height": 1,
@@ -845,7 +865,19 @@
       }
     },
     {
-      "number": 20
+      "number": 20,
+      "name": {
+        "en": "Gem of Secret",
+        "de": "Juwel des Geheimnisses",
+        "vi": "Ngọc Bí Mật",
+        "zh-CN": "神秘宝石"
+      },
+      "width": 1,
+      "height": 1,
+      "durability": 1,
+      "classRequirements": {
+        "fairyElf": 2
+      }
     },
     {
       "number": 21,
@@ -854,7 +886,8 @@
         "de": "Schriftrolle: Fire Burst",
         "es": "Rollo de Explosión de Fuego",
         "pl": "Zwój: Fire Burst",
-        "pt": "Pergaminho Explosão de Fogo"
+        "pt": "Pergaminho Explosão de Fogo",
+        "vi": "Cuộn Bộc Phá Lửa"
       },
       "width": 1,
       "height": 2,
@@ -875,7 +908,8 @@
         "de": "Schriftrolle: Summon",
         "es": "Rollo de Invocación",
         "pl": "Zwój: Summon",
-        "pt": "Pergaminho de invocação"
+        "pt": "Pergaminho de invocação",
+        "vi": "Cuộn Triệu Tập"
       },
       "width": 1,
       "height": 2,
@@ -897,7 +931,8 @@
         "de": "Schriftrolle: Critical Damage",
         "es": "Rollo de Daño Crítico",
         "pl": "Zwój: Critical Damage",
-        "pt": "Pergaminho de dano crítico"
+        "pt": "Pergaminho de dano crítico",
+        "vi": "Cuộn sát thương chí mạng"
       },
       "width": 1,
       "height": 2,
@@ -919,7 +954,8 @@
         "de": "Schriftrolle: Electric Spark",
         "es": "Rollo de Chispa Eléctrica",
         "pl": "Zwój: Electric Spark",
-        "pt": "Pergaminho Centelha Elétrica"
+        "pt": "Pergaminho Centelha Elétrica",
+        "vi": "Cuộn tia lửa điện"
       },
       "width": 1,
       "height": 2,
@@ -962,7 +998,8 @@
         "de": "Bündel Juwelen des Segens",
         "es": "Fardo de Joyas de Bendición",
         "pl": "Paczka Klejnotów Błogosławieństwa",
-        "pt": "Lote de Joias da bênção"
+        "pt": "Lote de Joias da bênção",
+        "vi": "Gói Ngọc Ước Nguyện"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -1015,7 +1052,8 @@
         "de": "Bündel Juwelen der Seele",
         "es": "Fardo de Joyas de Alma",
         "pl": "Paczka Klejnotów Duszy",
-        "pt": "Lote de Joias da alma"
+        "pt": "Lote de Joias da alma",
+        "vi": "Gói Ngọc Tâm Linh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -1068,7 +1106,8 @@
         "de": "Box mit roter Schleife",
         "es": "caja de moño rojo",
         "pl": "Szkatuła z czerwoną wstążką",
-        "pt": "caixa de fita vermelha"
+        "pt": "caixa de fita vermelha",
+        "vi": "Hộp Ruy Băng Đỏ"
       },
       "description": [
         {
@@ -1103,7 +1142,8 @@
         "de": "Box mit grüner Schleife",
         "es": "caja de moño verde",
         "pl": "Szkatuła z zieloną wstążką",
-        "pt": "caixa de fita verde"
+        "pt": "caixa de fita verde",
+        "vi": "Hộp Ruy Băng Xanh Lá"
       },
       "description": [
         {
@@ -1138,7 +1178,8 @@
         "de": "Box mit blauer Schleife",
         "es": "caja de moño azul",
         "pl": "Szkatuła z niebieską wstążką",
-        "pt": "caixa de fita azul"
+        "pt": "caixa de fita azul",
+        "vi": "Hộp Ruy Băng Xanh Dương"
       },
       "description": [
         {
@@ -1173,7 +1214,8 @@
         "de": "Schriftrolle: Fire Scream",
         "es": "Rollo de Alarido de Fuego",
         "pl": "Zwój: Fire Scream",
-        "pt": "Pergaminho de grito de fogo"
+        "pt": "Pergaminho de grito de fogo",
+        "vi": "Cuộn Tiếng Thét Lửa"
       },
       "nameLines": [
         {
@@ -1203,7 +1245,8 @@
         "de": "Sturmflügel",
         "es": "Ala de Tormenta",
         "pl": "Skrzydło Burzy",
-        "pt": "Asa da Tempestade"
+        "pt": "Asa da Tempestade",
+        "vi": "Cánh Bão"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1277,7 +1320,8 @@
         "de": "Ewigkeitsflügel",
         "es": "Ala de Eternidad",
         "pl": "Skrzydło Wieczności",
-        "pt": "Asa da eternidade"
+        "pt": "Asa da eternidade",
+        "vi": "Cánh Vĩnh Cửu"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1351,7 +1395,8 @@
         "de": "Illusionsflügel",
         "es": "Ala de Ilusión",
         "pl": "Skrzydło Iluzji",
-        "pt": "Asa da ilusão"
+        "pt": "Asa da ilusão",
+        "vi": "Cánh Ảo Ảnh"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1425,7 +1470,8 @@
         "de": "Flügel des Verderbens",
         "es": "Ala de Ruina",
         "pl": "Skrzydło Zagłady",
-        "pt": "Asa da ruína"
+        "pt": "Asa da ruína",
+        "vi": "Cánh Tàn Phá"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1499,7 +1545,8 @@
         "de": "Umhang des Imperators",
         "es": "Capa de Emperador",
         "pl": "Peleryna Cesarza",
-        "pt": "Capa do Imperador"
+        "pt": "Capa do Imperador",
+        "vi": "Áo choàng Hoàng Đế"
       },
       "tags": ["cape", "valuable"],
       "options": ["luck"],
@@ -1573,7 +1620,8 @@
         "de": "Fluchflügel",
         "es": "Ala de Maldición",
         "pl": "Skrzydło Klątwy",
-        "pt": "Asa da maldição"
+        "pt": "Asa da maldição",
+        "vi": "Cánh Nguyền Rủa"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1612,7 +1660,8 @@
         "de": "Flügel der Verzweiflung",
         "es": "Viento de Desesperación",
         "pl": "Skrzydło Rozpaczy",
-        "pt": "Asa do desespero"
+        "pt": "Asa do desespero",
+        "vi": "Cánh Tuyệt Vọng"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1686,7 +1735,8 @@
         "de": "Dimensionsflügel",
         "es": "Ala de Dimensión",
         "pl": "Skrzydło Wymiarów",
-        "pt": "Asa da dimensão"
+        "pt": "Asa da dimensão",
+        "vi": "Cánh Không Gian"
       },
       "tags": ["valuable"],
       "options": ["luck"],
@@ -1760,7 +1810,8 @@
         "de": "Kristall: Destruction",
         "es": "Cristal de Destrucción",
         "pl": "Kryształ: Destruction",
-        "pt": "Cristal da destruição"
+        "pt": "Cristal da destruição",
+        "vi": "Tinh thể hủy diệt"
       },
       "width": 1,
       "height": 1,
@@ -1780,7 +1831,8 @@
         "de": "Kristall: Multi-Shot",
         "es": "Cristal de Disparo Múltiple",
         "pl": "Kryształ: Multi-Shot",
-        "pt": "Cristal de multidisparo"
+        "pt": "Cristal de multidisparo",
+        "vi": "Tinh Thể Đa Tiễn"
       },
       "width": 1,
       "height": 1,
@@ -1800,7 +1852,8 @@
         "de": "Kristall: Recovery",
         "es": "Cristal de Recuperación",
         "pl": "Kryształ: Recovery",
-        "pt": "Cristal da recuperação"
+        "pt": "Cristal da recuperação",
+        "vi": "Tinh thể phục hồi"
       },
       "width": 1,
       "height": 1,
@@ -1822,7 +1875,8 @@
         "de": "Kristall: Flame Strike",
         "es": "Cristal de Ataque con Llamas",
         "pl": "Kryształ: Flame Strike",
-        "pt": "Cristal do golpe de chamas"
+        "pt": "Cristal do golpe de chamas",
+        "vi": "Tinh Thể Hỏa Kích"
       },
       "width": 1,
       "height": 1,
@@ -1842,7 +1896,8 @@
         "de": "Schriftrolle: Chaotic Diseier",
         "es": "Rollo de Diseier Caótico",
         "pl": "Zwój: Chaotic Diseier",
-        "pt": "Pergaminho Diseier Caótico"
+        "pt": "Pergaminho Diseier Caótico",
+        "vi": "Cuộn Chaotic Diseier"
       },
       "groundLabels": [{"style": "white"}],
       "width": 1,
@@ -1865,7 +1920,8 @@
         "de": "Kämpferumhang",
         "es": "Capa del Guerrero",
         "pl": "Peleryna Wojownika",
-        "pt": "Manto do Guerreiro"
+        "pt": "Manto do Guerreiro",
+        "vi": "Áo choàng Thiết Binh"
       },
       "tags": ["cape", "valuable"],
       "options": ["luck"],
@@ -1936,7 +1992,8 @@
         "de": "Umhang der Herrschaft",
         "es": "Capa Reinante",
         "pl": "Peleryna Władzy",
-        "pt": "Manto Reinante"
+        "pt": "Manto Reinante",
+        "vi": "Áo choàng Overrule"
       },
       "tags": ["cape", "valuable"],
       "options": ["luck"],
@@ -2010,7 +2067,8 @@
         "de": "Samen (Feuer)",
         "es": "Simiente (Fuego)",
         "pl": "Ziarno (Ogień)",
-        "pt": "Semente (Fogo)"
+        "pt": "Semente (Fogo)",
+        "vi": "Seed (Lửa)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2043,7 +2101,8 @@
         "de": "Samen (Wasser)",
         "es": "Simiente (Agua)",
         "pl": "Ziarno (Woda)",
-        "pt": "Semente (Água)"
+        "pt": "Semente (Água)",
+        "vi": "Seed (Nước)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2076,7 +2135,8 @@
         "de": "Samen (Eis)",
         "es": "Simiente (Hielo)",
         "pl": "Ziarno (Lód)",
-        "pt": "Semente (Gelo)"
+        "pt": "Semente (Gelo)",
+        "vi": "Seed (Băng)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2109,7 +2169,8 @@
         "de": "Samen (Wind)",
         "es": "Simiente (Viento)",
         "pl": "Ziarno (Wiatr)",
-        "pt": "Semente (Vento)"
+        "pt": "Semente (Vento)",
+        "vi": "Seed (Gió)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2142,7 +2203,8 @@
         "de": "Samen (Blitz)",
         "es": "Simiente (Relámpago)",
         "pl": "Ziarno (Błyskawica)",
-        "pt": "Semente (Relâmpago)"
+        "pt": "Semente (Relâmpago)",
+        "vi": "Seed (Sét)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2175,7 +2237,8 @@
         "de": "Samen (Erde)",
         "es": "Simiente (Tierra)",
         "pl": "Ziarno (Ziemia)",
-        "pt": "Semente (Terra)"
+        "pt": "Semente (Terra)",
+        "vi": "Seed (Đất)"
       },
       "tags": ["socketSeed"],
       "nameLines": [
@@ -2317,7 +2380,8 @@
         "de": "Samensphäre (Feuer)",
         "es": "Esfera Simiente (Fuego)",
         "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)"
+        "pt": "Esfera de semente (Fogo)",
+        "vi": "Seed Sphere (Lửa) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2331,7 +2395,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2350,7 +2413,8 @@
         "de": "Samensphäre (Wasser)",
         "es": "Esfera Simiente (Agua)",
         "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)"
+        "pt": "Esfera de semente (Água)",
+        "vi": "Seed Sphere (Nước) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2364,7 +2428,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2383,7 +2446,8 @@
         "de": "Samensphäre (Eis)",
         "es": "Esfera Simiente (Hielo)",
         "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)"
+        "pt": "Esfera de semente (Gelo)",
+        "vi": "Seed Sphere (Băng) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2397,7 +2461,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2416,7 +2479,8 @@
         "de": "Samensphäre (Wind)",
         "es": "Esfera Simiente (Viento)",
         "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)"
+        "pt": "Esfera de semente (Vento)",
+        "vi": "Seed Sphere (Gió) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2430,7 +2494,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2449,7 +2512,8 @@
         "de": "Samensphäre (Blitz)",
         "es": "Esfera Simiente (Relámpago)",
         "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)"
+        "pt": "Esfera Semente (Relâmpago)",
+        "vi": "Seed Sphere (Sét) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2463,7 +2527,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2482,7 +2545,8 @@
         "de": "Samensphäre (Erde)",
         "es": "Esfera Simiente (Tierra)",
         "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)"
+        "pt": "Esfera de semente (Terra)",
+        "vi": "Seed Sphere (Đất) (1)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2496,7 +2560,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2515,7 +2578,8 @@
         "de": "Samensphäre (Feuer)",
         "es": "Esfera Simiente (Fuego)",
         "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)"
+        "pt": "Esfera de semente (Fogo)",
+        "vi": "Seed Sphere (Lửa) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2529,7 +2593,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2548,7 +2612,8 @@
         "de": "Samensphäre (Wasser)",
         "es": "Esfera Simiente (Agua)",
         "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)"
+        "pt": "Esfera de semente (Água)",
+        "vi": "Seed Sphere (Nước) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2562,7 +2627,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2581,7 +2646,8 @@
         "de": "Samensphäre (Eis)",
         "es": "Esfera Simiente (Hielo)",
         "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)"
+        "pt": "Esfera de semente (Gelo)",
+        "vi": "Seed Sphere (Băng) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2595,7 +2661,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2614,7 +2680,8 @@
         "de": "Samensphäre (Wind)",
         "es": "Esfera Simiente (Viento)",
         "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)"
+        "pt": "Esfera de semente (Vento)",
+        "vi": "Seed Sphere (Gió) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2628,7 +2695,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2647,7 +2714,8 @@
         "de": "Samensphäre (Blitz)",
         "es": "Esfera Simiente (Relámpago)",
         "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)"
+        "pt": "Esfera Semente (Relâmpago)",
+        "vi": "Seed Sphere (Sét) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2661,7 +2729,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2680,7 +2748,8 @@
         "de": "Samensphäre (Erde)",
         "es": "Esfera Simiente (Tierra)",
         "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)"
+        "pt": "Esfera de semente (Terra)",
+        "vi": "Seed Sphere (Đất) (2)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2694,7 +2763,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2713,7 +2782,8 @@
         "de": "Samensphäre (Feuer)",
         "es": "Esfera Simiente (Fuego)",
         "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)"
+        "pt": "Esfera de semente (Fogo)",
+        "vi": "Seed Sphere (Lửa) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2727,7 +2797,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2746,7 +2816,8 @@
         "de": "Samensphäre (Wasser)",
         "es": "Esfera Simiente (Agua)",
         "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)"
+        "pt": "Esfera de semente (Água)",
+        "vi": "Seed Sphere (Nước) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2760,7 +2831,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2779,7 +2850,8 @@
         "de": "Samensphäre (Eis)",
         "es": "Esfera Simiente (Hielo)",
         "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)"
+        "pt": "Esfera de semente (Gelo)",
+        "vi": "Seed Sphere (Băng) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2793,7 +2865,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2812,7 +2884,8 @@
         "de": "Samensphäre (Wind)",
         "es": "Esfera Simiente (Viento)",
         "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)"
+        "pt": "Esfera de semente (Vento)",
+        "vi": "Seed Sphere (Gió) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2826,7 +2899,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2845,7 +2918,8 @@
         "de": "Samensphäre (Blitz)",
         "es": "Esfera Simiente (Relámpago)",
         "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)"
+        "pt": "Esfera Semente (Relâmpago)",
+        "vi": "Seed Sphere (Sét) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2859,7 +2933,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2878,7 +2952,8 @@
         "de": "Samensphäre (Erde)",
         "es": "Esfera Simiente (Tierra)",
         "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)"
+        "pt": "Esfera de semente (Terra)",
+        "vi": "Seed Sphere (Đất) (3)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2892,7 +2967,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2911,7 +2986,8 @@
         "de": "Samensphäre (Feuer)",
         "es": "Esfera Simiente (Fuego)",
         "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)"
+        "pt": "Esfera de semente (Fogo)",
+        "vi": "Seed Sphere (Lửa) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2925,7 +3001,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 119,
@@ -2934,7 +3011,8 @@
         "de": "Samensphäre (Wasser)",
         "es": "Esfera Simiente (Agua)",
         "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)"
+        "pt": "Esfera de semente (Água)",
+        "vi": "Seed Sphere (Nước) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2948,7 +3026,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 120,
@@ -2957,7 +3036,8 @@
         "de": "Samensphäre (Eis)",
         "es": "Esfera Simiente (Hielo)",
         "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)"
+        "pt": "Esfera de semente (Gelo)",
+        "vi": "Seed Sphere (Băng) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2971,7 +3051,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 121,
@@ -2980,7 +3061,8 @@
         "de": "Samensphäre (Wind)",
         "es": "Esfera Simiente (Viento)",
         "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)"
+        "pt": "Esfera de semente (Vento)",
+        "vi": "Seed Sphere (Gió) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -2994,7 +3076,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 122,
@@ -3003,7 +3086,8 @@
         "de": "Samensphäre (Blitz)",
         "es": "Esfera Simiente (Relámpago)",
         "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)"
+        "pt": "Esfera Semente (Relâmpago)",
+        "vi": "Seed Sphere (Sét) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3017,7 +3101,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 123,
@@ -3026,7 +3111,8 @@
         "de": "Samensphäre (Erde)",
         "es": "Esfera Simiente (Tierra)",
         "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)"
+        "pt": "Esfera de semente (Terra)",
+        "vi": "Seed Sphere (Đất) (4)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3040,7 +3126,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 124,
@@ -3049,7 +3136,8 @@
         "de": "Samensphäre (Feuer)",
         "es": "Esfera Simiente (Fuego)",
         "pl": "Sfera z ziarnem (Ogień)",
-        "pt": "Esfera de semente (Fogo)"
+        "pt": "Esfera de semente (Fogo)",
+        "vi": "Seed Sphere (Lửa) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3063,7 +3151,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 125,
@@ -3072,7 +3161,8 @@
         "de": "Samensphäre (Wasser)",
         "es": "Esfera Simiente (Agua)",
         "pl": "Sfera z ziarnem (Woda)",
-        "pt": "Esfera de semente (Água)"
+        "pt": "Esfera de semente (Água)",
+        "vi": "Seed Sphere (Nước) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3086,7 +3176,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 126,
@@ -3095,7 +3186,8 @@
         "de": "Samensphäre (Eis)",
         "es": "Esfera Simiente (Hielo)",
         "pl": "Sfera z ziarnem (Lód)",
-        "pt": "Esfera de semente (Gelo)"
+        "pt": "Esfera de semente (Gelo)",
+        "vi": "Seed Sphere (Băng) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3109,7 +3201,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 127,
@@ -3118,7 +3211,8 @@
         "de": "Samensphäre (Wind)",
         "es": "Esfera Simiente (Viento)",
         "pl": "Sfera z ziarnem (Wiatr)",
-        "pt": "Esfera de semente (Vento)"
+        "pt": "Esfera de semente (Vento)",
+        "vi": "Seed Sphere (Gió) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3132,7 +3226,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 128,
@@ -3141,7 +3236,8 @@
         "de": "Samensphäre (Blitz)",
         "es": "Esfera Simiente (Relámpago)",
         "pl": "Sfera z ziarnem (Błyskawica)",
-        "pt": "Esfera Semente (Relâmpago)"
+        "pt": "Esfera Semente (Relâmpago)",
+        "vi": "Seed Sphere (Sét) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3155,7 +3251,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 129,
@@ -3164,7 +3261,8 @@
         "de": "Samensphäre (Erde)",
         "es": "Esfera Simiente (Tierra)",
         "pl": "Sfera z ziarnem (Ziemia)",
-        "pt": "Esfera de semente (Terra)"
+        "pt": "Esfera de semente (Terra)",
+        "vi": "Seed Sphere (Đất) (5)"
       },
       "tags": ["socketSeedSphere"],
       "nameLines": [
@@ -3178,7 +3276,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 130,
@@ -3187,7 +3286,8 @@
         "de": "Kleiner Umhang des Lords",
         "es": "Capa de Señor Pequeña",
         "pl": "Mała Peleryna Lorda",
-        "pt": "Pequena capa do Lorde"
+        "pt": "Pequena capa do Lorde",
+        "vi": "Áo choàng Chúa Tể Nhỏ"
       },
       "tags": ["cape", "cashShop", "valuable"],
       "description": [
@@ -3232,7 +3332,8 @@
         "de": "Kleine Fluchflügel",
         "es": "Ala de Maldición Pequeña",
         "pl": "Małe Skrzydło Klątwy",
-        "pt": "Pequenas asas da maldição"
+        "pt": "Pequenas asas da maldição",
+        "vi": "Cánh Nguyền Rủa Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -3277,7 +3378,8 @@
         "de": "Kleine Elfenflügel",
         "es": "Alas de Elfa Pequeñas",
         "pl": "Małe Skrzydła Elfa",
-        "pt": "Pequenas asas do elfo"
+        "pt": "Pequenas asas do elfo",
+        "vi": "Cánh Tiên Nữ Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -3322,7 +3424,8 @@
         "de": "Kleine Himmelsflügel",
         "es": "Alas de Cielo Pequeñas",
         "pl": "Małe Skrzydła Niebios",
-        "pt": "Pequenas asas do paraíso"
+        "pt": "Pequenas asas do paraíso",
+        "vi": "Cánh Thiên Đường Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -3368,7 +3471,8 @@
         "de": "Kleine Satansflügel",
         "es": "Alas de Satán Pequeñas",
         "pl": "Małe Skrzydła Szatana",
-        "pt": "Pequenas asas de Satã"
+        "pt": "Pequenas asas de Satã",
+        "vi": "Cánh Satan Nhỏ"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -3414,7 +3518,8 @@
         "de": "Kleiner Kriegerumhang",
         "es": "Capa del Pequeño Guerrero",
         "pl": "Mały Płaszcz Wojownika",
-        "pt": "Manto de Pequeno Guerreiro"
+        "pt": "Manto de Pequeno Guerreiro",
+        "vi": "Áo choàng Chiến Binh Nhỏ"
       },
       "tags": ["cape", "cashShop", "valuable"],
       "description": [
@@ -3459,7 +3564,8 @@
         "de": "Bündel Juwelen des Lebens",
         "es": "Fardo de Joyas de Vida",
         "pl": "Paczka Klejnotów Życia",
-        "pt": "Lote de Joias da vida"
+        "pt": "Lote de Joias da vida",
+        "vi": "Gói Ngọc Sinh Mệnh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3512,7 +3618,8 @@
         "de": "Bündel Juwelen der Schöpfung",
         "es": "Fardo de Joyas de la Creación",
         "pl": "Paczka Klejnotów Stworzenia",
-        "pt": "Lote de Joias da criação"
+        "pt": "Lote de Joias da criação",
+        "vi": "Gói Ngọc Sáng Tạo"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3565,7 +3672,8 @@
         "de": "Bündel Juwelen des Wächters",
         "es": "Fardo de Joyas de Guardián",
         "pl": "Paczka Klejnotów Strażnika",
-        "pt": "Lote de Joias do guardião"
+        "pt": "Lote de Joias do guardião",
+        "vi": "Gói Ngọc Hộ Mệnh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3618,7 +3726,8 @@
         "de": "Bündel Edelsteine",
         "es": "Fardo de Gemas",
         "pl": "Paczka kamieni szlachetnych",
-        "pt": "Lote de Pedras preciosas"
+        "pt": "Lote de Pedras preciosas",
+        "vi": "Gói Đá Quý"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3671,7 +3780,8 @@
         "de": "Bündel Juwelen der Harmonie",
         "es": "Fardo de Joyas de la Armonía",
         "pl": "Paczka Klejnotów Harmonii",
-        "pt": "Lote de Joias da harmonia"
+        "pt": "Lote de Joias da harmonia",
+        "vi": "Gói Đá Tạo Hóa"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3724,7 +3834,8 @@
         "de": "Bündel Juwelen des Chaos",
         "es": "Fardo de Joyas de Caos",
         "pl": "Paczka Klejnotów Chaosu",
-        "pt": "Lote de Joias do caos"
+        "pt": "Lote de Joias do caos",
+        "vi": "Gói Ngọc Hỗn Nguyên"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3777,7 +3888,8 @@
         "de": "Bündel niederer Verfeinerungssteine",
         "es": "Fardo de Piedras de Más Baja Refinación",
         "pl": "Paczka niższych kamieni rafinacji",
-        "pt": "Lote de Pedras refinadas inferiores"
+        "pt": "Lote de Pedras refinadas inferiores",
+        "vi": "Gói Đá Tinh Luyện Cấp Thấp"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -3830,7 +3942,8 @@
         "de": "Bündel höherer Verfeinerungssteine",
         "es": "Fardo de Piedras de Más Alta Refinación",
         "pl": "Paczka wyższych kamieni rafinacji",
-        "pt": "Lote de Pedras refinadas superiores"
+        "pt": "Lote de Pedras refinadas superiores",
+        "vi": "Gói Đá Tinh Luyện Cấp Cao"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -4095,7 +4208,7 @@
       "name": {
         "en": "Scroll of Etramu",
         "de": "Schriftrolle von Etramu",
-        "vi": "Cuộn Giấy của Etramu",
+        "vi": "Cuộn Etramu",
         "zh-CN": "艾特拉姆卷轴"
       },
       "width": 3,
@@ -4651,7 +4764,7 @@
       "name": {
         "en": "Wings of Chaos",
         "de": "Flügel des Chaos",
-        "vi": "Cánh Hỗn Mang",
+        "vi": "Cánh Hỗn Nguyên",
         "zh-CN": "混沌之翼"
       },
       "tags": ["flying"],

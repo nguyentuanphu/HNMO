@@ -15,6 +15,8 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
+using HNMO.GameServer.MessageHandler.CashShop;
+using HNMO.Network.Packets.ClientToServer;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.Persistence;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -333,7 +335,7 @@ public class CashShopActionsTest
         Assert.That(senderStorage, Is.Empty);
         var recipientStorage = await player.PersistenceContext.GetCashShopStorageItemsAsync(recipientAccountId).ConfigureAwait(false);
         Assert.That(recipientStorage.Select(item => item.PriceSequence), Is.EquivalentTo(new[] { 21, 22 }));
-        Assert.That(recipientStorage, Has.All.Matches<CashShopStorageItem>(item => item.IsGift && item.GiftSenderName == SenderName && item.GiftMessage == "Have fun"));
+        Assert.That(recipientStorage, Has.All.Matches<CashShopStorageItem>(item => item.IsGift && item.GiftSenderName == SenderName && CashShopBoughtProduct.GetGiftMessage(item) == "Have fun"));
         var receipts = await player.PersistenceContext.GetCashShopCoinHistoryAsync(player.Account.GetId(), 0, 21).ConfigureAwait(false);
         Assert.That(receipts.Single().Amount, Is.EqualTo(-80));
         Assert.That(CashShopPurchaseReceipt.Read(receipts.Single().Reason)?.GiftRecipient, Is.EqualTo(RecipientName));
@@ -488,6 +490,59 @@ public class CashShopActionsTest
         Assert.That(player.IsCashShopOpen, Is.False);
         GetView(player).Verify(v => v.ShowOpenResultAsync(false), Times.Once);
         GetView(player).Verify(v => v.ShowVersionsAsync(It.IsAny<CashShopConfiguration>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Tests every request a client can send while the shop is off (an old or a changed client, or a shop window that was
+    /// open when the host switched the shop off): nothing is sold, given or shown, and the player stays in the game.
+    /// </summary>
+    [Test]
+    public async Task RequestsOfAnyClientAreRefusedWithoutDisconnectWhenTheShopIsOffAsync()
+    {
+        var player = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+        await CreateRecipientAsync(player).ConfigureAwait(false);
+        player.Account!.WCoinC = 1000;
+        player.Account.GoblinPoints = 1000;
+        await AddStorageItemAsync(player, player.Account.GetId(), 51, isGift: false, DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(player.IsCashShopOpen, Is.True);
+
+        byte[] buy = new byte[CashShopItemBuyRequest.Length];
+        _ = new CashShopItemBuyRequest(buy) { PackageMainIndex = OptionsPackage, ProductMainIndex = 11, CoinIndex = 508 /* W Coin (C) */ };
+        byte[] gift = new byte[CashShopItemGiftRequest.Length];
+        _ = new CashShopItemGiftRequest(gift) { PackageMainIndex = BundlePackage, CoinIndex = 0 /* Goblin Points */, GiftReceiverName = RecipientName, GiftText = "hi" };
+        byte[] storage = new byte[CashShopStorageListRequest.Length];
+        _ = new CashShopStorageListRequest(storage) { PageIndex = 1 };
+        byte[] use = new byte[CashShopStorageItemConsumeRequest.Length];
+        _ = new CashShopStorageItemConsumeRequest(use);
+        byte[] points = new byte[CashShopPointInfoRequest.Length];
+        _ = new CashShopPointInfoRequest(points);
+        byte[] open = new byte[CashShopOpenState.Length];
+        _ = new CashShopOpenState(open);
+
+        // The requests are right: they work while the shop is on.
+        await new CashShopItemBuyRequestHandlerPlugIn().HandlePacketAsync(player, buy).ConfigureAwait(false);
+        await new CashShopItemGiftRequestHandlerPlugIn().HandlePacketAsync(player, gift).ConfigureAwait(false);
+        GetView(player).Verify(v => v.ShowBuyResultAsync(CashShopBuyResult.Success), Times.Once);
+        GetView(player).Verify(v => v.ShowGiftResultAsync(CashShopGiftResult.Success), Times.Once);
+        var (coins, goblinPoints) = (player.Account.WCoinC, player.Account.GoblinPoints);
+
+        player.GameContext.PlugInManager.RegisterPlugIn<IFeaturePlugIn, CashShopFeaturePlugIn>();
+        player.GameContext.PlugInManager.DeactivatePlugIn<CashShopFeaturePlugIn>();
+        Assert.That(CashShopFeaturePlugIn.GetSettings(player.GameContext), Is.Null);
+        GetView(player).Invocations.Clear();
+
+        await new CashShopItemBuyRequestHandlerPlugIn().HandlePacketAsync(player, buy).ConfigureAwait(false);
+        await new CashShopItemGiftRequestHandlerPlugIn().HandlePacketAsync(player, gift).ConfigureAwait(false);
+        await new CashShopStorageListRequestHandlerPlugIn().HandlePacketAsync(player, storage).ConfigureAwait(false);
+        await new CashShopStorageItemConsumeRequestHandlerPlugIn().HandlePacketAsync(player, use).ConfigureAwait(false);
+        await new CashShopPointInfoRequestHandlerPlugIn().HandlePacketAsync(player, points).ConfigureAwait(false);
+        Assert.That(GetView(player).Invocations, Is.Empty);
+
+        await new CashShopOpenStateHandlerPlugIn().HandlePacketAsync(player, open).ConfigureAwait(false);
+        GetView(player).Verify(v => v.ShowOpenResultAsync(false), Times.Once);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(coins));
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(goblinPoints));
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "the player stays in the game");
     }
 
     /// <summary>

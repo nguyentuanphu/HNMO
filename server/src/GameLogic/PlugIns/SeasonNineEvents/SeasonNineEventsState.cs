@@ -23,4 +23,7 @@ public sealed class SeasonNineEventsState
 
     /// <summary>Gets or sets last UTC timestamp when Uruk Mountain boss guards spawned.</summary>
     public DateTime? LastUrukGuardSpawnUtc { get; set; }
+
+    /// <summary>Gets or sets the last time of each event at which it didn't take place because its channel was off.</summary>
+    public Dictionary<string, string> MissedSlots { get; set; } = new(StringComparer.Ordinal);
 }

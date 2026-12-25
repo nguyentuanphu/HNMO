@@ -17,6 +17,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Economy;
@@ -218,8 +219,8 @@ public sealed class EscrowContractsPlugIn :
             Luck = hasLuck,
             OptionLevel = optionLevel,
             ExcellentOptions = exMask,
-            NameEn = en,
-            NameVi = vi,
+            NameEn = ItemCosts.NameWithPieces(item, en),
+            NameVi = ItemCosts.NameWithPieces(item, vi),
             OriginSummary = string.IsNullOrWhiteSpace(origin) ? "No prior Activity Log record" : origin,
             Serial = item.EnsureSerial(),
         };
@@ -298,6 +299,23 @@ public sealed class EscrowContractsPlugIn :
         }
 
         this._lastExpireUtc = now;
+
+        // A payment which arrived in time comes before the check for contracts which ran out.
+        foreach (var (payment, result, contract) in EscrowHostPayments.CarryOut(this.GetHostEngine(), this.GetEngine().Store, BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidEscrowSection), now))
+        {
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"esc-hvp-{Guid.NewGuid():N}",
+                TimestampUtc = now,
+                Kind = ActivityKind.Trade,
+                Account = contract?.AcceptedByLogin ?? "SYSTEM",
+                PartnerAccount = contract?.SellerLogin ?? string.Empty,
+                Details = result == "Ok"
+                    ? $"Host VND payment {payment.Reference} released {contract?.ContractId} ({payment.AmountVnd:N0} VND); seller payout queued."
+                    : $"Host VND payment {payment.Reference} for {contract?.ContractId ?? payment.Note} ({payment.AmountVnd:N0} VND): {result}. Nothing was released; check whether the money is owed back.",
+            });
+        }
+
         var expired = this.GetEngine().ExpireDueContracts(now);
         var directChanged = this.GetDirectEngine().ProcessTimeouts(now);
         var hostChanged = this.GetHostEngine().ProcessHostTimeouts(now);
@@ -395,6 +413,11 @@ public sealed class EscrowContractsPlugIn :
             if (!string.IsNullOrWhiteSpace(payloadJson))
             {
                 doc = JsonDocument.Parse(payloadJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    doc.Dispose();
+                    doc = null;
+                }
             }
         }
         catch
@@ -507,8 +530,8 @@ public sealed class EscrowContractsPlugIn :
             .Select(i => new
             {
                 slot = i.ItemSlot,
-                nameEn = i.Definition!.Name.GetTranslation(CultureInfo.GetCultureInfo("en")) ?? i.Definition.Name.ValueInNeutralLanguage,
-                nameVi = i.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? i.Definition.Name.ValueInNeutralLanguage,
+                nameEn = ItemCosts.NameWithPieces(i, i.Definition!.Name.GetTranslation(CultureInfo.GetCultureInfo("en")) ?? i.Definition.Name.ValueInNeutralLanguage),
+                nameVi = ItemCosts.NameWithPieces(i, i.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? i.Definition.Name.ValueInNeutralLanguage),
                 level = i.Level,
                 durability = (int)Math.Ceiling(i.Durability),
             })
@@ -908,7 +931,7 @@ public sealed class EscrowContractsPlugIn :
         el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? string.Empty : string.Empty;
 
     private static long ReadLong(JsonElement el, string name) =>
-        el.TryGetProperty(name, out var prop) && prop.TryGetInt64(out var val) ? val : 0;
+        el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var val) ? val : 0;
 
     private static bool ReadBool(JsonElement el, string name) =>
         el.TryGetProperty(name, out var prop) && (prop.ValueKind == JsonValueKind.True || (prop.ValueKind == JsonValueKind.String && bool.TryParse(prop.GetString(), out var b) && b));
@@ -974,13 +997,13 @@ public sealed class EscrowContractsPlugIn :
         {
             foreach (var s in slotsEl.EnumerateArray())
             {
-                if (s.TryGetInt32(out var slotNum) && slotNum is >= 0 and <= 255)
+                if (s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var slotNum) && slotNum is >= 0 and <= 255)
                 {
                     slotList.Add((byte)slotNum);
                 }
             }
         }
-        else if (json.TryGetProperty("slot", out var singleSlot) && singleSlot.TryGetInt32(out var singleNum) && singleNum is > 0 and <= 255)
+        else if (json.TryGetProperty("slot", out var singleSlot) && singleSlot.ValueKind == JsonValueKind.Number && singleSlot.TryGetInt32(out var singleNum) && singleNum is > 0 and <= 255)
         {
             slotList.Add((byte)singleNum);
         }

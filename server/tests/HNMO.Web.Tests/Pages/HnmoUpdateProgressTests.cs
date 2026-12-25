@@ -72,7 +72,24 @@ public sealed class HnmoUpdateProgressTests
         Assert.That(text, Does.Contain("Installing"));
     }
 
-    private static string RenderState(string json)
+    /// <summary>Owner 23 Dec: the newest version says so, without an error; after a check without an answer the page claims nothing.</summary>
+    /// <param name="culture">The page's language.</param>
+    /// <param name="isCheckFailed">Whether the check got no answer.</param>
+    /// <param name="expected">The text it shows.</param>
+    [TestCase("en", false, "This is the latest version.")]
+    [TestCase("vi", false, "Đây là bản mới nhất.")]
+    [TestCase("en", true, "Couldn't check for a newer version.")]
+    [TestCase("vi", true, "Chưa kiểm tra được bản mới.")]
+    public void WithoutANewerVersionThePageSaysWhatIsKnown(string culture, bool isCheckFailed, string expected)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        var text = RenderState($$"""{"current":"1.0.7","latest":null,"available":false,"state":"idle","percent":0,"checkFailed":{{(isCheckFailed ? "true" : "false")}}}""", isCheckFailed ? "#hnmo-update-unknown" : "#hnmo-update-uptodate");
+        Assert.That(text, Does.Contain(expected));
+        Assert.That(text, Does.Not.Contain("refused").And.Not.Contain("từ chối"));
+        Assert.That(text.Contains("latest version", StringComparison.Ordinal) || text.Contains("Đây là bản mới nhất", StringComparison.Ordinal), Is.EqualTo(!isCheckFailed));
+    }
+
+    private static string RenderState(string json, string element = "#hnmo-update-state")
     {
         HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";
         HnmoUpdate.HttpForTests = new HttpClient(new OneAnswerLauncher(json));
@@ -80,8 +97,8 @@ public sealed class HnmoUpdateProgressTests
         {
             using var context = new BunitContext();
             var page = context.Render<HnmoUpdate>();
-            page.WaitForAssertion(() => Assert.That(page.FindAll("#hnmo-update-state"), Is.Not.Empty, page.Markup), TimeSpan.FromSeconds(10));
-            return page.Find("#hnmo-update-state").TextContent;
+            page.WaitForAssertion(() => Assert.That(page.FindAll(element), Is.Not.Empty, page.Markup), TimeSpan.FromSeconds(10));
+            return page.Find(element).TextContent;
         }
         finally
         {

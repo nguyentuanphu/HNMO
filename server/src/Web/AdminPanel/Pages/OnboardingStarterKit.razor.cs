@@ -15,6 +15,9 @@ using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Components.EasyForm;
+using HNMO.Web.Shared.Components.Form;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -32,17 +35,19 @@ public partial class OnboardingStarterKit : ComponentBase
     private readonly List<string> _weaponReport = new();
     private readonly List<(int Number, string Name)> _classes = new();
     private readonly Dictionary<(short Group, short Number), ItemDefinition> _itemByKey = new();
-    private IReadOnlyList<ItemDefinition> _itemDefinitions = Array.Empty<ItemDefinition>();
-    private IReadOnlyList<CharacterClass> _pickerClasses = Array.Empty<CharacterClass>();
     private GameConfiguration? _gameConfiguration;
     private OnboardingConfiguration? _configuration;
     private MissionRewardText _finalReward = new();
-    private short _pickerClassNumber = -1;
     private int _previewClassNumber;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _weaponReportHasProblems;
+    private GameWords _words = new(null);
+    private EventSwitches _switches = new();
+    private EventSwitch _guide = null!;
+    private EventSwitch _kit = null!;
 
     [Inject]
     private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
@@ -71,6 +76,7 @@ public partial class OnboardingStarterKit : ComponentBase
     internal static List<string> Apply(OnboardingConfiguration configuration, IReadOnlyList<(OnboardingStep Step, string ItemsText)> steps, string finalItems, IReadOnlyList<StarterKitItem> kitItems, GameConfiguration? gameConfiguration = null)
     {
         var errors = new List<string>();
+        var words = new GameWords(gameConfiguration);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (step, itemsText) in steps)
         {
@@ -86,7 +92,7 @@ public partial class OnboardingStarterKit : ComponentBase
 
             if (step.Target < 1)
             {
-                errors.Add(string.Format(Resources.OnboardingErrorTarget, step.Id));
+                errors.Add(string.Format(Resources.OnboardingErrorTarget, StepName(step)));
             }
 
             if (MissionConfigurationText.TryParseItems(itemsText, out var items))
@@ -95,7 +101,7 @@ public partial class OnboardingStarterKit : ComponentBase
             }
             else
             {
-                errors.Add(string.Format(Resources.MissionsErrorItems, step.Id));
+                errors.Add(string.Format(Resources.MissionsErrorItems, StepName(step)));
             }
 
             step.Reward.Zen = Math.Max(0, step.Reward.Zen);
@@ -122,13 +128,12 @@ public partial class OnboardingStarterKit : ComponentBase
         configuration.FinalReward.Zen = Math.Max(0, configuration.FinalReward.Zen);
         configuration.FinalReward.Coins = Math.Max(0, configuration.FinalReward.Coins);
 
-        var number = 0;
         foreach (var item in kitItems)
         {
-            number++;
+            var name = string.Format(L("{0} for {1}", "{0} cho {1}"), words.Name(GamePictureKind.Item, item.Group, item.Number), KitClassName(gameConfiguration, item.ClassNumber));
             if (item.Group is < 0 or > 15 || item.Number is < 0 or > 511 || item.Level > 15 || item.Count is < 1 or > 50)
             {
-                errors.Add(string.Format(Resources.OnboardingErrorKitItem, number));
+                errors.Add(string.Format(Resources.OnboardingErrorKitItem, name));
             }
 
             item.OptionLevel = Math.Min(item.OptionLevel, (byte)7);
@@ -136,17 +141,20 @@ public partial class OnboardingStarterKit : ComponentBase
             if (gameConfiguration is not null
                 && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
             {
-                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, item.Group, item.Number));
+                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, name));
             }
         }
 
         if (gameConfiguration is not null)
         {
-            foreach (var rewardItem in configuration.Steps.SelectMany(s => s.Reward.Items).Concat(configuration.FinalReward.Items))
+            var rewardItems = configuration.Steps
+                .SelectMany(step => step.Reward.Items.Select(item => (Item: item, From: StepName(step))))
+                .Concat(configuration.FinalReward.Items.Select(item => (Item: item, From: Resources.OnboardingFinalReward)));
+            foreach (var (rewardItem, from) in rewardItems)
             {
                 if (gameConfiguration.Items.FirstOrDefault(d => d.Group == rewardItem.Group && d.Number == rewardItem.Number) is { IsActive: false })
                 {
-                    errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, rewardItem.Group, rewardItem.Number));
+                    errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, $"{words.Name(GamePictureKind.Item, rewardItem.Group, rewardItem.Number)} ({from})"));
                 }
             }
         }
@@ -167,6 +175,15 @@ public partial class OnboardingStarterKit : ComponentBase
         await this.LoadAsync().ConfigureAwait(true);
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
+
+    private static string StepName(OnboardingStep step) =>
+        L(step.TitleEn, string.IsNullOrWhiteSpace(step.TitleVi) ? step.TitleEn : step.TitleVi) is { Length: > 0 } title ? title : step.Id;
+
+    private static string KitClassName(GameConfiguration? gameConfiguration, int classNumber) => classNumber < 0
+        ? L("every class", "mọi lớp nhân vật")
+        : gameConfiguration?.CharacterClasses.FirstOrDefault(c => c.Number == classNumber)?.Name.ToString() is { Length: > 0 } name
+            ? name
+            : L("a class unknown in this season", "lớp không có trong mùa này");
 
     private static string KindCaption(OnboardingStepKind kind) => kind switch
     {
@@ -190,6 +207,102 @@ public partial class OnboardingStarterKit : ComponentBase
 
     private static bool HasMap(OnboardingStepKind kind) => kind is OnboardingStepKind.EnterMap or OnboardingStepKind.WalkTo or OnboardingStepKind.KillMonsters;
 
+    private static string AnyNpc => L("Any NPC", "NPC bất kỳ");
+
+    private static string AnyMonster => L("Any monster", "Quái vật bất kỳ");
+
+    private static string AnySkill => L("Any skill", "Kỹ năng bất kỳ");
+
+    private static string AnyMap => L("Any map", "Bản đồ bất kỳ");
+
+    private static string AnyItem => L("Any item", "Vật phẩm bất kỳ");
+
+    private string GuideSummary
+    {
+        get
+        {
+            var steps = this._rows.Where(row => row.Step.Enabled).ToList();
+            return string.Format(
+                L("New characters get {0} steps, {1} of them may be skipped. After all steps: {2}", "Nhân vật mới có {0} bước, trong đó {1} bước được bỏ qua. Sau khi xong hết: {2}"),
+                steps.Count,
+                steps.Count(row => row.Step.Optional),
+                this._words.RewardSentence(this._configuration!.FinalReward, this._finalReward.ItemsText));
+        }
+    }
+
+    private static string TargetCaption(OnboardingStepKind kind) => kind switch
+    {
+        OnboardingStepKind.ReachLevel => L("Level to reach", "Cấp cần đạt"),
+        OnboardingStepKind.AddStatPoints => L("Points to spend", "Số điểm cần cộng"),
+        OnboardingStepKind.KillMonsters => L("How many monsters", "Số quái vật"),
+        OnboardingStepKind.LearnSkill => L("How many skills", "Số kỹ năng"),
+        _ => L("How many times", "Số lần"),
+    };
+
+    private static (GamePictureKind Kind, int Group, int Number) PictureOf(OnboardingStep step) => step.Kind switch
+    {
+        OnboardingStepKind.TalkToNpc when step.NpcNumber > 0 => (GamePictureKind.Npc, 0, step.NpcNumber),
+        OnboardingStepKind.KillMonsters when step.MonsterNumber > 0 => (GamePictureKind.Monster, 0, step.MonsterNumber),
+        OnboardingStepKind.UseSkill when step.SkillNumber > 0 => (GamePictureKind.Skill, 0, step.SkillNumber),
+        OnboardingStepKind.UseItem when step.ItemGroup >= 0 => (GamePictureKind.Item, step.ItemGroup, Math.Max((short)0, step.ItemNumber)),
+        OnboardingStepKind.EnterMap or OnboardingStepKind.WalkTo or OnboardingStepKind.KillMonsters => (GamePictureKind.Map, 0, step.MapNumber),
+        _ => (GamePictureKind.Map, 0, -1),
+    };
+
+    private static void ChooseItemKind(OnboardingStep step, ChangeEventArgs args)
+    {
+        if (args.Value?.ToString() == "one")
+        {
+            step.ItemGroup = Math.Max((short)0, step.ItemGroup);
+            step.ItemNumber = Math.Max((short)0, step.ItemNumber);
+        }
+        else if (short.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var group))
+        {
+            step.ItemGroup = group;
+            step.ItemNumber = -1;
+        }
+    }
+
+    private static void ChooseReceiver(StarterKitConfiguration kit, ChangeEventArgs args)
+    {
+        kit.PerAccount = args.Value?.ToString() == "account";
+        if (!kit.PerAccount)
+        {
+            kit.MoneyPerAccount = args.Value?.ToString() == "money";
+        }
+    }
+
+    private static bool IsWorn(ItemDefinition? definition) => definition?.ItemSlot is not null && definition.IsAmmunition is false;
+
+    private static bool HasOption(ItemDefinition? definition, ItemOptionType type) =>
+        definition is null || definition.PossibleItemOptions.Any(options => options.PossibleOptions.Any(option => option.OptionType == type));
+
+    /// <summary>"Any monster" becomes "any monster" in the middle of a sentence; "NPC" stays.</summary>
+    private static string InSentence(string text) => text.Length > 1 && char.IsLower(text[1]) ? char.ToLower(text[0], CultureInfo.CurrentUICulture) + text[1..] : text;
+
+    private string StepSentence(OnboardingStep step)
+    {
+        var map = step.MapNumber < 0 ? InSentence(AnyMap) : this._words.Name(GamePictureKind.Map, 0, step.MapNumber);
+        return step.Kind switch
+        {
+            OnboardingStepKind.TalkToNpc => string.Format(step.Target > 1 ? L("Talk to {0}, {1} times", "Nói chuyện với {0}, {1} lần") : L("Talk to {0}", "Nói chuyện với {0}"), step.NpcNumber == 0 ? InSentence(AnyNpc) : this._words.Name(GamePictureKind.Npc, 0, step.NpcNumber), step.Target),
+            OnboardingStepKind.EnterMap => string.Format(L("Go to {0}", "Đi đến {0}"), map),
+            OnboardingStepKind.WalkTo => string.Format(L("Walk to {1}, {2} in {0}", "Đi bộ đến {1}, {2} ở {0}"), map, step.X, step.Y),
+            OnboardingStepKind.KillMonsters => string.Format(step.MapNumber < 0 ? L("Defeat {0} × {1}", "Hạ {0} × {1}") : L("Defeat {0} × {1} in {2}", "Hạ {0} × {1} ở {2}"), step.Target, step.MonsterNumber == 0 ? InSentence(AnyMonster) : this._words.Name(GamePictureKind.Monster, 0, step.MonsterNumber), map),
+            OnboardingStepKind.UseItem => string.Format(L("Use {0} × {1}", "Dùng {0} × {1}"), step.Target, step switch
+            {
+                { ItemGroup: < 0 } => InSentence(AnyItem),
+                { ItemNumber: < 0 } => string.Format(L("anything from {0}", "bất kỳ thứ gì thuộc {0}"), LookupNumberField.CategoryName(step.ItemGroup)),
+                _ => this._words.Name(GamePictureKind.Item, step.ItemGroup, step.ItemNumber),
+            }),
+            OnboardingStepKind.UseSkill => string.Format(L("Use {1} {0} times", "Dùng {1} {0} lần"), step.Target, step.SkillNumber == 0 ? InSentence(AnySkill) : this._words.Name(GamePictureKind.Skill, 0, step.SkillNumber)),
+            OnboardingStepKind.LearnSkill => string.Format(L("Learn {0} skill(s)", "Học {0} kỹ năng"), step.Target),
+            OnboardingStepKind.ReachLevel => string.Format(L("Reach level {0}", "Đạt cấp {0}"), step.Target),
+            OnboardingStepKind.AddStatPoints => string.Format(L("Spend {0} stat points", "Cộng {0} điểm chỉ số"), step.Target),
+            _ => KindCaption(step.Kind),
+        };
+    }
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -199,6 +312,7 @@ public partial class OnboardingStarterKit : ComponentBase
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<OnboardingConfiguration>(this.PersistenceContextProvider, typeof(OnboardingPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(OnboardingPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -211,6 +325,9 @@ public partial class OnboardingStarterKit : ComponentBase
             // A copy, so that an unsaved edit doesn't change a cached configuration.
             configuration = JsonSerializer.Deserialize<OnboardingConfiguration>(JsonSerializer.Serialize(configuration)) ?? new OnboardingConfiguration();
             this._configuration = configuration;
+            this._switches = new EventSwitches((() => this._isActive, isOn => this._isActive = isOn));
+            this._guide = this._switches.Add(() => configuration.GuideEnabled, isOn => configuration.GuideEnabled = isOn);
+            this._kit = this._switches.Add(() => configuration.StarterKit.Enabled, isOn => configuration.StarterKit.Enabled = isOn);
             this._rows.Clear();
             this._rows.AddRange(configuration.Steps.Select(s => new StepRow(s)));
             this._kitItems.Clear();
@@ -304,11 +421,12 @@ public partial class OnboardingStarterKit : ComponentBase
     /// <param name="kit">The kit settings.</param>
     /// <param name="items">The kit's items as edited.</param>
     /// <param name="classNumber">The class.</param>
+    /// <param name="isOn">Whether the kit is on, when its switch was changed but not saved yet.</param>
     /// <returns>The rewards.</returns>
-    internal static KitPreview PreviewOf(StarterKitConfiguration kit, IEnumerable<StarterKitItem> items, int classNumber)
+    internal static KitPreview PreviewOf(StarterKitConfiguration kit, IEnumerable<StarterKitItem> items, int classNumber, bool? isOn = null)
     {
         ArgumentNullException.ThrowIfNull(kit);
-        if (!kit.Enabled)
+        if (!(isOn ?? kit.Enabled))
         {
             return new KitPreview(Array.Empty<StarterKitItem>(), 0, 0, 0, 0);
         }
@@ -323,6 +441,56 @@ public partial class OnboardingStarterKit : ComponentBase
             kit.PointsEnabled ? Math.Max(0, kit.LevelUpPoints) : 0,
             kit.ExperienceBuff.Enabled ? Math.Max(0, kit.ExperienceBuff.Minutes) : 0);
     }
+
+    // A copy with everything which is in the fields now: the switches, the order of the steps and the items get into the
+    // edited configuration only when it's saved.
+    private OnboardingConfiguration ConfigurationForPreview(OnboardingConfiguration configuration)
+    {
+        var kit = configuration.StarterKit;
+        return new OnboardingConfiguration
+        {
+            GuideEnabled = this._guide.IsOn,
+            NewCharacterMaxLevel = configuration.NewCharacterMaxLevel,
+            Steps = this._rows.Select(row => new OnboardingStep
+            {
+                Id = row.Step.Id,
+                Enabled = row.Step.Enabled,
+                Optional = row.Step.Optional,
+                Kind = row.Step.Kind,
+                Target = row.Step.Target,
+                TitleEn = row.Step.TitleEn,
+                TitleVi = row.Step.TitleVi,
+                HintEn = row.Step.HintEn,
+                HintVi = row.Step.HintVi,
+                Reward = RewardForPreview(row.Step.Reward, row.Reward.ItemsText),
+            }).ToList(),
+            FinalReward = RewardForPreview(configuration.FinalReward, this._finalReward.ItemsText),
+            StarterKit = new StarterKitConfiguration
+            {
+                Enabled = this._kit.IsOn,
+                PerAccount = kit.PerAccount,
+                MoneyPerAccount = kit.MoneyPerAccount,
+                ItemsEnabled = kit.ItemsEnabled,
+                Items = this._kitItems.ToList(),
+                ZenEnabled = kit.ZenEnabled,
+                Zen = kit.Zen,
+                CoinsEnabled = kit.CoinsEnabled,
+                Coins = kit.Coins,
+                CoinType = kit.CoinType,
+                PointsEnabled = kit.PointsEnabled,
+                LevelUpPoints = kit.LevelUpPoints,
+                ExperienceBuff = kit.ExperienceBuff,
+            },
+        };
+    }
+
+    private static MissionReward RewardForPreview(MissionReward reward, string itemsText) => new()
+    {
+        Zen = reward.Zen,
+        Coins = reward.Coins,
+        CoinType = reward.CoinType,
+        Items = MissionConfigurationText.TryParseItems(itemsText, out var items) ? items : [],
+    };
 
     private static string ProblemText(StarterWeaponProblem problem, byte level) => problem switch
     {
@@ -343,25 +511,18 @@ public partial class OnboardingStarterKit : ComponentBase
     {
         this._classes.Clear();
         this._itemByKey.Clear();
-        this._itemDefinitions = Array.Empty<ItemDefinition>();
-        this._pickerClasses = Array.Empty<CharacterClass>();
         this._gameConfiguration = null;
         try
         {
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
             this._gameConfiguration = gameConfiguration;
+            this._words = new GameWords(gameConfiguration);
             var creatable = gameConfiguration.CharacterClasses
                 .Where(c => c.CanGetCreated)
                 .OrderBy(c => c.Number)
                 .ToList();
-            this._pickerClasses = creatable;
             this._classes.AddRange(creatable.Select(c =>
                 ((int)c.Number, c.Name.ToString() is { Length: > 0 } localized ? localized : c.Name.ValueInNeutralLanguage ?? c.Number.ToString(CultureInfo.InvariantCulture))));
-            this._itemDefinitions = gameConfiguration.Items
-                .Where(i => i.IsActive)
-                .OrderBy(i => i.Group)
-                .ThenBy(i => i.Number)
-                .ToList();
             foreach (var def in gameConfiguration.Items)
             {
                 this._itemByKey.TryAdd((def.Group, def.Number), def);
@@ -395,7 +556,7 @@ public partial class OnboardingStarterKit : ComponentBase
             number++;
         }
 
-        this._rows.Add(new StepRow(new OnboardingStep { Id = $"step-{number}", Kind = OnboardingStepKind.KillMonsters, Target = 10, TitleEn = "New step", TitleVi = "Bước mới" }));
+        this._rows.Add(new StepRow(new OnboardingStep { Id = $"step-{number}", Kind = OnboardingStepKind.KillMonsters, Target = 10, TitleEn = "New step", TitleVi = "Bước mới" }) { IsNew = true });
     }
 
     private void RemoveStep(StepRow row) => this._rows.Remove(row);
@@ -413,15 +574,24 @@ public partial class OnboardingStarterKit : ComponentBase
         this._rows.Insert(target, row);
     }
 
-    private void AddKitItemFromPicker(ItemDefinition definition) =>
+    private void AddKitItem(GameObjectChoice choice, int classNumber) =>
         this._kitItems.Add(new StarterKitItem
         {
-            Group = (short)definition.Group,
-            Number = (short)definition.Number,
+            Group = (short)choice.Group,
+            Number = (short)choice.Number,
             Count = 1,
-            Durability = definition.Durability,
-            ClassNumber = this._pickerClassNumber,
+            // 0: the count means single pieces, and equipment gets its full durability when it is given.
+            Durability = 0,
+            ClassNumber = (short)classNumber,
         });
+
+    /// <summary>Only what the class can use; everything for all classes, potions and the like for each.</summary>
+    private bool CanWear(GameObjectChoice choice, int classNumber) =>
+        classNumber < 0
+        || this._itemByKey.GetValueOrDefault(((short)choice.Group, (short)choice.Number)) is not { QualifiedCharacters.Count: > 0 } definition
+        || definition.QualifiedCharacters.Any(c => c.Number == classNumber);
+
+    private string KitId(StarterKitItem item, string field) => $"kit-{this._kitItems.IndexOf(item)}-{field}";
 
     private void AddStarterWeaponsForAllClasses()
     {
@@ -468,38 +638,29 @@ public partial class OnboardingStarterKit : ComponentBase
 
     private string FormatKitItemSummary(StarterKitItem item)
     {
-        var parts = new List<string> { this.GetItemDisplayName(item) };
-        if (item.Level > 0)
-        {
-            parts.Add($"+{item.Level}");
-        }
-
+        var name = this.GetItemDisplayName(item) + (item.Level > 0 ? $" +{item.Level}" : null) + (item.Count > 1 ? $" ×{item.Count}" : null);
+        var parts = new List<string>();
         if (item.Skill)
         {
-            parts.Add("Skill");
+            parts.Add(L("skill", "kỹ năng"));
         }
 
         if (item.Luck)
         {
-            parts.Add("Luck");
+            parts.Add(L("luck", "may mắn"));
         }
 
         if (item.OptionLevel > 0)
         {
-            parts.Add($"+{item.OptionLevel * 4} Opt");
+            parts.Add(string.Format(L("option step {0}", "tùy chọn bậc {0}"), item.OptionLevel));
         }
 
         if (item.ExcellentOptions > 0)
         {
-            parts.Add($"Exc({item.ExcellentOptions})");
+            parts.Add(string.Format(L("{0} excellent", "{0} hoàn hảo"), System.Numerics.BitOperations.PopCount(item.ExcellentOptions)));
         }
 
-        if (item.Count > 1)
-        {
-            parts.Add($"×{item.Count}");
-        }
-
-        return string.Join(" ", parts);
+        return parts.Count == 0 ? name : $"{name} ({string.Join(", ", parts)})";
     }
 
     private void RemoveKitItem(StarterKitItem item) => this._kitItems.Remove(item);
@@ -512,34 +673,18 @@ public partial class OnboardingStarterKit : ComponentBase
         }
 
         this._errors.Clear();
+        this._switches.Apply();
         this._errors.AddRange(Apply(configuration, this._rows.Select(r => (r.Step, r.Reward.ItemsText)).ToList(), this._finalReward.ItemsText, this._kitItems, this._gameConfiguration));
         if (this._errors.Count > 0)
         {
+            this._switches.TakeBack();
             return;
         }
 
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(OnboardingPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<OnboardingConfiguration>(this.PersistenceContextProvider, typeof(OnboardingPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the onboarding configuration: {Count} steps, {Items} kit items, active: {Active}.", configuration.Steps.Count, configuration.StarterKit.Items.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.OnboardingSaved);
@@ -547,10 +692,12 @@ public partial class OnboardingStarterKit : ComponentBase
         }
         catch (AdminOperationException ex)
         {
+            this._switches.TakeBack();
             this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {
+            this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving the onboarding configuration.");
             this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
         }
@@ -574,6 +721,8 @@ public partial class OnboardingStarterKit : ComponentBase
         public OnboardingStep Step { get; }
 
         public MissionRewardText Reward { get; }
+
+        public bool IsNew { get; init; }
     }
 
     /// <summary>

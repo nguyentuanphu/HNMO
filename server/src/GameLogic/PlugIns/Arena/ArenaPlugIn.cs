@@ -8,8 +8,10 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -24,6 +26,8 @@ using HNMO.PlugIns;
 public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, ISupportCustomConfiguration<ArenaConfiguration>, ISupportDefaultCustomConfiguration
 {
     private const byte FirstBagSlot = 12;
+
+    private const short PartySummonSkillNumber = 63;
 
     /// <summary>The attribute systems the class balance was put on already (once per entry; map changes enter the world again).</summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> Balanced = new();
@@ -243,16 +247,14 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
 
         var cfg = this.Configuration ?? new ArenaConfiguration();
         var gameConfiguration = player.GameContext.Configuration;
-        var level = Math.Clamp(template.Level, 1, gameConfiguration.MaximumLevel);
-        SetStat(character, Stats.Level, level);
-        SetStat(character, Stats.BaseStrength, template.Strength);
-        SetStat(character, Stats.BaseAgility, template.Agility);
-        SetStat(character, Stats.BaseVitality, template.Vitality);
-        SetStat(character, Stats.BaseEnergy, template.Energy);
-        SetStat(character, Stats.BaseLeadership, template.Leadership);
-        character.LevelUpPoints = 0;
-        var table = player.GameContext.ExperienceTable;
-        character.Experience = level < table.Length ? table[level] : character.Experience;
+        this.ApplyLevelAndStats(character, gameConfiguration.MaximumLevel, player.GameContext.ExperienceTable);
+
+        LearnSkills(player, character, characterClass, gameConfiguration);
+
+        // Murderers from before the Arena knew no exemption couldn't play ranked duels.
+        character.State = HeroState.Normal;
+        character.StateRemainingSeconds = 0;
+        character.PlayerKillCount = 0;
 
         if (character.Inventory is { } inventory)
         {
@@ -283,7 +285,46 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
             character.PositionY = homePoint.Y;
         }
 
-        player.Logger.LogInformation("Arena: {Name} plays the {Template} arena character (level {Level}).", character.Name, template.Name, level);
+        player.Logger.LogInformation("Arena: {Name} plays the {Template} arena character (level {Level}).", character.Name, template.Name, Math.Clamp(template.Level, 1, gameConfiguration.MaximumLevel));
+    }
+
+    /// <summary>
+    /// Gives a character which was just created the level and stats of its class template (only in the Arena program), so
+    /// that the character choice shows them at once. The gear is made on every entry (<see cref="ApplyTemplateAsync"/>).
+    /// </summary>
+    /// <param name="character">The new character.</param>
+    /// <param name="maximumLevel">The highest level of the game.</param>
+    /// <param name="experienceTable">The experience of each level.</param>
+    public void PrepareNewCharacter(Character character, int maximumLevel, long[] experienceTable)
+    {
+        if (ArenaRules.Active)
+        {
+            this.ApplyLevelAndStats(character, maximumLevel, experienceTable);
+        }
+    }
+
+    /// <summary>Sets the level, stats and experience of the character's class template.</summary>
+    /// <param name="character">The character.</param>
+    /// <param name="maximumLevel">The highest level of the game.</param>
+    /// <param name="experienceTable">The experience of each level.</param>
+    /// <returns><see langword="true"/> if its class has a template.</returns>
+    internal bool ApplyLevelAndStats(Character character, int maximumLevel, long[] experienceTable)
+    {
+        if (character.CharacterClass is not { } characterClass || this.TemplateOf(characterClass.Number) is not { } template)
+        {
+            return false;
+        }
+
+        var level = Math.Clamp(template.Level, 1, maximumLevel);
+        SetStat(character, Stats.Level, level);
+        SetStat(character, Stats.BaseStrength, template.Strength);
+        SetStat(character, Stats.BaseAgility, template.Agility);
+        SetStat(character, Stats.BaseVitality, template.Vitality);
+        SetStat(character, Stats.BaseEnergy, template.Energy);
+        SetStat(character, Stats.BaseLeadership, template.Leadership);
+        character.LevelUpPoints = 0;
+        character.Experience = level < experienceTable.Length ? experienceTable[level] : character.Experience;
+        return true;
     }
 
     private static void SetStat(Character character, AttributeDefinition definition, int value)
@@ -291,6 +332,36 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         if (character.Attributes.FirstOrDefault(a => a.Definition?.Id == definition.Id) is { } attribute)
         {
             attribute.Value = value;
+        }
+    }
+
+    /// <summary>
+    /// Teaches every skill which an orb or a scroll teaches the class and whose requirements the character meets; nothing
+    /// drops or is sold for it in the Arena.
+    /// </summary>
+    private static void LearnSkills(Player player, Character character, CharacterClass characterClass, GameConfiguration gameConfiguration)
+    {
+        float? ValueOf(AttributeDefinition attribute) =>
+            BotProgression.TotalToBaseStat(attribute) is { } stat ? character.Attributes.FirstOrDefault(a => a.Definition == stat)?.Value : null;
+
+        bool Complies(IEnumerable<AttributeRequirement> requirements) =>
+            requirements.All(r => r.Attribute is not { } attribute || ValueOf(attribute) >= r.MinimumValue);
+
+        foreach (var item in gameConfiguration.Items)
+        {
+            // The party summon would bring outsiders into a battle.
+            if (item.Group is not (12 or 15) || item.Skill is not { } skill || skill.Number == PartySummonSkillNumber
+                || !item.QualifiedCharacters.Contains(characterClass) || !skill.QualifiedCharacters.Contains(characterClass)
+                || character.LearnedSkills.Any(s => s.Skill?.Number == skill.Number)
+                || !Complies(item.Requirements) || !Complies(skill.Requirements))
+            {
+                continue;
+            }
+
+            var entry = player.PersistenceContext.CreateNew<SkillEntry>();
+            entry.Skill = skill;
+            entry.Level = 0;
+            character.LearnedSkills.Add(entry);
         }
     }
 
@@ -306,7 +377,7 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
         if (!GameMasterItemFactory.IsValid(definition, specification))
         {
-            specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill && definition.Skill is not null);
+            specification = GameMasterItemFactory.KeepValidParts(definition, specification);
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, specification);

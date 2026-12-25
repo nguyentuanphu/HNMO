@@ -79,7 +79,8 @@ internal sealed record UpdateStatus(
     string? OfferProblem = null,
     bool OfferSigned = false,
     bool Planned = false,
-    long DownloadedBytes = 0);
+    long DownloadedBytes = 0,
+    bool CheckFailed = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -183,11 +184,14 @@ internal sealed class HnmoUpdater
         this.ReadLastResult();
     }
 
+    /// <summary>Gets or sets what runs instead of the installer (tests: nothing is installed, HNMO is only asked to stop).</summary>
+    internal static Action? StartInstallerForTests { get; set; }
+
     private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
-    /// hub): "offered", "refused" (the hub answered 403 or 404: a withdrawn or unknown licence, no release for it),
+    /// hub): "offered", "refused" (the hub answered 403 or 404, also to the question without a licence),
     /// "invalid" (the offer was refused here), "unreachable", or <c>null</c> before the first check; and the detail.
     /// </summary>
     public (string? Kind, string? Detail) LastCheck { get; private set; }
@@ -340,7 +344,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
         }
     }
 
@@ -428,6 +432,30 @@ internal sealed class HnmoUpdater
                 this._message = null;
             }
         }
+    }
+
+    /// <summary>Asks as a free host, after the hub refused this licence. It has its own ten seconds.</summary>
+    /// <returns>The answer; <c>null</c> when there is none, so the host sees the refusal and not "unreachable".</returns>
+    private async Task<HttpResponseMessage?> AskAsFreeHostAsync(string url, object request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var response = await this._clients.CreateClient().PostAsJsonAsync(url, request, timeout.Token).ConfigureAwait(false);
+            if ((int)response.StatusCode < 500)
+            {
+                return response;
+            }
+
+            response.Dispose();
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The refusal stands.
+        }
+
+        return null;
     }
 
     /// <summary>Refuses an offer: nothing of it is kept, and the host sees why.</summary>
@@ -772,13 +800,21 @@ internal sealed class HnmoUpdater
             return;
         }
 
-        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too);
-        // the hub still refuses a licence that is broken, another computer's or withdrawn.
+        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too).
+        // The hub refuses a licence that is broken, another computer's or withdrawn: such a server runs as a free one,
+        // and gets its updates as one too. Without them it could never get the version that repairs it.
         var licenceText = this.ReadLicenceText();
         var hasLicence = !string.IsNullOrWhiteSpace(licenceText);
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
+        var freeRequest = new
+        {
+            machineId,
+            legacyMachineId,
+            buildStamp = this.ReadBuildStamp(),
+            target,
+        };
         object requestBody = hasLicence
             ? new
             {
@@ -789,25 +825,31 @@ internal sealed class HnmoUpdater
                 target,
                 licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
             }
-            : new
-            {
-                machineId,
-                legacyMachineId,
-                buildStamp = this.ReadBuildStamp(),
-                target,
-            };
+            : freeRequest;
 
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
-            var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
+            using var firstResponse = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
+            var answer = await firstResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+
+            // What the hub says about folders and features belongs to the licence, not to the second question.
+            this.RememberFolderLimits(firstResponse.StatusCode, answer, firstResponse.Headers.Date);
+            var refusal = firstResponse.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? HubRefusal(firstResponse.StatusCode, answer) : null;
+            using var secondResponse = refusal is not null && hasLicence
+                ? await this.AskAsFreeHostAsync(url, freeRequest, cancellationToken).ConfigureAwait(false)
+                : null;
+            var response = secondResponse ?? firstResponse;
+            if (secondResponse is not null)
+            {
+                answer = await secondResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
-                this.LastCheck = ("refused", HubRefusal(response.StatusCode, answer));
+                this.LastCheck = ("refused", refusal ?? HubRefusal(response.StatusCode, answer));
                 return;
             }
 
@@ -905,14 +947,16 @@ internal sealed class HnmoUpdater
                 signed = this.CheckSignedOffer(manifestBytes, signature, manifestVersion, files, root, out var problem);
                 if (signed is null)
                 {
-                    this.RefuseOffer(problem ?? "the signed manifest is invalid");
                     if (problem is not null && problem.Contains(NotNewerProblem, StringComparison.Ordinal))
                     {
-                        // Refused here (never installed), but for the host update flow it is "no newer offer yet", not a
-                        // refusal of the release: it asks again later.
+                        // A good release, only not a newer one: never installed, and no problem to show. This HNMO is the newest.
+                        this.ClearAuthorizedOffer();
                         this.LastCheck = ("none", problem);
+                        this._logger.LogInformation("HNMO update check: {Message}; nothing to install.", problem);
+                        return;
                     }
 
+                    this.RefuseOffer(problem ?? "the signed manifest is invalid");
                     return;
                 }
 
@@ -1211,7 +1255,7 @@ internal sealed class HnmoUpdater
             await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
         }
 
-        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this._adminPort);
+        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this.CurrentAdminPort);
         var plan = new UpdatePlan(
             this._root,
             installed.Version,
@@ -1250,26 +1294,40 @@ internal sealed class HnmoUpdater
                 throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
             }
 
-            if (Directory.Exists(runner))
-            {
-                Directory.Delete(runner, true);
-            }
-
             if (this.IsBackupRestoreActive())
             {
                 throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
-            CopyFolder(AppContext.BaseDirectory, runner);
-            lock (this._gate)
+            UpdateLeftovers.StartInstaller(() =>
             {
-                this._state = "installing";
-                this._percent = 95;
-                this._message = "Installing: HNMO restarts in a moment";
-            }
+                if (StartInstallerForTests is null)
+                {
+                    if (Directory.Exists(runner))
+                    {
+                        Directory.Delete(runner, true);
+                    }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+                    CopyFolder(AppContext.BaseDirectory, runner);
+                }
+
+                lock (this._gate)
+                {
+                    this._state = "installing";
+                    this._percent = 95;
+                    this._message = "Installing: HNMO restarts in a moment";
+                }
+
+                if (StartInstallerForTests is { } startInstaller)
+                {
+                    startInstaller();
+                }
+                else
+                {
+                    StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+                }
+            });
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -2033,8 +2091,24 @@ internal static class UpdateApplier
     /// <param name="adminPort">The admin panel's port.</param>
     /// <param name="cancellationToken">Ends with the launcher.</param>
     /// <returns>The folder confirmed, or <c>null</c>.</returns>
-    internal static async Task<string?> ConfirmWhenHealthyAsync(string root, int webPort, int adminPort, CancellationToken cancellationToken)
+    internal static Task<string?> ConfirmWhenHealthyAsync(string root, int webPort, int adminPort, CancellationToken cancellationToken)
+        => ConfirmWhenHealthyAsync(root, webPort, () => adminPort, cancellationToken);
+
+    /// <inheritdoc cref="ConfirmWhenHealthyAsync(string, int, int, CancellationToken)"/>
+    /// <remarks>
+    /// The admin port is asked each time: only during the first start after an update from 1.0.7 HNMO learns which seasons
+    /// have old characters, and so which one runs. The installer (the one of the old version) still waits for the port in
+    /// its plan; see <see cref="InstallerAdminPort"/>.
+    /// </remarks>
+    internal static async Task<string?> ConfirmWhenHealthyAsync(
+        string root,
+        int webPort,
+        Func<int> resolveAdminPort,
+        CancellationToken cancellationToken,
+        Func<IReadOnlyList<int>>? resolveAllAdminPorts = null)
     {
+        await using var installerPort = new InstallerAdminPort();
+        string? lastProblem = null;
         var delay = TimeSpan.FromSeconds(5);
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -2045,8 +2119,28 @@ internal static class UpdateApplier
             }
 
             var saveDir = Path.Combine(root, "save");
+            var adminPort = resolveAdminPort();
             var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
             var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
+            string? portProblem;
+            try
+            {
+                // Its answer there means "the update is good": only when every season which should run answers.
+                var answer = healthy && IsRunnerInUse(root) && await DoAllAnswerAsync(resolveAllAdminPorts?.Invoke() ?? []).ConfigureAwait(false);
+                portProblem = await installerPort.UpdateAsync(answer ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Never ends this loop: without it nothing confirms the update.
+                portProblem = $"Answering the installer failed ({ex.GetType().Name}: {ex.Message}); tried again.";
+            }
+
+            if (portProblem is not null && portProblem != lastProblem)
+            {
+                AppendUpdateLog(saveDir, portProblem);
+                lastProblem = portProblem;
+            }
+
             if (healthy)
             {
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
@@ -2077,7 +2171,7 @@ internal static class UpdateApplier
                 return null;
             }
 
-            delay = TimeSpan.FromSeconds(15);
+            delay = TimeSpan.FromSeconds(installerPort.IsOpen ? 2 : 15);
         }
 
         return null;
@@ -2119,11 +2213,191 @@ internal static class UpdateApplier
             && File.Exists(Path.Combine(folder, JournalFileName)));
     }
 
+    private static int ReadPlannedAdminPort(string updateFolder) => ReadPlan(updateFolder)?.AdminPort ?? 0;
+
+    private static async Task<bool> DoAllAnswerAsync(IReadOnlyList<int> adminPorts)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        foreach (var port in adminPorts)
+        {
+            try
+            {
+                using var answer = await http.GetAsync($"http://127.0.0.1:{port}/").ConfigureAwait(false);
+                if ((int)answer.StatusCode >= 500)
+                {
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void ConfirmFolder(string updateFolder)
     {
         var plan = JsonSerializer.Deserialize<UpdatePlan>(File.ReadAllText(Path.Combine(updateFolder, "plan.json")))
             ?? throw new InvalidDataException("The update plan can't be read.");
         Confirm(plan);
+    }
+
+    internal sealed record RealmPortBinding(string Season, int AdminPort, int GamePortOffset, bool SplitDatabase);
+
+    internal const string SharedHostRealmId = "shared";
+
+    internal sealed record HostPortTopology(
+        bool StandaloneSharedHostMode,
+        bool SplitSeasonSixDatabase,
+        int PrimaryAdminPort,
+        int PrimaryConnectServerPort,
+        int DatabasePort,
+        IReadOnlyList<RealmPortBinding> Realms,
+        int[] ExtraTcpPorts,
+        int[] ExtraAdminPorts)
+    {
+        public bool IsZeroSeasonSharedHost => this.StandaloneSharedHostMode && this.Realms.Count == 0;
+    }
+
+    internal sealed record FullSplitHealthReport(
+        bool SharedHostHealthy,
+        IReadOnlyList<(string Season, int AdminPort, bool Healthy, string? Warning)> RealmResults,
+        IReadOnlyList<string> Warnings)
+    {
+        public bool AllRealmsHealthy => this.RealmResults.All(r => r.Healthy);
+    }
+
+    internal sealed record OrderedLifecycleResult(
+        bool Ok,
+        IReadOnlyList<string> Steps,
+        string? Error = null);
+
+    internal static HostPortTopology ResolveHostPortTopology(
+        HostSettings settings,
+        int fallbackAdminPort = 8095,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null,
+        bool seasonNineDataAvailable = true,
+        string? primarySeason = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var sharedMode = standaloneSharedHostOverride ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled(settings);
+        var splitS6 = splitSeasonSixOverride ?? (sharedMode || HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+        var s6On = settings.SeasonSixEnabled;
+        var s9On = settings.SeasonNineEnabled && seasonNineDataAvailable;
+        var classicOn = settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey);
+        var arenaOn = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
+
+        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : fallbackAdminPort;
+        var connectPort = settings.ConnectServerPort;
+
+        if (!sharedMode && primarySeason is null)
+        {
+            settings.IsSeasonNineDataMissing = !seasonNineDataAvailable;
+            primarySeason = settings.GetPrimarySeason();
+        }
+
+        var primaryAdmin = sharedMode ? effectiveAdmin : effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(primarySeason);
+        var primaryConnect = sharedMode ? connectPort : connectPort + HnmoSeasonInstance.PortOffsetFor(primarySeason);
+
+        var realms = new List<RealmPortBinding>(4);
+        if (effectiveAdmin > 0)
+        {
+            if (s6On)
+            {
+                var s6Offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, sharedMode);
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonSix, effectiveAdmin + s6Offset, HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonSix), splitS6));
+            }
+
+            if (s9On)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonNine, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, sharedMode), HnmoSeasonInstance.SeasonNinePortOffset, true));
+            }
+
+            if (arenaOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Arena, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena, sharedMode), HnmoSeasonInstance.ArenaPortOffset, true));
+            }
+
+            if (classicOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Classic, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic, sharedMode), HnmoSeasonInstance.ClassicPortOffset, true));
+            }
+        }
+
+        var extraAdminPorts = realms
+            .Select(r => r.AdminPort)
+            .Where(p => p > 0 && (sharedMode || p != primaryAdmin))
+            .Distinct()
+            .ToArray();
+
+        var tcpPorts = new List<int>(6);
+        if (settings.DatabasePort > 0)
+        {
+            tcpPorts.Add(settings.DatabasePort);
+        }
+
+        if (connectPort > 0)
+        {
+            if (sharedMode)
+            {
+                // In full-split Shared Host mode, Shared Host owns the single pinned ConnectServerPort.
+                tcpPorts.Add(connectPort);
+            }
+            else
+            {
+                if (s6On || (!s9On && !classicOn))
+                {
+                    tcpPorts.Add(connectPort);
+                }
+
+                if (s9On)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.SeasonNinePortOffset);
+                }
+
+                if (arenaOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ArenaPortOffset);
+                }
+
+                if (classicOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ClassicPortOffset);
+                }
+            }
+        }
+
+        return new HostPortTopology(
+            sharedMode,
+            splitS6,
+            primaryAdmin,
+            primaryConnect,
+            settings.DatabasePort,
+            realms,
+            tcpPorts.Distinct().ToArray(),
+            extraAdminPorts);
+    }
+
+    internal static HostPortTopology? TryResolveHostPortTopology(
+        string saveDir,
+        int baseAdminPort,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null)
+    {
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        if (!File.Exists(settingsPath))
+        {
+            return null;
+        }
+
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        return settings is null
+            ? null
+            : ResolveHostPortTopology(settings, baseAdminPort, standaloneSharedHostOverride, splitSeasonSixOverride);
     }
 
     internal static (int[] ExtraTcpPorts, int[] ExtraAdminPorts) ResolveExtraHostPorts(string saveDir, int baseAdminPort, UpdatePlan? plan = null)
@@ -2133,64 +2407,10 @@ internal static class UpdateApplier
             return (plan?.ExtraPorts ?? [], plan?.ExtraAdminPorts ?? []);
         }
 
-        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
-        if (!File.Exists(settingsPath))
-        {
-            return ([], []);
-        }
-
-        var settings = HostSettingsStore.TryLoad(settingsPath);
-        if (settings is null)
-        {
-            return ([], []);
-        }
-
-        var tcpPorts = new List<int>();
-        var adminPorts = new List<int>();
-        if (settings.DatabasePort > 0)
-        {
-            tcpPorts.Add(settings.DatabasePort);
-        }
-
-        if (settings.ConnectServerPort > 0)
-        {
-            tcpPorts.Add(settings.ConnectServerPort);
-            if (settings.SeasonNineEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset);
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
-            }
-
-            if (settings.ClassicEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset);
-            }
-        }
-
-        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
-        if (effectiveAdmin > 0)
-        {
-            if (settings.SeasonNineEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine));
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena));
-            }
-
-            if (settings.ClassicEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic));
-            }
-        }
-
-        return (tcpPorts.Distinct().ToArray(), adminPorts.Distinct().ToArray());
+        var topology = TryResolveHostPortTopology(saveDir, baseAdminPort);
+        return topology is null
+            ? ([], [])
+            : (topology.ExtraTcpPorts, topology.ExtraAdminPorts);
     }
 
     private static Task<bool> IsHealthyAsync(int webPort, int adminPort) => IsHealthyAsync(webPort, adminPort, null, null);
@@ -2222,7 +2442,7 @@ internal static class UpdateApplier
             return (false, []);
         }
 
-        // Core S6.3 web + admin confirmed the update; secondary realms and optional ports emit warnings only (Must-Fix #9).
+        // Core web + primary/Shared Host admin confirmed first; realm admin panels and optional TCP ports follow.
         var warnings = new List<string>();
         if (extraAdminPorts is not null)
         {
@@ -2261,6 +2481,182 @@ internal static class UpdateApplier
         }
 
         return (true, warnings);
+    }
+
+    internal static async Task<FullSplitHealthReport> CheckFullSplitHealthAsync(
+        int webPort,
+        HostPortTopology topology,
+        Func<string, CancellationToken, Task<int>>? probeHttpStatusAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+
+        using var ownedHttp = probeHttpStatusAsync is null ? new HttpClient { Timeout = TimeSpan.FromSeconds(3) } : null;
+        async Task<int> ProbeAsync(string url, CancellationToken ct)
+        {
+            if (probeHttpStatusAsync is not null)
+            {
+                return await probeHttpStatusAsync(url, ct).ConfigureAwait(false);
+            }
+
+            try
+            {
+                return (int)(await ownedHttp!.GetAsync(url, ct).ConfigureAwait(false)).StatusCode;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return 0;
+            }
+        }
+
+        // Phase 1: Verify Web + Shared Host (AdminPort + 0) healthy BEFORE probing any realm.
+        var webStatus = await ProbeAsync($"http://127.0.0.1:{webPort}/health", cancellationToken).ConfigureAwait(false);
+        var sharedStatus = await ProbeAsync($"http://127.0.0.1:{topology.PrimaryAdminPort}/", cancellationToken).ConfigureAwait(false);
+        if (webStatus is < 200 or >= 300 || sharedStatus is <= 0 or >= 500)
+        {
+            return new FullSplitHealthReport(false, [], []);
+        }
+
+        // Phase 2: Shared Host is healthy; probe enabled realms in canonical order.
+        var realmResults = new List<(string Season, int AdminPort, bool Healthy, string? Warning)>(topology.Realms.Count);
+        var warnings = new List<string>();
+        foreach (var realm in topology.Realms)
+        {
+            if (realm.AdminPort <= 0)
+            {
+                continue;
+            }
+
+            var status = await ProbeAsync($"http://127.0.0.1:{realm.AdminPort}/", cancellationToken).ConfigureAwait(false);
+            if (status is > 0 and < 500)
+            {
+                realmResults.Add((realm.Season, realm.AdminPort, true, null));
+            }
+            else
+            {
+                var warning = status == 0
+                    ? $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} did not respond."
+                    : $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} returned HTTP {status}.";
+                warnings.Add(warning);
+                realmResults.Add((realm.Season, realm.AdminPort, false, warning));
+            }
+        }
+
+        return new FullSplitHealthReport(true, realmResults, warnings);
+    }
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStart(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 1 : 0)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.SeasonSix => 0,
+                HnmoSeasonInstance.SeasonNine => 1,
+                HnmoSeasonInstance.Classic => 2,
+                HnmoSeasonInstance.Arena => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStop(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 0 : 1)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.Arena => 0,
+                HnmoSeasonInstance.Classic => 1,
+                HnmoSeasonInstance.SeasonNine => 2,
+                HnmoSeasonInstance.SeasonSix => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static async Task<OrderedLifecycleResult> StartSharedHostThenRealmsAsync(
+        HostPortTopology topology,
+        Func<CancellationToken, Task<bool>> startSharedHostAsync,
+        Func<CancellationToken, Task<bool>> verifySharedHostHealthyAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> startRealmAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>>? verifyRealmHealthyAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(startSharedHostAsync);
+        ArgumentNullException.ThrowIfNull(verifySharedHostHealthyAsync);
+        ArgumentNullException.ThrowIfNull(startRealmAsync);
+
+        var steps = new List<string>();
+        if (!await startSharedHostAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed to start.");
+        }
+
+        steps.Add($"start:{SharedHostRealmId}");
+        if (!await verifySharedHostHealthyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed health verification; realms were not started.");
+        }
+
+        steps.Add($"healthy:{SharedHostRealmId}");
+        foreach (var realm in OrderRealmsForStart(topology.Realms))
+        {
+            if (!await startRealmAsync(realm, cancellationToken).ConfigureAwait(false))
+            {
+                return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed to start.");
+            }
+
+            steps.Add($"start:{realm.Season}");
+            if (verifyRealmHealthyAsync is not null)
+            {
+                if (!await verifyRealmHealthyAsync(realm, cancellationToken).ConfigureAwait(false))
+                {
+                    return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed health verification.");
+                }
+
+                steps.Add($"healthy:{realm.Season}");
+            }
+        }
+
+        return new OrderedLifecycleResult(true, steps);
+    }
+
+    internal static async Task<OrderedLifecycleResult> StopRealmsThenSharedHostAsync(
+        HostPortTopology topology,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> stopRealmAsync,
+        Func<CancellationToken, Task<bool>> stopSharedHostAsync,
+        bool forceSharedHostStopOnRealmFailure = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(stopRealmAsync);
+        ArgumentNullException.ThrowIfNull(stopSharedHostAsync);
+
+        var steps = new List<string>();
+        var failedRealms = new List<string>();
+        foreach (var realm in OrderRealmsForStop(topology.Realms))
+        {
+            var ok = await stopRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+            steps.Add(ok ? $"stop:{realm.Season}" : $"stop-failed:{realm.Season}");
+            if (!ok)
+            {
+                failedRealms.Add(realm.Season);
+            }
+        }
+
+        if (failedRealms.Count > 0 && !forceSharedHostStopOnRealmFailure)
+        {
+            return new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}); Shared Host was kept running.");
+        }
+
+        var sharedOk = await stopSharedHostAsync(cancellationToken).ConfigureAwait(false);
+        steps.Add(sharedOk ? $"stop:{SharedHostRealmId}" : $"stop-failed:{SharedHostRealmId}");
+        if (!sharedOk)
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host did not stop cleanly.");
+        }
+
+        return failedRealms.Count == 0
+            ? new OrderedLifecycleResult(true, steps)
+            : new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}).");
     }
 
     /// <summary>
@@ -2786,7 +3182,7 @@ internal static class UpdateApplier
     /// <summary>When the installer took its lock (UTC ticks), beside the lock (S2).</summary>
     internal const string RunnerLockSinceFileName = ".in-use.since";
 
-    private const string RunnerFolderName = "runner";
+    internal const string RunnerFolderName = "runner";
 
     /// <summary>Whether a marker is there and can be read.</summary>
     internal enum MarkerState
@@ -3338,7 +3734,7 @@ internal static class UpdateApplier
         return undone;
     }
 
-    private const string JournalFileName = "journal.jsonl";
+    internal const string JournalFileName = "journal.jsonl";
 
     /// <summary>The steps of a journal; only paths inside the folder (not the save folder) and backups inside save/updates count.</summary>
     /// <param name="root">The HNMO folder.</param>
@@ -3566,8 +3962,7 @@ internal static class UpdateApplier
     {
         try
         {
-            using var client = new System.Net.Sockets.TcpClient();
-            return client.ConnectAsync(IPAddress.Loopback, port).Wait(300) && client.Connected;
+            return Task.Run(() => LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(300), CancellationToken.None)).GetAwaiter().GetResult();
         }
         catch (Exception)
         {
@@ -3643,13 +4038,31 @@ internal static class UpdateApplier
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         UpdaterHostToken.Add(http, saveDir);
+        var shutdownSucceeded = false;
         try
         {
-            await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
+            using var response = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown?update=1", null).ConfigureAwait(false);
+            shutdownSucceeded = response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             // not running
+        }
+
+        if (!shutdownSucceeded && TryResolveHostPortTopology(saveDir, 0) is { StandaloneSharedHostMode: true } topology)
+        {
+            // Best-effort realm save-players notice before Shared Host ports drain when control endpoint was unreachable.
+            foreach (var realm in OrderRealmsForStop(topology.Realms))
+            {
+                try
+                {
+                    await http.PostAsJsonAsync($"http://127.0.0.1:{realm.AdminPort}{LauncherHostUpdateActions.NoticePath}", new { minutesLeft = 0, savePlayers = true }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    // best effort
+                }
+            }
         }
 
         await WaitForPortsFreeAsync(portsToFree.Length > 0 ? portsToFree : [webPort]).ConfigureAwait(false);

@@ -105,6 +105,17 @@ class StylesheetTest(unittest.TestCase):
         self.assertIn("left 4.000px bottom 0", css)
         self.assertIn("calc(100% - 12.000px) calc(100% - 16.000px)", css)
 
+    def test_tiled_horizontal_keeps_its_ends_and_fills_between_them(self):
+        sheet = pathlib.Path(self.temp.name) / "button.tga"
+        sheet.write_bytes(tga((255, 0, 0, 255)))
+        css = self.converter.convert(f'@spritesheet s {{ src: "{sheet.as_posix()}"; l: 0px 0px 2px 3px; '
+                                     "m: 0px 0px 1px 3px; r: 0px 0px 4px 3px; } "
+                                     ".a { decorator: tiled-horizontal(l, m, r); }", ROOT)
+        self.assertEqual(css.count("url("), 3)
+        # Sizes at the converter's dp ratio of 2: the ends 4px and 8px wide, the center from 1px under each.
+        self.assertIn("4.000px 100%, 8.000px 100%, calc(100% - 10.000px) 100%", css)
+        self.assertIn("left 0 top 0, right 0 top 0, left 3.000px top 0", css)
+
 
 def tga(rgba):
     """A 1x1 uncompressed 32-bit TGA of one RGBA pixel."""
@@ -199,6 +210,24 @@ class DocumentTest(unittest.TestCase):
                 self.assertNotIn("token(", css)
                 for url in re.findall(r"url\((img/[^)]+)\)", css):
                     self.assertTrue((out / url).is_file(), url)
+
+    def test_a_document_listed_under_looks_is_drawn_with_that_theme(self):
+        def rendered(theme):
+            with tempfile.TemporaryDirectory() as out:
+                rml_preview.render("chat_room", theme, rml_preview.load_states(None), (1024, 768), 100,
+                                   pathlib.Path(out), "#000")
+                return (pathlib.Path(out) / "preview.css").read_text(encoding="utf-8")
+
+        self.assertEqual(rendered("s9"), rendered("legacy"))
+        self.assertNotEqual(rendered("s9"), rendered("modern"))
+
+    def test_a_template_links_another_themes_sheet_with_that_themes_tokens(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = pathlib.Path(temp)
+            rml_preview.render("news_window", "s9", rml_preview.load_states(None), (1024, 768), 100, out, "#000")
+            css = (out / "preview.css").read_text(encoding="utf-8")
+            self.assertIn("themes/legacy/hnmo_window.rcss", css)
+            self.assertNotIn("token(", css)
 
 
 if __name__ == "__main__":

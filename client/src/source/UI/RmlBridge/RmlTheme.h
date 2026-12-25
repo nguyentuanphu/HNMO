@@ -85,6 +85,15 @@ namespace UI::RmlBridge
     // Whether the active theme sizes opted-in documents' text like the original client's
     // (NativeTextSize=1) -- see RmlNativeText.h.
     bool ThemeUsesNativeTextSize();
+    // The same for the look `document` was loaded with, which is another theme's when the active one says so
+    // (ThemeForDocument()).
+    bool ThemeUsesNativeTextSize(const Rml::ElementDocument* document);
+
+    class ThemeInheritance;
+    // The theme `documentName` is drawn with under `theme`: another one's, whole (markup, sheets and tokens), when
+    // its theme.ini lists the document under [Looks] (e.g. `chat_room.rml=legacy`), else `themeName` itself.
+    std::string ThemeForDocument(const ThemeInheritance& theme, const std::string& documentName,
+                                 const std::string& themeName);
 
     // Builds the virtual source URL a themed document should be loaded against, e.g.
     // "Data/Interface/RmlUi/themes/modern/login.rml" -- this path need not exist on disk (the RML
@@ -123,7 +132,6 @@ namespace UI::RmlBridge
     // document loaded some other way.
     void ApplyStackingDepth(Rml::ElementDocument* document, const std::string& documentName);
 
-    class ThemeInheritance;
     // `documentName`'s depth under `theme`: the theme's own, when its theme.ini lists the document
     // under [Stacking] (inherited like any setting; e.g. `chat_input.rml=10.65` for an input box
     // drawn over the HUD), else the stacking table's. None when neither knows the document.

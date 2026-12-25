@@ -1,4 +1,4 @@
-// Top-up milestones ("thưởng mốc nạp"): game window (U key + fed packets) and public home page section.
+// Top-up milestones ("thưởng mốc nạp"): game window (Alt+T + fed packets) and public home page section.
 import { test, expect, type Page } from '@playwright/test';
 
 interface Sent { name: string; fields: Record<string, unknown> }
@@ -75,5 +75,5 @@ test('the website home page shows public top-up milestones from the API', async 
   await page.goto('/home.html');
   await expect(page.locator('#topup-milestones-section')).toBeVisible();
   await expect(page.locator('#topup-milestones-list')).toContainText('100');
-  await expect(page.locator('#topup-milestones-list')).toContainText(/1[,.]200 WCoinC/);
+  await expect(page.locator('#topup-milestones-list')).toContainText(/1[,.]200 W Coin \(C\)/);
 });

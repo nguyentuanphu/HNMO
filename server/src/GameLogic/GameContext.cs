@@ -141,14 +141,19 @@ public class GameContext : AsyncDisposable, IGameContext
             this.PersistenceContextProvider = persistenceContextProvider;
             this.PlugInManager = plugInManager;
             this._mapInitializer = mapInitializer;
+            if (mapInitializer is MapInitializer initializer)
+            {
+                // Before the first periodic task runs: an event which asks for its map without them would leave a map without monsters.
+                initializer.PlugInManager ??= plugInManager;
+                initializer.PathFinderPool ??= this.PathFinderPool;
+            }
+
             this.LoggerFactory = loggerFactory;
             this._logger = loggerFactory.CreateLogger<GameContext>();
             this.DropGenerator = dropGenerator;
             this.ConfigurationChangeMediator = changeMediator;
             this.ItemPowerUpFactory = new ItemPowerUpFactory(loggerFactory.CreateLogger<ItemPowerUpFactory>(), configuration);
             this.PartyManager = new PartyManager(configuration.MaximumPartySize, loggerFactory.CreateLogger<Party>());
-            this._recoverTimer = new Timer(this.RecoverTimerElapsed, null, this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
-            this._tasksTimer = new Timer(this.ExecutePeriodicTasks, null, 1000, 1000);
             this.FeaturePlugIns = new FeaturePlugInContainer(this.PlugInManager);
             if (!this.PlugInManager.HasRuntimePolicyGate)
             {
@@ -169,10 +174,14 @@ public class GameContext : AsyncDisposable, IGameContext
             this.MiniGames = new MiniGameManager(this, mapInitializer);
             this.MiniGames.GameMapCreated += (_, map) => this.GameMapCreated?.Invoke(this, map);
             this.MiniGames.GameMapRemoved += (_, map) => this.GameMapRemoved?.Invoke(this, map);
-            this._configChangeHandlerRegistration = this.ConfigurationChangeMediator.RegisterObject(this.Configuration, this, this.OnGameConfigurationChangeAsync);
             this.DuelRoomManager = new DuelRoomManager(this.Configuration.DuelConfiguration!);
             this.ExperienceTable = CreateExpTable(this.Configuration.ExperienceFormula ?? DefaultExperienceFormula, this.Configuration.MaximumLevel);
             this.MasterExperienceTable = CreateExpTable(this.Configuration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, this.Configuration.MaximumMasterLevel);
+
+            // The tasks use everything above, so they start last.
+            this._recoverTimer = new Timer(this.RecoverTimerElapsed, null, this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+            this._tasksTimer = new Timer(this.ExecutePeriodicTasks, null, 1000, 1000);
+            this._configChangeHandlerRegistration = this.ConfigurationChangeMediator.RegisterObject(this.Configuration, this, this.OnGameConfigurationChangeAsync);
         }
         catch (Exception ex)
         {
@@ -312,6 +321,15 @@ public class GameContext : AsyncDisposable, IGameContext
     /// <returns>The cumulative experience table indexed by level.</returns>
     public static long[] BuildExperienceTable(string? experienceFormula, short maximumLevel) =>
         CreateExpTable(string.IsNullOrWhiteSpace(experienceFormula) ? DefaultExperienceFormula : experienceFormula, maximumLevel);
+
+    /// <summary>
+    /// Evaluates the configured (or default) master level experience table up to <paramref name="maximumLevel"/>.
+    /// </summary>
+    /// <param name="experienceFormula">Optional formula override.</param>
+    /// <param name="maximumLevel">Maximum master level.</param>
+    /// <returns>The cumulative experience table indexed by master level.</returns>
+    public static long[] BuildMasterExperienceTable(string? experienceFormula, short maximumLevel) =>
+        CreateExpTable(string.IsNullOrWhiteSpace(experienceFormula) ? DefaultMasterExperienceFormula : experienceFormula, maximumLevel);
 
     /// <summary>
     /// Stops the periodic tasks of this context (the per-second plug-in tasks and the recovery
@@ -934,6 +952,7 @@ public class GameContext : AsyncDisposable, IGameContext
 
         try
         {
+            EventChannels.Register(this);
             if (this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>() is { } plugInPoint)
             {
                 await plugInPoint.ExecuteTaskAsync(this).ConfigureAwait(false);

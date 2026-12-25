@@ -99,6 +99,9 @@
     <None Remove="Resources\Terrain100.att" />
     <None Remove="Resources\Terrain101.att" />
     <None Remove="Resources\Terrain103.att" />
+    <None Remove="Resources\S9_Terrain12.att" />
+    <None Remove="Resources\S9_Terrain19.att" />
+    <None Remove="Resources\S9_Terrain80.att" />
   </ItemGroup>
 
   <ItemGroup>
@@ -186,6 +189,9 @@
     <EmbeddedResource Include="Resources\Terrain100.att" />
     <EmbeddedResource Include="Resources\Terrain101.att" />
     <EmbeddedResource Include="Resources\Terrain103.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain12.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain19.att" />
+    <EmbeddedResource Include="Resources\S9_Terrain80.att" />
   </ItemGroup>
 
   <ItemGroup>

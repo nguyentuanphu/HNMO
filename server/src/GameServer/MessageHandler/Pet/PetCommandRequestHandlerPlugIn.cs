@@ -39,14 +39,23 @@ internal class PetCommandRequestHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < PetCommandRequest.Length)
+        {
+            return;
+        }
+
         PetCommandRequest message = packet;
+        if (Convert(message.CommandMode) is not { } behaviour)
+        {
+            return;
+        }
 
         // The pet type could be interesting here as well.
         // However, the game currently only supports the dark raven and only one offensive pet per player.
-        await this._requestAction.RequestChangeAsync(player, message.TargetId, Convert(message.CommandMode)).ConfigureAwait(false);
+        await this._requestAction.RequestChangeAsync(player, message.TargetId, behaviour).ConfigureAwait(false);
     }
 
-    private static PetBehaviour Convert(PetCommandMode mode)
+    private static PetBehaviour? Convert(PetCommandMode mode)
     {
         return (PetCommandMode)((byte)mode % SkillOffset) switch
         {
@@ -54,7 +63,7 @@ internal class PetCommandRequestHandlerPlugIn : IPacketHandlerPlugIn
             PetCommandMode.AttackRandom => PetBehaviour.AttackRandom,
             PetCommandMode.AttackTarget => PetBehaviour.AttackTarget,
             PetCommandMode.AttackWithOwner => PetBehaviour.AttackWithOwner,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode)),
+            _ => null,
         };
     }
 }

@@ -30,6 +30,11 @@ public class QuestCompletionRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < QuestCompletionRequest.Length)
+        {
+            return;
+        }
+
         QuestCompletionRequest request = packet;
         await this._questCompletionAction.CompleteQuestAsync(player, (short)request.QuestGroup, (short)request.QuestNumber).ConfigureAwait(false);
     }

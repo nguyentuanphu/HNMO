@@ -102,6 +102,7 @@ public static class WebApplicationExtensions
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
+        services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

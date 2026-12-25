@@ -110,8 +110,13 @@ test('a dropped connection shows the reconnect box and comes back to the same se
   const hero = await page.evaluate(() => (window as unknown as Win).__game.hero?.name ?? '');
   expect(hero).not.toBe('');
 
-  // The network drops the game connection (the relay closes both ends).
-  await page.evaluate(() => { (window as unknown as Win).__beforeDrop = true; });
+  // The network drops the game connection (the relay closes both ends) while auto play is on (held on: this is a town).
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { __game: { autoPlay: { active: boolean; update(): void } } };
+    w.__beforeDrop = true;
+    w.__game.autoPlay.update = () => undefined;
+    w.__game.autoPlay.active = true;
+  });
   holdTicket = true;
   relay.drop();
   const box = page.locator('.reconnect-dialog');
@@ -132,6 +137,8 @@ test('a dropped connection shows the reconnect box and comes back to the same se
   expect(relay.ticketLogins).toBeGreaterThan(0);
   await expect(page.locator('.reconnect-dialog')).toHaveCount(0);
   await expect.poll(() => chatText(page), { timeout: 30_000 }).toContain('Reconnected: the connection to the server was lost.');
+  // Auto play is asked for again by itself; in a town the game says why it doesn't start.
+  await expect.poll(() => chatText(page), { timeout: 30_000 }).toContain('Auto play can’t start in a safe zone.');
   // The ticket and the plan are gone from the address and the tab's storage.
   expect(await page.evaluate(() => location.hash)).toBe('');
   expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
@@ -180,7 +187,12 @@ test('the tries go on until Cancel; with a valid website session Cancel lands on
   expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
-  await expect(page.locator('#stageServers .server-row:not(.server-row-sizer)').first()).toBeVisible({ timeout: 30_000 });
+  // With one world its servers are there at once; with several the player picks the world first.
+  const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
+  const worlds = page.locator('#stageServers .server-group-btn');
+  await expect(rows.or(worlds).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await rows.first().isVisible())) await worlds.first().click();
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${shots}/reconnect-cancel-server-choice.png` });
 });
@@ -202,6 +214,49 @@ test('Cancel with the website session ended shows only the website login button 
   expect(await page.evaluate(() => location.search)).toBe('');
   await page.screenshot({ path: `${shots}/reconnect-cancel-session-ended.png` });
 });
+
+for (const [language, text, button] of [['en', 'Please sign in again.', 'Sign in'], ['vi', 'Hãy đăng nhập lại.', 'Tiếp tục']]) {
+  test(`HNMO was restarted (${language}): the page asks to sign in again and its button leads to the website login`, async ({ page }) => {
+    test.setTimeout(10 * 60_000);
+    await page.addInitScript((value) => localStorage.setItem('hnmo.language', value), language);
+    const relay = await routeRelay(page);
+    let ended = false;
+    await page.route('**/portal/login-ticket', (route) => (ended
+      ? route.fulfill({ status: 401, json: { error: 'login' } })
+      : route.fulfill({ json: { loginName: 'test2', ticket: 'entry-fixture', expiresInSeconds: 60 } })));
+    await enterWithTicket(page, 'test2');
+    ended = true;
+    relay.drop();
+    const box = page.locator('.reconnect-sign-in');
+    await expect(box).toContainText(text, { timeout: 60_000 });
+    // Not only a restart leads here: a sign-in also ends by itself after some hours.
+    await expect(box).toContainText(language === 'vi' ? 'Phiên đăng nhập đã hết.' : 'Your sign-in has ended.');
+    await expect(page.locator('.reconnect-dialog')).toHaveCount(0);
+    await page.screenshot({ path: `${shots}/reconnect-sign-in-again-${language}.png` });
+    await box.getByText(button, { exact: true }).click();
+    await page.waitForURL(/\/account\.html\?play=1&season=s6/, { timeout: 30_000 });
+  });
+}
+
+for (const [language, text, button] of [['en', 'You are signed in as another account.', 'Continue'], ['vi', 'Bạn đang đăng nhập tài khoản khác.', 'Tiếp tục']]) {
+  test(`Signed in as another account meanwhile (${language}): the page says so and goes to the server choice`, async ({ page }) => {
+    test.setTimeout(10 * 60_000);
+    await page.addInitScript((value) => localStorage.setItem('hnmo.language', value), language);
+    const relay = await routeRelay(page);
+    let account = 'test2';
+    await page.route('**/portal/login-ticket', (route) => route.fulfill({ json: { loginName: account, ticket: 'entry-fixture', expiresInSeconds: 60 } }));
+    await enterWithTicket(page, 'test2');
+    account = 'test3';
+    relay.drop();
+    const box = page.locator('.reconnect-sign-in');
+    await expect(box).toContainText(text, { timeout: 60_000 });
+    await expect(box).not.toContainText(language === 'vi' ? 'Hãy đăng nhập lại' : 'sign in again');
+    await page.screenshot({ path: `${shots}/reconnect-other-account-${language}.png` });
+    await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), box.getByText(button, { exact: true }).click()]);
+    await expect(page.locator('.reconnect-sign-in')).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toContain('account');
+  });
+}
 
 test('Cancel with the website unreachable says so and Retry asks again', async ({ page }) => {
   test.setTimeout(10 * 60_000);

@@ -377,6 +377,8 @@ internal sealed class Portal(
         return apiBaseUrl;
     }
 
+    internal static TimeSpan SecondaryOverviewTimeout { get; set; } = TimeSpan.FromSeconds(3);
+
     private async Task<string> MergeSecondaryOverviewHistoriesAsync(string s6Json, object overviewPayload, CancellationToken cancellationToken)
     {
         var baseUrl = options.EffectiveApiBaseUrl.TrimEnd('/');
@@ -404,32 +406,49 @@ internal sealed class Portal(
             return s6Json;
         }
 
-        var extraSeasons = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (season, url) in targets)
+        var perSeasonTimeout = SecondaryOverviewTimeout;
+        var tasks = targets.Select(async target =>
         {
+            var (season, url) = target;
+            using var seasonCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            seasonCts.CancelAfter(perSeasonTimeout);
             try
             {
-                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, baseUrl: url);
-                using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                var apiKey = this.ResolveApiKeyForSeason(season);
+                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, apiKey: apiKey, baseUrl: url);
+                using var resp = await http.SendAsync(req, seasonCts.Token).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    continue;
+                    return (Season: season, Data: (JsonElement?)null);
                 }
 
-                var raw = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var raw = await resp.Content.ReadAsStringAsync(seasonCts.Token).ConfigureAwait(false);
                 if (!raw.StartsWith('{'))
                 {
-                    continue;
+                    return (Season: season, Data: (JsonElement?)null);
                 }
 
                 using var parsed = JsonDocument.Parse(raw);
                 if (parsed.RootElement.ValueKind == JsonValueKind.Object)
                 {
-                    extraSeasons[season] = parsed.RootElement.Clone();
+                    return (Season: season, Data: (JsonElement?)parsed.RootElement.Clone());
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
+                || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
+            }
+
+            return (Season: season, Data: (JsonElement?)null);
+        });
+
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var extraSeasons = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (season, data) in results)
+        {
+            if (data is { } elem)
+            {
+                extraSeasons[season] = elem;
             }
         }
 
@@ -623,7 +642,7 @@ internal sealed class Portal(
         var apiKey = this.ApiKey;
         if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to finish first-run setup or open the admin panel and use API keys to create an Operator key." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -1143,9 +1162,11 @@ internal sealed class Portal(
         var classicEnabled = hostSettings.ClassicEnabled;
         var arenaEnabled = hostSettings.ArenaEnabled
             && HNMO.Interfaces.HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-        var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
-            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
-            hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
+
+        // The season ports count from Season 6.3's port; the server's own port is the one of the season which runs first.
+        var basePort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort;
+        var connectPort = options.ResolveConnectServerPort?.Invoke()
+            ?? HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(hostSettings.GetPrimarySeason(), basePort);
         var effectiveReadiness = this.WebReadiness ?? readiness;
         var seasons = new List<object>();
         var anyOnline = false;
@@ -1164,7 +1185,7 @@ internal sealed class Portal(
                 continue;
             }
 
-            var port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(id, connectPort);
+            var port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(id, basePort);
             var online = false;
             if (effectiveReadiness is not null)
             {
@@ -1559,7 +1580,7 @@ internal sealed class Portal(
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to finish first-run setup or open the admin panel and use API keys to create an Operator key." }, statusCode: 503);
         }
 
         if (this.HasRejectedAdminAuthHeader(context)

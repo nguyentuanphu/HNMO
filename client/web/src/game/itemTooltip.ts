@@ -596,9 +596,11 @@ function computeStats(item: Item, definition: TooltipDefinition | null, attribut
     : ancient ? stats.ancientDropLevelBonus : 0);
   const statOf = (stat: RequirementStat) => requirementByLevel(definition, stat, levelIndex)
     ?? statRequirement(terms[stat], attribute.requirements[stat], dropLevel, levelBasis, item.level);
+  // As on the server, an item without a strength requirement gets none from its option.
+  const strength = statOf('strength');
   const require = {
     level: requireLevel,
-    strength: limit(statOf('strength') + terms.strengthPerOptionLevel * additionalOptionLevel(item, definition)),
+    strength: strength > 0 ? limit(strength + terms.strengthPerOptionLevel * additionalOptionLevel(item, definition)) : strength,
     dexterity: statOf('dexterity'),
     energy: statOf('energy'),
     vitality: statOf('vitality'),
@@ -1392,6 +1394,15 @@ function setLines(item: Item, lines: TooltipLine[]): void {
   const set = setOf(item, item.ancientSet - 1);
   if (!set || set.optionCount >= 255) return;
   lines.push(spacer(), line(T.setItemOptionInfo, 'yellow'), spacer(), spacer(), spacer(), spacer());
+}
+
+/** A socket's option as the lists show it (CreateSocketOptionText), "No item application" for an empty one. */
+export function socketOptionText(byte: number, character: TooltipCharacter | null): string {
+  if (byte === SOCKET_EMPTY) return T.noItemApplication;
+  const info = loaded().sockets?.[0]?.[byte % MAX_SOCKET_OPTION];
+  if (!info) return T.noItemApplication;
+  const value = socketValueText(info.type, info.values[Math.floor(byte / MAX_SOCKET_OPTION)] ?? 0, character);
+  return `${T.socketCategories[info.category] ?? ''}(${info.name} ${value})`;
 }
 
 function socketLines(item: Item, character: TooltipCharacter | null, lines: TooltipLine[]): void {

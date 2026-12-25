@@ -85,7 +85,7 @@
             <td>@item.EMail</td>
             <td>
                 <AuthorizeView Policy="@AdminPolicies.Operator">
-                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"edit-account/{item.GetId()}/{typeof(Account).FullName}/{item.GetId()}")" class="btn btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</NavLink>
+                    <NavLink title="@HelpResources.PageHelpHintNavigate" href="@this._accountService.GetEditRoute(item)" class="btn btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</NavLink>
                     <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/links")" class="btn btn-secondary ms-1"><span class="oi oi-link-intact" aria-hidden="true"></span> @Resources.ExternalLinks</NavLink>
                     <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"accounts/{Uri.EscapeDataString(item.LoginName)}/hnmo-skills")" class="btn btn-secondary ms-1"><span class="oi oi-star" aria-hidden="true"></span> @Resources.HnmoSkills</NavLink>
                 </AuthorizeView>
@@ -267,8 +267,27 @@
         }
     }
 
+    private bool TellWhenNothingIsDeletedForGood()
+    {
+        if (AccountWriteOperations.CanDeleteForGood())
+        {
+            return false;
+        }
+
+        this._confirmPermanentLogin = null;
+        this._toastService.ShowError(L(
+            "HNMO can't delete accounts for good while the seasons have their own databases. The account stays in the bin, and nobody can sign in with it.",
+            "Khi mỗi season có cơ sở dữ liệu riêng, HNMO chưa xoá hẳn tài khoản được. Tài khoản vẫn nằm trong thùng rác và không ai đăng nhập được."));
+        return true;
+    }
+
     private async Task PermanentDeleteAsync(string loginName)
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
@@ -308,12 +327,32 @@
 
     private async Task PurgeExpiredAsync()
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
-            await this._accountWriteOps.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(true);
+            var result = await this._accountWriteOps.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(true);
             await this.ReloadDeletedAsync().ConfigureAwait(true);
-            this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
+            if (result["kept"] is System.Text.Json.Nodes.JsonArray { Count: > 0 } kept)
+            {
+                var names = string.Join(", ", kept.Select(name => name?.ToString()));
+                this._toastService.ShowWarning(L(
+                    $"The clean-up marked these accounts, but they may still own characters, so they were not deleted. Please restore them: {names}",
+                    $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
+            }
+
+            if (result["purged"] is System.Text.Json.Nodes.JsonArray { Count: > 0 })
+            {
+                this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
+            }
+            else
+            {
+                this._toastService.ShowInfo(L("No account was deleted.", "Không có tài khoản nào bị xóa."));
+            }
         }
         catch (Exception ex)
         {

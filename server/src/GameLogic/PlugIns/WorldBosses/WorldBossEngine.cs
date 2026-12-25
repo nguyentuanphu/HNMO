@@ -96,6 +96,17 @@ public sealed class WorldBossEngine
     };
 
     /// <summary>
+    /// Gets the life of a boss.
+    /// </summary>
+    /// <param name="boss">The boss.</param>
+    /// <param name="monsterHealth">The life of its monster.</param>
+    /// <returns>The life; <c>null</c>, if it's the one of the monster.</returns>
+    public static int? HealthOf(WorldBossDefinition boss, double monsterHealth)
+        => double.IsFinite(boss.LifeFactor) && boss.LifeFactor > 0 && Math.Abs(boss.LifeFactor - 1) > 0.0001
+            ? (int)Math.Clamp(monsterHealth * Math.Clamp(boss.LifeFactor, WorldBossDefinition.MinimumLifeFactor, WorldBossDefinition.MaximumLifeFactor), 1, int.MaxValue)
+            : null;
+
+    /// <summary>
     /// Fills a text of a boss.
     /// </summary>
     /// <param name="template">The text with {boss}, {map}, {minutes}, {x}, {y}, {killer} and {top}.</param>
@@ -359,7 +370,7 @@ public sealed class WorldBossEngine
             {
                 var share = total > 0 ? entry.Damage * 100.0 / total : 0;
                 var tiers = new List<string>();
-                if (RankTier(rank) is { } rankTier)
+                if (RankTier(rank) is { } rankTier && (share >= boss.RankMinimumPercent || entry == ranked[0].Entry))
                 {
                     tiers.Add(rankTier);
                 }

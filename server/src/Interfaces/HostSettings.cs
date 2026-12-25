@@ -57,6 +57,27 @@ public sealed class HostSettings
     public int GameAddressRefreshSeconds { get; set; } = 300;
 
     /// <summary>
+    /// Gets or sets a value indicating whether automatic router port forwarding (UPnP IGD / NAT-PMP / PCP) is enabled.
+    /// Defaults to <see langword="false"/> so no router requests occur until the host explicitly enables it.
+    /// </summary>
+    public bool UpnpEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
+    /// </summary>
+    public bool UpnpIncludeWebPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether enabled realm game ports are included in automatic router port forwarding.
+    /// </summary>
+    public bool UpnpIncludeGamePorts { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the requested router port-mapping lease duration in seconds (300 to 86400, default 3600).
+    /// </summary>
+    public int UpnpLeaseDurationSeconds { get; set; } = 3600;
+
+    /// <summary>
     /// Gets or sets the URLs the web bridge listens on.
     /// </summary>
     public string WebUrls { get; set; } = "http://0.0.0.0:8080";
@@ -201,6 +222,12 @@ public sealed class HostSettings
     /// </summary>
     public const string ClassicEnabledKey = "ClassicEnabled";
 
+    /// <summary>Gets or sets a value indicating whether pinned standalone Shared Host mode is enabled (<c>HNMO_HOST_MODE=shared</c> owning <see cref="AdminPort"/> and <see cref="ConnectServerPort"/> with split per-realm databases).</summary>
+    public bool StandaloneSharedHostMode { get; set; }
+
+    /// <summary>Gets or sets the shared host database name (default <c>hnmo</c>).</summary>
+    public string SharedHostDatabaseName { get; set; } = "hnmo";
+
     /// <summary>
     /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.
     /// When <c>false</c> (S9-only or Classic-only host), S6.3 game ports are closed and hidden.
@@ -251,6 +278,28 @@ public sealed class HostSettings
     public IReadOnlySet<string>? VerifiedGrandfatheredSeasons { get; internal set; }
 
     /// <summary>
+    /// Gets the one season which had characters before 1.0.8, when it was the only one. It gives no further season; it
+    /// is the one that runs when more seasons are on than the host may run.
+    /// </summary>
+    [JsonIgnore]
+    public string? OnlyOldSeason { get; internal set; }
+
+    /// <summary>Gets a value indicating whether the Season 9 data pack is missing, so that Season 9 can't run although it is on.</summary>
+    [JsonIgnore]
+    public bool IsSeasonNineDataMissing { get; internal set; }
+
+    /// <summary>Gets a check whether the folder has a verified Hub link; <see langword="null"/> counts as not linked.</summary>
+    [JsonIgnore]
+    internal Func<bool>? HubLinkCheck { get; set; }
+
+    /// <summary>
+    /// Gets or sets how a server program asks for the primary season the launcher has written down
+    /// (<see cref="PrimarySeasonFile"/>); not set in the launcher itself.
+    /// </summary>
+    [JsonIgnore]
+    internal Func<string?>? LaunchedPrimaryCheck { get; set; }
+
+    /// <summary>
     /// Gets or sets unrecognized JSON extension properties so save/load round-trips preserve future flags.
     /// </summary>
     [JsonExtensionData]
@@ -271,6 +320,13 @@ public sealed class HostSettings
     public bool IsOldCopy { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether these settings come from memory, because the file was taken away while HNMO
+    /// runs. They may be saved while the file is missing, but not over one which was put back.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsFromMissingFile { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether at least one runnable playable game realm is enabled
     /// (Season 6.3, Season 9, or Classic when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is true).
     /// </summary>
@@ -286,9 +342,9 @@ public sealed class HostSettings
     public string LicenseFilePath { get; set; } = "license.hnmo";
 
     /// <summary>
-    /// The current version identifier of the host responsibility disclaimer.
+    /// The current version of the agreement a host accepts (<see cref="HostAgreement"/> has its text).
     /// </summary>
-    public const string CurrentHostDisclaimerVersion = "2026-12-10";
+    public const string CurrentHostDisclaimerVersion = "2026-12-24";
 
     /// <summary>
     /// Gets or sets the host timezone ID for the admin panel and daily schedules.
@@ -303,12 +359,13 @@ public sealed class HostSettings
     public string HostUpdateQuietTime { get; set; } = "04:00";
 
     /// <summary>
-    /// Gets or sets the UTC timestamp when the host accepted the software developer disclaimer.
+    /// Gets or sets when the host accepted the agreement with the first account (UTC). For the reader of the settings
+    /// only: whether the current agreement is accepted, <see cref="HostAgreementLog"/> says.
     /// </summary>
     public DateTimeOffset? HostDisclaimerAcceptedAtUtc { get; set; }
 
     /// <summary>
-    /// Gets or sets the version of the host disclaimer that was accepted.
+    /// Gets or sets the version of the agreement accepted with the first account.
     /// </summary>
     public string? HostDisclaimerVersion { get; set; }
 
@@ -494,14 +551,40 @@ public sealed class HostSettings
         VerifiedGrandfatheredSeasons = this.VerifiedGrandfatheredSeasons is { } vs
             ? new HashSet<string>(vs, StringComparer.OrdinalIgnoreCase)
             : null,
+        OnlyOldSeason = this.OnlyOldSeason,
+        IsSeasonNineDataMissing = this.IsSeasonNineDataMissing,
+        HubLinkCheck = this.HubLinkCheck,
+        LaunchedPrimaryCheck = this.LaunchedPrimaryCheck,
     };
 
-    /// <summary>Gets the active primary regular season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
+    /// <summary>
+    /// Gets the primary season (<c>s6</c>, <c>s9</c>, or <c>classic</c>): the one whose program has the admin panel and
+    /// the game port HNMO shows. It is the first one which is on and may run; a season which is on but must stay off
+    /// (see <see cref="HnmoSeasonInstance.SeasonsWithoutHubLink"/>) is never the primary one while another one runs.
+    /// </summary>
     /// <returns>The primary season key.</returns>
-    public string GetPrimarySeason() =>
+    public string GetPrimarySeason()
+    {
+        var first = this.GetFirstSeasonWhichIsOn();
+        if (HnmoSeasonInstance.EnabledPlayableSeasons(this).Count <= SeasonAdmissionRules.UnlinkedMaxSeasons)
+        {
+            return first;
+        }
+
+        var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(this);
+        if (withoutLink.Contains(first) || withoutLink.FirstOrDefault(s => s != HnmoSeasonInstance.Arena) is not { } running)
+        {
+            return first;
+        }
+
+        // Linked: every season which is on runs, but one the start had left off only once the host starts it.
+        return this.HubLinkCheck?.Invoke() is true && this.LaunchedPrimaryCheck?.Invoke() != running ? first : running;
+    }
+
+    private string GetFirstSeasonWhichIsOn() =>
         this.SeasonSixEnabled
             ? HnmoSeasonInstance.SeasonSix
-            : this.SeasonNineEnabled
+            : this.SeasonNineEnabled && !this.IsSeasonNineDataMissing
                 ? HnmoSeasonInstance.SeasonNine
                 : HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
                     ? HnmoSeasonInstance.Classic
@@ -531,15 +614,29 @@ public sealed class HostSettings
 
     private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
+    /// <summary>Gets the active primary AdminPanel HTTP port (pinned <see cref="AdminPort"/> in <see cref="StandaloneSharedHostMode"/>; otherwise the one of the primary season, <see cref="GetPrimarySeason"/>).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
-        this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(this.GetPrimarySeason());
+        this.StandaloneSharedHostMode
+            ? this.AdminPort
+            : this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(this.GetPrimarySeason());
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
+    /// <summary>Gets the active primary ConnectServer TCP port (pinned <see cref="ConnectServerPort"/> in <see cref="StandaloneSharedHostMode"/>; otherwise the one of the primary season, <see cref="GetPrimarySeason"/>).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
-        this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.GetPrimarySeason());
+        this.StandaloneSharedHostMode
+            ? this.ConnectServerPort
+            : this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.GetPrimarySeason());
+
+    /// <summary>Gets the owner identifier of the AdminPanel host (<c>shared</c> in <see cref="StandaloneSharedHostMode"/>; otherwise <see cref="GetPrimarySeason"/>).</summary>
+    /// <returns>The AdminPanel host identifier.</returns>
+    public string GetAdminPanelHostSeason() =>
+        this.StandaloneSharedHostMode ? "shared" : this.GetPrimarySeason();
+
+    /// <summary>Gets the ConnectServer host mode (<see cref="HnmoHostMode.Shared"/> in <see cref="StandaloneSharedHostMode"/>; otherwise <see cref="HnmoHostMode.AllInOne"/>).</summary>
+    /// <returns>The ConnectServer host mode.</returns>
+    public HnmoHostMode GetConnectServerHostMode() =>
+        this.StandaloneSharedHostMode ? HnmoHostMode.Shared : HnmoHostMode.AllInOne;
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers

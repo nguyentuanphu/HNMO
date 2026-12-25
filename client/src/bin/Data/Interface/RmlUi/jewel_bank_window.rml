@@ -1,31 +1,49 @@
 <rml>
 <head>
 	<title>HNMO Jewel Bank</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="jewel_bank_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="jewel_bank_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="jb_close">×</div>
-		</div>
-		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-		<div class="hnmo-scroll" data-if="loading == false">
-			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+<body template="hnmo_window" data-model="jewel_bank_window" data-panel="390">
+	<div class="hnmo-close" data-event-click="jb_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-scroll hnmo-scroll-mid scroll-pane" data-if="loading == false">
+		<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+		<div class="hnmo-line hnmo-muted hnmo-center" data-if="fee_text != ''">{{fee_text}}</div>
+		<div data-if="has_rows">
+			<div class="hnmo-input-row">
+				<div class="hnmo-line">{{amount_label}}</div>
+				<input type="text" class="text-field" maxlength="2" data-value="amount_input"/>
+			</div>
 			<div class="hnmo-row" data-for="r : rows">
-				<span class="hnmo-row-title">{{r.name}}: {{r.count}}</span>
-				<div class="hnmo-footer">
-					<div class="hnmo-btn" data-event-click="jb_deposit(r.id)">{{deposit_label}}</div>
-					<div class="hnmo-btn" data-event-click="jb_withdraw(r.id)">{{withdraw_label}}</div>
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title">{{r.name}}</span>
+					<span class="hnmo-row-sub">{{r.balance}}</span>
+					<span class="hnmo-row-sub hnmo-muted" data-if="r.bound_balance != ''">{{r.bound_balance}}</span>
+				</div>
+				<div>
+					<div class="hnmo-actions">
+						<div class="hnmo-btn" data-class-disabled="ready == false || r.bag_slot &lt; 0" data-event-click="jb_deposit(r.key)">{{r.deposit_label}}</div>
+						<div class="hnmo-btn" data-class-disabled="ready == false || r.can_withdraw == false" data-event-click="jb_withdraw(r.key)">{{withdraw_label}}</div>
+					</div>
+					<div class="hnmo-actions" data-if="r.can_withdraw_bound">
+						<div class="hnmo-btn" data-class-disabled="ready == false" data-event-click="jb_withdraw_bound(r.key)">{{withdraw_bound_label}}</div>
+					</div>
 				</div>
 			</div>
-			<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
+			<div class="hnmo-row" data-if="offers_master">
+				<div class="hnmo-row-text">
+					<span class="hnmo-row-title">{{master_head}}</span>
+					<span class="hnmo-row-sub">{{master_text}}</span>
+				</div>
+				<div class="hnmo-btn" data-class-disabled="ready == false || can_clear_master == false" data-event-click="jb_clear_master">{{clear_master_label}}</div>
+			</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="jb_refresh">{{refresh_label}}</div>
-			<div class="hnmo-btn" data-event-click="jb_close">{{close_label}}</div>
-		</div>
+	</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn hnmo-btn-primary" data-if="has_rows" data-class-disabled="ready == false || can_deposit_all == false" data-event-click="jb_deposit_all">{{deposit_all_label}}</div>
+		<div class="hnmo-btn" data-event-click="jb_refresh">{{refresh_label}}</div>
+		<div class="hnmo-btn" data-event-click="jb_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

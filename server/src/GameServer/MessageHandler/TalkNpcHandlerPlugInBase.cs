@@ -28,6 +28,11 @@ internal abstract class TalkNpcHandlerPlugInBase : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < TalkToNpcRequest.Length)
+        {
+            return;
+        }
+
         TalkToNpcRequest message = packet;
         if (player.CurrentMap?.GetObject(message.NpcId) is NonPlayerCharacter npc)
         {

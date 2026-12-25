@@ -1,10 +1,12 @@
 // HNMO In-Game Escrow Contracts window (Shift+F6, /contract, or the phone menu).
 // Uses F5 4C (HnmoEscrowCommand) and F5 4D (HnmoEscrowState).
 
+import { coinName } from '../coinNames.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from '../vietqr.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface EscrowHostVndDto {
   sellerBankBin?: string;
@@ -224,8 +226,8 @@ const BANK_PRESETS: ReadonlyArray<{ bin: string; name: string }> = [
 ];
 
 export function currencyLabel(raw: number | string): string {
-  if (typeof raw === 'number') return CURRENCY_BY_INDEX[raw] ?? String(raw);
-  return raw;
+  if (typeof raw === 'number') return coinName(CURRENCY_BY_INDEX[raw] ?? String(raw));
+  return coinName(raw);
 }
 
 export function statusLabel(raw: number | string): string {
@@ -278,6 +280,15 @@ export interface EscrowWindowOptions {
 
 type EscrowTab = 'open' | 'create' | 'history';
 
+/** The command is a packet of at most 255 bytes; five of them come before the text. */
+const MAX_COMMAND_BYTES = 250;
+
+/** The text of a command without its empty fields: the server reads a missing field as empty, 0 or false. */
+export function escrowCommandJson(payload: Record<string, unknown>): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(payload).filter(([, value]) =>
+    value !== '' && value !== 0 && value !== false && value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0))));
+}
+
 export class EscrowWindow {
   private readonly panel: HnmoPanel;
   private state: EscrowStatePayload | null = null;
@@ -323,6 +334,7 @@ export class EscrowWindow {
   }
 
   open(tab: EscrowTab = 'open'): void {
+    if (refusedInArena()) return;
     this.activeTab = tab;
     this.panel.open();
     this.requestState();
@@ -414,6 +426,30 @@ export class EscrowWindow {
   private sendAction(action: number, payload: Record<string, unknown>): void {
     if (action !== 0) {
       if (this.actionInFlight) return;
+      if ((action === 1 || action === 2 || action === 5 || action === 11) && typeof payload.clientRequestId !== 'string') {
+        const key = `${action}:${String(payload.contractId ?? this.createMode)}:${String(payload.priceAmount ?? '')}:${String(payload.targetBuyer ?? '')}`;
+        payload = { ...payload, clientRequestId: this.nextClientRequestId(key) };
+      }
+    }
+    const json = escrowCommandJson(payload);
+    if (new TextEncoder().encode(json).length > MAX_COMMAND_BYTES) {
+      if (action === 8 && payload.receiptBase64) {
+        // A picture never fits. The payer decides whether to go on without it.
+        this.pendingReceiptMime = '';
+        this.pendingReceiptBase64 = '';
+        this.options.message(this.t(
+          "Not sent: the receipt picture can't be sent from the game. Press I've Paid again to send without it, and keep the picture.",
+          'Chưa gửi được: game không gửi được ảnh biên lai. Bấm lại "Tôi đã chuyển khoản" để gửi không kèm ảnh, và hãy giữ lại ảnh.',
+        ));
+        return;
+      }
+      this.options.message(this.t(
+        'Not sent: the texts are too long together. Please shorten them, for example the names.',
+        'Chưa gửi được: các nội dung nhập cộng lại quá dài. Hãy viết ngắn hơn, ví dụ phần tên.',
+      ));
+      return;
+    }
+    if (action !== 0) {
       this.actionInFlight = true;
       if (this.actionLockTimer !== null) {
         window.clearTimeout(this.actionLockTimer);
@@ -423,13 +459,9 @@ export class EscrowWindow {
         this.actionLockTimer = null;
         if (this.panel.isOpen()) this.render();
       }, 8000);
-      if ((action === 1 || action === 2 || action === 5 || action === 11) && typeof payload.clientRequestId !== 'string') {
-        const key = `${action}:${String(payload.contractId ?? this.createMode)}:${String(payload.priceAmount ?? '')}:${String(payload.targetBuyer ?? '')}`;
-        payload = { ...payload, clientRequestId: this.nextClientRequestId(key) };
-      }
       if (this.panel.isOpen()) this.render();
     }
-    this.options.send('HnmoEscrowCommand', { Action: action, Payload: JSON.stringify(payload) });
+    this.options.send('HnmoEscrowCommand', { Action: action, Payload: json });
   }
 
   private render(): void {
@@ -514,7 +546,7 @@ export class EscrowWindow {
     if (!s) {
       const loading = document.createElement('p');
       loading.textContent = this.t('Loading contracts...', 'Đang tải hợp đồng...');
-      root.append(loading);
+      root.append(loadingLine(loading));
       return;
     }
 
@@ -944,7 +976,7 @@ export class EscrowWindow {
       row3.append(vndWrap);
       if (this.createMode === 'DirectVnd') {
         const bondWrap = this.labeledInput(
-          this.t(`Seller Bond (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`, `Cọc người bán (${s.directVndServiceFeeCurrency ?? 'WCoinC'})`),
+          this.t(`Seller Bond (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`, `Cọc người bán (${currencyLabel(s.directVndServiceFeeCurrency ?? 'WCoinC')})`),
           this.sellerBondInput,
           'number',
           (v) => { this.sellerBondInput = v; },
@@ -962,7 +994,7 @@ export class EscrowWindow {
       for (const c of s.allowedCurrencies ?? ['WCoinC', 'Zen']) {
         const opt = document.createElement('option');
         opt.value = c;
-        opt.textContent = c;
+        opt.textContent = currencyLabel(c);
         opt.selected = this.priceCurrency === c;
         cSel.append(opt);
       }
@@ -1059,8 +1091,8 @@ export class EscrowWindow {
     const feeBox = document.createElement('div');
     feeBox.style.cssText = 'font-size:12px;color:#f1cf7a;padding:6px 8px;border:1px dashed #6b5528;border-radius:5px;background:#151412;';
     feeBox.textContent = this.t(
-      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
-      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${this.priceCurrency} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Fee (${s.feePercent}%, paid by ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Buyer pays: ${feePreview.buyerTotalDebit.toLocaleString()} | You receive: ${feePreview.netSellerProceeds.toLocaleString()}`,
+      `Phí (${s.feePercent}%, bên trả: ${s.feePayer}): ${feePreview.totalFee.toLocaleString()} ${currencyLabel(this.priceCurrency)} | Người mua trả: ${feePreview.buyerTotalDebit.toLocaleString()} | Thực nhận: ${feePreview.netSellerProceeds.toLocaleString()}`,
     );
     form.append(feeBox);
 
@@ -1198,7 +1230,7 @@ export class EscrowWindow {
       const convBtn = document.createElement('button');
       convBtn.type = 'button';
       convBtn.className = 'hnmo-btn';
-      convBtn.textContent = this.t(`Convert to WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang WCoinC (1->${s.tradeCreditToCoinRate ?? 1})`);
+      convBtn.textContent = this.t(`Convert to ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`, `Đổi sang ${coinName('WCoinC')} (1->${s.tradeCreditToCoinRate ?? 1})`);
       convBtn.style.cssText = 'padding:4px 10px;border-radius:4px;border:1px solid #4895ef;background:#172236;color:#cde4ff;cursor:pointer;font:inherit;';
       convBtn.addEventListener('click', () => this.sendAction(14, { units: Math.max(1, Number.parseInt(this.tcUnitsInput || '0', 10) || 0), pin: this.pinInput }));
 

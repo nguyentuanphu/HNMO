@@ -33,6 +33,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DiscordSetup : IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     /// <summary>
     /// Keeps status refreshes from creating excessive Discord requests.
     /// </summary>
@@ -316,7 +318,7 @@ public partial class DiscordSetup : IDisposable
 
     private void OnIntegrationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _ = this.InvokeAsync(() =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, () =>
         {
             if (this.Bot?.ServerState == ServerState.Started)
             {
@@ -375,7 +377,12 @@ public partial class DiscordSetup : IDisposable
     {
         try
         {
-            var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+            if (await this.GameConfigurationSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true) is not { } gameConfiguration)
+            {
+                this._isPublisherActive = null;
+                return;
+            }
+
             var publisher = gameConfiguration.PlugInConfigurations.FirstOrDefault(configuration => configuration.TypeId == typeof(GameEventPublisherPlugIn).GUID);
             this._isPublisherActive = publisher?.IsActive ?? false;
             var publisherSettings = publisher?.GetConfiguration<GameEventPublisherConfiguration>(new ByDataSourceReferenceHandler(this.GameConfigurationSource))

@@ -15,8 +15,8 @@
     h1 { margin: 0; color: var(--gold); letter-spacing: .04em; font-size: 28px; }
     h2 { margin: 0 0 4px; font-size: 18px; }
     a { color: var(--gold); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
-    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 12px; align-content: start; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 12px; align-content: start; min-width: 0; }
     .panel p { margin: 0; color: var(--muted); font-size: 14px; }
     label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
     input { background: #151a26; color: var(--text); border: 1px solid #2c3446; border-radius: 6px; padding: 8px 10px; font: inherit; }
@@ -25,7 +25,8 @@
     .message { margin: 0; font-size: 14px; }
     .message.error { color: var(--error); }
     .message.ok { color: var(--ok); }
-    .coins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .coins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 420px) { .coins { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); } }
     .coin { background: #151a26; border-radius: 8px; padding: 10px; text-align: center; }
     .coin strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
     .coin span { font-size: 12px; color: var(--muted); }
@@ -35,7 +36,7 @@
     .langs button { padding: 3px 8px; font-size: 12px; background: transparent; color: var(--gold); }
     .langs button[aria-pressed="true"] { background: var(--gold); color: #1a1408; }
     .reset-cards { display: grid; gap: 12px; }
-    .reset-card { background: #151a26; border: 1px solid #2c3446; border-radius: 8px; padding: 14px; display: grid; gap: 8px; }
+    .reset-card { background: #151a26; border: 1px solid #2c3446; border-radius: 8px; padding: 14px; display: grid; gap: 8px; min-width: 0; }
     .reset-card h3 { margin: 0; font-size: 16px; color: var(--gold); }
     .reset-card .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
     .reset-card .facts strong { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -101,8 +102,8 @@
       <div id="accountAuthLinks"><p data-auth-text="newHere">No account yet?</p><button type="button" id="accountCreateButton" data-auth-text="register">Create an account</button></div>
       <div id="accountGoogle"><div id="google-button" hidden></div><p id="google-message" role="status"></p></div>
     </section>
-    <p id="accountMessage" role="status" aria-live="polite"></p>
-    <button type="button" id="accountRetrySession" hidden>Refresh</button>
+    <p id="accountMessage" class="message" role="status" aria-live="polite"></p>
+    <button type="button" id="accountRetrySession" hidden data-at="tryAgain" data-at-title="tryAgainHint">Try again</button>
     <button type="button" id="accountRetryLogout" hidden>Log out</button>
     <div id="accountDashboard" data-no-i18n hidden>
       <div id="accountToolbar" hidden>
@@ -275,7 +276,7 @@
         intro: 'A code may allow one claim per network or browser device. People sharing Wi-Fi may share this limit. Enter a gift code for one of your characters: coins go to the account, zen and items to the character (they arrive in its bag when it\'s in the game). In the game you can also type /code CODE.',
         off: 'Gift codes can\'t be entered on the website on this server: use /code CODE in the game.',
         loginWrong: 'Wrong account name or password.', noCharacters: 'This account has no character yet: create one in the game first.',
-        server: 'The game server didn\'t answer. Try again later.', busy: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.',
+        server: 'The game server didn\'t answer. Try again later.', busy: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel and use API keys to create an Operator key.',
         chooseCharacter: 'Choose the character.', level: 'level', resets: 'resets',
         Ok: 'Gift code %code accepted for %character: %reward.', Invalid: 'That gift code doesn\'t exist (%tries tries left).',
         TooManyTries: 'Too many wrong codes. Try again after %retry (Sydney time).', Disabled: 'This gift code is switched off.',
@@ -290,7 +291,7 @@
         intro: 'Gift code có thể giới hạn một lần nhận cho mỗi mạng hoặc thiết bị trình duyệt. Người dùng chung Wi-Fi có thể dùng chung hạn mức này. Nhập gift code cho một nhân vật của bạn: coin vào tài khoản, zen và vật phẩm vào nhân vật (vào túi đồ khi nhân vật ở trong game). Trong game bạn cũng có thể gõ /code MÃ.',
         off: 'Máy chủ này không cho nhập gift code trên website: hãy dùng /code MÃ trong game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', noCharacters: 'Tài khoản này chưa có nhân vật: hãy tạo nhân vật trong game trước.',
-        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.',
+        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.',
         chooseCharacter: 'Hãy chọn nhân vật.', level: 'cấp', resets: 'reset',
         Ok: 'Đã nhận gift code %code cho %character: %reward.', Invalid: 'Gift code không đúng (còn %tries lần thử).',
         TooManyTries: 'Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau %retry (giờ Sydney).', Disabled: 'Gift code này đang tạm khóa.',
@@ -394,7 +395,7 @@
         title: 'Resets and stats', account: 'Account name', password: 'Password', login: 'Show my characters',
         intro: 'Reset or relife your characters, add or clear stat points and switch the delegated reset (the server resets your character while it\'s offline leveling). Changes need the account out of the game (and not offline leveling). Days are Sydney days.',
         off: 'The reset system is switched off on this server.', loginWrong: 'Wrong account name or password.', noCharacters: 'This account has no character yet: create one in the game first.',
-        server: 'The game server didn\'t answer. Try again later.', busyRequests: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.',
+        server: 'The game server didn\'t answer. Try again later.', busyRequests: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel and use API keys to create an Operator key.',
         level: 'Level', resets: 'Resets', relifes: 'Relifes', today: 'Today', month: 'This month', freePoints: 'Free points', zen: 'Zen', vip: 'VIP',
         noLimit: 'no limit', nextReset: 'Next reset: level %level, %cost.', nextRelife: 'Relife: %needed resets, level %level, %cost.', free: 'free',
         reset: 'Reset', relife: 'Relife', addPoints: 'Add points', clearStats: 'Clear stats', clearCost: 'Clear stats (%cost)',
@@ -406,7 +407,7 @@
         OkOn: 'The delegated reset of %name is on.', OkOff: 'The delegated reset of %name is off.',
         Off: 'Resets are switched off.', NoTier: 'There is no reset tier for this reset count.', MaximumResets: '%name has the most resets (%max).', LevelTooLow: 'This needs level %level.',
         DailyLimit: 'No more resets today (%today/%limit). Come back tomorrow.', DelegatedDailyLimit: 'No more delegated resets today.', NotEnoughZen: 'Not enough zen in the bag: it costs %cost.',
-        NotEnoughCoins: 'Not enough coins: it costs %cost.', NotEnoughItems: 'Items missing in the bag: %items.', RelifeOff: 'Relifes are switched off.', ResetsTooLow: 'A relife needs %needed resets.',
+        NotEnoughCoins: 'Not enough coins: it costs %cost.', NotEnoughItems: 'Items missing in the bag: %items. Worn and locked items don\'t count.', RelifeOff: 'Relifes are switched off.', ResetsTooLow: 'A relife needs %needed resets.',
         MaximumRelifes: '%name has the most relifes (%max).', RelifeDailyLimit: 'No more relifes today.', Online: 'The account is in the game or offline leveling: leave the game first.',
         NotAllowed: 'The website may not do this on this server.', NotEnoughPoints: 'Not enough free points.', NothingToAdd: 'Enter the points to add.', StatMaximum: 'A stat would go over its maximum.',
         NothingToClear: 'There is nothing to clear.', Failed: 'The change wasn\'t saved. Try again.',
@@ -415,7 +416,7 @@
         title: 'Reset và điểm', account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Xem nhân vật của tôi',
         intro: 'Reset hoặc relife nhân vật, cộng hoặc tẩy điểm và bật/tắt ủy thác reset (máy chủ tự reset khi nhân vật treo máy offline). Thay đổi cần tài khoản đã thoát game (và không treo máy). Ngày tính theo giờ Sydney.',
         off: 'Hệ thống reset đang tắt trên máy chủ này.', loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', noCharacters: 'Tài khoản này chưa có nhân vật: hãy tạo nhân vật trong game trước.',
-        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busyRequests: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.',
+        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busyRequests: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.',
         level: 'Cấp', resets: 'Reset', relifes: 'Relife', today: 'Hôm nay', month: 'Tháng này', freePoints: 'Điểm tự do', zen: 'Zen', vip: 'VIP',
         noLimit: 'không giới hạn', nextReset: 'Reset tiếp theo: cấp %level, %cost.', nextRelife: 'Relife: %needed lần reset, cấp %level, %cost.', free: 'miễn phí',
         reset: 'Reset', relife: 'Relife', addPoints: 'Cộng điểm', clearStats: 'Tẩy điểm', clearCost: 'Tẩy điểm (%cost)',
@@ -427,7 +428,7 @@
         OkOn: 'Đã bật ủy thác reset cho %name.', OkOff: 'Đã tắt ủy thác reset cho %name.',
         Off: 'Hệ thống reset đang tắt.', NoTier: 'Không có mức reset cho số lần reset này.', MaximumResets: '%name đã đạt số lần reset tối đa (%max).', LevelTooLow: 'Cần cấp %level.',
         DailyLimit: 'Hôm nay đã hết lượt reset (%today/%limit). Hãy quay lại vào ngày mai.', DelegatedDailyLimit: 'Hôm nay đã hết lượt ủy thác reset.', NotEnoughZen: 'Không đủ zen trong túi: cần %cost.',
-        NotEnoughCoins: 'Không đủ coin: cần %cost.', NotEnoughItems: 'Thiếu vật phẩm trong túi: %items.', RelifeOff: 'Relife đang tắt.', ResetsTooLow: 'Relife cần %needed lần reset.',
+        NotEnoughCoins: 'Không đủ coin: cần %cost.', NotEnoughItems: 'Thiếu vật phẩm trong túi: %items. Đồ đang mặc và vật phẩm bị khóa không được tính.', RelifeOff: 'Relife đang tắt.', ResetsTooLow: 'Relife cần %needed lần reset.',
         MaximumRelifes: '%name đã đạt số relife tối đa (%max).', RelifeDailyLimit: 'Hôm nay đã hết lượt relife.', Online: 'Tài khoản đang trong game hoặc treo máy: hãy thoát game trước.',
         NotAllowed: 'Website không được làm việc này trên máy chủ này.', NotEnoughPoints: 'Không đủ điểm tự do.', NothingToAdd: 'Hãy nhập số điểm muốn cộng.', StatMaximum: 'Một chỉ số sẽ vượt mức tối đa.',
         NothingToClear: 'Không có gì để tẩy.', Failed: 'Thay đổi chưa được lưu. Hãy thử lại.',
@@ -634,7 +635,7 @@
         missing: 'The account wasn\'t found.', Locked: '%name is locked.', AlreadyLocked: '%name is locked already.', UnlockCancelled: 'The unlock of %name was cancelled.',
         UnlockStarted: '%name unlocks at %at.', UnlockWaiting: '%name already waits for its unlock.', Unlocked: '%name is unlocked.', NotLocked: '%name isn\'t locked.',
         TooMany: 'You locked the most items you may.', Off: 'The item lock is switched off.', noItem: 'That item isn\'t on your account any more.', needPin: 'Enter your second password for the unlock.',
-        loginWrong: 'The account name or password is wrong.', busyRequests: 'Too many requests: wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.', server: 'The server didn\'t answer. Try again later.',
+        loginWrong: 'The account name or password is wrong.', busyRequests: 'Too many requests: wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel and use API keys to create an Operator key.', server: 'The server didn\'t answer. Try again later.',
       },
       vi: {
         title: 'Bảo vệ tài khoản', account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Xem bảo vệ tài khoản',
@@ -658,7 +659,7 @@
         missing: 'Không tìm thấy tài khoản.', Locked: 'Đã khóa %name.', AlreadyLocked: '%name đã bị khóa rồi.', UnlockCancelled: 'Đã hủy mở khóa %name.',
         UnlockStarted: '%name sẽ mở khóa lúc %at.', UnlockWaiting: '%name đang chờ mở khóa.', Unlocked: 'Đã mở khóa %name.', NotLocked: '%name không bị khóa.',
         TooMany: 'Bạn đã khóa tối đa số vật phẩm.', Off: 'Khóa vật phẩm đang tắt.', noItem: 'Vật phẩm này không còn trong tài khoản.', needPin: 'Hãy nhập mật khẩu cấp 2 để mở khóa.',
-        loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', busyRequests: 'Quá nhiều yêu cầu: hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.', server: 'Máy chủ không trả lời. Hãy thử lại sau.',
+        loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', busyRequests: 'Quá nhiều yêu cầu: hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.', server: 'Máy chủ không trả lời. Hãy thử lại sau.',
       },
     };
     const $ = (id) => document.getElementById(id);

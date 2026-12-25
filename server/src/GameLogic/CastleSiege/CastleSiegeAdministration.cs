@@ -5,7 +5,9 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.Persistence;
 
 /// <summary>
 /// Provides serialized administrative operations and read-only status snapshots for one Castle Siege plug-in.
@@ -49,6 +51,7 @@ public sealed class CastleSiegeAdministration
                 return null;
             }
 
+            var rewardItem = context.Configuration.RewardItemDefinition;
             snapshot = new CastleSiegeAdministrationSnapshot(
                 context.CurrentState,
                 context.StateStartTimeUtc,
@@ -68,7 +71,12 @@ public sealed class CastleSiegeAdministration
                         registration.Marks,
                         registration.RegistrationOrder))
                     .ToList(),
-                CreateNpcSnapshots(context));
+                CreateNpcSnapshots(context),
+                rewardItem is null ? null : (byte)rewardItem.Group,
+                rewardItem?.Number,
+                context.Configuration.GuildScoreCastleSiege,
+                context.Configuration.GuildScoreCastleSiegeMembers,
+                context.Configuration.ParticipantRewardMinSeconds);
         }
         finally
         {
@@ -161,6 +169,7 @@ public sealed class CastleSiegeAdministration
             if (ownershipChanged)
             {
                 await context.SaveOwnerAsync().ConfigureAwait(false);
+                await CastleSiegeGuildSelector.UpdateAfterOwnerChangeAsync(context).ConfigureAwait(false);
             }
         }
         finally
@@ -356,6 +365,116 @@ public sealed class CastleSiegeAdministration
             }
 
             await context.RemoveRegistrationAsync(registration).ConfigureAwait(false);
+            return CastleSiegeAdministrationResult.Succeeded;
+        }
+        finally
+        {
+            context.ExecutionLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Updates the Castle Siege reward item, guild scores, and minimum participation time.
+    /// </summary>
+    /// <param name="gameContext">The game context which hosts the Castle Siege event.</param>
+    /// <param name="rewardItemGroup">The reward item group, or <see langword="null"/> for no item reward.</param>
+    /// <param name="rewardItemNumber">The reward item number, or <see langword="null"/> for no item reward.</param>
+    /// <param name="guildScoreCastleSiege">The guild score awarded to the winning guild.</param>
+    /// <param name="guildScoreCastleSiegeMembers">The guild score awarded to winning alliance member guilds.</param>
+    /// <param name="participantRewardMinSeconds">The minimum participation time in seconds for the item reward.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public async ValueTask<CastleSiegeAdministrationResult> SetRewardsAsync(
+        IGameContext gameContext,
+        byte? rewardItemGroup,
+        short? rewardItemNumber,
+        int guildScoreCastleSiege,
+        int guildScoreCastleSiegeMembers,
+        int participantRewardMinSeconds)
+    {
+        if (guildScoreCastleSiege < 0
+            || guildScoreCastleSiegeMembers < 0
+            || participantRewardMinSeconds < 0)
+        {
+            return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.RewardOutOfRange);
+        }
+
+        if (rewardItemGroup.HasValue != rewardItemNumber.HasValue)
+        {
+            return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.RewardItemNotFound);
+        }
+
+        var context = this._plugIn.GetContext(gameContext);
+        if (context is null)
+        {
+            return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+        }
+
+        await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!context.IsInitialized)
+            {
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+            }
+
+            ItemDefinition? rewardDefinition = null;
+            if (rewardItemGroup is { } group && rewardItemNumber is { } number)
+            {
+                rewardDefinition = context.GameContext.Configuration.Items
+                    .FirstOrDefault(item => item.Group == group && item.Number == number);
+                if (rewardDefinition is null)
+                {
+                    return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.RewardItemNotFound);
+                }
+            }
+
+            using var persistence = context.GameContext.PersistenceContextProvider.CreateNewTypedContext(
+                typeof(CastleSiegeConfiguration),
+                false,
+                context.GameContext.Configuration);
+            var persistentConfig = context.Configuration is IIdentifiable identifiableConfig
+                ? await persistence.GetByIdAsync<CastleSiegeConfiguration>(identifiableConfig.Id).ConfigureAwait(false)
+                : (await persistence.GetAsync<CastleSiegeConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+            if (persistentConfig is null)
+            {
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.NotInitialized);
+            }
+
+            ItemDefinition? persistentItem = null;
+            if (rewardDefinition is not null)
+            {
+                persistentItem = rewardDefinition is IIdentifiable identifiableItem
+                    ? await persistence.GetByIdAsync<ItemDefinition>(identifiableItem.Id).ConfigureAwait(false)
+                    : (await persistence.GetAsync<ItemDefinition>().ConfigureAwait(false))
+                        .FirstOrDefault(item => item.Group == rewardDefinition.Group && item.Number == rewardDefinition.Number);
+                if (persistentItem is null)
+                {
+                    return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.RewardItemNotFound);
+                }
+            }
+
+            var previousItem = persistentConfig.RewardItemDefinition;
+            var previousWinnerScore = persistentConfig.GuildScoreCastleSiege;
+            var previousMembersScore = persistentConfig.GuildScoreCastleSiegeMembers;
+            var previousMinSeconds = persistentConfig.ParticipantRewardMinSeconds;
+
+            persistentConfig.RewardItemDefinition = persistentItem;
+            persistentConfig.GuildScoreCastleSiege = guildScoreCastleSiege;
+            persistentConfig.GuildScoreCastleSiegeMembers = guildScoreCastleSiegeMembers;
+            persistentConfig.ParticipantRewardMinSeconds = participantRewardMinSeconds;
+            if (!await persistence.SaveChangesAsync().ConfigureAwait(false))
+            {
+                persistentConfig.RewardItemDefinition = previousItem;
+                persistentConfig.GuildScoreCastleSiege = previousWinnerScore;
+                persistentConfig.GuildScoreCastleSiegeMembers = previousMembersScore;
+                persistentConfig.ParticipantRewardMinSeconds = previousMinSeconds;
+                return CastleSiegeAdministrationResult.Failed(CastleSiegeAdministrationError.SaveFailed);
+            }
+
+            context.Configuration.RewardItemDefinition = rewardDefinition;
+            context.Configuration.GuildScoreCastleSiege = guildScoreCastleSiege;
+            context.Configuration.GuildScoreCastleSiegeMembers = guildScoreCastleSiegeMembers;
+            context.Configuration.ParticipantRewardMinSeconds = participantRewardMinSeconds;
             return CastleSiegeAdministrationResult.Succeeded;
         }
         finally

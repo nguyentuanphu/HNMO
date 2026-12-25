@@ -11,6 +11,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { coinRewardsShown } from './coinRewards.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number }
@@ -94,6 +95,7 @@ function untilText(now: number, at: number): string {
 
 export class MissionsWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private board: MissionBoard | null = null;
@@ -136,14 +138,17 @@ export class MissionsWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoMissionsRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_missions', this.model, { parent: document.body }).then((doc) => {
@@ -176,6 +181,7 @@ export class MissionsWindow {
       return true;
     }
     this.board = board;
+    this.answer.stop();
     this.model.loading = false;
     if (board.event) this.notice(board, board.event);
     this.fill();
@@ -244,14 +250,14 @@ export class MissionsWindow {
     m.title = tr('Missions');
     m.daily_label = tr('Daily');
     m.weekly_label = tr('Weekly');
-    m.coins_label = tr('Coins');
-    m.loading_label = tr('Loading...');
+    m.coins_label = coinRewardsShown() ? tr('Coins') : tr('Streak');
+    m.loading_label = this.answer.label;
     m.empty_label = tr('No missions right now.');
     m.claim_label = tr('Claim');
     m.close_label = tr('Close');
     m.streak_head = tr('Daily streak');
     m.calendar_head = tr('Login calendar');
-    m.earned_head = tr('Earned coins today');
+    m.earned_head = coinRewardsShown() ? tr('Earned coins today') : '';
     m.invite_head = tr('Invite a friend');
     m.invite_placeholder = tr('Friend\'s code or character name');
     m.invite_button = tr('Send code');
@@ -291,7 +297,9 @@ export class MissionsWindow {
     m.online_on = o.enabled;
     // Coins for online time and invites: none on a season without a cash shop (classic play).
     m.online_text = coinRewardsShown() ? tr('Online time: %d / %d %s today (%d per hour%s).', o.coinsToday, o.cap, coinName(o.coinType), o.coinsPerHour, o.autoPlayHalf ? tr(', auto play counts half') : '') : '';
-    m.earned_text = tr('All earned coins today: %d / %d.', board.earned.today, board.earned.cap) + (board.earned.owed > 0 ? ` ${tr('%d more come on the next days.', board.earned.owed)}` : '');
+    m.earned_text = coinRewardsShown()
+      ? tr('All earned coins today: %d / %d.', board.earned.today, board.earned.cap) + (board.earned.owed > 0 ? ` ${tr('%d more come on the next days.', board.earned.owed)}` : '')
+      : '';
     m.milestones_on = board.milestones.enabled;
     m.milestones_text = tr('Levels %s and each reset (%d) pay once per character.', board.milestones.levels.map((l) => `${l.level} (${l.coins})`).join(', '), board.milestones.coinsPerReset);
     const i = board.invite;

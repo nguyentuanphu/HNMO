@@ -17,13 +17,22 @@ using System.Text.Json;
 /// using OS-protected, machine-bound storage:
 /// <list type="bullet">
 ///   <item><description>Windows: DPAPI (<c>DataProtectionScope.LocalMachine</c>) with machine-GUID + folder-path entropy.</description></item>
-///   <item><description>Linux/macOS: machine-bound HMAC-SHA256 tied to <c>/etc/machine-id</c> (or fallback) stored with mode <c>0600</c>. Note: root or container operators can still read or modify local files on Unix hosts.</description></item>
+///   <item><description>Linux/macOS: v3 HMAC-SHA256 mixing OS machine identifier, folder path, and a 32-byte non-machine-derivable secret (<c>HNMO_GRANDFATHER_SEAL_SECRET</c>, <c>$CREDENTIALS_DIRECTORY/hnmo-seal-secret</c>, or mode-<c>0600</c> <c>.seal.key</c> in the state directory).</description></item>
 /// </list>
 /// </summary>
 public static class GrandfatherSealStore
 {
-    private const int CurrentVersion = 2;
-    private const string Domain = "HNMO-GRANDFATHER-SEAL-V2";
+    private const int CurrentVersion = 3;
+    private const int MinSecretLength = 16;
+    private const string Domain = "HNMO-GRANDFATHER-SEAL-V3";
+    private const int PreviousVersion = 2;
+    private const string PreviousDomain = "HNMO-GRANDFATHER-SEAL-V2";
+    private const string SystemStoreDirectory = "/var/lib/hnmo/grandfather-seal";
+    private const string LeafDirectoryName = "grandfather-seal";
+    private const string SecretEnvironmentVariable = "HNMO_GRANDFATHER_SEAL_SECRET";
+    private const string CredentialFileName = "hnmo-seal-secret";
+    private const string SecretKeyFileName = ".seal.key";
+    private const int SecretKeySize = 32;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly object Sync = new();
     private static readonly Dictionary<string, string[]> LastUnknownBySaveDir = new(StringComparer.OrdinalIgnoreCase);
@@ -44,6 +53,12 @@ public static class GrandfatherSealStore
 
     /// <summary>Gets or sets a tri-state probe delegate detecting genuine pre-1.0.8 realm data or errors (tests).</summary>
     internal static Func<string, Pre108ProbeResult>? Pre108TriStateProbeOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets a Unix secret override delegate for tests (returns <see langword="null"/> to simulate missing/unreadable key).</summary>
+    internal static Func<byte[]?>? UnixSecretOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets whether unit tests should force the Unix v3 HMAC path even when running on Windows.</summary>
+    internal static bool ForceUnixFormatForTests { get; set; }
 
     /// <summary>
     /// Registers the process-wide read-only PostgreSQL pre-1.0.8 realm probe once database configuration is ready.
@@ -94,8 +109,8 @@ public static class GrandfatherSealStore
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         lock (Sync)
         {
-            if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath
-                && (!TryReadVerifiedRecord(existingPath, BuildEntropy(normalizedSaveDir), out var existing) || existing is null || existing.Checked))
+            if (TryReadExisting(normalizedSaveDir, ForceUnixFormatForTests || !OperatingSystem.IsWindows(), out var existing, out _)
+                && existing is not { Checked: false })
             {
                 LastUnknownBySaveDir.Remove(normalizedSaveDir);
                 return [];
@@ -141,25 +156,34 @@ public static class GrandfatherSealStore
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var entropy = BuildEntropy(normalizedSaveDir);
+        var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
 
         lock (Sync)
         {
             string[] pendingFound = [];
-            if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath)
+            if (TryReadExisting(normalizedSaveDir, useUnix, out var existing, out var isPreviousFormat))
             {
-                if (!TryReadVerifiedRecord(existingPath, entropy, out var existing) || existing is null)
+                if (existing is null)
                 {
+                    // A seal that doesn't verify: never regenerated, not grandfathered.
                     LastUnknownBySaveDir.Remove(normalizedSaveDir);
                     return new GrandfatherEvaluationResult([], [], SealWritten: true);
                 }
 
                 if (existing.Checked)
                 {
+                    if (isPreviousFormat)
+                    {
+                        // Recorded by 1.0.8: kept as it is (an update that goes back to 1.0.8 still finds its own file) and recorded
+                        // again in this version's format. When that can't be written, the next start tries again.
+                        _ = TryRecord(normalizedSaveDir, useUnix, new SealRecord { Version = CurrentVersion, Checked = true, Seasons = existing.Seasons, CheckedUtc = existing.CheckedUtc });
+                    }
+
                     LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                    return new GrandfatherEvaluationResult(NormalizeSeasons(existing.Seasons), [], SealWritten: true);
+                    return new GrandfatherEvaluationResult(GrantedOf(existing.Seasons), [], SealWritten: true);
                 }
 
+                // A check that couldn't be finished: what it found counts, and the rest is checked again.
                 pendingFound = NormalizeSeasons(existing.Seasons);
             }
 
@@ -185,33 +209,7 @@ public static class GrandfatherSealStore
 
             var detected = NormalizeSeasons(pendingFound.Concat(probeResult.FoundSeasons));
             var unknown = NormalizeSeasons(probeResult.UnknownSeasons);
-            var playableCount = detected.Count(static s =>
-                s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-            var granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
-
-            var storeDir = ResolveStoreDirectory(createIfMissing: true);
-            var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
-            var hasPendingFile = false;
-            if (File.Exists(filePath))
-            {
-                if (!TryReadVerifiedRecord(filePath, entropy, out var existingAtPath) || existingAtPath is null)
-                {
-                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                    return new GrandfatherEvaluationResult([], [], SealWritten: true);
-                }
-
-                if (existingAtPath.Checked)
-                {
-                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                    return new GrandfatherEvaluationResult(NormalizeSeasons(existingAtPath.Seasons), [], SealWritten: true);
-                }
-
-                hasPendingFile = true;
-                detected = NormalizeSeasons(detected.Concat(existingAtPath.Seasons));
-                playableCount = detected.Count(static s =>
-                    s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-                granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
-            }
+            var granted = GrantedOf(detected);
 
             if (unknown.Length > 0)
             {
@@ -225,7 +223,7 @@ public static class GrandfatherSealStore
                         Seasons = detected,
                         CheckedUtc = DateTime.UtcNow,
                     };
-                    _ = TryWriteRecord(storeDir, filePath, entropy, pendingRecord, overwrite: hasPendingFile);
+                    _ = TryRecord(normalizedSaveDir, useUnix, pendingRecord);
                 }
 
                 return new GrandfatherEvaluationResult(granted, unknown, SealWritten: false);
@@ -236,20 +234,42 @@ public static class GrandfatherSealStore
             {
                 Version = CurrentVersion,
                 Checked = true,
-                Seasons = granted,
+                Seasons = detected,
                 CheckedUtc = DateTime.UtcNow,
             };
 
-            if (!TryWriteRecord(storeDir, filePath, entropy, record, overwrite: hasPendingFile))
+            if (!TryRecord(normalizedSaveDir, useUnix, record))
             {
                 // Another process created the record first, or storage is unwritable: never re-grant silently.
-                var racedSeasons = File.Exists(filePath) && TryReadVerifiedRecord(filePath, entropy, out var raced) && raced is { Checked: true }
-                    ? NormalizeSeasons(raced.Seasons)
-                    : [];
-                return new GrandfatherEvaluationResult(racedSeasons, [], SealWritten: File.Exists(filePath));
+                var isSealed = TryReadExisting(normalizedSaveDir, useUnix, out var raced, out _);
+                return new GrandfatherEvaluationResult(raced is { Checked: true } ? GrantedOf(raced.Seasons) : [], [], SealWritten: isSealed);
             }
 
             return new GrandfatherEvaluationResult(granted, [], SealWritten: true);
+        }
+    }
+
+    /// <summary>
+    /// Returns the one season (never Arena) which had characters before 1.0.8, when the check found no other one. It
+    /// grants no further season; it only tells which season the host's players use.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <returns>The canonical season key, or <see langword="null"/>.</returns>
+    public static string? GetOnlyOldSeason(string saveDirectory)
+    {
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        lock (Sync)
+        {
+            return TryReadExisting(normalizedSaveDir, ForceUnixFormatForTests || !OperatingSystem.IsWindows(), out var record, out _)
+                && record is not null
+                && NormalizeSeasons(record.Seasons) is [var only] && only != HnmoSeasonInstance.Arena
+                    ? only
+                    : null;
         }
     }
 
@@ -264,9 +284,11 @@ public static class GrandfatherSealStore
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return TryFindExistingRecordPath(normalizedSaveDir) is { } filePath
-            && TryReadVerifiedRecord(filePath, BuildEntropy(normalizedSaveDir), out var record)
-            && record is { Checked: true };
+        lock (Sync)
+        {
+            return TryReadExisting(normalizedSaveDir, ForceUnixFormatForTests || !OperatingSystem.IsWindows(), out var record, out _)
+                && record is { Checked: true };
+        }
     }
 
     /// <summary>
@@ -281,100 +303,389 @@ public static class GrandfatherSealStore
         return [];
     }
 
-    private static string? TryFindExistingRecordPath(string normalizedSaveDir)
+    /// <summary>
+    /// Looks for this folder's seal: this version's in every directory first, then the one 1.0.8 wrote. A finished one counts before
+    /// the note of an unfinished check: a host who went back to 1.0.8 may have finished it there.
+    /// </summary>
+    /// <param name="normalizedSaveDir">The save folder.</param>
+    /// <param name="useUnix">Whether the Unix format is used.</param>
+    /// <param name="record">The verified record, if any.</param>
+    /// <param name="isPreviousFormat">Whether <paramref name="record"/> is 1.0.8's.</param>
+    /// <returns><see langword="true"/> when a seal exists, verified or not.</returns>
+    private static bool TryReadExisting(string normalizedSaveDir, bool useUnix, out SealRecord? record, out bool isPreviousFormat)
     {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
+        record = null;
+        isPreviousFormat = false;
+        SealRecord? unfinished = null;
+        var exists = false;
+        foreach (var directory in ResolveStoreDirectories())
         {
-            var overridePath = ResolveRecordPath(StoreDirectoryOverrideForTests, normalizedSaveDir);
-            return File.Exists(overridePath) ? overridePath : null;
+            var path = ResolveRecordPath(directory, normalizedSaveDir, useUnix, CurrentVersion);
+            if (UnixStatePathGuard.IsSymlink(path))
+            {
+                exists = true;
+                continue;
+            }
+
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            exists = true;
+            if (TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: false) is { } entropy
+                && TryReadVerifiedRecord(path, entropy, useUnix, CurrentVersion, out record))
+            {
+                if (record is { Checked: true })
+                {
+                    return true;
+                }
+
+                unfinished ??= record;
+            }
         }
 
-        if (OperatingSystem.IsWindows())
+        foreach (var directory in ResolvePreviousStoreDirectories())
         {
-            var winPath = ResolveRecordPath(
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal"),
-                normalizedSaveDir);
-            return File.Exists(winPath) ? winPath : null;
+            var path = ResolveRecordPath(directory, normalizedSaveDir, useUnix, PreviousVersion);
+            if (UnixStatePathGuard.IsSymlink(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            exists = true;
+            if (TryReadVerifiedRecord(path, BuildPreviousEntropy(normalizedSaveDir), useUnix, PreviousVersion, out record)
+                && (unfinished is null || record is { Checked: true }))
+            {
+                isPreviousFormat = true;
+                return true;
+            }
         }
 
-        const string systemDir = "/var/lib/hnmo/grandfather-seal";
-        var systemPath = ResolveRecordPath(systemDir, normalizedSaveDir);
-        if (File.Exists(systemPath))
-        {
-            return systemPath;
-        }
-
-        var fallbackPath = ResolveRecordPath(ResolveUnixFallbackDirectory(), normalizedSaveDir);
-        return File.Exists(fallbackPath) ? fallbackPath : null;
+        record = unfinished;
+        return exists;
     }
 
-    private static string ResolveUnixFallbackDirectory()
+    /// <summary>Records the seal in the first directory that takes it; an existing seal is never replaced, only the note of an unfinished check.</summary>
+    private static bool TryRecord(string normalizedSaveDir, bool useUnix, SealRecord record)
     {
+        foreach (var directory in ResolveStoreDirectories())
+        {
+            var path = ResolveRecordPath(directory, normalizedSaveDir, useUnix, CurrentVersion);
+            if (UnixStatePathGuard.IsSymlink(path))
+            {
+                return false;
+            }
+
+            // The realms of a folder start together: one after the other, so none replaces what another has just finished.
+            try
+            {
+                UnixStatePathGuard.EnsureDirectory0700(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            using var turn = SharedStateFile.Lock(path + ".check"); // The file's own lock is taken while it is written.
+            var exists = File.Exists(path);
+            var entropy = TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: !exists);
+            if (exists && (entropy is null || !TryReadVerifiedRecord(path, entropy, useUnix, CurrentVersion, out var current) || current is not { Checked: false }))
+            {
+                return false;
+            }
+
+            if (entropy is not null && TryWriteRecord(path, entropy, useUnix, record, overwrite: exists))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IReadOnlyList<string> ResolveStoreDirectories()
+        => string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests)
+            ? UnixStatePathGuard.CandidateDirectories(SystemStoreDirectory, LeafDirectoryName)
+            : [StoreDirectoryOverrideForTests];
+
+    /// <summary>The directories 1.0.8 may have written its seal to: its per-user one took <c>$XDG_STATE_HOME</c> as it was.</summary>
+    private static IEnumerable<string> ResolvePreviousStoreDirectories()
+    {
+        var directories = ResolveStoreDirectories();
+        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests) || OperatingSystem.IsWindows())
+        {
+            return directories;
+        }
+
         var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        var baseDir = !string.IsNullOrWhiteSpace(xdg)
+        var stateHome = !string.IsNullOrWhiteSpace(xdg)
             ? xdg
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-        return Path.Combine(baseDir, "hnmo", "grandfather-seal");
+        return directories.Append(Path.Combine(stateHome, "hnmo", LeafDirectoryName)).Distinct(StringComparer.Ordinal);
     }
 
-    private static string ResolveStoreDirectory(bool createIfMissing)
+    private static string ResolveRecordPath(string storeDir, string normalizedSaveDir, bool useUnix, int version)
     {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
+        var pathBytes = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(pathBytes))[..24];
+        var ext = useUnix ? ".json" : ".bin";
+        return Path.Combine(storeDir, version == PreviousVersion ? $"{hash}{ext}" : $"{hash}.v{version}{ext}");
+    }
+
+    private static byte[] BuildPreviousEntropy(string normalizedSaveDir)
+        => SHA256.HashData(BuildEntropyPrefix(PreviousDomain, normalizedSaveDir));
+
+    private static byte[] BuildEntropyPrefix(string domain, string normalizedSaveDir)
+    {
+        var machine = MachineEntropyOverrideForTests ?? HostMachineIdentity.MachineId;
+        var folder = OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir;
+        return Encoding.UTF8.GetBytes($"{domain}|{machine}|{folder}");
+    }
+
+    private static byte[]? TryBuildEntropy(string storeDir, string normalizedSaveDir, bool useUnix, bool allowCreateSecret)
+    {
+        var prefix = BuildEntropyPrefix(Domain, normalizedSaveDir);
+        if (!useUnix)
         {
-            return StoreDirectoryOverrideForTests;
+            return SHA256.HashData(prefix);
         }
 
-        if (OperatingSystem.IsWindows())
+        var secret = UnixSecretOverrideForTests is not null
+            ? UnixSecretOverrideForTests()
+            : TryLoadOrCreateUnixSecret(storeDir, SecretEnvironmentVariable, CredentialFileName, SecretKeyFileName, allowCreateSecret);
+        if (secret is null || secret.Length < MinSecretLength)
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal");
-        }
+            if (secret is { Length: > 0 })
+            {
+                CryptographicOperations.ZeroMemory(secret);
+            }
 
-        const string systemDir = "/var/lib/hnmo/grandfather-seal";
-        if (!createIfMissing)
-        {
-            return Directory.Exists(systemDir) ? systemDir : ResolveUnixFallbackDirectory();
+            return null;
         }
 
         try
         {
-            Directory.CreateDirectory(systemDir);
-            return systemDir;
+            var combined = new byte[prefix.Length + 1 + secret.Length];
+            try
+            {
+                prefix.CopyTo(combined, 0);
+                combined[prefix.Length] = (byte)'|';
+                secret.CopyTo(combined, prefix.Length + 1);
+                return SHA256.HashData(combined);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(combined);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    /// <summary>
+    /// Loads a 32-byte non-machine-derivable secret for Unix HMAC protection from env var, systemd
+    /// <c>$CREDENTIALS_DIRECTORY</c>, or a mode-<c>0600</c> key file inside <paramref name="storeDir"/>.
+    /// Never logs the secret and only generates a new key file when <paramref name="allowCreate"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="storeDir">Machine-wide state directory (never <c>/tmp</c>).</param>
+    /// <param name="envVarName">Optional environment variable override.</param>
+    /// <param name="credentialFileName">Optional filename under <c>$CREDENTIALS_DIRECTORY</c>.</param>
+    /// <param name="keyFileName">Filename for the persisted CSPRNG key inside <paramref name="storeDir"/>.</param>
+    /// <param name="allowCreate">Whether to create a new CSPRNG key file when absent.</param>
+    /// <param name="replaceDamaged">Whether to replace a key file that was read but isn't a whole key (never one that can't be read right now).</param>
+    /// <returns>A 32-byte copy of the secret (caller should zero), or <see langword="null"/> if missing/unreadable.</returns>
+    internal static byte[]? TryLoadOrCreateUnixSecret(
+        string storeDir,
+        string envVarName,
+        string credentialFileName,
+        string keyFileName,
+        bool allowCreate,
+        bool replaceDamaged = false)
+    {
+        var envValue = Environment.GetEnvironmentVariable(envVarName);
+        if (!string.IsNullOrWhiteSpace(envValue))
+        {
+            return NormalizeSecretText(envValue);
+        }
+
+        var credDir = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
+        if (!string.IsNullOrWhiteSpace(credDir))
+        {
+            var credPath = Path.Combine(credDir, credentialFileName);
+            if (UnixStatePathGuard.IsSymlink(credPath))
+            {
+                return null;
+            }
+
+            if (File.Exists(credPath))
+            {
+                if (!UnixStatePathGuard.IsTrustedUnixSecretFile(credPath, allowGroupRead: true))
+                {
+                    return null;
+                }
+
+                try
+                {
+                    var raw = File.ReadAllBytes(credPath);
+                    try
+                    {
+                        var span = raw.AsSpan();
+                        while (span.Length > 0 && span[0] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                        {
+                            span = span[1..];
+                        }
+
+                        while (span.Length > 0 && span[^1] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                        {
+                            span = span[..^1];
+                        }
+
+                        if (span.Length < MinSecretLength)
+                        {
+                            return null;
+                        }
+
+                        return SHA256.HashData(raw);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(raw);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return null;
+                }
+            }
+        }
+
+        var keyPath = Path.Combine(storeDir, keyFileName);
+        if (UnixStatePathGuard.IsSymlink(keyPath))
+        {
+            return null;
+        }
+
+        var isDamaged = false;
+        if (File.Exists(keyPath))
+        {
+            if (TryReadKeyFile(keyPath, out isDamaged) is { } existing)
+            {
+                return existing;
+            }
+
+            if (!isDamaged || !replaceDamaged)
+            {
+                return null;
+            }
+        }
+
+        if (!allowCreate)
+        {
+            return null;
+        }
+
+        var generated = new byte[SecretKeySize];
+        RandomNumberGenerator.Fill(generated);
+        if (UnixStatePathGuard.TryWriteFile(keyPath, generated, overwrite: isDamaged))
+        {
+            return generated;
+        }
+
+        CryptographicOperations.ZeroMemory(generated);
+
+        // Another program of the folder may have made it first.
+        return File.Exists(keyPath) ? TryReadKeyFile(keyPath, out _) : null;
+    }
+
+    private static byte[]? TryReadKeyFile(string keyPath, out bool isDamaged)
+    {
+        isDamaged = false;
+        if (!UnixStatePathGuard.TryRestrictSecretFile(keyPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var key = File.ReadAllBytes(keyPath);
+            if (key.Length == SecretKeySize && key.AsSpan().ContainsAnyExcept((byte)0))
+            {
+                return key;
+            }
+
+            CryptographicOperations.ZeroMemory(key);
+            isDamaged = true;
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return ResolveUnixFallbackDirectory();
+            return null;
         }
     }
 
-    private static string ResolveRecordPath(string storeDir, string normalizedSaveDir)
+    private static byte[]? NormalizeSecretText(string text)
     {
-        var pathBytes = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(pathBytes))[..24];
-        var ext = OperatingSystem.IsWindows() ? ".bin" : ".json";
-        return Path.Combine(storeDir, $"{hash}{ext}");
+        var trimmed = text.Trim();
+        if (trimmed.Length < MinSecretLength || Encoding.UTF8.GetByteCount(trimmed) < MinSecretLength)
+        {
+            return null;
+        }
+
+        try
+        {
+            var decoded = Convert.FromBase64String(trimmed);
+            if (decoded.Length >= SecretKeySize)
+            {
+                try
+                {
+                    return SHA256.HashData(decoded);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(decoded);
+                }
+            }
+
+            CryptographicOperations.ZeroMemory(decoded);
+        }
+        catch (FormatException)
+        {
+            // Non-Base64 passphrase: hash UTF-8 bytes directly.
+        }
+
+        var utf8 = Encoding.UTF8.GetBytes(trimmed);
+        try
+        {
+            return utf8.Length < MinSecretLength ? null : SHA256.HashData(utf8);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(utf8);
+        }
     }
 
-    private static byte[] BuildEntropy(string normalizedSaveDir)
-    {
-        var machine = MachineEntropyOverrideForTests ?? HostMachineIdentity.MachineId;
-        var folder = OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir;
-        return SHA256.HashData(Encoding.UTF8.GetBytes($"{Domain}|{machine}|{folder}"));
-    }
-
-    private static bool TryReadVerifiedRecord(string filePath, byte[] entropy, out SealRecord? record)
+    private static bool TryReadVerifiedRecord(string filePath, byte[] entropy, bool useUnix, int version, out SealRecord? record)
     {
         record = null;
         try
         {
-            if (OperatingSystem.IsWindows())
+            if (UnixStatePathGuard.IsSymlink(filePath))
+            {
+                return false;
+            }
+
+            if (!useUnix && OperatingSystem.IsWindows())
             {
                 var protectedBytes = File.ReadAllBytes(filePath);
                 var plainBytes = ProtectedData.Unprotect(protectedBytes, entropy, DataProtectionScope.LocalMachine);
                 record = JsonSerializer.Deserialize<SealRecord>(plainBytes, JsonOptions);
-                return record is { Version: CurrentVersion };
+                return record is not null && record.Version == version;
             }
 
-            // Unix fallback: HMAC-SHA256 bound to OS machine identifier + folder path (mode 0600).
+            // Unix v3 format: HMAC-SHA256 bound to OS machine id + folder path + non-machine-derivable secret (mode 0600).
             var wrapper = JsonSerializer.Deserialize<UnixSealWrapper>(File.ReadAllText(filePath), JsonOptions);
             if (wrapper is null || string.IsNullOrWhiteSpace(wrapper.PayloadBase64) || string.IsNullOrWhiteSpace(wrapper.HmacHex))
             {
@@ -390,7 +701,7 @@ public static class GrandfatherSealStore
             }
 
             record = JsonSerializer.Deserialize<SealRecord>(payloadBytes, JsonOptions);
-            return record is { Version: CurrentVersion };
+            return record is not null && record.Version == version;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException)
         {
@@ -398,65 +709,33 @@ public static class GrandfatherSealStore
         }
     }
 
-    private static bool TryWriteRecord(string storeDir, string filePath, byte[] entropy, SealRecord record, bool overwrite)
+    private static bool TryWriteRecord(string filePath, byte[] entropy, bool useUnix, SealRecord record, bool overwrite)
     {
-        var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
-        var moved = false;
         try
         {
-            Directory.CreateDirectory(storeDir);
             var plainBytes = JsonSerializer.SerializeToUtf8Bytes(record, JsonOptions);
-
-            if (OperatingSystem.IsWindows())
-            {
-                var protectedBytes = ProtectedData.Protect(plainBytes, entropy, DataProtectionScope.LocalMachine);
-                using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                fs.Write(protectedBytes);
-            }
-            else
-            {
-                // Unix fallback: mode 0600 from creation; note root / container operators can still read or replace local files.
-                var wrapper = new UnixSealWrapper
-                {
-                    PayloadBase64 = Convert.ToBase64String(plainBytes),
-                    HmacHex = Convert.ToHexStringLower(HMACSHA256.HashData(entropy, plainBytes)),
-                };
-                var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(wrapper, JsonOptions);
-                var opts = new FileStreamOptions
-                {
-                    Mode = FileMode.CreateNew,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                };
-                using var fs = new FileStream(tmpPath, opts);
-                fs.Write(jsonBytes);
-            }
-
-            File.Move(tmpPath, filePath, overwrite);
-            moved = true;
-            return true;
+            var content = !useUnix && OperatingSystem.IsWindows()
+                ? ProtectedData.Protect(plainBytes, entropy, DataProtectionScope.LocalMachine)
+                : JsonSerializer.SerializeToUtf8Bytes(
+                    new UnixSealWrapper
+                    {
+                        PayloadBase64 = Convert.ToBase64String(plainBytes),
+                        HmacHex = Convert.ToHexStringLower(HMACSHA256.HashData(entropy, plainBytes)),
+                    },
+                    JsonOptions);
+            return UnixStatePathGuard.TryWriteFile(filePath, content, overwrite);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        catch (CryptographicException)
         {
             return false;
         }
-        finally
-        {
-            if (!moved)
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
-            }
-        }
+    }
+
+    // One old season alone, or Arena without another one, grants nothing.
+    private static string[] GrantedOf(IEnumerable<string>? seasons)
+    {
+        var found = NormalizeSeasons(seasons);
+        return found.Length >= 2 && found.Any(static s => s != HnmoSeasonInstance.Arena) ? found : [];
     }
 
     private static string[] NormalizeSeasons(IEnumerable<string>? seasons)

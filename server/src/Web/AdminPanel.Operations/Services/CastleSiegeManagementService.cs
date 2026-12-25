@@ -28,19 +28,28 @@ public sealed class CastleSiegeManagementService
     public CastleSiegeManagementService(IServerProvider serverProvider)
     {
         this._serverProvider = serverProvider;
-        this.AvailableGameServers = serverProvider.Servers
-            .OfType<IGameServer>()
-            .Where(server => server is IGameServerContextProvider)
-            .OrderBy(server => server.Id)
-            .Select(server => new CastleSiegeManagementGameServer(server.Id, server.Description))
-            .ToList();
     }
 
     /// <summary>
-    /// Gets the game servers which can provide direct Castle Siege runtime access.
+    /// Gets the game servers which can provide direct Castle Siege runtime access. There is one siege for all game
+    /// servers of the season, so it's only the one which runs it. All are returned as long as none of them runs it.
     /// </summary>
     /// <returns>The available game servers.</returns>
-    public IReadOnlyList<CastleSiegeManagementGameServer> AvailableGameServers { get; }
+    public IReadOnlyList<CastleSiegeManagementGameServer> AvailableGameServers
+    {
+        get
+        {
+            var servers = this._serverProvider.Servers
+                .OfType<IGameServer>()
+                .Where(server => server is IGameServerContextProvider)
+                .OrderBy(server => server.Id)
+                .ToList();
+            var running = servers.Where(server => RunsTheSiege(((IGameServerContextProvider)server).Context)).ToList();
+            return (running.Count > 0 ? running : servers)
+                .Select(server => new CastleSiegeManagementGameServer(server.Id, server.Description))
+                .ToList();
+        }
+    }
 
     /// <summary>
     /// Gets the current Castle Siege snapshot for a game server.
@@ -148,6 +157,44 @@ public sealed class CastleSiegeManagementService
             ? ValueTask.FromResult(CastleSiegeAdministrationResult.Failed(error))
             : administration.RemoveRegistrationAsync(context, guildId);
     }
+
+    /// <summary>
+    /// Updates the Castle Siege reward item, guild scores, and minimum participation time.
+    /// </summary>
+    /// <param name="gameServerId">The game-server identifier.</param>
+    /// <param name="rewardItemGroup">The reward item group, or <see langword="null"/> for no item reward.</param>
+    /// <param name="rewardItemNumber">The reward item number, or <see langword="null"/> for no item reward.</param>
+    /// <param name="guildScoreCastleSiege">The guild score awarded to the winning guild.</param>
+    /// <param name="guildScoreCastleSiegeMembers">The guild score awarded to winning alliance member guilds.</param>
+    /// <param name="participantRewardMinSeconds">The minimum participation time in seconds for the item reward.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public ValueTask<CastleSiegeAdministrationResult> SetRewardsAsync(
+        int gameServerId,
+        byte? rewardItemGroup,
+        short? rewardItemNumber,
+        int guildScoreCastleSiege,
+        int guildScoreCastleSiegeMembers,
+        int participantRewardMinSeconds)
+    {
+        var (administration, context, error) = this.Resolve(gameServerId);
+        return administration is null || context is null
+            ? ValueTask.FromResult(CastleSiegeAdministrationResult.Failed(error))
+            : administration.SetRewardsAsync(
+                context,
+                rewardItemGroup,
+                rewardItemNumber,
+                guildScoreCastleSiege,
+                guildScoreCastleSiegeMembers,
+                participantRewardMinSeconds);
+    }
+
+    private static bool RunsTheSiege(IGameServerContext? context)
+        => context?.PlugInManager
+            .GetActivePlugInsOf<IPeriodicTaskPlugIn>()
+            .OfType<CastleSiegePlugIn>()
+            .FirstOrDefault()
+            ?.GetContext(context)
+            ?.IsRunningOn(context) is true;
 
     private (CastleSiegeAdministration? Administration, IGameServerContext? Context, CastleSiegeAdministrationError Error) Resolve(int gameServerId)
     {

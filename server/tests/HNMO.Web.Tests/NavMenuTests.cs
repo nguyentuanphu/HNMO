@@ -93,6 +93,32 @@ public class NavMenuTests
         Assert.That(menu.Find("button.navbar-toggler").GetAttribute("aria-expanded"), Is.EqualTo("true"));
     }
 
+    /// <summary>The Shared Host has no world, yet its menu lists the shared pages.</summary>
+    [Test]
+    [NonParallelizable]
+    public void SharedHostWithoutAWorldShowsItsPages()
+    {
+        var previousMode = Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, "shared");
+            using var context = CreateContext(loaded: false, AllPolicies);
+            var menu = context.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll("#nav-group-shared").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            OpenAllGroups(menu);
+            Assert.That(menu.FindAll("li[data-nav-group='shared']"), Has.Count.EqualTo(1));
+            Assert.That(menu.FindAll("a[href='accounts']"), Is.Not.Empty);
+            foreach (var worldPage in new[] { "item-definitions", "plugins", "world-editor", "bots" })
+            {
+                Assert.That(menu.FindAll($"a[href='{worldPage}']"), Is.Empty, worldPage);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>
     /// The groups come in the decided order, every catalog group is preserved, and the empty Skills &amp; classes
     /// group hides cleanly while raw editors live inside the hidden-by-default "Advanced: raw data" group.
@@ -415,6 +441,36 @@ public class NavMenuTests
         {
             Click(menu, closed).GetAwaiter().GetResult();
         }
+    }
+
+    /// <summary>
+    /// The live page starts with the whole menu the first draw showed, not with "Loading…" (owner, 23 Dec 2026: a season
+    /// change flickered).
+    /// </summary>
+    [Test]
+    public void TheLivePageStartsWithTheMenuOfTheFirstDraw()
+    {
+        var store = new HNMO.Web.AdminPanel.Services.FirstDraw();
+        string? key = null;
+        using (var first = CreateContext(true, AdminPolicies.Administrator, AdminPolicies.Viewer))
+        {
+            first.Services.AddSingleton(store);
+            var page = first.AddBunitPersistentComponentState();
+            var menu = first.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            page.TriggerOnPersisting();
+
+            // The menu may still be drawing on another thread; the values are then taken right after it.
+            Assert.That(() => page.TryTake("first-draw-menu", out key), Is.True.After(10000, 20));
+        }
+
+        // The live page's database never answers here: what it shows can only come from the first draw.
+        using var live = CreateContext(false, AdminPolicies.Administrator, AdminPolicies.Viewer);
+        live.Services.AddSingleton(store);
+        live.AddBunitPersistentComponentState().Persist("first-draw-menu", key);
+        var liveMenu = live.Render<NavMenu>();
+        Assert.That(liveMenu.Markup, Does.Not.Contain(HNMO.Web.AdminPanel.Properties.Resources.Loading));
+        Assert.That(liveMenu.FindAll("#nav-group-players"), Is.Not.Empty);
     }
 
     private static BunitContext CreateContext(bool loaded, params string[] policies)

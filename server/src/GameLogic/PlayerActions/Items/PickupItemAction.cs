@@ -176,7 +176,7 @@ public class PickupItemAction
         return player.IsAlive ? $"too far away (maximum {MaximumPickupDistance})" : "player is dead";
     }
 
-    private static bool IsLimitReached(Player player, ItemDefinition? itemDefinition)
+    internal static bool IsLimitReached(Player player, ItemDefinition? itemDefinition)
     {
         if (itemDefinition is null)
         {
@@ -188,7 +188,7 @@ public class PickupItemAction
             return false;
         }
 
-        return player.Inventory?.Items.Count(item => item.Definition == itemDefinition) >= itemDefinition.StorageLimitPerCharacter;
+        return player.Inventory?.Items.Where(item => item.Definition == itemDefinition).Sum(ItemCosts.PiecesOf) >= itemDefinition.StorageLimitPerCharacter;
     }
 
     private static bool PlayerHasActiveQuestForItem(Player player, Item item)

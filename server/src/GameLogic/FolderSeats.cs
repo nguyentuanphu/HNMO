@@ -19,10 +19,11 @@ using HNMO.Interfaces;
 /// write (<see cref="DefaultDirectory"/>), with the time the folder started running (<c>since</c>: the earliest process
 /// start of its live programs) and its last heartbeat (<c>beat</c>). Every program of a folder (Season 6.3, Season 9, the
 /// Arena) writes the same file, so they share one seat; each keeps the earlier of the file's <c>since</c> and its own
-/// start. The folders whose files have a heartbeat of the last <see cref="Expiry"/> are lined up by <c>since</c> (then by
+/// start. The file also lists the live programs (<c>programs</c>): one which stops takes itself out, and the last one takes
+/// the file away, so that a waiting folder gets the place at once (<see cref="Leave"/>). The folders whose files have a heartbeat of the last <see cref="Expiry"/> are lined up by <c>since</c> (then by
 /// folder code): the first ones, up to the folders allowed, hold a seat, the others wait. So when the hub switches the
 /// limit on, the folder which has been running longest keeps its seat, whichever asked first. A program which dies stops
-/// beating, and its folder's place is free after <see cref="Expiry"/>; a program whose own heartbeat lapsed that long
+/// beating without taking itself out, and its folder's place is free after <see cref="Expiry"/>; a program whose own heartbeat lapsed that long
 /// lines up again from then, as if it had just started.
 /// </summary>
 /// <remarks>
@@ -40,6 +41,15 @@ public sealed class FolderSeats
 
     private const string Extension = ".seat";
 
+    /// <summary>
+    /// The entry for programs which may run without being listed: of a version which didn't list itself, or lost from the
+    /// file because it couldn't be read or locked. It keeps the seat for <see cref="Expiry"/>.
+    /// </summary>
+    private const string UnlistedProgram = "unlisted";
+
+    /// <summary>How long a program which stops waits for the lock: it must not hold up the end of the server.</summary>
+    private static readonly TimeSpan LeaveLockWait = TimeSpan.FromSeconds(1);
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private static readonly Lazy<DateTime> ThisProcessStart = new(ReadProcessStart);
@@ -52,7 +62,11 @@ public sealed class FolderSeats
 
     private readonly Func<long> _tickMs;
 
+    private readonly string _program;
+
     private long? _lastTick;
+
+    private DateTime? _lastSince;
 
     /// <summary>Initializes a new instance of the <see cref="FolderSeats"/> class.</summary>
     /// <param name="directory">The directory of the seats (<see cref="DefaultDirectory"/>; another one in tests).</param>
@@ -67,7 +81,8 @@ public sealed class FolderSeats
     /// code is this folder's own (written before an upgrade), so its start is kept and the file is taken over, not counted
     /// as another folder.
     /// </param>
-    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null, Func<long>? tickMs = null, string? legacyFolderCode = null)
+    /// <param name="program">This program's name in the seat file (tests); none: its process id and start.</param>
+    public FolderSeats(string directory, string machineId, string folderCode, string folderPath, Func<DateTime>? utcNow = null, DateTime? processStartUtc = null, Func<long>? tickMs = null, string? legacyFolderCode = null, string? program = null)
     {
         this.LegacyFolderCode = string.IsNullOrEmpty(legacyFolderCode) ? null : SafeName(legacyFolderCode);
         this.Directory = directory;
@@ -78,6 +93,7 @@ public sealed class FolderSeats
         this._tickMs = tickMs ?? (utcNow is null ? () => Environment.TickCount64 : () => this._utcNow().Ticks / TimeSpan.TicksPerMillisecond);
         this._processStart = processStartUtc ?? ThisProcessStart.Value;
         this._started = this._processStart;
+        this._program = program ?? FormattableString.Invariant($"{Environment.ProcessId}-{ThisProcessStart.Value.Ticks}");
     }
 
     /// <summary>Gets the directory of the seats.</summary>
@@ -139,14 +155,23 @@ public sealed class FolderSeats
             // instead of taking a seat back from a folder which got it meanwhile. Measured on the steady clock: a clock set
             // back or forward doesn't count as a hang.
             this._started = now;
+            this._lastSince = null;
         }
 
         this._lastTick = tick;
         // Not limited to "not after now": with the clock set back every start is after it, and moving the younger folders'
         // starts to now would put them ahead of the older ones.
         var started = this._started;
+        var hadFile = File.Exists(this.OwnFile);
         var own = ReadSeat(this.OwnFile);
-        var since = own is { } kept && IsLive(kept, now, tick) && kept.Since < started ? kept.Since : started;
+        var ownIsLive = own is not null && IsLive(own, now, tick);
+        var since = ownIsLive && own!.Since < started ? own.Since : started;
+        if (this._lastSince is { } mine && mine < since)
+        {
+            // The file is gone or can't be read, but this program never stopped beating: the folder keeps its place.
+            since = mine;
+        }
+
         if (this.LegacyFolderCode is { } legacy && legacy != this.FolderCode)
         {
             // The seat this folder held under its code up to 1.0.5 (before the upgrade): its start counts, the file goes.
@@ -154,6 +179,7 @@ public sealed class FolderSeats
             if (ReadSeat(legacyFile) is { } previous && IsLive(previous, now, tick) && previous.Since < since)
             {
                 since = previous.Since;
+                hadFile = true;
             }
 
             try
@@ -166,7 +192,16 @@ public sealed class FolderSeats
             }
         }
 
-        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick });
+        this._lastSince = since;
+        var programs = this.OtherPrograms(own, tick);
+        if (guard is null || (hadFile && !ownIsLive))
+        {
+            // Another program of the folder may be missing in this list.
+            programs[UnlistedProgram] = tick;
+        }
+
+        programs[this._program] = tick;
+        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick, Programs = programs });
 
         var line = this.Live(now, tick, removeStale: true)
             .Where(s => s.Folder != this.FolderCode && s.Folder != this.LegacyFolderCode)
@@ -184,6 +219,7 @@ public sealed class FolderSeats
     {
         // Switched on again later, the folder lines up by its start once more.
         this._lastTick = null;
+        this._lastSince = null;
         this._started = this._processStart;
         try
         {
@@ -196,10 +232,57 @@ public sealed class FolderSeats
         }
     }
 
+    /// <summary>
+    /// Takes this program out of its folder's seat, because it has stopped: no player is in it any more and it doesn't beat
+    /// again. The last program of the folder takes the seat file away, so another folder gets the place at its next check
+    /// instead of after <see cref="Expiry"/>. While another program of the folder may still run, the seat stays, for as
+    /// long as that one beats. In doubt nothing changes, and the seat ends by itself after the expiry.
+    /// </summary>
+    public void Leave()
+    {
+        try
+        {
+            using var guard = this.TakeLock(LeaveLockWait);
+            if (guard is null || ReadSeat(this.OwnFile) is not { Programs: { } listed } own || !listed.ContainsKey(this._program))
+            {
+                return;
+            }
+
+            var tick = this._tickMs();
+            var others = this.OtherPrograms(own, tick);
+            if (others.Count == 0)
+            {
+                File.Delete(this.OwnFile);
+                return;
+            }
+
+            // The seat lives as long as the others' own heartbeats, not for this program's last one.
+            var last = others.Values.Max();
+            own.Programs = others;
+            own.Beat = this._utcNow() - TimeSpan.FromMilliseconds(tick - last);
+            own.Tick = last;
+            this.Write(own);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // It ends by itself after the expiry.
+        }
+    }
+
     /// <summary>The computer's lock file (beside the seats; its name doesn't end in <c>.seat</c>).</summary>
     internal string LockFile => Path.Combine(this.Directory, $"{this.MachineId}.lock");
 
-    private IDisposable? TakeLock()
+    /// <summary>The live programs of the folder without this one, each with its last heartbeat on the steady clock.</summary>
+    private Dictionary<string, long> OtherPrograms(SeatRecord? own, long tick)
+    {
+        // A file without a list was written by a version which doesn't make one: its program may still run.
+        var programs = own is null ? [] : own.Programs ?? new Dictionary<string, long> { [UnlistedProgram] = own.Tick > 0 ? own.Tick : tick };
+        return programs
+            .Where(p => p.Key != this._program && tick >= p.Value && tick - p.Value < Expiry.TotalMilliseconds)
+            .ToDictionary(p => p.Key, p => p.Value);
+    }
+
+    private IDisposable? TakeLock(TimeSpan? wait = null)
     {
         try
         {
@@ -220,7 +303,7 @@ public sealed class FolderSeats
             // The lock below still works for this user.
         }
 
-        return SharedStateFile.Lock(this.LockFile);
+        return SharedStateFile.Lock(this.LockFile, wait);
     }
 
     /// <summary>The live seat files of this computer.</summary>
@@ -435,5 +518,8 @@ public sealed class FolderSeats
 
         /// <summary>Gets or sets the steady clock at the last heartbeat (milliseconds since the system started); 0: not known.</summary>
         public long Tick { get; set; }
+
+        /// <summary>Gets or sets the folder's programs, each with its last heartbeat on the steady clock; <c>null</c>: written by an earlier version.</summary>
+        public Dictionary<string, long>? Programs { get; set; }
     }
 }

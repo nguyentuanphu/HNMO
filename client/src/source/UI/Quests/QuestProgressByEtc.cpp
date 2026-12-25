@@ -345,6 +345,7 @@ void CQuestProgressByEtc::SyncRmlModel()
     if (!m_RmlView.Document())
         return;
 
+    UI::Quests::RewardModel::SyncQuestTitle(*m_RmlView.Document());
     auto& model = m_RmlView.GetModel();
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());

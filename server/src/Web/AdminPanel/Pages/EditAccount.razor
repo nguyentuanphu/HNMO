@@ -11,6 +11,13 @@
     return;
 }
 
+@if (this._notInSeason)
+{
+    <div class="alert alert-info" role="status" id="account-not-in-season">@string.Format(HelpResources.SeasonAccountIdNotHere, this.SeasonName)</div>
+    <a class="btn btn-secondary" href="accounts" title="@HelpResources.PageHelpHintNavigate">@HelpResources.SeasonAccountBackToList</a>
+    return;
+}
+
 <RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="@this.CanWrite" />
 <EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
     @if (!this.CanWrite)
@@ -21,6 +28,18 @@
     @if (this.Type == typeof(Account) && this.Model is Account vipAccount)
     {
         <AccountVipStatus LoginName="@vipAccount.LoginName" />
+        @if (this._sharedAccount is { } sharedAccount)
+        {
+            <SharedAccountCard Value="@sharedAccount" CanWrite="@this.CanWrite" OnChanged="@(() => this.LoadSharedAccountAsync())" />
+        }
+        else if (this._sharedAccountFailed)
+        {
+            <div class="alert alert-warning" role="alert" id="shared-account-unavailable">@HelpResources.SharedAccountUnavailable</div>
+        }
+        else if (this.SeparateSource is not null)
+        {
+            <div class="alert alert-info" role="status" id="shared-account-only-here">@string.Format(HelpResources.SharedAccountOnlyHere, this.SeasonName)</div>
+        }
     }
 
     @if (!this.CanWrite)

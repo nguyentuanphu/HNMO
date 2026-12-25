@@ -150,13 +150,28 @@ class AccountRequestError extends Error {
   constructor(readonly key: AccountTextKey) { super(key); }
 }
 
+async function classifyServiceError(response: Response): Promise<AccountTextKey> {
+  if (response.status === 503) {
+    const problem: unknown = await response.json().catch(() => null);
+    if (problem && typeof problem === 'object' && 'error' in problem && problem.error === 'setup') return 'setupError';
+    return 'serverBusy';
+  }
+  if (response.status === 502 || response.status === 504) return 'serverBusy';
+  return response.status === 401 ? 'loginError' : response.status === 429 ? 'rateError' : 'serverError';
+}
+
 async function request<T>(path: string, body: Readonly<Record<string, unknown>> = {}): Promise<T> {
   if (!credentials) throw new AccountRequestError('loginError');
   if (!path.startsWith('/portal/') || path.includes('..') || path.includes('\\')) throw new Error('Account features must use a same-origin portal endpoint.');
-  const response = await fetch(path, {
-    method: 'POST', cache: 'no-store', credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...credentials }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: 'POST', cache: 'no-store', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ...credentials }),
+    });
+  } catch {
+    throw new AccountRequestError('serverBusy');
+  }
   if (!response.ok) {
     if (path.startsWith('/portal/account/email/')) {
       const problem: unknown = await response.json().catch(() => null);
@@ -165,9 +180,22 @@ async function request<T>(path: string, body: Readonly<Record<string, unknown>> 
     }
     if (path === '/portal/account/password' && response.status === 409) throw new AccountRequestError('passwordOnline');
     if (path === '/portal/account/password' && response.status === 400) throw new AccountRequestError('passwordInvalid');
-    throw new AccountRequestError(response.status === 401 ? 'loginError' : response.status === 429 ? 'rateError' : response.status === 503 ? 'setupError' : 'serverError');
+    throw new AccountRequestError(await classifyServiceError(response));
   }
   return await response.json() as T;
+}
+
+function toneForMessageKey(key: AccountTextKey): 'neutral' | 'ok' | 'error' {
+  if (key === 'checkingSession' || key === 'loadingAccount' || key === 'loggingOut') return 'neutral';
+  if (key === 'passwordChanged' || key === 'emailSent' || key === 'emailChanged') return 'ok';
+  return 'error';
+}
+
+function clearMessage(): void {
+  const message = element('accountMessage');
+  message.textContent = '';
+  delete message.dataset.at;
+  message.className = 'message';
 }
 
 function showError(error: unknown): void {
@@ -176,8 +204,10 @@ function showError(error: unknown): void {
 
 function showMessage(key: AccountTextKey): void {
   const message = element('accountMessage');
+  const tone = toneForMessageKey(key);
   message.dataset.at = key;
   message.textContent = t(key);
+  message.className = tone === 'error' ? 'message error' : tone === 'ok' ? 'message ok' : 'message';
 }
 
 function table(headers: readonly string[], rows: readonly (readonly string[])[]): HTMLElement {
@@ -371,8 +401,8 @@ function renderCommunity(): void {
 
 function translate(): void {
   const statusKey = element('accountMessage').dataset.at as AccountTextKey | undefined;
-  if (statusKey && statusKey in accountPageTexts) element('accountMessage').textContent = t(statusKey);
-  element('accountRetrySession').textContent = t('refresh'); element('accountRetrySession').title = t('refreshHint');
+  if (statusKey && statusKey in accountPageTexts) showMessage(statusKey);
+  element('accountRetrySession').textContent = t('tryAgain'); element('accountRetrySession').title = t('tryAgainHint');
   element('accountRetryLogout').textContent = t('logout'); element('accountRetryLogout').title = t('logoutHint');
   element('accountDashboard').lang = language;
   element('accountLoginPanel').lang = language;
@@ -466,7 +496,7 @@ async function refresh(page = 0): Promise<boolean> {
   try {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
-    snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    snapshot = data; signInNotice = null; clearMessage(); element('accountRetrySession').hidden = true;
     document.body?.classList?.toggle('hnmo-no-cash-shop', data.cashShopEnabled === false);
     const vipDisabled = data.vipEnabled === false;
     for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
@@ -475,7 +505,13 @@ async function refresh(page = 0): Promise<boolean> {
     if (vipDisabled && active === 'vip') active = 'overview';
     void loadDashboardRealms();
     translate(); return true;
-  } catch (error) { if (current === generation) showError(error); return false; }
+  } catch (error) {
+    if (current === generation) {
+      showError(error);
+      if (error instanceof AccountRequestError && error.key === 'serverBusy') element('accountRetrySession').hidden = false;
+    }
+    return false;
+  }
   finally { if (current === generation) { loading = false; renderCoins(); } }
 }
 
@@ -501,15 +537,16 @@ async function restoreSession(): Promise<void> {
     if (epoch !== authEpoch) return;
     if (!authenticated) {
       element('accountLoginPanel').hidden = false;
-      if (signInNotice) showMessage(signInNotice); else { element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at; }
+      if (signInNotice) showMessage(signInNotice); else clearMessage();
       return;
     }
     credentials = { loginName: '', password: 'session' };
+    showMessage('loadingAccount');
     if (await refresh()) { credentials.loginName = snapshot!.loginName; await showSignedIn(); }
     else { credentials = null; element('accountRetrySession').hidden = !element('accountLoginPanel').hidden; }
   } catch {
     if (epoch !== authEpoch) return;
-    showMessage('serverError'); element('accountRetrySession').hidden = false;
+    showMessage('serverBusy'); element('accountRetrySession').hidden = false;
   }
 }
 
@@ -555,13 +592,14 @@ function mount(): void {
     try {
       const response = await signInWebsite(element<HTMLInputElement>('accountUser').value, element<HTMLInputElement>('accountSecret').value);
       if (epoch !== authEpoch) return;
-      if (!response.ok) { showMessage(response.status === 401 ? 'loginError' : response.status === 503 ? 'setupError' : response.status === 429 ? 'rateError' : 'serverError'); return; }
+      if (!response.ok) { showMessage(await classifyServiceError(response)); return; }
       credentials = { loginName: element<HTMLInputElement>('accountUser').value, password: 'session' };
       element('accountLoginPanel').hidden = true;
+      showMessage('loadingAccount');
       if (!await refresh()) { credentials = null; snapshot = null; renderNavigation(); element('accountRetrySession').hidden = !element('accountLoginPanel').hidden; return; }
       element<HTMLFormElement>('accountSignIn').reset();
       translate(); await showSignedIn();
-    } catch { showMessage('serverError'); }
+    } catch { showMessage('serverBusy'); }
     finally { element<HTMLButtonElement>('accountSignInButton').disabled = false; }
 
   });
@@ -582,8 +620,7 @@ async function loadDashboardRealms(): Promise<void> {
     if (!res.ok) return;
     const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
     const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
-    const hasClassic = Boolean(info?.classicEnabled) || seasons.some(s => String(s?.id || '').toLowerCase() === 'classic');
-    if (!hasClassic || seasons.length < 2) return;
+    if (seasons.length < 2) return;
     const toolbar = document.getElementById('accountToolbar');
     if (!toolbar || document.getElementById('accountRealmSwitcher')) return;
     const switcher = document.createElement('div');

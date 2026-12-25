@@ -637,13 +637,25 @@ void CServerSelWin::Show(bool bShow)
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
         const auto endpoint = CurrentMetadataEndpoint();
-        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
+        // A client started on Season 9's port knows its realm already, but not the season's interface yet. Tried once
+        // per realm session: the server list shows this window again and again, and without the interface pack (or
+        // with another theme chosen by the player) every one of them would load the interface anew.
+        const bool needsSeasonNineTheme = cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine &&
+                                          UI::RmlBridge::GetActiveThemeName() != "s9" &&
+                                          m_seasonNineThemeTriedGeneration != cache.Generation();
+        if ((!cache.Discovery().ok || needsSeasonNineTheme) && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
             if (endpoint.ok)
             {
                 auto job = std::make_shared<RealmSwitchJob>();
                 job->seq = ++m_realmSwitchSeq;
                 job->initialDiscoveryOnly = true;
+                // A click on another realm's tab while this runs has to find the realm it is for.
+                job->targetRealm = cache.ActiveRealm();
+                if (needsSeasonNineTheme)
+                {
+                    m_seasonNineThemeTriedGeneration = cache.Generation();
+                }
                 job->fallbackPort = static_cast<uint16_t>(g_ServerPort);
                 job->endpoint = endpoint;
                 job->localS9Dir = std::filesystem::current_path() / "Data_S9";
@@ -968,7 +980,8 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(pServerInfo->m_iConnectIndex))
     {
-        g_pSystemLogBox->AddText(L"Selected server is not validated for the active realm.",
+        g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Máy chủ đã chọn chưa được xác thực cho cụm máy chủ này."
+                                                      : L"Selected server is not validated for the active realm.",
                                  mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return false;
     }

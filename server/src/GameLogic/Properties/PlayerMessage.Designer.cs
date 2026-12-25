@@ -169,6 +169,15 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Your bag is full. Your prize lies on the ground next to you: pick it up before you leave..
+        /// </summary>
+        public static string PrizeOnTheGround {
+            get {
+                return ResourceManager.GetString("PrizeOnTheGround", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The trade was cancelled: a trader would carry more zen than the inventory can hold..
         /// </summary>
         public static string TradeMoneyExceedsMaximum {
@@ -586,6 +595,105 @@ namespace HNMO.GameLogic.Properties {
         public static string CrywolfReady {
             get {
                 return ResourceManager.GetString("CrywolfReady", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege starts in {0} minute(s)..
+        /// </summary>
+        public static string CastleSiegeStartsInMinutes {
+            get {
+                return ResourceManager.GetString("CastleSiegeStartsInMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege guild registration is open..
+        /// </summary>
+        public static string CastleSiegeGuildRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeGuildRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege mark registration is open..
+        /// </summary>
+        public static string CastleSiegeMarkRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeMarkRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege preparations are in progress..
+        /// </summary>
+        public static string CastleSiegePreparations {
+            get {
+                return ResourceManager.GetString("CastleSiegePreparations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege is in progress..
+        /// </summary>
+        public static string CastleSiegeInProgress {
+            get {
+                return ResourceManager.GetString("CastleSiegeInProgress", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have no quests for you..
+        /// </summary>
+        public static string NpcHasNoQuests {
+            get {
+                return ResourceManager.GetString("NpcHasNoQuests", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. Come back with more power..
+        /// </summary>
+        public static string NpcQuestsNeedHigherLevel {
+            get {
+                return ResourceManager.GetString("NpcQuestsNeedHigherLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. You solved all my quests already..
+        /// </summary>
+        public static string NpcQuestsAllDone {
+            get {
+                return ResourceManager.GetString("NpcQuestsAllDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your level should be at least level {0}.
+        /// </summary>
+        public static string NpcGuildMinimumLevel {
+            get {
+                return ResourceManager.GetString("NpcGuildMinimumLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You already belong to a guild.
+        /// </summary>
+        public static string NpcAlreadyInGuild {
+            get {
+                return ResourceManager.GetString("NpcAlreadyInGuild", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The Castle Siege battle takes place on game server {0}..
+        /// </summary>
+        public static string CastleSiegeRunsOnOtherServer {
+            get {
+                return ResourceManager.GetString("CastleSiegeRunsOnOtherServer", resourceCulture);
             }
         }
         
@@ -1391,6 +1499,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Not enough free places for the result and the rest of the stacks. Make room in your inventory first..
+        /// </summary>
+        public static string MixNeedsFreePlaces {
+            get {
+                return ResourceManager.GetString("MixNeedsFreePlaces", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Inventory is full.
         /// </summary>
         public static string InventoryFull {
@@ -1625,6 +1742,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The pentagram system is disabled on this server..
+        /// </summary>
+        public static string PentagramSystemIsOff {
+            get {
+                return ResourceManager.GetString("PentagramSystemIsOff", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Errtels are mixed here. The pentagram window also opens with Ctrl+P.
+        /// </summary>
+        public static string PentagramWindowHint {
+            get {
+                return ResourceManager.GetString("PentagramWindowHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Map {0} not found..
         /// </summary>
         public static string MapNotFound {
@@ -1756,6 +1891,15 @@ namespace HNMO.GameLogic.Properties {
         public static string PlayerShopNotEnoughCurrency {
             get {
                 return ResourceManager.GetString("PlayerShopNotEnoughCurrency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Usage: {0} [your message].
+        /// </summary>
+        public static string MessageCommandUsage {
+            get {
+                return ResourceManager.GetString("MessageCommandUsage", resourceCulture);
             }
         }
         
@@ -3299,6 +3443,24 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them..
+        /// </summary>
+        public static string GiftBoxGiftsWaiting {
+            get {
+                return ResourceManager.GetString("GiftBoxGiftsWaiting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it..
+        /// </summary>
+        public static string GiftBoxNewGift {
+            get {
+                return ResourceManager.GetString("GiftBoxNewGift", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} is offline: your message will be delivered when they log in..
         /// </summary>
         public static string OfflineWhisperStored {
@@ -3345,6 +3507,87 @@ namespace HNMO.GameLogic.Properties {
         public static string AtlansNoRiding {
             get {
                 return ResourceManager.GetString("AtlansNoRiding", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This item can't get an option from this jewel. The jewel was not used up..
+        /// </summary>
+        public static string NoOptionAvailableForItem {
+            get {
+                return ResourceManager.GetString("NoOptionAvailableForItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You don't have the required item in your inventory..
+        /// </summary>
+        public static string ItemRegistrationMissingItem {
+            get {
+                return ResourceManager.GetString("ItemRegistrationMissingItem", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} protected item(s) were kept (locked, bound or protected by the second password)..
+        /// </summary>
+        public static string ProtectedItemsKept {
+            get {
+                return ResourceManager.GetString("ProtectedItemsKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You have reached the maximum inventory money limit..
+        /// </summary>
+        public static string ItemRegistrationMoneyLimit {
+            get {
+                return ResourceManager.GetString("ItemRegistrationMoneyLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registered {0}/{1} items..
+        /// </summary>
+        public static string ItemRegistrationProgress {
+            get {
+                return ResourceManager.GetString("ItemRegistrationProgress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registered {0}/{0} items! Reward claimed..
+        /// </summary>
+        public static string ItemRegistrationReward {
+            get {
+                return ResourceManager.GetString("ItemRegistrationReward", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total items registered all-time: {0}..
+        /// </summary>
+        public static string ItemRegistrationTotal {
+            get {
+                return ResourceManager.GetString("ItemRegistrationTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registration for this NPC is not available yet..
+        /// </summary>
+        public static string ItemRegistrationNotAvailable {
+            get {
+                return ResourceManager.GetString("ItemRegistrationNotAvailable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your account has reached the maximum number of characters..
+        /// </summary>
+        public static string AccountCharacterSlotsFull {
+            get {
+                return ResourceManager.GetString("AccountCharacterSlotsFull", resourceCulture);
             }
         }
     }

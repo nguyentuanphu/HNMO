@@ -63,6 +63,26 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
     }
 
     /// <inheritdoc />
+    public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
+    {
+        if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (targetItem is not null
+            && this._configuration.AddsOption
+            && this.ItemCanHaveOption(targetItem)
+            && !this.ItemHasOptionAlready(targetItem)
+            && this.GetAddableOptions(targetItem).Count == 0)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NoOptionAvailableForItem)).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
     public object CreateDefaultConfig() => this._defaultConfiguration.Clone();
 
     /// <summary>
@@ -111,9 +131,11 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
     /// Tries to upgrade the item option.
     /// </summary>
     /// <param name="item">The item to upgrade.</param>
-    /// <returns>Flag indicating whether the item option was upgraded.</returns>
-    protected virtual bool TryUpgradeItemOption(Item item) =>
-        this.TryUpgradeItemOptionWithSettings(item, this.GetBoostedSuccessChance(item, this._configuration.SuccessChance), null);
+    /// <param name="successChance">The success chance.</param>
+    /// <param name="maxOptionLevel">The highest level of the option, or <c>null</c> without a limit.</param>
+    /// <returns>Flag indicating whether the jewel was used. If not, nothing has been changed.</returns>
+    protected virtual bool TryUpgradeItemOption(Item item, double successChance, int? maxOptionLevel) =>
+        this.TryUpgradeItemOptionWithSettings(item, successChance, maxOptionLevel);
 
     private ItemUpgradeConfiguration NormalizeConfiguration(ItemUpgradeConfiguration? configuration)
     {
@@ -161,7 +183,7 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
 
         if (this.ItemHasOptionAlready(item))
         {
-            return this.TryUpgradeItemOptionWithSettings(item, successChance, maxOptionLevel);
+            return this.TryUpgradeItemOption(item, successChance, maxOptionLevel);
         }
 
         return this.TryAddItemOptionWithSettings(item, persistenceContext, successChance);
@@ -199,40 +221,23 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
 
     private bool TryAddItemOptionWithSettings(Item item, IContext persistenceContext, double successChance)
     {
-        if (!this._configuration.AddsOption || item.Definition is null)
+        if (!this._configuration.AddsOption)
+        {
+            return false;
+        }
+
+        // Checked before the roll: without an option to add, the jewel must not be used up.
+        var possibleOptions = this.GetAddableOptions(item);
+        if (possibleOptions.Count == 0)
         {
             return false;
         }
 
         if (Rand.NextRandomBool(successChance))
         {
-            var possibleOptions = item.Definition.PossibleItemOptions.
-                SelectMany(o => o.PossibleOptions).
-                Where(o => this.IsUpgradableOption(o)
-                           && o.LevelDependentOptions.Any(ldo => ldo.RequiredItemLevel <= item.Level)).ToList();
-            if (!possibleOptions.Any())
-            {
-                return false;
-            }
-
             var optionLink = persistenceContext.CreateNew<ItemOptionLink>();
             if (this._configuration.OptionType == ItemOptionTypes.HarmonyOption)
             {
-                // Str and agi reduction options are not always applicable, and so should be removed from the pool
-                if (!item.Definition.Requirements.Any(r => r.Attribute == Stats.TotalStrengthRequirementValue)
-                    && possibleOptions.FirstOrDefault(po => po.LevelDependentOptions
-                        .Any(ldo => ldo.PowerUpDefinition?.TargetAttribute == Stats.RequiredStrengthReduction)) is { } strReductOpt)
-                {
-                    possibleOptions.Remove(strReductOpt);
-                }
-
-                if (!item.Definition.Requirements.Any(r => r.Attribute == Stats.TotalAgilityRequirementValue)
-                    && possibleOptions.FirstOrDefault(po => po.LevelDependentOptions
-                        .Any(ldo => ldo.PowerUpDefinition?.TargetAttribute == Stats.RequiredAgilityReduction)) is { } agiReductOpt)
-                {
-                    possibleOptions.Remove(agiReductOpt);
-                }
-
                 optionLink.ItemOption = possibleOptions.SelectWeightedRandom(possibleOptions.Select(po => (int)po.Weight));
                 optionLink.Level = optionLink.ItemOption?.LevelDependentOptions.Select(ldo => ldo.Level).Min() ?? 0;
             }
@@ -247,6 +252,38 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
         }
 
         return true;
+    }
+
+    private List<IncreasableItemOption> GetAddableOptions(Item item)
+    {
+        if (item.Definition is not { } definition)
+        {
+            return [];
+        }
+
+        var possibleOptions = definition.PossibleItemOptions.
+            SelectMany(o => o.PossibleOptions).
+            Where(o => this.IsUpgradableOption(o)
+                       && o.LevelDependentOptions.Any(ldo => ldo.RequiredItemLevel <= item.Level)).ToList();
+        if (this._configuration.OptionType == ItemOptionTypes.HarmonyOption)
+        {
+            // Str and agi reduction options are not always applicable, and so should be removed from the pool
+            if (!definition.Requirements.Any(r => r.Attribute == Stats.TotalStrengthRequirementValue)
+                && possibleOptions.FirstOrDefault(po => po.LevelDependentOptions
+                    .Any(ldo => ldo.PowerUpDefinition?.TargetAttribute == Stats.RequiredStrengthReduction)) is { } strReductOpt)
+            {
+                possibleOptions.Remove(strReductOpt);
+            }
+
+            if (!definition.Requirements.Any(r => r.Attribute == Stats.TotalAgilityRequirementValue)
+                && possibleOptions.FirstOrDefault(po => po.LevelDependentOptions
+                    .Any(ldo => ldo.PowerUpDefinition?.TargetAttribute == Stats.RequiredAgilityReduction)) is { } agiReductOpt)
+            {
+                possibleOptions.Remove(agiReductOpt);
+            }
+        }
+
+        return possibleOptions;
     }
 
     private bool IsUpgradableOption(IncreasableItemOption option)

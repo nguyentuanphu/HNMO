@@ -575,6 +575,13 @@ public static class HostBrandResolver
             var holder = new PlugInConfiguration();
             holder.SetConfiguration(synced, null);
             var json = holder.CustomConfiguration ?? "{}";
+            var current = new PlugInConfiguration();
+            current.SetConfiguration(existing, null);
+            if (string.Equals(current.CustomConfiguration, holder.CustomConfiguration, StringComparison.Ordinal))
+            {
+                return; // A save loads the whole game configuration twice: seconds, for nothing.
+            }
+
             var id = typeof(GameNamePlugIn).GUID;
             var preview = await pluginOperations.ReplaceFromPanelAsync(id, synced, json, false, null, cancellationToken).ConfigureAwait(false);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)

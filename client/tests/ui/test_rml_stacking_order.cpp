@@ -88,6 +88,28 @@ TEST_CASE("the options window stands over the windows of the scene it opens in [
     CHECK_FALSE(StackingDepthOutsideMainScene("login.rml").has_value());
 }
 
+// They open in the middle of the screen, where the chat's lines reach; the original's windows stand at its right edge.
+TEST_CASE("the chat's lines are not drawn over an HNMO window [ui][stacking]")
+{
+    int windows = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(MU_RMLUI_DIR))
+    {
+        if (entry.path().extension() != ".rml")
+            continue;
+        std::ifstream file(entry.path());
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        if (text.find("template=\"hnmo_window\"") == std::string::npos)
+            continue;
+        const std::string name = entry.path().filename().string();
+        ++windows;
+        CHECK_MESSAGE(Depth(name.c_str()) > Depth("chat_log.rml"), name);
+        CHECK_MESSAGE(Depth(name.c_str()) > Depth("chat_input.rml"), name);
+        CHECK_MESSAGE(Depth(name.c_str()) < Depth("main_frame.rml"), name);
+        CHECK_MESSAGE(Depth(name.c_str()) < Depth("message_box_view.rml"), name);
+    }
+    CHECK(windows > 20);
+}
+
 TEST_CASE("documents stack as the original's windows did [ui][stacking]")
 {
     // The original's order: the logs over the friends windows; friends over character and

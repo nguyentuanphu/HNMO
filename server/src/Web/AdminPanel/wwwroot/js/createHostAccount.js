@@ -4,10 +4,6 @@ const COPY = {
         'This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters.',
         'Tài khoản này dùng để đăng nhập trang quản trị. Không có mật khẩu mặc định: hãy chọn tên đăng nhập và mật khẩu tối thiểu 12 ký tự.',
     ],
-    haDisclaimer: [
-        'HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game – accounts, characters, items, payments, events, rules, complaints or anything else – your players must contact you, not HNMO Developments. HNMO Developments does not manage accounts, take payments, or answer for how any server is run.',
-        'HNMO Developments chỉ phát triển phần mềm HNMO. Bạn, chủ máy chủ, là người vận hành máy chủ này. Mọi vấn đề về trò chơi – tài khoản, nhân vật, vật phẩm, nạp tiền, sự kiện, quy định, khiếu nại – người chơi phải liên hệ với bạn, không phải HNMO Developments.',
-    ],
     haDisclaimerShort: [
         'HNMO Developments only develops the HNMO software; this server is run by its host.',
         'HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ máy chủ vận hành.',
@@ -24,8 +20,7 @@ const COPY = {
     haName: ['Name', 'Tên đăng nhập'],
     haPassword: ['Password (12 or more characters)', 'Mật khẩu (tối thiểu 12 ký tự)'],
     haConfirm: ['Password again', 'Nhập lại mật khẩu'],
-    haDisclaimerCheck: ['I have read and accept this', 'Tôi đã đọc và đồng ý với nội dung trên'],
-    haSubmit: ['Create account and continue setup', 'Tạo tài khoản và tiếp tục thiết lập'],
+    haSubmit: ['Accept and create account', 'Đồng ý và tạo tài khoản'],
     haSubmitTitle: [
         'Create the local host account and continue setup',
         'Tạo tài khoản cục bộ và tiếp tục thiết lập',
@@ -75,10 +70,25 @@ const COPY = {
     ],
     haShort: ['The password needs 12 or more characters.', 'Mật khẩu cần tối thiểu 12 ký tự.'],
     haDifferent: ['The two passwords differ.', 'Hai mật khẩu không khớp.'],
-    haInvalidName: ['The name needs 3 to 100 characters.', 'Tên cần từ 3 đến 100 ký tự.'],
+    haInvalidName: [
+        'The name needs 3 to 100 characters: letters without accents, digits and - . _ @ +, no spaces.',
+        'Tên cần từ 3 đến 100 ký tự: chữ không dấu, số và các ký tự - . _ @ +, không có dấu cách.',
+    ],
+    haAgreementOpenFirst: [
+        'Click the title of the agreement to open and read it first; then you can tick this box.',
+        'Hãy bấm vào tiêu đề bản cam kết để mở và đọc trước, sau đó bạn mới đánh dấu được ô này.',
+    ],
     haDisclaimerRequired: [
-        "Tick 'I have read and accept this' first",
-        "Hãy tích ô 'Tôi đã đọc và đồng ý' trước",
+        'Read the agreement and tick the box below it first.',
+        'Hãy đọc bản cam kết và tích vào ô bên dưới trước.',
+    ],
+    haDisclaimerOutdated: [
+        'The agreement has a new text. Reload this page, read the new text, then accept it.',
+        'Bản cam kết đã có nội dung mới. Hãy tải lại trang này, đọc nội dung mới rồi đồng ý.',
+    ],
+    haAgreementNotSaved: [
+        'Your acceptance could not be saved in the save folder of HNMO, so nothing was changed. Check that the disk has free space and that HNMO may write to that folder, then try again.',
+        'Chưa lưu được sự đồng ý của bạn vào thư mục save của HNMO, nên chưa có gì thay đổi. Hãy kiểm tra ổ đĩa còn trống và HNMO được phép ghi vào thư mục đó, rồi thử lại.',
     ],
     haPageHelpTitle: ['Help', 'Trợ giúp'],
     haPageHelpToggleHint: [
@@ -115,6 +125,7 @@ let initialized = false;
 let lang = 'en';
 let busy = false;
 let dbReady = false;
+let agreementOpened = false;
 let pollTimer = 0;
 let activeStatusKey = null;
 let activeStatusReason = null;
@@ -218,6 +229,8 @@ function mapErrorCodeToCopyKey(rawCode) {
             return 'haGoogleVerifyFailed';
         case 'google-cancelled':
             return 'haGoogleCancelled';
+        case 'agreement-not-saved':
+            return 'haAgreementNotSaved';
         case 'google-requires-https':
             return 'haGoogleRequiresHttps';
         default:
@@ -264,32 +277,58 @@ function isSafeRedirectUrl(raw) {
         return false;
     }
 }
-function getDisclaimerChecks() {
-    const checks = [];
-    const primary = byId('haDisclaimerCheck');
-    const offline = byId('haOfflineDisclaimerCheck');
-    if (primary)
-        checks.push(primary);
-    if (offline)
-        checks.push(offline);
-    return checks;
+function agreementText() {
+    return document.querySelector('#haDisclaimerBox details');
 }
 function isDisclaimerAccepted() {
-    return getDisclaimerChecks().some((el) => el.checked);
+    return agreementOpened && byId('haDisclaimerCheck')?.checked === true;
 }
-function syncDisclaimerChecks(checked) {
-    getDisclaimerChecks().forEach((el) => {
-        el.checked = checked;
+function updateAgreementTick() {
+    const check = byId('haDisclaimerCheck');
+    if (check) {
+        check.disabled = !agreementOpened;
+        if (agreementOpened) {
+            check.removeAttribute('aria-describedby');
+        }
+        else {
+            check.checked = false;
+        }
+    }
+    hideEl('haAgreementHint', agreementOpened);
+}
+// The page arrives with the text open, for a browser without JavaScript. The tick waits until the host opened it.
+function initAgreement() {
+    const details = agreementText();
+    agreementOpened = false;
+    if (details) {
+        details.open = false;
+        details.addEventListener('toggle', () => {
+            if (!details.open || agreementOpened)
+                return;
+            agreementOpened = true;
+            updateAgreementTick();
+            clearAgreementPrompt();
+        });
+    }
+    updateAgreementTick();
+    byId('haDisclaimerCheck')?.addEventListener('change', () => {
+        if (isDisclaimerAccepted())
+            clearAgreementPrompt();
     });
-    if (checked && activeStatusKey === 'haDisclaimerRequired') {
+}
+function clearAgreementPrompt() {
+    if (activeStatusKey === 'haDisclaimerRequired' || activeStatusKey === 'haAgreementOpenFirst') {
         activeStatusKey = null;
         activeStatusReason = null;
         hideEl('haStatusMsg', true);
     }
 }
-function promptAcceptDisclaimer(preferredId) {
-    showMsg(text('haDisclaimerRequired'), true, 'haDisclaimerRequired');
-    const target = byId(preferredId) ?? getDisclaimerChecks()[0] ?? null;
+function promptAcceptDisclaimer() {
+    const key = agreementOpened ? 'haDisclaimerRequired' : 'haAgreementOpenFirst';
+    showMsg(text(key), true, key);
+    const target = agreementOpened
+        ? byId('haDisclaimerCheck')
+        : agreementText()?.querySelector('summary');
     if (target) {
         target.scrollIntoView({ behavior: 'smooth', block: 'center' });
         target.focus();
@@ -379,8 +418,14 @@ function schedulePoll() {
         void checkStatus();
     }, 3000);
 }
-function readDisclaimerVersion() {
-    return byId('hostAccountCard')?.dataset.disclaimerVersion?.trim() ?? '';
+// The version and the language of the agreement as the server wrote it into this page, and whether the text was opened.
+function readAgreement() {
+    const card = byId('hostAccountCard');
+    return {
+        disclaimerVersion: card?.dataset.disclaimerVersion?.trim() ?? '',
+        language: card?.dataset.disclaimerLanguage?.trim() ?? '',
+        opened: agreementOpened,
+    };
 }
 function isAutoOfflineError(rawCode) {
     const normalized = rawCode.trim().toLowerCase();
@@ -394,7 +439,7 @@ async function handleGoogleStart(event) {
     if (busy)
         return;
     if (!isDisclaimerAccepted()) {
-        promptAcceptDisclaimer('haDisclaimerCheck');
+        promptAcceptDisclaimer();
         return;
     }
     busy = true;
@@ -413,8 +458,7 @@ async function handleGoogleStart(event) {
             },
             body: JSON.stringify({
                 disclaimerAccepted: true,
-                ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
-                language: lang,
+                ...readAgreement(),
             }),
         });
         const data = (await res.json().catch(() => ({})));
@@ -441,6 +485,8 @@ async function handleGoogleStart(event) {
         }
         const map = {
             DisclaimerRequired: 'haDisclaimerRequired',
+            DisclaimerOutdated: 'haDisclaimerOutdated',
+            AgreementNotSaved: 'haAgreementNotSaved',
             DatabaseNotReady: 'haNotReady',
             GoogleUnavailable: 'haGoogleUnavailable',
         };
@@ -467,7 +513,7 @@ async function handleSubmit(event) {
         return;
     setOfflineExpanded(true);
     if (!isDisclaimerAccepted()) {
-        promptAcceptDisclaimer('haOfflineDisclaimerCheck');
+        promptAcceptDisclaimer();
         return;
     }
     const name = byId('haName')?.value.trim() ?? '';
@@ -499,8 +545,7 @@ async function handleSubmit(event) {
                 password,
                 confirmation,
                 disclaimerAccepted: true,
-                ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
-                language: lang,
+                ...readAgreement(),
             }),
         });
         if (passwordEl)
@@ -537,6 +582,8 @@ async function handleSubmit(event) {
             WeakPassword: 'haShort',
             PasswordsDiffer: 'haDifferent',
             DisclaimerRequired: 'haDisclaimerRequired',
+            DisclaimerOutdated: 'haDisclaimerOutdated',
+            AgreementNotSaved: 'haAgreementNotSaved',
             DatabaseNotReady: 'haNotReady',
             RateLimited: 'haRate',
         };
@@ -574,11 +621,7 @@ export function initCreateHostAccount() {
     if (card?.dataset.openOffline === 'true' || offlineParam === '1' || offlineParam === 'true' || (queryError && isAutoOfflineError(queryError))) {
         setOfflineExpanded(true);
     }
-    getDisclaimerChecks().forEach((check) => {
-        check.addEventListener('change', () => {
-            syncDisclaimerChecks(check.checked);
-        });
-    });
+    initAgreement();
     byId('haOfflineToggle')?.addEventListener('click', () => {
         const section = byId('haOfflineSection');
         const isHidden = section ? section.classList.contains('d-none') : true;

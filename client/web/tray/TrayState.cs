@@ -30,6 +30,8 @@ public enum TrayAction
     CreateShortcuts,
     Restart,
     Stop,
+    OpenSharedHostAdmin,
+    OpenSeasonsSettings,
 }
 
 /// <summary>Pure helper logic for the Windows tray app (ports, URLs, single-instance naming, EN/VI text).</summary>
@@ -58,17 +60,69 @@ public static class TrayState
         TrayAction.Stop,
     ];
 
-    public static string ActionLabel(TrayAction action, CultureInfo? culture = null) => action switch
+    public static IReadOnlyList<TrayAction> ZeroSeasonSharedHostContextMenuActions { get; } =
+    [
+        TrayAction.ControlWindow,
+        TrayAction.OpenSharedHostAdmin,
+        TrayAction.OpenSeasonsSettings,
+        TrayAction.ShowLog,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static IReadOnlyList<TrayAction> ZeroSeasonSharedHostControlWindowActions { get; } =
+    [
+        TrayAction.OpenSharedHostAdmin,
+        TrayAction.OpenSeasonsSettings,
+        TrayAction.ShowLog,
+        TrayAction.CreateShortcuts,
+        TrayAction.Restart,
+        TrayAction.Stop,
+    ];
+
+    public static IReadOnlyList<TrayAction> ContextMenuActionsFor(bool isZeroSeasonSharedHost) =>
+        isZeroSeasonSharedHost ? ZeroSeasonSharedHostContextMenuActions : ContextMenuActions;
+
+    public static IReadOnlyList<TrayAction> ControlWindowActionsFor(bool isZeroSeasonSharedHost) =>
+        isZeroSeasonSharedHost ? ZeroSeasonSharedHostControlWindowActions : ControlWindowActions;
+
+    public static string ActionLabel(TrayAction action, CultureInfo? culture = null) =>
+        ActionLabel(action, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ActionLabel(TrayAction action, string? language) => action switch
     {
-        TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", culture),
-        TrayAction.OpenGame => L("Open the game", "Mở game", culture),
-        TrayAction.OpenAdminPanel => L("Open the admin panel", "Mở admin panel", culture),
-        TrayAction.ShowLog => L("Show the log", "Xem nhật ký", culture),
-        TrayAction.CreateShortcuts => L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu", culture),
-        TrayAction.Restart => L("Restart HNMO", "Khởi động lại HNMO", culture),
-        TrayAction.Stop => L("Stop HNMO", "Tắt HNMO", culture),
+        TrayAction.ControlWindow => L("Control window", "Cửa sổ điều khiển", language),
+        TrayAction.OpenGame => L("Open the game", "Mở game", language),
+        TrayAction.OpenAdminPanel => L("Open the admin panel", "Mở admin panel", language),
+        TrayAction.ShowLog => L("Show the log", "Xem nhật ký", language),
+        TrayAction.CreateShortcuts => L("Create Desktop & Start Menu shortcuts", "Tạo lối tắt Desktop & Start Menu", language),
+        TrayAction.Restart => L("Restart HNMO", "Khởi động lại HNMO", language),
+        TrayAction.Stop => L("Stop HNMO", "Tắt HNMO", language),
+        TrayAction.OpenSharedHostAdmin => L("Open Shared Host Admin Panel", "Mở trang quản trị Shared Host", language),
+        TrayAction.OpenSeasonsSettings => L("Configure seasons (Admin Panel)", "Cấu hình các Season (Admin Panel)", language),
         _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
     };
+
+    public static string ActionLabel(TrayAction action, bool isZeroSeasonSharedHost, CultureInfo? culture = null) =>
+        ActionLabel(action, isZeroSeasonSharedHost, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ActionLabel(TrayAction action, bool isZeroSeasonSharedHost, string? language)
+    {
+        if (!isZeroSeasonSharedHost)
+        {
+            return ActionLabel(action, language);
+        }
+
+        return action switch
+        {
+            TrayAction.OpenGame => L("Open web portal", "Mở cổng web", language),
+            TrayAction.OpenAdminPanel or TrayAction.OpenSharedHostAdmin => L("Open Shared Host Admin Panel", "Mở trang quản trị Shared Host", language),
+            TrayAction.OpenSeasonsSettings => L("Configure seasons (Admin Panel)", "Cấu hình các Season (Admin Panel)", language),
+            TrayAction.Restart => L("Restart Shared Host", "Khởi động lại Shared Host", language),
+            TrayAction.Stop => L("Stop Shared Host", "Tắt Shared Host", language),
+            _ => ActionLabel(action, language),
+        };
+    }
 
     public static bool IsVietnamese(CultureInfo? culture = null) =>
         (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -86,6 +140,42 @@ public static class TrayState
         L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", culture);
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
+
+    /// <summary>The server's time zone after its time. Some systems name it "(UTC+10:00) Sydney", which needs no second pair of brackets.</summary>
+    /// <param name="timeZone">The name HNMO answered.</param>
+    /// <returns>The name in brackets.</returns>
+    public static string TimeZoneText(string? timeZone) =>
+        timeZone?.TrimStart().StartsWith('(') == true ? timeZone.Trim() : $"({FormatOrDash(timeZone)})";
+
+    /// <summary>The result of a backup made by hand. One without the players' data is no success, whatever else it holds.</summary>
+    /// <param name="fileName">The file.</param>
+    /// <param name="hasPlayerData">Whether it holds the players' data.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>Whether it counts as a success, and the text.</returns>
+    public static (bool Ok, string Text) BackupResult(string? fileName, bool hasPlayerData, string language) => hasPlayerData
+        ? (true, L($"Backup created ({fileName}) with the players' data.", $"Đã tạo bản sao lưu ({fileName}) kèm dữ liệu người chơi.", language))
+        : (false, L($"The players' data was not saved: {fileName} holds the settings only. launcher.log says why.", $"Dữ liệu người chơi chưa được lưu: {fileName} chỉ có cài đặt. Xem lý do trong launcher.log.", language));
+
+    /// <summary>Says why a season doesn't run. Nothing for a season which was simply stopped or restarts: its state says so already.</summary>
+    /// <param name="reason">The reason key of the launcher.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>The text, or <c>null</c>.</returns>
+    public static string? DownReasonText(string? reason, string language) => reason?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "stopped" or "restarting" => null,
+        "grandfather-probe-failed" => L("The database for this realm could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
+        "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
+        "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
+        "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
+        "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình máy chủ game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
+        "arena-requires-running-realms" => L("Arena runs only while one other season runs: Season 6.3, Season 9 or Classic.", "Đấu trường (Arena) chỉ chạy khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.", language),
+        "seasonswitchedoffbyhub" => L("HNMO turned this season off for now. The admin panel says why.", "HNMO đã tắt season này trong lúc này. Xem lý do trong trang quản trị.", language),
+        "arenadependencyturnedoff" => L("Arena can't run because HNMO turned off the seasons that Arena needs.", "Đấu trường (Arena) không chạy được vì HNMO đã tắt các season mà Arena cần.", language),
+        "pending-restore" => L("A restore stopped halfway. Finish or undo it first.", "Lần khôi phục trước bị dừng giữa chừng. Hãy hoàn tất hoặc hủy trước.", language),
+        "stop-failed" => L("The season did not stop properly. See the log.", "Season chưa dừng đúng cách. Hãy xem nhật ký.", language),
+        "failed" => L("The season ended by itself. See the log.", "Season tự dừng. Hãy xem nhật ký.", language),
+        _ => L("The season doesn't run. The log says why.", "Season này không chạy. Xem lý do trong nhật ký.", language),
+    };
 
     public static string FormatDuration(int? seconds)
     {
@@ -114,54 +204,195 @@ public static class TrayState
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 
-    public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
+    public const int DefaultConnectServerPort = 44406;
+    public const int DefaultDatabasePort = 55432;
+    public const int SplitSeasonSixAdminPortOffset = 4;
+    public const string SharedHostRealmId = "shared";
+
+    public sealed record TrayHostTopology(
+        int WebPort,
+        int AdminPort,
+        int BaseAdminPort,
+        int ConnectServerPort,
+        int BaseConnectServerPort,
+        int DatabasePort,
+        bool StandaloneSharedHostMode,
+        bool SplitSeasonSixDatabase,
+        IReadOnlyList<string> EnabledPlayableSeasons,
+        IReadOnlyDictionary<string, int> RealmAdminPorts,
+        IReadOnlyDictionary<string, int> RealmGamePortOffsets)
+    {
+        public bool IsZeroSeasonSharedHost => this.StandaloneSharedHostMode && this.EnabledPlayableSeasons.Count == 0;
+
+        public string SharedHostAdminUrl() => AdminUrl(this.AdminPort);
+
+        public string SharedHostSeasonsUrl() => TrayState.SharedHostSeasonsUrl(this.AdminPort);
+
+        public string? RealmAdminUrl(string season) =>
+            this.RealmAdminPorts.TryGetValue(season, out var port) ? AdminUrl(port) : null;
+    }
+
+    public static TrayHostTopology ReadHostTopology(string rootDir, bool? standaloneSharedHostOverride = null)
     {
         var webPort = DefaultWebPort;
-        var adminPort = DefaultAdminPort;
+        var baseAdminPort = DefaultAdminPort;
+        var baseConnectPort = DefaultConnectServerPort;
+        var databasePort = DefaultDatabasePort;
+        var sharedMode = standaloneSharedHostOverride
+            ?? string.Equals(Environment.GetEnvironmentVariable("HNMO_HOST_MODE")?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
+        var s6On = true;
+        var s9On = false;
+        var arenaOn = false;
+        var classicOn = false;
+
         var settingsFile = Path.Combine(rootDir, "save", "hnmo-settings.json");
-        if (!File.Exists(settingsFile))
+        if (File.Exists(settingsFile))
         {
-            return (webPort, adminPort);
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("WebPort", out var wp) && wp.TryGetInt32(out var w) && w is >= 1 and <= 65535)
+                {
+                    webPort = w;
+                }
+
+                if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var a) && a is >= 1 and <= 65535)
+                {
+                    baseAdminPort = a;
+                }
+
+                if (root.TryGetProperty("ConnectServerPort", out var cp) && cp.TryGetInt32(out var c) && c is >= 1 and <= 65535)
+                {
+                    baseConnectPort = c;
+                }
+
+                if (root.TryGetProperty("DatabasePort", out var dp) && dp.TryGetInt32(out var d) && d is >= 1 and <= 65535)
+                {
+                    databasePort = d;
+                }
+
+                if (standaloneSharedHostOverride is null
+                    && root.TryGetProperty("StandaloneSharedHostMode", out var shm)
+                    && shm.ValueKind == JsonValueKind.True)
+                {
+                    sharedMode = true;
+                }
+
+                s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
+                s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
+                classicOn = root.TryGetProperty("ClassicEnabled", out var clEl) && clEl.ValueKind == JsonValueKind.True;
+                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && (s6On || s9On || classicOn); // as HnmoSeasonInstance.HasArenaDependencies
+            }
+            catch
+            {
+                // Keep defaults if settings file is partially written or unreadable.
+                webPort = DefaultWebPort;
+                baseAdminPort = DefaultAdminPort;
+                baseConnectPort = DefaultConnectServerPort;
+                databasePort = DefaultDatabasePort;
+                s6On = true;
+                s9On = false;
+                arenaOn = false;
+                classicOn = false;
+            }
         }
 
+        var enabled = new List<string>(4);
+        var realmAdminPorts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var realmGamePortOffsets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        if (s6On)
+        {
+            enabled.Add("s6");
+            var s6Admin = sharedMode && baseAdminPort + SplitSeasonSixAdminPortOffset <= 65535
+                ? baseAdminPort + SplitSeasonSixAdminPortOffset
+                : baseAdminPort;
+            realmAdminPorts["s6"] = s6Admin;
+            realmGamePortOffsets["s6"] = 0;
+        }
+
+        if (s9On)
+        {
+            enabled.Add("s9");
+            realmAdminPorts["s9"] = baseAdminPort + 1 <= 65535 ? baseAdminPort + 1 : baseAdminPort;
+            realmGamePortOffsets["s9"] = 100;
+        }
+
+        if (arenaOn)
+        {
+            enabled.Add("arena");
+            realmAdminPorts["arena"] = baseAdminPort + 2 <= 65535 ? baseAdminPort + 2 : baseAdminPort;
+            realmGamePortOffsets["arena"] = 200;
+        }
+
+        if (classicOn)
+        {
+            enabled.Add("classic");
+            realmAdminPorts["classic"] = baseAdminPort + 3 <= 65535 ? baseAdminPort + 3 : baseAdminPort;
+            realmGamePortOffsets["classic"] = 300;
+        }
+
+        var effectiveAdmin = baseAdminPort;
+        var effectiveConnect = baseConnectPort;
+        if (!sharedMode)
+        {
+            if (!s6On && s9On && baseAdminPort + 1 <= 65535)
+            {
+                effectiveAdmin = baseAdminPort + 1;
+                effectiveConnect = baseConnectPort + 100 <= 65535 ? baseConnectPort + 100 : baseConnectPort;
+            }
+            else if (!s6On && !s9On && classicOn && baseAdminPort + 3 <= 65535)
+            {
+                effectiveAdmin = baseAdminPort + 3;
+                effectiveConnect = baseConnectPort + 300 <= 65535 ? baseConnectPort + 300 : baseConnectPort;
+            }
+
+            // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
+            if (ReadPrimarySeason(rootDir) is var (season, livePort))
+            {
+                effectiveAdmin = livePort;
+                var offset = season switch { "s9" => 100, "classic" => 300, _ => 0 };
+                effectiveConnect = baseConnectPort + offset <= 65535 ? baseConnectPort + offset : baseConnectPort;
+            }
+        }
+
+        var splitS6 = sharedMode || string.Equals(Environment.GetEnvironmentVariable("HNMO_SPLIT_S6_DB")?.Trim(), "1", StringComparison.OrdinalIgnoreCase);
+        return new TrayHostTopology(
+            webPort,
+            effectiveAdmin,
+            baseAdminPort,
+            effectiveConnect,
+            baseConnectPort,
+            databasePort,
+            sharedMode,
+            splitS6,
+            enabled,
+            realmAdminPorts,
+            realmGamePortOffsets);
+    }
+
+    private static (string Season, int AdminPort)? ReadPrimarySeason(string rootDir)
+    {
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
-            var root = doc.RootElement;
-            if (root.TryGetProperty("WebPort", out var wp) && wp.TryGetInt32(out var w) && w is >= 1 and <= 65535)
-            {
-                webPort = w;
-            }
-
-            if (root.TryGetProperty("AdminPort", out var ap) && ap.TryGetInt32(out var a) && a is >= 1 and <= 65535)
-            {
-                adminPort = a;
-            }
-
-            var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
-            var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
-            var classicOn = root.TryGetProperty("ClassicEnabled", out var classicEl) && classicEl.ValueKind == JsonValueKind.True;
-            var adminOffset = 0;
-            if (!s6On && s9On)
-            {
-                adminOffset = 1;
-            }
-            else if (!s6On && !s9On && classicOn)
-            {
-                adminOffset = 3;
-            }
-
-            if (adminPort + adminOffset <= 65535)
-            {
-                adminPort += adminOffset;
-            }
+            var file = Path.Combine(rootDir, "save", "primary-season");
+            return File.Exists(file)
+                && File.ReadAllText(file).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [var season, var port]
+                && int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535
+                ? (season, live)
+                : null;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Keep default ports if settings file is partially written or unreadable.
+            return null;
         }
+    }
 
-        return (webPort, adminPort);
+    public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
+    {
+        var topology = ReadHostTopology(rootDir);
+        return (topology.WebPort, topology.AdminPort);
     }
 
     public static string? ReadHostToken(string rootDir)
@@ -224,6 +455,7 @@ public static class TrayState
         "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
         "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
         "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "movingData" => L("Moving the Season 6.3 data into its own database. The games open when it's done...", "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Xong thì các game sẽ mở...", language),
         "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
         "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
         "failed" => L("HNMO could not start", "HNMO không khởi động được", language),
@@ -231,6 +463,10 @@ public static class TrayState
     };
 
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
+
+    public static string SharedHostAdminUrl(int adminPort) => AdminUrl(adminPort);
+
+    public static string SharedHostSeasonsUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/seasons";
 
     public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
 
@@ -297,6 +533,43 @@ public static class TrayState
         }
     }
 
+    /// <summary>
+    /// The alert about a failed backup, once per failure: HNMO makes its daily backup by itself, so nobody sees it fail.
+    /// </summary>
+    /// <param name="rootDir">The HNMO folder; save/logs/backup-told.txt keeps what was told.</param>
+    /// <param name="summary">The host window's status.</param>
+    /// <param name="told">The failure told last by this window, also when the file can't be written (a full disk).</param>
+    /// <param name="language">The window's language.</param>
+    /// <returns>The text, or <c>null</c> when there is nothing new.</returns>
+    public static string? NewBackupAlert(string rootDir, JsonElement summary, ref string? told, string? language)
+    {
+        if (summary.ValueKind != JsonValueKind.Object || !summary.TryGetProperty("backupFailure", out var failure) || failure.ValueKind != JsonValueKind.Object
+            || !failure.TryGetProperty("at", out var atEl) || atEl.ValueKind != JsonValueKind.String || atEl.GetString() is not { Length: > 0 } at || at == told)
+        {
+            return null;
+        }
+
+        told = at;
+        try
+        {
+            var file = Path.Combine(rootDir, "save", "logs", "backup-told.txt");
+            if (File.Exists(file) && File.ReadAllText(file).Trim() == at)
+            {
+                return null;
+            }
+
+            File.WriteAllText(file, at);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Told again after the next start of the window at worst.
+        }
+
+        return failure.TryGetProperty("automatic", out var auto) && auto.ValueKind == JsonValueKind.True
+            ? L("The automatic backup failed: the players' data was not saved. Try \"Back up now\"; launcher.log says why.", "Sao lưu tự động thất bại: dữ liệu người chơi chưa được lưu. Hãy thử \"Sao lưu ngay\"; xem lý do trong launcher.log.", language)
+            : L("The backup failed: the players' data was not saved. launcher.log says why.", "Sao lưu thất bại: dữ liệu người chơi chưa được lưu. Xem lý do trong launcher.log.", language);
+    }
+
     public static string StatusText(TrayStatus status, CultureInfo? culture = null) => status switch
     {
         TrayStatus.Starting => L("HNMO is starting...", "HNMO đang khởi động...", culture),
@@ -326,6 +599,89 @@ public static class TrayState
         TrayStatus.Error => L("Error", "Lỗi", language),
         _ => "HNMO",
     };
+
+    public static string SharedHostStatusText(TrayStatus status, int enabledRealmCount, CultureInfo? culture = null) =>
+        SharedHostStatusText(status, enabledRealmCount, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string SharedHostStatusText(TrayStatus status, int enabledRealmCount, string? language)
+    {
+        if (enabledRealmCount <= 0)
+        {
+            return status switch
+            {
+                TrayStatus.Starting => L("Shared Host is starting (0 playable realms)...", "Shared Host đang khởi động (0 cụm máy chủ khả dụng)...", language),
+                TrayStatus.Ready => L("Shared Host is ready (0 playable realms — enable seasons in Admin Panel)", "Shared Host đã sẵn sàng (0 cụm máy chủ — hãy bật season trong Admin Panel)", language),
+                TrayStatus.Stopping => L("Shared Host is stopping...", "Shared Host đang tắt...", language),
+                TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
+                TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
+                _ => "HNMO Shared Host",
+            };
+        }
+
+        return status switch
+        {
+            TrayStatus.Starting => L($"Shared Host is starting ({enabledRealmCount} realm(s))...", $"Shared Host đang khởi động ({enabledRealmCount} cụm máy chủ)...", language),
+            TrayStatus.Ready => L($"Shared Host is ready ({enabledRealmCount} realm(s))", $"Shared Host đã sẵn sàng ({enabledRealmCount} cụm máy chủ)", language),
+            TrayStatus.Stopping => L("Shared Host and realms are stopping...", "Shared Host và các cụm máy chủ đang tắt...", language),
+            TrayStatus.Stopped => L("Shared Host is stopped", "Shared Host đã dừng", language),
+            TrayStatus.Error => L("Shared Host stopped unexpectedly", "Shared Host dừng bất thường", language),
+            _ => "HNMO Shared Host",
+        };
+    }
+
+    public static string SharedHostStatusBadgeText(TrayStatus status, int enabledRealmCount, string? language = null) =>
+        status == TrayStatus.Ready && enabledRealmCount <= 0
+            ? L("Ready (0 seasons)", "Sẵn sàng (0 season)", language)
+            : StatusBadgeText(status, language);
+
+    public static string ZeroSeasonRealmsNotice(CultureInfo? culture = null) =>
+        ZeroSeasonRealmsNotice(IsVietnamese(culture) ? "vi" : "en");
+
+    public static string ZeroSeasonRealmsNotice(string? language = null) => L(
+        "Shared Host is running with 0 playable seasons. Open Admin Panel → Seasons to enable s6, s9, arena, or classic.",
+        "Shared Host đang chạy với 0 season khả dụng. Mở Admin Panel → Các Season để bật s6, s9, arena hoặc classic.",
+        language);
+
+    public static string StopConfirmationText(bool isZeroSeasonSharedHost, CultureInfo? culture = null) =>
+        StopConfirmationText(isZeroSeasonSharedHost, IsVietnamese(culture) ? "vi" : "en");
+
+    public static string StopConfirmationText(bool isZeroSeasonSharedHost, string? language = null) =>
+        isZeroSeasonSharedHost
+            ? L("Stop the HNMO Shared Host?", "Tắt HNMO Shared Host?", language)
+            : L("Stop the game for everyone?", "Tắt game cho mọi người?", language);
+
+    public static string RealmDisplayName(string? season, bool standaloneSharedHost = false, string? language = null) =>
+        (season ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            SharedHostRealmId => L("Shared Host (ConnectServer & Admin)", "Shared Host (ConnectServer & Quản trị)", language),
+            "s6" => standaloneSharedHost ? L("Season 6.3 (Split DB)", "Season 6.3 (CSDL tách riêng)", language) : "Season 6.3",
+            "s9" => "Season 9",
+            "arena" => L("Arena", "Đấu trường (Arena)", language),
+            "classic" => "Classic 0.97d",
+            _ => FormatOrDash(season),
+        };
+
+    /// <summary>The notice at the end of a start: "ready" only when every season is open.</summary>
+    /// <param name="closedSeasons">The names of the seasons which didn't start or have a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string ReadyNotice(IReadOnlyList<string> closedSeasons, string? language)
+    {
+        var names = string.Join(", ", closedSeasons);
+        return closedSeasons.Count == 0
+            ? L("HNMO is ready.", "HNMO đã sẵn sàng.", language)
+            : L($"HNMO is running, but not everything is open: {names}. The host window shows why.", $"HNMO đang chạy, nhưng chưa mở hết: {names}. Cửa sổ quản lý cho biết lý do.", language);
+    }
+
+    /// <summary>The short status text of the tray icon and the list of recent events.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="closedSeasons">How many seasons didn't start or have a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string StatusText(TrayStatus status, int closedSeasons, string? language) =>
+        status == TrayStatus.Ready && closedSeasons > 0
+            ? L("HNMO is running, but not everything is open", "HNMO đang chạy, nhưng chưa mở hết", language)
+            : StatusText(status, language);
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
@@ -435,6 +791,34 @@ public static class TrayState
         ? L("No players are online there.", "Không có người chơi online ở đó.", language)
         : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
 
+    /// <summary>What switching one season on or off does to the other running ones, to put behind the question.</summary>
+    /// <param name="seasonNames">The names of the seasons which restart for it.</param>
+    /// <param name="playersOnline">Players online in these seasons together, or <c>null</c> when unknown.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>Two sentences with a space before them, or nothing.</returns>
+    public static string SwitchRestartsText(IReadOnlyCollection<string> seasonNames, int? playersOnline, string? language = null)
+    {
+        if (seasonNames.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var names = string.Join(", ", seasonNames);
+        var players = playersOnline switch
+        {
+            null => L(
+                "Players there are saved and disconnected until their season runs again.",
+                "Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+            <= 0 => RealmPlayersImpactText(0, language),
+            var n => L(
+                $"{n} player(s) online there are saved and disconnected until their season runs again.",
+                $"{n} người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+        };
+        return " " + L($"This also restarts: {names}.", $"Việc này cũng khởi động lại: {names}.", language) + " " + players;
+    }
+
     /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>
     /// <param name="OperationId">Operation id (to poll).</param>
     /// <param name="State"><c>accepted</c>, <c>done</c> or <c>failed</c>.</param>
@@ -537,7 +921,8 @@ public static class TrayState
     /// <param name="Planned">Whether the files to download are known.</param>
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes)
+    /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -563,7 +948,7 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
     }
 
     /// <summary>The question before an update.</summary>
@@ -768,6 +1153,23 @@ public static class TrayState
         }
 
         return null;
+    }
+
+    public static (string Text, string Tone) ResolveHostBadge(
+        TrayStatus status,
+        bool? desktopReady,
+        bool webGame,
+        bool maintenanceMode,
+        int enabledRealmCount,
+        bool standaloneSharedHost,
+        string? language = null)
+    {
+        if (standaloneSharedHost && enabledRealmCount <= 0 && status == TrayStatus.Ready && !maintenanceMode)
+        {
+            return (L("Shared Host (0 seasons)", "Shared Host (0 season)", language), "healthy");
+        }
+
+        return ResolveHostBadge(status, desktopReady, webGame, maintenanceMode, language);
     }
 
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)

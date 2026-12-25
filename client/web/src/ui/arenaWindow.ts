@@ -7,6 +7,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { currentLanguage } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { realmTexts, type RealmReason, type RealmView } from '../net/realmDiscovery.js';
+import { loadingLine } from './serverAnswer.js';
 
 /** The Arena's realm as the window sees it (net/realmDiscovery.ts through main.ts). */
 export interface ArenaRealm {
@@ -381,7 +382,7 @@ export class ArenaWindow {
       const wait = document.createElement('p');
       wait.className = 'hnmo-muted';
       wait.textContent = tx('Loading…', 'Đang tải…');
-      body.append(wait);
+      body.append(loadingLine(wait));
       return;
     }
     const button = document.createElement('button');

@@ -9,7 +9,8 @@
         "de": "Schutzengel",
         "es": "Angel Guardián",
         "pl": "Anioł Stróż",
-        "pt": "Anjo guardião"
+        "pt": "Anjo guardião",
+        "vi": "Thần hộ mệnh"
       },
       "description": [
         {
@@ -127,7 +128,8 @@
         "de": "Horn der Uniria",
         "es": "Cuerno de Uniria",
         "pl": "Róg Unirii",
-        "pt": "Chifre de Uniria"
+        "pt": "Chifre de Uniria",
+        "vi": "Sừng Uniria"
       },
       "tags": ["mount", "hornMount"],
       "description": [
@@ -164,7 +166,8 @@
         "de": "Horn des Dinorant",
         "es": "Cuerno de Dinorant",
         "pl": "Róg Dinoranta",
-        "pt": "Chifre de Dinorant"
+        "pt": "Chifre de Dinorant",
+        "vi": "Sừng Dinorant"
       },
       "tags": ["mount", "hornMount", "flying", "valuable"],
       "description": [
@@ -266,7 +269,8 @@
         "de": "Dunkler Rabe",
         "es": "Cuervo Oscuro",
         "pl": "Mroczny Kruk",
-        "pt": "Corvo negro"
+        "pt": "Corvo negro",
+        "vi": "Quạ Tinh"
       },
       "tags": ["darkLordPet", "valuable"],
       "description": [
@@ -343,7 +347,8 @@
         "de": "Eisring",
         "es": "Anillo de Hielo",
         "pl": "Pierścień Lodu",
-        "pt": "Anel de gelo"
+        "pt": "Anel de gelo",
+        "vi": "Nhẫn Băng"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
       "width": 1,
@@ -376,7 +381,8 @@
         "de": "Giftring",
         "es": "Anillo de Veneno",
         "pl": "Pierścień Trucizny",
-        "pt": "Anel do veneno"
+        "pt": "Anel do veneno",
+        "vi": "Nhẫn Độc"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
       "width": 1,
@@ -409,7 +415,8 @@
         "de": "Verwandlungsring",
         "es": "Anillo de Transformación",
         "pl": "Pierścień Przemiany",
-        "pt": "Anel de Transformação"
+        "pt": "Anel de Transformação",
+        "vi": "Nhẫn biến hình"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -563,7 +570,8 @@
         "de": "Befehl (Wächter/Lebensstein)",
         "es": "Orden (Guardián/Roca de Vida)",
         "pl": "Rozkaz (Strażnik/Kamień Życia)",
-        "pt": "Ordem (Guard./Pedra da Vida)"
+        "pt": "Ordem (Guard./Pedra da Vida)",
+        "vi": "Đá Hồi Sinh"
       },
       "description": [
         {
@@ -610,7 +618,8 @@
         "de": "Blitzanhänger",
         "es": "Pendiente de Luz",
         "pl": "Wisior Błyskawic",
-        "pt": "Pingente da luz"
+        "pt": "Pingente da luz",
+        "vi": "Dây Chuyền Sấm Sét"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
       "width": 1,
@@ -643,7 +652,8 @@
         "de": "Feueranhänger",
         "es": "Pendiente de Fuego",
         "pl": "Wisior Ognia",
-        "pt": "Pingente do fogo"
+        "pt": "Pingente do fogo",
+        "vi": "Dây Chuyền Lửa"
       },
       "options": ["jewelryHealthRecovery", "excellentPhysicalAttack"],
       "width": 1,
@@ -676,7 +686,8 @@
         "de": "Lochs Feder",
         "es": "Pluma de Loch",
         "pl": "Pióro Locha",
-        "pt": "Pena de Loch"
+        "pt": "Pena de Loch",
+        "vi": "Lông Vũ Loch"
       },
       "tags": ["valuable"],
       "description": [
@@ -772,6 +783,7 @@
         "es": "Fruto",
         "pl": "Owoc",
         "pt": "Fruta",
+        "vi": "Trái Cây",
         "zh-CN": "果实"
       },
       "tags": ["valuable"],
@@ -960,7 +972,8 @@
         "de": "Schriftrolle des Erzengels",
         "es": "Rollo de Arcángel",
         "pl": "Zwój Archanioła",
-        "pt": "Pergaminho do arcanjo"
+        "pt": "Pergaminho do arcanjo",
+        "vi": "Cuộn Tổng Thiên Sứ"
       },
       "tags": ["bloodCastleTicketPart"],
       "description": [
@@ -995,7 +1008,8 @@
         "de": "Blutknochen",
         "es": "Hueso Sangriento",
         "pl": "Krwawa Kość",
-        "pt": "Osso de sangue"
+        "pt": "Osso de sangue",
+        "vi": "Xương Máu"
       },
       "tags": ["bloodCastleTicketPart"],
       "description": [
@@ -1030,7 +1044,8 @@
         "de": "Umhang der Unsichtbarkeit",
         "es": "Manto de Invisibilidad",
         "pl": "Płaszcz Niewidzialności",
-        "pt": "Manto da invisibilidade"
+        "pt": "Manto da invisibilidade",
+        "vi": "Áo choàng tàng hình"
       },
       "description": [
         {
@@ -1080,7 +1095,8 @@
         "de": "Absolute Waffe des Erzengels",
         "es": "Arma Absoluta de Arcángel",
         "pl": "Absolutna Broń Archanioła",
-        "pt": "Arma absoluta do arcanjo"
+        "pt": "Arma absoluta do arcanjo",
+        "vi": "Vũ Khí Tổng Thiên Sứ"
       },
       "tags": ["valuable"],
       "description": [
@@ -1600,7 +1616,8 @@
         "de": "Ring des Zauberers",
         "es": "Anillo de los Magos",
         "pl": "Pierścień Czarodzieja",
-        "pt": "Anel dos magos"
+        "pt": "Anel dos magos",
+        "vi": "Nhẫn Phù Thủy"
       },
       "description": [
         {
@@ -1735,7 +1752,8 @@
         "de": "Feuerring",
         "es": "Anillo del Fuego",
         "pl": "Pierścień Ognia",
-        "pt": "Anel do fogo"
+        "pt": "Anel do fogo",
+        "vi": "Nhẫn Lửa"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
       "width": 1,
@@ -1768,7 +1786,8 @@
         "de": "Erdring",
         "es": "Anillo de la Tierra",
         "pl": "Pierścień Ziemi",
-        "pt": "Anel da terra"
+        "pt": "Anel da terra",
+        "vi": "Nhẫn Đất"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
       "width": 1,
@@ -1801,7 +1820,8 @@
         "de": "Windring",
         "es": "Anillo del Viento",
         "pl": "Pierścień Wiatru",
-        "pt": "Anel do vento"
+        "pt": "Anel do vento",
+        "vi": "Nhẫn Gió"
       },
       "options": ["jewelryHealthRecovery", "excellentDefense"],
       "width": 1,
@@ -1834,7 +1854,8 @@
         "de": "Magiering",
         "es": "Anillo de lo Mágico",
         "pl": "Pierścień Magii",
-        "pt": "Anel da magia"
+        "pt": "Anel da magia",
+        "vi": "Nhẫn Ma Thuật"
       },
       "options": ["ringOfMagicMana", "excellentDefense"],
       "width": 1,
@@ -1864,7 +1885,8 @@
         "de": "Eisanhänger",
         "es": "Pendiente del Hielo",
         "pl": "Wisior Lodu",
-        "pt": "Pingente do gelo"
+        "pt": "Pingente do gelo",
+        "vi": "Dây Chuyền Băng"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
       "width": 1,
@@ -1897,7 +1919,8 @@
         "de": "Windanhänger",
         "es": "Pendiente del Viento",
         "pl": "Wisior Wiatru",
-        "pt": "Pingente do vento"
+        "pt": "Pingente do vento",
+        "vi": "Dây Chuyền Gió"
       },
       "options": ["jewelryHealthRecovery", "excellentPhysicalAttack"],
       "width": 1,
@@ -1930,7 +1953,8 @@
         "de": "Wasseranhänger",
         "es": "Pendiente del Agua",
         "pl": "Wisior Wody",
-        "pt": "Pingente da água"
+        "pt": "Pingente da água",
+        "vi": "Dây Chuyền Nước"
       },
       "options": ["jewelryHealthRecovery", "excellentWizardryAttack"],
       "width": 1,
@@ -1963,7 +1987,8 @@
         "de": "Fähigkeitsanhänger",
         "es": "Pendiente de la Destreza",
         "pl": "Wisior Zdolności",
-        "pt": "Pingente da habilidade"
+        "pt": "Pingente da habilidade",
+        "vi": "Dây Chuyền Năng Lực"
       },
       "options": ["pendantOfAbilityAg", "excellentPhysicalAttack"],
       "width": 1,
@@ -1992,7 +2017,8 @@
         "de": "Rüstung des Gardisten",
         "es": "Armadura de Guardia",
         "pl": "Zbroja Gwardzisty",
-        "pt": "Armadura do guarda"
+        "pt": "Armadura do guarda",
+        "vi": "Giáp vệ binh"
       },
       "tooltipLayout": "noClassLines",
       "width": 2,
@@ -2015,7 +2041,8 @@
         "de": "Umhang des Lords",
         "es": "Capa de Señor",
         "pl": "Peleryna Lorda",
-        "pt": "Capa do Lorde"
+        "pt": "Capa do Lorde",
+        "vi": "Áo choàng Chúa Tể"
       },
       "tags": ["cape", "valuable"],
       "options": ["luck"],
@@ -2086,7 +2113,8 @@
         "de": "Geist",
         "es": "Espíritu",
         "pl": "Duch",
-        "pt": "Espírito"
+        "pt": "Espírito",
+        "vi": "Linh Hồn Thú Cưng"
       },
       "tags": ["valuable"],
       "description": [
@@ -2171,7 +2199,8 @@
         "de": "Rüstungssplitter",
         "es": "Astilla de Armadura",
         "pl": "Odłamek Zbroi",
-        "pt": "Estilhaço da armadura"
+        "pt": "Estilhaço da armadura",
+        "vi": "Mảnh giáp"
       },
       "description": [
         {
@@ -2225,7 +2254,8 @@
         "de": "Segen des Wächters",
         "es": "Bendición de Guardián",
         "pl": "Błogosławieństwo Strażnika",
-        "pt": "Bênção do guardião"
+        "pt": "Bênção do guardião",
+        "vi": "Phước Lành Hộ Vệ"
       },
       "description": [
         {
@@ -2279,7 +2309,8 @@
         "de": "Bestienklaue",
         "es": "Garra de Bestia",
         "pl": "Pazur Bestii",
-        "pt": "Garra da besta"
+        "pt": "Garra da besta",
+        "vi": "Móng vuốt quái thú"
       },
       "tags": ["valuable"],
       "description": [
@@ -2325,7 +2356,8 @@
         "de": "Hornfragment",
         "es": "Fragmento de Cuerno",
         "pl": "Fragment Rogu",
-        "pt": "Fragmento de chifre"
+        "pt": "Fragmento de chifre",
+        "vi": "Mảnh sừng"
       },
       "tags": ["valuable"],
       "description": [
@@ -2365,7 +2397,8 @@
         "de": "Zerbrochenes Horn",
         "es": "Cuerno Partido",
         "pl": "Złamany Róg",
-        "pt": "Chifre quebrado"
+        "pt": "Chifre quebrado",
+        "vi": "Sừng gãy"
       },
       "tags": ["valuable"],
       "description": [
@@ -2416,7 +2449,8 @@
         "de": "Horn des Fenrir",
         "es": "Cuerno de Fenrir",
         "pl": "Róg Fenrira",
-        "pt": "Chifre de Fenrir"
+        "pt": "Chifre de Fenrir",
+        "vi": "Sừng Sói Tinh"
       },
       "tags": ["mount", "hornMount", "flying", "valuable"],
       "description": [
@@ -2513,7 +2547,8 @@
         "de": "Mondsteinanhänger",
         "es": "Pendiente de Piedra Lunar",
         "pl": "Wisior z kamieniem księżycowym",
-        "pt": "Pingente da pedra da lua"
+        "pt": "Pingente da pedra da lua",
+        "vi": "Dây Chuyền Đá Mặt Trăng"
       },
       "description": [
         {
@@ -2576,7 +2611,8 @@
         "de": "Elite-Skelett-Verwandlungsring",
         "es": "Aro Esqueleto Traslado Élite",
         "pl": "Elitarny Pierścień Przemiany w Szkieleta",
-        "pt": "Anel Esqueleto Transf. Acel."
+        "pt": "Anel Esqueleto Transf. Acel.",
+        "vi": "Nhẫn biến hình bộ xương tinh anh"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -2654,7 +2690,8 @@
         "de": "Jack-O'Lantern-Verwandlungsring",
         "es": "Anillo de Jack O'Lantern",
         "pl": "Pierścień Jack O'Lantern",
-        "pt": "Anel do Jack Olantern"
+        "pt": "Anel do Jack Olantern",
+        "vi": "Nhẫn biến hình Jack O'lantern"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -2692,7 +2729,8 @@
         "de": "Weihnachts-Verwandlungsring",
         "es": "Aro de Traslado de Navidad",
         "pl": "Świąteczny Pierścień Przemiany",
-        "pt": "Anel do Natal de Transf."
+        "pt": "Anel do Natal de Transf.",
+        "vi": "Nhẫn biến hình Giáng sinh"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -2789,7 +2827,8 @@
         "de": "GM-Verwandlungsring",
         "es": "Anillo de GM",
         "pl": "Pierścień GM",
-        "pt": "Anel de GM"
+        "pt": "Anel de GM",
+        "vi": "Nhẫn Biến Hình GM"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -2954,7 +2993,8 @@
         "de": "Siegel des Aufstiegs",
         "es": "Sello de Ascensión",
         "pl": "Pieczęć Wzniesienia",
-        "pt": "Selo da ascensão"
+        "pt": "Selo da ascensão",
+        "vi": "Ấn Thăng Hoa"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3003,7 +3043,8 @@
         "de": "Siegel des Wohlstands",
         "es": "Sello de Riqueza",
         "pl": "Pieczęć Bogactwa",
-        "pt": "Selo da riqueza"
+        "pt": "Selo da riqueza",
+        "vi": "Ấn Thịnh Vượng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3052,7 +3093,8 @@
         "de": "Siegel der Erhaltung",
         "es": "Sello de Sustento",
         "pl": "Pieczęć Wytrwałości",
-        "pt": "Selo do sustento"
+        "pt": "Selo do sustento",
+        "vi": "Ấn Duy Trì"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3109,7 +3151,8 @@
         "de": "Devil-Square-Ticket",
         "es": "Boleto de la Plaza del Diablo",
         "pl": "Bilet do Devil Square",
-        "pt": "Bilhete da Praça do Diabo"
+        "pt": "Bilhete da Praça do Diabo",
+        "vi": "Vé Quảng Trường Quỷ"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3167,7 +3210,8 @@
         "de": "Blutburg-Ticket",
         "es": "Boleto al Castillo Sangriento",
         "pl": "Bilet do Blood Castle",
-        "pt": "Bilhete do Castelo de Sangue"
+        "pt": "Bilhete do Castelo de Sangue",
+        "vi": "Vé Huyết Lâu"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3225,7 +3269,8 @@
         "de": "Kalima-Ticket",
         "es": "Boleto de Kalima",
         "pl": "Bilet do Kalimy",
-        "pt": "Bilhete de Kalima"
+        "pt": "Bilhete de Kalima",
+        "vi": "Vé Kalima"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3283,7 +3328,8 @@
         "de": "Alte Schriftrolle",
         "es": "Antiguo Rollo",
         "pl": "Stary zwój",
-        "pt": "Pergaminho antigo"
+        "pt": "Pergaminho antigo",
+        "vi": "Cuộn Giấy Cổ"
       },
       "description": [
         {
@@ -3324,7 +3370,8 @@
         "de": "Vertrag des Illusionszauberers",
         "es": "Pacto Ilusión de Hechicero",
         "pl": "Przymierze Czarnoksiężnika Iluzji",
-        "pt": "Pacto Feiticeiro da Ilusão"
+        "pt": "Pacto Feiticeiro da Ilusão",
+        "vi": "Giao Ước Pháp Sư Ảo Ảnh"
       },
       "description": [
         {
@@ -3365,7 +3412,8 @@
         "de": "Schriftrolle des Blutes",
         "es": "Rollo de Sangre",
         "pl": "Zwój Krwi",
-        "pt": "Pergaminho de sangue"
+        "pt": "Pergaminho de sangue",
+        "vi": "Huyết thư"
       },
       "description": [
         {
@@ -3407,7 +3455,8 @@
         "de": "Kondorflamme",
         "es": "Llama de Cóndor",
         "pl": "Płomień Kondora",
-        "pt": "Chama do Condor"
+        "pt": "Chama do Condor",
+        "vi": "Ngọn lửa thần điêu"
       },
       "tags": ["valuable"],
       "description": [
@@ -3439,7 +3488,8 @@
         "de": "Kondorfeder",
         "es": "Pluma de Cóndor",
         "pl": "Pióro Kondora",
-        "pt": "Pena do Condor"
+        "pt": "Pena do Condor",
+        "vi": "Lông Vũ Thần Điêu"
       },
       "tags": ["valuable"],
       "description": [
@@ -3471,7 +3521,8 @@
         "de": "Rücksetzfrucht: Stärke",
         "es": "Reiniciar Fruto de Fuerza",
         "pl": "Owoc resetu Siły",
-        "pt": "Reiniciar força da fruta"
+        "pt": "Reiniciar força da fruta",
+        "vi": "Trái Tẩy Điểm (Sức Mạnh)"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "resetFruit"}],
@@ -3501,7 +3552,8 @@
         "de": "Rücksetzfrucht: Beweglichkeit",
         "es": "Reiniciar Fruto de Rapidez",
         "pl": "Owoc resetu Zwinności",
-        "pt": "Reiniciar rapidez da fruta"
+        "pt": "Reiniciar rapidez da fruta",
+        "vi": "Trái Tẩy Điểm (Nhanh Nhẹn)"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "resetFruit"}],
@@ -3531,7 +3583,8 @@
         "de": "Rücksetzfrucht: Vitalität",
         "es": "Reiniciar Fruto de Salud",
         "pl": "Owoc resetu Witalności",
-        "pt": "Reiniciar saúde da Fruta"
+        "pt": "Reiniciar saúde da Fruta",
+        "vi": "Trái Tẩy Điểm (Thể Lực)"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "resetFruit"}],
@@ -3561,7 +3614,8 @@
         "de": "Rücksetzfrucht: Energie",
         "es": "Reiniciar Fruto de Energía",
         "pl": "Owoc resetu Energii",
-        "pt": "Reiniciar energia da fruta"
+        "pt": "Reiniciar energia da fruta",
+        "vi": "Trái Tẩy Điểm (Năng Lượng)"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "resetFruit"}],
@@ -3591,7 +3645,8 @@
         "de": "Rücksetzfrucht: Führung",
         "es": "Reiniciar Fruto de Control",
         "pl": "Owoc resetu Dowodzenia",
-        "pt": "Reiniciar controle da fruta"
+        "pt": "Reiniciar controle da fruta",
+        "vi": "Trái Tẩy Điểm (Mệnh Lệnh)"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "resetFruit"}],
@@ -3715,7 +3770,8 @@
         "de": "Illusionstempel-Ticket",
         "es": "Boleto al Templo de Ilusión",
         "pl": "Bilet do Illusion Temple",
-        "pt": "Bilhete do Templo da Ilusão"
+        "pt": "Bilhete do Templo da Ilusão",
+        "vi": "Vé Đền Ảo Ảnh"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3773,7 +3829,8 @@
         "de": "Siegel der Heilung",
         "es": "Sello de Curación",
         "pl": "Pieczęć Uzdrowienia",
-        "pt": "Selo da cura"
+        "pt": "Selo da cura",
+        "vi": "Ấn Hồi Phục"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3856,7 +3913,8 @@
         "de": "Siegel der Göttlichkeit",
         "es": "Sello de Divinidad",
         "pl": "Pieczęć Boskości",
-        "pt": "Selo da divindade"
+        "pt": "Selo da divindade",
+        "vi": "Ấn Thần Thánh"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3935,7 +3993,8 @@
         "de": "Dämon",
         "es": "Demonio",
         "pl": "Demon",
-        "pt": "Demônio"
+        "pt": "Demônio",
+        "vi": "Tiểu Quỷ"
       },
       "tags": ["guardianPet", "cashShop", "valuable"],
       "description": [
@@ -3998,7 +4057,8 @@
         "de": "Schutzgeist",
         "es": "Espír. Guardián",
         "pl": "Duch Strażnika",
-        "pt": "Espír. Guardião"
+        "pt": "Espír. Guardião",
+        "vi": "Thần hộ mệnh"
       },
       "tags": ["guardianPet", "cashShop", "valuable"],
       "description": [
@@ -4073,7 +4133,8 @@
         "de": "Einladung ins Dorf des Weihnachtsmanns",
         "es": "Invitación a Aldea de Santa",
         "pl": "Zaproszenie do Wioski Świętego Mikołaja",
-        "pt": "Conv. p/ Vila do Papai Noel"
+        "pt": "Conv. p/ Vila do Papai Noel",
+        "vi": "Lời mời đến làng ông già Noel"
       },
       "description": [
         {
@@ -4125,7 +4186,8 @@
         "de": "Haustier Rudolf",
         "es": "Mascota Rudolf",
         "pl": "Zwierzak Rudolf",
-        "pt": "Animal de estimação Rodolfo"
+        "pt": "Animal de estimação Rodolfo",
+        "vi": "Thú cưng Rudolf"
       },
       "description": [
         {
@@ -4166,7 +4228,8 @@
         "de": "Schneemann-Verwandlungsring",
         "es": "Aro Mutación Hombre de Nieve",
         "pl": "Pierścień Przemiany w Bałwana",
-        "pt": "Anel Transf. Homem da Neve"
+        "pt": "Anel Transf. Homem da Neve",
+        "vi": "Nhẫn biến hình người tuyết"
       },
       "tags": ["transformationRing"],
       "description": [
@@ -4314,7 +4377,8 @@
         "de": "Schwert/Streitkolben/Speer",
         "es": "Espada/Maza/Jabalina",
         "pl": "Miecz/Buława/Włócznia",
-        "pt": "Espada/Maça/Lança"
+        "pt": "Espada/Maça/Lança",
+        "vi": "Kiếm/Chùy/Thương"
       },
       "tags": ["gambleItem"],
       "description": [
@@ -4345,7 +4409,8 @@
         "de": "Stab",
         "es": "Báculo",
         "pl": "Kostur",
-        "pt": "Bastão"
+        "pt": "Bastão",
+        "vi": "Trượng"
       },
       "tags": ["gambleItem"],
       "description": [
@@ -4376,7 +4441,8 @@
         "de": "Bogen/Armbrust",
         "es": "Arco/Ballesta",
         "pl": "Łuk/Kusza",
-        "pt": "Arco/Besta"
+        "pt": "Arco/Besta",
+        "vi": "Cung/Nỏ"
       },
       "tags": ["gambleItem"],
       "description": [
@@ -4407,7 +4473,8 @@
         "de": "Zepter",
         "es": "Cetro",
         "pl": "Berło",
-        "pt": "Cetro"
+        "pt": "Cetro",
+        "vi": "Vương Trượng"
       },
       "tags": ["gambleItem"],
       "description": [
@@ -4438,7 +4505,8 @@
         "de": "Stock",
         "es": "Vara",
         "pl": "Różdżka",
-        "pt": "Cajado"
+        "pt": "Cajado",
+        "vi": "Gậy"
       },
       "tags": ["gambleItem"],
       "description": [
@@ -4469,7 +4537,8 @@
         "de": "Panda-Verwandlungsring",
         "es": "Anillo Panda",
         "pl": "Pierścień Pandy",
-        "pt": "Anel do Panda"
+        "pt": "Anel do Panda",
+        "vi": "Nhẫn biến hình gấu trúc"
       },
       "tags": ["pandaOrSkeleton", "transformationRing", "valuable"],
       "description": [
@@ -4540,7 +4609,7 @@
       "height": 1,
       "slot": "ring",
       "statProfile": "helper",
-      "level": 1,
+      "level": 28,
       "durability": 255,
       "tradable": false,
       "sellable": false,
@@ -4622,7 +4691,8 @@
         "de": "Haustier Panda",
         "es": "Mascota Panda",
         "pl": "Zwierzak Panda",
-        "pt": "Animal de estimação Panda"
+        "pt": "Animal de estimação Panda",
+        "vi": "Gấu trúc cưng"
       },
       "tags": ["pandaOrSkeleton", "valuable"],
       "description": [
@@ -4689,7 +4759,8 @@
         "de": "Talisman des Wächters",
         "es": "Talismán de Guardián",
         "pl": "Talizman Strażnika",
-        "pt": "Talismã do Guardião"
+        "pt": "Talismã do Guardião",
+        "vi": "Bùa Hộ Vệ"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4767,7 +4838,8 @@
         "de": "Talisman des Gegenstandsschutzes",
         "es": "Talismán Protección de Ítems",
         "pl": "Talizman Ochrony Przedmiotu",
-        "pt": "Talismã de Proteção de Item"
+        "pt": "Talismã de Proteção de Item",
+        "vi": "Bùa bảo vệ vật phẩm"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5235,7 +5307,8 @@
         "de": "Meistersiegel des Aufstiegs",
         "es": "Sello Maestro de Ascensión",
         "pl": "Mistrzowska Pieczęć Wzniesienia",
-        "pt": "Selo Mestre da Ascensão"
+        "pt": "Selo Mestre da Ascensão",
+        "vi": "Ấn Thăng Hoa Bậc Thầy"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5279,7 +5352,8 @@
         "de": "Meistersiegel des Wohlstands",
         "es": "Sello Maestro de Riqueza",
         "pl": "Mistrzowska Pieczęć Bogactwa",
-        "pt": "Selo Mestre da Riqueza"
+        "pt": "Selo Mestre da Riqueza",
+        "vi": "Ấn Thịnh Vượng Bậc Thầy"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5449,7 +5523,8 @@
         "de": "Aura: Max. AG-Erhöhung",
         "es": "Aura de Aumento de Máx AG",
         "pl": "Aura zwiększenia max AG",
-        "pt": "Aura de aumento de AG máx"
+        "pt": "Aura de aumento de AG máx",
+        "vi": "Hào quang tăng cường AG tối đa"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5494,7 +5569,8 @@
         "de": "Aura: Max. SD-Erhöhung",
         "es": "Aura de Aumento de Máx SD",
         "pl": "Aura zwiększenia max SD",
-        "pt": "Aura de aumento de SD máx"
+        "pt": "Aura de aumento de SD máx",
+        "vi": "Hào quang tăng cường SD tối đa"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5539,7 +5615,8 @@
         "de": "Haustier Einhorn",
         "es": "Unicornio",
         "pl": "Zwierzak Jednorożec",
-        "pt": "Unic. Est."
+        "pt": "Unic. Est.",
+        "vi": "Kỳ lân thú cưng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5606,7 +5683,8 @@
         "de": "Ring des tödlichen Zauberers",
         "es": "Anillo Letal de Mago",
         "pl": "Zabójczy Pierścień Czarodzieja",
-        "pt": "Anel do Mago Letal"
+        "pt": "Anel do Mago Letal",
+        "vi": "Nhẫn Phù Thủy Chí Mạng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5650,7 +5728,8 @@
         "de": "Saphirring",
         "es": "Anillo de Zafiro",
         "pl": "Szafirowy pierścień",
-        "pt": "Anel de safira"
+        "pt": "Anel de safira",
+        "vi": "Nhẫn Sapphire"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5700,7 +5779,8 @@
         "de": "Rubinring",
         "es": "Anillo de Rubí",
         "pl": "Rubinowy pierścień",
-        "pt": "Anel de rubi"
+        "pt": "Anel de rubi",
+        "vi": "Nhẫn Ruby"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5750,7 +5830,8 @@
         "de": "Topasring",
         "es": "Anillo de Topacio",
         "pl": "Topazowy pierścień",
-        "pt": "Anel de topázio"
+        "pt": "Anel de topázio",
+        "vi": "Nhẫn Topaz"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5800,7 +5881,8 @@
         "de": "Amethystring",
         "es": "Anillo de Amatista",
         "pl": "Ametystowy pierścień",
-        "pt": "Anel de ametista"
+        "pt": "Anel de ametista",
+        "vi": "Nhẫn thạch anh tím"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5850,7 +5932,8 @@
         "de": "Rubinhalskette",
         "es": "Collar de Rubíes",
         "pl": "Rubinowy naszyjnik",
-        "pt": "Colar de rubi"
+        "pt": "Colar de rubi",
+        "vi": "Vòng cổ Ruby"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5900,7 +5983,8 @@
         "de": "Smaragdhalskette",
         "es": "Collar de Esmeraldas",
         "pl": "Szmaragdowy naszyjnik",
-        "pt": "Colar de esmeralda"
+        "pt": "Colar de esmeralda",
+        "vi": "Vòng cổ ngọc lục bảo"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -5950,7 +6034,8 @@
         "de": "Saphirhalskette",
         "es": "Collar de Zafiros",
         "pl": "Szafirowy naszyjnik",
-        "pt": "Colar de safira"
+        "pt": "Colar de safira",
+        "vi": "Vòng cổ sapphire"
       },
       "tags": ["cashShop", "gemJewelry", "valuable"],
       "description": [
@@ -6119,7 +6204,8 @@
         "de": "Freikarte für Chaos Castle",
         "es": "Boleto Abierto; Castillo Caos",
         "pl": "Bilet wolnego wstępu do Chaos Castle",
-        "pt": "Bilhete Ac. Livre Cast. Caos"
+        "pt": "Bilhete Ac. Livre Cast. Caos",
+        "vi": "Vé Vào Tự Do Hỗn Nguyên Lâu"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6180,7 +6266,8 @@
         "de": "Skelett-Verwandlungsring",
         "es": "Aro Mutación de Esqueleto",
         "pl": "Pierścień Przemiany w Szkieleta",
-        "pt": "Anel Transf. de Esqueleto"
+        "pt": "Anel Transf. de Esqueleto",
+        "vi": "Nhẫn Biến Hình Bộ Xương"
       },
       "tags": ["pandaOrSkeleton", "transformationRing", "valuable"],
       "description": [
@@ -6300,7 +6387,8 @@
         "de": "Haustier Skelett",
         "es": "Mascota Esqueleto",
         "pl": "Zwierzak Szkielet",
-        "pt": "Mascote esqueleto"
+        "pt": "Mascote esqueleto",
+        "vi": "Bộ xương thú cưng"
       },
       "tags": ["pandaOrSkeleton", "valuable"],
       "description": [
@@ -6481,7 +6569,8 @@
         "de": "Freikarte für Doppelganger",
         "es": "Boleto Acceso a Doppenganger",
         "pl": "Bilet wolnego wstępu do Doppelganger",
-        "pt": "Bilhete Ac. Livre Doppeganger"
+        "pt": "Bilhete Ac. Livre Doppeganger",
+        "vi": "Vé Song Trùng Miễn Phí"
       },
       "tags": ["cashShop"],
       "description": [
@@ -6841,7 +6930,8 @@
         "de": "1. Glücksticket: Rüstung",
         "es": "1er Boleto Armadura de la Suerte",
         "pl": "Bilet szczęścia I na zbroję",
-        "pt": "1º Bilhete de Armadura da Sorte"
+        "pt": "1º Bilhete de Armadura da Sorte",
+        "vi": "Vé Giáp May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -6883,7 +6973,8 @@
         "de": "1. Glücksticket: Hose",
         "es": "1er Boleto Pantalones de la Suerte",
         "pl": "Bilet szczęścia I na spodnie",
-        "pt": "1º Bilhete de Calças da Sorte"
+        "pt": "1º Bilhete de Calças da Sorte",
+        "vi": "Vé Quần May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -6925,7 +7016,8 @@
         "de": "1. Glücksticket: Helm",
         "es": "1er Boleto Yelmo de la Suerte",
         "pl": "Bilet szczęścia I na hełm",
-        "pt": "1º Bilhete de Elmo da Sorte"
+        "pt": "1º Bilhete de Elmo da Sorte",
+        "vi": "Vé Mũ May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -6967,7 +7059,8 @@
         "de": "1. Glücksticket: Handschuhe",
         "es": "1er Boleto Guantes de la Suerte",
         "pl": "Bilet szczęścia I na rękawice",
-        "pt": "1º Bilhete de Luvas da Sorte"
+        "pt": "1º Bilhete de Luvas da Sorte",
+        "vi": "Vé Găng Tay May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7009,7 +7102,8 @@
         "de": "1. Glücksticket: Stiefel",
         "es": "1er Boleto Botas de la Suerte",
         "pl": "Bilet szczęścia I na buty",
-        "pt": "1º Bilhete de Botas da Sorte"
+        "pt": "1º Bilhete de Botas da Sorte",
+        "vi": "Vé Giày May Mắn Lần 1"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7051,7 +7145,8 @@
         "de": "2. Glücksticket: Rüstung",
         "es": "2º Boleto Armadura de la Suerte",
         "pl": "Bilet szczęścia II na zbroję",
-        "pt": "2º Bilhete de Armadura da Sorte"
+        "pt": "2º Bilhete de Armadura da Sorte",
+        "vi": "Vé Giáp May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7093,7 +7188,8 @@
         "de": "2. Glücksticket: Hose",
         "es": "2º Boleto Pantalones de la Suerte",
         "pl": "Bilet szczęścia II na spodnie",
-        "pt": "2º Bilhete de Calças da Sorte"
+        "pt": "2º Bilhete de Calças da Sorte",
+        "vi": "Vé Quần May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7135,7 +7231,8 @@
         "de": "2. Glücksticket: Helm",
         "es": "2º Boleto Yelmo de la Suerte",
         "pl": "Bilet szczęścia II na hełm",
-        "pt": "2º Bilhete de Elmo da Sorte"
+        "pt": "2º Bilhete de Elmo da Sorte",
+        "vi": "Vé Mũ May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7177,7 +7274,8 @@
         "de": "2. Glücksticket: Handschuhe",
         "es": "2º Boleto Guantes de la Suerte",
         "pl": "Bilet szczęścia II na rękawice",
-        "pt": "2º Bilhete de Luvas da Sorte"
+        "pt": "2º Bilhete de Luvas da Sorte",
+        "vi": "Vé Găng Tay May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7219,7 +7317,8 @@
         "de": "2. Glücksticket: Stiefel",
         "es": "2º Boleto Botas de la Suerte",
         "pl": "Bilet szczęścia II na buty",
-        "pt": "2º Bilhete de Botas da Sorte"
+        "pt": "2º Bilhete de Botas da Sorte",
+        "vi": "Vé Giày May Mắn Lần 2"
       },
       "tags": ["luckyItemTicket"],
       "description": [
@@ -7641,6 +7740,28 @@
       }
     },
     {
+      "number": 162,
+      "name": {
+        "en": "Fighter Amulet",
+        "de": "Kämpfer-Amulett",
+        "vi": "Bùa Võ Sĩ",
+        "zh-CN": "格斗家护符"
+      },
+      "width": 1,
+      "height": 1,
+      "droppable": false,
+      "sellable": false,
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
       "number": 163,
       "name": {
         "en": "Robot Knight Ring",
@@ -7711,6 +7832,58 @@
       "requirements": {
         "level": 1
       },
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
+      "number": 166,
+      "name": {
+        "en": "Brown Panda Transformation Ring",
+        "de": "Brauner Panda-Verwandlungsring",
+        "vi": "Nhẫn Biến Hình Gấu Trúc Nâu",
+        "zh-CN": "棕色熊猫变身戒指"
+      },
+      "width": 1,
+      "height": 1,
+      "slot": "ring",
+      "statProfile": "helper",
+      "durability": 255,
+      "droppable": false,
+      "requirements": {
+        "level": 1
+      },
+      "classRequirements": {
+        "darkWizard": 1,
+        "darkKnight": 1,
+        "fairyElf": 1,
+        "magicGladiator": 1,
+        "darkLord": 1,
+        "summoner": 1,
+        "rageFighter": 1
+      }
+    },
+    {
+      "number": 168,
+      "name": {
+        "en": "Gold Character Card",
+        "de": "Goldene Charakterkarte",
+        "vi": "Thẻ Nhân Vật Vàng",
+        "zh-CN": "黄金角色卡"
+      },
+      "width": 1,
+      "height": 1,
+      "tradable": false,
+      "droppable": false,
+      "storable": false,
+      "sellable": false,
+      "personalShopSellable": false,
       "classRequirements": {
         "darkWizard": 1,
         "darkKnight": 1,
@@ -7880,7 +8053,7 @@
       "name": {
         "en": "Protector Protection Ring",
         "de": "Beschützer-Schutzring",
-        "vi": "Nhẫn Bảo Hộ Hộ Vệ",
+        "vi": "Nhẫn Bảo Hộ Của Hộ Vệ",
         "zh-CN": "守护者保护戒指"
       },
       "width": 1,
@@ -10273,7 +10446,7 @@
       "name": {
         "en": "Roomy Egg",
         "de": "Geräumiges Ei",
-        "vi": "Trứng Rộng Rãi",
+        "vi": "Trứng Roomy",
         "zh-CN": "宽敞魔蛋"
       },
       "width": 1,

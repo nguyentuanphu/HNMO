@@ -4,6 +4,7 @@
 #include "Data/DataHandler/DataFileIO.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "World/MapInfra/SeasonNineMaps.h"
+#include "World/MapInfra/SeasonNineScenes.h"
 #include "Core/Utilities/FileHandle.h"
 #include "Core/Utilities/Random.h"
 #include "Camera/CameraMove.h"
@@ -5547,7 +5548,11 @@ OBJECT* CreateObject(int Type, vec3_t Position, vec3_t Angle, float Scale)
             break;
         }
     }
-    if (World::SeasonNineMaps::IsMarkerObject(gMapManager.WorldActive, Type))
+    const bool sceneWorld =
+        gMapManager.WorldActive == WD_73NEW_LOGIN_SCENE || gMapManager.WorldActive == WD_74NEW_CHARACTER_SCENE;
+    if (World::SeasonNineMaps::IsMarkerObject(gMapManager.WorldActive, Type) ||
+        (sceneWorld &&
+         World::SeasonNineScenes::IsMarkerObject(gMapManager.GetFilesFolder(gMapManager.WorldActive), Type)))
     {
         o->HiddenMesh = -2;
     }

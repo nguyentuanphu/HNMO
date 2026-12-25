@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
@@ -89,8 +90,8 @@ public sealed class MarketPlugIn :
             Luck = hasLuck,
             OptionLevel = optionLevel,
             ExcellentOptions = exMask,
-            NameEn = en,
-            NameVi = vi,
+            NameEn = ItemCosts.NameWithPieces(item, en),
+            NameVi = ItemCosts.NameWithPieces(item, vi),
             Serial = item.EnsureSerial(),
             Valuable = ItemTraceHelper.IsValuable(item),
         };
@@ -183,7 +184,7 @@ public sealed class MarketPlugIn :
         }
 
         eventArgs.HasBeenHandled = true;
-        await this.SendStateAsync(player, requested: true).ConfigureAwait(false);
+        await this.SendStateAsync(player, requested: true, actionResult: "Open").ConfigureAwait(false);
     }
 
     /// <summary>Sends the player's Item Market snapshot via <c>F5 39</c>.</summary>

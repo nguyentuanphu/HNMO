@@ -35,6 +35,15 @@ struct PentagramRmlModel
     Rml::String costsSummary;
     Rml::String exitTooltip;
 
+    // The document's own words, in the player's language.
+    Rml::String takeOffLabel;
+    Rml::String targetLabel;
+    Rml::String removeLabel;
+    Rml::String wearLabel;
+    Rml::String attachLabel;
+    Rml::String levelLabel;
+    Rml::String rankLabel;
+
     bool hasWorn = false;
     Rml::String wornSummary;
     std::vector<PentagramSlotUiRow> slots;

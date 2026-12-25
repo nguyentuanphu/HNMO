@@ -39,7 +39,7 @@ const MORE: { label: string; title: string; key: string; event?: string }[] = [
   { label: 'K', title: 'Community', key: 'k' },
   { label: 'Top', title: 'Top races', key: '', event: 'hnmo-top-races-open' },
   { label: 'Gift', title: 'Gift code', key: '', event: 'hnmo-gift-codes-open' },
-  { label: 'Mil', title: 'Top-up milestones', key: 'u', event: 'hnmo-topup-milestones-open' },
+  { label: 'Mil', title: 'Top-up milestones', key: '', event: 'hnmo-topup-milestones-open' },
   { label: 'Mar', title: 'Marriage', key: '', event: 'hnmo-marriage-open' },
   { label: 'Mkt', title: 'Item market', key: '', event: 'hnmo-market-open' },
   { label: 'Arn', title: 'Arena', key: '', event: 'hnmo-arena-open' },

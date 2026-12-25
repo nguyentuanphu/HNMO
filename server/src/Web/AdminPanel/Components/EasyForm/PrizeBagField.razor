@@ -1,0 +1,153 @@
+@* What each winner of an event gets: Zen for sure, and one draw for an item from groups which have a chance each. *@
+@using System.Globalization
+@using HNMO.GameLogic.MiniGames
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Configuration.Items
+<div class="prize-bag" id="@this.Id">
+    <span class="form-label d-block fw-semibold">@this.Label</span>
+    <AmountField Id="@($"{this.Id}-zen")" TValue="int" Label="Zen" Min="0" Max="2_000_000_000" @bind-Value="this.Prize.Zen">
+        <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture>
+    </AmountField>
+    <p class="mb-0" id="@($"{this.Id}-sum")">@this.Sum</p>
+    <div class="edit-rows">
+        @foreach (var entry in this.Prize.Groups)
+        {
+            var group = entry;
+            <EditRow @key="group" IsLazy="true" IsOn="@(group.Chance > 0 && group.Items.Count > 0)" IsOpen="@(group == this._new)" Title="@Title(group)" Detail="@this.Names(group)">
+                <Picture>
+                    @if (group.Items.FirstOrDefault() is { } first) { <GamePicture Kind="GamePictureKind.Item" Group="first.Group" Number="first.Number" Size="48" KeepSpace="true" /> }
+                </Picture>
+                <ChildContent>
+                    <div class="prize-bag__chance">
+                        <AmountField TValue="double" Label="@EventText.L("Chance", "Tỉ lệ")" Unit="%" Hint="@EventText.L("The chance that the prize is one of these items. Each of them is as likely as the others.", "Tỉ lệ phần thưởng là một trong các món này. Mỗi món có cơ hội như nhau.")" Min="0" Max="100" Step="any" @bind-Value="group.Chance" />
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="@EventText.L("Remove all items of this group from the prize", "Bỏ mọi món của nhóm này khỏi phần thưởng")" @onclick="() => this.Prize.Groups.Remove(group)">@EventText.L("Remove this group", "Xóa nhóm này")</button>
+                    </div>
+                    @foreach (var one in group.Items)
+                    {
+                        var item = one;
+                        var definition = this.Find(item);
+                        <div class="prize-bag__item" @key="item">
+                            <LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="item.Group" Number="item.Number" Chosen="choice => this.Choose(item, choice)" />
+                            <AmountField TValue="byte" Label="@EventText.L("Level from", "Cấp từ")" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.MinimumLevel" ValueChanged="level => SetLevels(item, level, Math.Max(level, item.MaximumLevel))" />
+                            <AmountField TValue="byte" Label="@EventText.L("to", "đến")" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.MaximumLevel" ValueChanged="level => SetLevels(item, Math.Min(level, item.MinimumLevel), level)" />
+                            <div class="prize-bag__options">
+                                @if (definition?.Skill is not null || item.Skill)
+                                {
+                                    <label class="form-check mb-0" title="@(item.Excellent ? EventText.L("An excellent item always has its skill", "Vật phẩm hoàn hảo luôn có kỹ năng") : EventText.L("The item has its skill", "Vật phẩm có kỹ năng"))"><input class="form-check-input" type="checkbox" checked="@(item.Skill || item.Excellent)" disabled="@item.Excellent" @onchange="args => item.Skill = args.Value is true" /><span class="form-check-label">@EventText.L("Skill", "Kỹ năng")</span></label>
+                                }
+                                @if (Has(definition, ItemOptionTypes.Luck) || item.Luck)
+                                {
+                                    <label class="form-check mb-0" title="@EventText.L("The item has luck", "Vật phẩm có dòng may mắn")"><input class="form-check-input" type="checkbox" @bind="item.Luck" /><span class="form-check-label">@EventText.L("Luck", "May mắn")</span></label>
+                                }
+                                @if (Has(definition, ItemOptionTypes.Excellent) || item.Excellent)
+                                {
+                                    <label class="form-check mb-0" title="@EventText.L("The item is excellent, with random options", "Vật phẩm hoàn hảo với dòng ngẫu nhiên")"><input class="form-check-input" type="checkbox" @bind="item.Excellent" /><span class="form-check-label">@EventText.L("Excellent", "Hoàn hảo")</span></label>
+                                }
+                                @if (Has(definition, ItemOptionTypes.Option) || item.OptionLevel > 0)
+                                {
+                                    <label>
+                                        <span class="form-label mb-0">@EventText.L("Additional option", "Dòng cộng thêm")</span>
+                                        <select class="form-select form-select-sm" @bind="item.OptionLevel" title="@EventText.L("The additional option the item has", "Dòng cộng thêm của vật phẩm")">
+                                            @for (var level = 0; level <= Math.Max(4, (int)item.OptionLevel); level++)
+                                            {
+                                                <option value="@level">@(level == 0 ? EventText.L("None", "Không") : $"+{level * 4}")</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@EventText.L("Take this item off the list", "Bỏ vật phẩm này khỏi danh sách")" @onclick="() => group.Items.Remove(item)">@EventText.L("Remove", "Bỏ")</button>
+                        </div>
+                    }
+                    <LookupNumberField Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + EventText.L("Add an item", "Thêm vật phẩm"))" Hint="@EventText.L("One more item this group can give", "Thêm một món mà nhóm này có thể tặng")" Chosen="choice => Add(group, choice)" />
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="@($"{this.Id}-add")" title="@EventText.L("Items with a chance of their own", "Các món có tỉ lệ riêng")" @onclick="this.AddGroup">+ @EventText.L("Add a group", "Thêm nhóm")</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="@($"{this.Id}-original")" title="@EventText.L("Puts the original items, chances and Zen here; they count after you save", "Đưa vật phẩm, tỉ lệ và zen gốc vào đây; có hiệu lực sau khi lưu")" @onclick="this.UseOriginal">@EventText.L("Back to the original prize", "Về phần thưởng gốc")</button>
+    </div>
+</div>
+
+@code {
+    private const int ShownNames = 4;
+    private PrizeGroup? _new;
+
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string Id { get; set; } = "prize";
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = EventText.L("Each winner gets", "Mỗi người thắng nhận");
+
+    /// <summary>Gets or sets the prize, which is changed in place.</summary>
+    [Parameter, EditorRequired]
+    public PrizeBag Prize { get; set; } = null!;
+
+    /// <summary>Gets or sets what creates the original prize.</summary>
+    [Parameter, EditorRequired]
+    public Func<PrizeBag> Original { get; set; } = null!;
+
+    /// <summary>Gets or sets the game data with the items.</summary>
+    [Parameter]
+    public GameConfiguration? Game { get; set; }
+
+    private string Sum
+    {
+        get
+        {
+            var chance = this.Prize.Groups.Where(group => group.Items.Count > 0).Sum(group => group.Chance);
+            return chance switch
+            {
+                <= 0 => EventText.L("There is no item, only the Zen.", "Không có vật phẩm, chỉ có zen."),
+                < 100 => string.Format(CultureInfo.CurrentCulture, EventText.L("Each winner draws once: {0:0.##} % for an item, {1:0.##} % for the Zen alone.", "Mỗi người thắng quay một lần: {0:0.##} % được vật phẩm, {1:0.##} % chỉ nhận zen."), chance, 100 - chance),
+                > 100 => string.Format(CultureInfo.CurrentCulture, EventText.L("Every winner gets one item. The chances add up to {0:0.##} %, so they are shared out.", "Người thắng nào cũng được một món. Tổng tỉ lệ là {0:0.##} % nên được chia lại theo tỉ lệ."), chance),
+                _ => EventText.L("Every winner gets one item.", "Người thắng nào cũng được một món."),
+            };
+        }
+    }
+
+    private static string Title(PrizeGroup group) =>
+        string.Format(CultureInfo.CurrentCulture, group.Items.Count == 1 ? EventText.L("{0:0.##} %: this item", "{0:0.##} %: món này") : EventText.L("{0:0.##} %: one of {1} items", "{0:0.##} %: một trong {1} món"), group.Chance, group.Items.Count);
+
+    private static bool Has(ItemDefinition? definition, ItemOptionType type) =>
+        definition?.PossibleItemOptions.Any(option => option.PossibleOptions.Any(possible => possible.OptionType == type)) is true;
+
+    private static void SetLevels(PrizeItem item, byte minimum, byte maximum) => (item.MinimumLevel, item.MaximumLevel) = (minimum, maximum);
+
+    private static void Add(PrizeGroup group, GameObjectChoice choice) => group.Items.Add(new PrizeItem { Group = (byte)choice.Group, Number = (short)choice.Number });
+
+    private ItemDefinition? Find(PrizeItem item) => this.Game?.Items.FirstOrDefault(definition => definition.Group == item.Group && definition.Number == item.Number);
+
+    private string Names(PrizeGroup group)
+    {
+        var names = group.Items.Take(ShownNames).Select(item => this.Find(item)?.Name.GetTranslation(CultureInfo.CurrentUICulture) ?? EventText.L("Unknown in this season", "Không có trong mùa này"));
+        return string.Join(", ", names) + (group.Items.Count > ShownNames ? ", ..." : null);
+    }
+
+    // What the other item can't have goes away with the old one.
+    private void Choose(PrizeItem item, GameObjectChoice choice)
+    {
+        (item.Group, item.Number) = ((byte)choice.Group, (short)choice.Number);
+        var definition = this.Find(item);
+        item.Skill &= definition?.Skill is not null;
+        item.Luck &= Has(definition, ItemOptionTypes.Luck);
+        item.Excellent &= Has(definition, ItemOptionTypes.Excellent);
+        item.OptionLevel = Has(definition, ItemOptionTypes.Option) ? item.OptionLevel : (byte)0;
+        SetLevels(item, Math.Min(item.MinimumLevel, definition?.MaximumItemLevel ?? 15), Math.Min(item.MaximumLevel, definition?.MaximumItemLevel ?? 15));
+    }
+
+    private void AddGroup()
+    {
+        this._new = new PrizeGroup { Chance = 1 };
+        this.Prize.Groups.Add(this._new);
+    }
+
+    private void UseOriginal()
+    {
+        var original = this.Original();
+        (this.Prize.Zen, this.Prize.Groups) = (original.Zen, original.Groups);
+    }
+}

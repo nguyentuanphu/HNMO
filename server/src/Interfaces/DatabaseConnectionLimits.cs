@@ -59,6 +59,21 @@ public static class DatabaseConnectionLimits
     /// <summary>Standard cross-database admin panel pool size when 3 or fewer programs run.</summary>
     public const int StandardAdminCrossDatabasePoolSize = 5;
 
+    /// <summary>
+    /// The Shared Host's pool of the database owner's role. Without a game world the Shared Host needs few connections,
+    /// so its pools are always these small ones, whatever the number of seasons: it never restarts for a season switch.
+    /// </summary>
+    public const int SharedHostMainPoolSize = 10;
+
+    /// <summary>The Shared Host's pool of the account role.</summary>
+    public const int SharedHostAccountPoolSize = 5;
+
+    /// <summary>The Shared Host's pools of the configuration, friend and guild roles.</summary>
+    public const int SharedHostSmallPoolSize = 2;
+
+    /// <summary>The Shared Host's pool for login tickets, shared accounts and coins.</summary>
+    public const int SharedHostSharedDatabasePoolSize = 6;
+
     /// <summary>The default program count assumed when <see cref="ProgramCountVariableName"/> is not set.</summary>
     public const int DefaultProgramCount = 3;
 
@@ -247,6 +262,46 @@ public static class DatabaseConnectionLimits
         int Pool(int size) => ScaledPoolSize(size, serverConnections);
         var primary = Pool(MainPoolSize) + Pool(AccountPoolSize) + (3 * Pool(SmallPoolSize)) + Pool(SharedDatabasePoolSize);
         return primary + ((ProgramsPerServer - 1) * (primary + Pool(AdminCrossDatabasePoolSize)));
+    }
+
+    /// <summary>The most connections one program opens, for the number of programs it was started for.</summary>
+    /// <param name="primary">Whether it is the Season 6.3 program; the others have one more pool (<see cref="AdminCrossDatabasePoolSize"/>).</param>
+    /// <param name="programCount">The number of programs it was started for.</param>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int ProgramConnectionsFor(bool primary, int programCount, int serverConnections)
+    {
+        int Pool(int size) => ScaledPoolSize(size, serverConnections);
+        return Pool(MainPoolSizeFor(programCount))
+            + Pool(AccountPoolSizeFor(programCount))
+            + (3 * Pool(SmallPoolSizeFor(programCount)))
+            + Pool(SharedDatabasePoolSizeFor(programCount))
+            + (primary ? 0 : Pool(AdminCrossDatabasePoolSizeFor(programCount)));
+    }
+
+    /// <summary>Gets whether this process is the Shared Host.</summary>
+    public static bool IsSharedHostProgram
+        => HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var mode) && mode == HnmoHostMode.Shared;
+
+    /// <summary>The most connections the Shared Host opens.</summary>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int SharedHostConnectionsFor(int serverConnections)
+        => ScaledPoolSize(SharedHostMainPoolSize, serverConnections)
+            + ScaledPoolSize(SharedHostAccountPoolSize, serverConnections)
+            + (3 * ScaledPoolSize(SharedHostSmallPoolSize, serverConnections))
+            + ScaledPoolSize(SharedHostSharedDatabasePoolSize, serverConnections);
+
+    /// <summary>
+    /// The most connections all programs together may open: the server's, without the reserved ones and without
+    /// <see cref="MinimumHeadroom"/> (in proportion below <see cref="ServerMaxConnections"/>) for backups, setup and tools.
+    /// </summary>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int ProgramsBudgetFor(int serverConnections)
+    {
+        var available = Math.Max(1, serverConnections - ReservedConnections);
+        return available - Math.Min(MinimumHeadroom, MinimumHeadroom * available / (ServerMaxConnections - ReservedConnections));
     }
 
     /// <summary>

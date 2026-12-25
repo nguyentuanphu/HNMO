@@ -6,7 +6,12 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json.Nodes;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Shared.Components.GamePictures;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>The Gremory Case of a player (Season 9): what waits, and a reviewed K3 gift into it.</summary>
@@ -36,8 +41,26 @@ public partial class GremoryCase
     // The gift (and reason) of the last give whose outcome was unknown: only that same gift may reuse its reward id.
     private (GremoryCaseGiftDraft Draft, string Reason)? _uncertain;
 
+    private GameConfiguration? _gameConfiguration;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
+
     [Inject]
     private GremoryCaseAdminOperations Operations { get; set; } = null!;
+
+    private ItemDefinition? Item => this._gameConfiguration?.Items.FirstOrDefault(item => item.Group == this._group && item.Number == this._number);
+
+    private string GiftSentence
+    {
+        get
+        {
+            var name = new GameWords(this._gameConfiguration).Name(GamePictureKind.Item, this._group, this._number) + (this._level > 0 ? $" +{this._level}" : string.Empty);
+            var player = string.IsNullOrWhiteSpace(this._login) ? L("The account you write above", "Tài khoản bạn ghi ở trên") : this._login;
+            var who = string.IsNullOrWhiteSpace(this._character) ? player : $"{this._character} ({player})";
+            return string.Format(L("{0} gets {1} and has {2} days to take it. You check it once more before it is given.", "{0} nhận {1} và có {2} ngày để lấy. Bạn được kiểm tra lại trước khi tặng."), who, name, this._days);
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -47,6 +70,7 @@ public partial class GremoryCase
         {
             var settings = await this.Operations.GetSettingsAsync(default).ConfigureAwait(true);
             this._eventRewardDays = settings["eventRewardDays"]?.GetValue<int>() ?? 7;
+            this._gameConfiguration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
         }).ConfigureAwait(true);
     }
 
@@ -61,6 +85,20 @@ public partial class GremoryCase
     /// <returns>The id to use.</returns>
     internal static Guid RewardIdFor(Guid current, GremoryCaseGiftDraft draft, string reason, (GremoryCaseGiftDraft Draft, string Reason)? uncertain)
         => uncertain is { } last && (last.Draft != draft with { RewardId = last.Draft.RewardId } || last.Reason != reason) ? Guid.NewGuid() : current;
+
+    private static bool CanHave(ItemDefinition? item, ItemOptionType type) =>
+        item?.PossibleItemOptions.Any(options => options.PossibleOptions.Any(option => option.OptionType == type)) is true;
+
+    // What the new item can't have is taken off, so that nothing hidden is given.
+    private void ChooseItem(GameObjectChoice choice)
+    {
+        (this._group, this._number) = (choice.Group, choice.Number);
+        var item = this.Item;
+        this._skill &= item?.Skill is not null;
+        this._luck &= CanHave(item, ItemOptionTypes.Luck);
+        this._optionLevel = CanHave(item, ItemOptionTypes.Option) ? this._optionLevel : 0;
+        this._excellent = CanHave(item, ItemOptionTypes.Excellent) ? this._excellent : 0;
+    }
 
     private async Task SaveSettingsAsync()
     {

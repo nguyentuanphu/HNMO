@@ -173,6 +173,11 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
 /// realm has that port, the realm is not supported on the desktop, or the discovery is not valid.
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
 
+/// Makes the realm of the connect port the client was started with (by a launcher or client.ini) the active one, or
+/// the preferred realm when no active realm has that port. Returns the connect port to dial; `connectPort` unchanged
+/// when the discovery is not valid or has no realm for the desktop.
+uint16_t ActivateRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
+
 /// Finds the world `season` (`s6`, `s9`, `arena`, `classic`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
 

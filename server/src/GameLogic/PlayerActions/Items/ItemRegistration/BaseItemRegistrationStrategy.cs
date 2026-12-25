@@ -36,10 +36,12 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
     /// <inheritdoc />
     public virtual async ValueTask RegisterAsync(Player player, PlugIns.ItemRegistration.NpcItemRegistrationRule rule)
     {
-        var item = player.Inventory?.Items.FirstOrDefault(i => i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber);
-        if (item is null)
+        bool IsAccepted(Item i) => i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber;
+        var cost = ItemCosts.PickFromBag(player, IsAccepted, 1);
+        if (cost is null)
         {
-            await player.ShowBlueMessageAsync("You don't have the required item in your inventory.").ConfigureAwait(false);
+            await ItemCosts.TellLockedAsync(player, IsAccepted).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationMissingItem)).ConfigureAwait(false);
             await this.OnMissingItemAsync(player).ConfigureAwait(false);
             return;
         }
@@ -56,7 +58,7 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
 
         if (willCompleteRegistration && rule.RewardZen > 0 && (long)player.Money + rule.RewardZen > player.GameContext.Configuration.MaximumInventoryMoney)
         {
-            await player.ShowBlueMessageAsync("You have reached the maximum inventory money limit.").ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationMoneyLimit)).ConfigureAwait(false);
             await this.OnRegistrationCompletedAsync(player).ConfigureAwait(false);
             return;
         }
@@ -70,8 +72,8 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
             BoundItemInheritance.TakePending(pendingKey);
         }
 
-        BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([item]), "NpcRegistration");
-        await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
+        BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([.. cost.Select(c => c.Item)]), "NpcRegistration");
+        await ItemCosts.TakeAsync(player, cost).ConfigureAwait(false);
 
         int currentRegistered = 1;
         int totalRegistered = 1;
@@ -153,12 +155,12 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
 
             BoundItemInheritance.TakePending(pendingKey);
 
-            await player.ShowBlueMessageAsync($"Registered {requiredItemsCount}/{requiredItemsCount} items! Reward claimed.").ConfigureAwait(false);
-            await player.ShowBlueMessageAsync($"Total items registered all-time: {totalRegistered}.").ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationReward), requiredItemsCount).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationTotal), totalRegistered).ConfigureAwait(false);
         }
         else
         {
-            await player.ShowBlueMessageAsync($"Registered {currentRegistered}/{requiredItemsCount} items.").ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationProgress), currentRegistered, requiredItemsCount).ConfigureAwait(false);
         }
 
         await this.OnRegistrationCompletedAsync(player).ConfigureAwait(false);

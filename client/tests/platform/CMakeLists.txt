@@ -7,6 +7,15 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME startup_error_text_tests
+    SOURCES
+        test_startup_error_text.cpp
+)
+target_compile_definitions(startup_error_text_tests PRIVATE
+    MU_WINMAIN_SOURCE="${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp"
+)
+
+mu_add_test(
     NAME process_locale_tests
     SOURCES
         test_process_locale.cpp

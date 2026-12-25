@@ -706,6 +706,51 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The entry {0} of the backup is broken: {1} The import stopped there, so the database is incomplete until you import a working backup..
+        /// </summary>
+        public static string BackupEntryBroken {
+            get {
+                return ResourceManager.GetString("BackupEntryBroken", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The entry {0} of the backup is too big. At most {1:N0} MB per entry are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupEntryTooLarge {
+            get {
+                return ResourceManager.GetString("BackupEntryTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The file is too big. At most {0:N0} MB are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupFileTooLarge {
+            get {
+                return ResourceManager.GetString("BackupFileTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The backup has too many entries. At most {0:N0} are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupTooManyEntries {
+            get {
+                return ResourceManager.GetString("BackupTooManyEntries", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The unpacked backup is too big. At most {0:N0} MB are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupUnpackedTooLarge {
+            get {
+                return ResourceManager.GetString("BackupUnpackedTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Backup import succeeded. Please restart the server process to apply the changes..
         /// </summary>
         public static string BackupImportSucceeded {
@@ -8863,6 +8908,69 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Reason for banning {0} (kept in the audit log).
+        /// </summary>
+        public static string MapPageBanReason {
+            get {
+                return ResourceManager.GetString("MapPageBanReason", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Ban temporarily.
+        /// </summary>
+        public static string MapPageBan {
+            get {
+                return ResourceManager.GetString("MapPageBan", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was disconnected..
+        /// </summary>
+        public static string MapPageDisconnected {
+            get {
+                return ResourceManager.GetString("MapPageDisconnected", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was banned and disconnected..
+        /// </summary>
+        public static string MapPageBanned {
+            get {
+                return ResourceManager.GetString("MapPageBanned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is no longer online. Nothing was changed..
+        /// </summary>
+        public static string MapPageNotOnline {
+            get {
+                return ResourceManager.GetString("MapPageNotOnline", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your role is not allowed to do this..
+        /// </summary>
+        public static string MapPageNotAllowed {
+            get {
+                return ResourceManager.GetString("MapPageNotAllowed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This didn't work for {0}. The server log says why..
+        /// </summary>
+        public static string MapPageActionFailed {
+            get {
+                return ResourceManager.GetString("MapPageActionFailed", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to {0} couldn't be muted..
         /// </summary>
         public static string ChatLogMuteFailed {
@@ -10264,6 +10372,14 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
+        ///   Looks up a localized string similar to The gifts of the guide once per account (not again for each new character).
+        /// </summary>
+        public static string OnboardingGiftsPerAccount {
+            get {
+                return ResourceManager.GetString("OnboardingGiftsPerAccount", resourceCulture);
+            }
+        }
+        /// <summary>
         ///   Looks up a localized string similar to New up to level.
         /// </summary>
         public static string OnboardingNewMaxLevel {
@@ -10616,7 +10732,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to 0 is full; for potions and arrows it's how many are in a stack..
+        ///   Looks up a localized string similar to 0 is full, and the number is the number of pieces. If it's set for potions or jewels, it's the size of a stack, and the number is the number of stacks..
         /// </summary>
         public static string OnboardingKitDurabilityHint {
             get {
@@ -10776,7 +10892,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         /// <summary>
-        ///   Looks up a localized string similar to Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces..
+        ///   Looks up a localized string similar to Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces..
         /// </summary>
         public static string OnboardingErrorKitItem {
             get {
@@ -12991,7 +13107,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Items by group and number (e.g. 14 13 is a Jewel of Bless). Durability 0 is full (for potions the stack size). Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up..
+        ///   Looks up a localized string similar to Items by group and number (e.g. 14 13 is a Jewel of Bless). The count is the number of pieces: 5 potions are 5 potions. Leave the durability at 0 (full). If a durability is set for potions or jewels, it is the size of a stack and the count is the number of stacks. Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up..
         /// </summary>
         public static string GiftCodesItemsHint {
             get {
@@ -17148,5 +17264,107 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountTitle => ResourceManager.GetString("SharedAccountTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountText => ResourceManager.GetString("SharedAccountText", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountLoginNameHint => ResourceManager.GetString("SharedAccountLoginNameHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountChangeCoins => ResourceManager.GetString("SharedAccountChangeCoins", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountReason => ResourceManager.GetString("SharedAccountReason", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountNewPassword => ResourceManager.GetString("SharedAccountNewPassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSetPassword => ResourceManager.GetString("SharedAccountSetPassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSetState => ResourceManager.GetString("SharedAccountSetState", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSaveDetails => ResourceManager.GetString("SharedAccountSaveDetails", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountNewSecurityCode => ResourceManager.GetString("SharedAccountNewSecurityCode", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountChatBanUtc => ResourceManager.GetString("SharedAccountChatBanUtc", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountReasonMissing => ResourceManager.GetString("SharedAccountReasonMissing", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountUnavailable => ResourceManager.GetString("SharedAccountUnavailable", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountOnlyHere => ResourceManager.GetString("SharedAccountOnlyHere", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountPageTitle => ResourceManager.GetString("SeasonAccountPageTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountNotEntered => ResourceManager.GetString("SeasonAccountNotEntered", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountNotFound => ResourceManager.GetString("SeasonAccountNotFound", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountIdNotHere => ResourceManager.GetString("SeasonAccountIdNotHere", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountBackToList => ResourceManager.GetString("SeasonAccountBackToList", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string PageHelpTextSeasonAccount => ResourceManager.GetString("PageHelpTextSeasonAccount", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewards => ResourceManager.GetString("CastleSiegeRewards", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeNoRewardsConfigured => ResourceManager.GetString("CastleSiegeNoRewardsConfigured", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewardItem => ResourceManager.GetString("CastleSiegeRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeNoRewardItem => ResourceManager.GetString("CastleSiegeNoRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeAddRewardItem => ResourceManager.GetString("CastleSiegeAddRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeClearRewardItem => ResourceManager.GetString("CastleSiegeClearRewardItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeWinnerGuildScore => ResourceManager.GetString("CastleSiegeWinnerGuildScore", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeAllianceGuildScore => ResourceManager.GetString("CastleSiegeAllianceGuildScore", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeParticipantMinSeconds => ResourceManager.GetString("CastleSiegeParticipantMinSeconds", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeSaveRewards => ResourceManager.GetString("CastleSiegeSaveRewards", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeRewardsUpdated => ResourceManager.GetString("CastleSiegeRewardsUpdated", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorRewardOutOfRange => ResourceManager.GetString("CastleSiegeErrorRewardOutOfRange", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorRewardItemNotFound => ResourceManager.GetString("CastleSiegeErrorRewardItemNotFound", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string CastleSiegeErrorSaveFailed => ResourceManager.GetString("CastleSiegeErrorSaveFailed", resourceCulture)!;
     }
 }

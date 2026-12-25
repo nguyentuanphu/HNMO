@@ -33,6 +33,21 @@ public class MountChainEngineTest
         }
     }
 
+    /// <summary>The desktop window's tests read this answer: a used tier, one which can be forged, a spare mount.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task TheDesktopGameReadsThisAnswer()
+    {
+        var configuration = new MountChainConfiguration();
+        var engine = new MountChainEngine(configuration, MountChainStore.Open(Path.Combine(this._tempDir, "state.json")), enabled: true);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "alice", VaultPassword = string.Empty };
+        player.Money = 2_000_000;
+        engine.AwardShards("alice", 12);
+        engine.CompleteCraft("alice", configuration.Tiers[0], new DateTime(2026, 12, 25, 1, 0, 0, DateTimeKind.Utc));
+        DesktopAnswerFiles.Check("mount-chain", MountChainStateWriter.WriteForPlayer(engine, player, [new(13, 13, 2, 0, Locked: false)], ("ok", "Forged.", "Đã chế tạo.")));
+    }
+
     /// <summary>Verifies Golden Boss detection, craft upgrade with duplicate mounts, salvage, and active tier switching.</summary>
     [Test]
     public void CraftSalvageAndGoldenDetectionWorkCleanly()

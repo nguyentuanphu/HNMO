@@ -69,6 +69,6 @@ public class GuardianOptionCrafting : SimpleItemCraftingHandler
         return base.RequiredItemMatches(item, requiredItem)
                && item.Definition!.PossibleItemOptions.Any(o =>
                    o.PossibleOptions.Any(p => p.OptionType == ItemOptionTypes.GuardianOption))
-               && item.ItemOptions.All(o => o.ItemOption!.OptionType != ItemOptionTypes.GuardianOption);
+               && item.ItemOptions.All(o => o.ItemOption?.OptionType != ItemOptionTypes.GuardianOption);
     }
 }

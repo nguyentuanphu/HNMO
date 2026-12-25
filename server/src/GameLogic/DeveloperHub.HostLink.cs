@@ -106,6 +106,7 @@ public static partial class DeveloperHub
             if (!string.IsNullOrWhiteSpace(accountToken))
             {
                 state.HostAccountToken = accountToken.Trim();
+                state.HostAccountRefusedUtc = null;
             }
 
             state.HostAccountLinkMinRevision = nextMinRevision;
@@ -125,6 +126,7 @@ public static partial class DeveloperHub
         {
             state.HostAccountLink = null;
             state.HostAccountToken = null;
+            state.HostAccountRefusedUtc = null;
         });
     }
 }

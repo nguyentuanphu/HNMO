@@ -14,6 +14,7 @@ import { typographyScale, uiScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
 import { countdown } from './worldBossWindow.js';
 import { setHnmoBuff } from '../game/buffs.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number; name?: string }
@@ -74,6 +75,7 @@ export function bonusText(bonus: Bonus): string {
 
 export class GuildLevelsWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private current: GuildLevelsState | null = null;
@@ -115,14 +117,17 @@ export class GuildLevelsWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena(true)) return;
     this.wanted = true;
     this.options.send('HnmoGuildsRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.place(); this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_guild_levels', this.model, { parent: document.body }).then((doc) => {
@@ -151,6 +156,7 @@ export class GuildLevelsWindow {
     }
     this.current = state;
     this.skew = state.now - Date.now();
+    this.answer.stop();
     this.model.loading = false;
     if (state.event) this.notice(state, state.event);
     this.updateBuff();
@@ -170,7 +176,7 @@ export class GuildLevelsWindow {
     if (buff && state) {
       const text = bonusText(buff);
       setHnmoBuff(GUILD_BUFF_NUMBER, {
-        number: GUILD_BUFF_NUMBER, name: state.buffNameEn, kind: 'buff', iconFrom: 41,
+        number: GUILD_BUFF_NUMBER, name: state.buffNameEn, kind: 'buff', icon: 'atlas1-40', // the Seal of Wealth's
         displayName: { en: `${state.buffNameEn} (${state.guildName ?? ''}, level ${buff.level})`, vi: `${state.buffNameVi || state.buffNameEn} (${state.guildName ?? ''}, cấp ${buff.level})` },
         description: { en: this.inLanguage('en', text), vi: this.inLanguage('vi', text) },
       });
@@ -228,7 +234,7 @@ export class GuildLevelsWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('Guild level');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.none_label = tr('Join a guild: the members\' play raises its level, and its level gives the online members a small buff.');
     m.claim_label = tr('Take');
     m.close_label = tr('Close');
@@ -257,13 +263,12 @@ export class GuildLevelsWindow {
     m.next_text = state.nextBuff ? tr('Level %d: %s', state.nextBuff.level, bonusText(state.nextBuff)) : '';
     m.ladder = state.ladder.map((l) => ({ line: `${l.rank}. ${l.name} · ${tr('level %d', l.level)} · ${number(l.xp)}`, mine: state.inGuild && l.name === state.guildName }));
     m.has_ladder = m.ladder.length > 0;
-    m.rewards_text = state.ladderOn && state.rewards.length > 0
-      ? `${tr('Monday rewards for every member')}: ${state.rewards.map((r) => {
-        const ranks = r.from === r.to ? `#${r.from}` : `#${r.from}-${r.to}`;
-        const parts = [r.coins > 0 && coinRewardsShown() ? `${number(r.coins)} ${coinName(r.coinType)}` : '', r.zen > 0 ? tr('%s zen', number(r.zen)) : '', ...r.items.map((i) => `${i.name ?? this.options.itemName(i.group, i.number)} x${i.count}`)].filter((p) => p);
-        return `${ranks} ${parts.join(' + ')}`;
-      }).join(' · ')}`
-      : '';
+    const rewards = state.rewards.map((r) => {
+      const ranks = r.from === r.to ? `#${r.from}` : `#${r.from}-${r.to}`;
+      const parts = [r.coins > 0 && coinRewardsShown() ? `${number(r.coins)} ${coinName(r.coinType)}` : '', r.zen > 0 ? tr('%s zen', number(r.zen)) : '', ...r.items.map((i) => `${i.name ?? this.options.itemName(i.group, i.number)} x${i.count}`)].filter((p) => p);
+      return parts.length > 0 ? `${ranks} ${parts.join(' + ')}` : '';
+    }).filter((line) => line);
+    m.rewards_text = state.ladderOn && rewards.length > 0 ? `${tr('Monday rewards for every member')}: ${rewards.join(' · ')}` : '';
     m.owed = state.owed.map((o) => ({ line: `${tr('Rank %d', o.rank)} · ${rewardText({ zen: o.reward.zen, coins: 0, coinType: 'GoblinPoints', items: o.reward.items }, this.options.itemName)}` }));
     m.has_owed = m.owed.length > 0;
     m.hint_text = tr('Guild XP comes from monsters, events, world bosses, missions, time in the game and the castle siege.');

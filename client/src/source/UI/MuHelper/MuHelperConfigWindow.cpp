@@ -55,8 +55,7 @@ namespace
 
     bool IsVietnamese()
     {
-        const std::wstring lang = GameConfig::GetInstance().GetLanguageSelection();
-        return lang.rfind(L"Vie", 0) == 0 || lang.rfind(L"vi", 0) == 0 || lang.rfind(L"Vi", 0) == 0;
+        return GameConfig::GetInstance().IsVietnamese();
     }
 
     Rml::String Tx(const char* en, const char* vi)

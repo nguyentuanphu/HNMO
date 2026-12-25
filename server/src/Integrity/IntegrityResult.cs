@@ -13,12 +13,17 @@ using System.Collections.Generic;
 /// <param name="Message">A human-readable, HNMO-branded summary suitable for logging.</param>
 /// <param name="MismatchedFiles">The listed files that were missing or changed (empty unless <see cref="IntegrityStatus.FileMismatch"/>).</param>
 /// <param name="MismatchedCreditFiles">Credit-tagged files that were missing or changed.</param>
+/// <param name="UnreadableFiles">The files another program held during the check: neither changed nor checked.</param>
 public sealed record IntegrityResult(
     IntegrityStatus Status,
     string Message,
     IReadOnlyList<string> MismatchedFiles,
-    IReadOnlyList<string>? MismatchedCreditFiles = null)
+    IReadOnlyList<string>? MismatchedCreditFiles = null,
+    IReadOnlyList<string>? UnreadableFiles = null)
 {
+    /// <summary>Gets a value indicating whether the check found nothing wrong but couldn't read everything.</summary>
+    public bool IsIncomplete => this.Status == IntegrityStatus.Ok && this.UnreadableFiles is { Count: > 0 };
+
     /// <summary>
     /// Gets a value indicating whether any credit-tagged manifest entry was modified or missing.
     /// </summary>
