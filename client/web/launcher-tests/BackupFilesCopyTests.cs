@@ -133,10 +133,10 @@ public sealed class BackupFilesCopyTests
         Assert.That(folder, Is.Not.Null);
         var lines = Directory.GetFiles(Path.Combine(folder!.FullName, "client", "web", "bridge"), "*.cs").SelectMany(File.ReadLines).ToList();
         var backups = lines.Where(l => l.Contains("CreateBackupZip(", StringComparison.Ordinal)).ToList();
-        var dumps = lines.Where(l => l.Contains("RunPgDumpAsync(launcher", StringComparison.Ordinal)).ToList();
+        var dumps = lines.Where(l => l.Contains("RunPgDumpAsync(", StringComparison.Ordinal) && l.Contains("PostgresToolPath", StringComparison.Ordinal)).ToList();
         Assert.That(backups, Has.Count.GreaterThanOrEqualTo(3));
         Assert.That(backups, Has.All.Contains("filesDirectory: files.GetDirectory()"));
-        Assert.That(dumps, Has.Count.GreaterThanOrEqualTo(3));
+        Assert.That(dumps, Has.Count.EqualTo(backups.Count));
         Assert.That(dumps, Has.All.Contains("stateFixed: files.Take"));
     }
 
