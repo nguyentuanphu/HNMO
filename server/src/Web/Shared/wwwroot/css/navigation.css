@@ -425,7 +425,7 @@
 }
 
 .hn-host-clock__zone {
-  color: var(--hn-text-faint);
+  color: var(--hn-text-muted);
 }
 
 .hn-profile {
