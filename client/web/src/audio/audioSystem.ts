@@ -207,6 +207,7 @@ export class AudioSystem {
   private musicName: string | null = null;
   private readonly failedMusic = new Set<string>();
   private unlocked = false;
+  private soundOnPage: boolean | null = null;
   private readonly unlockHandler = (): void => this.unlock();
   /** Whether the page is out of sight (another tab, the window minimised, the phone's home screen): all sound pauses. */
   private hidden = false;
@@ -339,8 +340,11 @@ export class AudioSystem {
   setMusicLevel(level: number): void { this.setSettings({ musicLevel: level }); }
   setMuted(muted: boolean): void { this.setSettings({ muted }); }
 
+  /** On or off for this page only, whatever the game's saved settings say; nothing is saved (the live view's button). */
+  setSoundOnPage(on: boolean): void { this.soundOnPage = on; this.applyVolumes(); }
+
   private applyVolumes(): void {
-    const master = this.settings.muted ? 0 : this.settings.master;
+    const master = (this.soundOnPage === null ? this.settings.muted : !this.soundOnPage) ? 0 : this.settings.master;
     const musicLevel = clamp(this.settings.musicLevel / MAX_VOLUME_LEVEL, 0, 1);
     if (this.masterGain !== null) this.masterGain.gain.value = master;
     if (this.effectsGain !== null) this.effectsGain.gain.value = this.settings.effectsLevel / MAX_VOLUME_LEVEL;

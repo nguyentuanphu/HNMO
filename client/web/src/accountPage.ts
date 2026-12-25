@@ -646,6 +646,7 @@ function mount(): void {
   const liveHost = node('div');
   liveSection.append(liveHost);
   liveView = mountLiveCharacterView(liveHost, {
+    loadWatch: () => import('./ui/liveWatch.js'),
     getLanguage: () => language,
     getCharacters: () => (snapshot?.characters ?? []).map(c => c.name),
     fetchState: async (season, characterName) => {

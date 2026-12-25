@@ -47,6 +47,7 @@
     "kanturuWindow.ts": { "kind": "desktop", "desktopRml": "kanturu_enter.rml" },
     "layoutCache.ts": { "kind": "helper", "note": "RML layout cache utility" },
     "leftoversWindow.ts": { "kind": "planned", "group": 4, "targetRml": "leftovers_window.rml" },
+    "liveWatch.ts": { "kind": "helper", "note": "Frame of the account page's live view (live-watch.html); no game window" },
     "liveCharacterView.ts": { "kind": "web-only", "reason": "Player page of the website: shows a character while its player is away; the desktop client shows the character itself" },
     "liveItemArt.ts": { "kind": "web-only", "reason": "Item pictures of the player page of the website" },
     "liveMap.ts": { "kind": "web-only", "reason": "Map of the player page of the website; the desktop client has its own mini map" },
