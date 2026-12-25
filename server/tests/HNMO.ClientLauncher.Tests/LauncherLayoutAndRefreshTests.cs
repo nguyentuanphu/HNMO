@@ -101,6 +101,12 @@ public sealed class LauncherLayoutAndRefreshTests
                 Assert.That(cardInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), $"_playBoxCard clipped horizontally: {cardInForm} vs {form.ClientSize}");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(cardInForm.Right), "_serverMenuButton clipped inside _playBoxCard");
                 Assert.That(menuInForm.Right, Is.LessThanOrEqualTo(form.ClientSize.Width), "_serverMenuButton clipped outside form");
+                Assert.That(menuBtn.Width, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton width < 40px touch target");
+                Assert.That(menuBtn.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), "_serverMenuButton height < 40px touch target");
+                foreach (var chip in chipsPanel.Controls.OfType<Button>())
+                {
+                    Assert.That(chip.Height, Is.GreaterThanOrEqualTo((int)Math.Round(40F * scale)), $"Season chip '{chip.Text}' height < 40px touch target");
+                }
                 Assert.That(playBtn.Visible, Is.True);
                 Assert.That(playBtn.Text, Is.Not.Empty);
                 Assert.That(playInForm.Left, Is.GreaterThanOrEqualTo(cardInForm.Left));

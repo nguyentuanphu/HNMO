@@ -636,8 +636,8 @@ partial class MainForm
 
         this._serverMenuButton = new Button
         {
-            Size = new Size(34, 28),
-            MinimumSize = new Size(34, 28),
+            Size = new Size(40, 40),
+            MinimumSize = new Size(40, 40),
             Anchor = AnchorStyles.Right,
             Margin = new Padding(8, 0, 0, 0),
             FlatStyle = FlatStyle.Flat,

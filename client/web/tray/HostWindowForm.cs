@@ -460,7 +460,7 @@ internal sealed class HostWindowForm : Form
             var index = i;
             var nav = CreateButton(string.Empty, BgDark, TextMuted, BgDark);
             nav.AutoSize = false;
-            nav.Size = new Size(142, 32);
+            nav.Size = new Size(142, 40);
             nav.TextAlign = ContentAlignment.MiddleLeft;
             nav.Margin = new Padding(0, 0, 0, 2);
             nav.FlatAppearance.BorderSize = 0;
@@ -3915,6 +3915,7 @@ internal sealed class HostWindowForm : Form
             Text = text,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 40),
             BackColor = back,
             ForeColor = fore,
             FlatStyle = FlatStyle.Flat,

@@ -2589,7 +2589,7 @@ public partial class MainForm : Form
         }
 
         var scale = Math.Max(1F, this.DeviceDpi / 96F);
-        var minChipH = (int)Math.Round(30F * scale);
+        var minChipH = (int)Math.Round(40F * scale);
         var chipPadX = (int)Math.Round(10F * scale);
         var chipPadY = (int)Math.Round(3F * scale);
         var chipGapX = (int)Math.Round(6F * scale);
