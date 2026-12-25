@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Tables;
 using HNMO.Persistence.Initialization.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
@@ -116,6 +117,38 @@ public class PersistenceContextProviderTests
         });
         Assert.That(await this.GetTextAsync("SELECT \"InitializationKey\" FROM config.\"ConfigurationUpdateState\"").ConfigureAwait(false), Is.EqualTo(initialization.Key));
         Assert.That(await this.GetTextAsync("SELECT count(*) FROM config.\"SystemConfiguration\" WHERE \"AutoStart\" AND \"AutoUpdateSchema\"").ConfigureAwait(false), Is.EqualTo("1"));
+    }
+
+    /// <summary>A configuration with a value in each column comes from the tables into the database and back without a change.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TablesOfTheGameAreStoredAsync()
+    {
+        using var scope = ConnectionConfigurator.UseTemporarily(this._connections);
+        await this._provider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+        var sample = (Configuration.GameConfiguration)SampleValues.CreateGraph(typeof(Model.GameConfiguration), [])[0];
+        var files = GameTableWriter.Write(sample);
+        Assert.That(files.Where(x => x.Value.AsSpan().IndexOf("\"rows\": []"u8) >= 0).Select(x => x.Key), Is.Empty, "Each table has a row.");
+        using (var context = this._provider.CreateNewContext())
+        {
+            var configuration = (Configuration.GameConfiguration)context.CreateNewWithId(typeof(Configuration.GameConfiguration), sample.GetId());
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True, "It's there before its content.");
+            var content = new TableGameContent(files.GetValueOrDefault, _ => []);
+            await content.AddToAsync(context, configuration, false).ConfigureAwait(false);
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+            content.ConnectSafezones(configuration);
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        using var other = new PersistenceContextProvider(NullLoggerFactory.Instance).CreateNewContext();
+        var stored = GameTableWriter.Write((await other.GetAsync<Configuration.GameConfiguration>().ConfigureAwait(false)).Single());
+        Assert.Multiple(() =>
+        {
+            foreach (var (name, file) in files)
+            {
+                Assert.That(System.Text.Encoding.UTF8.GetString(stored[name]), Is.EqualTo(System.Text.Encoding.UTF8.GetString(file)), name);
+            }
+        });
     }
 
     /// <summary>A database without tables exists, but isn't up to date and may be updated.</summary>
