@@ -30,6 +30,9 @@ internal static class AccountOpenBusiness
         /// <summary>A request to pay trade credit out as real money.</summary>
         CashOut,
 
+        /// <summary>Trade credit, which can be paid out as real money.</summary>
+        TradeCredit,
+
         /// <summary>An offer, a purchase or a payout on the market.</summary>
         Market,
 
@@ -99,6 +102,11 @@ internal static class AccountOpenBusiness
             if (escrow.TradeCreditCashOuts.Any(r => IsMine(r.AccountLogin) && r.PaidAtUtc is null && r.RefusedAtUtc is null))
             {
                 return Kind.CashOut;
+            }
+
+            if (escrow.TradeCreditAccounts.Any(a => (IsMine(a.Key) || IsMine(a.Value.LoginName)) && (a.Value.SpendableUnits > 0 || a.Value.LockedCashOutUnits > 0)))
+            {
+                return Kind.TradeCredit;
             }
         }
 

@@ -99,6 +99,23 @@ public sealed class AccountOpenBusinessTests
         Assert.That(this.Find(), Is.Null);
     }
 
+    /// <summary>Trade credit stops it, bought or earned; an empty account doesn't.</summary>
+    /// <param name="bought">The bought units.</param>
+    /// <param name="earned">The units earned with a sale.</param>
+    /// <param name="locked">The units held for a payout.</param>
+    /// <param name="isOpen">Whether it stops the deletion.</param>
+    [TestCase(1, 0, 0, true)]
+    [TestCase(0, 1, 0, true)]
+    [TestCase(0, 0, 1, true)]
+    [TestCase(0, 0, 0, false)]
+    public void TradeCredit(long bought, long earned, long locked, bool isOpen)
+    {
+        var account = new TradeCreditAccountState { LoginName = Login, GeneralUnits = bought, LockedCashOutUnits = locked, ProceedLots = [new() { RemainingUnits = earned }] };
+        this.Write(HnmoSeasonInstance.SeasonNine, "escrow", new EscrowStoreData { TradeCreditAccounts = { [Login] = account } });
+        Assert.That(this.Find()?.Kind, Is.EqualTo(isOpen ? AccountOpenBusiness.Kind.TradeCredit : (AccountOpenBusiness.Kind?)null));
+        Assert.That(AccountOpenBusiness.Find("other", Now, this.StateFile), Is.Null);
+    }
+
     /// <summary>Everything on the market which somebody else can wait for stops it; what nobody collected doesn't.</summary>
     /// <param name="what">What is there.</param>
     /// <param name="isOpen">Whether it stops the deletion.</param>

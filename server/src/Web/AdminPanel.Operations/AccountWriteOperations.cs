@@ -519,6 +519,11 @@ public sealed class AccountWriteOperations(
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                    if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+                    {
+                        throw new AdminOperationException(TextOf(open, record.LoginName), AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 }
@@ -557,6 +562,7 @@ public sealed class AccountWriteOperations(
                 using var contextScope = context;
                 var purged = new List<string>();
                 var kept = new List<string>();
+                var postponed = new List<string>();
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
@@ -574,6 +580,12 @@ public sealed class AccountWriteOperations(
                         }
 
                         await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                        if (AccountOpenBusiness.Find(record.LoginName, now) is { } open)
+                        {
+                            postponed.Add(TextOf(open, record.LoginName));
+                            continue;
+                        }
+
                         await context.DeleteAsync(account).ConfigureAwait(false);
                     }
 
@@ -590,7 +602,7 @@ public sealed class AccountWriteOperations(
                     }
                 }
 
-                return AdminReadResult.From(new { purged, kept, postponed = Array.Empty<string>() });
+                return AdminReadResult.From(new { purged, kept, postponed });
             },
             cancellationToken);
 
@@ -642,6 +654,7 @@ public sealed class AccountWriteOperations(
         {
             AccountOpenBusiness.Kind.Escrow => ("a trade contract which isn't finished, or money of one which must be paid out or sent back. Settle it on the page of the trade contracts", "một hợp đồng giao dịch chưa xong, hoặc tiền của hợp đồng chưa trả hay chưa hoàn. Hãy giải quyết ở trang hợp đồng giao dịch"),
             AccountOpenBusiness.Kind.CashOut => ("a request for a payout which isn't paid or refused", "một yêu cầu rút tiền chưa trả hoặc chưa từ chối"),
+            AccountOpenBusiness.Kind.TradeCredit => ("trade credit, which is worth real money. Restore the account, so that the player can have it paid out or exchange it for coins", "tín dụng giao dịch, có giá trị như tiền thật. Hãy khôi phục tài khoản để người chơi rút tiền hoặc đổi thành xu"),
             AccountOpenBusiness.Kind.Market => ("an offer, a purchase or a payout on the market. Take the offer down or wait until it is finished", "một món đang bán, một lần mua hoặc một khoản trả ở chợ. Hãy gỡ món đang bán hoặc chờ xong"),
             AccountOpenBusiness.Kind.Vip => ("a VIP purchase or removal which isn't finished", "một lần mua hoặc gỡ VIP chưa xong"),
             AccountOpenBusiness.Kind.TopUp => ("a top-up which isn't finished, or a transfer you still have to check", "một lần nạp chưa xong, hoặc một khoản chuyển tiền bạn chưa kiểm tra"),
