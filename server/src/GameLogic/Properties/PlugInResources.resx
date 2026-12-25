@@ -2369,4 +2369,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
+  <data name="BulletinBoardTalkPlugIn_Name" xml:space="preserve">
+    <value>Private Store Bulletin Board (NPC 651)</value>
+  </data>
+  <data name="BulletinBoardTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the Personal Store search window when talking to the Private Store Bulletin Board in Loren Market.</value>
+  </data>
 </root>
