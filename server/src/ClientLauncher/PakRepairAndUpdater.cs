@@ -165,8 +165,8 @@ public static class PakRepairAndUpdater
     /// Verifies that required client files, <c>Data\hnmo.pak</c>, and its Ed25519-signed manifest <c>.sig</c> are intact
     /// against <paramref name="trustedPublicKeysPem"/> (defaulting to embedded <c>integrity-pub.pem</c>).
     /// </summary>
-    public static PakVerifyResult VerifyLocalFiles(string clientDir, IReadOnlyList<byte[]>? trustedPublicKeysPem) =>
-        VerifyLocalFiles(clientDir, trustedPublicKeysPem, requireSignatures: IsPackagedBuild);
+    public static PakVerifyResult VerifyLocalFiles(string clientDir, IReadOnlyList<byte[]>? trustedPublicKeysPem, string? language = null) =>
+        VerifyLocalFiles(clientDir, trustedPublicKeysPem, requireSignatures: IsPackagedBuild, language: language);
 
     /// <summary>
     /// Verifies local client files, performing full Ed25519 verification against the embedded (or test-override)
@@ -233,7 +233,8 @@ public static class PakRepairAndUpdater
     private static PakVerifyResult VerifyLocalFiles(
         string clientDir,
         IReadOnlyList<byte[]>? trustedPublicKeysPem,
-        bool requireSignatures)
+        bool requireSignatures,
+        string? language = null)
     {
         var missing = new List<string>();
         var gameExe = GameExeLocator.Resolve(null, clientDir);
@@ -339,6 +340,13 @@ public static class PakRepairAndUpdater
             }
 
             return new PakVerifyResult(true, "All client files verified.", Array.Empty<string>());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var lang = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+                ? LauncherLanguage.Vietnamese
+                : LauncherLanguage.English;
+            return new PakVerifyResult(false, LauncherFailureMessages.FormatException(ex, lang), new[] { Path.Combine("Data", "hnmo.pak") });
         }
         catch (Exception ex)
         {
@@ -749,7 +757,7 @@ public static class PakRepairAndUpdater
                 initialBlocked);
         }
 
-        var initial = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
+        var initial = VerifyLocalFiles(clientDir, trustedPublicKeysPem, language);
         if (initial.IsValid)
         {
             return new PakRepairExecutionResult(true, false, 0, initial.Message, initial);
@@ -797,7 +805,7 @@ public static class PakRepairAndUpdater
                         initial);
                 }
 
-                var afterArchive = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
+                var afterArchive = VerifyLocalFiles(clientDir, trustedPublicKeysPem, language);
                 return new PakRepairExecutionResult(afterArchive.IsValid, false, archiveResult.FilesApplied, afterArchive.Message, afterArchive);
             }
 
@@ -831,7 +839,7 @@ public static class PakRepairAndUpdater
                     initial);
             }
 
-            var after = VerifyLocalFiles(clientDir, trustedPublicKeysPem);
+            var after = VerifyLocalFiles(clientDir, trustedPublicKeysPem, language);
             return new PakRepairExecutionResult(after.IsValid, false, plan.FilesToDownload.Count, after.Message, after);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
