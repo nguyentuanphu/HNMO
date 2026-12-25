@@ -121,7 +121,6 @@ namespace HNMO.Core.PlugIns.Tests
 
             try
             {
-                var before = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.FullName).ToHashSet();
                 var manager = CreateManager(out var loggerFactory);
                 var known = new ConfigurablePlugIn();
                 manager.RegisterPlugInAtPlugInPoint<IConfigPoint>(known);
@@ -134,9 +133,10 @@ namespace HNMO.Core.PlugIns.Tests
                     new PlugInConfiguration { TypeId = typeof(ConfigurablePlugIn).GUID, IsActive = false },
                 };
 
+                var before = GetAssembliesOutsideTheFramework();
                 Assert.DoesNotThrow(() => manager.ReadConfigurations(configs));
 
-                var after = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.FullName).ToHashSet();
+                var after = GetAssembliesOutsideTheFramework();
                 Assert.That(after, Is.EquivalentTo(before));
                 Assert.That(loggerFactory.Provider.HasWarningContaining("disabled"), Is.True);
                 Assert.That(loggerFactory.Provider.HasWarningContaining("Unknown plug-in"), Is.True);
@@ -154,7 +154,7 @@ namespace HNMO.Core.PlugIns.Tests
         [Test]
         public void CS001_CustomPlugInSource_IsNeverCompiledAndSourceBodyNotLogged()
         {
-            var before = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.FullName).ToHashSet();
+            var before = GetAssembliesOutsideTheFramework();
             var manager = CreateManager(out var loggerFactory);
             const string secretBody = "public class NeverCompileToken987654 {}";
 
@@ -168,7 +168,7 @@ namespace HNMO.Core.PlugIns.Tests
                 },
             });
 
-            var after = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.FullName).ToHashSet();
+            var after = GetAssembliesOutsideTheFramework();
             Assert.That(after, Is.EquivalentTo(before));
             Assert.That(loggerFactory.Provider.HasWarningContaining("CustomPlugInSource"), Is.True);
             Assert.That(loggerFactory.Provider.HasWarningContaining("Unknown plug-in"), Is.True);
@@ -378,6 +378,15 @@ namespace HNMO.Core.PlugIns.Tests
         {
             loggerFactory = new RecordingLoggerFactory();
             return new PlugInManager(null, loggerFactory, EmptyServiceProvider.Instance, null);
+        }
+
+        /// <summary>
+        /// Gets the loaded assemblies which don't belong to .NET itself. Parts of .NET are loaded when they are first needed, and which test needs them first depends on the order of the tests.
+        /// </summary>
+        private static List<string> GetAssembliesOutsideTheFramework()
+        {
+            var framework = Path.GetDirectoryName(typeof(object).Assembly.Location)! + Path.DirectorySeparatorChar;
+            return [.. AppDomain.CurrentDomain.GetAssemblies().Where(x => x.IsDynamic || !x.Location.StartsWith(framework, StringComparison.Ordinal)).Select(x => x.FullName!)];
         }
 
         private static Assembly CreateAssemblyWithGeneratedRegistry(out Type registryType)

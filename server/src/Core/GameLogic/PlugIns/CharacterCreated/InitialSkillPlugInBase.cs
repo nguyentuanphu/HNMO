@@ -4,18 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns.CharacterCreated;
 
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
 /// <summary>A new character of a class knows a skill from the start.</summary>
 /// <param name="classNumber">The number of the class.</param>
 /// <param name="skillNumber">The number of the skill.</param>
 /// <remarks>Unconfirmed: a skill which isn't in the configuration is left out without a word.</remarks>
-public abstract class InitialSkillPlugInBase(byte classNumber, short skillNumber) : ICharacterCreatedPlugIn
+public abstract class InitialSkillPlugInBase(byte classNumber, short skillNumber) : ICharacterCreatedPlugIn, IUsesConfiguredKind
 {
     /// <inheritdoc />
     public ValueTask CharacterCreatedAsync(Player player, Character character)
     {
-        if (character.CharacterClass?.Number == classNumber && player.GameContext.Configuration.Skills.FirstOrDefault(x => x.Number == skillNumber) is { } skill)
+        if (character.CharacterClass?.Number == classNumber && this.Find(player.GameContext.Configuration) is { } skill)
         {
             var learned = player.PersistenceContext.CreateNew<SkillEntry>();
             learned.Skill = skill;
@@ -24,4 +25,9 @@ public abstract class InitialSkillPlugInBase(byte classNumber, short skillNumber
 
         return default;
     }
+
+    /// <inheritdoc />
+    string? IUsesConfiguredKind.GetMissingKind(GameConfiguration configuration) => this.Find(configuration) is null ? $"skill {skillNumber}" : null;
+
+    private Skill? Find(GameConfiguration configuration) => configuration.Skills.FirstOrDefault(x => x.Number == skillNumber);
 }

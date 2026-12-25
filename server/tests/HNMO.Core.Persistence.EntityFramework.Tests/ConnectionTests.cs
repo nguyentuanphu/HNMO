@@ -248,6 +248,25 @@ public class ConnectionTests
         Assert.That(DatabaseConnectionStringHelper.ApplyEnvironmentVariables("Host=a;Username=me;Password=mine"), Is.EqualTo("Host=other;Username=me;Password=mine"));
     }
 
+    /// <summary>A setting of one character counts, and an empty one is none.</summary>
+    /// <param name="value">The host, the name of the database, the user and the password.</param>
+    /// <param name="hasSettings">Whether the host has settings, and not only environment variables.</param>
+    /// <param name="expected">The values of the owner.</param>
+    /// <returns>The task.</returns>
+    [TestCase("a", true, "a a a a")]
+    [TestCase("", true, "localhost hnmo postgres admin")]
+    [TestCase("a", false, "a hnmo a a")]
+    [TestCase("", false, "localhost hnmo postgres admin")]
+    public async Task ShortSettingsAsync(string value, bool hasSettings, string expected)
+    {
+        using var environment = hasSettings ? new TestEnvironment() : new TestEnvironment(("DB_HOST", value), ("DB_ADMIN_USER", value), ("DB_ADMIN_PW", value));
+        var settings = hasSettings ? new HostSettings { DatabaseHost = value, DatabaseName = value, DatabaseUser = value, DatabasePassword = value } : null;
+        var provider = new ConfigFileDatabaseConnectionStringProvider(() => settings, "s6");
+        await provider.InitializeAsync().ConfigureAwait(false);
+        var owner = Parse(provider, typeof(EntityDataContext));
+        Assert.That($"{owner.Host} {owner.Database} {owner.Username} {owner.Password}", Is.EqualTo(expected));
+    }
+
     /// <summary>Files of older versions can still be read.</summary>
     /// <returns>The task.</returns>
     [Test]

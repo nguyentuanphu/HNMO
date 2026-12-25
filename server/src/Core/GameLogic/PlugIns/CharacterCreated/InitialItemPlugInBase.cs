@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.CharacterCreated;
 
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 
 /// <summary>A new character gets an item.</summary>
@@ -13,14 +15,14 @@ using HNMO.DataModel.Entities;
 /// <param name="level">The level of the item.</param>
 /// <param name="durability">The durability, or nothing if it's the highest one.</param>
 /// <remarks>Unconfirmed: an item which isn't in the configuration is left out without a word.</remarks>
-public abstract class InitialItemPlugInBase(byte? classNumber, ItemIdentifier kind, int slot, byte level, byte? durability) : ICharacterCreatedPlugIn
+public abstract class InitialItemPlugInBase(byte? classNumber, ItemIdentifier kind, int slot, byte level, byte? durability) : ICharacterCreatedPlugIn, IUsesConfiguredKind
 {
     /// <inheritdoc />
     public ValueTask CharacterCreatedAsync(Player player, Character character)
     {
         if ((classNumber is null || character.CharacterClass?.Number == classNumber)
             && character.Inventory is { } inventory
-            && player.GameContext.Configuration.Items.FirstOrDefault(x => x.Group == kind.Group && x.Number == kind.Number) is { } definition)
+            && this.Find(player.GameContext.Configuration) is { } definition)
         {
             var item = player.PersistenceContext.CreateNew<Item>();
             (item.Definition, item.Level, item.ItemSlot) = (definition, level, (byte)slot);
@@ -30,4 +32,9 @@ public abstract class InitialItemPlugInBase(byte? classNumber, ItemIdentifier ki
 
         return default;
     }
+
+    /// <inheritdoc />
+    string? IUsesConfiguredKind.GetMissingKind(GameConfiguration configuration) => this.Find(configuration) is null ? $"item {kind.Group}/{kind.Number}" : null;
+
+    private ItemDefinition? Find(GameConfiguration configuration) => configuration.Items.FirstOrDefault(x => x.Group == kind.Group && x.Number == kind.Number);
 }

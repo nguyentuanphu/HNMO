@@ -462,6 +462,21 @@ internal sealed class BotErrandTests : BotProgressTestBase
         await this.PassUntilAsync(() => bot.Inventory!.GetItem(3)!.Durability >= 100, 90).ConfigureAwait(false);
     }
 
+    /// <summary>A bot which needs something stays where it is while nobody has it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NobodyHelpsAsync()
+    {
+        var npc = await this.AddNpcAsync(NpcWindow.Merchant).ConfigureAwait(false);
+        var bot = await this.SpawnAsync(50).ConfigureAwait(false);
+        var errands = new BotErrands(bot);
+        this.World.Clock.Shift += TimeSpan.FromSeconds(30);
+        Assert.That(await errands.ChooseAsync(_ => true).ConfigureAwait(false), Is.Null);
+        npc.Definition.MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
+        this.World.Clock.Shift += TimeSpan.FromSeconds(30);
+        Assert.That((await errands.ChooseAsync(_ => true).ConfigureAwait(false))?.Npc, Is.SameAs(npc.Definition));
+    }
+
     /// <summary>A bot goes to a merchant on another map, too.</summary>
     /// <returns>The task.</returns>
     [Test]

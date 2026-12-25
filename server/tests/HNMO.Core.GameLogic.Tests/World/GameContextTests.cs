@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.CharacterCreated;
 using HNMO.GameLogic.Tests.NPC;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Pathfinding;
@@ -59,6 +60,31 @@ internal class GameContextTests : GameContextTestBase
         Assert.That((this.World.Logger.Errors.Single()?.Message, game.Maps.Count), Is.EqualTo(("Test", 0)));
         maps.Work = _ => default;
         Assert.That(await game.GetMapAsync(Map(5)).ConfigureAwait(false), Is.Not.Null);
+    }
+
+    /// <summary>At the start the log names what new characters can't get. Plug-ins which are switched off or find their kind say nothing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingKindsForNewCharactersAsync()
+    {
+        var plugIns = this.World.PlugInManager;
+        plugIns.RegisterPlugInAtPlugInPoint<ICharacterCreatedPlugIn>(new AddLanceForSummoner());
+        plugIns.RegisterPlugInAtPlugInPoint<ICharacterCreatedPlugIn>(new AddForceForDarkLord());
+        plugIns.RegisterPlugInAtPlugInPoint<ICharacterCreatedPlugIn>(new AddManaRaysForMagicGladiator());
+        plugIns.RegisterPlugInAtPlugInPoint<ICharacterCreatedPlugIn>(new AddSmallAxeForDarkKnight());
+        plugIns.RegisterPlugInAtPlugInPoint<ICharacterCreatedPlugIn>(new AddShortBowForFairyElf());
+        plugIns.DeactivatePlugIn<AddManaRaysForMagicGladiator>();
+        this.World.Configuration.Skills.Add(new Model.Skill { Id = Guid.NewGuid(), Number = 60 });
+        this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 1, Number = 0 });
+        this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 4, Number = 1 });
+        this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 5, Number = 1 });
+        this.World.Logger.Messages.Clear();
+        await using var game = this.Create();
+        Assert.That(this.World.Logger.Messages, Is.EquivalentTo(new[]
+        {
+            "AddLanceForSummoner: the configuration has no skill 45, new characters don't get it.",
+            "AddShortBowForFairyElf: the configuration has no item 4/0, new characters don't get it.",
+        }));
     }
 
     /// <summary>After the end there are neither new maps nor new players, and monsters of a map which was made meanwhile end too.</summary>

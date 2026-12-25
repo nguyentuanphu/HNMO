@@ -14,6 +14,7 @@ using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.CharacterCreated;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -83,6 +84,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
+        this.WarnAboutMissingKinds();
     }
 
     /// <summary>Is raised after somebody logged in, or after somebody who was logged in has left.</summary>
@@ -635,6 +637,17 @@ public class GameContext : IGameContext, IAsyncDisposable
         catch (Exception exception)
         {
             this._logger.LogError(exception, "A player couldn't leave the game.");
+        }
+    }
+
+    private void WarnAboutMissingKinds()
+    {
+        foreach (var plugIn in this.PlugInManager.GetActivePlugInsOf<ICharacterCreatedPlugIn>())
+        {
+            if ((plugIn as IUsesConfiguredKind)?.GetMissingKind(this.Configuration) is { } missing)
+            {
+                this._logger.LogWarning("{PlugIn}: the configuration has no {Missing}, new characters don't get it.", plugIn.GetType().Name, missing);
+            }
         }
     }
 
